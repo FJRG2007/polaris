@@ -98,6 +98,8 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
 });
 
 beforeEach(() => {
+    // A kept overview paints a revisit; each test starts as a first visit.
+    sessionStorage.clear();
     checkRefused = true;
     failures = 2;
     failWith = 502;
@@ -176,6 +178,24 @@ describe("the update card after an update", () => {
         expect(screen.queryByText("203.0.113.7")).toBeNull();
         await act(async () => {
             await vi.advanceTimersByTimeAsync(5_000);
+        });
+        expect(screen.getByText("203.0.113.7")).toBeTruthy();
+    });
+
+    it("paints a revisit from the last overview while the fresh one is still on its way", async () => {
+        failures = 0;
+        view("general");
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500);
+        });
+        expect(screen.getByText("203.0.113.7")).toBeTruthy();
+        cleanup();
+
+        // The dashboard stops answering: the revisit still shows what it had.
+        failures = 1_000;
+        view("general");
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
         });
         expect(screen.getByText("203.0.113.7")).toBeTruthy();
     });
