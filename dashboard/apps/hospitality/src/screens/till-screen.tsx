@@ -144,7 +144,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             onValueChange={(kind) => setMove({ ...move, kind })}
                             options={[
                                 { value: "in", label: t("till.in") },
-                                { value: "out", label: t("till.out") }
+                                { value: "out", label: t("till.out") },
+                                { value: "drop", label: t("till.drop") }
                             ]}
                         />
                         <Input inputMode="decimal" value={move.amount} onChange={(e) => setMove({ ...move, amount: e.target.value })} placeholder="0,00" aria-label={t("till.amount")} />
@@ -253,9 +254,13 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
             {report.offlineRefused ? <Row label={t("till.offlineRefused", { count: report.offlineRefused })} value="" strong /> : null}
             <Row label={t("till.discounts")} value={money(report.discounts)} />
             <Row label={t("till.tips")} value={money(report.tips)} />
+            {(report.tipsBy ?? []).map((x) => (
+                <Row key={`tip:${x.name}`} label={`- ${x.name || t("till.tipsNobody")}`} value={money(x.amount)} />
+            ))}
             {report.rounding ? <Row label={t("till.rounding")} value={money(report.rounding)} /> : null}
             <Row label={t("till.in")} value={money(report.cashIn)} />
             <Row label={t("till.out")} value={money(report.cashOut)} />
+            {report.drops?.count ? <Row label={t("till.drops", { count: report.drops.count })} value={money(report.drops.amount)} /> : null}
             {report.taxes.map((x) => (
                 <Row key={x.rateBp} label={t("till.tax", { rate: format.rate(x.rateBp) })} value={money(x.amount)} />
             ))}

@@ -313,7 +313,10 @@
         "net": "Net sales",
         "walkouts": "Walk-outs ({count})",
         "unconfirmed": "Unconfirmed by a manager ({count})",
-        "offlineRefused": "Refused when back online ({count})"
+        "offlineRefused": "Refused when back online ({count})",
+        "drop": "Drop to safe",
+        "drops": "Drops to safe ({count})",
+        "tipsNobody": "Not named"
     },
     "pay": {
         "title": "Pay {amount}",

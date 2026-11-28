@@ -308,7 +308,7 @@ export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void
 async function reportOf(shift: { id: string; float: number }): Promise<ShiftReport> {
     const [orders, payments, moves, settlements, refunds, offlineRefused] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } }, take: 10_000 }),
-        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true } }),
+        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, byName: true, order: { select: { waiterName: true } } } }),
         prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } }),
         prisma.hospitalityAccountSettlement.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true } }),
         prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, confirmation: true } }),
@@ -316,7 +316,7 @@ async function reportOf(shift: { id: string; float: number }): Promise<ShiftRepo
     ]);
     return shiftReport({
         float: shift.float,
-        payments,
+        payments: payments.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, staff: p.order?.waiterName || p.byName })),
         moves,
         settlements,
         refunds,

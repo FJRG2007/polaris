@@ -313,7 +313,10 @@
         "net": "Ventas netas",
         "walkouts": "Sin pagar ({count})",
         "unconfirmed": "Sin confirmar por encargado ({count})",
-        "offlineRefused": "Rechazado al volver la red ({count})"
+        "offlineRefused": "Rechazado al volver la red ({count})",
+        "drop": "A caja fuerte",
+        "drops": "A caja fuerte ({count})",
+        "tipsNobody": "Sin nombre"
     },
     "pay": {
         "title": "Cobrar {amount}",

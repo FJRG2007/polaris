@@ -94,7 +94,8 @@ export type SettleInput = z.infer<typeof settleInput>;
 export const cashMoveInput = z.object({
     id,
     venueId: id,
-    kind: z.enum(["in", "out"]),
+    // A drop: notes taken to the safe, so the drawer does not hold too much.
+    kind: z.enum(["in", "out", "drop"]),
     amount: cents.min(1),
     reason: z.string().trim().max(120).default("")
 });

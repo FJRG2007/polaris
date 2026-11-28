@@ -3,7 +3,9 @@
  *
  * A cash payment puts `amount + tip` in the drawer (the change handed back is
  * already out of what was tendered). Cash brought in adds, cash taken out
- * subtracts, and the float the shift opened with is there from the start.
+ * subtracts, a drop (notes taken to the safe mid-shift) subtracts too but is
+ * counted apart, since it is not spent, and the float the shift opened with is
+ * there from the start.
  *
  * Pure, in cents.
  */
@@ -16,10 +18,12 @@ export interface ShiftPayment {
     readonly tip: number;
     /** Cash rounding the payment settled (signed): sales = payments + rounding. */
     readonly rounding?: number;
+    /** Who the tip is for: the waiter on the check, else whoever took the payment. */
+    readonly staff?: string;
 }
 
 export interface ShiftMove {
-    readonly kind: "in" | "out" | string;
+    readonly kind: "in" | "out" | "drop" | string;
     readonly amount: number;
 }
 
@@ -46,7 +50,7 @@ export function expectedCash(
 ): number {
     const sales = payments.filter((p) => p.method === "cash").reduce((sum, p) => sum + p.amount + p.tip, 0)
         + settlements.filter((s) => s.method === "cash").reduce((sum, s) => sum + s.amount, 0);
-    const moved = moves.reduce((sum, m) => sum + (m.kind === "in" ? m.amount : m.kind === "out" ? -m.amount : 0), 0);
+    const moved = moves.reduce((sum, m) => sum + (m.kind === "in" ? m.amount : m.kind === "out" || m.kind === "drop" ? -m.amount : 0), 0);
     // Cash given back left the drawer.
     const back = refunds.filter((r) => r.method === "cash").reduce((sum, r) => sum + r.amount, 0);
     return float + sales + moved - back;
@@ -88,6 +92,8 @@ export interface ShiftReport {
     readonly sales: number;
     readonly discounts: number;
     readonly tips: number;
+    /** The tips per person, largest first (a tip with nobody named is under ""). */
+    readonly tipsBy: ReadonlyArray<{ name: string; amount: number; count: number }>;
     /** Cash rounding given (negative) or taken (positive) on the shift's checks. */
     readonly rounding: number;
     readonly byMethod: ReadonlyArray<{ method: string; amount: number; count: number }>;
@@ -95,6 +101,8 @@ export interface ShiftReport {
     readonly products: ReadonlyArray<{ name: string; quantity: number; total: number }>;
     readonly cashIn: number;
     readonly cashOut: number;
+    /** Notes taken from the drawer to the safe during the shift: out of the drawer, not spent. */
+    readonly drops: { count: number; amount: number };
     /** Tabs paid off this shift, per method (not sales: the sale was the check charged to the tab). */
     readonly settled: ReadonlyArray<{ method: string; amount: number }>;
     /** Money given back this shift, per method (also for checks paid in an earlier shift). */
@@ -180,6 +188,16 @@ export function shiftReport(input: {
     const cashIn = input.moves.filter((m) => m.kind === "in").reduce((s, m) => s + m.amount, 0);
     const cashOut = input.moves.filter((m) => m.kind === "out").reduce((s, m) => s + m.amount, 0);
     const sales = paid.reduce((s, o) => s + o.total, 0);
+    const tipped = new Map<string, { amount: number; count: number }>();
+    for (const p of input.payments) {
+        if (p.tip <= 0) continue;
+        const name = p.staff?.trim() ?? "";
+        const row = tipped.get(name) ?? { amount: 0, count: 0 };
+        row.amount += p.tip;
+        row.count += 1;
+        tipped.set(name, row);
+    }
+    const dropped = input.moves.filter((m) => m.kind === "drop");
     return {
         orders: paid.length,
         voided: input.orders.filter((o) => o.status === "void").length,
@@ -187,6 +205,7 @@ export function shiftReport(input: {
         sales,
         discounts: paid.reduce((s, o) => s + o.discounts, 0),
         tips: input.payments.reduce((s, p) => s + p.tip, 0),
+        tipsBy: [...tipped.entries()].map(([name, row]) => ({ name, ...row })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
         rounding: input.payments.reduce((s, p) => s + (p.rounding ?? 0), 0),
         byMethod: [...methods.entries()].map(([method, row]) => ({ method, ...row })),
         taxes: mergeTaxes(
@@ -198,6 +217,7 @@ export function shiftReport(input: {
             .sort((a, b) => b.total - a.total),
         cashIn,
         cashOut,
+        drops: { count: dropped.length, amount: dropped.reduce((s, m) => s + m.amount, 0) },
         settled: [...settled.entries()].map(([method, amount]) => ({ method, amount })),
         refunds: [...back.entries()].map(([method, row]) => ({ method, ...row })),
         refunded,
