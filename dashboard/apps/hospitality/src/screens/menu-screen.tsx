@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Ban, Check, Download, Pencil, Percent, Plus, Upload } from "lucide-react";
+import { Ban, Check, Grid3x3, LayoutGrid, Pencil, Percent, Plus, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -41,6 +41,9 @@ import { PictureField } from "./picture-field";
 import { parsePrice } from "../model/catalog-csv";
 import { csvToXlsx } from "../model/catalog-xlsx";
 import { findDuplicates } from "../model/duplicates";
+import { searchProducts } from "../model/product-search";
+import { Highlight, NoMatch, ProductSearch } from "./product-search";
+import { ExportMenu } from "./export-menu";
 import { BulkPriceDialog, DuplicateCompare, ImportDialog, toMenuProducts } from "./catalog-dialogs";
 import { CATEGORY_COLORS } from "../model/schemas";
 import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
@@ -48,6 +51,7 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { TOUCH } from "./touch";
 
 /** Tailwind classes per category colour; listed whole so the build keeps them. */
 const SWATCH: Record<string, string> = {
@@ -95,6 +99,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const [pricing, setPricing] = useState(false);
     const [importing, setImporting] = useState(false);
     const [seeding, setSeeding] = useState(false);
+    const [query, setQuery] = useState("");
 
     const load = useCallback(() => {
         unwrap(() => readMenuAction({ venueId }), t("errors.loadFailed"))
@@ -111,8 +116,21 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const venue = menu?.venues.find((v) => v.id === menu.venueId) ?? null;
     const money = useMoney(venue?.currency ?? "EUR");
     const basic = mode === "basic";
-    const shown = (menu?.products ?? []).filter((p) => !category || p.categoryId === category);
-    const colorOf = new Map((menu?.categories ?? []).map((c) => [c.id, c.color]));
+    const categories = menu?.categories ?? [];
+    const colorOf = new Map(categories.map((c) => [c.id, c.color]));
+    const nameOf = new Map(categories.map((c) => [c.id, c.name]));
+    const searching = query.trim() !== "";
+    const shown = searchProducts(
+        (menu?.products ?? []).filter((p) => !category || p.categoryId === category),
+        query,
+        (id) => nameOf.get(id) ?? ""
+    );
+    // Under "All", the products stay under their category's heading, in the menu's order of categories.
+    const sections = category
+        ? [{ id: category, name: null as string | null, products: shown }]
+        : categories
+              .map((c) => ({ id: c.id, name: c.name as string | null, products: shown.filter((p) => p.categoryId === c.id) }))
+              .filter((section) => section.products.length > 0);
 
     const toggleAvailable = (product: ProductView) => {
         if (!menu?.venueId) return;
@@ -163,27 +181,31 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 options={menu.venues.map((v) => ({ value: v.id, label: v.name }))}
                             />
                         ) : null}
-                        <Button variant="outline" onClick={() => setMode(basic ? "standard" : "basic")}>
-                            {basic ? t("mode.standard") : t("mode.basic")}
-                        </Button>
                         {manager && menu && menu.venues.length > 0 ? (
                             <>
-                                <Button variant="outline" onClick={() => setImporting(true)}>
-                                    <Upload aria-hidden /> {t("menu.import")}
+                                <Button className={TOUCH} variant="outline" onClick={() => setImporting(true)} aria-label={t("menu.import")} title={t("menu.import")}>
+                                    <Upload aria-hidden /> <span className="hidden sm:inline">{t("menu.import")}</span>
                                 </Button>
-                                <Button variant="outline" onClick={() => exportCatalog("xlsx")}>
-                                    <Download aria-hidden /> {t("menu.export")}
-                                </Button>
-                                <Button variant="ghost" onClick={() => exportCatalog("csv")}>
-                                    {t("menu.exportCsv")}
-                                </Button>
-                                <Button variant="outline" onClick={() => setPricing(true)}>
+                                <ExportMenu onExport={exportCatalog} />
+                                <Button className={TOUCH} variant="outline" onClick={() => setPricing(true)}>
                                     <Percent aria-hidden /> {t("menu.prices")}
                                 </Button>
-                                <Button onClick={() => setEditing("new")} disabled={!menu.categories.length}>
-                                    <Plus aria-hidden /> {t("menu.newProduct")}
-                                </Button>
                             </>
+                        ) : null}
+                        <Button
+                            className={TOUCH}
+                            variant="ghost"
+                            onClick={() => setMode(basic ? "standard" : "basic")}
+                            aria-label={basic ? t("mode.standard") : t("mode.basic")}
+                            title={basic ? t("mode.standard") : t("mode.basic")}
+                        >
+                            {basic ? <Grid3x3 aria-hidden /> : <LayoutGrid aria-hidden />}
+                            <span className="hidden sm:inline">{basic ? t("mode.standard") : t("mode.basic")}</span>
+                        </Button>
+                        {manager && menu && menu.venues.length > 0 ? (
+                            <Button className={TOUCH} onClick={() => setEditing("new")} disabled={!menu.categories.length}>
+                                <Plus aria-hidden /> {t("menu.newProduct")}
+                            </Button>
                         ) : null}
                     </div>
                 }
@@ -207,6 +229,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 />
             ) : (
                 <>
+                    <ProductSearch value={query} onChange={setQuery} large={basic} className="mb-3 sm:max-w-md" />
                     <div className="mb-4 flex min-w-0 gap-2 overflow-x-auto pb-1">
                         <CategoryChip label={t("menu.all")} active={category === null} basic={basic} onClick={() => setCategory(null)} />
                         {menu.categories.map((c) => (
@@ -218,57 +241,77 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 basic={basic}
                                 onClick={() => setCategory(c.id)}
                                 onEdit={manager ? () => setEditingCategory(c) : undefined}
+                                editLabel={t("category.edit")}
                             />
                         ))}
                         {manager ? (
-                            <Button variant="ghost" onClick={() => setEditingCategory("new")} aria-label={t("menu.newCategory")}>
+                            <Button className={TOUCH} variant="ghost" onClick={() => setEditingCategory("new")} aria-label={t("menu.newCategory")}>
                                 <Plus aria-hidden /> {basic ? null : t("menu.newCategory")}
                             </Button>
                         ) : null}
                     </div>
-                    {shown.length === 0 ? (
+                    {shown.length === 0 && searching ? (
+                        <NoMatch query={query} onClear={() => { setQuery(""); setCategory(null); }} />
+                    ) : shown.length === 0 ? (
                         <EmptyState title={t("menu.empty")} description={manager ? t("menu.emptyManager") : undefined} />
                     ) : (
-                        <div className={cn("grid gap-3", basic ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-6")}>
-                            {shown.map((p) => (
-                                <div
-                                    key={p.id}
-                                    className={cn(
-                                        "flex min-w-0 flex-col overflow-hidden rounded-lg border bg-background",
-                                        !p.available && "opacity-60"
-                                    )}
-                                >
-                                    <div className={cn("h-1.5", SWATCH[colorOf.get(p.categoryId) ?? "slate"])} />
-                                    {p.imageUrl ? (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+                        <div className="flex min-w-0 flex-col gap-6">
+                            {searching ? (
+                                <p className="text-sm text-muted-foreground" aria-live="polite">{t("search.count", { count: shown.length })}</p>
+                            ) : null}
+                            {sections.map((section) => (
+                                <section key={section.id} className="flex min-w-0 flex-col gap-2" aria-label={section.name ?? undefined}>
+                                    {section.name ? (
+                                        <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-muted-foreground">
+                                            <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[colorOf.get(section.id) ?? "slate"])} />
+                                            <span className="truncate" title={section.name}>{section.name}</span>
+                                        </h2>
                                     ) : null}
-                                    <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
-                                        <span className={cn("truncate font-medium", basic && "text-lg")} title={p.name}>{p.name}</span>
-                                        <span className={cn("tabular-nums text-muted-foreground", basic && "text-lg")}>{money(p.price)}</span>
-                                        {p.allergens.length ? (
-                                            <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>
-                                                {p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}
-                                            </span>
-                                        ) : null}
-                                        <div className="mt-auto flex gap-1 pt-1">
-                                            <Button
-                                                size={basic ? "lg" : "sm"}
-                                                variant={p.available ? "outline" : "primary"}
-                                                className="min-w-0 flex-1"
-                                                onClick={() => toggleAvailable(p)}
+                                    <div className={cn("grid gap-3", basic ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-6")}>
+                                        {section.products.map((p) => (
+                                            <div
+                                                key={p.id}
+                                                className={cn(
+                                                    "flex min-w-0 flex-col overflow-hidden rounded-lg border bg-background",
+                                                    !p.available && "opacity-60"
+                                                )}
                                             >
-                                                {p.available ? <Ban aria-hidden /> : <Check aria-hidden />}
-                                                <span className="truncate">{p.available ? t("menu.soldOut") : t("menu.backOn")}</span>
-                                            </Button>
-                                            {manager ? (
-                                                <Button size={basic ? "lg" : "sm"} variant="ghost" aria-label={t("menu.edit")} onClick={() => setEditing(p)}>
-                                                    <Pencil aria-hidden />
-                                                </Button>
-                                            ) : null}
-                                        </div>
+                                                <div className={cn("h-1.5", SWATCH[colorOf.get(p.categoryId) ?? "slate"])} />
+                                                {p.imageUrl ? (
+                                                    // eslint-disable-next-line @next/next/no-img-element
+                                                    <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+                                                ) : null}
+                                                <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
+                                                    <span className={cn("line-clamp-2 break-words font-medium", basic && "text-lg")} title={p.name}>
+                                                        <Highlight text={p.name} query={query} />
+                                                    </span>
+                                                    <span className={cn("tabular-nums text-muted-foreground", basic && "text-lg")}>{money(p.price)}</span>
+                                                    {p.allergens.length ? (
+                                                        <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>
+                                                            {p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}
+                                                        </span>
+                                                    ) : null}
+                                                    <div className="mt-auto flex gap-1 pt-1">
+                                                        <Button
+                                                            size={basic ? "lg" : "sm"}
+                                                            variant={p.available ? "outline" : "primary"}
+                                                            className={cn("min-w-0 flex-1", TOUCH)}
+                                                            onClick={() => toggleAvailable(p)}
+                                                        >
+                                                            {p.available ? <Ban aria-hidden /> : <Check aria-hidden />}
+                                                            <span className="truncate">{p.available ? t("menu.soldOut") : t("menu.backOn")}</span>
+                                                        </Button>
+                                                        {manager ? (
+                                                            <Button className={TOUCH} size={basic ? "lg" : "sm"} variant="ghost" aria-label={t("menu.edit")} onClick={() => setEditing(p)}>
+                                                                <Pencil aria-hidden />
+                                                            </Button>
+                                                        ) : null}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
-                                </div>
+                                </section>
                             ))}
                         </div>
                     )}
@@ -304,23 +347,28 @@ function CategoryChip(props: {
     basic: boolean;
     onClick: () => void;
     onEdit?: () => void;
+    editLabel?: string;
 }) {
     return (
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center gap-1">
             <button
                 type="button"
                 onClick={props.onClick}
-                onDoubleClick={props.onEdit}
                 aria-pressed={props.active}
                 className={cn(
                     "flex max-w-56 min-w-0 items-center gap-2 rounded-full border px-3",
-                    props.basic ? "h-12 text-base" : "h-8 text-sm",
+                    props.basic ? "h-12 text-base" : "h-8 text-sm [@media(any-pointer:coarse)]:h-12",
                     props.active ? "border-primary bg-primary/10" : "bg-background"
                 )}
             >
                 {props.color ? <span className={cn("size-3 shrink-0 rounded-full", SWATCH[props.color])} /> : null}
                 <span className="truncate" title={props.label}>{props.label}</span>
             </button>
+            {props.onEdit && props.active ? (
+                <Button className={TOUCH} variant="ghost" size="icon" aria-label={props.editLabel} title={props.editLabel} onClick={props.onEdit}>
+                    <Pencil aria-hidden />
+                </Button>
+            ) : null}
         </div>
     );
 }
@@ -339,12 +387,13 @@ function FormDialog(props: {
     const [pending, setPending] = useState(false);
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+            <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{props.title}</DialogTitle>
                 </DialogHeader>
+                {/* The fields scroll; Cancel and Save stay in view however long the form is. */}
                 <form
-                    className="flex flex-col gap-3"
+                    className="flex min-h-0 flex-1 flex-col"
                     onSubmit={(event) => {
                         event.preventDefault();
                         if (!props.ready || pending) return;
@@ -356,8 +405,8 @@ function FormDialog(props: {
                             .finally(() => setPending(false));
                     }}
                 >
-                    {props.children}
-                    <DialogFooter>
+                    <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">{props.children}</div>
+                    <DialogFooter className="mt-4 shrink-0">
                         <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.cancel")}</Button>
                         <Button type="submit" aria-disabled={!props.ready || pending} className={props.ready ? undefined : "opacity-60"}>
                             {props.submitLabel ?? t("actions.save")}

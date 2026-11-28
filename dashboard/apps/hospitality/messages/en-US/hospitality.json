@@ -34,8 +34,9 @@
         "exportFile": "menu.csv",
         "categoryNotEmpty": "Move or delete its products first.",
         "exportXlsx": "menu.xlsx",
-        "exportCsv": "CSV",
-        "duplicate": "A product like this is already on the menu. Open it, or confirm you want both."
+        "exportCsv": "CSV (.csv)",
+        "duplicate": "A product like this is already on the menu. Open it, or confirm you want both.",
+        "exportExcel": "Excel (.xlsx)"
     },
     "setup": {
         "title": "Set up your venue",
@@ -438,5 +439,12 @@
         "skip": "Skip",
         "keepAll": "Keep all",
         "skipAll": "Skip all"
+    },
+    "search": {
+        "label": "Search products",
+        "placeholder": "Search by name or code",
+        "clear": "Clear search",
+        "none": "No product matches \"{query}\"",
+        "count": "{count, plural, one {# product} other {# products}}"
     }
 }

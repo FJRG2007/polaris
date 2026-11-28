@@ -34,8 +34,9 @@
         "exportFile": "carta.csv",
         "categoryNotEmpty": "Mueve o borra antes sus productos.",
         "exportXlsx": "carta.xlsx",
-        "exportCsv": "CSV",
-        "duplicate": "Ya hay un producto así en la carta. Ábrelo o confirma que quieres los dos."
+        "exportCsv": "CSV (.csv)",
+        "duplicate": "Ya hay un producto así en la carta. Ábrelo o confirma que quieres los dos.",
+        "exportExcel": "Excel (.xlsx)"
     },
     "setup": {
         "title": "Prepara tu local",
@@ -438,5 +439,12 @@
         "skip": "Saltar",
         "keepAll": "Todos",
         "skipAll": "Ninguno"
+    },
+    "search": {
+        "label": "Buscar productos",
+        "placeholder": "Buscar por nombre o código",
+        "clear": "Borrar búsqueda",
+        "none": "Ningún producto coincide con \"{query}\"",
+        "count": "{count, plural, one {# producto} other {# productos}}"
     }
 }
