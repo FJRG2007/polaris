@@ -1,6 +1,6 @@
 /**
  * Service S3: tables handed to another waiter with the server's name and an
- * audit per check, a sent line that comes off says why, and the discount caps
+ * audit per check, a sent line that comes off says why and needs a manager, and the discount caps
  * per role decide who may give how much.
  */
 
@@ -80,13 +80,34 @@ describe("hospitality hand-over", () => {
 });
 
 describe("hospitality void reasons", () => {
-    it("asks why a sent line comes off, not a pending one", async () => {
+    beforeEach(() => db.audit.mockClear());
+
+    it("asks why a sent line comes off and has a manager sign it; a pending one just goes", async () => {
+        const approve = vi.fn(async () => ({ id: "m-1", name: "Marta", via: "pin" as const }));
         db.line = { id: "l", orderId: "o", status: "sent", createdAt: new Date(), sentAt: new Date(), readyAt: null };
-        await expect(orders.removeLine("l", actor, undefined, "  ")).rejects.toThrow("orders.lineReason");
-        await orders.removeLine("l", actor, undefined, "Wrong item");
-        expect(db.audit).toHaveBeenCalledWith(expect.anything(), actor, expect.objectContaining({ kind: "line.remove", payload: expect.objectContaining({ reason: "Wrong item" }) }));
+        await expect(orders.removeLine("l", actor, undefined, "  ", approve)).rejects.toThrow("orders.lineReason");
+        await expect(orders.removeLine("l", actor, undefined, "Wrong item")).rejects.toThrow("approval.needed");
+        expect(db.audit).not.toHaveBeenCalled();
+        await orders.removeLine("l", actor, undefined, "Wrong item", approve);
+        expect(approve).toHaveBeenCalledWith(VENUE);
+        expect(db.audit).toHaveBeenCalledWith(
+            expect.anything(),
+            actor,
+            expect.objectContaining({ kind: "line.remove", payload: expect.objectContaining({ reason: "Wrong item", approvedBy: { id: "m-1", name: "Marta", via: "pin" } }) })
+        );
         db.line = { ...db.line, status: "pending" };
+        approve.mockClear();
         await expect(orders.removeLine("l", actor)).resolves.toBeUndefined();
+        expect(approve).not.toHaveBeenCalled();
+    });
+
+    it("never lets a refused approval take a sent line off", async () => {
+        db.line = { id: "l", orderId: "o", status: "sent", createdAt: new Date(), sentAt: new Date(), readyAt: null };
+        const refuse = vi.fn(async () => {
+            throw new Error("approval.wrongPin");
+        });
+        await expect(orders.removeLine("l", actor, undefined, "Wrong item", refuse)).rejects.toThrow("approval.wrongPin");
+        expect(db.audit).not.toHaveBeenCalled();
     });
 
     it("keeps a venue's list trimmed, without repeats, at most 12", () => {

@@ -209,7 +209,8 @@
         "markClean": "Ya limpia",
         "quick": "Acciones rápidas",
         "cleanTable": "Limpiar {name}",
-        "closeTable": "Cerrar {name}"
+        "closeTable": "Cerrar {name}",
+        "mine": "Mis mesas"
     },
     "order": {
         "back": "Volver a sala",
@@ -261,7 +262,8 @@
         "voidPaid": "Parte de la cuenta está pagada. Devuélvela antes de cerrarla.",
         "voidReason": "Di el motivo: cocina ya tiene parte de este pedido.",
         "lineReason": "Di por qué: la cocina ya tiene este producto.",
-        "removeSent": "Quitar {name}"
+        "removeSent": "Quitar {name}",
+        "removeSentHint": "Cocina ya lo tiene. Un encargado aprueba quitarlo."
     },
     "kitchen": {
         "station": "Puesto",
@@ -528,6 +530,12 @@
             "regular": "Cliente habitual",
             "birthday": "Cumpleaños",
             "staff": "Personal"
+        },
+        "walkout": {
+            "left": "Se fue sin pagar",
+            "cardFailed": "Tarjeta rechazada",
+            "disputed": "Se negó a pagar",
+            "unknown": "Nadie lo vio irse"
         }
     },
     "limits": {

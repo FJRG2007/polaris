@@ -51,7 +51,6 @@ export const sendInput = z.object({ orderId: id, course: z.number().int().min(0)
 export const lineOnly = z.object({ lineId: id, version });
 
 /** Taking a line off; one the kitchen already has says why (a tap on one of the venue's reasons). */
-export const removeLineInput = z.object({ lineId: id, version, reason: z.string().trim().max(120).default("") });
 
 /**
  * Who takes the tables over: the person on this screen, one of the venue's
@@ -115,6 +114,7 @@ const reason = z.string().trim().max(120).default("");
  * Closing a check that should not be there. Nothing sent or paid: anyone, no
  * reason. Something already sent: a reason and a manager's approval.
  */
+export const removeLineInput = z.object({ lineId: id, version, reason: z.string().trim().max(120).default(""), pin: managerPin.optional() });
 export const voidInput = z.object({ orderId: id, version, reason, pin: managerPin.optional() });
 export type VoidInput = z.infer<typeof voidInput>;
 

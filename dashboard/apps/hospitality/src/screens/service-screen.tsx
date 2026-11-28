@@ -18,7 +18,7 @@ import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog } from "./order-dialogs";
 import { ApprovalDialog } from "./approval-dialog";
 import { HandoverDialog } from "./handover-dialog";
-import { ReasonPicker, useReasons } from "./reason-picker";
+import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { minutesSince } from "../model/floor";
@@ -28,9 +28,9 @@ import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, Trash2, UserRoundCog, UserX, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, Trash2, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
 import { markTableCleanAction, readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
@@ -58,6 +58,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const [editing, setEditing] = useState(false);
     const [handing, setHanding] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
+    const [me, setMe] = useState<string | null>(() => readCache<string>("me"));
+    const [mineOnly, setMineOnly] = useState(false);
     const venueId = menu?.venueId ?? null;
 
     // One request for everything this screen draws; the cached copy shows meanwhile.
@@ -67,6 +69,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                 setMenu(answer.menu);
                 setFailed(null);
                 writeCache("menu", answer.menu);
+                setMe(answer.me ?? null);
+                writeCache("me", answer.me ?? null);
                 if (!answer.service) return;
                 setService(answer.service);
                 writeCache("service", answer.service);
@@ -120,6 +124,11 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="max-w-40 truncate" title={r.name}>{r.name}</span>
                         </Button>
                     ))}
+                    {me && !editing && (mineOnly || service.orders.some((o) => o.waiterId === me)) ? (
+                        <Button className={TOUCH} variant={mineOnly ? "primary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
+                            <User aria-hidden /> {t("floor.mine")}
+                        </Button>
+                    ) : null}
                     {service.orders.length > 0 && !editing ? (
                         <Button className={TOUCH} variant="ghost" onClick={() => setHanding(true)}>
                             <UserRoundCog aria-hidden /> {t("handover.title")}
@@ -142,7 +151,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                         }
                     />
                 ) : (
-                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={setTableId} onClean={clean} onCloseEmpty={closeEmpty} />
+                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={setTableId} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} />
                 )}
             </section>
             {table ? (
@@ -212,11 +221,11 @@ function OrderPanel(props: {
     const [voiding, setVoiding] = useState(false);
     const [walking, setWalking] = useState(false);
     const [handing, setHanding] = useState(false);
-    /** A sent line being taken off: the kitchen has it, so it says why. */
+    /** A sent line being taken off: the kitchen has it, so it says why and a manager signs it. */
     const [removing, setRemoving] = useState<LineView | null>(null);
-    const [removeWhy, setRemoveWhy] = useState("");
     const voidReasons = useReasons(venue, "void");
     const compReasons = useReasons(venue, "comp");
+    const walkoutReasons = useReasons(venue, "walkout");
     const [reopening, setReopening] = useState(false);
     /** The check paid here a moment ago, while these guests order more: it can be reopened instead. */
     const earlier = props.table.lastPaid && (!props.order || props.order.openedAt >= props.table.lastPaid.closedAt) ? props.table.lastPaid : null;
@@ -308,9 +317,8 @@ function OrderPanel(props: {
 
     // No confirm on the hot path: the line goes at once and the note offers it back.
     // The version shown goes with it, so a line another device just changed is not removed blind.
-    const remove = (line: { id: string; name: string }, reason = "") =>
-        unwrap(() => removeLineAction({ lineId: line.id, version: props.order?.version, reason }), t("errors.saveFailed"))
-            .then(() => {
+    const remove = (line: { id: string; name: string }, reason = "", pin?: string) =>
+        unwrap(() => removeLineAction({ lineId: line.id, version: props.order?.version, reason, pin }), t("errors.saveFailed")).then(() => {
                 props.onChanged();
                 toast.show({
                     key: `removed:${line.id}`,
@@ -327,11 +335,13 @@ function OrderPanel(props: {
                         }
                     ]
                 });
-            })
-            .catch((caught: Error) => {
-                props.onChanged();
-                toast.show({ title: t("errors.saveFailed"), body: caught.message });
             });
+    /** A pending line: at once, a failure said in a note. A sent one goes through the manager's dialog, which says its own. */
+    const removePending = (line: { id: string; name: string }) =>
+        remove(line).catch((caught: Error) => {
+            props.onChanged();
+            toast.show({ title: t("errors.saveFailed"), body: caught.message });
+        });
 
     return (
         <section className="flex min-h-0 w-full min-w-0 flex-col border-s bg-background md:w-[28rem] lg:w-[34rem]">
@@ -429,7 +439,7 @@ function OrderPanel(props: {
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("discount.line", { name: l.name })} onClick={() => setDiscounting(l)}>
                             <Percent aria-hidden />
                         </Button>
-                        <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.remove")} onClick={() => (l.status === "pending" ? remove(l) : (setRemoveWhy(""), setRemoving(l)))}>
+                        <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.remove")} onClick={() => (l.status === "pending" ? removePending(l) : setRemoving(l))}>
                             <Trash2 aria-hidden />
                         </Button>
                     </div>
@@ -560,6 +570,7 @@ function OrderPanel(props: {
                     body={<p className="text-sm text-muted-foreground">{t("walkout.hint", { amount: money(Math.max(0, props.order.totals.total - props.order.paid)) })}</p>}
                     confirmLabel={t("walkout.confirm")}
                     manager={props.manager}
+                    reasons={walkoutReasons}
                     onClose={() => setWalking(false)}
                     run={(reason, pin) =>
                         unwrap(() => walkOutAction({ orderId: props.order!.id, version: props.order!.version, reason, pin }), t("errors.saveFailed")).then((x) => {
@@ -596,27 +607,15 @@ function OrderPanel(props: {
                 />
             ) : null}
             {removing ? (
-                <Dialog open onOpenChange={(open) => !open && setRemoving(null)}>
-                    <DialogContent className="sm:max-w-md">
-                        <DialogHeader>
-                            <DialogTitle className="truncate">{t("orders.removeSent", { name: removing.name })}</DialogTitle>
-                        </DialogHeader>
-                        <form
-                            className="flex flex-col gap-3"
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                if (!removeWhy.trim()) return;
-                                remove(removing, removeWhy.trim());
-                                setRemoving(null);
-                            }}
-                        >
-                            <ReasonPicker reasons={voidReasons} value={removeWhy} onChange={setRemoveWhy} label={t("approval.reason")} autoFocus />
-                            <Button type="submit" className={TOUCH} size="lg" disabled={!removeWhy.trim()} aria-disabled={!removeWhy.trim()}>
-                                <Trash2 aria-hidden /> {t("order.remove")}
-                            </Button>
-                        </form>
-                    </DialogContent>
-                </Dialog>
+                <ApprovalDialog
+                    title={t("orders.removeSent", { name: removing.name })}
+                    body={<p className="text-sm text-muted-foreground">{t("orders.removeSentHint")}</p>}
+                    confirmLabel={t("order.remove")}
+                    manager={props.manager}
+                    reasons={voidReasons}
+                    onClose={() => setRemoving(null)}
+                    run={(reason, pin) => remove(removing, reason, pin).finally(props.onChanged)}
+                />
             ) : null}
             {moving && props.order ? (
                 <MoveDialog

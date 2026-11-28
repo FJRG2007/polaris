@@ -209,7 +209,8 @@
         "markClean": "Mark clean",
         "quick": "Quick actions",
         "cleanTable": "Clean {name}",
-        "closeTable": "Close {name}"
+        "closeTable": "Close {name}",
+        "mine": "My tables"
     },
     "order": {
         "back": "Back to the floor",
@@ -261,7 +262,8 @@
         "voidPaid": "Part of this check is paid. Refund it before closing the check.",
         "voidReason": "Say why: the kitchen already has part of this order.",
         "lineReason": "Say why: the kitchen already has this item.",
-        "removeSent": "Remove {name}"
+        "removeSent": "Remove {name}",
+        "removeSentHint": "The kitchen already has it. A manager approves taking it off."
     },
     "kitchen": {
         "station": "Station",
@@ -528,6 +530,12 @@
             "regular": "Regular guest",
             "birthday": "Birthday",
             "staff": "Staff meal"
+        },
+        "walkout": {
+            "left": "Left without paying",
+            "cardFailed": "Card declined, left",
+            "disputed": "Refused to pay",
+            "unknown": "Not seen leaving"
         }
     },
     "limits": {

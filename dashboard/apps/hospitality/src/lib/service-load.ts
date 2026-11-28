@@ -17,6 +17,8 @@ export interface ServiceScreenView {
     readonly menu: MenuView;
     /** Null when there is no venue yet: there is no floor to draw. */
     readonly service: ServiceView | null;
+    /** The signed-in waiter, for "My tables"; null on a shared device, where tables are nobody's in particular. */
+    readonly me?: string | null;
 }
 
 export interface OpenCheck {

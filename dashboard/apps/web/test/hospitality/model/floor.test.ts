@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { chairsOf, lastActivity, minutesSince, planBounds, snap, tableState, type FloorOrder } from "@polaris-app/hospitality/src/model/floor";
+import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type FloorOrder } from "@polaris-app/hospitality/src/model/floor";
 
 const order = (patch: Partial<FloorOrder> = {}): FloorOrder => ({
     status: "open",
@@ -94,5 +94,17 @@ describe("hospitality floor editor geometry", () => {
         for (let run = 0; run < 20; run++) for (const t of tables) chairsOf(t);
         expect(performance.now() - started).toBeLessThan(500);
         expect(planBounds(tables).width).toBe(46);
+    });
+});
+
+describe("hospitality floor: my tables", () => {
+    it("steps back only tables someone else serves, never a free one", () => {
+        expect(servedByOthers({ waiterId: "u-2" }, "u-1")).toBe(true);
+        expect(servedByOthers({ waiterId: "u-1" }, "u-1")).toBe(false);
+        // Opened on a shared device: nobody's, so it is someone else's to the waiter filtering.
+        expect(servedByOthers({ waiterId: null }, "u-1")).toBe(true);
+        expect(servedByOthers(undefined, "u-1")).toBe(false);
+        // Filter off (or a shared device with no one signed in): nothing steps back.
+        expect(servedByOthers({ waiterId: "u-2" }, null)).toBe(false);
     });
 });

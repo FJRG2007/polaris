@@ -365,12 +365,17 @@ const UNDO_WINDOW_MS = 10 * 60_000;
  * it. What the line was is kept in the audit event, which is what an undo
  * puts back - never a copy sent by the device.
  */
-export async function removeLine(lineId: string, actor: Actor, seen?: number, reason = ""): Promise<void> {
+export async function removeLine(lineId: string, actor: Actor, seen?: number, reason = "", approve?: Approve): Promise<void> {
     const line = await prisma.hospitalityOrderLine.findUnique({ where: { id: lineId } });
     if (!line || line.status === "void") return;
-    // The kitchen already has it: the record says why it came off.
-    if (line.status !== "pending" && !reason.trim()) throw new HospitalityRefusal("orders.lineReason");
+    // The kitchen already has it: the record says why it came off, and a
+    // manager signs it - else sent items could be taken off one by one and
+    // the table closed for less than was served.
+    const fired = line.status !== "pending";
+    if (fired && !reason.trim()) throw new HospitalityRefusal("orders.lineReason");
     const order = await liveOrder(line.orderId, actor);
+    if (fired && !approve) throw new HospitalityRefusal("approval.needed");
+    const approvedBy = fired && approve ? await approve(order.venueId) : null;
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, seen);
         if (line.status === "pending") await tx.hospitalityOrderLine.delete({ where: { id: lineId } });
@@ -380,7 +385,7 @@ export async function removeLine(lineId: string, actor: Actor, seen?: number, re
             orderId: order.id,
             subjectId: lineId,
             kind: "line.remove",
-            payload: { reason: reason.trim(), line: { ...line, createdAt: line.createdAt.toISOString(), sentAt: line.sentAt?.toISOString() ?? null, readyAt: line.readyAt?.toISOString() ?? null } }
+            payload: { reason: reason.trim(), approvedBy: approvedBy ? { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } : null, line: { ...line, createdAt: line.createdAt.toISOString(), sentAt: line.sentAt?.toISOString() ?? null, readyAt: line.readyAt?.toISOString() ?? null } }
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });

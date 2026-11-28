@@ -131,3 +131,12 @@ export function planBounds(tables: readonly TableBox[], margin = 1): { x: number
     }
     return { x: minX - margin, y: minY - margin, width: maxX - minX + margin * 2, height: maxY - minY + margin * 2 };
 }
+
+/**
+ * "My tables": a table someone else is serving steps back, so a waiter sees
+ * their own at a glance. Free and dirty tables stay as they are - anyone may
+ * seat or clean them - and nothing is hidden, so a busy table never looks free.
+ */
+export function servedByOthers(order: { readonly waiterId: string | null } | undefined, me: string | null | undefined): boolean {
+    return Boolean(me && order && order.waiterId !== me);
+}

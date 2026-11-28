@@ -20,7 +20,7 @@ import { TABLE_SHAPES } from "../model/order-schemas";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { chairsOf, lastActivity, minutesSince, planBounds, snap, tableState, type TableState } from "../model/floor";
+import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
 import { Armchair, SprayCan, ChefHat, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
@@ -61,6 +61,8 @@ const TableMark = memo(function TableMark(props: {
     onPick: (id: string) => void;
     /** A long press: the table's one quick action (clean it, close an empty check). */
     onLongPress: (id: string) => void;
+    /** "My tables" is on and someone else serves this one. */
+    dimmed?: boolean;
 }) {
     const t = useHospitalityT();
     const { table, order } = props;
@@ -92,7 +94,7 @@ const TableMark = memo(function TableMark(props: {
             role="button"
             tabIndex={0}
             aria-label={label}
-            className="cursor-pointer outline-none"
+            className={props.dimmed ? "cursor-pointer opacity-30 outline-none" : "cursor-pointer outline-none"}
             onPointerDown={() => {
                 cancelPress();
                 press.current.fired = false;
@@ -198,6 +200,8 @@ export function FloorPlan(props: {
     onPick: (id: string) => void;
     onClean: (tableId: string) => void;
     onCloseEmpty: (order: OrderView) => void;
+    /** "My tables": the signed-in waiter's id; tables others serve step back. */
+    mine?: string | null;
 }) {
     const t = useHospitalityT();
     const money = useMoney(props.currency);
@@ -260,7 +264,7 @@ export function FloorPlan(props: {
                     aria-label={props.room.name}
                 >
                     {props.room.tables.map((x) => (
-                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} />
+                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine)} />
                     ))}
                 </svg>
             </div>

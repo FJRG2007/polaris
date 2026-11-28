@@ -30,7 +30,7 @@ export async function readServiceScreenAction(raw: unknown): Promise<Outcome<loa
         // A linked device only ever sees its own venue, whatever it asks for.
         const venueId = user.device ? (input.data.venueId ?? user.venueId ?? null) : input.data.venueId;
         if (user.device) ownVenue(user, venueId);
-        return load.readServiceScreen(venueId);
+        return { ...(await load.readServiceScreen(venueId)), me: user.device ? null : user.id };
     });
 }
 
@@ -68,10 +68,11 @@ export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: num
     }));
 }
 
+/** A pending line just goes; one the kitchen has needs a reason and a manager (account or PIN). */
 export async function removeLineAction(raw: unknown): Promise<Outcome<object>> {
     const input = removeLineInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.removeLine(input.data.lineId, user, input.data.version, input.data.reason), {}));
+    return outcome("hospitality.use", async (user) => (await orders.removeLine(input.data.lineId, user, input.data.version, input.data.reason, approver(user, input.data.pin)), {}));
 }
 
 /** Undo of a removed line, put back from the audit trail. */
