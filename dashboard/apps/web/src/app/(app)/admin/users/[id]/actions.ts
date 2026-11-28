@@ -163,6 +163,8 @@ export async function userCapabilitiesAction(
             ? polar.use
             : permission === "polar.spend"
               ? polar.spend
+              : permission === "polar.servers"
+                ? polar.servers
               : permission === "vpn.use"
                 ? vpn
                 : isAllowed(inheritedStatements, permission, "*");

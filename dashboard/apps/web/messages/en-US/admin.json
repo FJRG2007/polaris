@@ -3185,7 +3185,8 @@
             },
             "polar": {
                 "use": "Talk to Polar",
-                "spend": "Run Polar on this deployment's keys"
+                "spend": "Run Polar on this deployment's keys",
+                "servers": "Use the models on this deployment's servers"
             },
             "terminal": {
                 "control": "Control your terminals from another device"

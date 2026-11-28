@@ -74,6 +74,7 @@
         "arcade_calls": "Jugar en llamadas",
         "polar_use": "Hablar con Polar",
         "polar_spend": "Gastar las claves del despliegue en Polar",
+        "polar_servers": "Usar modelos de los servidores",
         "terminal_control": "Controlar tus terminales",
         "chat_meetings": "Crear enlaces de reunión",
         "deploy_read": "Ver apps, despliegues y registros",

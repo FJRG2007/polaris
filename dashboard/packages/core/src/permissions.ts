@@ -51,6 +51,7 @@ export const PERMISSIONS = [
     "agents.manage",
     "polar.use",
     "polar.spend",
+    "polar.servers",
     "terminal.control",
     "home.read",
     "home.control",
@@ -366,6 +367,9 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     // Every turn on the deployment's keys is billed to its administrator, which
     // is why this is apart from using Polar at all.
     "polar.spend": { area: "Polar", label: "Run Polar on this deployment's keys" },
+    // The models running on this deployment's own servers: free to call, but
+    // they share those machines' memory and cards, so they are granted apart.
+    "polar.servers": { area: "Polar", label: "Use the models on this deployment's servers" },
     // Only the account's own terminals, or ones shared with it: a grant to
     // control somebody else's is never implied by this.
     "terminal.control": { area: "Terminal", label: "Control your terminals from another device" },
@@ -438,6 +442,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     "snippets.write": ["snippets.read"],
     // Spending the deployment's keys on Polar without being able to open it.
     "polar.spend": ["polar.use"],
+    "polar.servers": ["polar.use"],
     // Whoever may deploy anything on this machine may already run a game server
     // on it, so the game-server grants ride along - which also means an operator
     // who set their roles up before these existed does not have to redo them.

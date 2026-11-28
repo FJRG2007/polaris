@@ -3185,7 +3185,8 @@
             },
             "polar": {
                 "use": "Hablar con Polar",
-                "spend": "Usar Polar con las claves del despliegue"
+                "spend": "Usar Polar con las claves del despliegue",
+                "servers": "Usar los modelos de los servidores del despliegue"
             },
             "terminal": {
                 "control": "Controlar tus terminales desde otro dispositivo"
