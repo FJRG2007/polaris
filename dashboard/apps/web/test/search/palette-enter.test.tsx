@@ -13,7 +13,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 const push = vi.fn();
 const show = vi.fn();
-const late = vi.hoisted(() => ({ resolve: null as null | ((body: { recent: unknown[] }) => void) }));
+const late = vi.hoisted(() => ({
+    resolve: null as null | ((body: { recent: unknown[] }) => void)
+}));
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push }),
@@ -28,7 +30,13 @@ vi.mock("@polaris/ui", async (original) => ({
 vi.mock("@/app/(app)/search-actions", () => ({
     clearSearchHistoryAction: vi.fn(async () => ({})),
     forgetSearchAction: vi.fn(async () => ({})),
-    listRecentSearchesAction: vi.fn(async () => ({ recent: [] })),
+    // What the account remembers is held back until the test lets it arrive.
+    listRecentSearchesAction: vi.fn(
+        () =>
+            new Promise<{ recent: unknown[] }>((resolve) => {
+                late.resolve = resolve;
+            })
+    ),
     recordSearchAction: vi.fn(async () => ({}))
 }));
 
@@ -52,15 +60,11 @@ beforeEach(() => {
     } catch {
         // No storage in this environment; the panel works without it.
     }
+    // The panel's read of recent searches reaches `listRecentSearchesAction`
+    // through the shared-polls forwarder in test/setup/app-polls, not fetch.
     vi.stubGlobal(
         "fetch",
-        vi.fn(async (input: string) => {
-            if (String(input).startsWith("/api/search/recent"))
-                return new Promise<Response>((resolve) => {
-                    late.resolve = (body) => resolve(Response.json(body));
-                });
-            return Response.json({ hits: [], resources: [] });
-        })
+        vi.fn(async () => Response.json({ hits: [], resources: [] }))
     );
 });
 
@@ -101,8 +105,22 @@ describe("Enter in the search panel", () => {
         await waitFor(() => expect(late.resolve).not.toBeNull());
         late.resolve!({
             recent: [
-                { kind: "result", scope: "tasks", term: "", label: "Late one", href: "/tasks/late-1", usedAt: new Date().toISOString() },
-                { kind: "result", scope: "tasks", term: "", label: "Late two", href: "/tasks/late-2", usedAt: new Date().toISOString() }
+                {
+                    kind: "result",
+                    scope: "tasks",
+                    term: "",
+                    label: "Late one",
+                    href: "/tasks/late-1",
+                    usedAt: new Date().toISOString()
+                },
+                {
+                    kind: "result",
+                    scope: "tasks",
+                    term: "",
+                    label: "Late two",
+                    href: "/tasks/late-2",
+                    usedAt: new Date().toISOString()
+                }
             ]
         });
         await screen.findByText("Late one");
