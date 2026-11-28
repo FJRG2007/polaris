@@ -731,7 +731,14 @@
         "readyNo": "Para llevar {no}, listo",
         "call": "Llamar",
         "uncall": "Aún no",
-        "collected": "Recogido"
+        "collected": "Recogido",
+        "sendPay": "Enviar y cobrar",
+        "paidNo": "Para llevar {no}, pagado",
+        "paidReadyNo": "Para llevar {no}, pagado y listo",
+        "paidTicket": "Pagado {amount} - {ticket}",
+        "paidHint": "Pagado. Llama al número cuando esté listo.",
+        "paidReadyHint": "Llamado. Márcalo recogido al entregarlo.",
+        "receipt": "Imprimir ticket"
     },
     "pickup": {
         "notTakeaway": "Este pedido no tiene número de recogida."

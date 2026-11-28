@@ -94,9 +94,20 @@ export interface OrderView {
     readonly readyAt: string | null;
 }
 
+/** A takeaway paid at the counter and not handed over yet: it stays on the service strip. */
+export interface PaidPickup {
+    readonly id: string;
+    readonly pickupNo: number;
+    readonly readyAt: string | null;
+    readonly ticketNo: string | null;
+    readonly total: number;
+}
+
 export interface ServiceView {
     readonly rooms: RoomView[];
     readonly orders: OrderView[];
+    /** Paid takeaways still waiting to be collected (the last twelve hours), oldest number first. */
+    readonly pickups?: PaidPickup[];
 }
 
 const discountSchema = z.object({ kind: z.enum(["percent", "amount"]), value: z.number(), reason: z.string() });
@@ -115,7 +126,8 @@ export function readModifiers(raw: unknown): PricedModifier[] {
 
 /** A venue's rooms and tables and every order still open, with its totals. */
 export async function readService(venueId: string): Promise<ServiceView> {
-    const [rooms, orders, paid] = await Promise.all([
+    const since = new Date(Date.now() - 12 * 3_600_000);
+    const [rooms, orders, paid, pickups] = await Promise.all([
         prisma.hospitalityRoom.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -133,11 +145,17 @@ export async function readService(venueId: string): Promise<ServiceView> {
         }),
         // One row per table: the newest check paid there in the last twelve hours (a service).
         prisma.hospitalityOrder.findMany({
-            where: { venueId, status: "paid", tableId: { not: null }, refunds: { none: { kind: "reopen" } }, closedAt: { gte: new Date(Date.now() - 12 * 3_600_000) } },
+            where: { venueId, status: "paid", tableId: { not: null }, refunds: { none: { kind: "reopen" } }, closedAt: { gte: since } },
             orderBy: { closedAt: "desc" },
             distinct: ["tableId"],
             select: { id: true, tableId: true, ticketNo: true, total: true, closedAt: true },
             take: 500
+        }),
+        prisma.hospitalityOrder.findMany({
+            where: { venueId, status: "paid", pickupNo: { not: null }, collectedAt: null, closedAt: { gte: since } },
+            orderBy: { pickupNo: "asc" },
+            select: { id: true, pickupNo: true, readyAt: true, ticketNo: true, total: true },
+            take: 100
         })
     ]);
     const lastPaid = new Map(paid.map((o) => [o.tableId, { orderId: o.id, ticketNo: o.ticketNo, total: o.total, closedAt: (o.closedAt ?? new Date()).toISOString() }]));
@@ -201,7 +219,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 pickupNo: order.pickupNo ?? null,
                 readyAt: order.readyAt?.toISOString() ?? null
             };
-        })
+        }),
+        pickups: pickups.map((o) => ({ id: o.id, pickupNo: o.pickupNo ?? 0, readyAt: o.readyAt?.toISOString() ?? null, ticketNo: o.ticketNo, total: o.total }))
     };
 }
 

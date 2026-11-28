@@ -731,7 +731,14 @@
         "readyNo": "Takeaway {no}, ready",
         "call": "Call",
         "uncall": "Not ready",
-        "collected": "Collected"
+        "collected": "Collected",
+        "sendPay": "Send and pay",
+        "paidNo": "Takeaway {no}, paid",
+        "paidReadyNo": "Takeaway {no}, paid and ready",
+        "paidTicket": "Paid {amount} - {ticket}",
+        "paidHint": "Paid. Call the number when it is ready.",
+        "paidReadyHint": "Called. Mark it collected when it is handed over.",
+        "receipt": "Print receipt"
     },
     "pickup": {
         "notTakeaway": "This order has no pickup number."

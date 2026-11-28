@@ -32,7 +32,7 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, PackageCheck, ShoppingBag, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, User, UserRoundCog, UserX, X } from "lucide-react";
-import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
+import type { LineView, OrderView, PaidPickup, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { sendOrQueue, useOfflineQueue } from "./offline";
@@ -89,6 +89,15 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const byTable = useMemo(() => new Map((service?.orders ?? []).map((o) => [o.tableId, o])), [service]);
     const table = service?.rooms.flatMap((r) => r.tables).find((x) => x.id === tableId) ?? (takeawayId ? takeawayTable(takeawayId) : null);
     const takeaways = useMemo(() => (service?.orders ?? []).filter((o) => o.pickupNo !== null), [service]);
+    /** Paid at the counter, not collected yet: still on the strip until it is handed over. */
+    const paidPickups = service?.pickups ?? [];
+    const [paidId, setPaidId] = useState<string | null>(null);
+    const paidPickup = paidPickups.find((p) => p.id === paidId) ?? null;
+    const pick = (next: { table?: string | null; takeaway?: string | null; paid?: string | null }) => {
+        setTableId(next.table ?? null);
+        setTakeawayId(next.takeaway ?? null);
+        setPaidId(next.paid ?? null);
+    };
     const busy = useMemo(() => new Set((service?.orders ?? []).flatMap((o) => (o.tableId ? [o.tableId] : []))), [service]);
 
     // One tap from the floor: a table left to clean is clean, a check nobody ordered on is closed.
@@ -123,7 +132,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
 
     return (
         <div className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col md:flex-row">
-            <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden p-3", table ? "hidden md:flex" : "flex")}>
+            <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden p-3", table || paidPickup ? "hidden md:flex" : "flex")}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     {service.rooms.map((r) => (
                         <Button className={TOUCH} key={r.id} variant={r.id === room.id ? "primary" : "outline"} size={basic ? "lg" : "md"} onClick={() => setRoomId(r.id)}>
@@ -131,7 +140,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                         </Button>
                     ))}
                     {editing ? null : (
-                        <Button className={TOUCH} variant="outline" size={basic ? "lg" : "md"} onClick={() => { setTableId(null); setTakeawayId(crypto.randomUUID()); }}>
+                        <Button className={TOUCH} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
                             <ShoppingBag aria-hidden /> {t("takeaway.new")}
                         </Button>
                     )}
@@ -142,10 +151,23 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             variant={o.id === takeawayId ? "primary" : "ghost"}
                             size={basic ? "lg" : "md"}
                             aria-label={t(o.readyAt ? "takeaway.readyNo" : "takeaway.no", { no: o.pickupNo ?? 0 })}
-                            onClick={() => { setTableId(null); setTakeawayId(o.id); }}
+                            onClick={() => pick({ takeaway: o.id })}
                         >
                             {o.readyAt ? <BellRing className="text-green-700 dark:text-green-400" aria-hidden /> : null}
                             <span className="tabular-nums">#{o.pickupNo}</span>
+                        </Button>
+                    ))}
+                    {editing ? null : paidPickups.map((p) => (
+                        <Button
+                            className={TOUCH}
+                            key={p.id}
+                            variant={p.id === paidId ? "primary" : "ghost"}
+                            size={basic ? "lg" : "md"}
+                            aria-label={t(p.readyAt ? "takeaway.paidReadyNo" : "takeaway.paidNo", { no: p.pickupNo })}
+                            onClick={() => pick({ paid: p.id })}
+                        >
+                            {p.readyAt ? <BellRing className="text-green-700 dark:text-green-400" aria-hidden /> : <Euro className="text-muted-foreground" aria-hidden />}
+                            <span className="tabular-nums">#{p.pickupNo}</span>
                         </Button>
                     ))}
                     {me && !editing && (mineOnly || service.orders.some((o) => o.waiterId === me)) ? (
@@ -175,7 +197,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                         }
                     />
                 ) : (
-                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => { setTakeawayId(null); setTableId(id); }} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} />
+                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => pick({ table: id })} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} />
                 )}
             </section>
             {table ? (
@@ -193,10 +215,12 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     onOptimistic={patchWaiter}
                     busy={busy}
                     onMoved={(id) => { setTableId(id); load(); }}
-                    onClose={() => { setTableId(null); setTakeawayId(null); }}
+                    onClose={() => pick({})}
                     onChanged={load}
+                    onPaidTakeaway={(id) => pick({ paid: id })}
                 />
             ) : null}
+            {paidPickup && !table ? <PaidPickupPanel key={paidPickup.id} pickup={paidPickup} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onChanged={load} onClose={() => pick({})} /> : null}
             {handing ? <HandoverDialog venueId={venueId} orders={service.orders} onOptimistic={patchWaiter} onDone={load} onClose={() => setHanding(false)} /> : null}
         </div>
     );
@@ -235,6 +259,8 @@ function OrderPanel(props: {
     onMoved: (tableId: string) => void;
     onClose: () => void;
     onChanged: () => void;
+    /** A takeaway just paid: the screen shows it as waiting to be collected. */
+    onPaidTakeaway?: (orderId: string) => void;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -250,6 +276,8 @@ function OrderPanel(props: {
     const remakeReasons = useReasons(venue, "remake");
     const [sending, setSending] = useState(false);
     const [paying, setPaying] = useState(false);
+    /** "Send and pay" at the counter: the payment opens as soon as the order is on the check. */
+    const [payNext, setPayNext] = useState(false);
     const [discounting, setDiscounting] = useState<LineView | "order" | null>(null);
     const [moving, setMoving] = useState(false);
     const [voiding, setVoiding] = useState(false);
@@ -356,6 +384,16 @@ function OrderPanel(props: {
             setSending(false);
         }
     };
+
+    useEffect(() => {
+        if (!payNext || sending) return;
+        // A send that failed left the drafts on screen: nothing to pay yet.
+        if (drafts.length > 0) return setPayNext(false);
+        if (props.order && props.order.lines.length > 0 && queue.waiting === 0) {
+            setPayNext(false);
+            setPaying(true);
+        }
+    }, [payNext, sending, drafts.length, props.order, queue.waiting]);
 
     /** "Marchar": the next course held on the check goes to the kitchen now. */
     const fireNext = async () => {
@@ -654,6 +692,11 @@ function OrderPanel(props: {
                         <SkipForward aria-hidden /> {t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) })}
                     </Button>
                 ) : null}
+                {props.takeaway && drafts.length > 0 ? (
+                    <Button className={TOUCH} variant="outline" size="lg" disabled={sending} onClick={() => { setPayNext(true); void send(); }}>
+                        <Euro aria-hidden /> {t("takeaway.sendPay")}
+                    </Button>
+                ) : null}
                 <Button className={TOUCH} size="lg" onClick={send} disabled={sending || (drafts.length === 0 && !firesSomething)}>
                     <Send aria-hidden /> {t("order.send")}
                 </Button>
@@ -671,7 +714,8 @@ function OrderPanel(props: {
                         setPaying(false);
                         notice(t("pay.done", { ticket: ticketNo ?? "" }), "receipt", printed, () => printReceiptAction({ orderId }));
                         props.onChanged();
-                        props.onClose();
+                        if (props.takeaway && props.order?.pickupNo && props.onPaidTakeaway) props.onPaidTakeaway(orderId);
+                        else props.onClose();
                     }}
                 />
             ) : null}
@@ -820,7 +864,7 @@ function takeawayTable(orderId: string): TableView {
 }
 
 /** Call a takeaway's number (or take the call back), and hand it over. */
-function PickupButtons(props: { order: OrderView; onChanged: () => void; onClose: () => void }) {
+function PickupButtons(props: { order: { readonly id: string; readonly readyAt: string | null }; onChanged: () => void; onClose: () => void }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [busy, setBusy] = useState(false);
@@ -845,5 +889,47 @@ function PickupButtons(props: { order: OrderView; onChanged: () => void; onClose
         <Button className={TOUCH} variant="outline" disabled={busy} onClick={() => run(() => callOrderAction({ orderId: id, ready: true }))}>
             <BellRing aria-hidden /> {t("takeaway.call")}
         </Button>
+    );
+}
+
+/** A paid takeaway waiting at the counter: call it, hand it over, or print its receipt again. */
+function PaidPickupPanel(props: { pickup: PaidPickup; currency: string; onChanged: () => void; onClose: () => void }) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const money = useMoney(props.currency);
+    const notice = usePrintNotice();
+    const [printing, setPrinting] = useState(false);
+    const orderId = props.pickup.id;
+    const reprint = () => {
+        setPrinting(true);
+        unwrap(() => printReceiptAction({ orderId }), t("errors.saveFailed"))
+            .then((answer) => notice(t("takeaway.receipt"), "receipt", answer.printed, () => printReceiptAction({ orderId })))
+            .catch((caught: Error) => toast.show({ title: t("print.slip.failed"), body: caught.message }))
+            .finally(() => setPrinting(false));
+    };
+    return (
+        <section className="flex min-h-0 w-full min-w-0 flex-col border-s bg-background md:w-[28rem] lg:w-[34rem]" aria-label={t("takeaway.no", { no: props.pickup.pickupNo })}>
+            <header className="flex min-w-0 items-center gap-2 border-b p-2">
+                <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
+                    <ArrowLeft aria-hidden />
+                </Button>
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <h2 className="truncate text-lg font-semibold">{t("takeaway.no", { no: props.pickup.pickupNo })}</h2>
+                    <span className="truncate text-xs text-muted-foreground" title={props.pickup.ticketNo ?? ""}>
+                        {t("takeaway.paidTicket", { ticket: props.pickup.ticketNo ?? "", amount: money(props.pickup.total) })}
+                    </span>
+                </div>
+            </header>
+            <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 p-4 text-center">
+                <span className="text-6xl font-bold tabular-nums">#{props.pickup.pickupNo}</span>
+                <p className="text-sm text-muted-foreground">{t(props.pickup.readyAt ? "takeaway.paidReadyHint" : "takeaway.paidHint")}</p>
+                <PickupButtons order={props.pickup} onChanged={props.onChanged} onClose={props.onClose} />
+            </div>
+            <footer className="flex min-w-0 flex-wrap items-center justify-end gap-2 border-t p-2">
+                <Button className={TOUCH} variant="outline" size="lg" disabled={printing} onClick={reprint}>
+                    <Receipt aria-hidden /> {t("takeaway.receipt")}
+                </Button>
+            </footer>
+        </section>
     );
 }
