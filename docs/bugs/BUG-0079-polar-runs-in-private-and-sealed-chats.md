@@ -14,7 +14,7 @@ related:
   - dashboard/apps/web/src/lib/mcp/tools/chat.ts
   - dashboard/apps/web/src/app/(app)/chat/composer.tsx
   - dashboard/apps/web/src/app/(app)/chat/channel-view.tsx
-  - docs/vulnerabilities/VULN-0053-polar-reads-private-and-sealed-chats.md
+  - docs/vulnerabilities/VULN-0054-polar-reads-private-and-sealed-chats.md
 reported: 2026-11-28
 fixed: 2026-11-28
 fix_commit:

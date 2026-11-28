@@ -1,5 +1,5 @@
 ---
-id: VULN-0053
+id: VULN-0054
 title: Sealed and private chat text reaches Polar, the model provider and MCP chat tools
 status: fixed
 severity: medium

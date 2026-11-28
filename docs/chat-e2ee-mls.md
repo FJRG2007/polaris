@@ -318,7 +318,7 @@ on the device, through `openSealed`, with the same page cache.
 
 ## Server-run members: the design (decided; access built)
 
-**Polar is no longer one of them (2026-11-28, BUG-0079 / VULN-0053).** At the
+**Polar is no longer one of them (2026-11-28, BUG-0079 / VULN-0054).** At the
 owner's request this reverses the earlier decision below: Polar and app
 commands (`/polar`, `/task`) are off in every sealed conversation, as with
 advanced chat privacy, through one check (`lib/chat/apps-off.ts`). Polar's
