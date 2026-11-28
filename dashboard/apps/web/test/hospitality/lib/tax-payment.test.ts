@@ -54,7 +54,7 @@ function check(taxIncluded: boolean, lines: Array<{ unitPrice: number; taxRateBp
     };
 }
 
-const payment = (method: "cash" | "card", amount: number) => ({ orderId: ORDER, payments: [{ id: PAY, method, amount, tip: 0, tendered: 0, lineIds: [] as string[] }] });
+const payment = (method: "cash" | "card", amount: number) => ({ orderId: ORDER, payments: [{ id: PAY, method, amount, tip: 0, tendered: 0, lineIds: [] as string[], accountId: null }] });
 
 describe("hospitality payments with tax and rounding", () => {
     beforeEach(() => {

@@ -20025,8 +20025,9 @@ model HospitalityPayment {
     id        String   @id @db.Uuid
     orderId   String   @db.Uuid
     shiftId   String?  @db.Uuid
-    // cash, card, other.
+    // cash, card, other, account (charged to a customer's tab: accountId).
     method    String
+    accountId String?  @db.Uuid
     amount    Int
     tip       Int      @default(0)
     // What the customer handed over (cash), to print the change.
@@ -20043,6 +20044,46 @@ model HospitalityPayment {
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
     @@index([orderId])
+    @@index([shiftId, method])
+    @@index([accountId])
+}
+
+// A customer's tab at a venue: checks charged to it (payments with method
+// "account") and paid off later (settlements). It owes the difference. Never
+// deleted while it owes anything; closed instead.
+model HospitalityAccount {
+    // Made by the device, so a retried create is the same account.
+    id        String    @id @db.Uuid
+    venueId   String    @db.Uuid
+    name      String
+    phone     String    @default("")
+    note      String    @default("")
+    // The most it may owe, in cents; 0 = no limit.
+    limit     Int       @default(0)
+    closedAt  DateTime?
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+
+    settlements HospitalityAccountSettlement[]
+
+    @@index([venueId, closedAt])
+}
+
+// Money paid against a tab, counted in the shift (and drawer, if cash) that took it.
+model HospitalityAccountSettlement {
+    id        String   @id @db.Uuid
+    accountId String   @db.Uuid
+    shiftId   String?  @db.Uuid
+    // cash or card.
+    method    String
+    amount    Int
+    byId      String?  @db.Uuid
+    byName    String   @default("")
+    createdAt DateTime @default(now())
+
+    account HospitalityAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+    @@index([accountId])
     @@index([shiftId, method])
 }
 

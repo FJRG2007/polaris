@@ -18,11 +18,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { OrderView } from "../lib/orders";
 import { useOfflineQueue, type OfflineQueue } from "./offline";
 import type { OpenCheck } from "../lib/service-load";
+import { AccountPicker, AccountsPanel } from "./accounts-panel";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
-import { Banknote, CreditCard, Gift, Minus, Percent, Plus } from "lucide-react";
+import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, readTillScreenAction, setDiscountAction } from "../actions/till";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
 
@@ -98,12 +99,14 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 <h2 className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
                 <Report report={till.report} money={money} hideExpected />
                 <OpenChecks checks={checks} money={money} onCollect={setCollecting} />
+                <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} />
             </section>
             {collecting && venue ? (
                 <PayDialog
                     order={collecting}
                     queue={queue}
                     currency={venue.currency}
+                    venueId={venue.id}
                     cashRounding={venue.cashRoundingCents}
                     onClose={() => { setCollecting(null); load(); }}
                     onPaid={(ticketNo) => {
@@ -210,7 +213,10 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
             <Row label={t("till.orders")} value={String(report.orders)} />
             <Row label={t("till.sales")} value={money(report.sales)} strong />
             {report.byMethod.map((m) => (
-                <Row key={m.method} label={t(`pay.methods.${m.method === "card" ? "card" : m.method === "cash" ? "cash" : "other"}`)} value={money(m.amount)} />
+                <Row key={m.method} label={t(`pay.methods.${m.method === "card" || m.method === "cash" || m.method === "account" ? m.method : "other"}`)} value={money(m.amount)} />
+            ))}
+            {report.settled.map((s) => (
+                <Row key={`settled-${s.method}`} label={t("till.settled", { method: t(`pay.methods.${s.method === "card" ? "card" : "cash"}`) })} value={money(s.amount)} />
             ))}
             <Row label={t("till.discounts")} value={money(report.discounts)} />
             <Row label={t("till.tips")} value={money(report.tips)} />
@@ -256,6 +262,7 @@ export function TaxRows({ totals, money }: { totals: OrderTotals; money: (c: num
 export function PayDialog(props: {
     order: OrderView;
     currency: string;
+    venueId: string;
     /** The venue's cash rounding step in cents (0: none). */
     cashRounding: number;
     queue: OfflineQueue;
@@ -276,6 +283,8 @@ export function PayDialog(props: {
     const [tipTyped, setTipTyped] = useState("");
     const [tendered, setTendered] = useState("");
     const [pending, setPending] = useState(false);
+    /** Choosing the tab to charge this payment to. */
+    const [onAccount, setOnAccount] = useState(false);
     // A ref, not state: two taps in one frame both see `pending` false.
     const busy = useRef(false);
     // One payment id per amount, method and tip while the dialog is open, so a
@@ -292,14 +301,16 @@ export function PayDialog(props: {
     const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
     const cashTotal = settle.amount + tip;
     const typed = parsePrice(tendered);
-    const pay = (method: "cash" | "card", handed: number) => {
+    const pay = (method: "cash" | "card" | "account", handed: number, accountId: string | null = null) => {
         if (busy.current || due <= 0) return;
         busy.current = true;
         setPending(true);
         const lineIds = mode === "items" ? [...chosen] : [];
         const amount = method === "cash" ? settle.amount : due;
-        const id = paymentId(`${method}:${amount}:${tip}:${lineIds.join(",")}`);
-        const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip, tendered: handed, lineIds }] };
+        // A tab carries no tip: it is added when the account is paid off, if at all.
+        const tipped = method === "account" ? 0 : tip;
+        const id = paymentId(`${method}:${amount}:${tipped}:${lineIds.join(",")}:${accountId ?? ""}`);
+        const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip: tipped, tendered: handed, lineIds, accountId }] };
         const change = () => method === "cash" && handed > cashTotal && toast.show({ title: t("pay.change", { amount: money(changeDue(cashTotal, handed)) }) });
         // A payment is shown as done only once the server took it, or once it is in this
         // device's queue that replays it (same id, so it is stored once) when the server is back.
@@ -354,6 +365,11 @@ export function PayDialog(props: {
                 <DialogHeader>
                     <DialogTitle>{t("pay.title", { amount: money(total) })}</DialogTitle>
                 </DialogHeader>
+                {onAccount ? (
+                    <div className="max-h-[75dvh] overflow-y-auto">
+                        <AccountPicker venueId={props.venueId} amount={due} money={money} disabled={pending} onPick={(account) => pay("account", 0, account.id)} onBack={() => setOnAccount(false)} />
+                    </div>
+                ) : (
                 <div className="flex max-h-[75dvh] flex-col gap-3 overflow-y-auto">
                     <TaxRows totals={props.order.totals} money={money} />
                     <div className="grid grid-cols-3 gap-1.5">
@@ -434,12 +450,16 @@ export function PayDialog(props: {
                             <Button className={TOUCH} size="lg" disabled={pending} onClick={() => pay("card", 0)}>
                                 <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
                             </Button>
+                            <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => setOnAccount(true)}>
+                                <NotebookPen aria-hidden /> {t("pay.onAccount", { amount: money(due) })}
+                            </Button>
                             {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}
                         </>
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("pay.pickItems")}</p>
                     )}
                 </div>
+                )}
             </DialogContent>
         </Dialog>
     );

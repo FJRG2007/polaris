@@ -291,7 +291,8 @@
         "noPlace": "Sin mesa",
         "checkPaid": "{paid} ya pagado",
         "collect": "Cobrar",
-        "rounding": "Redondeo caja"
+        "rounding": "Redondeo caja",
+        "settled": "Saldado ({method})"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -303,7 +304,8 @@
         "methods": {
             "cash": "Efectivo",
             "card": "Tarjeta",
-            "other": "Otro"
+            "other": "Otro",
+            "account": "A cuenta"
         },
         "modes": {
             "whole": "Todo",
@@ -320,7 +322,8 @@
         "subtotal": "Subtotal",
         "taxIn": "Impuesto {rate} de {base}",
         "taxOn": "Impuesto {rate} s/ {base}",
-        "cashRounded": "Efectivo {amount} (redondeo {rounding})"
+        "cashRounded": "Efectivo {amount} (redondeo {rounding})",
+        "onAccount": "A cuenta {amount}"
     },
     "discount": {
         "title": "Descuento",
@@ -382,5 +385,34 @@
         "offline": "Sin conexion: {count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",
         "offlineHint": "Sigue trabajando: todo queda guardado y se envia al volver",
         "syncing": "Enviando {count, plural, one {# cambio} other {# cambios}} guardados"
+    },
+    "accounts": {
+        "title": "Cuentas fiadas",
+        "new": "Nueva cuenta",
+        "edit": "Editar {name}",
+        "search": "Buscar cuenta",
+        "empty": "Aún no hay cuentas.",
+        "noMatch": "Ninguna cuenta coincide.",
+        "name": "Nombre",
+        "phone": "Teléfono",
+        "limit": "Límite",
+        "noLimit": "Sin límite",
+        "limitOf": "Límite {amount}",
+        "note": "Nota",
+        "owesNow": "Debe {amount}",
+        "close": "Cerrar cuenta",
+        "stillOwesHint": "Salda primero lo que debe.",
+        "settle": "Saldar",
+        "settleTitle": "Saldar {name}",
+        "settledAll": "Cuenta saldada",
+        "settledPart": "Aún debe {amount}",
+        "pickHint": "Cargar {amount} a:",
+        "charge": "Cargar",
+        "full": "Sin crédito",
+        "back": "Volver",
+        "gone": "Esa cuenta está cerrada o ya no existe.",
+        "stillOwes": "Esta cuenta aún debe dinero. Sáldala antes.",
+        "overLimit": "La cuenta superaría su límite de crédito.",
+        "overpaid": "Es más de lo que debe la cuenta."
     }
 }

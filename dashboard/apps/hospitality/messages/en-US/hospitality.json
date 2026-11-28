@@ -291,7 +291,8 @@
         "noPlace": "No table",
         "checkPaid": "{paid} already paid",
         "collect": "Collect",
-        "rounding": "Cash rounding"
+        "rounding": "Cash rounding",
+        "settled": "Accounts settled ({method})"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -303,7 +304,8 @@
         "methods": {
             "cash": "In cash",
             "card": "Card",
-            "other": "Other"
+            "other": "Other",
+            "account": "On account"
         },
         "modes": {
             "whole": "All",
@@ -320,7 +322,8 @@
         "subtotal": "Subtotal",
         "taxIn": "Tax {rate} on {base}",
         "taxOn": "Tax {rate} on {base}",
-        "cashRounded": "Cash {amount} (rounded {rounding})"
+        "cashRounded": "Cash {amount} (rounded {rounding})",
+        "onAccount": "On account {amount}"
     },
     "discount": {
         "title": "Discount",
@@ -382,5 +385,34 @@
         "offline": "No connection to the server: {count, plural, =0 {nothing waiting} one {# waiting} other {# waiting}}",
         "offlineHint": "Keep working: everything is saved here and sent when it is back",
         "syncing": "Sending {count, plural, one {# item} other {# items}} saved here"
+    },
+    "accounts": {
+        "title": "House accounts",
+        "new": "New account",
+        "edit": "Edit {name}",
+        "search": "Find an account",
+        "empty": "No accounts yet.",
+        "noMatch": "No account matches.",
+        "name": "Name",
+        "phone": "Phone",
+        "limit": "Credit limit",
+        "noLimit": "No limit",
+        "limitOf": "Limit {amount}",
+        "note": "Note",
+        "owesNow": "Owes {amount}",
+        "close": "Close account",
+        "stillOwesHint": "Settle what it owes first.",
+        "settle": "Settle",
+        "settleTitle": "Settle {name}",
+        "settledAll": "Account settled",
+        "settledPart": "{amount} still owed",
+        "pickHint": "Charge {amount} to:",
+        "charge": "Charge",
+        "full": "Over limit",
+        "back": "Back",
+        "gone": "That account is closed or no longer exists.",
+        "stillOwes": "This account still owes money. Settle it first.",
+        "overLimit": "This would take the account over its credit limit.",
+        "overpaid": "That is more than the account owes."
     }
 }

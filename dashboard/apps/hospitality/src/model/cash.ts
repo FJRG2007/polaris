@@ -23,8 +23,15 @@ export interface ShiftMove {
     readonly amount: number;
 }
 
-export function expectedCash(float: number, payments: readonly ShiftPayment[], moves: readonly ShiftMove[]): number {
-    const sales = payments.filter((p) => p.method === "cash").reduce((sum, p) => sum + p.amount + p.tip, 0);
+/** Money paid against a customer's tab during the shift. */
+export interface ShiftSettlement {
+    readonly method: string;
+    readonly amount: number;
+}
+
+export function expectedCash(float: number, payments: readonly ShiftPayment[], moves: readonly ShiftMove[], settlements: readonly ShiftSettlement[] = []): number {
+    const sales = payments.filter((p) => p.method === "cash").reduce((sum, p) => sum + p.amount + p.tip, 0)
+        + settlements.filter((s) => s.method === "cash").reduce((sum, s) => sum + s.amount, 0);
     const moved = moves.reduce((sum, m) => sum + (m.kind === "in" ? m.amount : m.kind === "out" ? -m.amount : 0), 0);
     return float + sales + moved;
 }
@@ -70,6 +77,8 @@ export interface ShiftReport {
     readonly products: ReadonlyArray<{ name: string; quantity: number; total: number }>;
     readonly cashIn: number;
     readonly cashOut: number;
+    /** Tabs paid off this shift, per method (not sales: the sale was the check charged to the tab). */
+    readonly settled: ReadonlyArray<{ method: string; amount: number }>;
     readonly expected: number;
 }
 
@@ -91,7 +100,11 @@ export function shiftReport(input: {
     orders: readonly ReportOrder[];
     payments: readonly ShiftPayment[];
     moves: readonly ShiftMove[];
+    settlements?: readonly ShiftSettlement[];
 }): ShiftReport {
+    const settlements = input.settlements ?? [];
+    const settled = new Map<string, number>();
+    for (const s of settlements) settled.set(s.method, (settled.get(s.method) ?? 0) + s.amount);
     const paid = input.orders.filter((o) => o.status === "paid");
     const methods = new Map<string, { amount: number; count: number }>();
     for (const p of input.payments) {
@@ -140,6 +153,7 @@ export function shiftReport(input: {
             .sort((a, b) => b.total - a.total),
         cashIn,
         cashOut,
-        expected: expectedCash(input.float, input.payments, input.moves)
+        settled: [...settled.entries()].map(([method, amount]) => ({ method, amount })),
+        expected: expectedCash(input.float, input.payments, input.moves, settlements)
     };
 }

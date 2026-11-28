@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { chargeable } from "./accounts";
 import { Prisma, prisma } from "@polaris/db";
 import { readDiscount } from "./orders";
 import { HospitalityRefusal } from "./outcome";
@@ -176,6 +177,8 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
         // An item already paid for on another till cannot be paid for again.
         const paidLines = new Set(order.payments.flatMap((p) => p.lineIds));
         if (fresh.some((p) => p.lineIds.some((id) => paidLines.has(id)))) throw new HospitalityRefusal("orders.changed");
+        // A charge to a tab: the account must be this venue's, open and within its limit.
+        for (const p of fresh) if (p.method === "account" && p.accountId) await chargeable(tx, p.accountId, order.venueId, p.amount);
         const closes = paidBefore + paidNow === totals.total;
         await tx.hospitalityPayment.createMany({
             data: rounded.map((p) => ({
@@ -188,6 +191,7 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
                 tip: p.tip,
                 tendered: p.tendered,
                 lineIds: p.lineIds,
+                accountId: p.method === "account" ? p.accountId : null,
                 byId: actor.device ? null : actor.id,
                 byName: actor.name
             }))
@@ -199,7 +203,7 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
                 shiftId: shift.id,
                 subjectId: p.id,
                 kind: "payment.add",
-                payload: { method: p.method, amount: p.amount, rounding: p.rounding, tip: p.tip, tendered: p.tendered, lineIds: p.lineIds }
+                payload: { method: p.method, amount: p.amount, rounding: p.rounding, tip: p.tip, tendered: p.tendered, lineIds: p.lineIds, accountId: p.accountId }
             });
         }
         let ticketNo: string | null = null;
@@ -278,15 +282,17 @@ export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void
 }
 
 async function reportOf(shift: { id: string; float: number }): Promise<ShiftReport> {
-    const [orders, payments, moves] = await Promise.all([
+    const [orders, payments, moves, settlements] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true }, take: 10_000 }),
         prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true } }),
-        prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } })
+        prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } }),
+        prisma.hospitalityAccountSettlement.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true } })
     ]);
     return shiftReport({
         float: shift.float,
         payments,
         moves,
+        settlements,
         orders: orders.map((o) => {
             const lines = o.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) }));
             const totals = orderTotals(lines, readDiscount(o.discount), o.taxIncluded);

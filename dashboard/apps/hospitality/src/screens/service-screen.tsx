@@ -418,6 +418,7 @@ function OrderPanel(props: {
                     order={props.order}
                     queue={queue}
                     currency={venue?.currency ?? "EUR"}
+                    venueId={props.venueId}
                     cashRounding={venue?.cashRoundingCents ?? 0}
                     onClose={() => { setPaying(false); props.onChanged(); }}
                     onPaid={(ticketNo) => {

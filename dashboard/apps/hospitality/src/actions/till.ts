@@ -8,12 +8,13 @@
  */
 
 import * as till from "../lib/till";
+import * as accounts from "../lib/accounts";
 import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { cashMoveInput, discountInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, shiftCloseInput, shiftOpenInput, tillScreenInput } from "../model/till-schemas";
+import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, shiftCloseInput, shiftOpenInput, tillScreenInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
@@ -95,4 +96,26 @@ export async function closeShiftAction(
     const input = shiftCloseInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ closed: await till.closeShift(input.data.venueId, input.data.counted, user) }));
+}
+
+/** A venue's open tabs with what each owes: a waiter picks one to charge a check to. */
+export async function readAccountsAction(raw: unknown): Promise<Outcome<{ accounts: accounts.AccountView[] }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        ownVenue(user, input.data.venueId);
+        return { accounts: await accounts.readAccounts(input.data.venueId) };
+    });
+}
+
+export async function saveAccountAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = accountInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ id: await accounts.saveAccount(input.data, user) }));
+}
+
+export async function settleAccountAction(raw: unknown): Promise<Outcome<{ owed: number }>> {
+    const input = settleInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ owed: await accounts.settleAccount(input.data, user) }));
 }

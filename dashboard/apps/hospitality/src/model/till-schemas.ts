@@ -35,7 +35,7 @@ export const discountInput = z.object({
 });
 export type DiscountInput = z.infer<typeof discountInput>;
 
-export const PAYMENT_METHODS = ["cash", "card", "other"] as const;
+export const PAYMENT_METHODS = ["cash", "card", "other", "account"] as const;
 
 export const payInput = z.object({
     orderId: id,
@@ -50,9 +50,13 @@ export const payInput = z.object({
                     /** Cash handed over; 0 for card. Never less than what it pays. */
                     tendered: cents.default(0),
                     /** The lines it covers, when the bill is split by item. */
-                    lineIds: z.array(id).max(200).default([])
+                    lineIds: z.array(id).max(200).default([]),
+                    /** The tab it is charged to: set exactly when the method is "account". */
+                    accountId: id.nullable().default(null)
                 })
                 .refine((p) => p.method !== "cash" || p.tendered === 0 || p.tendered >= p.amount + p.tip, { path: ["tendered"] })
+                .refine((p) => (p.method === "account") === (p.accountId !== null), { path: ["accountId"] })
+                .refine((p) => p.method !== "account" || (p.tip === 0 && p.tendered === 0), { path: ["tip"] })
         )
         .min(1)
         .max(20)
@@ -64,6 +68,26 @@ export const orderOnly = z.object({ orderId: id });
 export const shiftOpenInput = z.object({ venueId: id, float: cents });
 
 export const shiftCloseInput = z.object({ venueId: id, counted: cents });
+
+export const accountInput = z.object({
+    id,
+    venueId: id,
+    name: z.string().trim().min(1).max(120),
+    phone: z.string().trim().max(40).default(""),
+    note: z.string().trim().max(500).default(""),
+    limit: cents.default(0),
+    /** True closes it; refused while it owes anything. */
+    closed: z.boolean().default(false)
+});
+export type AccountInput = z.infer<typeof accountInput>;
+
+export const settleInput = z.object({
+    id,
+    accountId: id,
+    method: z.enum(["cash", "card"]),
+    amount: cents.min(1)
+});
+export type SettleInput = z.infer<typeof settleInput>;
 
 export const cashMoveInput = z.object({
     id,
