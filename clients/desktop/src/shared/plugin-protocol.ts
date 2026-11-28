@@ -73,7 +73,7 @@ export type AppMessage =
     | { readonly type: "settings"; readonly settings: Record<string, PluginSettingValue>; }
     | { readonly type: "reply"; readonly id: number; readonly ok: true; readonly value: unknown; }
     | { readonly type: "reply"; readonly id: number; readonly ok: false; readonly error: "permission" | "unknown-method" | "bad-params" | "failed"; }
-    | { readonly type: "watch"; readonly on: boolean; }
+    | { readonly type: "watch"; readonly on: boolean; readonly frames?: boolean; }
     | { readonly type: "stop"; };
 
 export type CallVerdict =
