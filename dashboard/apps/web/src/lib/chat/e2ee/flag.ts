@@ -168,6 +168,15 @@ export async function sealedChatServed(): Promise<boolean> {
 }
 
 /**
+ * `sealedChatServed()` from a rollout choice the caller already read with its
+ * own settings (`CHAT_E2EE_ROLLOUT_SETTING`), so a screen that reads several
+ * settings keeps to one query.
+ */
+export function sealedChatServedWith(storedRollout: string | null): boolean {
+    return chatE2eeStateFrom(process.env.POLARIS_INTERNAL_CHAT_E2EE, CHAT_E2EE_DEFAULT_ON, storedRollout) !== "off";
+}
+
+/**
  * The password lock: OPAQUE password sign-in, moving an account onto it at its
  * next password sign-in, and the account key it seals (docs/chat-e2ee-phase1.md,
  * "Switched on"). On by default, with nothing to configure: an install that never

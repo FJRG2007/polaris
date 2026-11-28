@@ -20,7 +20,7 @@
  * its member list - and who is in it with a device but holds no leaf.
  */
 
-import { sealedChatServed, sealingAllowed } from "./flag";
+import { chatE2eeState, sealedChatServed, sealingAllowed } from "./flag";
 import { NextResponse } from "next/server";
 import * as delivery from "./mls-delivery";
 import * as sealed from "./sealed-messages";
@@ -244,8 +244,9 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
                 // Whether a new send is sealed while sealed chat is on: never in a public channel, and a
                 // conversation with no group yet only while it fits the cap - one too large stays as it was,
                 // never sealed and then frozen (a newcomer past the tree would be left out of the group).
-                // In a pilot, a conversation nobody chose is not sealed and does not start to (`sealingAllowed`).
-                seals: mode === "open" ? false : group ? true : (sealedNow || (await sealingAllowed(body.channelId))) && (await fitsCap(body.channelId)),
+                // In a pilot, a conversation nobody chose is not sealed and does not start to; held keeps the
+                // answer it always gave, since nothing new is started there anyway (`create-group` answers held).
+                seals: mode === "open" ? false : group ? true : (sealedNow || (await chatE2eeState()) !== "pilot") && (await fitsCap(body.channelId)),
                 group: group && {
                     groupId: text(group.groupId),
                     ciphersuite: group.ciphersuite,

@@ -3362,9 +3362,9 @@
             }
         },
         "chatE2ee": {
-            "title": "Chat cifrado de extremo a extremo",
+            "title": "Chat cifrado extremo a extremo",
             "hint": "Pruébalo en algunos chats antes de que llegue a todos. El resto de chats sigue exactamente igual.",
-            "off": "Desactivado",
+            "off": "No",
             "pilot": "Probar en chats elegidos",
             "pilotTitle": "¿Probar el chat cifrado de extremo a extremo?",
             "pilotBody": "Todavía no cambia ningún chat. Abre un chat, luego sus detalles, y elige Cifrar este chat de extremo a extremo (prueba). Los dispositivos de cada persona se preparan para el cifrado la próxima vez que abran el chat.",

@@ -3191,7 +3191,7 @@
         "publicBody": "Cualquiera de aquí puede unirse a este canal, así que sus mensajes van cifrados en tránsito y en el servidor, no de extremo a extremo. La moderación y la búsqueda siguen."
     },
     "sealedPilot": {
-        "title": "Prueba de cifrado de extremo a extremo",
+        "title": "Prueba: cifrado extremo a extremo",
         "encrypt": "Cifrar este chat de extremo a extremo (prueba)",
         "confirmTitle": "¿Cifrar este chat de extremo a extremo?",
         "confirmBody": "Solo se cifra este chat; el resto sigue igual. Todos aquí necesitan el cifrado preparado en sus dispositivos: cada dispositivo se prepara la próxima vez que abran el chat, y uno nuevo se desbloquea con su contraseña, una llave de acceso o un dispositivo ya conectado. Las apps de Polaris antiguas tienen que actualizarse para leerlo. Los mensajes anteriores también se cifran, con una copia sin cifrar guardada {days} días para poder restaurarlos desde Seguridad en Administración.",
