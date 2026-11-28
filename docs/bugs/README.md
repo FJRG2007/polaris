@@ -83,3 +83,4 @@ Security findings are not kept here; they live in
 | BUG-0074 | A Chat reply that asks the person a question is sent back by Enigma, and a second, odd answer follows | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/acp/pipe-commands.ts | 2026-11-28 |
 | BUG-0075 | Polaris's update list shows changes that belong to a device plugin with its own update | Updates | Fixed, watching | dashboard/packages/core/src/changelog.ts | 2026-11-28 |
 | BUG-0076 | The "Polaris for phones" card on Downloads takes seconds to show its files | Downloads | Fixed, watching | dashboard/packages/ui/src/downloads/account/app-releases.ts | 2026-11-28 |
+| BUG-0080 | Mail says "Inbox 1" and the inbox shows nothing new | Mail | Fixed, watching | dashboard/apps/web/src/lib/mailbox/sync.ts | 2026-11-28 |
