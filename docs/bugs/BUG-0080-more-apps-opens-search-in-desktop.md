@@ -1,5 +1,5 @@
 ---
-id: BUG-0076
+id: BUG-0080
 title: "More apps" on the Overview rail opens the search instead of the app menu
 status: fixed-watching
 area: navigation
