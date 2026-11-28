@@ -350,7 +350,7 @@
                 "restart": "Restart",
                 "shutdown": "Shut down",
                 "logout": "Log out",
-                "empty-trash": "Empty the bin"
+                "empty-trash": "Empty the trash"
             }
         },
         "calculationCopied": "{value} copied to the clipboard",
@@ -700,10 +700,10 @@
     },
     "cropper": {
         "intro": "What is inside the frame is what everybody else sees. Drag it to move, and use the slider to zoom.",
-        "saveFailed": "{surface, select, app {This app could not save that picture} other {This browser could not save that picture}}",
+        "saveFailed": "{surface, select, app {This app could not save that image} other {This browser could not save that image}}",
         "unreadable": "That file could not be read as an image",
-        "title": "Frame the picture",
-        "move": "Move the picture inside the frame with the arrow keys",
+        "title": "Frame the image",
+        "move": "Move the image inside the frame with the arrow keys",
         "zoom": "Zoom",
         "save": "Save"
     },
@@ -714,11 +714,11 @@
         "play": "Play the video",
         "zoomOut": "Zoom out",
         "zoomIn": "Zoom in",
-        "more": "More for this picture",
+        "more": "More for this image",
         "moreVideo": "More for this video",
         "close": "Close",
-        "previous": "Previous picture",
-        "next": "Next picture",
+        "previous": "Previous image",
+        "next": "Next image",
         "position": "{index} of {count}"
     },
     "mutual": {
@@ -855,7 +855,7 @@
         "notePlaceholder": "Cleaner, Tuesdays",
         "share": "Share",
         "nearbyLabel": "Only near the place",
-        "nearbyMeters": "Within (metres)",
+        "nearbyMeters": "Within (meters)",
         "nearbyHint": "Each press asks the browser where it is. A browser location can be faked, so treat this as a convenience, not a lock.",
         "nearbyNoPlace": "The place has no location yet. Set it on the place first, or this will refuse every press.",
         "linkHint": "Anyone with the link can use it, within the limits above. It is shown once.",
@@ -1024,7 +1024,7 @@
             },
             "livekit": {
                 "label": "Calls server",
-                "summary": "Carries the sound and the picture in a call."
+                "summary": "Carries the sound and the video in a call."
             },
             "mdns": {
                 "label": "Local DNS",

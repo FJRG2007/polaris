@@ -122,7 +122,7 @@
         },
         "photoFullSize": {
             "label": "Opening your photo",
-            "note": "Who can open your photo and look at it full size. Anybody who cannot still sees it beside your name - this is a rule about the press, not a second copy of the picture."
+            "note": "Who can open your photo and look at it full size. Anybody who cannot still sees it beside your name - this is a rule about the press, not a second copy of the photo."
         },
         "fullName": {
             "label": "Your full name",
@@ -285,7 +285,7 @@
         "call": "While I'm in a Polaris call",
         "callHint": "Ends when you leave the call.",
         "meeting": "During busy calendar events",
-        "meetingHint": "Events marked free, cancelled or declined never count. Others see only that you are in a meeting, never its title.",
+        "meetingHint": "Events marked free, canceled or declined never count. Others see only that you are in a meeting, never its title.",
         "effect": "What it does",
         "effectStatus": "Show it as my status",
         "effectBusy": "Turn on Do not disturb",
@@ -351,7 +351,7 @@
         }
     },
     "autoDownload": {
-        "label": "Pictures that load on their own in Chat",
+        "label": "Images that load on their own in Chat",
         "hint": "Others wait behind a button with their size. Videos, voice and files already wait for you.",
         "default": "Default ({choice})",
         "choice": {
