@@ -191,6 +191,8 @@ describe.skipIf(!nativeFile)("Polar and a webhook against a person's device", ()
         answer.components = [{ type: "button", action: "polar.approve" }];
         await cancelSealedPolar(CHANNEL, offer, "Cancelled.");
         expect(answer).toMatchObject({ body: "", e2eeRevision: 1, components: null });
+        // Polar joined by its own commit after the person's device last read the log; it reads that epoch first.
+        await person.sync(CHANNEL);
         expect(await opened(person, offer)).toBe("Cancelled.");
     }, 30_000);
 
