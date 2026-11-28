@@ -272,11 +272,11 @@ function RefundDialog(props: {
                             const answer = await printRefundAction({ refundId: id }).catch(() => null);
                             if (!answer) return t("print.slip.failed");
                             if (!answer.ok) return answer.error;
-                            return answer.printed === "printed" ? null : t(`print.slip.${answer.printed}`);
+                            return answer.printed === "printed" || answer.printed === "backup" ? null : t(`print.slip.${answer.printed}`);
                         };
                         toast.show({
                             title: t("refund.done", { amount: props.money(amount) }),
-                            body: printed === "noPrinter" || printed === "busy" ? t(`print.slip.${printed}`) : printed === "printed" ? t("print.slip.printed") : undefined,
+                            body: printed === "noPrinter" || printed === "busy" || printed === "backup" ? t(`print.slip.${printed}`) : printed === "printed" ? t("print.slip.printed") : undefined,
                             actions: printed === "noPrinter" ? [] : [{ label: t("print.slip.again"), icon: <Printer aria-hidden />, run: again }]
                         });
                         props.onDone();

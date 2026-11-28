@@ -83,11 +83,11 @@ export interface TicketWords {
 }
 
 /** The number a takeaway is called by, large on its own line (empty at a table). */
-function pickupBanner(order: PrintOrder): TicketDocumentInput["header"] {
+function pickupBanner(order: PrintOrder): NonNullable<TicketDocumentInput["header"]> {
     return order.pickupNo ? [{ text: `#${order.pickupNo}`, bold: true, large: true, align: "center" }] : [];
 }
 
-function header(venue: VenueHeader, title: string): TicketDocumentInput["header"] {
+function header(venue: VenueHeader, title: string): NonNullable<TicketDocumentInput["header"]> {
     return [
         { text: venue.businessName || venue.name, bold: true, align: "center" },
         ...(venue.businessName && venue.businessName !== venue.name ? [{ text: venue.name, align: "center" as const }] : []),

@@ -24,11 +24,11 @@ export function usePrintNotice() {
                 const answer = await again().catch(() => null);
                 if (!answer) return t("print.slip.failed");
                 if (!answer.ok) return answer.error;
-                return answer.printed === "printed" ? null : t(`print.slip.${answer.printed}`);
+                return answer.printed === "printed" || answer.printed === "backup" ? null : t(`print.slip.${answer.printed}`);
             };
             const body =
                 printed === "printed" ? t(`print.order.${what}Printed`)
-                : printed === "noPrinter" || printed === "busy" ? t(`print.slip.${printed}`)
+                : printed === "noPrinter" || printed === "busy" || printed === "backup" ? t(`print.slip.${printed}`)
                 : printed === null ? t("print.slip.failed")
                 : undefined;
             toast.show({
@@ -44,13 +44,19 @@ export function usePrintNotice() {
 /**
  * The stations a firing failed to print on, and why, in the order they came
  * back. `null` (the printing itself broke) is one failure with no station
- * known: every station is printed again.
+ * known: every station is printed again. Paper that came out on a backup
+ * printer is not a failure.
  */
 export function kitchenFailures(printed: KitchenPrint | null): Array<{ station: string | null; outcome: PrintOutcome | null }> {
     if (printed === null) return [{ station: null, outcome: null }];
     return Object.entries(printed)
-        .filter(([, outcome]) => outcome !== "printed")
+        .filter(([, outcome]) => outcome !== "printed" && outcome !== "backup")
         .map(([station, outcome]) => ({ station, outcome }));
+}
+
+/** The stations whose order came out on their printer's backup, so somebody carries it over. */
+export function kitchenOnBackup(printed: KitchenPrint | null): string[] {
+    return printed === null ? [] : Object.entries(printed).flatMap(([station, outcome]) => (outcome === "backup" ? [station] : []));
 }
 
 /**
@@ -66,10 +72,12 @@ export function useKitchenPrintNotice() {
     return useCallback(
         (orderId: string, fired: readonly string[], printed: KitchenPrint | null) => {
             if (fired.length === 0) return;
+            const name = (station: string) => (station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station);
+            const moved = kitchenOnBackup(printed);
+            if (moved.length > 0) toast.show({ title: t("print.kitchen.backup", { stations: moved.map(name).join(", ") }) });
             const failed = kitchenFailures(printed);
             if (failed.length === 0) return;
             const named = failed.flatMap((f) => (f.station === null ? [] : [f.station]));
-            const name = (station: string) => (station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station);
             const why = (outcome: PrintOutcome | null) =>
                 outcome === "busy" ? t("print.slip.busy") : outcome === "noPrinter" ? t("print.kitchen.missing") : t("print.kitchen.failed");
             const run = async () => {

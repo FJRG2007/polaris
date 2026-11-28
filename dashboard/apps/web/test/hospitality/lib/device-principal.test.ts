@@ -55,7 +55,7 @@ describe("hospitality device principal", () => {
 
     it("refuses another venue's order, line and payment, and writes nothing", async () => {
         const refused = { key: "orders.gone" };
-        await expect(orders.addLines({ orderId: "o-b", lines: [{ id: line, productId: "p", quantity: 1, course: 0, modifierIds: [], note: "" }] }, device)).rejects.toMatchObject(refused);
+        await expect(orders.addLines({ orderId: "o-b", lines: [{ id: line, productId: "p", quantity: 1, course: 0, seat: 0, modifierIds: [], note: "" }] }, device)).rejects.toMatchObject(refused);
         await expect(orders.sendLines("o-b", null, device)).rejects.toMatchObject(refused);
         await expect(orders.removeLine("l-b", device)).rejects.toMatchObject(refused);
         await expect(orders.moveOrder("o-b", "t", device)).rejects.toMatchObject(refused);

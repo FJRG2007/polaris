@@ -625,14 +625,19 @@
             "tillNone": "Ninguna",
             "problem": "Último aviso: {problem}",
             "station": "Impresora de {station}",
-            "stationNone": "No imprimir"
+            "stationNone": "No imprimir",
+            "backupTitle": "Si una impresora falla",
+            "backupHint": "Sus tickets salen por la elegida aquí hasta que vuelva a responder.",
+            "backup": "Si {name} no imprime, usar",
+            "backupNone": "Sin reserva"
         },
         "slip": {
             "printed": "Devolución impresa",
             "noPrinter": "La caja no tiene impresora. Elige una en los ajustes del local.",
             "busy": "La impresora tiene demasiados tickets en cola. Prueba en un momento.",
             "again": "Imprimir ticket",
-            "failed": "No se pudo imprimir el ticket."
+            "failed": "No se pudo imprimir el ticket.",
+            "backup": "Impreso en la impresora de reserva: la habitual no responde."
         },
         "problems": {
             "paper-out": "Sin papel",
@@ -678,8 +683,10 @@
             "notPrintedAny": "La comanda no se imprimió en las estaciones",
             "missing": "Se quitó la impresora elegida. Elige otra en los ajustes del local.",
             "failed": "No se pudo imprimir la comanda.",
-            "again": "Reimprimir"
-        }
+            "again": "Reimprimir",
+            "backup": "Comanda de {stations} impresa en la de reserva"
+        },
+        "backupSelf": "Una impresora no puede ser su propia reserva."
     },
     "seats": {
         "label": "Puesto",

@@ -14,7 +14,7 @@ import type { VenuePrinting } from "../lib/printing";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
 import { addressProblem, normalizeAddress } from "../model/print-schemas";
-import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinterAction, setStationPrinterAction, setTillPrinterAction } from "../actions/till";
+import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinterAction, setBackupPrinterAction, setStationPrinterAction, setTillPrinterAction } from "../actions/till";
 
 const PAPERS = ["80", "58", "76"] as const;
 const NONE = "none";
@@ -31,9 +31,9 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readPrintingAction({ venueId }), t("errors.loadFailed"))
-            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations, stationNames: answer.stationNames }))
+            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations, stationNames: answer.stationNames, backup: answer.backup ?? {} }))
             .catch((caught: Error) => {
-                setState({ printers: [], till: null, stations: {}, stationNames: [] });
+                setState({ printers: [], till: null, stations: {}, stationNames: [], backup: {} });
                 toast.show({ title: t("errors.loadFailed"), body: caught.message });
             });
     }, [venueId, t, toast]);
@@ -61,7 +61,8 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                       ...s,
                       printers: s.printers.filter((p) => p.id !== id),
                       till: s.till === id ? null : s.till,
-                      stations: Object.fromEntries(Object.entries(s.stations).filter(([, printer]) => printer !== id))
+                      stations: Object.fromEntries(Object.entries(s.stations).filter(([, printer]) => printer !== id)),
+                      backup: Object.fromEntries(Object.entries(s.backup).filter(([from, to]) => from !== id && to !== id))
                   }
                 : s
         );
@@ -93,11 +94,28 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
             fail(caught);
         });
     };
+    const chooseBackup = (printer: string, id: string | null) => {
+        const before = state?.backup[printer] ?? null;
+        if (before === id) return;
+        const put = (backup: string | null) =>
+            setState((s) => {
+                if (!s) return s;
+                const next = { ...s.backup };
+                if (backup) next[printer] = backup;
+                else delete next[printer];
+                return { ...s, backup: next };
+            });
+        put(id);
+        unwrap(() => setBackupPrinterAction({ venueId, printerId: printer, backupId: id }), t("errors.saveFailed")).catch((caught: Error) => {
+            put(before);
+            fail(caught);
+        });
+    };
     const [testing, setTesting] = useState<string | null>(null);
     const test = (id: string) => {
         setTesting(id);
         unwrap(() => printTestPageAction({ venueId, printerId: id }), t("print.slip.failed"))
-            .then((answer) => toast.show({ title: answer.printed === "printed" ? t("print.test.sent") : t(`print.slip.${answer.printed}`) }))
+            .then((answer) => toast.show({ title: answer.printed === "printed" || answer.printed === "backup" ? t("print.test.sent") : t(`print.slip.${answer.printed}`) }))
             .catch((caught: Error) => toast.show({ title: t("print.slip.failed"), body: caught.message }))
             .finally(() => setTesting(null));
     };
@@ -156,6 +174,22 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                       </label>
                   ))
                 : null}
+            {state && state.printers.length > 1 ? (
+                <div className="flex min-w-0 flex-col gap-2">
+                    <span className="text-sm font-medium">{t("print.printers.backupTitle")}</span>
+                    <span className="text-xs text-muted-foreground">{t("print.printers.backupHint")}</span>
+                    {state.printers.map((p) => (
+                        <label key={p.id} className="flex min-w-0 flex-col gap-1 text-sm">
+                            <span className="truncate" title={p.name}>{t("print.printers.backup", { name: p.name })}</span>
+                            <Select
+                                value={state.backup[p.id] ?? NONE}
+                                onValueChange={(value) => chooseBackup(p.id, value === NONE ? null : value)}
+                                options={[{ value: NONE, label: t("print.printers.backupNone") }, ...state.printers.filter((other) => other.id !== p.id).map((other) => ({ value: other.id, label: other.name }))]}
+                            />
+                        </label>
+                    ))}
+                </div>
+            ) : null}
             <div className="flex min-w-0 flex-wrap items-end gap-2">
                 <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
                     <span>{t("print.printers.name")} *</span>

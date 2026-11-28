@@ -38,5 +38,8 @@ const station = z.string().trim().min(1).max(40);
 
 export const stationPrinterInput = z.object({ venueId: id, station, printerId: id.nullable() });
 
+/** The printer that takes another's papers when it cannot (null: none). */
+export const backupPrinterInput = z.object({ venueId: id, printerId: id, backupId: id.nullable() });
+
 /** A station order printed again: the lines that were fired, and the stations whose paper did not come out (all of them when left out). */
 export const printKitchenInput = z.object({ orderId: id, lineIds: z.array(id).min(1).max(200), stations: z.array(station).min(1).max(20).optional() });

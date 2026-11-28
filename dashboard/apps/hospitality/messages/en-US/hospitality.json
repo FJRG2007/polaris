@@ -625,14 +625,19 @@
             "tillNone": "No printer",
             "problem": "Last seen: {problem}",
             "station": "Printer for {station}",
-            "stationNone": "Do not print"
+            "stationNone": "Do not print",
+            "backupTitle": "If a printer stops",
+            "backupHint": "Its tickets print on the one chosen here until it answers again.",
+            "backup": "When {name} cannot print, use",
+            "backupNone": "No backup"
         },
         "slip": {
             "printed": "Refund ticket printed",
             "noPrinter": "No ticket printer chosen for the till. Pick one in the venue settings.",
             "busy": "The printer has too many tickets waiting. Try again in a moment.",
             "again": "Print ticket",
-            "failed": "The ticket could not be printed."
+            "failed": "The ticket could not be printed.",
+            "backup": "Printed on the backup printer: the usual one is not answering."
         },
         "problems": {
             "paper-out": "Out of paper",
@@ -678,8 +683,10 @@
             "notPrintedAny": "The order did not print at the stations",
             "missing": "The printer chosen for it was removed. Pick another one in the venue settings.",
             "failed": "The order could not be printed.",
-            "again": "Print again"
-        }
+            "again": "Print again",
+            "backup": "Order for {stations} printed on the backup printer"
+        },
+        "backupSelf": "A printer cannot be its own backup."
     },
     "seats": {
         "label": "Seat",

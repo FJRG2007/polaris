@@ -18,7 +18,7 @@ import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
-import { printerInput, printerOnly, printRefundInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
+import { backupPrinterInput, printerInput, printerOnly, printRefundInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
@@ -207,6 +207,16 @@ export async function setStationPrinterAction(raw: unknown): Promise<Outcome<{ s
     return outcome("hospitality.manage", async () => {
         await printing.setStationPrinter(input.data.venueId, input.data.station, input.data.printerId);
         return { station: input.data.station, printerId: input.data.printerId };
+    });
+}
+
+/** The printer that takes another's papers when that one cannot print, or none. */
+export async function setBackupPrinterAction(raw: unknown): Promise<Outcome<{ printerId: string; backupId: string | null }>> {
+    const input = backupPrinterInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => {
+        await printing.setBackupPrinter(input.data.venueId, input.data.printerId, input.data.backupId);
+        return { printerId: input.data.printerId, backupId: input.data.backupId };
     });
 }
 

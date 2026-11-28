@@ -18,10 +18,11 @@ const db = vi.hoisted(() => ({
     printers: null as unknown,
     printTicket: vi.fn(async (..._args: unknown[]): Promise<PrintAnswer> => ({ ok: true, jobId: "j", created: true })),
     list: vi.fn(async () => [
-        { id: "0196f1d2-0000-7000-8000-0000000000b1", name: "Till", address: "192.168.1.50", port: 9100, paper: "80", role: "receipt", problem: null },
-        { id: "0196f1d2-0000-7000-8000-0000000000b2", name: "Kitchen", address: "192.168.1.60", port: 9100, paper: "80", role: "kitchen", problem: null }
+        { id: "0196f1d2-0000-7000-8000-0000000000b1", name: "Till", address: "192.168.1.50", port: 9100, paper: "80", role: "receipt", problem: null as string | null },
+        { id: "0196f1d2-0000-7000-8000-0000000000b2", name: "Kitchen", address: "192.168.1.60", port: 9100, paper: "80", role: "kitchen", problem: null as string | null }
     ]),
-    updated: [] as unknown[]
+    updated: [] as unknown[],
+    routes: new Map<string, string>()
 }));
 
 vi.mock("@polaris/db", () => {
@@ -32,7 +33,31 @@ vi.mock("@polaris/db", () => {
     return {
         prisma: {
             hospitalityOrder: { findUnique: vi.fn(async () => db.order) },
+            hospitalityPrintRoute: {
+                createMany: vi.fn(async ({ data }: { data: Array<{ jobKey: string; printerId: string }> }) => {
+                    const [row] = data;
+                    if (!row || db.routes.has(row.jobKey)) return { count: 0 };
+                    db.routes.set(row.jobKey, row.printerId);
+                    return { count: 1 };
+                }),
+                findUnique: vi.fn(async ({ where }: { where: { jobKey: string } }) => {
+                    const printerId = db.routes.get(where.jobKey);
+                    return printerId ? { printerId } : null;
+                }),
+                updateMany: vi.fn(async ({ where, data }: { where: { jobKey: string; printerId: string }; data: { printerId: string } }) => {
+                    if (db.routes.get(where.jobKey) !== where.printerId) return { count: 0 };
+                    db.routes.set(where.jobKey, data.printerId);
+                    return { count: 1 };
+                }),
+                deleteMany: vi.fn(async ({ where }: { where: { jobKey?: string; printerId?: string } }) => {
+                    if (!where.jobKey || db.routes.get(where.jobKey) !== where.printerId) return { count: 0 };
+                    db.routes.delete(where.jobKey);
+                    return { count: 1 };
+                })
+            },
             hospitalityTable: { findUnique: vi.fn(async () => ({ name: "Table 4" })) },
+            hospitalityCategory: { findMany: vi.fn(async () => []) },
+            hospitalityProduct: { findMany: vi.fn(async () => []) },
             hospitalityVenue: venue,
             $transaction: vi.fn(async (run: (tx: unknown) => unknown) => run({ hospitalityVenue: venue }))
         }
@@ -68,7 +93,101 @@ beforeEach(() => {
     db.order = orderRow();
     db.printers = { till: TILL, stations: { kitchen: KITCHEN } };
     db.updated = [];
-    db.printTicket.mockClear();
+    db.routes.clear();
+    db.printTicket.mockReset();
+    db.printTicket.mockImplementation(async () => ({ ok: true, jobId: "j", created: true }));
+    db.list.mockImplementation(async () => printersWith({}));
+});
+
+const BAR = "0196f1d2-0000-7000-8000-0000000000b3";
+
+function printersWith(problems: Record<string, string | null>) {
+    return [
+        { id: TILL, name: "Till", address: "192.168.1.50", port: 9100, paper: "80", role: "receipt", problem: problems[TILL] ?? null },
+        { id: KITCHEN, name: "Kitchen", address: "192.168.1.60", port: 9100, paper: "80", role: "kitchen", problem: problems[KITCHEN] ?? null },
+        { id: BAR, name: "Bar", address: "192.168.1.70", port: 9100, paper: "80", role: "receipt", problem: problems[BAR] ?? null }
+    ];
+}
+
+describe("backup printer", () => {
+    it("prints on the usual printer while it answers, even with a backup chosen", async () => {
+        db.printers = { till: TILL, backup: { [TILL]: BAR } };
+        db.list.mockImplementation(async () => printersWith({}));
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("printed");
+        expect(calls().map((c) => c.printer)).toEqual([TILL]);
+    });
+
+    it("sends the paper to the backup when the usual printer reports a problem, but not for low paper", async () => {
+        db.printers = { till: TILL, backup: { [TILL]: BAR } };
+        db.list.mockImplementation(async () => printersWith({ [TILL]: "paper-out" }));
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("backup");
+        expect(calls()[0]).toMatchObject({ printer: BAR, key: `receipt:${O1}` });
+        db.routes.clear();
+        db.printTicket.mockClear();
+        db.list.mockImplementation(async () => printersWith({ [TILL]: "paper-low" }));
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("printed");
+        expect(calls()[0]?.printer).toBe(TILL);
+    });
+
+    it("keeps a retry on the printer that took it, so the usual one never prints a second copy", async () => {
+        db.printers = { till: TILL, backup: { [TILL]: BAR } };
+        db.list.mockImplementation(async () => printersWith({ [TILL]: "unreachable" }));
+        await printing.printReceipt(O1, waiter, false);
+        db.list.mockImplementation(async () => printersWith({}));
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("backup");
+        expect(calls().map((c) => c.printer)).toEqual([BAR, BAR]);
+    });
+
+    it("tries the backup when the usual printer refuses the job, and says why when both do", async () => {
+        db.printers = { till: TILL, backup: { [TILL]: BAR } };
+        db.list.mockImplementation(async () => printersWith({}));
+        db.printTicket.mockImplementationOnce(async () => ({ ok: false, reason: "busy" }));
+        await expect(printing.printBill(O1, waiter, false).catch((e: Error) => e.message)).resolves.toBe("orders.closed");
+        db.order = orderRow({ status: "open" });
+        await expect(printing.printBill(O1, waiter, false)).resolves.toBe("backup");
+        expect(calls().map((c) => c.printer)).toEqual([TILL, BAR]);
+        db.printTicket.mockClear();
+        db.printTicket.mockImplementation(async () => ({ ok: false, reason: "busy" }));
+        await expect(printing.printBill(O1, waiter, true)).resolves.toBe("busy");
+        expect(db.routes.size).toBe(1);
+    });
+
+    it("does not use a backup that is itself down, and ignores one pointing at itself", async () => {
+        db.printers = { till: TILL, backup: { [TILL]: BAR } };
+        db.list.mockImplementation(async () => printersWith({ [TILL]: "offline", [BAR]: "cover-open" }));
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("printed");
+        expect(calls()[0]?.printer).toBe(TILL);
+        db.routes.clear();
+        db.printTicket.mockClear();
+        db.printers = { till: TILL, backup: { [TILL]: TILL } };
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("printed");
+        expect(calls()[0]?.printer).toBe(TILL);
+    });
+
+    it("moves a station's order to its backup and reports it per station", async () => {
+        db.printers = { till: TILL, stations: { kitchen: KITCHEN, bar: BAR }, backup: { [KITCHEN]: BAR } };
+        db.list.mockImplementation(async () => printersWith({ [KITCHEN]: "unreachable" }));
+        await expect(printing.printKitchen(O1, ["l1", "l2", "l3"], waiter)).resolves.toEqual({ kitchen: "backup", bar: "printed" });
+        expect(calls().map((c) => c.printer)).toEqual([BAR, BAR]);
+    });
+
+    it("never sends a test page to the backup", async () => {
+        db.printers = { till: TILL, backup: { [TILL]: BAR } };
+        db.list.mockImplementation(async () => printersWith({ [TILL]: "unreachable" }));
+        await printing.printTestPage(TILL);
+        expect(calls().map((c) => c.printer)).toEqual([TILL]);
+    });
+
+    it("saves a backup, refuses a printer as its own, and lists only pairs still there", async () => {
+        db.list.mockImplementation(async () => printersWith({}));
+        await printing.setBackupPrinter(VENUE, TILL, BAR);
+        expect(db.updated.at(-1)).toMatchObject({ data: { printers: { till: TILL, backup: { [TILL]: BAR } } } });
+        await expect(printing.setBackupPrinter(VENUE, TILL, TILL)).rejects.toThrow("print.backupSelf");
+        db.printers = { till: TILL, backup: { [TILL]: BAR, [KITCHEN]: "0196f1d2-0000-7000-8000-0000000000ff" } };
+        db.list.mockImplementation(async () => printersWith({}));
+        const venue = await printing.readVenuePrinting(VENUE);
+        expect(venue.backup).toEqual({ [TILL]: BAR });
+    });
 });
 
 describe("printReceipt", () => {

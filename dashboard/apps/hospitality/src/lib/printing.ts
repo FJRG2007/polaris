@@ -11,6 +11,13 @@
  * Printing never fails the step it follows: the money went back whether or
  * not the paper came out, and the screen says when it did not.
  *
+ * A printer can have a backup (`printers.backup[printerId]`): a paper the
+ * usual printer cannot take - it reports a problem (low paper still prints),
+ * it was removed, its queue is full - goes to the backup, and the screen says
+ * so. The printer each job key went to is remembered (HospitalityPrintRoute),
+ * so a retry stays on that printer and never prints a second copy on the
+ * other once it answers again.
+ *
  * Server-only.
  */
 
@@ -43,18 +50,32 @@ export interface VenuePrinting {
     readonly stations: Record<string, string>;
     /** Every station a category or product sends its lines to: kitchen and bar first, then the venue's own names. */
     readonly stationNames: string[];
+    /** The backup of each printer that has one, only where both are still there. */
+    readonly backup: Record<string, string>;
 }
 
-type PrinterMap = { till?: string | null; stations?: Record<string, string> };
+type PrinterMap = { till?: string | null; stations?: Record<string, string>; backup?: Record<string, string> };
 
 function printerMap(value: unknown): PrinterMap {
     return value && typeof value === "object" && !Array.isArray(value) ? (value as PrinterMap) : {};
 }
 
+function stringRecord(value: unknown): Record<string, string> {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
 function stationMap(map: PrinterMap): Record<string, string> {
-    const stations = map.stations;
-    if (!stations || typeof stations !== "object" || Array.isArray(stations)) return {};
-    return Object.fromEntries(Object.entries(stations).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+    return stringRecord(map.stations);
+}
+
+function backupMap(map: PrinterMap): Record<string, string> {
+    return stringRecord(map.backup);
+}
+
+/** A problem that keeps the paper from coming out. Low paper still prints. */
+export function printerDown(problem: string | null | undefined): boolean {
+    return typeof problem === "string" && problem !== "" && problem !== "paper-low";
 }
 
 /** Kitchen and bar always (the menu offers them), then every other name in use, once, in alphabetical order. */
@@ -77,7 +98,8 @@ export async function readVenuePrinting(venueId: string): Promise<VenuePrinting>
         printers: printers.map((p) => ({ id: p.id, name: p.name, address: p.address, paper: p.paper, problem: p.problem })),
         till: till && known.has(till) ? till : null,
         stations: Object.fromEntries(Object.entries(stationMap(map)).filter(([, id]) => known.has(id))),
-        stationNames: stationNames([...categories, ...products].map((row) => row.station))
+        stationNames: stationNames([...categories, ...products].map((row) => row.station)),
+        backup: Object.fromEntries(Object.entries(backupMap(map)).filter(([from, to]) => from !== to && known.has(from) && known.has(to)))
     };
 }
 
@@ -118,7 +140,80 @@ export async function setStationPrinter(venueId: string, station: string, printe
     });
 }
 
-export type PrintOutcome = "printed" | "noPrinter" | "busy";
+/** Chooses the printer that takes a printer's papers when it cannot (null: none). Keeps every other choice. */
+export async function setBackupPrinter(venueId: string, printerId: string, backupId: string | null): Promise<void> {
+    if (backupId === printerId) throw new HospitalityRefusal("print.backupSelf");
+    const known = new Set((await host.receiptPrinters.listPrinters()).map((p) => p.id));
+    if (!known.has(printerId) || (backupId && !known.has(backupId))) throw new HospitalityRefusal("print.printerGone");
+    await prisma.$transaction(async (tx) => {
+        const venue = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
+        const map = printerMap(venue.printers);
+        const backup = { ...backupMap(map) };
+        if (backupId) backup[printerId] = backupId;
+        else delete backup[printerId];
+        await tx.hospitalityVenue.update({ where: { id: venueId }, data: { printers: { ...map, backup } } });
+    });
+}
+
+/** `backup`: it came out, on the backup printer, because the usual one could not take it. */
+export type PrintOutcome = "printed" | "backup" | "noPrinter" | "busy";
+
+type Labels = ReturnType<typeof ticketLabels>;
+
+const ROUTE_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+const SWEEP_EVERY_MS = 60 * 60 * 1000;
+let sweptAt = 0;
+
+/** Forgets routes older than a week, at most once an hour per process. Best-effort. */
+async function sweepRoutes(now: number): Promise<void> {
+    if (now - sweptAt < SWEEP_EVERY_MS) return;
+    sweptAt = now;
+    await prisma.hospitalityPrintRoute.deleteMany({ where: { createdAt: { lt: new Date(now - ROUTE_KEPT_MS) } } }).catch(() => undefined);
+}
+
+/** Holds a job key for a printer; answers the printer that holds it (an earlier or concurrent request may already have). */
+async function claimRoute(jobKey: string, printerId: string): Promise<string> {
+    const made = await prisma.hospitalityPrintRoute.createMany({ data: [{ jobKey, printerId }], skipDuplicates: true });
+    if (made.count === 1) return printerId;
+    const held = await prisma.hospitalityPrintRoute.findUnique({ where: { jobKey }, select: { printerId: true } });
+    return held?.printerId ?? printerId;
+}
+
+function refusedAs(result: { ok: false; reason: "missing" | "busy" }): PrintOutcome {
+    return result.reason === "busy" ? "busy" : "noPrinter";
+}
+
+/**
+ * Queues a paper on its printer, or on that printer's backup when it cannot
+ * take it, so one key prints once across the two. Without a backup it is the
+ * usual printer's answer, as before.
+ */
+async function deliver(printerId: string, backups: Record<string, string>, document: TicketDocumentInput, labels: Labels, key: string): Promise<PrintOutcome> {
+    void sweepRoutes(Date.now());
+    const printers = await host.receiptPrinters.listPrinters();
+    const problems = new Map(printers.map((p) => [p.id, p.problem]));
+    const wanted = backups[printerId];
+    const backup = wanted && wanted !== printerId && problems.has(wanted) && !printerDown(problems.get(wanted)) ? wanted : null;
+    const first = backup && (!problems.has(printerId) || printerDown(problems.get(printerId))) ? backup : printerId;
+    const held = await claimRoute(key, first);
+    const result = await host.receiptPrinters.printTicket(held, document, labels, key);
+    if (result.ok) return held === printerId ? "printed" : "backup";
+    const other = held === printerId ? backup : held === backup ? printerId : null;
+    if (other && !(other === printerId && printerDown(problems.get(printerId)))) {
+        // Moves the key only if it still sits where this request put it, so two retries never split it.
+        const moved = await prisma.hospitalityPrintRoute.updateMany({ where: { jobKey: key, printerId: held }, data: { printerId: other } });
+        if (moved.count === 1) {
+            const second = await host.receiptPrinters.printTicket(other, document, labels, key);
+            if (second.ok) return other === printerId ? "printed" : "backup";
+            await prisma.hospitalityPrintRoute.deleteMany({ where: { jobKey: key, printerId: other } });
+            return refusedAs(second);
+        }
+        return refusedAs(result);
+    }
+    // Nothing queued: the key is free again, so a later try may print anywhere.
+    await prisma.hospitalityPrintRoute.deleteMany({ where: { jobKey: key, printerId: held } });
+    return refusedAs(result);
+}
 
 /**
  * Prints a refund's slip on the till printer. `again` makes a new copy; without
@@ -129,7 +224,7 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
         where: { id: refundId },
         select: {
             kind: true, method: true, amount: true, reason: true, byName: true, approvedByName: true, confirmation: true, createdAt: true, lineIds: true,
-            order: { select: { venueId: true, ticketNo: true, lines: { select: { id: true, name: true, quantity: true, unitPrice: true, modifiers: true, discount: true, status: true } } } }
+            order: { select: { venueId: true, ticketNo: true, lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, status: true } } } }
         }
     });
     if (!refund || refund.kind !== "refund") throw new HospitalityRefusal("print.notFound");
@@ -177,9 +272,7 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
         taxBase: (rate: string, base: string) => t("print.labels.taxBase", { rate, base })
     };
     const key = again ? `refund:${refundId}:${randomUUID()}` : `refund:${refundId}`;
-    const result = await host.receiptPrinters.printTicket(till, document, labels, key);
-    if (result.ok) return "printed";
-    return result.reason === "busy" ? "busy" : "noPrinter";
+    return deliver(till, backupMap(printerMap(venue.printers)), document, labels, key);
 }
 
 /** The automatic slip after a refund: best-effort, logged, never thrown. */
@@ -259,10 +352,9 @@ async function orderForPrint(orderId: string, actor: Actor) {
     return { order, venue, print };
 }
 
-async function send(printerId: string, document: TicketDocumentInput, t: HospitalityTranslator, key: string): Promise<PrintOutcome> {
-    const result = await host.receiptPrinters.printTicket(printerId, document, ticketLabels(t), key);
-    if (result.ok) return "printed";
-    return result.reason === "busy" ? "busy" : "noPrinter";
+/** A paper of the venue's, on the printer chosen for it or that printer's backup. */
+function send(venuePrinters: unknown, printerId: string, document: TicketDocumentInput, t: HospitalityTranslator, key: string): Promise<PrintOutcome> {
+    return deliver(printerId, backupMap(printerMap(venuePrinters)), document, ticketLabels(t), key);
 }
 
 /**
@@ -277,7 +369,7 @@ export async function printReceipt(orderId: string, actor: Actor, again: boolean
     if (!till) return "noPrinter";
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t), kickDrawer: !again });
-    return send(till, document, t, again ? `receipt:${orderId}:${randomUUID()}` : `receipt:${orderId}`);
+    return send(venue.printers, till, document, t, again ? `receipt:${orderId}:${randomUUID()}` : `receipt:${orderId}`);
 }
 
 /**
@@ -292,7 +384,7 @@ export async function printBill(orderId: string, actor: Actor, again: boolean): 
     if (!till) return "noPrinter";
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t) });
-    return send(till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
+    return send(venue.printers, till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
 }
 
 /** What a firing printed, per station; empty when no station that got lines has a printer. */
@@ -326,7 +418,7 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
         const document = kitchenTicket({ stationName, order: print, lines, locale, at: new Date(), words });
         const ids = lines.map((l) => l.id).sort().join(",");
         const key = `kitchen:${station}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;
-        outcomes[station] = await send(printerId, document, t, key);
+        outcomes[station] = await send(venue.printers, printerId, document, t, key);
     }
     return outcomes;
 }
@@ -360,5 +452,7 @@ export async function printTestPage(printerId: string): Promise<PrintOutcome> {
             sample: t("print.test.sample")
         }
     });
-    return send(printerId, document, t, `test:${randomUUID()}`);
+    // The page names this printer: it never goes to a backup.
+    const result = await host.receiptPrinters.printTicket(printerId, document, ticketLabels(t), `test:${randomUUID()}`);
+    return result.ok ? "printed" : refusedAs(result);
 }

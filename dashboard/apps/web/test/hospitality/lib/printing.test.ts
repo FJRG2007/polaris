@@ -28,6 +28,12 @@ vi.mock("@polaris/db", () => {
     return {
         prisma: {
             hospitalityRefund: { findUnique: vi.fn(async () => db.refund) },
+            hospitalityPrintRoute: {
+                createMany: vi.fn(async () => ({ count: 1 })),
+                findUnique: vi.fn(async () => null),
+                updateMany: vi.fn(async () => ({ count: 1 })),
+                deleteMany: vi.fn(async () => ({ count: 0 }))
+            },
             hospitalityVenue: venue,
             $transaction: vi.fn(async (run: (tx: unknown) => unknown) => run({ hospitalityVenue: venue }))
         }

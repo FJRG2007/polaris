@@ -20219,6 +20219,16 @@ model HospitalityCounter {
     value Int    @default(0)
 }
 
+// The printer a paper went to, by its job key: a paper the usual printer could
+// not take goes to its backup, and a retry of it stays there. Swept after a week.
+model HospitalityPrintRoute {
+    jobKey    String   @id
+    printerId String   @db.Uuid
+    createdAt DateTime @default(now())
+
+    @@index([createdAt])
+}
+
 // A venue (a bar, a restaurant, a terrace of its own): what is printed on its
 // tickets, its currency and how a shared device picks who is serving.
 model HospitalityVenue {
