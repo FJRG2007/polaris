@@ -12,6 +12,7 @@ import { Link2, Pencil, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { LoadFailed, NoVenue } from "./states";
+import { LanAddressPanel } from "./lan-address";
 import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction } from "../actions/devices";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Skeleton, useToast } from "@polaris/ui";
 
@@ -92,6 +93,7 @@ export function DevicesScreen() {
                     </Button>
                 </div>
             </section>
+            <LanAddressPanel />
             {devices === undefined ? (
                 <Skeleton className="h-32" />
             ) : devices.length === 0 ? (

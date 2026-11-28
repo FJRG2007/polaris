@@ -13,6 +13,7 @@ import { KitchenScreen } from "./kitchen-screen";
 import { useEffect, useRef, useState } from "react";
 import { Button, ToastProvider } from "@polaris/ui";
 import { displayUserCode } from "../model/device-link";
+import { UseLanAddress } from "./lan-address";
 
 type Started = { readonly deviceCode: string; readonly userCode: string; readonly interval: number };
 
@@ -67,6 +68,7 @@ export function LinkScreen() {
         <main className="flex min-h-dvh min-w-0 flex-col items-center justify-center gap-4 bg-background p-4 text-center">
             <h1 className="text-xl font-semibold">{t("link.title")}</h1>
             <p className="max-w-sm text-sm text-muted-foreground">{t("link.hint")}</p>
+            <UseLanAddress />
             {failed ? (
                 <>
                     <p className="text-sm">{t("link.failed")}</p>

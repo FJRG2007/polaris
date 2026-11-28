@@ -697,5 +697,20 @@
         "confirm": "Rehacer",
         "done": "{name} enviado de nuevo",
         "notSent": "Solo se puede rehacer una línea ya enviada."
+    },
+    "lan": {
+        "title": "Sin internet",
+        "hint": "Vincula cajas y tablets en esta dirección para seguir sin internet.",
+        "copy": "Copiar",
+        "copied": "Copiada",
+        "reach": {
+            "checking": "Comprobando",
+            "ok": "Funciona",
+            "failed": "Sin acceso aquí"
+        },
+        "certHint": "Cada equipo debe confiar una vez en el certificado del local: descárgalo en él y ábrelo.",
+        "cert": "Certificado local",
+        "moveHint": "El servidor está en tu red. Vincula aquí para seguir sin internet.",
+        "move": "Usar dirección local"
     }
 }

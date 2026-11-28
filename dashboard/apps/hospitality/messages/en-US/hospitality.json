@@ -697,5 +697,20 @@
         "confirm": "Remake",
         "done": "{name} sent again",
         "notSent": "Only a line already sent can be remade."
+    },
+    "lan": {
+        "title": "Address without internet",
+        "hint": "Link tills and tablets on this address so service goes on when the internet is down.",
+        "copy": "Copy",
+        "copied": "Address copied",
+        "reach": {
+            "checking": "Checking",
+            "ok": "Works here",
+            "failed": "Not reached here"
+        },
+        "certHint": "Each device has to trust the venue certificate once: download it on the device and open it.",
+        "cert": "Venue certificate",
+        "moveHint": "This server is on your network. Link here so it keeps working without internet.",
+        "move": "Use local address"
     }
 }
