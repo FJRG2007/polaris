@@ -292,8 +292,6 @@ async function resolveReader(
 /** The part of the check that is about this path, given what the reader is. */
 async function checkPath(
     check: PathCheck,
-    userId: string,
-    connectionId: string,
     path: string,
     action: DriveAction
 ): Promise<void> {
@@ -337,7 +335,7 @@ export async function authorizeDrivePaths(
     // request, so they are read once and matched in memory.
     const gate = await lockGate(userId, connectionId);
     for (const path of paths) {
-        await checkPath(check, userId, connectionId, path, action);
+        await checkPath(check, path, action);
         const locked = gate(path);
         if (locked) throw new DriveLockedError(locked);
     }
@@ -363,7 +361,7 @@ export async function drivePathFilter(
     if (check.kind === "settled") return async () => true;
     return async (path) => {
         try {
-            await checkPath(check, userId, connectionId, path, action);
+            await checkPath(check, path, action);
             return true;
         } catch (caught) {
             if (caught instanceof DriveAccessError) return false;
@@ -392,7 +390,7 @@ export async function drivePathRefusal(
     const gate = await lockGate(userId, connectionId);
     return async (path) => {
         try {
-            await checkPath(check, userId, connectionId, path, action);
+            await checkPath(check, path, action);
         } catch (caught) {
             if (caught instanceof DriveAccessError) return "permission";
             throw caught;
@@ -414,7 +412,7 @@ export async function authorizeDrive(
     opts?: { skipLock?: boolean }
 ): Promise<void> {
     const check = await resolveReader(userId, connectionId, action);
-    await checkPath(check, userId, connectionId, path, action);
+    await checkPath(check, path, action);
     if (!opts?.skipLock) {
         const locked = await lockedGate(userId, connectionId, path);
         if (locked) throw new DriveLockedError(locked);
