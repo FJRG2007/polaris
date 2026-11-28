@@ -13,6 +13,7 @@
 
 import { markLinesAction, moveCashAction, payAction, refundAction, reopenOrderAction } from "../actions/till";
 import { reportReach, reportWaiting } from "./connection";
+import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addLinesAction, openOrderAction, sendLinesAction } from "../actions/orders";
 import { enqueue, flush, memoryStore, type Delivery, type QueuedOp, type QueueStore } from "../model/offline-queue";
@@ -59,6 +60,45 @@ function store(): QueueStore {
         shared = memoryStore();
     }
     return shared;
+}
+
+/**
+ * The queue handed from one address of this Polaris to another: the desktop
+ * app moves a till from the public name to the local address (or back) when
+ * one stops answering, and the other address keeps its own IndexedDB. It
+ * reads `take()` on the page it leaves and passes that to `give()` on the page
+ * it opens, so an order taken in the seconds before the move goes out from the
+ * new page. The old copy stays: every op carries its id, and the server
+ * applies an id once, whichever address replays it first. PINs never travel.
+ */
+const carriedOps = z.array(
+    z.object({
+        id: z.string().min(1).max(100),
+        kind: z.string().min(1).max(40),
+        payload: z.record(z.string(), z.unknown()),
+        queuedAt: z.number().finite()
+    })
+).max(500);
+
+if (typeof window !== "undefined") {
+    (window as Window & { polarisCarry?: unknown }).polarisCarry = {
+        take: async (): Promise<string> => JSON.stringify(await store().all()),
+        give: async (json: unknown): Promise<number> => {
+            let parsed: unknown;
+            try {
+                parsed = typeof json === "string" ? JSON.parse(json) : null;
+            } catch {
+                return 0;
+            }
+            const ops = carriedOps.safeParse(parsed);
+            if (!ops.success) return 0;
+            const known = new Set((await store().all()).map((op) => op.id));
+            const fresh = ops.data.filter((op) => !known.has(op.id) && op.kind in ACTIONS);
+            for (const op of fresh) await store().put(op as QueuedOp);
+            if (fresh.length > 0) window.dispatchEvent(new Event("online"));
+            return fresh.length;
+        }
+    };
 }
 
 /**
