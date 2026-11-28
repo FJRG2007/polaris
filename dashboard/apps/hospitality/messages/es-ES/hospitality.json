@@ -310,7 +310,9 @@
         "settled": "Saldado ({method})",
         "refunds": "Devoluciones, {method}",
         "net": "Ventas netas",
-        "walkouts": "Sin pagar ({count})"
+        "walkouts": "Sin pagar ({count})",
+        "unconfirmed": "Sin confirmar por encargado ({count})",
+        "offlineRefused": "Rechazado al volver la red ({count})"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -361,7 +363,9 @@
         "queued": "Sin red: guardado aquí, se enviará",
         "paymentQueued": "Sin red: el cobro queda guardado en este dispositivo y se enviara",
         "waiting": "Sin conexion: {count} pendientes",
-        "waitingHint": "Guardado en este aparato; sale en cuanto vuelva la red"
+        "waitingHint": "Guardado en este aparato; sale en cuanto vuelva la red",
+        "pendingConfirmation": "Sin red: hecho aquí, pendiente de encargado",
+        "pendingBadge": "Por confirmar"
     },
     "move": {
         "title": "Pasar a otra mesa",

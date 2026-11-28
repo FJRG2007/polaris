@@ -304,12 +304,13 @@ export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void
 }
 
 async function reportOf(shift: { id: string; float: number }): Promise<ShiftReport> {
-    const [orders, payments, moves, settlements, refunds] = await Promise.all([
+    const [orders, payments, moves, settlements, refunds, offlineRefused] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } }, take: 10_000 }),
         prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true } }),
         prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } }),
         prisma.hospitalityAccountSettlement.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true } }),
-        prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true } })
+        prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, confirmation: true } }),
+        prisma.hospitalityAuditEvent.count({ where: { shiftId: shift.id, kind: "offline.refused" } })
     ]);
     return shiftReport({
         float: shift.float,
@@ -317,6 +318,7 @@ async function reportOf(shift: { id: string; float: number }): Promise<ShiftRepo
         moves,
         settlements,
         refunds,
+        offlineRefused,
         orders: orders.map((o) => {
             const lines = o.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) }));
             const totals = orderTotals(lines, readDiscount(o.discount), o.taxIncluded);

@@ -20088,6 +20088,10 @@ model HospitalityRefund {
     byId           String?  @db.Uuid
     byName         String   @default("")
     createdAt      DateTime @default(now())
+    // confirmed, or unconfirmed: taken offline and the manager's PIN could not be checked on arrival.
+    confirmation   String   @default("confirmed")
+    // When the device took it, if it had no network then.
+    offlineAt      DateTime?
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
 

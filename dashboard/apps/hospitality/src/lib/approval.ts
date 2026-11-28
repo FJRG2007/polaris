@@ -69,6 +69,30 @@ async function byPin(actor: Actor, venueId: string, pin: string, allows: (role: 
     throw new HospitalityRefusal(staff.some((s) => s.role === "manager") ? "approval.wrongPin" : "approval.noManagers");
 }
 
+/** The refusals that mean "no manager said yes", as opposed to the step itself being wrong. */
+const APPROVAL_REFUSALS = new Set(["approval.needed", "approval.wrongPin", "approval.notManager", "approval.locked", "approval.noManagers"]);
+
+export interface OfflineApproval {
+    readonly approvedBy: Approver | null;
+    readonly confirmation: "confirmed" | "unconfirmed";
+}
+
+/**
+ * The say-so on a step a device took with no network (`offlineAt`). The money
+ * has already left the drawer by then, so a PIN that does not check out on
+ * arrival - or one lost when the tab was closed, since it is never stored on
+ * the device - does not undo it: the step is kept, marked unconfirmed, and
+ * flagged to the managers. Online, a refusal refuses as always.
+ */
+export async function offlineApproval(approve: Approve, venueId: string, offlineAt: number | undefined): Promise<OfflineApproval> {
+    try {
+        return { approvedBy: await approve(venueId), confirmation: "confirmed" };
+    } catch (caught) {
+        if (offlineAt === undefined || !(caught instanceof HospitalityRefusal) || !APPROVAL_REFUSALS.has(caught.key)) throw caught;
+        return { approvedBy: null, confirmation: "unconfirmed" };
+    }
+}
+
 /** A manager's approval: the signed-in manager, or a manager's PIN. */
 export function approver(actor: Actor, pin: string | undefined): Approve {
     return async (venueId) => {

@@ -11,7 +11,7 @@
  * `{ ok: false }`. That is the line between "keep it" and "tell the waiter".
  */
 
-import { markLinesAction, moveCashAction, payAction } from "../actions/till";
+import { markLinesAction, moveCashAction, payAction, refundAction, reopenOrderAction } from "../actions/till";
 import { reportReach, reportWaiting } from "./connection";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addLinesAction, openOrderAction, sendLinesAction } from "../actions/orders";
@@ -61,7 +61,17 @@ function store(): QueueStore {
     return shared;
 }
 
-const ACTIONS: Record<string, (payload: unknown) => Promise<{ ok: boolean; error?: string }>> = {
+/**
+ * A manager's PIN typed for a refund or reopen that could not be sent: held in
+ * this tab's memory only, never in the queue on disk, so a lost or stolen
+ * handheld carries no PIN. Closed tab, PIN gone: the step still goes, and the
+ * server keeps it as unconfirmed and flags it (lib/approval `offlineApproval`).
+ */
+const heldPins = new Map<string, string>();
+
+type Answer = { ok: boolean; error?: string };
+
+const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer>> = {
     open: (p) => openOrderAction(p) as Promise<{ ok: boolean; error?: string }>,
     add: (p) => addLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
     send: (p) => sendLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
@@ -69,7 +79,10 @@ const ACTIONS: Record<string, (payload: unknown) => Promise<{ ok: boolean; error
     // The kitchen marking a ticket ready, and a till's cash in or out: both
     // stored once (a status change, an id the till made), so a replay is a no-op.
     mark: (p) => markLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
-    cash: (p) => moveCashAction(p) as Promise<{ ok: boolean; error?: string }>
+    cash: (p) => moveCashAction(p) as Promise<{ ok: boolean; error?: string }>,
+    // Taken offline with a manager's PIN: the PIN rides along only if this tab still holds it.
+    refund: (p, op) => refundAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
+    reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>
 };
 
 async function deliver(op: QueuedOp): Promise<Delivery> {
@@ -77,12 +90,13 @@ async function deliver(op: QueuedOp): Promise<Delivery> {
     if (!action) return { status: "refused", error: "" };
     let answer: { ok: boolean; error?: string };
     try {
-        answer = await action(op.payload);
+        answer = await action(op.payload, op);
     } catch (caught) {
         reportReach(false);
         throw caught;
     }
     reportReach(true);
+    heldPins.delete(op.id);
     return answer.ok ? { status: "ok" } : { status: "refused", error: answer.error ?? "" };
 }
 
@@ -134,4 +148,31 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
             return drain();
         }
     };
+}
+
+/**
+ * A step a manager signs (a refund, a reopen) that must not wait for the
+ * network: sent now, and if no answer comes back it is queued with its own id
+ * (the refund's, the check's) so a replay applies it once, marked with when it
+ * was taken. "queued" means the screen applies it at once as pending a
+ * manager's confirmation; a refusal from a server that did answer throws.
+ */
+export async function sendOrQueue(
+    queue: OfflineQueue,
+    op: { id: string; kind: "refund" | "reopen"; payload: Record<string, unknown> },
+    pin: string | undefined,
+    send: (payload: Record<string, unknown>) => Promise<Answer>
+): Promise<"done" | "queued"> {
+    let answer: Answer;
+    try {
+        answer = await send({ ...op.payload, pin });
+    } catch {
+        reportReach(false);
+        if (pin) heldPins.set(op.id, pin);
+        await queue.submit([{ id: op.id, kind: op.kind, payload: { ...op.payload, offlineAt: Date.now() } }]);
+        return "queued";
+    }
+    reportReach(true);
+    if (!answer.ok) throw new Error(answer.error ?? "");
+    return "done";
 }

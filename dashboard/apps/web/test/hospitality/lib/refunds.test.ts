@@ -171,6 +171,41 @@ describe("hospitality refunds - giving back", () => {
         expect(db.refunds).toHaveLength(0);
     });
 
+    it("keeps an offline refund whose PIN does not check out, marked unconfirmed and flagged", async () => {
+        db.canManage = false;
+        const offline = refundInput.parse({ id: R1, orderId: ORDER, method: "cash", amount: 400, reason: "Cold", offlineAt: Date.now() - 60_000 });
+        await expect(refunds.refund(offline, manager, approver(manager, undefined))).resolves.toEqual({ left: 2600 });
+        expect(db.refunds[0]).toMatchObject({ confirmation: "unconfirmed", approvedByName: "", offlineAt: expect.any(Date) });
+        expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "approval.unconfirmed" }));
+        // Online, the same missing say-so refuses as always.
+        db.refunds = [];
+        const online = refundInput.parse({ id: R1, orderId: ORDER, method: "cash", amount: 400, reason: "Cold" });
+        await expect(refunds.refund(online, manager, approver(manager, undefined))).rejects.toMatchObject({ key: "approval.needed" });
+        expect(db.refunds).toHaveLength(0);
+    });
+
+    it("records an offline refund the server refuses outright, and still refuses it", async () => {
+        const offline = refundInput.parse({ id: R1, orderId: ORDER, method: "card", amount: 2001, reason: "Wrong", offlineAt: Date.now() });
+        await expect(refunds.refund(offline, manager, approver(manager, undefined))).rejects.toMatchObject({ key: "refund.tooMuch" });
+        expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "offline.refused", payload: expect.objectContaining({ step: "refund", refusal: "refund.tooMuch" }) }));
+        expect(db.audit.mock.calls.some((c) => JSON.stringify(c).includes("pin"))).toBe(false);
+    });
+
+    it("reopens offline without a confirmed manager, giving the money back unconfirmed", async () => {
+        db.canManage = false;
+        const input = reopenInput.parse({ orderId: ORDER, newOrderId: NEW, reason: "Wrong table", offlineAt: Date.now() });
+        await expect(refunds.reopenOrder(input, manager, approver(manager, undefined))).resolves.toEqual({ orderId: NEW });
+        expect(db.refunds.every((r) => r.confirmation === "unconfirmed")).toBe(true);
+        expect(db.refunds).toHaveLength(2);
+    });
+
+    it("lists unconfirmed and refused offline steps on the shift report", () => {
+        const report = shiftReport({ float: 0, orders: [], payments: [], moves: [], refunds: [{ method: "cash", amount: 400, confirmation: "unconfirmed" }, { method: "card", amount: 100 }], offlineRefused: 1 });
+        expect(report.unconfirmed).toEqual({ count: 1, amount: 400 });
+        expect(report.offlineRefused).toBe(1);
+        expect(report.refunded).toBe(500);
+    });
+
     it("refuses a card refund larger than what the card paid", async () => {
         const input = refundInput.parse({ id: R1, orderId: ORDER, method: "card", amount: 2001, reason: "Wrong" });
         await expect(refunds.refund(input, manager, approver(manager, undefined))).rejects.toMatchObject({ key: "refund.tooMuch" });

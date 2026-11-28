@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
-import type { Approve, Approver } from "./approval";
+import { offlineApproval, type Approve, type OfflineApproval } from "./approval";
 import { lineTotal, orderTotals } from "../model/pricing";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { refundable, refundedLines, refundProblem } from "../model/refunds";
@@ -103,13 +103,49 @@ async function lockPaid(tx: Prisma.TransactionClient, orderId: string, actor: Ac
     return tx.hospitalityOrder.findUniqueOrThrow({ where: { id: orderId }, include: CHECK_INCLUDE });
 }
 
-function by(approvedBy: Approver, actor: Actor) {
-    return { approvedById: approvedBy.via === "account" ? approvedBy.id : null, approvedByName: approvedBy.name, byId: actor.device ? null : actor.id, byName: actor.name };
+function by(approval: OfflineApproval, actor: Actor, offlineAt: number | undefined) {
+    const approvedBy = approval.approvedBy;
+    return {
+        approvedById: approvedBy?.via === "account" ? approvedBy.id : null,
+        approvedByName: approvedBy?.name ?? "",
+        byId: actor.device ? null : actor.id,
+        byName: actor.name,
+        confirmation: approval.confirmation,
+        // A device clock ahead of the server's is not believed.
+        offlineAt: offlineAt === undefined ? null : new Date(Math.min(offlineAt, Date.now()))
+    };
+}
+
+function approvedPayload(approval: OfflineApproval, offlineAt: number | undefined) {
+    const a = approval.approvedBy;
+    return { approvedBy: a ? { id: a.id, name: a.name, via: a.via } : null, confirmation: approval.confirmation, offline: offlineAt !== undefined };
+}
+
+/**
+ * A step taken offline that the server refused outright (already refunded on
+ * another till, the shift gone): it cannot be applied, but it happened at the
+ * counter, so it goes on the record for the managers and on the shift report.
+ */
+async function offlineRefused<T>(actor: Actor, venueId: string, offlineAt: number | undefined, step: { kind: string; orderId: string; payload: object }, run: () => Promise<T>): Promise<T> {
+    try {
+        return await run();
+    } catch (caught) {
+        if (offlineAt === undefined || !(caught instanceof HospitalityRefusal)) throw caught;
+        const shift = await openShift(venueId);
+        await audit(prisma, actor, { venueId, orderId: step.orderId, shiftId: shift?.id ?? null, kind: "offline.refused", payload: { step: step.kind, refusal: caught.key, offlineAt, ...step.payload } });
+        throw caught;
+    }
 }
 
 /** Money given back on a paid check. Answers what is left to give back on it. */
 export async function refund(input: RefundInput, actor: Actor, approve: Approve): Promise<{ left: number }> {
     const head = await paidCheck(input.orderId, actor);
+    const { pin: _pin, ...step } = input;
+    return offlineRefused(actor, head.venueId, input.offlineAt, { kind: "refund", orderId: input.orderId, payload: step }, () => refundPaid(input, head.venueId, actor, approve));
+}
+
+async function refundPaid(input: RefundInput, venueId: string, actor: Actor, approve: Approve): Promise<{ left: number }> {
+    const head = { venueId };
     const left = async () => {
         const now = await prisma.hospitalityOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: CHECK_INCLUDE });
         return { left: refundable(now.payments, now.refunds).reduce((s, r) => s + r.amount, 0) };
@@ -118,7 +154,7 @@ export async function refund(input: RefundInput, actor: Actor, approve: Approve)
     if (await prisma.hospitalityRefund.findUnique({ where: { id: input.id }, select: { id: true } })) return left();
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const approvedBy = await approve(head.venueId);
+    const approval = await offlineApproval(approve, head.venueId, input.offlineAt);
     const result = await prisma.$transaction(async (tx) => {
         const order = await lockPaid(tx, input.orderId, actor);
         if (await tx.hospitalityRefund.findUnique({ where: { id: input.id }, select: { id: true } })) return null;
@@ -133,7 +169,7 @@ export async function refund(input: RefundInput, actor: Actor, approve: Approve)
         });
         if (problem) throw new HospitalityRefusal(problem);
         await tx.hospitalityRefund.create({
-            data: { id: input.id, orderId: order.id, shiftId: shift.id, kind: "refund", method: input.method, accountId: input.accountId, amount: input.amount, lineIds: input.lineIds, reason: input.reason, ...by(approvedBy, actor) }
+            data: { id: input.id, orderId: order.id, shiftId: shift.id, kind: "refund", method: input.method, accountId: input.accountId, amount: input.amount, lineIds: input.lineIds, reason: input.reason, ...by(approval, actor, input.offlineAt) }
         });
         await audit(tx, actor, {
             venueId: order.venueId,
@@ -141,8 +177,11 @@ export async function refund(input: RefundInput, actor: Actor, approve: Approve)
             shiftId: shift.id,
             subjectId: input.id,
             kind: "order.refund",
-            payload: { method: input.method, amount: input.amount, lineIds: input.lineIds, reason: input.reason, ticketNo: order.ticketNo, approvedBy: { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } }
+            payload: { method: input.method, amount: input.amount, lineIds: input.lineIds, reason: input.reason, ticketNo: order.ticketNo, ...approvedPayload(approval, input.offlineAt) }
         });
+        if (approval.confirmation === "unconfirmed") {
+            await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, subjectId: input.id, kind: "approval.unconfirmed", payload: { step: "refund", amount: input.amount, method: input.method, reason: input.reason, offlineAt: input.offlineAt } });
+        }
         return { left: refundable(order.payments, [...order.refunds, { method: input.method, amount: input.amount, accountId: input.accountId }]).reduce((s, r) => s + r.amount, 0) };
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
@@ -157,11 +196,17 @@ export async function refund(input: RefundInput, actor: Actor, approve: Approve)
  */
 export async function reopenOrder(input: ReopenInput, actor: Actor, approve: Approve): Promise<{ orderId: string }> {
     const head = await paidCheck(input.orderId, actor);
+    const { pin: _pin, ...step } = input;
+    return offlineRefused(actor, head.venueId, input.offlineAt, { kind: "reopen", orderId: input.orderId, payload: step }, () => reopenPaid(input, head.venueId, actor, approve));
+}
+
+async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, approve: Approve): Promise<{ orderId: string }> {
+    const head = { venueId };
     const already = await prisma.hospitalityOrder.findFirst({ where: { reopenedFrom: input.orderId }, select: { id: true } });
     if (already) return { orderId: already.id };
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const approvedBy = await approve(head.venueId);
+    const approval = await offlineApproval(approve, head.venueId, input.offlineAt);
     const orderId = await prisma.$transaction(async (tx) => {
         const order = await lockPaid(tx, input.orderId, actor);
         const again = await tx.hospitalityOrder.findFirst({ where: { reopenedFrom: order.id }, select: { id: true } });
@@ -169,7 +214,7 @@ export async function reopenOrder(input: ReopenInput, actor: Actor, approve: App
         const back = refundable(order.payments, order.refunds);
         if (back.length > 0) {
             await tx.hospitalityRefund.createMany({
-                data: back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: r.amount, lineIds: [], reason: input.reason, ...by(approvedBy, actor) }))
+                data: back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: r.amount, lineIds: [], reason: input.reason, ...by(approval, actor, input.offlineAt) }))
             });
         }
         const done = refundedLines(order.refunds);
@@ -223,9 +268,12 @@ export async function reopenOrder(input: ReopenInput, actor: Actor, approve: App
                 }))
             });
         }
-        const payload = { reason: input.reason, ticketNo: order.ticketNo, refunded: back, lines: lines.length, approvedBy: { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } };
+        const payload = { reason: input.reason, ticketNo: order.ticketNo, refunded: back, lines: lines.length, ...approvedPayload(approval, input.offlineAt) };
         await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "order.reopen", payload: { ...payload, to: target } });
         if (target !== order.id) await audit(tx, actor, { venueId: order.venueId, orderId: target, shiftId: shift.id, kind: "order.reopened", payload: { ...payload, from: order.id } });
+        if (approval.confirmation === "unconfirmed") {
+            await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "approval.unconfirmed", payload: { step: "reopen", refunded: back, reason: input.reason, offlineAt: input.offlineAt } });
+        }
         return target;
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "orders" });

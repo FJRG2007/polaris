@@ -32,7 +32,7 @@ import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, User
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
 import { markTableCleanAction, readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
-import { useOfflineQueue } from "./offline";
+import { sendOrQueue, useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
 const COURSES = ["0", "1", "2", "3"] as const;
@@ -589,8 +589,8 @@ function OrderPanel(props: {
                     manager={props.manager}
                     onClose={() => setReopening(false)}
                     run={(reason, pin) =>
-                        unwrap(() => reopenOrderAction({ orderId: earlier.orderId, newOrderId: crypto.randomUUID(), reason, pin }), t("errors.saveFailed")).then(() => {
-                            toast.show({ title: t("refund.reopened") });
+                        sendOrQueue(queue, { id: earlier.orderId, kind: "reopen", payload: { orderId: earlier.orderId, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
+                            toast.show({ title: t(how === "queued" ? "offline.pendingConfirmation" : "refund.reopened") });
                             props.onChanged();
                         })
                     }

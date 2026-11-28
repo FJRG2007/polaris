@@ -102,6 +102,8 @@ export type CashMoveInput = z.infer<typeof cashMoveInput>;
 
 const approvalReason = z.string().trim().min(1).max(120);
 const approvalPin = z.string().trim().regex(/^\d{4,8}$/).optional();
+/** When a device with no network took the step; the server confirms the approval when it arrives. */
+const offlineAt = z.number().int().positive().optional();
 
 /**
  * Money given back on a paid check, by amount or by the lines it covers. The
@@ -118,13 +120,14 @@ export const refundInput = z
         amount: cents.min(1),
         lineIds: z.array(id).max(200).default([]),
         reason: approvalReason,
-        pin: approvalPin
+        pin: approvalPin,
+        offlineAt
     })
     .refine((r) => (r.method === "account") === (r.accountId !== null), { path: ["accountId"] });
 export type RefundInput = z.infer<typeof refundInput>;
 
 /** A paid check opened again: its money given back, its lines on a new check (`newOrderId`, the device's). */
-export const reopenInput = z.object({ orderId: id, newOrderId: id, reason: approvalReason, pin: approvalPin });
+export const reopenInput = z.object({ orderId: id, newOrderId: id, reason: approvalReason, pin: approvalPin, offlineAt });
 export type ReopenInput = z.infer<typeof reopenInput>;
 
 /** A table that left without paying (or paying part): what is left is written off. */

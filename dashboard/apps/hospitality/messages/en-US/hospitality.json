@@ -310,7 +310,9 @@
         "settled": "Accounts settled ({method})",
         "refunds": "Refunds, {method}",
         "net": "Net sales",
-        "walkouts": "Walk-outs ({count})"
+        "walkouts": "Walk-outs ({count})",
+        "unconfirmed": "Unconfirmed by a manager ({count})",
+        "offlineRefused": "Refused when back online ({count})"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -361,7 +363,9 @@
         "queued": "No network: saved on this device, it will be sent",
         "paymentQueued": "No network: the payment is saved on this device and will be sent",
         "waiting": "Offline: {count} waiting",
-        "waitingHint": "Saved on this device; sent as soon as the network is back"
+        "waitingHint": "Saved on this device; sent as soon as the network is back",
+        "pendingConfirmation": "No network: done here, pending manager confirmation",
+        "pendingBadge": "Pending confirmation"
     },
     "move": {
         "title": "Move to another table",

@@ -33,6 +33,8 @@ export interface ShiftSettlement {
 export interface ShiftRefund {
     readonly method: string;
     readonly amount: number;
+    /** "unconfirmed": taken offline, and the manager's say-so did not check out when it arrived. */
+    readonly confirmation?: string;
 }
 
 export function expectedCash(
@@ -102,6 +104,13 @@ export interface ShiftReport {
     readonly net: number;
     /** Tables that left without paying: how many, and what was not collected. */
     readonly walkouts: { count: number; lost: number };
+    /**
+     * Refunds and reopens taken offline that no manager's PIN confirmed: in the
+     * cash above (the money left the drawer), listed here for a manager to look at.
+     */
+    readonly unconfirmed: { count: number; amount: number };
+    /** Steps taken offline that the server refused outright (already refunded elsewhere, say). */
+    readonly offlineRefused: number;
     readonly expected: number;
 }
 
@@ -125,6 +134,7 @@ export function shiftReport(input: {
     moves: readonly ShiftMove[];
     settlements?: readonly ShiftSettlement[];
     refunds?: readonly ShiftRefund[];
+    offlineRefused?: number;
 }): ShiftReport {
     const settlements = input.settlements ?? [];
     const refunds = input.refunds ?? [];
@@ -192,6 +202,8 @@ export function shiftReport(input: {
         refunds: [...back.entries()].map(([method, row]) => ({ method, ...row })),
         refunded,
         net: sales - refunded,
+        unconfirmed: refunds.filter((r) => r.confirmation === "unconfirmed").reduce((u, r) => ({ count: u.count + 1, amount: u.amount + r.amount }), { count: 0, amount: 0 }),
+        offlineRefused: input.offlineRefused ?? 0,
         walkouts: { count: walkouts.length, lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0) },
         expected: expectedCash(input.float, input.payments, input.moves, settlements, refunds)
     };

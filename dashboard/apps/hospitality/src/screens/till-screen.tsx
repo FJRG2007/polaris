@@ -112,7 +112,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             .catch(fail)
                     }
                 />
-                <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} />
+                <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} />
             </section>
             {collecting && venue ? (
@@ -244,6 +244,8 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
             ))}
             {report.refunded ? <Row label={t("till.net")} value={money(report.net)} strong /> : null}
             {report.walkouts.count ? <Row label={t("till.walkouts", { count: report.walkouts.count })} value={money(report.walkouts.lost)} /> : null}
+            {report.unconfirmed?.count ? <Row label={t("till.unconfirmed", { count: report.unconfirmed.count })} value={money(-report.unconfirmed.amount)} strong /> : null}
+            {report.offlineRefused ? <Row label={t("till.offlineRefused", { count: report.offlineRefused })} value="" strong /> : null}
             <Row label={t("till.discounts")} value={money(report.discounts)} />
             <Row label={t("till.tips")} value={money(report.tips)} />
             {report.rounding ? <Row label={t("till.rounding")} value={money(report.rounding)} /> : null}

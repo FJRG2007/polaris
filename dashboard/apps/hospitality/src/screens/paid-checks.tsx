@@ -19,10 +19,11 @@ import { RotateCcw, Search, Undo2 } from "lucide-react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { Button, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
 import { readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
+import { sendOrQueue, type OfflineQueue } from "./offline";
 
 type Method = "cash" | "card" | "other" | "account";
 
-export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void }) {
+export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void; queue: OfflineQueue }) {
     const t = useHospitalityT();
     const toast = useToast();
     const cacheKey = `paid-checks:${props.venueId}`;
@@ -31,6 +32,12 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
     const [found, setFound] = useState<PaidCheck[] | null>(null);
     const [refunding, setRefunding] = useState<PaidCheck | null>(null);
     const [reopening, setReopening] = useState<PaidCheck | null>(null);
+    /** Checks with a refund or reopen taken offline, waiting for the server to confirm the manager. */
+    const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(new Set());
+    const awaiting = (id: string) => {
+        setUnconfirmed((all) => new Set(all).add(id));
+        toast.show({ title: t("offline.pendingConfirmation") });
+    };
     const load = () =>
         unwrap(() => readPaidChecksAction({ venueId: props.venueId }), t("errors.loadFailed"))
             .then((answer) => {
@@ -86,6 +93,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                 </div>
                                 {c.status === "walkout" ? <Badge>{t("refund.walkoutBadge")}</Badge> : null}
                                 {c.reopenedTo ? <Badge>{t("refund.reopenedBadge")}</Badge> : null}
+                                {unconfirmed.has(c.id) && props.queue.waiting > 0 ? <Badge>{t("offline.pendingBadge")}</Badge> : null}
                                 <span className="shrink-0 tabular-nums">{props.money(c.total)}</span>
                                 <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || left === 0} onClick={() => setRefunding(c)}>
                                     <Undo2 aria-hidden /> {t("refund.title")}
@@ -110,6 +118,8 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                         return () => setChecks(before);
                     }}
                     onDone={changed}
+                    queue={props.queue}
+                    onQueued={() => awaiting(refunding.id)}
                 />
             ) : null}
             {reopening ? (
@@ -120,7 +130,8 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                     manager={props.manager}
                     onClose={() => setReopening(null)}
                     run={(reason, pin) =>
-                        unwrap(() => reopenOrderAction({ orderId: reopening.id, newOrderId: crypto.randomUUID(), reason, pin }), t("errors.saveFailed")).then(() => {
+                        sendOrQueue(props.queue, { id: reopening.id, kind: "reopen", payload: { orderId: reopening.id, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
+                            if (how === "queued") return awaiting(reopening.id);
                             toast.show({ title: t("refund.reopened") });
                             changed();
                         })
@@ -154,6 +165,9 @@ function RefundDialog(props: {
     onClose: () => void;
     onOptimistic: (way: { method: string; accountId: string | null }, amount: number, lineIds: string[]) => () => void;
     onDone: () => void;
+    queue: OfflineQueue;
+    /** No network: applied here, queued, pending a manager's confirmation. */
+    onQueued: () => void;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -229,8 +243,12 @@ function RefundDialog(props: {
                 if (!w || amount === null) return Promise.reject(new Error(t("refund.tooMuch")));
                 const lineIds = byItem ? [...chosen] : [];
                 const rollback = props.onOptimistic(w, amount, lineIds);
-                return unwrap(() => refundAction({ id: crypto.randomUUID(), orderId: props.check.id, method: w.method, accountId: w.accountId, amount, lineIds, reason, pin }), t("errors.saveFailed"))
-                    .then(() => {
+                const id = crypto.randomUUID();
+                const payload = { id, orderId: props.check.id, method: w.method, accountId: w.accountId, amount, lineIds, reason };
+                return sendOrQueue(props.queue, { id, kind: "refund", payload }, pin, refundAction)
+                    .then((how) => {
+                        // Kept as applied: the server confirms the manager when the network is back.
+                        if (how === "queued") return props.onQueued();
                         toast.show({ title: t("refund.done", { amount: props.money(amount) }) });
                         props.onDone();
                     })
