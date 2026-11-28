@@ -19,7 +19,7 @@ import { useHospitalityFormat } from "./format";
 import { Printer, RotateCcw, Search, Undo2 } from "lucide-react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { Button, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
-import { printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
+import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
 
 type Method = "cash" | "card" | "other" | "account";
@@ -101,6 +101,21 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                 </Button>
                                 <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || Boolean(c.reopenedTo)} onClick={() => setReopening(c)}>
                                     <RotateCcw aria-hidden /> {t("refund.reopen")}
+                                </Button>
+                                <Button
+                                    className={TOUCH}
+                                    variant="outline"
+                                    size="icon"
+                                    disabled={c.status !== "paid"}
+                                    aria-label={t("print.order.receiptAgain", { ticket: c.ticketNo ?? "" })}
+                                    title={t("print.order.receiptAgain", { ticket: c.ticketNo ?? "" })}
+                                    onClick={() =>
+                                        unwrap(() => printReceiptAction({ orderId: c.id }), t("print.slip.failed"))
+                                            .then((answer) => toast.show({ title: answer.printed === "printed" ? t("print.order.receiptPrinted") : t(`print.slip.${answer.printed}`) }))
+                                            .catch((caught: Error) => toast.show({ title: t("print.slip.failed"), body: caught.message }))
+                                    }
+                                >
+                                    <Printer aria-hidden />
                                 </Button>
                             </li>
                         );

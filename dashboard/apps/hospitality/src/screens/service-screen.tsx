@@ -22,7 +22,8 @@ import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { minutesSince } from "../model/floor";
-import { markBilledAction, reopenOrderAction, walkOutAction } from "../actions/till";
+import { markBilledAction, printBillAction, printReceiptAction, reopenOrderAction, walkOutAction } from "../actions/till";
+import { usePrintNotice } from "./print-notice";
 import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
@@ -209,6 +210,7 @@ function OrderPanel(props: {
 }) {
     const t = useHospitalityT();
     const toast = useToast();
+    const notice = usePrintNotice();
     const venue = props.menu.venues.find((v) => v.id === props.venueId);
     const money = useMoney(venue?.currency ?? "EUR");
     const [category, setCategory] = useState(props.menu.categories[0]?.id ?? null);
@@ -496,7 +498,11 @@ function OrderPanel(props: {
                             onClick={() =>
                                 props.order &&
                                 unwrap(() => markBilledAction({ orderId: props.order!.id }), t("errors.saveFailed"))
-                                    .then(props.onChanged)
+                                    .then((answer) => {
+                                        const orderId = props.order!.id;
+                                        notice(t("print.order.billAsked"), "bill", answer.printed, () => printBillAction({ orderId }));
+                                        props.onChanged();
+                                    })
                                     .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
                             }
                         >
@@ -525,9 +531,10 @@ function OrderPanel(props: {
                     venueId={props.venueId}
                     cashRounding={venue?.cashRoundingCents ?? 0}
                     onClose={() => { setPaying(false); props.onChanged(); }}
-                    onPaid={(ticketNo) => {
+                    onPaid={(ticketNo, printed) => {
+                        const orderId = props.order!.id;
                         setPaying(false);
-                        toast.show({ title: t("pay.done", { ticket: ticketNo ?? "" }) });
+                        notice(t("pay.done", { ticket: ticketNo ?? "" }), "receipt", printed, () => printReceiptAction({ orderId }));
                         props.onChanged();
                         props.onClose();
                     }}

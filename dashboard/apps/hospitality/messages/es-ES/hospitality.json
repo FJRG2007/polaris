@@ -613,7 +613,9 @@
             "remove": "Quitar {name}",
             "till": "Impresora de caja",
             "tillNone": "Ninguna",
-            "problem": "Último aviso: {problem}"
+            "problem": "Último aviso: {problem}",
+            "station": "Impresora de {station}",
+            "stationNone": "No imprimir"
         },
         "slip": {
             "printed": "Devolución impresa",
@@ -629,6 +631,35 @@
             "offline": "Apagada",
             "unreachable": "No responde",
             "not-a-printer": "No es impresora"
+        },
+        "order": {
+            "receiptTitle": "FACTURA SIMPLIFICADA",
+            "billTitle": "CUENTA",
+            "ticket": "Ticket",
+            "table": "Mesa",
+            "covers": "Personas",
+            "waiter": "Atendido por",
+            "note": "Nota",
+            "paidSoFar": "Ya pagado",
+            "due": "Falta pagar",
+            "discount": "Descuento",
+            "rounding": "Redondeo",
+            "tax": "IVA {rate}",
+            "total": "TOTAL",
+            "receiptPrinted": "Ticket impreso",
+            "billPrinted": "Cuenta impresa",
+            "billAsked": "Cuenta pedida",
+            "receiptAgain": "Imprimir ticket {ticket}"
+        },
+        "notPaid": "Esa cuenta aún no está pagada.",
+        "test": {
+            "title": "PÁGINA DE PRUEBA",
+            "printer": "Impresora",
+            "works": "Si puedes leer esto, la impresora funciona.",
+            "sample": "Ñ ñ á é í ó ú ü ç € ¿ ¡",
+            "sent": "Prueba enviada",
+            "button": "Imprimir prueba en {name}",
+            "short": "Prueba"
         }
     }
 }

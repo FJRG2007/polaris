@@ -28,7 +28,9 @@ import { ReasonPicker } from "./reason-picker";
 import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
 import { voidOrderAction } from "../actions/orders";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, X } from "lucide-react";
-import { closeShiftAction, openShiftAction, payAction, readTillScreenAction, setDiscountAction } from "../actions/till";
+import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, setDiscountAction } from "../actions/till";
+import { usePrintNotice } from "./print-notice";
+import type { PrintOutcome } from "../lib/printing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
 
 type Till = Awaited<ReturnType<typeof xReport>>;
@@ -37,6 +39,7 @@ type Closed = Awaited<ReturnType<typeof closeShift>>;
 export function TillScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
+    const notice = usePrintNotice();
     const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number } | null>(null);
     const [till, setTill] = useState<Till | undefined>(undefined);
     const [float, setFloat] = useState("");
@@ -123,9 +126,10 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     venueId={venue.id}
                     cashRounding={venue.cashRoundingCents}
                     onClose={() => { setCollecting(null); load(); }}
-                    onPaid={(ticketNo) => {
+                    onPaid={(ticketNo, printed) => {
+                        const orderId = collecting.id;
                         setCollecting(null);
-                        toast.show({ title: t("pay.done", { ticket: ticketNo ?? "" }) });
+                        notice(t("pay.done", { ticket: ticketNo ?? "" }), "receipt", printed, () => printReceiptAction({ orderId }));
                         load();
                     }}
                 />
@@ -295,7 +299,7 @@ export function PayDialog(props: {
     cashRounding: number;
     queue: OfflineQueue;
     onClose: () => void;
-    onPaid: (ticketNo: string | null) => void;
+    onPaid: (ticketNo: string | null, printed: PrintOutcome | null) => void;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -353,7 +357,7 @@ export function PayDialog(props: {
             }
             // Sent from the queue: ask again (the same id changes nothing) for the ticket number.
             const answer = await unwrap(() => payAction(payload), t("errors.saveFailed"));
-            if (answer.closed) props.onPaid(answer.ticketNo);
+            if (answer.closed) props.onPaid(answer.ticketNo, answer.printed);
             else props.onClose();
         };
         const direct = async () => {
@@ -366,7 +370,7 @@ export function PayDialog(props: {
             }
             if (!answer.ok) throw new Error(answer.error);
             change();
-            if (answer.closed) props.onPaid(answer.ticketNo);
+            if (answer.closed) props.onPaid(answer.ticketNo, answer.printed);
             else props.onClose();
         };
         (props.queue.waiting > 0 ? queued() : direct())

@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { ownVenue } from "../lib/audit";
 import * as orders from "../lib/orders";
+import * as printing from "../lib/printing";
 import * as load from "../lib/service-load";
 import * as staff from "../lib/staff";
 import { approver } from "../lib/approval";
@@ -60,12 +61,15 @@ export async function addLinesAction(raw: unknown): Promise<Outcome<object>> {
     return outcome("hospitality.use", async (user) => (await orders.addLines(input.data, user), {}));
 }
 
-export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: number }>> {
+export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: number; printed: printing.KitchenPrint }>> {
     const input = sendInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({
-        sent: await orders.sendLines(input.data.orderId, input.data.course, user)
-    }));
+    return outcome("hospitality.use", async (user) => {
+        const fired = await orders.fireLines(input.data.orderId, input.data.course, user);
+        // The station orders print after the lines are sent; a printer problem never unsends them.
+        const printed = await printing.quietly("kitchen order", () => printing.printKitchen(input.data.orderId, fired, user));
+        return { sent: fired.length, printed: printed ?? {} };
+    });
 }
 
 /** A pending line just goes; one the kitchen has needs a reason and a manager (account or PIN). */

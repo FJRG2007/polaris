@@ -342,20 +342,33 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     if (added > 0) publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
 }
 
-/** Fires what is still pending ("marchar"): all of it, or one course. */
-export async function sendLines(orderId: string, course: number | null, actor: Actor): Promise<number> {
+/**
+ * Fires what is still pending ("marchar"): all of it, or one course. Answers
+ * the lines this call fired, so their station orders print once; a retry
+ * finds nothing pending and fires (and prints) nothing.
+ */
+export async function fireLines(orderId: string, course: number | null, actor: Actor): Promise<string[]> {
     const order = await liveOrder(orderId, actor);
-    const count = await prisma.$transaction(async (tx) => {
+    const fired = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor);
-        const sent = await tx.hospitalityOrderLine.updateMany({
+        // Read under the order's lock, so a second till firing at once finds them sent.
+        const pending = await tx.hospitalityOrderLine.findMany({
             where: { orderId, status: "pending", ...(course === null ? {} : { course }) },
-            data: { status: "sent", sentAt: new Date() }
+            select: { id: true }
         });
-        if (sent.count > 0) await audit(tx, actor, { venueId: order.venueId, orderId, kind: "lines.send", payload: { course, count: sent.count } });
-        return sent.count;
+        const ids = pending.map((l) => l.id);
+        if (ids.length === 0) return ids;
+        await tx.hospitalityOrderLine.updateMany({ where: { id: { in: ids }, status: "pending" }, data: { status: "sent", sentAt: new Date() } });
+        await audit(tx, actor, { venueId: order.venueId, orderId, kind: "lines.send", payload: { course, count: ids.length } });
+        return ids;
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
-    return count;
+    return fired;
+}
+
+/** Fires what is still pending and answers how many lines went. */
+export async function sendLines(orderId: string, course: number | null, actor: Actor): Promise<number> {
+    return (await fireLines(orderId, course, actor)).length;
 }
 
 const UNDO_WINDOW_MS = 10 * 60_000;

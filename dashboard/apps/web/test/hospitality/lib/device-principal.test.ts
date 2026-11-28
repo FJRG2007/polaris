@@ -67,7 +67,7 @@ describe("hospitality device principal", () => {
     });
 
     it("lets a signed-in person reach any venue they may use", async () => {
-        db.transaction.mockResolvedValueOnce(0);
+        db.transaction.mockResolvedValueOnce([]);
         await expect(orders.sendLines("o-b", null, { id: "user-1", name: "Ana" })).resolves.toBe(0);
         expect(db.transaction).toHaveBeenCalledOnce();
     });

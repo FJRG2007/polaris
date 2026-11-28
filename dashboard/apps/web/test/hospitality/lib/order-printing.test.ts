@@ -1,0 +1,160 @@
+/**
+ * The papers a check prints on the venue's printers: the receipt once per
+ * check, the bill once per state of the check, each station's order on that
+ * station's printer once per firing, and a test page whenever asked.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const VENUE = "0196f1d2-0000-7000-8000-0000000000a1";
+const O1 = "0196f1d2-0000-7000-8000-0000000000c1";
+const TILL = "0196f1d2-0000-7000-8000-0000000000b1";
+const KITCHEN = "0196f1d2-0000-7000-8000-0000000000b2";
+
+type PrintAnswer = { ok: true; jobId: string; created: boolean } | { ok: false; reason: "missing" | "busy" };
+
+const db = vi.hoisted(() => ({
+    order: null as null | Record<string, unknown>,
+    printers: null as unknown,
+    printTicket: vi.fn(async (..._args: unknown[]): Promise<PrintAnswer> => ({ ok: true, jobId: "j", created: true })),
+    list: vi.fn(async () => [
+        { id: "0196f1d2-0000-7000-8000-0000000000b1", name: "Till", address: "192.168.1.50", port: 9100, paper: "80", role: "receipt", problem: null },
+        { id: "0196f1d2-0000-7000-8000-0000000000b2", name: "Kitchen", address: "192.168.1.60", port: 9100, paper: "80", role: "kitchen", problem: null }
+    ]),
+    updated: [] as unknown[]
+}));
+
+vi.mock("@polaris/db", () => {
+    const venue = {
+        findUniqueOrThrow: vi.fn(async () => ({ name: "Bar", businessName: "", taxId: "", address: "", currency: "EUR", footer: "", printers: db.printers })),
+        update: vi.fn(async (args: unknown) => db.updated.push(args))
+    };
+    return {
+        prisma: {
+            hospitalityOrder: { findUnique: vi.fn(async () => db.order) },
+            hospitalityTable: { findUnique: vi.fn(async () => ({ name: "Table 4" })) },
+            hospitalityVenue: venue,
+            $transaction: vi.fn(async (run: (tx: unknown) => unknown) => run({ hospitalityVenue: venue }))
+        }
+    };
+});
+vi.mock("@polaris/app-host", () => ({
+    host: {
+        receiptPrinters: { printTicket: db.printTicket, listPrinters: db.list },
+        i18nRequest: { getLocale: vi.fn(async () => "en-US"), getClient: vi.fn(async () => undefined) }
+    }
+}));
+
+const printing = await import("@polaris-app/hospitality/src/lib/printing");
+
+const waiter = { id: "u1", name: "Ana" };
+
+function line(id: string, station: string, status = "sent") {
+    return { id, name: `Dish ${id}`, quantity: 1, unitPrice: 1000, taxRateBp: 1000, modifiers: null, discount: null, note: "", course: 0, station, status };
+}
+
+function orderRow(over: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        venueId: VENUE, tableId: "t1", label: "", status: "paid", ticketNo: "T2026-000001", covers: 2, waiterName: "Ana", note: "", discount: null, taxIncluded: true, version: 7, closedAt: new Date("2026-11-28T21:00:00Z"),
+        lines: [line("l1", "kitchen"), line("l2", "bar"), line("l3", "kitchen")],
+        payments: [{ method: "cash", amount: 3000, rounding: 0, tip: 0, tendered: 5000 }],
+        ...over
+    };
+}
+
+const calls = () => db.printTicket.mock.calls.map((c) => ({ printer: c[0] as string, doc: c[1] as { kind: string; openDrawer?: boolean; lines: { name: string }[] }, key: c[3] as string }));
+
+beforeEach(() => {
+    db.order = orderRow();
+    db.printers = { till: TILL, stations: { kitchen: KITCHEN } };
+    db.updated = [];
+    db.printTicket.mockClear();
+});
+
+describe("printReceipt", () => {
+    it("prints once per check on the till printer and opens the drawer for cash", async () => {
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("printed");
+        const [first] = calls();
+        expect(first).toMatchObject({ printer: TILL, key: `receipt:${O1}`, doc: { kind: "receipt", openDrawer: true } });
+    });
+
+    it("prints a copy on request that never opens the drawer", async () => {
+        await printing.printReceipt(O1, waiter, true);
+        const [copy] = calls();
+        expect(copy?.key.startsWith(`receipt:${O1}:`)).toBe(true);
+        expect(copy?.doc.openDrawer).toBe(false);
+    });
+
+    it("refuses a check that is not paid, and another venue's device", async () => {
+        db.order = orderRow({ status: "open" });
+        await expect(printing.printReceipt(O1, waiter, false)).rejects.toMatchObject({ key: "print.notPaid" });
+        db.order = orderRow();
+        const device = { id: "d1", name: "Tablet", device: true, venueId: "0196f1d2-0000-7000-8000-0000000000a2" };
+        await expect(printing.printReceipt(O1, device, false)).rejects.toMatchObject({ key: "orders.gone" });
+    });
+
+    it("says so when the till has no printer", async () => {
+        db.printers = { stations: { kitchen: KITCHEN } };
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("noPrinter");
+        expect(db.printTicket).not.toHaveBeenCalled();
+    });
+});
+
+describe("printBill", () => {
+    it("keys the bill by the check's version, so the same bill prints once", async () => {
+        db.order = orderRow({ status: "billed", payments: [] });
+        await printing.printBill(O1, waiter, false);
+        expect(calls()[0]).toMatchObject({ printer: TILL, key: `bill:${O1}:7`, doc: { kind: "bill" } });
+    });
+
+    it("refuses a paid check", async () => {
+        await expect(printing.printBill(O1, waiter, false)).rejects.toMatchObject({ key: "orders.closed" });
+    });
+});
+
+describe("printKitchen", () => {
+    it("prints the fired lines on their station's printer, and nothing for a station without one", async () => {
+        db.order = orderRow({ status: "open" });
+        await expect(printing.printKitchen(O1, ["l1", "l2"], waiter)).resolves.toEqual({ kitchen: "printed" });
+        const [only, ...rest] = calls();
+        expect(rest).toEqual([]);
+        expect(only?.printer).toBe(KITCHEN);
+        expect(only?.doc.kind).toBe("kitchen");
+        expect(only?.doc.lines.map((l) => l.name)).toEqual(["Dish l1"]);
+    });
+
+    it("gives the same firing the same key whatever order the lines come in", async () => {
+        db.order = orderRow({ status: "open" });
+        await printing.printKitchen(O1, ["l1", "l3"], waiter);
+        await printing.printKitchen(O1, ["l3", "l1"], waiter);
+        const [a, b] = calls();
+        expect(a?.key).toBe(b?.key);
+        expect(a?.key.startsWith("kitchen:kitchen:")).toBe(true);
+    });
+
+    it("prints nothing when no station has a printer or nothing was fired", async () => {
+        db.printers = { till: TILL };
+        await expect(printing.printKitchen(O1, ["l1"], waiter)).resolves.toEqual({});
+        await expect(printing.printKitchen(O1, [], waiter)).resolves.toEqual({});
+        expect(db.printTicket).not.toHaveBeenCalled();
+    });
+});
+
+describe("stations and the test page", () => {
+    it("chooses a station's printer and keeps the till's", async () => {
+        await printing.setStationPrinter(VENUE, "bar", TILL);
+        expect(db.updated[0]).toMatchObject({ data: { printers: { till: TILL, stations: { kitchen: KITCHEN, bar: TILL } } } });
+        await printing.setStationPrinter(VENUE, "kitchen", null);
+        expect((db.updated[1] as { data: { printers: { stations: Record<string, string> } } }).data.printers.stations).toEqual({});
+        await expect(printing.setStationPrinter(VENUE, "bar", "0196f1d2-0000-7000-8000-0000000000b9")).rejects.toMatchObject({ key: "print.printerGone" });
+    });
+
+    it("prints a fresh test page every time", async () => {
+        await printing.printTestPage(KITCHEN);
+        await printing.printTestPage(KITCHEN);
+        const [a, b] = calls();
+        expect(a?.printer).toBe(KITCHEN);
+        expect(a?.key).not.toBe(b?.key);
+        await expect(printing.printTestPage("0196f1d2-0000-7000-8000-0000000000b9")).rejects.toMatchObject({ key: "print.printerGone" });
+    });
+});

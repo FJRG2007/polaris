@@ -8,17 +8,19 @@
  */
 
 import { TOUCH } from "./touch";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Printer, Trash2 } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { VenuePrinting } from "../lib/printing";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
 import { addressProblem, normalizeAddress } from "../model/print-schemas";
-import { addPrinterAction, readPrintingAction, removePrinterAction, setTillPrinterAction } from "../actions/till";
+import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinterAction, setStationPrinterAction, setTillPrinterAction } from "../actions/till";
 
 const PAPERS = ["80", "58", "76"] as const;
 const NONE = "none";
 const PROBLEMS = ["paper-out", "cover-open", "error", "offline", "unreachable", "not-a-printer"] as const;
+/** The stations a category routes to (menu-screen.tsx offers the same two). */
+const STATIONS = ["kitchen", "bar"] as const;
 
 export function PrintersPanel({ venueId }: { venueId: string }) {
     const t = useHospitalityT();
@@ -31,9 +33,9 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readPrintingAction({ venueId }), t("errors.loadFailed"))
-            .then((answer) => setState({ printers: answer.printers, till: answer.till }))
+            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations }))
             .catch((caught: Error) => {
-                setState({ printers: [], till: null });
+                setState({ printers: [], till: null, stations: {} });
                 toast.show({ title: t("errors.loadFailed"), body: caught.message });
             });
     }, [venueId, t, toast]);
@@ -55,7 +57,15 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
             .finally(() => setPending(false));
     };
     const remove = (id: string) => {
-        setState((s) => (s ? { printers: s.printers.filter((p) => p.id !== id), till: s.till === id ? null : s.till } : s));
+        setState((s) =>
+            s
+                ? {
+                      printers: s.printers.filter((p) => p.id !== id),
+                      till: s.till === id ? null : s.till,
+                      stations: Object.fromEntries(Object.entries(s.stations).filter(([, printer]) => printer !== id))
+                  }
+                : s
+        );
         unwrap(() => removePrinterAction({ venueId, printerId: id }), t("errors.saveFailed")).catch((caught: Error) => { load(); fail(caught); });
     };
     const choose = (id: string | null) => {
@@ -66,6 +76,31 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
             setState((s) => (s ? { ...s, till: before } : s));
             fail(caught);
         });
+    };
+    const chooseStation = (station: string, id: string | null) => {
+        const before = state?.stations[station] ?? null;
+        if (before === id) return;
+        const put = (printer: string | null) =>
+            setState((s) => {
+                if (!s) return s;
+                const stations = { ...s.stations };
+                if (printer) stations[station] = printer;
+                else delete stations[station];
+                return { ...s, stations };
+            });
+        put(id);
+        unwrap(() => setStationPrinterAction({ venueId, station, printerId: id }), t("errors.saveFailed")).catch((caught: Error) => {
+            put(before);
+            fail(caught);
+        });
+    };
+    const [testing, setTesting] = useState<string | null>(null);
+    const test = (id: string) => {
+        setTesting(id);
+        unwrap(() => printTestPageAction({ venueId, printerId: id }), t("print.slip.failed"))
+            .then((answer) => toast.show({ title: answer.printed === "printed" ? t("print.test.sent") : t(`print.slip.${answer.printed}`) }))
+            .catch((caught: Error) => toast.show({ title: t("print.slip.failed"), body: caught.message }))
+            .finally(() => setTesting(null));
     };
     const problemText = (code: string) => (PROBLEMS.includes(code as never) ? t(`print.problems.${code as (typeof PROBLEMS)[number]}`) : code);
     return (
@@ -83,6 +118,18 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                             {p.problem ? ` - ${t("print.printers.problem", { problem: problemText(p.problem) })}` : ""}
                         </span>
                     </span>
+                    <Button
+                        type="button"
+                        className={TOUCH}
+                        variant="outline"
+                        disabled={testing === p.id}
+                        aria-disabled={testing === p.id}
+                        aria-label={t("print.test.button", { name: p.name })}
+                        title={t("print.test.button", { name: p.name })}
+                        onClick={() => test(p.id)}
+                    >
+                        <Printer aria-hidden /> {t("print.test.short")}
+                    </Button>
                     <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("print.printers.remove", { name: p.name })} onClick={() => remove(p.id)}>
                         <Trash2 aria-hidden />
                     </Button>
@@ -98,6 +145,18 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                     />
                 </label>
             ) : null}
+            {state && state.printers.length > 0
+                ? STATIONS.map((station) => (
+                      <label key={station} className="flex min-w-0 flex-col gap-1 text-sm">
+                          <span>{t("print.printers.station", { station: t(`stations.${station}`) })}</span>
+                          <Select
+                              value={state.stations[station] ?? NONE}
+                              onValueChange={(value) => chooseStation(station, value === NONE ? null : value)}
+                              options={[{ value: NONE, label: t("print.printers.stationNone") }, ...state.printers.map((p) => ({ value: p.id, label: p.name }))]}
+                          />
+                      </label>
+                  ))
+                : null}
             <div className="flex min-w-0 flex-wrap items-end gap-2">
                 <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
                     <span>{t("print.printers.name")} *</span>

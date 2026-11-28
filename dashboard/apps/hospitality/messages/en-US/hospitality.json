@@ -613,7 +613,9 @@
             "remove": "Remove {name}",
             "till": "Printer at the till",
             "tillNone": "No printer",
-            "problem": "Last seen: {problem}"
+            "problem": "Last seen: {problem}",
+            "station": "Printer for {station}",
+            "stationNone": "Do not print"
         },
         "slip": {
             "printed": "Refund ticket printed",
@@ -629,6 +631,35 @@
             "offline": "Offline",
             "unreachable": "Not answering",
             "not-a-printer": "Not a printer"
+        },
+        "order": {
+            "receiptTitle": "SIMPLIFIED INVOICE",
+            "billTitle": "BILL",
+            "ticket": "Ticket",
+            "table": "Table",
+            "covers": "Guests",
+            "waiter": "Served by",
+            "note": "Note",
+            "paidSoFar": "Paid so far",
+            "due": "Still to pay",
+            "discount": "Discount",
+            "rounding": "Rounding",
+            "tax": "VAT {rate}",
+            "total": "TOTAL",
+            "receiptPrinted": "Receipt printed",
+            "billPrinted": "Bill printed",
+            "billAsked": "Bill asked for",
+            "receiptAgain": "Print receipt {ticket}"
+        },
+        "notPaid": "That check is not paid yet.",
+        "test": {
+            "title": "PRINTER TEST PAGE",
+            "printer": "Printer",
+            "works": "If you can read this, the printer works.",
+            "sample": "Ñ ñ á é í ó ú ü ç € ¿ ¡",
+            "sent": "Test page sent",
+            "button": "Print a test page on {name}",
+            "short": "Test"
         }
     }
 }

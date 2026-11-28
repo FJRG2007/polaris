@@ -32,3 +32,6 @@ export const printerOnly = z.object({ venueId: id, printerId: id });
 export const tillPrinterInput = z.object({ venueId: id, printerId: id.nullable() });
 
 export const printRefundInput = z.object({ refundId: id });
+
+/** A station is a category's routing name ("kitchen", "bar", or one the venue typed). */
+export const stationPrinterInput = z.object({ venueId: id, station: z.string().trim().min(1).max(40), printerId: id.nullable() });

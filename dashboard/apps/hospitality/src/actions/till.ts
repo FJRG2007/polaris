@@ -18,7 +18,7 @@ import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
-import { printerInput, printerOnly, printRefundInput, tillPrinterInput } from "../model/print-schemas";
+import { printerInput, printerOnly, printRefundInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
@@ -53,16 +53,24 @@ export async function setDiscountAction(raw: unknown): Promise<Outcome<object>> 
     return outcome("hospitality.use", async (user) => (await till.setDiscount(input.data, user, discountApprover(user, input.data.pin)), {}));
 }
 
-export async function markBilledAction(raw: unknown): Promise<Outcome<object>> {
+export async function markBilledAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome | null }>> {
     const input = orderOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await till.markBilled(input.data.orderId, user), {}));
+    return outcome("hospitality.use", async (user) => {
+        await till.markBilled(input.data.orderId, user);
+        return { printed: await printing.quietly("bill", () => printing.printBill(input.data.orderId, user, false)) };
+    });
 }
 
-export async function payAction(raw: unknown): Promise<Outcome<{ closed: boolean; ticketNo: string | null; due: number }>> {
+export async function payAction(raw: unknown): Promise<Outcome<{ closed: boolean; ticketNo: string | null; due: number; printed: printing.PrintOutcome | null }>> {
     const input = payInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", (user) => till.pay(input.data, user));
+    return outcome("hospitality.use", async (user) => {
+        const paid = await till.pay(input.data, user);
+        // The receipt prints once per check (keyed by it), so a retried payment never prints a second.
+        const printed = paid.closed ? await printing.quietly("receipt", () => printing.printReceipt(input.data.orderId, user, false)) : null;
+        return { ...paid, printed };
+    });
 }
 
 export async function readTillAction(raw: unknown): Promise<Outcome<{ till: Awaited<ReturnType<typeof till.xReport>> }>> {
@@ -190,4 +198,35 @@ export async function printRefundAction(raw: unknown): Promise<Outcome<{ printed
     const input = printRefundInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => ({ printed: await printing.printRefund(input.data.refundId, user, true) }));
+}
+
+/** The printer a station's orders print on ("kitchen", "bar"), or none. */
+export async function setStationPrinterAction(raw: unknown): Promise<Outcome<{ station: string; printerId: string | null }>> {
+    const input = stationPrinterInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => {
+        await printing.setStationPrinter(input.data.venueId, input.data.station, input.data.printerId);
+        return { station: input.data.station, printerId: input.data.printerId };
+    });
+}
+
+/** A test page naming the printer, to see the right one answers. */
+export async function printTestPageAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = printerOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ printed: await printing.printTestPage(input.data.printerId) }));
+}
+
+/** Another copy of a paid check's receipt (never opens the drawer). */
+export async function printReceiptAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = orderOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ printed: await printing.printReceipt(input.data.orderId, user, true) }));
+}
+
+/** Another copy of an open check's bill. */
+export async function printBillAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = orderOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ printed: await printing.printBill(input.data.orderId, user, true) }));
 }
