@@ -10,7 +10,8 @@
  * skeletons standing rather than replacing them with a wrong answer.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import type { UpdateStatus } from "@/lib/update-service";
 import { noteUpdateStatus } from "@/lib/update-status-shared";
 import type { CheckedAddress } from "@/lib/address-health";
@@ -22,6 +23,16 @@ import type { OverviewPart, SettingsOverview } from "./overview";
 const OVERVIEW_TIMEOUT_MS = 30_000;
 const OVERVIEW_RETRY_FIRST_MS = 2_000;
 const OVERVIEW_RETRY_MAX_MS = 30_000;
+
+/** How old a kept overview may be and still paint a revisit while the fresh one
+ *  is asked for. It is replaced as soon as the request answers. */
+const KEPT_MAX_AGE_MS = 10 * 60_000;
+
+interface KeptOverview {
+    status: UpdateStatus | null;
+    addresses: CheckedAddress[] | null;
+    network: SettingsOverview["network"];
+}
 
 /** An overview from a build before `network` was one part - the dashboard
  *  still answering in the middle of an update - read the same way. */
@@ -42,9 +53,27 @@ export function useSettingsOverview(parts: readonly OverviewPart[]) {
     const [addresses, setAddresses] = useState<CheckedAddress[] | null>(null);
     const [network, setNetwork] = useState<SettingsOverview["network"]>(null);
     const key = parts.join(",");
+    const snapshotKey = `settings-overview.${key}`;
+    // The status painted from the kept overview, which the fresh answer replaces
+    // (a check somebody ran in the meantime is still not overwritten).
+    const keptStatus = useRef<UpdateStatus | null>(null);
+
+    // What is on screen is what a revisit paints, including an address removed
+    // here since the last answer.
+    useEffect(() => {
+        if (!status && !addresses && !network) return;
+        writeSnapshot<KeptOverview>(snapshotKey, { status, addresses, network });
+    }, [snapshotKey, status, addresses, network]);
 
     useEffect(() => {
         const wanted = key.split(",") as OverviewPart[];
+        const kept = readSnapshot<KeptOverview>(snapshotKey, KEPT_MAX_AGE_MS)?.value;
+        if (kept) {
+            keptStatus.current = kept.status;
+            if (kept.status) setStatus((current) => current ?? kept.status);
+            if (kept.addresses) setAddresses((current) => current ?? kept.addresses);
+            if (kept.network) setNetwork((current) => current ?? kept.network);
+        }
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout> | null = null;
         let delay = OVERVIEW_RETRY_FIRST_MS;
@@ -64,7 +93,11 @@ export function useSettingsOverview(parts: readonly OverviewPart[]) {
                     // A check that answered first is newer than this one.
                     if (overview.status) {
                         noteUpdateStatus(overview.status);
-                        setStatus((current) => current ?? overview.status);
+                        setStatus((current) =>
+                            current === null || current === keptStatus.current
+                                ? overview.status
+                                : current
+                        );
                     }
                     if (overview.addresses) setAddresses(overview.addresses);
                     if (overview.network) setNetwork(overview.network);
@@ -92,7 +125,7 @@ export function useSettingsOverview(parts: readonly OverviewPart[]) {
             controller.abort();
             if (timer) clearTimeout(timer);
         };
-    }, [key]);
+    }, [key, snapshotKey]);
 
     return { status, setStatus, addresses, setAddresses, network };
 }
