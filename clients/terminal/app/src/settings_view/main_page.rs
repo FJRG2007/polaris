@@ -144,6 +144,9 @@ pub enum MainPageAction {
     PolarisSignOut,
     #[cfg(feature = "local_fs")]
     TogglePolarisControl,
+    /// Runs the signed-in instance's install line for the Polaris CLI in a new tab.
+    #[cfg(feature = "local_fs")]
+    InstallPolarisCli,
 }
 
 impl MainPageAction {
@@ -282,6 +285,23 @@ impl TypedActionView for MainSettingsPageView {
                 });
                 ctx.notify();
             }
+            #[cfg(feature = "local_fs")]
+            MainPageAction::InstallPolarisCli => {
+                let platform = crate::polaris_cli::Platform::current();
+                let origin = PolarisSignIn::account(ctx).map(|account| account.origin);
+                let row = crate::polaris_cli::install_row(
+                    crate::polaris_cli::is_installed(),
+                    origin.as_deref(),
+                    platform,
+                );
+                let Some(command) = row.command else {
+                    return;
+                };
+                ctx.dispatch_typed_action(&WorkspaceAction::AddTerminalTabRunning {
+                    command,
+                    shell: platform.install_shell().map(str::to_owned),
+                });
+            }
         }
     }
 }
@@ -329,6 +349,7 @@ impl MainSettingsPageView {
             if ctx.has_singleton_model::<PolarisControlSettings>() {
                 widgets.push(Box::new(PolarisControlWidget::default()));
             }
+            widgets.push(Box::new(PolarisCliInstallWidget::default()));
         }
 
         widgets.push(Box::new(SettingsSyncWidget::default()));
@@ -398,6 +419,12 @@ impl MainSettingsPageView {
         ctx.subscribe_to_model(&PolarisSignIn::handle(ctx), |_, _, _, ctx| {
             ctx.notify();
         });
+        if ctx.has_singleton_model::<crate::local_control::PolarisRelay>() {
+            ctx.subscribe_to_model(
+                &crate::local_control::PolarisRelay::handle(ctx),
+                |_, _, _, ctx| ctx.notify(),
+            );
+        }
         input
     }
 
@@ -1424,6 +1451,87 @@ impl SettingsWidget for PolarisControlWidget {
     }
 }
 
+/// The Polaris CLI (`plr`): installed from the signed-in instance when this
+/// computer does not have it yet.
+#[cfg(feature = "local_fs")]
+#[derive(Default)]
+struct PolarisCliInstallWidget {
+    install_button: MouseStateHandle,
+}
+
+#[cfg(feature = "local_fs")]
+impl SettingsWidget for PolarisCliInstallWidget {
+    type View = MainSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "polaris cli plr command line install"
+    }
+
+    fn render(
+        &self,
+        _view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let origin = PolarisSignIn::account(app).map(|account| account.origin);
+        let row = crate::polaris_cli::install_row(
+            crate::polaris_cli::is_installed(),
+            origin.as_deref(),
+            crate::polaris_cli::Platform::current(),
+        );
+        let button = appearance
+            .ui_builder()
+            .button(ButtonVariant::Secondary, self.install_button.clone())
+            .with_text_label(row.label.to_owned());
+        let button = if row.command.is_some() {
+            button
+                .build()
+                .on_click(|ctx, _, _| ctx.dispatch_typed_action(MainPageAction::InstallPolarisCli))
+                .finish()
+        } else {
+            button.disabled().build().finish()
+        };
+        Container::new(render_body_item::<MainPageAction>(
+            "Polaris CLI".into(),
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            button,
+            Some(row.description.to_owned()),
+        ))
+        .with_margin_top(VERTICAL_MARGIN)
+        .finish()
+    }
+}
+
+/// Where a signed-in terminal stands, with the address the relay is on when it
+/// is not the usual one and the addresses it would not use.
+#[cfg(feature = "local_fs")]
+fn signed_in_words(origin: &str, app: &AppContext) -> String {
+    let mut words = format!("Signed in to {origin}.");
+    if !app.has_singleton_model::<crate::local_control::PolarisRelay>() {
+        return words;
+    }
+    let address = crate::local_control::PolarisRelay::as_ref(app).address();
+    if let Some(local) = &address.local {
+        words.push_str(&format!(
+            " {} ({local}).",
+            polaris_instance::USING_LOCAL_WORDS
+        ));
+    }
+    for refused in &address.refused {
+        words.push(' ');
+        words.push_str(&polaris_instance::refused_words(refused));
+    }
+    for untrusted in &address.untrusted {
+        words.push_str(&format!(
+            " {untrusted} has a certificate this computer does not trust, so it was not used."
+        ));
+    }
+    words
+}
+
 /// The Polaris account this terminal signs in to: the address, the code to
 /// approve while a sign-in is open, and Sign out once it is signed in.
 #[cfg(feature = "local_fs")]
@@ -1501,7 +1609,7 @@ impl SettingsWidget for PolarisAccountWidget {
         let state = PolarisSignIn::as_ref(app).state();
         let (description, child) = if let Some(account) = PolarisSignIn::account(app) {
             (
-                format!("Signed in to {}.", account.origin),
+                signed_in_words(&account.origin, app),
                 self.button(
                     appearance,
                     false,

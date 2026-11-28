@@ -25,7 +25,9 @@ unsafe extern "C" {
 }
 
 pub fn init_cocoa_sentry() {
-    let endpoint = ChannelState::sentry_url();
+    // No DSN: Polaris Terminal sends crash reports to nobody, and Sentry Cocoa
+    // started with an empty one stays disabled.
+    let endpoint = "";
     let environment = super::get_environment();
 
     log::info!("Initializing Sentry for cocoa app with endpoint {endpoint}");
@@ -33,7 +35,7 @@ pub fn init_cocoa_sentry() {
     // loop drains its ambient pool, so open a local pool to bound the bridge
     // NSStrings.
     autoreleasepool(|_| {
-        let dsn = NSString::from_str(endpoint.as_ref());
+        let dsn = NSString::from_str(endpoint);
         let environment_name: &str = environment.as_ref();
         let environment = NSString::from_str(environment_name);
         let release = NSString::from_str(release_version());

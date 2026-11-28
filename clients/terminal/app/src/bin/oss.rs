@@ -18,7 +18,6 @@ fn main() -> Result<()> {
             server_config: PtermServerConfig::without_server(),
             oz_config: OzConfig::without_server(),
             telemetry_config: None,
-            crash_reporting_config: None,
             // Polaris Terminal updates from GitHub releases, so the autoupdate menus have
             // something to offer. `show_autoupdate_menu_items` gates every one
             // of them - the tab-bar pill's menu, the avatar entries and the

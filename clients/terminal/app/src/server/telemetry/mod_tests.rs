@@ -1,3 +1,4 @@
+use rudder_message::BatchMessageItem as RudderBatchMessage;
 use rudder_message::Track;
 use virtual_fs::VirtualFS;
 
