@@ -511,6 +511,7 @@ export const POLARIS_APPS: AppEntry[] = [
          * Installable: a Polaris that runs no venue carries no entry for it.
          */
         id: "hospitality",
+        notificationGroups: ["hospitality"],
         category: "work",
         label: "Hospitality", // i18n-ignore
         description: "Menu, orders and register for a bar or restaurant", // i18n-ignore

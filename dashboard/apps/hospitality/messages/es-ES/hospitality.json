@@ -507,6 +507,20 @@
         "lastPaid": "Cobrada antes: {ticket}, {amount}",
         "walkoutBadge": "Sin pagar"
     },
+    "managerAlert": {
+        "refund": {
+            "unconfirmed": "Reembolso de {ticket} en {venue} sin aprobación de un encargado",
+            "refused": "Se rechazó el reembolso de {ticket} en {venue}"
+        },
+        "reopen": {
+            "unconfirmed": "Reapertura de {ticket} en {venue} sin aprobación de un encargado",
+            "refused": "Se rechazó la reapertura de {ticket} en {venue}"
+        },
+        "noTicket": "una cuenta",
+        "amount": "{amount} devueltos",
+        "by": "hecho por {name} sin red",
+        "reason": "motivo: {reason}"
+    },
     "walkout": {
         "title": "Sin pagar",
         "hint": "Lo que no se pagó, {amount}, se anota como pérdida en el informe del turno.",

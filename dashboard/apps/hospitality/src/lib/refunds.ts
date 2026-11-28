@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
+import { tellManagers } from "./manager-alerts";
 import { offlineApproval, type Approve, type OfflineApproval } from "./approval";
 import { lineTotal, orderTotals } from "../model/pricing";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
@@ -126,13 +127,14 @@ function approvedPayload(approval: OfflineApproval, offlineAt: number | undefine
  * another till, the shift gone): it cannot be applied, but it happened at the
  * counter, so it goes on the record for the managers and on the shift report.
  */
-async function offlineRefused<T>(actor: Actor, venueId: string, offlineAt: number | undefined, step: { kind: string; orderId: string; payload: object }, run: () => Promise<T>): Promise<T> {
+async function offlineRefused<T>(actor: Actor, venueId: string, offlineAt: number | undefined, step: { kind: "refund" | "reopen"; orderId: string; id: string; amount: number | null; reason: string; payload: object }, run: () => Promise<T>): Promise<T> {
     try {
         return await run();
     } catch (caught) {
         if (offlineAt === undefined || !(caught instanceof HospitalityRefusal)) throw caught;
         const shift = await openShift(venueId);
         await audit(prisma, actor, { venueId, orderId: step.orderId, shiftId: shift?.id ?? null, kind: "offline.refused", payload: { step: step.kind, refusal: caught.key, offlineAt, ...step.payload } });
+        await tellManagers({ venueId, orderId: step.orderId, step: step.kind, outcome: "refused", amount: step.amount, by: actor.name, reason: step.reason, refusal: caught.key, stepId: step.id });
         throw caught;
     }
 }
@@ -141,7 +143,7 @@ async function offlineRefused<T>(actor: Actor, venueId: string, offlineAt: numbe
 export async function refund(input: RefundInput, actor: Actor, approve: Approve): Promise<{ left: number }> {
     const head = await paidCheck(input.orderId, actor);
     const { pin: _pin, ...step } = input;
-    return offlineRefused(actor, head.venueId, input.offlineAt, { kind: "refund", orderId: input.orderId, payload: step }, () => refundPaid(input, head.venueId, actor, approve));
+    return offlineRefused(actor, head.venueId, input.offlineAt, { kind: "refund", orderId: input.orderId, id: input.id, amount: input.amount, reason: input.reason, payload: step }, () => refundPaid(input, head.venueId, actor, approve));
 }
 
 async function refundPaid(input: RefundInput, venueId: string, actor: Actor, approve: Approve): Promise<{ left: number }> {
@@ -185,6 +187,9 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
         return { left: refundable(order.payments, [...order.refunds, { method: input.method, amount: input.amount, accountId: input.accountId }]).reduce((s, r) => s + r.amount, 0) };
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
+    if (result && approval.confirmation === "unconfirmed") {
+        await tellManagers({ venueId: head.venueId, orderId: input.orderId, step: "refund", outcome: "unconfirmed", amount: input.amount, by: actor.name, reason: input.reason, stepId: input.id });
+    }
     return result ?? left();
 }
 
@@ -197,7 +202,7 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
 export async function reopenOrder(input: ReopenInput, actor: Actor, approve: Approve): Promise<{ orderId: string }> {
     const head = await paidCheck(input.orderId, actor);
     const { pin: _pin, ...step } = input;
-    return offlineRefused(actor, head.venueId, input.offlineAt, { kind: "reopen", orderId: input.orderId, payload: step }, () => reopenPaid(input, head.venueId, actor, approve));
+    return offlineRefused(actor, head.venueId, input.offlineAt, { kind: "reopen", orderId: input.orderId, id: `reopen:${input.orderId}`, amount: null, reason: input.reason, payload: step }, () => reopenPaid(input, head.venueId, actor, approve));
 }
 
 async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, approve: Approve): Promise<{ orderId: string }> {
@@ -207,10 +212,10 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
     const approval = await offlineApproval(approve, head.venueId, input.offlineAt);
-    const orderId = await prisma.$transaction(async (tx) => {
+    const { orderId, given } = await prisma.$transaction(async (tx): Promise<{ orderId: string; given: number | null }> => {
         const order = await lockPaid(tx, input.orderId, actor);
         const again = await tx.hospitalityOrder.findFirst({ where: { reopenedFrom: order.id }, select: { id: true } });
-        if (again) return again.id;
+        if (again) return { orderId: again.id, given: null };
         const back = refundable(order.payments, order.refunds);
         if (back.length > 0) {
             await tx.hospitalityRefund.createMany({
@@ -274,10 +279,13 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
         if (approval.confirmation === "unconfirmed") {
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "approval.unconfirmed", payload: { step: "reopen", refunded: back, reason: input.reason, offlineAt: input.offlineAt } });
         }
-        return target;
+        return { orderId: target, given: back.reduce((sum, r) => sum + r.amount, 0) };
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "orders" });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
+    if (given !== null && approval.confirmation === "unconfirmed") {
+        await tellManagers({ venueId: head.venueId, orderId: input.orderId, step: "reopen", outcome: "unconfirmed", amount: given, by: actor.name, reason: input.reason, stepId: `reopen:${input.orderId}` });
+    }
     return { orderId };
 }
 

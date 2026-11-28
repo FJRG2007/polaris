@@ -29,7 +29,8 @@ const db = vi.hoisted(() => ({
     liveAtTable: null as null | { id: string },
     updates: [] as Row[],
     canManage: true,
-    audit: vi.fn(async () => undefined)
+    audit: vi.fn(async () => undefined),
+    tellManagers: vi.fn(async () => undefined)
 }));
 
 vi.mock("@polaris/db", () => {
@@ -64,6 +65,7 @@ vi.mock("@polaris/app-host", () => ({
 }));
 vi.mock("@polaris/core/link-password", () => ({ verifyLinkPassword: vi.fn(async () => false) }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
+vi.mock("@polaris-app/hospitality/src/lib/manager-alerts", () => ({ tellManagers: db.tellManagers }));
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
 
 const refunds = await import("@polaris-app/hospitality/src/lib/refunds");
@@ -148,12 +150,15 @@ describe("hospitality refunds - giving back", () => {
         db.liveAtTable = null;
         db.canManage = true;
         db.audit.mockClear();
+        db.tellManagers.mockClear();
     });
 
     it("gives back part of the cash, once however often it is sent", async () => {
         const input = refundInput.parse({ id: R1, orderId: ORDER, method: "cash", amount: 400, reason: "Cold soup" });
         await expect(refunds.refund(input, manager, approver(manager, undefined))).resolves.toEqual({ left: 2600 });
         await refunds.refund(input, manager, approver(manager, undefined));
+        // A confirmed refund rings nobody.
+        expect(db.tellManagers).not.toHaveBeenCalled();
         expect(db.refunds).toHaveLength(1);
         expect(db.refunds[0]).toMatchObject({ kind: "refund", method: "cash", amount: 400, shiftId: db.shift!.id, approvedByName: "Marta", reason: "Cold soup" });
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "order.refund" }));
@@ -177,6 +182,7 @@ describe("hospitality refunds - giving back", () => {
         await expect(refunds.refund(offline, manager, approver(manager, undefined))).resolves.toEqual({ left: 2600 });
         expect(db.refunds[0]).toMatchObject({ confirmation: "unconfirmed", approvedByName: "", offlineAt: expect.any(Date) });
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "approval.unconfirmed" }));
+        expect(db.tellManagers).toHaveBeenCalledWith(expect.objectContaining({ step: "refund", outcome: "unconfirmed", amount: 400, stepId: R1 }));
         // Online, the same missing say-so refuses as always.
         db.refunds = [];
         const online = refundInput.parse({ id: R1, orderId: ORDER, method: "cash", amount: 400, reason: "Cold" });
@@ -189,6 +195,7 @@ describe("hospitality refunds - giving back", () => {
         await expect(refunds.refund(offline, manager, approver(manager, undefined))).rejects.toMatchObject({ key: "refund.tooMuch" });
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "offline.refused", payload: expect.objectContaining({ step: "refund", refusal: "refund.tooMuch" }) }));
         expect(db.audit.mock.calls.some((c) => JSON.stringify(c).includes("pin"))).toBe(false);
+        expect(db.tellManagers).toHaveBeenCalledWith(expect.objectContaining({ step: "refund", outcome: "refused", refusal: "refund.tooMuch", amount: 2001 }));
     });
 
     it("reopens offline without a confirmed manager, giving the money back unconfirmed", async () => {
@@ -197,6 +204,7 @@ describe("hospitality refunds - giving back", () => {
         await expect(refunds.reopenOrder(input, manager, approver(manager, undefined))).resolves.toEqual({ orderId: NEW });
         expect(db.refunds.every((r) => r.confirmation === "unconfirmed")).toBe(true);
         expect(db.refunds).toHaveLength(2);
+        expect(db.tellManagers).toHaveBeenCalledWith(expect.objectContaining({ step: "reopen", outcome: "unconfirmed", orderId: ORDER }));
     });
 
     it("lists unconfirmed and refused offline steps on the shift report", () => {

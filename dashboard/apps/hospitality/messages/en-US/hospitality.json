@@ -507,6 +507,20 @@
         "lastPaid": "Paid earlier: {ticket}, {amount}",
         "walkoutBadge": "Walked out"
     },
+    "managerAlert": {
+        "refund": {
+            "unconfirmed": "Refund on {ticket} at {venue} has no manager approval",
+            "refused": "Refund on {ticket} at {venue} was refused"
+        },
+        "reopen": {
+            "unconfirmed": "Reopen of {ticket} at {venue} has no manager approval",
+            "refused": "Reopen of {ticket} at {venue} was refused"
+        },
+        "noTicket": "a check",
+        "amount": "{amount} given back",
+        "by": "taken by {name} with no network",
+        "reason": "reason: {reason}"
+    },
     "walkout": {
         "title": "Walked out",
         "hint": "What is not paid, {amount}, is written off as a loss on the shift report.",

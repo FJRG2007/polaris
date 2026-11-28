@@ -105,6 +105,7 @@ function once<M>(load: () => Promise<M>): () => Promise<M> {
 
 const load = {
     accessGrants: once(() => import("@/lib/access/grants")),
+    authz: once(() => import("@polaris/auth")),
     accessForget: once(() => import("@/lib/access/forget")),
     activityLive: once(() => import("@/lib/presence-activity/live")),
     apiSession: once(() => import("@/lib/api-session")),
@@ -186,6 +187,10 @@ const load = {
 };
 
 export const serverHost = {
+    // Who holds a permission now, for an app's alert to the people who can act on it.
+    accessHolders: {
+        usersWithPermission: later(load.authz, "usersWithPermission")
+    },
     accessGrants: {
         dropGrantsFor: later(load.accessGrants, "dropGrantsFor"),
         sweepOrphanGrants: later(load.accessForget, "sweepOrphanGrants"),
