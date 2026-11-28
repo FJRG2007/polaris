@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use ai::skills::{
-    ParsedSkill, SkillPathOrigin, SkillProvider, provider_parent_directory_for_skills_root,
-    provider_rank,
+    ParsedSkill, SkillPathOrigin, SkillProvider, SkillReference,
+    provider_parent_directory_for_skills_root, provider_rank,
 };
 use lazy_static::lazy_static;
 use pterm_core::ui::Icon;
@@ -85,9 +85,53 @@ impl SkillDeduplicator {
         }
     }
 
+    /// The kept skills. A skill in a repository's `.rook/skills` is dropped when
+    /// the same repository has one of the same name in `.polaris/terminal/skills`:
+    /// the folder it was moved to wins.
     pub(crate) fn into_descriptors(self) -> Vec<SkillDescriptor> {
-        self.dedup_map.into_values().collect()
+        let descriptors: Vec<SkillDescriptor> = self.dedup_map.into_values().collect();
+        let current: HashSet<(LocalOrRemotePath, String)> = descriptors
+            .iter()
+            .filter_map(|descriptor| match pterm_skills_root(descriptor)? {
+                (root, false) => Some((root, descriptor.name.clone())),
+                (_, true) => None,
+            })
+            .collect();
+        descriptors
+            .into_iter()
+            .filter(|descriptor| match pterm_skills_root(descriptor) {
+                Some((root, true)) => !current.contains(&(root, descriptor.name.clone())),
+                _ => true,
+            })
+            .collect()
     }
+}
+
+/// The repository a skill under `<root>/.polaris/terminal/skills` (`false`) or
+/// `<root>/.rook/skills` (`true`) belongs to.
+#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
+fn pterm_skills_root(descriptor: &SkillDescriptor) -> Option<(LocalOrRemotePath, bool)> {
+    let SkillReference::Path(path) = &descriptor.reference else {
+        return None;
+    };
+    let mut current = path.parent();
+    while let Some(dir) = current {
+        if dir.file_name() == Some("skills") {
+            let owner = dir.parent()?;
+            match owner.file_name() {
+                Some(".rook") => return Some((owner.parent()?, true)),
+                Some("terminal") => {
+                    let polaris = owner.parent()?;
+                    if polaris.file_name() == Some(".polaris") {
+                        return Some((polaris.parent()?, false));
+                    }
+                }
+                _ => {}
+            }
+        }
+        current = dir.parent();
+    }
+    None
 }
 
 /// Deduplicates paths from one indexed catalog when identical content is installed under the

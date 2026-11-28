@@ -463,7 +463,7 @@ fn a_turn_is_followed_live_and_the_panel_settles_on_the_last_volume() {
     assert!(filled.shows(&page(59)) && sampled.shows(&page(59)));
 }
 
-/// BUG-0076: every new volume of a turn sent tile 0 again, and tile 0 fills
+/// BUG-0082: every new volume of a turn sent tile 0 again, and tile 0 fills
 /// an 8x4 block around each of its samples across the whole screen, so the
 /// panel stayed in blocks for as long as the turn lasted. A pass now runs on
 /// to the finest tiles before a coarse one goes out again.

@@ -26,12 +26,14 @@ export const dynamic = "force-dynamic";
 
 export default async function VaultClientsPage() {
     const user = await requirePermission("vault.use");
-    const t = await getTranslations("vault");
-    const vault = await getVault(user.id);
     // The configured sharing origin, not the tab's host: an address that only
     // works from inside the house is not one to paste into a phone.
-    const base = await sharingBaseUrl();
-    const clients = await listVaultClients(user.id);
+    const [t, vault, base, clients] = await Promise.all([
+        getTranslations("vault"),
+        getVault(user.id),
+        sharingBaseUrl(),
+        listVaultClients(user.id)
+    ]);
     const serverUrl = `${base}/vault`;
     // i18n-ignore: a command, typed as it is
     const cliCommand = `bw config server ${serverUrl}`;
