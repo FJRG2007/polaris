@@ -878,7 +878,7 @@ export const ROUTER_BRANDS: readonly RouterBrandGuide[] = [
         forwardSave: "Save",
         combinedProtocol: "Both",
         forwardEnable:
-            'Tick "Enabled" on each rule, then press Apply - Save alone does not put it in force.'
+            'Check "Enabled" on each rule, then press Apply - Save alone does not put it in force.'
     },
     {
         id: "dlink",
@@ -963,7 +963,7 @@ export const ROUTER_BRANDS: readonly RouterBrandGuide[] = [
         signIn: "The password you set, or `admin` on a router never set up.",
         forwardPath: "Advanced Settings > Virtual Server",
         combinedProtocol: "Both",
-        forwardEnable: 'Tick "Enable" on the rule, then press Apply or OK.'
+        forwardEnable: 'Check "Enable" on the rule, then press Apply or OK.'
     },
     {
         id: "googlewifi",

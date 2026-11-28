@@ -99,7 +99,7 @@ export function britishIn(value: string): string[] {
     for (const phrase of ALLOWED) text = text.split(phrase).join(" ");
     const found = [...text.matchAll(PHRASE)].map((m) => m[0]);
     for (const m of text.matchAll(IZE)) if (!KEEPS_S.has(m[0].toLowerCase())) found.push(m[0]);
-    for (const m of text.matchAll(AVOID)) found.push(m[0]);
+    for (const m of value.matchAll(AVOID)) found.push(m[0]);
     return found;
 }
 
