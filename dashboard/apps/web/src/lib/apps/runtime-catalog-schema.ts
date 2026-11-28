@@ -14,8 +14,9 @@
  * newer Polaris"; it never takes the rest of the catalogue down with it.
  */
 
-import type { AppChatCommandDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppStepDefinition, AppStepField } from "@polaris/core";
+import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppStepDefinition, AppStepField } from "@polaris/core";
 import { z } from "zod";
+import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { Package } from "lucide-react";
 import type { AppCategory, AppManifest } from "./catalog";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
@@ -168,6 +169,47 @@ export const runtimeAppEntrySchema = z.object({
             })
         )
         .max(8)
+        .default([]),
+    /**
+     * The MCP resources it offers assistants: `<id, "-" as "_">_<name>`, an address
+     * of its own (`polaris-app://<id>/...`, `{part}`s for a template), a type and one
+     * of its own permissions; the bundle's `AppExtension.mcpResourceHandlers` reads it.
+     */
+    mcpResources: z
+        .array(
+            z.object({
+                name: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
+                uri: z.string().min(16).max(300),
+                title: localized(80),
+                description: localized(500),
+                mimeType: z.enum(APP_MCP_RESOURCE_TYPES),
+                permission: z.string().regex(PERMISSION)
+            })
+        )
+        .max(32)
+        .default([]),
+    /** The MCP prompts it offers: words with `{{argument}}` holes, behind one of its own permissions. */
+    mcpPrompts: z
+        .array(
+            z.object({
+                name: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
+                title: localized(80),
+                description: localized(500),
+                permission: z.string().regex(PERMISSION),
+                arguments: z
+                    .array(
+                        z.object({
+                            name: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/),
+                            description: localized(200),
+                            required: z.boolean().default(false)
+                        })
+                    )
+                    .max(8)
+                    .default([]),
+                text: localized(8000)
+            })
+        )
+        .max(32)
         .default([]),
     /**
      * Its screens, for its rail and for search and the launcher: each one of its
@@ -342,6 +384,10 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly mcpTools?: readonly AppMcpToolDefinition[];
     /** Its `polaris_search` providers, worded in the reader's language. */
     readonly mcpSearch?: readonly AppMcpSearchDefinition[];
+    /** Its MCP resources, worded in the reader's language. */
+    readonly mcpResources?: readonly AppMcpResourceDefinition[];
+    /** Its MCP prompts, worded in the reader's language. */
+    readonly mcpPrompts?: readonly AppMcpPromptDefinition[];
     /** Its kinds of alert, labelled in the reader's language. */
     readonly notificationKinds?: readonly {
         id: string;
@@ -443,9 +489,24 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
             kind: entryText(provider.kind, locale),
             permission: provider.permission
         }));
+        const mcpResources: AppMcpResourceDefinition[] = entry.mcpResources.map((resource) => ({
+            ...resource,
+            title: entryText(resource.title, locale),
+            description: entryText(resource.description, locale)
+        }));
+        const mcpPrompts: AppMcpPromptDefinition[] = entry.mcpPrompts.map((prompt) => ({
+            name: prompt.name,
+            title: entryText(prompt.title, locale),
+            description: entryText(prompt.description, locale),
+            permission: prompt.permission,
+            arguments: prompt.arguments.map((argument) => ({ ...argument, description: entryText(argument.description, locale) })),
+            text: entryText(prompt.text, locale)
+        }));
         views.push({
             ...view,
             ...(mcpSearch.length ? { mcpSearch } : {}),
+            ...(mcpResources.length ? { mcpResources } : {}),
+            ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),

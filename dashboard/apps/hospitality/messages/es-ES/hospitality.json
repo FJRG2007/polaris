@@ -273,7 +273,9 @@
         "waiting": "En el pase"
     },
     "automation": {
-        "productGone": "Ese producto o local ya no está en la carta"
+        "productGone": "Ese producto o local ya no está en la carta",
+        "notAnOrder": "Eso no es un id de comanda",
+        "orderGone": "No hay ninguna comanda con ese id"
     },
     "chat": {
         "tableWhich": "Di qué mesa: /table 4",

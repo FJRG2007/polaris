@@ -707,6 +707,35 @@ export async function appMcpSearchProviders(): Promise<
     return lists.flat();
 }
 
+/**
+ * The MCP resources and prompts the installed apps declare in their manifests.
+ * Asked on every request, like the tools; a prompt is the manifest's words, so
+ * it needs only the app installed, a resource also its bundle's handlers.
+ */
+export async function appMcpServerFeatures(): Promise<import("@/lib/mcp/resources").McpServerFeatures> {
+    const [core, { manifestMcpResources, manifestMcpPrompts }] = await Promise.all([
+        import("@polaris/core"),
+        import("@/lib/mcp/app-manifest-resources")
+    ]);
+    const apps = [
+        ...new Set([
+            ...core.appMcpResourceDefinitions().map((resource) => resource.app),
+            ...core.appMcpPromptDefinitions().map((prompt) => prompt.app)
+        ])
+    ];
+    if (apps.length === 0) return { resources: [], prompts: [] };
+    const installed = new Set(
+        (await Promise.all(apps.map(async (app) => ((await isAppInstalled(app).catch(() => false)) ? app : null)))).filter(
+            (app): app is string => app !== null
+        )
+    );
+    const handlersOf = new Map(extensions().map((extension) => [extension.id, extension.mcpResourceHandlers]));
+    return {
+        resources: [...installed].flatMap((app) => manifestMcpResources(app, handlersOf.get(app))),
+        prompts: [...installed].flatMap((app) => manifestMcpPrompts(app))
+    };
+}
+
 /** What the installed apps have linked to these Chat conversations. One app
  *  failing leaves the others' badges, and never the conversations, standing. */
 export async function chatGameLinks(channelIds: readonly string[]): Promise<ChatGameLink[]> {

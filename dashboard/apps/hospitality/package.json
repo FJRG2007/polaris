@@ -324,6 +324,64 @@
                     "permission": "hospitality.use"
                 }
             ],
+            "mcpResources": [
+                {
+                    "name": "hospitality_menu",
+                    "uri": "polaris-app://hospitality/menu",
+                    "title": {
+                        "en-US": "Menu",
+                        "es-ES": "Carta"
+                    },
+                    "description": {
+                        "en-US": "Every category with its products: price in cents, allergens and whether it can be ordered.",
+                        "es-ES": "Cada categoría con sus productos: precio en céntimos, alérgenos y si se puede pedir."
+                    },
+                    "mimeType": "application/json",
+                    "permission": "hospitality.use"
+                },
+                {
+                    "name": "hospitality_order",
+                    "uri": "polaris-app://hospitality/orders/{orderId}",
+                    "title": {
+                        "en-US": "Order",
+                        "es-ES": "Comanda"
+                    },
+                    "description": {
+                        "en-US": "One order with its lines: quantity, price in cents, course, note and status of each.",
+                        "es-ES": "Una comanda con sus líneas: cantidad, precio en céntimos, pase, nota y estado de cada una."
+                    },
+                    "mimeType": "application/json",
+                    "permission": "hospitality.use"
+                }
+            ],
+            "mcpPrompts": [
+                {
+                    "name": "hospitality_describe_dish",
+                    "title": {
+                        "en-US": "Describe a dish",
+                        "es-ES": "Describir un plato"
+                    },
+                    "description": {
+                        "en-US": "Writes a short menu description for a dish, naming its allergens from the menu.",
+                        "es-ES": "Escribe una descripción breve de un plato para la carta, con sus alérgenos según la carta."
+                    },
+                    "permission": "hospitality.use",
+                    "arguments": [
+                        {
+                            "name": "dish",
+                            "description": {
+                                "en-US": "The dish, as it is on the menu",
+                                "es-ES": "El plato, como figura en la carta"
+                            },
+                            "required": true
+                        }
+                    ],
+                    "text": {
+                        "en-US": "Read the menu resource (polaris-app://hospitality/menu), find {{dish}} and write a two-sentence description of it for the menu, naming its allergens as listed there. Do not invent ingredients.",
+                        "es-ES": "Lee el recurso de la carta (polaris-app://hospitality/menu), busca {{dish}} y escribe una descripción de dos frases para la carta, con sus alérgenos tal como figuran. No inventes ingredientes."
+                    }
+                }
+            ],
             "sections": [
                 {
                     "label": {

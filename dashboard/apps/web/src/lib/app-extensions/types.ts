@@ -378,6 +378,15 @@ export interface AppExtension {
     readonly mcpSearchHandlers?: () => Promise<Readonly<Record<string, AppMcpSearchHandler>>>;
 
     /**
+     * What each MCP resource its manifest declares (`mcpResources`) reads, by
+     * resource name. The host has already checked the caller holds the
+     * resource's permission and matched the address; a JSON resource answers
+     * `data`, a text one `text`. Prompts need nothing here: they are the
+     * manifest's own words.
+     */
+    readonly mcpResourceHandlers?: () => Promise<Readonly<Record<string, AppMcpResourceHandler>>>;
+
+    /**
      * What it offers a Stream Deck: keys and dials bound to its own MCP tools
      * (`AppDeckAction`), so a deck reaches exactly what an assistant does,
      * through the same checks. Asked only while the app is installed.
@@ -726,6 +735,15 @@ export type AppChatCommandHandler = (input: {
     /** The writer, already holding the command's permission. */
     readonly userId: string;
 }) => Promise<{ readonly reply?: string; readonly refused?: string }>;
+
+/** One manifest-declared MCP resource's text, for the values its address took. */
+export type AppMcpResourceHandler = (
+    values: Readonly<Record<string, string>>,
+    context: {
+        /** The caller's account, already holding the resource's permission. */
+        readonly userId: string;
+    }
+) => Promise<{ readonly data?: unknown; readonly text?: string; readonly refused?: string }>;
 
 /** One manifest-declared `polaris_search` provider's work: candidates for the query, at most `limit`. */
 export type AppMcpSearchHandler = (

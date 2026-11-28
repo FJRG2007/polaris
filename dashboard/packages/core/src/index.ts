@@ -98,6 +98,7 @@ export * from "./automation-app-events.js";
 export * from "./automation-app-steps.js";
 export * from "./app-mcp-tools.js";
 export * from "./app-mcp-search.js";
+export * from "./app-mcp-resources.js";
 export * from "./app-chat-commands.js";
 export * from "./sign-in-methods.js";
 export * from "./request-origin.js";

@@ -90,6 +90,8 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         chatCommands: about.chatCommands ?? [],
         mcpTools: about.mcpTools ?? [],
         mcpSearch: about.mcpSearch ?? [],
+        mcpResources: about.mcpResources ?? [],
+        mcpPrompts: about.mcpPrompts ?? [],
         ...(about.settingsAt ? { settingsAt: about.settingsAt } : {}),
         bundle: { file: bundle.file, digest: bundle.digest, size: bundle.size },
         coreTables: Boolean(about.coreTables),
