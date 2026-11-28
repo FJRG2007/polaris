@@ -133,8 +133,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                     run={(reason, pin) =>
                         sendOrQueue(props.queue, { id: reopening.id, kind: "reopen", payload: { orderId: reopening.id, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
                             if (how === "queued") return awaiting(reopening.id);
-                            const { printed } = slip;
-                        toast.show({ title: t("refund.reopened") });
+                            toast.show({ title: t("refund.reopened") });
                             changed();
                         })
                     }
@@ -253,6 +252,7 @@ function RefundDialog(props: {
                     .then((how) => {
                         // Kept as applied: the server confirms the manager when the network is back.
                         if (how === "queued") return props.onQueued();
+                        const { printed } = slip;
                         const again = async () => {
                             const answer = await printRefundAction({ refundId: id }).catch(() => null);
                             if (!answer) return t("print.slip.failed");
