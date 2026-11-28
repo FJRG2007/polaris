@@ -20,9 +20,15 @@
  * during the proof" does not apply: the chain itself names this instance.
  */
 
-import { isIP } from "node:net";
-import { X509Certificate } from "node:crypto";
-import type { InstanceRecord } from "../../../../dashboard/packages/core/src/instance-fallback";
+import {
+    bareHost,
+    chainEndsInPin,
+    pinScope,
+    type ChainLink,
+    type PinScope
+} from "../../../../dashboard/packages/core/src/local-ca-pin";
+
+export { chainEndsInPin, pinScope, type ChainLink, type PinScope };
 
 /** Chromium's `ERR_CERT_AUTHORITY_INVALID`: a chain to a root this computer does not trust. */
 export const AUTHORITY_INVALID = -202;
@@ -30,107 +36,11 @@ export const AUTHORITY_INVALID = -202;
 export const ACCEPT = 0;
 export const USE_CHROMIUM = -3;
 
-/** Where the pin applies, for the one server the app is on. */
-export interface PinScope {
-    /** Hostnames of the instance's other addresses, lowercase, without brackets. */
-    readonly hosts: readonly string[];
-    /** Lowercase hex SHA-256 of the local CA certificate(s). */
-    readonly pins: readonly string[];
-}
-
-/** The shape of Electron's `Certificate` this reads: PEM and its issuer, up the chain. */
-export interface ChainLink {
-    readonly data: string;
-    readonly issuerCert?: ChainLink | null;
-}
-
 /** What `setCertificateVerifyProc` is asked, as far as this decision needs it. */
 export interface VerifyRequest {
     readonly hostname: string;
     readonly errorCode: number;
     readonly certificate: ChainLink;
-}
-
-const MAX_CHAIN = 6;
-
-function bareHost(hostname: string): string {
-    return hostname.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1");
-}
-
-/**
- * The scope for `primary` given what was learned over it, or null when nothing
- * may be accepted: no record, no published CA, or a usual address that is not
- * https (a pin learned over plain HTTP proves nothing).
- */
-export function pinScope(primary: string | null, record: InstanceRecord | null): PinScope | null {
-    if (!primary || !record?.localCaSha256?.length) return null;
-    let primaryHost: string;
-    try {
-        const url = new URL(primary);
-        if (url.protocol !== "https:") return null;
-        primaryHost = bareHost(url.hostname);
-    } catch {
-        return null;
-    }
-    const hosts = new Set<string>();
-    for (const address of record.addresses) {
-        try {
-            const url = new URL(address);
-            const host = bareHost(url.hostname);
-            if (url.protocol === "https:" && host && host !== primaryHost) hosts.add(host);
-        } catch {
-            // Not an address; nothing to pin for it.
-        }
-    }
-    if (hosts.size === 0) return null;
-    return { hosts: [...hosts], pins: [...record.localCaSha256] };
-}
-
-function sha256(cert: X509Certificate): string {
-    return cert.fingerprint256.replaceAll(":", "").toLowerCase();
-}
-
-function inDate(cert: X509Certificate, now: number): boolean {
-    const from = Date.parse(cert.validFrom);
-    const to = Date.parse(cert.validTo);
-    return Number.isFinite(from) && Number.isFinite(to) && from <= now && now <= to;
-}
-
-function namesHost(leaf: X509Certificate, hostname: string): boolean {
-    return isIP(hostname) ? leaf.checkIP(hostname) !== undefined : leaf.checkHost(hostname) !== undefined;
-}
-
-/**
- * Whether `chain` is a certificate for `hostname` signed, link by link, up to a
- * CA whose SHA-256 is one of `pins`. Signatures are checked here, not taken from
- * the chain's own claims: a leaf of someone else's that merely lists the real CA
- * as its issuer fails.
- */
-export function chainEndsInPin(chain: ChainLink, hostname: string, pins: readonly string[], now = Date.now()): boolean {
-    const certs: X509Certificate[] = [];
-    let link: ChainLink | null | undefined = chain;
-    try {
-        while (link && certs.length < MAX_CHAIN) {
-            const cert = new X509Certificate(link.data);
-            if (certs.length > 0 && sha256(certs[certs.length - 1]!) === sha256(cert)) break;
-            certs.push(cert);
-            link = link.issuerCert;
-        }
-    } catch {
-        return false;
-    }
-    const anchor = certs.findIndex((cert, index) => index > 0 && pins.includes(sha256(cert)));
-    if (anchor < 1) return false;
-    const leaf = certs[0]!;
-    if (leaf.ca || !namesHost(leaf, bareHost(hostname))) return false;
-    for (let index = 0; index <= anchor; index++) {
-        const cert = certs[index]!;
-        if (!inDate(cert, now)) return false;
-        if (index === anchor) break;
-        const issuer = certs[index + 1]!;
-        if (!issuer.ca || !cert.checkIssued(issuer) || !cert.verify(issuer.publicKey)) return false;
-    }
-    return true;
 }
 
 /**
