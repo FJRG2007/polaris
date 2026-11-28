@@ -20,7 +20,7 @@ import { HospitalityRefusal } from "./outcome";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
 import type { Approve } from "./approval";
-import type { AddLinesInput, FloorInput, OpenOrderInput, SplitInput, VoidInput } from "../model/order-schemas";
+import type { AddLinesInput, FloorInput, HandoverInput, OpenOrderInput, SplitInput, VoidInput } from "../model/order-schemas";
 import { orderTotals, type Discount, type OrderTotals, type PricedModifier } from "../model/pricing";
 
 export interface TableView {
@@ -69,6 +69,9 @@ export interface OrderView {
     readonly status: string;
     readonly covers: number;
     readonly waiterName: string;
+    /** Who serves it: their account, or the staff profile it was handed to. */
+    readonly waiterId: string | null;
+    readonly staffId: string | null;
     readonly note: string;
     readonly openedAt: string;
     readonly discount: Discount | null;
@@ -96,7 +99,7 @@ export function readDiscount(raw: unknown): Discount | null {
     return parsed.success ? parsed.data : null;
 }
 
-function readModifiers(raw: unknown): PricedModifier[] {
+export function readModifiers(raw: unknown): PricedModifier[] {
     const parsed = modifiersSchema.safeParse(raw ?? []);
     return parsed.success ? parsed.data : [];
 }
@@ -172,6 +175,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 status: order.status,
                 covers: order.covers,
                 waiterName: order.waiterName,
+                waiterId: order.waiterId,
+                staffId: order.staffId,
                 note: order.note,
                 openedAt: order.openedAt.toISOString(),
                 discount,
@@ -360,9 +365,11 @@ const UNDO_WINDOW_MS = 10 * 60_000;
  * it. What the line was is kept in the audit event, which is what an undo
  * puts back - never a copy sent by the device.
  */
-export async function removeLine(lineId: string, actor: Actor, seen?: number): Promise<void> {
+export async function removeLine(lineId: string, actor: Actor, seen?: number, reason = ""): Promise<void> {
     const line = await prisma.hospitalityOrderLine.findUnique({ where: { id: lineId } });
     if (!line || line.status === "void") return;
+    // The kitchen already has it: the record says why it came off.
+    if (line.status !== "pending" && !reason.trim()) throw new HospitalityRefusal("orders.lineReason");
     const order = await liveOrder(line.orderId, actor);
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, seen);
@@ -373,7 +380,7 @@ export async function removeLine(lineId: string, actor: Actor, seen?: number): P
             orderId: order.id,
             subjectId: lineId,
             kind: "line.remove",
-            payload: { line: { ...line, createdAt: line.createdAt.toISOString(), sentAt: line.sentAt?.toISOString() ?? null, readyAt: line.readyAt?.toISOString() ?? null } }
+            payload: { reason: reason.trim(), line: { ...line, createdAt: line.createdAt.toISOString(), sentAt: line.sentAt?.toISOString() ?? null, readyAt: line.readyAt?.toISOString() ?? null } }
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
@@ -440,6 +447,78 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
         return true;
     });
     if (restored) publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+}
+
+export interface StaffView {
+    readonly id: string;
+    readonly name: string;
+    readonly role: string;
+}
+
+/** The venue's front-of-house people a table can be handed to (the kitchen does not take tables). */
+export async function readServingStaff(venueId: string): Promise<StaffView[]> {
+    return prisma.hospitalityStaff.findMany({
+        where: { venueId, active: true, role: { not: "kitchen" } },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, role: true },
+        take: 200
+    });
+}
+
+/**
+ * Hands checks to another waiter: one table, or all a waiter leaves behind.
+ * The new name comes from the server (the person on this screen, a staff
+ * profile of this venue, or someone already serving an open check here), each
+ * check is raised a version so a device that showed the old waiter refreshes,
+ * and every check moved is audited with who had it. Checks already closed are
+ * skipped; doing it twice changes nothing.
+ */
+export async function reassignOrders(input: HandoverInput, actor: Actor): Promise<number> {
+    ownVenue(actor, input.venueId);
+    const to = await handoverPerson(input, actor);
+    const moved = await prisma.$transaction(async (tx) => {
+        const orders = await tx.hospitalityOrder.findMany({
+            where: { id: { in: [...input.orderIds] }, venueId: input.venueId, status: { in: LIVE } },
+            select: { id: true, waiterId: true, staffId: true, waiterName: true },
+            orderBy: { id: "asc" }
+        });
+        let count = 0;
+        for (const order of orders) {
+            if (order.waiterId === to.waiterId && order.staffId === to.staffId && order.waiterName === to.name) continue;
+            await touchOrder(tx, order.id, actor);
+            await tx.hospitalityOrder.update({ where: { id: order.id }, data: { waiterId: to.waiterId, staffId: to.staffId, waiterName: to.name } });
+            await audit(tx, actor, {
+                venueId: input.venueId,
+                orderId: order.id,
+                kind: "order.handover",
+                payload: { from: { waiterId: order.waiterId, staffId: order.staffId, name: order.waiterName }, to }
+            });
+            count += 1;
+        }
+        return count;
+    });
+    if (moved > 0) publishHospitalityChange({ venueId: input.venueId, actorId: actor.id, topic: "orders" });
+    return moved;
+}
+
+async function handoverPerson(input: HandoverInput, actor: Actor): Promise<{ waiterId: string | null; staffId: string | null; name: string }> {
+    if (input.to.kind === "me") return { waiterId: actor.device ? null : actor.id, staffId: null, name: actor.name };
+    if (input.to.kind === "staff") {
+        const person = await prisma.hospitalityStaff.findFirst({
+            where: { id: input.to.id, venueId: input.venueId, active: true, role: { not: "kitchen" } },
+            select: { id: true, name: true }
+        });
+        if (!person) throw new HospitalityRefusal("handover.gone");
+        return { waiterId: null, staffId: person.id, name: person.name };
+    }
+    // Someone serving here now: the name they have on their open checks.
+    const theirs = await prisma.hospitalityOrder.findFirst({
+        where: { venueId: input.venueId, waiterId: input.to.id, status: { in: LIVE } },
+        orderBy: { openedAt: "desc" },
+        select: { waiterName: true }
+    });
+    if (!theirs) throw new HospitalityRefusal("handover.gone");
+    return { waiterId: input.to.id, staffId: null, name: theirs.waiterName };
 }
 
 /** Moves an order to another free table, or merges it into the order already there. */

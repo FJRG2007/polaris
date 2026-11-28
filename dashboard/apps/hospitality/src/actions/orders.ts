@@ -12,7 +12,7 @@ import * as load from "../lib/service-load";
 import * as staff from "../lib/staff";
 import { approver } from "../lib/approval";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, coversInput, floorInput, lineOnly, managerInput, managerOnly, moveInput, openOrderInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, coversInput, floorInput, handoverInput, lineOnly, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
@@ -69,9 +69,9 @@ export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: num
 }
 
 export async function removeLineAction(raw: unknown): Promise<Outcome<object>> {
-    const input = lineOnly.safeParse(raw);
+    const input = removeLineInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.removeLine(input.data.lineId, user, input.data.version), {}));
+    return outcome("hospitality.use", async (user) => (await orders.removeLine(input.data.lineId, user, input.data.version, input.data.reason), {}));
 }
 
 /** Undo of a removed line, put back from the audit trail. */
@@ -99,6 +99,20 @@ export async function saveFloorAction(raw: unknown): Promise<Outcome<{ id: strin
     const input = floorInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ id: await orders.saveFloor(input.data, user.id) }));
+}
+
+/** Hands one check, or all of someone's, to another waiter. */
+export async function handOverAction(raw: unknown): Promise<Outcome<{ moved: number }>> {
+    const input = handoverInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ moved: await orders.reassignOrders(input.data, user) }));
+}
+
+/** The people a table can be handed to. */
+export async function readServingStaffAction(raw: unknown): Promise<Outcome<{ staff: orders.StaffView[] }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { staff: await orders.readServingStaff(input.data.venueId) }));
 }
 
 /** Closes a check that should not be there; with sent items a manager approves (account or PIN). */

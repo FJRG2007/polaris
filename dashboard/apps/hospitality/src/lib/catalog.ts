@@ -9,6 +9,7 @@ import { z } from "zod";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { changedPrice } from "../model/pricing";
+import { readLimits, type DiscountLimits } from "../model/discount-limits";
 import { audit, type Actor } from "./audit";
 import { effectiveRate, presetFor, readRates, type TaxClass, type TaxRates } from "../model/tax-presets";
 import { publishHospitalityChange } from "./live";
@@ -33,6 +34,11 @@ export interface VenueView {
     readonly cashRoundingCents: number;
     /** A paid table is free at once (true) or left to clean first (false). */
     readonly freeAfterPaying: boolean;
+    /** The venue's own reasons; empty: the screen offers the built-in ones. */
+    readonly voidReasons: string[];
+    readonly compReasons: string[];
+    /** What each role may discount alone, in basis points. */
+    readonly discountLimits: DiscountLimits;
 }
 
 export interface CategoryView {
@@ -111,7 +117,10 @@ const VENUE_SELECT = {
     taxRates: true,
     pricesIncludeTax: true,
     cashRoundingCents: true,
-    freeAfterPaying: true
+    freeAfterPaying: true,
+    voidReasons: true,
+    compReasons: true,
+    discountLimits: true
 } as const;
 
 /**
@@ -167,7 +176,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
             take: 5000
         })
     ]);
-    const venues: VenueView[] = rows.map((v) => ({ ...v, taxRates: readRates(v.taxRates) }));
+    const venues: VenueView[] = rows.map((v) => ({ ...v, taxRates: readRates(v.taxRates), discountLimits: readLimits(v.discountLimits) }));
     const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
     const [overrides, sales] = !venue
         ? [[], new Map<string, number>()]
@@ -211,13 +220,14 @@ const TAX_FIELDS = { currency: true, country: true, taxRates: true, pricesInclud
  * with what it was and what it became, in the same transaction.
  */
 export async function saveVenue(input: VenueInput, actor: Actor): Promise<string> {
-    const { id, taxRates, ...rest } = input;
+    const { id, taxRates, discountLimits, ...rest } = input;
     const preset = !id && input.country ? presetFor(input.country) : null;
     const data = {
         ...rest,
         ...(preset
             ? { pricesIncludeTax: input.pricesIncludeTax ?? preset.pricesIncludeTax, cashRoundingCents: input.cashRoundingCents ?? preset.cashRoundingCents }
             : {}),
+        ...(discountLimits !== undefined ? { discountLimits: { ...discountLimits } as Prisma.InputJsonValue } : {}),
         ...(taxRates !== undefined ? { taxRates: taxRates as Prisma.InputJsonValue } : preset ? { taxRates: preset.rates as Prisma.InputJsonValue } : {})
     };
     const saved = await prisma.$transaction(async (tx) => {

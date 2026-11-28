@@ -31,7 +31,9 @@ export const discountInput = z.object({
             reason: z.string().trim().min(1).max(80)
         })
         .refine((d) => d.kind !== "percent" || d.value <= 10_000, { path: ["value"] })
-        .nullable()
+        .nullable(),
+    /** A senior PIN, when the discount is more than the waiters may give alone. */
+    pin: z.string().trim().regex(/^\d{4,8}$/).optional()
 });
 export type DiscountInput = z.infer<typeof discountInput>;
 

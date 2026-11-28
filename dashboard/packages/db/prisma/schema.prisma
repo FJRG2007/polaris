@@ -20230,6 +20230,12 @@ model HospitalityVenue {
     cashRoundingCents Int     @default(0)
     // A paid table is free at once (true, a bar) or left to clean first (false).
     freeAfterPaying   Boolean @default(false)
+    // The venue's reasons to void and to comp; empty shows the built-in ones.
+    voidReasons       String[] @default([])
+    compReasons       String[] @default([])
+    // How much each role may discount alone, in basis points: { waiter, bar, cashier }.
+    // Null: nothing, every discount needs a manager.
+    discountLimits    Json?
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)

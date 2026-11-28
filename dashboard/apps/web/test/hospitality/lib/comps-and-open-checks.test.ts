@@ -15,13 +15,27 @@ const db = vi.hoisted(() => ({
 vi.mock("@polaris/db", () => ({
     Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
     prisma: {
-        hospitalityOrder: { findUnique: vi.fn(async () => ({ venueId: "v", status: "open" })) },
+        hospitalityOrder: {
+            findUnique: vi.fn(async () => ({
+                venueId: "v",
+                status: "open",
+                lines: [
+                    { id: "0196f1d2-0000-7000-8000-000000000002", unitPrice: 1000, quantity: 2, taxRateBp: 1000, modifiers: [], discount: null },
+                    { id: "0196f1d2-0000-7000-8000-000000000003", unitPrice: 500, quantity: 1, taxRateBp: 1000, modifiers: [], discount: null }
+                ]
+            }))
+        },
+        hospitalityVenue: { findUnique: vi.fn(async () => ({ discountLimits: { waiter: 1000, bar: 0, cashier: 2000 } })) },
         $transaction: vi.fn(async (run: (tx: unknown) => Promise<void>) => run(db.tx))
     }
 }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
-vi.mock("@polaris-app/hospitality/src/lib/orders", () => ({ readService: vi.fn(async () => db.service) }));
+vi.mock("@polaris-app/hospitality/src/lib/orders", () => ({
+    readService: vi.fn(async () => db.service),
+    readDiscount: () => null,
+    readModifiers: () => []
+}));
 
 const till = await import("@polaris-app/hospitality/src/lib/till");
 const { readOpenChecks } = await import("@polaris-app/hospitality/src/lib/service-load");
@@ -31,6 +45,7 @@ const { lineTotal, orderTotals } = await import("@polaris-app/hospitality/src/mo
 const ORDER = "0196f1d2-0000-7000-8000-000000000001";
 const LINE = "0196f1d2-0000-7000-8000-000000000002";
 const manager = { id: "u", name: "Ana" };
+const byManager = vi.fn(async () => ({ id: "u", name: "Ana", via: "account" as const }));
 
 describe("hospitality comps and discounts", () => {
     beforeEach(() => db.audit.mockClear());
@@ -53,10 +68,30 @@ describe("hospitality comps and discounts", () => {
 
     it("writes one audit event per comp, naming the line and the reason", async () => {
         const discount = { kind: "percent" as const, value: 10_000, reason: "Birthday" };
-        await till.setDiscount({ orderId: ORDER, lineId: LINE, discount }, manager);
+        await till.setDiscount({ orderId: ORDER, lineId: LINE, discount }, manager, byManager);
         expect(db.tx.hospitalityOrderLine.updateMany).toHaveBeenCalledWith({ where: { id: LINE, orderId: ORDER }, data: { discount } });
         expect(db.audit).toHaveBeenCalledOnce();
-        expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "order.discount", subjectId: LINE, payload: { discount } }));
+        expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "order.discount", subjectId: LINE, payload: { discount, approvedBy: { id: "u", name: "Ana", via: "account" } } }));
+    });
+
+    it("measures an amount against what it comes off and asks with the venue's caps", async () => {
+        const approve = vi.fn(async () => null);
+        // 3.00 off a line of 20.00 is 15 %; off the whole check of 25.00 it is 12 %.
+        await till.setDiscount({ orderId: ORDER, lineId: LINE, discount: { kind: "amount", value: 300, reason: "Late" } }, manager, approve);
+        await till.setDiscount({ orderId: ORDER, lineId: null, discount: { kind: "amount", value: 300, reason: "Late" } }, manager, approve);
+        expect(approve.mock.calls).toEqual([
+            ["v", 1500, { waiter: 1000, bar: 0, cashier: 2000 }],
+            ["v", 1200, { waiter: 1000, bar: 0, cashier: 2000 }]
+        ]);
+    });
+
+    it("saves nothing when the approval is refused, and asks no one to take a discount off", async () => {
+        db.tx.hospitalityOrderLine.updateMany.mockClear();
+        const refuse = vi.fn(async () => { throw new Error("discount.needsApproval"); });
+        await expect(till.setDiscount({ orderId: ORDER, lineId: LINE, discount: { kind: "percent", value: 5000, reason: "Friend" } }, manager, refuse)).rejects.toThrow();
+        expect(db.tx.hospitalityOrderLine.updateMany).not.toHaveBeenCalled();
+        await till.setDiscount({ orderId: ORDER, lineId: LINE, discount: null }, manager, refuse);
+        expect(refuse).toHaveBeenCalledOnce();
     });
 });
 

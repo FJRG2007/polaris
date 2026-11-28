@@ -3,15 +3,16 @@
 /**
  * The kitchen display, the bill, payments and the till. A waiter
  * (`hospitality.use`) sees the kitchen, asks for the bill and takes payment;
- * discounts, opening and closing the till and moving cash need
- * `hospitality.manage`. Every input is validated first.
+ * opening and closing the till and moving cash need
+ * `hospitality.manage`. A discount anyone asks for; above the waiters' cap a
+ * senior PIN approves it. Every input is validated first.
  */
 
 import * as till from "../lib/till";
 import * as accounts from "../lib/accounts";
 import * as refunds from "../lib/refunds";
 import { z } from "zod";
-import { approver } from "../lib/approval";
+import { approver, discountApprover } from "../lib/approval";
 import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
@@ -46,7 +47,8 @@ export async function markLinesAction(raw: unknown): Promise<Outcome<object>> {
 export async function setDiscountAction(raw: unknown): Promise<Outcome<object>> {
     const input = discountInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await till.setDiscount(input.data, user), {}));
+    // Anyone on the floor asks; above the waiters' cap a senior PIN approves it.
+    return outcome("hospitality.use", async (user) => (await till.setDiscount(input.data, user, discountApprover(user, input.data.pin)), {}));
 }
 
 export async function markBilledAction(raw: unknown): Promise<Outcome<object>> {

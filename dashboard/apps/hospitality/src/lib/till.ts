@@ -15,11 +15,13 @@
 
 import { chargeable } from "./accounts";
 import { Prisma, prisma } from "@polaris/db";
-import { readDiscount } from "./orders";
+import { readDiscount, readModifiers } from "./orders";
+import type { Approver, ApproveDiscount } from "./approval";
+import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
 import { audit, ownVenue, touchOrder, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
-import { cashSettlement, lineTotal, orderTotals, type Discount } from "../model/pricing";
+import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
 import type { CashMoveInput, DiscountInput, PayInput } from "../model/till-schemas";
 
@@ -100,12 +102,29 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "kitchen" });
 }
 
-/** A discount on the whole order or on one line; `discount: null` removes it. */
-export async function setDiscount(input: DiscountInput, actor: Actor): Promise<void> {
-    const order = await prisma.hospitalityOrder.findUnique({ where: { id: input.orderId }, select: { venueId: true, status: true } });
+/**
+ * A discount on the whole order or on one line; `discount: null` removes it.
+ * Above what the waiters may give alone, someone whose role covers it approves
+ * (model/discount-limits); who did is on the record.
+ */
+export async function setDiscount(input: DiscountInput, actor: Actor, approve: ApproveDiscount): Promise<void> {
+    const order = await prisma.hospitalityOrder.findUnique({
+        where: { id: input.orderId },
+        select: { venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { id: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true } } }
+    });
     if (!order) throw new HospitalityRefusal("orders.gone");
+    ownVenue(actor, order.venueId);
     if (order.status === "paid" || order.status === "void") throw new HospitalityRefusal("orders.closed");
     const value: Discount | null = input.discount;
+    let approvedBy: Approver | null = null;
+    if (value) {
+        const priced = order.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
+        const line = input.lineId ? priced.find((l) => l.id === input.lineId) : null;
+        if (input.lineId && !line) throw new HospitalityRefusal("orders.gone");
+        const base = line ? lineGross(line) : priced.reduce((sum, l) => sum + lineTotal(l), 0);
+        const venue = await prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { discountLimits: true } });
+        approvedBy = await approve(order.venueId, discountShare(value, base), readLimits(venue?.discountLimits));
+    }
     const discount = value ? ({ ...value } as Prisma.InputJsonValue) : Prisma.DbNull;
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, input.orderId, actor, input.version);
@@ -114,7 +133,7 @@ export async function setDiscount(input: DiscountInput, actor: Actor): Promise<v
         } else {
             await tx.hospitalityOrder.update({ where: { id: input.orderId }, data: { discount } });
         }
-        await audit(tx, actor, { venueId: order.venueId, orderId: input.orderId, subjectId: input.lineId, kind: "order.discount", payload: { discount: value } });
+        await audit(tx, actor, { venueId: order.venueId, orderId: input.orderId, subjectId: input.lineId, kind: "order.discount", payload: { discount: value, approvedBy } });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
 }

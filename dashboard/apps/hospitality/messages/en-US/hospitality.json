@@ -259,7 +259,9 @@
         "undo": "Put back",
         "lastChange": "Last change: {name}",
         "voidPaid": "Part of this check is paid. Refund it before closing the check.",
-        "voidReason": "Say why: the kitchen already has part of this order."
+        "voidReason": "Say why: the kitchen already has part of this order.",
+        "lineReason": "Say why: the kitchen already has this item.",
+        "removeSent": "Remove {name}"
     },
     "kitchen": {
         "station": "Station",
@@ -346,7 +348,12 @@
         "apply": "Apply",
         "line": "Discount on {name}",
         "comp": "On the house",
-        "reasonHint": "Say why: it goes on the record."
+        "reasonHint": "Say why: it goes on the record.",
+        "pin": "Approval PIN",
+        "pinAbove": "Above {cap} a manager or a cashier types their PIN.",
+        "pinAlways": "A manager types their PIN to approve it.",
+        "needsApproval": "This discount needs someone senior. Ask them to type their PIN.",
+        "overLimit": "That PIN cannot approve this much. Ask a manager."
     },
     "offline": {
         "queued": "No network: saved on this device, it will be sent",
@@ -436,7 +443,8 @@
         "needed": "This needs a manager. Ask one to type their PIN.",
         "wrongPin": "That PIN is not a manager's. Try again.",
         "locked": "Too many wrong PINs. Wait 10 minutes or ask a manager.",
-        "noManagers": "No manager has a PIN yet. A manager adds one in Taxes and currency."
+        "noManagers": "No manager has a PIN yet. A manager adds one in Taxes and currency.",
+        "notManager": "That PIN is not a manager's. Ask a manager."
     },
     "void": {
         "close": "Close table",
@@ -446,15 +454,23 @@
         "confirm": "Void check"
     },
     "managers": {
-        "title": "Manager PINs",
-        "hint": "A manager's PIN approves voids, refunds and walk-outs on a shared device.",
+        "title": "Staff PINs",
+        "hint": "A manager's PIN approves voids, refunds, walk-outs and any discount; others approve discounts up to their cap.",
         "empty": "No manager has a PIN yet.",
         "name": "Name",
         "pin": "PIN",
         "pinHint": "4 to 8 digits.",
         "pinWeak": "Too easy to guess. Avoid 1234 or 0000.",
         "add": "Add",
-        "remove": "Remove {name}"
+        "remove": "Remove {name}",
+        "role": "Role",
+        "roles": {
+            "manager": "Manager",
+            "cashier": "Cashier",
+            "waiter": "Waiter",
+            "bar": "Bar"
+        },
+        "pinTaken": "Someone here already has that PIN. Pick another."
     },
     "refund": {
         "title": "Refund",
@@ -491,5 +507,50 @@
         "confirm": "Write off",
         "done": "Written off {amount}",
         "empty": "Nothing on this check. Close the table instead."
+    },
+    "reasons": {
+        "other": "Other reason",
+        "voidList": "Reasons to void",
+        "compList": "Reasons to comp",
+        "builtIn": "Using the built-in reasons.",
+        "new": "New reason",
+        "remove": "Remove {reason}",
+        "void": {
+            "mistake": "Ordered by mistake",
+            "changedMind": "Changed their mind",
+            "wrongItem": "Wrong item",
+            "tooLong": "Took too long",
+            "kitchen": "Kitchen error"
+        },
+        "comp": {
+            "complaint": "Complaint",
+            "tooLong": "Long wait",
+            "regular": "Regular guest",
+            "birthday": "Birthday",
+            "staff": "Staff meal"
+        }
+    },
+    "limits": {
+        "title": "Discount caps",
+        "hint": "How much each role may discount without a manager. Empty means none.",
+        "none": "Needs a manager",
+        "roles": {
+            "waiter": "Waiters",
+            "bar": "Bar",
+            "cashier": "Cashiers"
+        }
+    },
+    "handover": {
+        "title": "Hand over tables",
+        "short": "Hand over",
+        "me": "Me",
+        "whose": "Whose tables?",
+        "none": "No open tables.",
+        "nobody": "No name",
+        "tables": "{count, plural, one {# table} other {# tables}}",
+        "from": "{count, plural, one {# table} other {# tables}} of {name}. Who takes them?",
+        "done": "{count, plural, one {# table} other {# tables}} now with {name}",
+        "back": "Back",
+        "gone": "That person is no longer on staff here."
     }
 }

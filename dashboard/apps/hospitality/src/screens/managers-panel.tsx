@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * The venue's managers who approve a step on a shared device with a PIN
- * (voiding what the kitchen has, a refund, a walk-out). Add one with a name
- * and a PIN, remove one; the PIN itself is never shown again.
+ * The venue's people with a PIN, typed on a shared device to approve a step:
+ * a manager approves voids, refunds, walk-outs and any discount; a cashier,
+ * waiter or bar PIN a discount up to its role's cap. Add one with a name, a
+ * role and a PIN, remove one; the PIN itself is never shown again.
  *
  * enigma:allow-no-breach-check - a 4-8 digit approval PIN, not an account
  * password: no breach list applies; the server refuses repeated and
@@ -17,7 +18,8 @@ import type { ManagerView } from "../lib/staff";
 import { weakPin } from "../model/order-schemas";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Skeleton, useToast } from "@polaris/ui";
+import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
+import { PIN_ROLES, type PinRole } from "../model/discount-limits";
 import { addManagerAction, readManagersAction, removeManagerAction } from "../actions/orders";
 
 export function ManagersPanel({ venueId }: { venueId: string }) {
@@ -26,6 +28,7 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
     const [managers, setManagers] = useState<ManagerView[] | null>(null);
     const [name, setName] = useState("");
     const [pin, setPin] = useState("");
+    const [role, setRole] = useState<PinRole>("manager");
     const [pending, setPending] = useState(false);
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
@@ -41,7 +44,7 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
     const add = () => {
         if (!ready) return;
         setPending(true);
-        unwrap(() => addManagerAction({ venueId, name: name.trim(), pin }), t("errors.saveFailed"))
+        unwrap(() => addManagerAction({ venueId, name: name.trim(), pin, role }), t("errors.saveFailed"))
             .then(() => { setName(""); setPin(""); load(); })
             .catch(fail)
             .finally(() => setPending(false));
@@ -60,6 +63,7 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
             {managers?.map((m) => (
                 <div key={m.id} className="flex min-w-0 items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-sm" title={m.name}>{m.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{t(`managers.roles.${m.role}`)}</span>
                     <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("managers.remove", { name: m.name })} onClick={() => remove(m)}>
                         <Trash2 aria-hidden />
                     </Button>
@@ -69,6 +73,10 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
                 <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
                     <span>{t("managers.name")} *</span>
                     <Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-required />
+                </label>
+                <label className="flex w-36 flex-col gap-1 text-sm">
+                    <span>{t("managers.role")}</span>
+                    <Select value={role} onValueChange={(r) => setRole(r as PinRole)} options={PIN_ROLES.map((r) => ({ value: r, label: t(`managers.roles.${r}`) }))} />
                 </label>
                 <label className="flex w-32 flex-col gap-1 text-sm">
                     <span>{t("managers.pin")} *</span>

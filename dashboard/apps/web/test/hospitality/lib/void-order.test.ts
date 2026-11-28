@@ -17,7 +17,7 @@ const db = vi.hoisted(() => ({
     linesVoided: vi.fn(async () => ({ count: 1 })),
     orderUpdated: vi.fn(async () => ({})),
     failures: 0,
-    managers: [] as { id: string; name: string; pinHash: string | null }[],
+    managers: [] as { id: string; name: string; role?: string; pinHash: string | null }[],
     canManage: false
 }));
 
@@ -59,7 +59,7 @@ describe("hospitality void a check", () => {
         db.paymentsUnderLock = 0;
         db.failures = 0;
         db.canManage = false;
-        db.managers = [{ id: "m1", name: "Lola", pinHash: "hash:2580" }];
+        db.managers = [{ id: "m1", name: "Lola", role: "manager", pinHash: "hash:2580" }];
         for (const f of [db.audit, db.linesVoided, db.orderUpdated]) f.mockClear();
     });
 
@@ -126,7 +126,7 @@ describe("hospitality manager approval", () => {
     beforeEach(() => {
         db.failures = 0;
         db.canManage = false;
-        db.managers = [{ id: "m1", name: "Lola", pinHash: "hash:2580" }];
+        db.managers = [{ id: "m1", name: "Lola", role: "manager", pinHash: "hash:2580" }];
         db.audit.mockClear();
     });
 

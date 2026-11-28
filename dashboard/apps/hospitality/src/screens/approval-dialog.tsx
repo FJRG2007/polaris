@@ -10,6 +10,7 @@
 import { TOUCH } from "./touch";
 import { useState, type ReactNode } from "react";
 import { useHospitalityT } from "./i18n";
+import { ReasonPicker } from "./reason-picker";
 import { ShieldCheck } from "lucide-react";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, useToast } from "@polaris/ui";
 
@@ -23,6 +24,8 @@ export function ApprovalDialog(props: {
     needsApproval?: boolean;
     /** False while the step's own fields (an amount, the items) are not right yet. */
     ready?: boolean;
+    /** The venue's reasons, one tap each; without them, a field to type one. */
+    reasons?: readonly string[];
     onClose: () => void;
     run: (reason: string, pin: string | undefined) => Promise<unknown>;
 }) {
@@ -55,10 +58,14 @@ export function ApprovalDialog(props: {
                 </DialogHeader>
                 <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
                     {props.body}
-                    <label className="flex flex-col gap-1 text-sm">
-                        <span className="font-medium">{t("approval.reason")} *</span>
-                        <Input value={reason} maxLength={120} onChange={(e) => setReason(e.target.value)} aria-required autoFocus />
-                    </label>
+                    {props.reasons ? (
+                        <ReasonPicker reasons={props.reasons} value={reason} onChange={setReason} label={t("approval.reason")} autoFocus />
+                    ) : (
+                        <label className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium">{t("approval.reason")} *</span>
+                            <Input value={reason} maxLength={120} onChange={(e) => setReason(e.target.value)} aria-required autoFocus />
+                        </label>
+                    )}
                     {askPin ? (
                         <label className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("approval.pin")} *</span>

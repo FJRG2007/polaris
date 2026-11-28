@@ -17,18 +17,20 @@ import { useMoney } from "./menu-screen";
 import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog } from "./order-dialogs";
 import { ApprovalDialog } from "./approval-dialog";
+import { HandoverDialog } from "./handover-dialog";
+import { ReasonPicker, useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { minutesSince } from "../model/floor";
 import { markBilledAction, reopenOrderAction, walkOutAction } from "../actions/till";
-import { lineTotal, orderTotals } from "../model/pricing";
+import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, Trash2, UserX, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, Trash2, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
-import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Select, Skeleton, cn, useToast } from "@polaris/ui";
 import { markTableCleanAction, readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
@@ -54,6 +56,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const [roomId, setRoomId] = useState<string | null>(null);
     const [tableId, setTableId] = useState<string | null>(null);
     const [editing, setEditing] = useState(false);
+    const [handing, setHanding] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
     const venueId = menu?.venueId ?? null;
 
@@ -90,6 +93,12 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
     }, [load, t, toast]);
 
+    // A hand-over shows the new name at once; the reload after it puts the truth (or the old name) back.
+    const patchWaiter = useCallback((ids: string[], name: string | null) => {
+        if (name === null) return;
+        setService((was) => was && { ...was, orders: was.orders.map((o) => (ids.includes(o.id) ? { ...o, waiterName: name } : o)) });
+    }, []);
+
     // A venue that is not set up yet has no floor to wait for: say so, and point a manager at where it is set up.
     if (menu && !venueId) return <NoVenue manager={manager} />;
     if (failed && (!menu || !service)) return <LoadFailed message={failed} onRetry={load} />;
@@ -111,6 +120,11 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="max-w-40 truncate" title={r.name}>{r.name}</span>
                         </Button>
                     ))}
+                    {service.orders.length > 0 && !editing ? (
+                        <Button className={TOUCH} variant="ghost" onClick={() => setHanding(true)}>
+                            <UserRoundCog aria-hidden /> {t("handover.title")}
+                        </Button>
+                    ) : null}
                     {manager ? (
                         <Button className={TOUCH} variant="ghost" onClick={() => setEditing(!editing)}>
                             <Move aria-hidden /> {editing ? t("floor.done") : t("floor.edit")}
@@ -141,12 +155,15 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     basic={basic}
                     manager={manager}
                     rooms={service.rooms}
+                    orders={service.orders}
+                    onOptimistic={patchWaiter}
                     busy={busy}
                     onMoved={(id) => { setTableId(id); load(); }}
                     onClose={() => setTableId(null)}
                     onChanged={load}
                 />
             ) : null}
+            {handing ? <HandoverDialog venueId={venueId} orders={service.orders} onOptimistic={patchWaiter} onDone={load} onClose={() => setHanding(false)} /> : null}
         </div>
     );
 }
@@ -174,6 +191,8 @@ function OrderPanel(props: {
     basic: boolean;
     manager: boolean;
     rooms: RoomView[];
+    orders: OrderView[];
+    onOptimistic: (orderIds: string[], name: string | null) => void;
     busy: ReadonlySet<string>;
     onMoved: (tableId: string) => void;
     onClose: () => void;
@@ -192,6 +211,12 @@ function OrderPanel(props: {
     const [moving, setMoving] = useState(false);
     const [voiding, setVoiding] = useState(false);
     const [walking, setWalking] = useState(false);
+    const [handing, setHanding] = useState(false);
+    /** A sent line being taken off: the kitchen has it, so it says why. */
+    const [removing, setRemoving] = useState<LineView | null>(null);
+    const [removeWhy, setRemoveWhy] = useState("");
+    const voidReasons = useReasons(venue, "void");
+    const compReasons = useReasons(venue, "comp");
     const [reopening, setReopening] = useState(false);
     /** The check paid here a moment ago, while these guests order more: it can be reopened instead. */
     const earlier = props.table.lastPaid && (!props.order || props.order.openedAt >= props.table.lastPaid.closedAt) ? props.table.lastPaid : null;
@@ -283,8 +308,8 @@ function OrderPanel(props: {
 
     // No confirm on the hot path: the line goes at once and the note offers it back.
     // The version shown goes with it, so a line another device just changed is not removed blind.
-    const remove = (line: { id: string; name: string }) =>
-        unwrap(() => removeLineAction({ lineId: line.id, version: props.order?.version }), t("errors.saveFailed"))
+    const remove = (line: { id: string; name: string }, reason = "") =>
+        unwrap(() => removeLineAction({ lineId: line.id, version: props.order?.version, reason }), t("errors.saveFailed"))
             .then(() => {
                 props.onChanged();
                 toast.show({
@@ -401,12 +426,10 @@ function OrderPanel(props: {
                         <LineName name={l.name} extras={[...l.modifiers.map((m) => m.name), l.note]} />
                         <span className="shrink-0 text-xs text-muted-foreground">{t(`order.status.${lineStatus(l.status)}`)}</span>
                         <span className={cn("w-16 shrink-0 text-end tabular-nums", l.discount && "text-emerald-700 dark:text-emerald-400")}>{money(lineTotal(l))}</span>
-                        {props.manager ? (
-                            <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("discount.line", { name: l.name })} onClick={() => setDiscounting(l)}>
-                                <Percent aria-hidden />
-                            </Button>
-                        ) : null}
-                        <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.remove")} onClick={() => remove(l)}>
+                        <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("discount.line", { name: l.name })} onClick={() => setDiscounting(l)}>
+                            <Percent aria-hidden />
+                        </Button>
+                        <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.remove")} onClick={() => (l.status === "pending" ? remove(l) : (setRemoveWhy(""), setRemoving(l)))}>
                             <Trash2 aria-hidden />
                         </Button>
                     </div>
@@ -451,11 +474,12 @@ function OrderPanel(props: {
                                 <UserX aria-hidden /> {t("walkout.title")}
                             </Button>
                         )}
-                        {props.manager ? (
-                            <Button className={TOUCH} variant="outline" size="lg" onClick={() => setDiscounting("order")}>
-                                <Percent aria-hidden /> {t("discount.title")}
-                            </Button>
-                        ) : null}
+                        <Button className={TOUCH} variant="outline" size="lg" onClick={() => setDiscounting("order")}>
+                            <Percent aria-hidden /> {t("discount.title")}
+                        </Button>
+                        <Button className={TOUCH} variant="outline" size="lg" onClick={() => setHanding(true)}>
+                            <UserRoundCog aria-hidden /> {t("handover.short")}
+                        </Button>
                         <Button className={TOUCH}
                             variant="outline"
                             size="lg"
@@ -505,6 +529,10 @@ function OrderPanel(props: {
                     version={props.order.version}
                     lineId={discounting === "order" ? undefined : discounting.id}
                     lineName={discounting === "order" ? undefined : discounting.name}
+                    base={discounting === "order" ? sent.reduce((sum, l) => sum + lineTotal(l), 0) : lineGross(discounting)}
+                    limits={venue?.discountLimits ?? { waiter: 0, bar: 0, cashier: 0 }}
+                    manager={props.manager}
+                    reasons={compReasons}
                     onClose={() => setDiscounting(null)}
                     onSaved={props.onChanged}
                 />
@@ -515,6 +543,7 @@ function OrderPanel(props: {
                     body={<p className="text-sm text-muted-foreground">{t("void.hint")}</p>}
                     confirmLabel={t("void.confirm")}
                     manager={props.manager}
+                    reasons={voidReasons}
                     onClose={() => setVoiding(false)}
                     run={(reason, pin) =>
                         unwrap(() => voidOrderAction({ orderId: props.order!.id, version: props.order!.version, reason, pin }), t("errors.saveFailed")).then(() => {
@@ -555,6 +584,39 @@ function OrderPanel(props: {
                         })
                     }
                 />
+            ) : null}
+            {handing && props.order ? (
+                <HandoverDialog
+                    venueId={props.venueId}
+                    orders={props.orders}
+                    orderIds={[props.order.id]}
+                    onOptimistic={props.onOptimistic}
+                    onDone={props.onChanged}
+                    onClose={() => setHanding(false)}
+                />
+            ) : null}
+            {removing ? (
+                <Dialog open onOpenChange={(open) => !open && setRemoving(null)}>
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle className="truncate">{t("orders.removeSent", { name: removing.name })}</DialogTitle>
+                        </DialogHeader>
+                        <form
+                            className="flex flex-col gap-3"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                if (!removeWhy.trim()) return;
+                                remove(removing, removeWhy.trim());
+                                setRemoving(null);
+                            }}
+                        >
+                            <ReasonPicker reasons={voidReasons} value={removeWhy} onChange={setRemoveWhy} label={t("approval.reason")} autoFocus />
+                            <Button type="submit" className={TOUCH} size="lg" disabled={!removeWhy.trim()} aria-disabled={!removeWhy.trim()}>
+                                <Trash2 aria-hidden /> {t("order.remove")}
+                            </Button>
+                        </form>
+                    </DialogContent>
+                </Dialog>
             ) : null}
             {moving && props.order ? (
                 <MoveDialog

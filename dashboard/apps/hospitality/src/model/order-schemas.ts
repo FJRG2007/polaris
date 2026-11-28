@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { PIN_ROLES } from "./discount-limits";
 
 const id = z.string().uuid();
 
@@ -48,6 +49,25 @@ export type AddLinesInput = z.infer<typeof addLinesInput>;
 export const sendInput = z.object({ orderId: id, course: z.number().int().min(0).max(9).nullable().default(null) });
 
 export const lineOnly = z.object({ lineId: id, version });
+
+/** Taking a line off; one the kitchen already has says why (a tap on one of the venue's reasons). */
+export const removeLineInput = z.object({ lineId: id, version, reason: z.string().trim().max(120).default("") });
+
+/**
+ * Who takes the tables over: the person on this screen, one of the venue's
+ * staff, or someone already serving here (their account id, from an open order).
+ * The name is always the server's, never the device's.
+ */
+export const handoverTarget = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("me") }),
+    z.object({ kind: z.literal("staff"), id }),
+    z.object({ kind: z.literal("waiter"), id })
+]);
+export type HandoverTarget = z.infer<typeof handoverTarget>;
+
+/** Hands tables to another waiter: one check, or every check someone leaves behind at the end of a shift. */
+export const handoverInput = z.object({ venueId: id, orderIds: z.array(id).min(1).max(500), to: handoverTarget });
+export type HandoverInput = z.infer<typeof handoverInput>;
 
 export const moveInput = z.object({ orderId: id, tableId: id, version });
 
@@ -109,7 +129,13 @@ export function weakPin(pin: string): boolean | null {
     return steps.size === 1 && [0, 1, -1].includes([...steps][0]!);
 }
 
-export const managerInput = z.object({ venueId: id, name: z.string().trim().min(1).max(60), pin: managerPin.refine((p) => weakPin(p) === false) });
+/** Someone given a PIN; a screen from before roles adds a manager. */
+export const managerInput = z.object({
+    venueId: id,
+    name: z.string().trim().min(1).max(60),
+    pin: managerPin.refine((p) => weakPin(p) === false),
+    role: z.enum(PIN_ROLES).default("manager")
+});
 export type ManagerInput = z.infer<typeof managerInput>;
 
 export const managerOnly = z.object({ venueId: id, id });

@@ -11,7 +11,10 @@ import type { VenueView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
-import { Input, Select, Switch } from "@polaris/ui";
+import { TOUCH } from "./touch";
+import { Plus, X } from "lucide-react";
+import { Button, Input, Select, Switch } from "@polaris/ui";
+import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
 import { PRESET_COUNTRIES, TAX_CLASSES, detectCountry, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
@@ -50,6 +53,11 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const [included, setIncluded] = useState(v.pricesIncludeTax);
     const [rounding, setRounding] = useState(v.cashRoundingCents);
     const [freeAfterPaying, setFreeAfterPaying] = useState(v.freeAfterPaying);
+    const [voidReasons, setVoidReasons] = useState<string[]>(v.voidReasons);
+    const [compReasons, setCompReasons] = useState<string[]>(v.compReasons);
+    const [caps, setCaps] = useState<Record<LimitRole, string>>(
+        () => Object.fromEntries(LIMIT_ROLES.map((r) => [r, v.discountLimits[r] ? rateText(v.discountLimits[r]) : ""])) as Record<LimitRole, string>
+    );
     const start: TaxRates = v.taxRates ?? (v.country ? {} : presetFor(v.country || detected).rates);
     const [rates, setRates] = useState<Record<TaxClass, string>>(
         () => Object.fromEntries(TAX_CLASSES.map((c) => [c, rateText(start[c])])) as Record<TaxClass, string>
@@ -66,7 +74,9 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
 
     const parsed = TAX_CLASSES.map((c) => [c, rates[c], typedRate(rates[c])] as const);
     const badRate = parsed.some(([, text, bp]) => text.trim() !== "" && bp === null);
-    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate;
+    const capped = LIMIT_ROLES.map((r) => [r, caps[r], caps[r].trim() === "" ? 0 : typedRate(caps[r])] as const);
+    const badCap = capped.some(([, , bp]) => bp === null);
+    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap;
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
     const options = [
         ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
@@ -95,6 +105,9 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                             pricesIncludeTax: included,
                             cashRoundingCents: rounding,
                             freeAfterPaying,
+                            voidReasons,
+                            compReasons,
+                            discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
                             taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
                         }),
                     t("errors.saveFailed")
@@ -154,7 +167,73 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                 </span>
                 <Switch checked={freeAfterPaying} onChange={setFreeAfterPaying} aria-label={t("venue.freeAfterPaying")} />
             </label>
+            <ReasonsEditor label={t("reasons.voidList")} value={voidReasons} onChange={setVoidReasons} />
+            <ReasonsEditor label={t("reasons.compList")} value={compReasons} onChange={setCompReasons} />
+            <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium">{t("limits.title")}</legend>
+                <p className="text-xs text-muted-foreground">{t("limits.hint")}</p>
+                <div className="grid grid-cols-3 gap-3">
+                    {capped.map(([r, text, bp]) => (
+                        <Field key={r} label={t(`limits.roles.${r}`)}>
+                            <Input
+                                value={text}
+                                onChange={(e) => setCaps({ ...caps, [r]: e.target.value })}
+                                inputMode="decimal"
+                                placeholder="0"
+                                aria-invalid={bp === null}
+                                aria-describedby={`cap-${r}`}
+                            />
+                            <span id={`cap-${r}`} className="truncate text-xs text-muted-foreground">{bp === null ? t("venue.badRate") : bp === 0 ? t("limits.none") : format.rate(bp)}</span>
+                        </Field>
+                    ))}
+                </div>
+            </fieldset>
             <ManagersPanel venueId={v.id} />
         </FormDialog>
+    );
+}
+
+/**
+ * The venue's own reasons to void or to comp, one tap each on those dialogs.
+ * Empty: the built-in ones are offered.
+ */
+function ReasonsEditor(props: { label: string; value: string[]; onChange: (value: string[]) => void }) {
+    const t = useHospitalityT();
+    const [draft, setDraft] = useState("");
+    const text = draft.trim();
+    const canAdd = text !== "" && props.value.length < 12 && !props.value.some((r) => r.toLowerCase() === text.toLowerCase());
+    const add = () => {
+        if (!canAdd) return;
+        props.onChange([...props.value, text]);
+        setDraft("");
+    };
+    return (
+        <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className="text-sm font-medium">{props.label}</legend>
+            {props.value.length === 0 ? <p className="text-xs text-muted-foreground">{t("reasons.builtIn")}</p> : null}
+            <div className="flex min-w-0 flex-wrap gap-2">
+                {props.value.map((r) => (
+                    <span key={r} className="flex min-w-0 max-w-full items-center gap-1 rounded-full border ps-3 text-sm">
+                        <span className="min-w-0 truncate" title={r}>{r}</span>
+                        <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("reasons.remove", { reason: r })} onClick={() => props.onChange(props.value.filter((x) => x !== r))}>
+                            <X aria-hidden />
+                        </Button>
+                    </span>
+                ))}
+            </div>
+            <div className="flex min-w-0 gap-2">
+                <Input
+                    value={draft}
+                    maxLength={60}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+                    placeholder={t("reasons.new")}
+                    aria-label={t("reasons.new")}
+                />
+                <Button type="button" className={TOUCH} variant="outline" disabled={!canAdd} aria-disabled={!canAdd} onClick={add}>
+                    <Plus aria-hidden /> {t("managers.add")}
+                </Button>
+            </div>
+        </fieldset>
     );
 }

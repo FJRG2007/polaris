@@ -259,7 +259,9 @@
         "lastChange": "Ultimo cambio: {name}",
         "tableBusy": "Una mesa que quitaste tiene una cuenta abierta.",
         "voidPaid": "Parte de la cuenta está pagada. Devuélvela antes de cerrarla.",
-        "voidReason": "Di el motivo: cocina ya tiene parte de este pedido."
+        "voidReason": "Di el motivo: cocina ya tiene parte de este pedido.",
+        "lineReason": "Di por qué: la cocina ya tiene este producto.",
+        "removeSent": "Quitar {name}"
     },
     "kitchen": {
         "station": "Puesto",
@@ -346,7 +348,12 @@
         "apply": "Aplicar",
         "line": "Descuento en {name}",
         "comp": "Invita la casa",
-        "reasonHint": "Di el motivo: queda registrado."
+        "reasonHint": "Di el motivo: queda registrado.",
+        "pin": "PIN que aprueba",
+        "pinAbove": "Por encima de {cap}, un encargado o cajero teclea su PIN.",
+        "pinAlways": "Un encargado teclea su PIN para aprobarlo.",
+        "needsApproval": "Este descuento necesita a alguien con permiso. Que teclee su PIN.",
+        "overLimit": "Ese PIN no puede aprobar tanto. Pide a un encargado."
     },
     "offline": {
         "queued": "Sin red: guardado aquí, se enviará",
@@ -436,7 +443,8 @@
         "needed": "Hace falta un encargado. Pide que escriba su PIN.",
         "wrongPin": "Ese PIN no es de un encargado. Prueba otra vez.",
         "locked": "Demasiados PIN erróneos. Espera 10 minutos o avisa a un encargado.",
-        "noManagers": "Ningún encargado tiene PIN. Un encargado lo añade en Impuestos y moneda."
+        "noManagers": "Ningún encargado tiene PIN. Un encargado lo añade en Impuestos y moneda.",
+        "notManager": "Ese PIN no es de un encargado. Pide a uno."
     },
     "void": {
         "close": "Cerrar mesa",
@@ -446,15 +454,23 @@
         "confirm": "Anular cuenta"
     },
     "managers": {
-        "title": "PIN encargados",
-        "hint": "El PIN de un encargado aprueba anulaciones, devoluciones y simpas en un equipo compartido.",
+        "title": "PIN personal",
+        "hint": "El PIN de un encargado aprueba anulaciones, devoluciones, simpas y descuentos; los demás, descuentos hasta su tope.",
         "empty": "Ningún encargado tiene PIN.",
         "name": "Nombre",
         "pin": "PIN",
         "pinHint": "De 4 a 8 cifras.",
         "pinWeak": "Muy fácil de adivinar. Evita 1234 o 0000.",
         "add": "Añadir",
-        "remove": "Quitar a {name}"
+        "remove": "Quitar a {name}",
+        "role": "Rol",
+        "roles": {
+            "manager": "Encargado",
+            "cashier": "Cajero",
+            "waiter": "Camarero",
+            "bar": "Barra"
+        },
+        "pinTaken": "Alguien ya tiene ese PIN. Elige otro."
     },
     "refund": {
         "title": "Devolver",
@@ -491,5 +507,50 @@
         "confirm": "Dar de baja",
         "done": "Pérdida anotada: {amount}",
         "empty": "Esta cuenta está vacía. Cierra la mesa."
+    },
+    "reasons": {
+        "other": "Otro motivo",
+        "voidList": "Para anular",
+        "compList": "Para invitar",
+        "builtIn": "Se usan los motivos de serie.",
+        "new": "Nuevo motivo",
+        "remove": "Quitar {reason}",
+        "void": {
+            "mistake": "Pedido por error",
+            "changedMind": "Cambió de idea",
+            "wrongItem": "Otro producto",
+            "tooLong": "Tardó demasiado",
+            "kitchen": "Error de cocina"
+        },
+        "comp": {
+            "complaint": "Queja",
+            "tooLong": "Espera larga",
+            "regular": "Cliente habitual",
+            "birthday": "Cumpleaños",
+            "staff": "Personal"
+        }
+    },
+    "limits": {
+        "title": "Tope de descuento",
+        "hint": "Cuánto puede descontar cada rol sin un encargado. Vacío: nada.",
+        "none": "Pide encargado",
+        "roles": {
+            "waiter": "Camareros",
+            "bar": "Barra",
+            "cashier": "Cajeros"
+        }
+    },
+    "handover": {
+        "title": "Pasar mesas",
+        "short": "Pasar",
+        "me": "Yo",
+        "whose": "¿De quién son las mesas?",
+        "none": "No hay mesas abiertas.",
+        "nobody": "Sin nombre",
+        "tables": "{count, plural, one {# mesa} other {# mesas}}",
+        "from": "{count, plural, one {# mesa} other {# mesas}} de {name}. ¿Quién las lleva?",
+        "done": "{count, plural, one {# mesa} other {# mesas}} ahora con {name}",
+        "back": "Atrás",
+        "gone": "Esa persona ya no está en el personal."
     }
 }

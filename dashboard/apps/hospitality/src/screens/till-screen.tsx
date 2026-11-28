@@ -24,6 +24,8 @@ import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEven
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
+import { ReasonPicker } from "./reason-picker";
+import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
 import { voidOrderAction } from "../actions/orders";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, readTillScreenAction, setDiscountAction } from "../actions/till";
@@ -488,20 +490,49 @@ export function PayDialog(props: {
         </Dialog>
     );
 }
-/** A discount on the whole order or on one line, with a reason; Remove takes it off. */
-export function DiscountDialog(props: { orderId: string; version?: number; lineId?: string; lineName?: string; onClose: () => void; onSaved: () => void }) {
+/**
+ * A discount on the whole order or on one line, with a reason; Remove takes it
+ * off. Anyone on the floor asks; above what the waiters may give alone (the
+ * venue's caps), someone whose role covers it types their PIN here.
+ */
+export function DiscountDialog(props: {
+    orderId: string;
+    version?: number;
+    lineId?: string;
+    lineName?: string;
+    /** What the discount comes off, in cents: an amount is measured against it. */
+    base: number;
+    limits: DiscountLimits;
+    /** Signed in as a manager: never a PIN to type. */
+    manager: boolean;
+    reasons: readonly string[];
+    onClose: () => void;
+    onSaved: () => void;
+}) {
     const t = useHospitalityT();
     const toast = useToast();
+    const format = useHospitalityFormat();
     const [kind, setKind] = useState<"percent" | "amount">("percent");
     const [value, setValue] = useState("");
     const [reason, setReason] = useState("");
+    const [pin, setPin] = useState("");
+    const [pending, setPending] = useState(false);
     const n = kind === "percent" ? Math.round(Number(value.replace(",", ".")) * 100) : parsePrice(value);
     const why = reason.trim();
-    const ok = n !== null && Number.isFinite(n) && n > 0 && (kind === "amount" || n <= 10_000) && why !== "";
-    const save = (discount: { kind: "percent" | "amount"; value: number; reason: string } | null) =>
-        unwrap(() => setDiscountAction({ orderId: props.orderId, version: props.version, lineId: props.lineId ?? null, discount }), t("errors.saveFailed"))
+    const typed = n !== null && Number.isFinite(n) && n > 0 && (kind === "amount" || n <= 10_000);
+    const askPin = (share: number) => !props.manager && !mayGive("waiter", share, props.limits);
+    const typedPin = typed && askPin(discountShare({ kind, value: n ?? 0 }, props.base));
+    const compPin = askPin(10_000);
+    const pinOk = /^\d{4,8}$/.test(pin);
+    const ok = typed && why !== "" && (!typedPin || pinOk) && !pending;
+    const compOk = why !== "" && (!compPin || pinOk) && !pending;
+    const save = (discount: { kind: "percent" | "amount"; value: number; reason: string } | null, withPin: boolean) => {
+        setPending(true);
+        unwrap(() => setDiscountAction({ orderId: props.orderId, version: props.version, lineId: props.lineId ?? null, discount, pin: withPin ? pin : undefined }), t("errors.saveFailed"))
             .then(() => { props.onSaved(); props.onClose(); })
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+            .catch((caught: Error) => { setPin(""); toast.show({ title: t("errors.saveFailed"), body: caught.message }); })
+            .finally(() => setPending(false));
+    };
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
             <DialogContent className="sm:max-w-md">
@@ -513,15 +544,32 @@ export function DiscountDialog(props: { orderId: string; version?: number; lineI
                         <Select value={kind} onValueChange={(k) => setKind(k as "percent" | "amount")} options={[{ value: "percent", label: "%" }, { value: "amount", label: t("prices.amount") }]} />
                         <Input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={kind === "percent" ? "10" : "0,00"} aria-label={t("prices.value")} />
                     </div>
-                    <Input value={reason} maxLength={80} onChange={(e) => setReason(e.target.value)} placeholder={t("discount.reason")} aria-label={t("discount.reason")} aria-required />
+                    <ReasonPicker reasons={props.reasons} value={reason} onChange={setReason} label={t("discount.reason")} max={80} />
                     {why === "" ? <p className="text-xs text-muted-foreground">{t("discount.reasonHint")}</p> : null}
+                    {typedPin || compPin ? (
+                        <label className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium">{t("discount.pin")}{typedPin ? " *" : ""}</span>
+                            <Input
+                                type="password"
+                                inputMode="numeric"
+                                autoComplete="off"
+                                maxLength={8}
+                                value={pin}
+                                onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                                aria-describedby="discount-pin-hint"
+                            />
+                            <span id="discount-pin-hint" className="text-xs text-muted-foreground">
+                                {props.limits.waiter > 0 ? t("discount.pinAbove", { cap: format.rate(props.limits.waiter) }) : t("discount.pinAlways")}
+                            </span>
+                        </label>
+                    ) : null}
                     <div className="flex gap-2">
-                        <Button className={TOUCH} variant="outline" onClick={() => save(null)}>{t("discount.remove")}</Button>
+                        <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => save(null, false)}>{t("discount.remove")}</Button>
                         {/* A comp: the whole line (or check) free, with its reason, audited like any discount. */}
-                        <Button className={TOUCH} variant="outline" disabled={why === ""} onClick={() => why !== "" && save({ kind: "percent", value: 10_000, reason: why })}>
+                        <Button className={TOUCH} variant="outline" disabled={!compOk} aria-disabled={!compOk} onClick={() => compOk && save({ kind: "percent", value: 10_000, reason: why }, compPin)}>
                             <Gift aria-hidden /> {t("discount.comp")}
                         </Button>
-                        <Button className={`flex-1 ${TOUCH}`} disabled={!ok} onClick={() => ok && n !== null && save({ kind, value: n, reason: why })}>
+                        <Button className={`flex-1 ${TOUCH}`} disabled={!ok} aria-disabled={!ok} onClick={() => ok && n !== null && save({ kind, value: n, reason: why }, typedPin)}>
                             <Percent aria-hidden /> {t("discount.apply")}
                         </Button>
                     </div>
