@@ -15,7 +15,12 @@ export default async function UpsDetailPage({ params }: { params: Promise<{ upsI
     if (!/^[0-9a-f-]{36}$/i.test(upsId)) notFound();
     const standing = await upsStanding(user, upsId);
     if (!standing) redirect(`${await homePathForUser(user)}?denied=1`);
-    const row = await upsService.getUps(upsId);
+    // The place list is only offered to somebody who manages it, so it is asked
+    // alongside the record instead of after it.
+    const [row, places] = await Promise.all([
+        upsService.getUps(upsId),
+        standing.manage ? upsService.placeChoices() : []
+    ]);
     if (!row) notFound();
     if (!standing.manage) {
         return (
@@ -27,7 +32,6 @@ export default async function UpsDetailPage({ params }: { params: Promise<{ upsI
             />
         );
     }
-    const places = await upsService.placeChoices();
     return (
         <UpsDetailView
             initial={upsService.toView(row)}
