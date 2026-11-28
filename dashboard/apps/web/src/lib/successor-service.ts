@@ -174,7 +174,7 @@ export async function canNameSuccessor(viewerId: string, candidateId: string): P
 }
 
 /** The sentence for a lookup that did not end in somebody else. */
-function refusalFor(kind: "self" | "none" | "ambiguous"): string {
+export function refusalFor(kind: "self" | "none" | "ambiguous"): string {
     if (kind === "self") return "Name somebody else - you cannot succeed yourself";
     if (kind === "ambiguous")
         return "More than one account has that name - use their username or email address";

@@ -26,6 +26,7 @@ import {
     lookupSuccessor,
     NAME_SUCCESSOR_PURPOSE,
     nameSuccessor,
+    refusalFor,
     SuccessorError,
     type SuccessorLookup
 } from "@/lib/successor-service";
@@ -66,9 +67,9 @@ export async function setSuccessorAction(input: unknown): Promise<ActionResult> 
     // identifier led to it.
     const found = await lookupSuccessor(user.id, parsed.data.identifier);
     if (found.kind === "self" || parsed.data.userId === user.id)
-        return localized({ error: "Name somebody else - you cannot succeed yourself" });
-    if (found.kind !== "match" || found.person.userId !== parsed.data.userId)
-        return localized({ error: "No account matches that username, name or email address" });
+        return localized({ error: refusalFor("self") });
+    if (found.kind !== "match") return localized({ error: refusalFor(found.kind) });
+    if (found.person.userId !== parsed.data.userId) return localized({ error: refusalFor("none") });
 
     const proven = await proveStepUp(
         user.id,
