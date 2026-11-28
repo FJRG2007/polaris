@@ -656,7 +656,9 @@
             "receiptPrinted": "Receipt printed",
             "billPrinted": "Bill printed",
             "billAsked": "Bill asked for",
-            "receiptAgain": "Print receipt {ticket}"
+            "receiptAgain": "Print receipt {ticket}",
+            "pickup": "Order",
+            "takeaway": "TAKEAWAY"
         },
         "notPaid": "That check is not paid yet.",
         "test": {

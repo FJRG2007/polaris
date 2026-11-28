@@ -109,6 +109,31 @@ describe("kitchenTicket", () => {
     });
 });
 
+describe("takeaway number", () => {
+    const takeaway = { place: "#12", pickupNo: 12, covers: 0, waiterName: "" };
+    const words = { ...WORDS, pickup: "Order", takeaway: "TAKEAWAY" };
+
+    it("prints the number large on the receipt, labelled as the order and not a table", () => {
+        const doc = receiptTicket({ venue: VENUE, order: order(takeaway), locale: "en-US", at: AT, words, kickDrawer: false });
+        expect(doc.header).toContainEqual({ text: "#12", bold: true, large: true, align: "center" });
+        expect(doc.meta).toContainEqual({ label: "Order", value: "#12" });
+        expect(doc.meta).not.toContainEqual(expect.objectContaining({ label: "Table" }));
+        expect(paper(doc)).toContain("#12");
+    });
+
+    it("marks the station order as takeaway over the number", () => {
+        const doc = kitchenTicket({ stationName: "Kitchen", order: order(takeaway), lines: order().lines.slice(0, 1), locale: "en-US", at: AT, words });
+        expect(doc.header?.map((h) => h.text)).toEqual(["Kitchen", "TAKEAWAY", "#12"]);
+    });
+
+    it("prints a table's papers as before", () => {
+        const doc = kitchenTicket({ stationName: "Kitchen", order: order(), lines: order().lines.slice(0, 1), locale: "en-US", at: AT, words });
+        expect(doc.header?.map((h) => h.text)).toEqual(["Kitchen", "Table 4"]);
+        const receipt = receiptTicket({ venue: VENUE, order: order(), locale: "en-US", at: AT, words, kickDrawer: false });
+        expect(receipt.header?.some((h) => h.text === "#12")).toBe(false);
+    });
+});
+
 describe("testPage", () => {
     it("names the printer it came out of", () => {
         const words = { title: "PRINTER TEST PAGE", printer: "Printer", address: "Address", paper: "Paper", date: "Date", works: "It works", sample: "Ñ á €" };

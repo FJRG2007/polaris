@@ -44,6 +44,8 @@ export interface PrintOrder {
     readonly ticketNo: string | null;
     /** The table's name, or the order's label for a counter or takeaway order. */
     readonly place: string;
+    /** A takeaway's number, the one the customer is called by; null at a table. */
+    readonly pickupNo?: number | null;
     readonly covers: number;
     readonly waiterName: string;
     readonly note: string;
@@ -74,6 +76,15 @@ export interface TicketWords {
     readonly seat?: (seat: number) => string;
     /** "REMAKE", printed before a remade line's name. */
     readonly remake?: string;
+    /** "Order", the label of a takeaway's number; left out, it prints as the table. */
+    readonly pickup?: string;
+    /** "TAKEAWAY", printed over the number on a station order. */
+    readonly takeaway?: string;
+}
+
+/** The number a takeaway is called by, large on its own line (empty at a table). */
+function pickupBanner(order: PrintOrder): TicketDocumentInput["header"] {
+    return order.pickupNo ? [{ text: `#${order.pickupNo}`, bold: true, large: true, align: "center" }] : [];
 }
 
 function header(venue: VenueHeader, title: string): TicketDocumentInput["header"] {
@@ -137,7 +148,7 @@ function totalsOf(order: PrintOrder, words: TicketWords, locale: string) {
 
 function placeMeta(order: PrintOrder, words: TicketWords) {
     return [
-        ...(order.place ? [{ label: words.table, value: order.place }] : []),
+        ...(order.place ? [{ label: order.pickupNo && words.pickup ? words.pickup : words.table, value: order.place }] : []),
         ...(order.covers > 0 ? [{ label: words.covers, value: String(order.covers) }] : []),
         ...(order.waiterName ? [{ label: words.waiter, value: order.waiterName }] : [])
     ];
@@ -188,7 +199,7 @@ export function receiptTicket(input: OrderTicketInput & { readonly kickDrawer: b
         kind: "receipt",
         currency: venue.currency,
         locale,
-        header: header(venue, words.receiptTitle),
+        header: [...header(venue, words.receiptTitle), ...pickupBanner(order)],
         meta: [
             ...(order.ticketNo ? [{ label: words.ticket, value: order.ticketNo }] : []),
             { label: words.date, value: when(locale, input.at) },
@@ -228,6 +239,7 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
         locale,
         header: [
             { text: input.stationName, bold: true, align: "center" },
+            ...(order.pickupNo && words.takeaway ? [{ text: words.takeaway, bold: true, align: "center" as const }] : []),
             { text: order.place || "-", bold: true, large: true, align: "center" }
         ],
         meta: [

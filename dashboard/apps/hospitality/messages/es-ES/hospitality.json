@@ -656,7 +656,9 @@
             "receiptPrinted": "Ticket impreso",
             "billPrinted": "Cuenta impresa",
             "billAsked": "Cuenta pedida",
-            "receiptAgain": "Imprimir ticket {ticket}"
+            "receiptAgain": "Imprimir ticket {ticket}",
+            "pickup": "Pedido",
+            "takeaway": "PARA LLEVAR"
         },
         "notPaid": "Esa cuenta aún no está pagada.",
         "test": {
