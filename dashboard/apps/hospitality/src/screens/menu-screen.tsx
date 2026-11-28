@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Ban, Check, Download, Pencil, Percent, Plus, Upload } from "lucide-react";
 import {
     Button,
+    Checkbox,
     Dialog,
     DialogContent,
     DialogFooter,
@@ -29,9 +30,7 @@ import {
     useToast
 } from "@polaris/ui";
 import {
-    bulkPriceAction,
     exportCatalogAction,
-    importCatalogAction,
     readMenuAction,
     saveCategoryAction,
     saveProductAction,
@@ -39,9 +38,10 @@ import {
     setAvailabilityAction
 } from "../actions/catalog";
 import { PictureField } from "./picture-field";
-import { hostUi } from "@polaris/app-host/client";
 import { parsePrice } from "../model/catalog-csv";
-import { csvToXlsx, xlsxToCsv } from "../model/catalog-xlsx";
+import { csvToXlsx } from "../model/catalog-xlsx";
+import { findDuplicates } from "../model/duplicates";
+import { BulkPriceDialog, DuplicateCompare, ImportDialog, toMenuProducts } from "./catalog-dialogs";
 import { CATEGORY_COLORS } from "../model/schemas";
 import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
@@ -277,7 +277,11 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 
             {editing && menu ? (
                 <ProductDialog
+                    key={editing === "new" ? "new" : editing.id}
                     product={editing === "new" ? null : editing}
+                    products={menu.products}
+                    money={money}
+                    onOpen={setEditing}
                     categories={menu.categories}
                     defaultCategory={category ?? menu.categories[0]?.id ?? ""}
                     onClose={() => setEditing(null)}
@@ -287,8 +291,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             {editingCategory ? (
                 <CategoryDialog category={editingCategory === "new" ? null : editingCategory} onClose={() => setEditingCategory(null)} onSaved={load} />
             ) : null}
-            {pricing && menu ? <BulkPriceDialog categories={menu.categories} onClose={() => setPricing(false)} onSaved={load} /> : null}
-            {importing ? <ImportDialog onClose={() => setImporting(false)} onSaved={load} /> : null}
+            {pricing && menu ? <BulkPriceDialog menu={menu} money={money} onClose={() => setPricing(false)} onSaved={load} /> : null}
+            {importing && menu ? <ImportDialog menu={menu} money={money} onClose={() => setImporting(false)} onSaved={load} /> : null}
         </div>
     );
 }
@@ -376,6 +380,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function ProductDialog(props: {
     product: ProductView | null;
+    /** The loaded menu: a likely duplicate is shown as the person types, before anything is sent. */
+    products: ProductView[];
+    money: (cents: number) => string;
+    /** Edit the existing product instead of adding this one. */
+    onOpen: (product: ProductView) => void;
     categories: CategoryView[];
     defaultCategory: string;
     onClose: () => void;
@@ -393,7 +402,15 @@ function ProductDialog(props: {
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
     const [allergens, setAllergens] = useState<Allergen[]>(p?.allergens ?? []);
     const cents = parsePrice(price);
-    const ready = name.trim() !== "" && cents !== null && categoryId !== "";
+    const [keepBoth, setKeepBoth] = useState(false);
+    const existing = useMemo(() => toMenuProducts(props.products), [props.products]);
+    const duplicates = useMemo(
+        () => findDuplicates({ id: p?.id ?? null, categoryId, name, sku: sku.trim() || null }, existing, 3),
+        [existing, p?.id, categoryId, name, sku]
+    );
+    const unresolved = duplicates.length > 0 && !keepBoth;
+    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved;
+    const categoryName = (id: string) => props.categories.find((c) => c.id === id)?.name ?? "";
     return (
         <FormDialog
             title={p ? t("product.edit") : t("product.new")}
@@ -414,7 +431,8 @@ function ProductDialog(props: {
                             station: p?.station ?? null,
                             imageUrl: imageUrl || null,
                             modifiers: p?.modifiers ?? [],
-                            available: p?.available ?? true
+                            available: p?.available ?? true,
+                            confirmDuplicate: keepBoth
                         }),
                     t("errors.saveFailed")
                 ).then(props.onSaved)
@@ -434,6 +452,36 @@ function ProductDialog(props: {
             <Field label={`${t("product.category")} *`}>
                 <Select value={categoryId} onValueChange={setCategoryId} options={props.categories.map((c) => ({ value: c.id, label: c.name }))} />
             </Field>
+            {duplicates.length > 0 && name.trim() !== "" ? (
+                <section className="flex flex-col gap-2" aria-live="polite">
+                    <p className="text-sm font-medium text-foreground">{t("dup.title", { count: duplicates.length })}</p>
+                    {duplicates.map((d) => (
+                        <div key={d.product.id} className="flex flex-col gap-2">
+                            <DuplicateCompare
+                                candidate={{ name, category: categoryName(categoryId), sku: sku.trim() || null, price: cents ?? 0 }}
+                                duplicate={d}
+                                categoryName={categoryName}
+                                money={props.money}
+                            />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="self-start"
+                                onClick={() => {
+                                    const open = props.products.find((x) => x.id === d.product.id);
+                                    if (open) props.onOpen(open);
+                                }}
+                            >
+                                <Pencil aria-hidden /> {t("dup.open")}
+                            </Button>
+                        </div>
+                    ))}
+                    <label className="flex items-center gap-2 text-sm text-foreground">
+                        <Checkbox checked={keepBoth} onChange={(e) => setKeepBoth(e.target.checked)} />
+                        {t("dup.keepBoth")}
+                    </label>
+                </section>
+            ) : null}
             <Field label={t("product.description")}>
                 <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} rows={2} />
             </Field>
@@ -510,112 +558,6 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                     />
                 ))}
             </fieldset>
-        </FormDialog>
-    );
-}
-
-function BulkPriceDialog(props: { categories: CategoryView[]; onClose: () => void; onSaved: () => void }) {
-    const t = useHospitalityT();
-    const toast = useToast();
-    const [categoryId, setCategoryId] = useState("all");
-    const [kind, setKind] = useState<"percent" | "amount">("percent");
-    const [value, setValue] = useState("");
-    const number = Number(value.replace(",", "."));
-    const ready = value.trim() !== "" && Number.isFinite(number) && number !== 0;
-    return (
-        <FormDialog
-            title={t("prices.title")}
-            ready={ready}
-            submitLabel={t("prices.apply")}
-            onClose={props.onClose}
-            submit={() =>
-                unwrap(
-                    () =>
-                        bulkPriceAction({
-                            categoryId: categoryId === "all" ? null : categoryId,
-                            kind,
-                            value: Math.round(number * 100),
-                            roundTo: kind === "percent" ? 5 : 1
-                        }),
-                    t("errors.saveFailed")
-                ).then((answer) => {
-                    toast.show({ title: t("prices.done", { count: answer.changed }) });
-                    props.onSaved();
-                })
-            }
-        >
-            <Field label={t("prices.which")}>
-                <Select
-                    value={categoryId}
-                    onValueChange={setCategoryId}
-                    options={[{ value: "all", label: t("menu.all") }, ...props.categories.map((c) => ({ value: c.id, label: c.name }))]}
-                />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-                <Field label={t("prices.how")}>
-                    <Select
-                        value={kind}
-                        onValueChange={(k) => setKind(k as "percent" | "amount")}
-                        options={[
-                            { value: "percent", label: t("prices.percent") },
-                            { value: "amount", label: t("prices.amount") }
-                        ]}
-                    />
-                </Field>
-                <Field label={`${t("prices.value")} *`}>
-                    <Input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" placeholder={kind === "percent" ? "5" : "0,50"} />
-                </Field>
-            </div>
-            <p className="text-sm text-muted-foreground">{t("prices.hint")}</p>
-        </FormDialog>
-    );
-}
-
-const IMPORT_ACCEPT = ".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const { useChooseFiles } = hostUi.filePicker;
-
-function ImportDialog(props: { onClose: () => void; onSaved: () => void }) {
-    const t = useHospitalityT();
-    const toast = useToast();
-    const [csv, setCsv] = useState<string | null>(null);
-    const [file, setFile] = useState("");
-    const [choose, picker] = useChooseFiles();
-    return (
-        <FormDialog
-            title={t("import.title")}
-            ready={csv !== null}
-            submitLabel={t("import.run")}
-            onClose={props.onClose}
-            submit={() =>
-                unwrap(() => importCatalogAction({ csv: csv ?? "" }), t("errors.saveFailed")).then((answer) => {
-                    toast.show({
-                        title: t("import.done", { created: answer.created, updated: answer.updated }),
-                        body: answer.skipped.length
-                            ? t("import.skipped", { rows: answer.skipped.map((s) => s.row).join(", ") })
-                            : undefined
-                    });
-                    props.onSaved();
-                })
-            }
-        >
-            <p className="text-sm text-muted-foreground">{t("import.hint")}</p>
-            <Button
-                variant="outline"
-                className="self-start"
-                onClick={() =>
-                    void choose({ accept: IMPORT_ACCEPT, title: t("import.title") }).then(([picked]) => {
-                        if (!picked) return;
-                        setFile(picked.name);
-                        setCsv(null);
-                        const read = /\.xlsx$/i.test(picked.name) ? picked.arrayBuffer().then((bytes) => xlsxToCsv(bytes)) : picked.text();
-                        read.then(setCsv).catch(() => toast.show({ title: t("import.unreadable") }));
-                    })
-                }
-            >
-                <Upload aria-hidden /> {t("import.choose")}
-            </Button>
-            {picker}
-            {file ? <p className="truncate text-sm" title={file}>{file}</p> : null}
         </FormDialog>
     );
 }

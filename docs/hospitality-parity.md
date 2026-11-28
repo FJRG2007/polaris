@@ -24,8 +24,9 @@ Status: **done** (on branch `hospitality-app`), **partial**, **planned (Mn)**,
 | Allergens (14 EU allergens) per product | Rv Ag La Ls Gl Ht | done (M1) |
 | Descriptions and menu translations for tourists | Rv La Ls Od | M6 (QR menu) |
 | Tax rates per product (IVA 10 / 21 / 4 / 0) | all | done (M1) |
-| Import / export CSV and XLSX | Sq To Ls Rv Ag Lo Od Gl uC Ch | done (CSV with `;` or `,`, and native .xlsx both ways) |
-| Bulk price update (percent / fixed, per category) | Ls Rv Ag Gl Ht | done (M1) |
+| Import / export CSV and XLSX | Sq To Ls Rv Ag Lo Od Gl uC Ch | done (CSV with `;` or `,`, and native .xlsx both ways; import from Square, Toast, Lightspeed, Loyverse and Odoo exports by their published columns, and from any other till by a column match kept per layout; reviewed before writing, importing twice adds nothing) |
+| Bulk price update (percent / fixed, per category) | Ls Rv Ag Gl Ht | done (filter by category or name, rounding rules incl. .99 / x.x9, old -> new preview with per-product opt-out, refused if a price moved since, one-step undo that keeps later edits) |
+| Duplicate product warning | - | done (same code, same name, or similar name, from the loaded menu as you type and re-checked by the server; side-by-side compare in import review) |
 | Time-based prices / happy hour | To Ls Rv Ag La Gl | M7 |
 | Menu of the day (fixed-price set menu with choices) | Rv Ag La Gl Ht | M7 |
 | Combos | Sq To Ls Od uC | M7 |
