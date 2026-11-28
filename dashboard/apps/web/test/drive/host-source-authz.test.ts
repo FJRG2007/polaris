@@ -42,7 +42,8 @@ vi.mock("@/lib/storage-service", () => ({
 }));
 vi.mock("@/lib/drive-acl-service", () => ({
     canAccessDrive: async () => false,
-    resolveDriveDecision: async () => "implicit-deny"
+    resolveDriveDecision: async () => "implicit-deny",
+    driveDecider: async () => async () => "implicit-deny"
 }));
 vi.mock("@/lib/access-lock-service", () => ({
     // Read once for a whole call now, rather than per path: `connectionLocks`
