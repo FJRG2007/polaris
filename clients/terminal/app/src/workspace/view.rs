@@ -24314,6 +24314,23 @@ impl TypedActionView for Workspace {
                 );
                 ctx.notify();
             }
+            AddTerminalTabRunning { command, shell } => {
+                self.add_tab_with_pane_layout(
+                    PanesLayout::Template(
+                        crate::launch_configs::launch_config::PaneTemplateType::PaneTemplate {
+                            cwd: dirs::home_dir().unwrap_or_default(),
+                            commands: vec![command.as_str().into()],
+                            is_focused: Some(true),
+                            pane_mode: crate::launch_configs::launch_config::PaneMode::Terminal,
+                            shell: shell.clone(),
+                        },
+                    ),
+                    Arc::new(HashMap::new()),
+                    None,
+                    ctx,
+                );
+                ctx.notify();
+            }
             AddTabWithShell { shell, source } => {
                 self.add_tab_with_shell(shell.clone(), *source, ctx)
             }

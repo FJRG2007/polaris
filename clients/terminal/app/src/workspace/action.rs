@@ -249,6 +249,12 @@ pub enum WorkspaceAction {
     AddTerminalTab {
         hide_homepage: bool,
     },
+    /// Opens a terminal tab that runs `command` once its shell is up, in
+    /// `shell` (a command name such as `powershell`) or the default shell.
+    AddTerminalTabRunning {
+        command: String,
+        shell: Option<String>,
+    },
     AddTabWithShell {
         shell: AvailableShell,
         source: AddTabWithShellSource,
@@ -979,6 +985,7 @@ impl WorkspaceAction {
             | ToggleTabGroupColor { .. }
             | AddDefaultTab
             | AddTerminalTab { .. }
+            | AddTerminalTabRunning { .. }
             | AddTabWithShell { .. }
             | AddGetStartedTab
             | AddAgentTab

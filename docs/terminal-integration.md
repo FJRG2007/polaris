@@ -344,6 +344,16 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   `curl -fsSL <instance>/cli/install.sh | sh` elsewhere. The installer needs
   Node 20 or newer and says so itself when it is missing; the pane shows that
   sentence. The hidden `--control` flag stays as the fallback with no instance.
+- **Built:** Settings > Scripting has a "Polaris CLI" row
+  (`settings_view/scripting_page.rs`, `app/src/polaris_cli.rs`). It reads
+  "Installed" when `plr` or `polaris` is on `PATH` or in the installer's own
+  folder (`~/.local/bin`, `%LOCALAPPDATA%\Programs\polaris-cli`); otherwise,
+  when the terminal is signed in, Install opens a tab
+  (`WorkspaceAction::AddTerminalTabRunning`, PowerShell on Windows) that runs
+  the line above against the signed-in origin, re-parsed so only a plain
+  `http`/`https` origin reaches the shell. Signed out, the row says to sign in
+  first. The Scripting page itself is still only shown with
+  `FeatureFlag::PtermControlCli`.
 
 ### Telemetry
 
@@ -355,6 +365,13 @@ vocabulary, `XWarpPointer`) carries over unchanged.
 - **Step:** delete the RudderStack destination and Sentry DSN wiring; if the
   operator wants crash reports, post them to their own instance's telemetry
   endpoint with the terminal key. Nothing leaves for a third party.
+- **Built:** the RudderStack config, destinations and senders are gone
+  (`pterm_core::channel::config`, `app/src/server/telemetry`); events are only
+  written to the local file when `SendTelemetryToFile` is on, and a queue left
+  by an older build is deleted unsent. The channel config has no crash-report
+  DSN, `ChannelState::is_crash_reporting_available()` is `false`, and
+  `crash_reporting::init` returns before starting Sentry, so its settings stay
+  hidden. Not built: crash reports to the operator's own instance.
 
 ### Update channel
 
@@ -411,8 +428,9 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   may ask once per copied entry, since the entry belongs to Rook. Per
   repository: project workflows are read from `./.rook/` when
   `./.polaris/terminal/` does not exist (`paths::project_config_dir_for_reading`).
-  Not built yet: the same fallback for project skills, which come from a fixed
-  provider list (`crates/ai/src/skills/skill_provider.rs`).
+  Project skills under `./.rook/skills` are read too, as the last entry of the
+  provider list (`crates/ai/src/skills/skill_provider.rs`), so a skill of the
+  same name under `./.polaris/terminal/skills` wins; nothing is written there.
 
 ### The rook.dev links
 

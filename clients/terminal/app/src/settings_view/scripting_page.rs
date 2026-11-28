@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use pterm_core::channel::ChannelState;
 use pterm_errors::report_if_error;
 use ptermui::elements::{ChildView, Element, MouseStateHandle};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", feature = "local_fs"))]
 use ptermui::ui_components::button::ButtonVariant;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", feature = "local_fs"))]
 use ptermui::ui_components::components::UiComponent;
 use ptermui::{
     AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
@@ -27,14 +27,21 @@ use crate::settings::{LocalControlMode, LocalControlModeSetting, LocalControlSet
 #[cfg(target_os = "macos")]
 use crate::view_components::DismissibleToast;
 use crate::view_components::{Dropdown, DropdownItem};
+#[cfg(feature = "local_fs")]
+use crate::workspace::WorkspaceAction;
 #[cfg(target_os = "macos")]
 use crate::workspace::{ToastStack, cli_install};
+#[cfg(feature = "local_fs")]
+use crate::{polaris_cli, polaris_sign_in::PolarisSignIn};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScriptingSettingsPageAction {
     SetLocalControlMode(LocalControlMode),
     #[cfg(target_os = "macos")]
     InstallPtermControlCli,
+    /// Runs the signed-in instance's install line for the Polaris CLI in a new tab.
+    #[cfg(feature = "local_fs")]
+    InstallPolarisCli,
 }
 
 pub struct ScriptingSettingsPageView {
@@ -64,14 +71,14 @@ impl ScriptingSettingsPageView {
             });
         }
 
-        #[cfg(target_os = "macos")]
-        let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
-            Box::new(PtermControlCliInstallWidget::default()),
-            Box::new(LocalControlModeWidget),
-        ];
-        #[cfg(not(target_os = "macos"))]
-        let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
+        // Top to bottom: the Polaris CLI, the ptermctrl wrapper (macOS), the mode.
+        #[allow(unused_mut)]
+        let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
             vec![Box::new(LocalControlModeWidget)];
+        #[cfg(target_os = "macos")]
+        widgets.insert(0, Box::new(PtermControlCliInstallWidget::default()));
+        #[cfg(feature = "local_fs")]
+        widgets.insert(0, Box::new(PolarisCliInstallWidget::default()));
 
         Self {
             page: PageType::new_uncategorized(widgets, Some(PageTitle::new("Scripting"))),
@@ -169,6 +176,21 @@ impl TypedActionView for ScriptingSettingsPageView {
             }
             #[cfg(target_os = "macos")]
             ScriptingSettingsPageAction::InstallPtermControlCli => self.install_ptermctrl(ctx),
+            #[cfg(feature = "local_fs")]
+            ScriptingSettingsPageAction::InstallPolarisCli => {
+                let Some(account) = PolarisSignIn::account(ctx) else {
+                    return;
+                };
+                let platform = polaris_cli::Platform::current();
+                let Some(command) = polaris_cli::install_command(&account.origin, platform) else {
+                    log::warn!("The signed-in Polaris address is not one the CLI installs from");
+                    return;
+                };
+                ctx.dispatch_typed_action(&WorkspaceAction::AddTerminalTabRunning {
+                    command,
+                    shell: platform.install_shell().map(str::to_owned),
+                });
+            }
         }
     }
 }
@@ -275,6 +297,83 @@ impl SettingsWidget for PtermControlCliInstallWidget {
         )
     }
 }
+
+/// The Polaris CLI (`plr`): installed from the signed-in instance when this
+/// computer does not have it yet.
+#[cfg(feature = "local_fs")]
+#[derive(Default)]
+struct PolarisCliInstallWidget {
+    install_button_mouse_state: MouseStateHandle,
+}
+
+#[cfg(feature = "local_fs")]
+impl SettingsWidget for PolarisCliInstallWidget {
+    type View = ScriptingSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "polaris cli plr command line install scripting"
+    }
+
+    fn render(
+        &self,
+        _view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let installed = polaris_cli::is_installed();
+        let installable = !installed
+            && app.has_singleton_model::<PolarisSignIn>()
+            && PolarisSignIn::account(app).is_some_and(|account| {
+                polaris_cli::install_command(&account.origin, polaris_cli::Platform::current())
+                    .is_some()
+            });
+        let (label, description) = if installed {
+            (
+                "Installed",
+                "Run plr in any terminal to reach your Polaris.",
+            )
+        } else if installable {
+            (
+                "Install",
+                "Installs plr from your Polaris in a new tab. It needs Node 20 or newer, and says so if it is missing.",
+            )
+        } else {
+            (
+                "Install",
+                "Sign in to Polaris in Settings > Account to install plr from it.",
+            )
+        };
+        let mut button = appearance
+            .ui_builder()
+            .button(
+                ButtonVariant::Secondary,
+                self.install_button_mouse_state.clone(),
+            )
+            .with_text_label(label.to_owned());
+        let button = if installable {
+            button
+                .build()
+                .on_click(|ctx, _, _| {
+                    ctx.dispatch_typed_action(ScriptingSettingsPageAction::InstallPolarisCli);
+                })
+                .finish()
+        } else {
+            button = button.disabled();
+            button.build().finish()
+        };
+
+        render_body_item::<ScriptingSettingsPageAction>(
+            "Polaris CLI".into(),
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            button,
+            Some(description.to_owned()),
+        )
+    }
+}
+
 struct LocalControlModeWidget;
 
 impl SettingsWidget for LocalControlModeWidget {
