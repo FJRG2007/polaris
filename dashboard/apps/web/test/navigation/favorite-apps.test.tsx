@@ -296,7 +296,19 @@ describe("More apps", () => {
             mount(
                 [],
                 <>
-                    <AppSidebar appIds={["overview", "drive", "chat", "mail"]} />
+                    <AppSidebar
+                        appIds={[
+                            "overview",
+                            "drive",
+                            "vault",
+                            "apps",
+                            "tasks",
+                            "chat",
+                            "mail",
+                            "notes",
+                            "office"
+                        ]}
+                    />
                     <AppLauncher apps={apps} currentAppId="drive" />
                 </>
             );
