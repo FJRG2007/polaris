@@ -248,7 +248,7 @@ function choiceThumbnail(key: string, value: string): ReactNode {
     return (
         <span className="flex h-full flex-col justify-end px-1.5 pb-1">
             {value === "bar" ? <span className="mx-1 mb-0.5 h-px" style={{ backgroundColor: THUMB.accent }} /> : null}
-            <span className="rounded-[2px] py-0.5 text-center text-[0.5rem] font-medium uppercase leading-none" style={{ color: THUMB.text, backgroundColor: value === "boxed" ? THUMB.track : undefined }}>
+            <span className="rounded-[2px] py-0.5 text-center font-medium uppercase leading-none" style={{ fontSize: "0.5rem", color: THUMB.text, backgroundColor: value === "boxed" ? THUMB.track : undefined }}>
                 Mic
             </span>
         </span>
@@ -282,7 +282,8 @@ export function ChoiceThumbnails({
                         title={option.label}
                         onClick={() => onChange(option.value)}
                         className={cn(
-                            "flex w-20 min-w-0 flex-col items-center gap-1 rounded-md border p-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                            settingType.small,
+                            "flex w-20 min-w-0 flex-col items-center gap-1 rounded-md border p-1 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                             picked ? "border-primary bg-primary/10" : "border-border hover:bg-muted"
                         )}
                     >

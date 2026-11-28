@@ -2862,13 +2862,13 @@
             "preview": "Vista previa de la pantalla",
             "icons": "Iconos",
             "findIcon": "Buscar un icono",
-            "noIcon": "Ningún icono coincide",
-            "iconColor": "Color del icono",
+            "noIcon": "Sin coincidencias",
+            "iconColor": "Color icono",
             "iconFor": "Icono de {name}",
             "category": {
                 "audio": "Audio",
                 "calls": "Llamadas",
-                "media": "Multimedia",
+                "media": "Medios",
                 "apps": "Apps",
                 "system": "Sistema"
             }
