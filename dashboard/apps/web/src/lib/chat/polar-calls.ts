@@ -87,7 +87,10 @@ export function offeredInRoom(entry: { readonly name: string; readonly category:
  * that cannot act any more, or no tool to offer. Never throws: Polar still
  * answers in words without them.
  */
-export async function mentionToolkit(userId: string): Promise<MentionToolkit | null> {
+export async function mentionToolkit(
+    userId: string,
+    _room: { readonly channelId: string } | null = null
+): Promise<MentionToolkit | null> {
     try {
         const [{ actingUser }, { polarTools }, relevance] = await Promise.all([
             import("@/lib/mcp/acting-user"),
@@ -133,7 +136,11 @@ export async function mentionToolkit(userId: string): Promise<MentionToolkit | n
 }
 
 /** The change as it is shown under Polar's message: its title and its fields. */
-export function describeCall(call: PendingCall, line: (title: string) => string): string {
+export function describeCall(
+    call: PendingCall,
+    line: (title: string) => string,
+    field: (name: string, text: string) => { readonly name: string; readonly text: string } = (name, text) => ({ name, text })
+): string {
     const fields =
         call.input && typeof call.input === "object" && !Array.isArray(call.input)
             ? Object.entries(call.input as Record<string, unknown>)
@@ -145,7 +152,8 @@ export function describeCall(call: PendingCall, line: (title: string) => string)
             const text = typeof value === "string" ? value : JSON.stringify(value);
             const flat = text.replace(/\s+/g, " ").trim();
             const cut = flat.length > FIELD_CHARS ? `${flat.slice(0, FIELD_CHARS - 1)}...` : flat;
-            return `- ${name}: ${cut.replaceAll("`", "'")}`;
+            const shown = field(name, cut);
+            return `- ${shown.name}: ${shown.text.replaceAll("`", "'")}`;
         });
     return [line(call.title), ...shown].join("\n");
 }

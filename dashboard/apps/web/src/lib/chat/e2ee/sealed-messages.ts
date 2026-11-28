@@ -151,12 +151,7 @@ export async function sendSealed(userId: string, input: SealedSend, preclaimed?:
             e2eeSignatureKey: owned(signatureKey)
         }
     ));
-    // Where Polar was added, it opens the message with its own device to see whether it is asked.
-    void import("./sealed-polar")
-        .then((polar) =>
-            polar.answerSealedPolarLater({ channelId: input.channelId, messageId: id, authorId: userId, parentId: input.parentId ?? null, replyToId: input.replyToId ?? null })
-        )
-        .catch((error: unknown) => console.error("chat: Polar could not be asked:", error));
+    // Polar is never asked here: it reads nothing sealed (`apps-off.ts`, BUG-0079).
     return id;
 }
 

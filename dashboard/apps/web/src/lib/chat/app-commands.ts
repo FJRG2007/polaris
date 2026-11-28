@@ -7,7 +7,8 @@
  *   that only the one who asked can fill in, and creates the task from it.
  *
  * A command is offered only to somebody who can use its app, and checked again
- * when it runs. The message that runs it stays in the conversation, as a
+ * when it runs. None runs in a sealed conversation or one with advanced chat
+ * privacy on (`apps-off.ts`). The message that runs it stays in the conversation, as a
  * linked game server's `/online` does: the others see what was asked.
  *
  * Server-only.
@@ -18,6 +19,7 @@ import { prisma } from "@polaris/db";
 import { chatWordsFor } from "./text";
 import { appCommandIn } from "./chat-command";
 import { channelAccess } from "./access";
+import { appsOffIn } from "./apps-off";
 import { postAgentMessage } from "./agent-message";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { MOST_CHOICES, type MessageComponentInput } from "./message-components";
@@ -91,6 +93,9 @@ export async function runAppCommand(messageId: string, actorId: string): Promise
         const command = appCommandIn(message.body);
         if (!command) return;
         if (!(await channelAccess({ id: actorId }, message.channelId))) return;
+        // Sealed, or advanced chat privacy on: no app reads or answers here.
+        // The send refuses such a message; this holds for one already stored.
+        if (await appsOffIn(message.channelId)) return;
         if (!(await mayRun(actorId, command.name))) return;
         if (!(await rateLimit(`chat-app-command:${actorId}`, COMMANDS_PER_MINUTE, 60_000)).ok) return;
 

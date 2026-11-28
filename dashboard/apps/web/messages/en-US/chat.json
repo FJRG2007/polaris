@@ -111,6 +111,8 @@
         "onlyAdminsSend": "Only whoever runs this conversation can post in it",
         "directThreadsOff": "Threads are off in direct messages and groups here",
         "privateChatNoForward": "Advanced chat privacy is on there, so its messages cannot be forwarded",
+        "privateChatNoApps": "Advanced chat privacy is on here, so Polar and app commands are off",
+        "sealedChatNoApps": "This chat is end-to-end encrypted, so Polar and app commands are off",
         "privateChatNoDownload": "Advanced chat privacy is on here, so files cannot be downloaded",
         "groupFull": "A group holds {count} people. Make a channel instead.",
         "chatOff": "Somebody there does not have the chat turned on",
@@ -2643,6 +2645,13 @@
         "wantsTo": "**{action}** - waiting for your approval:",
         "approve": "Approve",
         "cancel": "Cancel",
+        "thisConversation": "{name} (this conversation)",
+        "otherConversation": "{name} (another conversation)",
+        "field": {
+            "conversation": "Conversation",
+            "message": "Message",
+            "replyTo": "In reply to"
+        },
         "callCancelled": "Cancelled. Nothing was changed."
     },
     "gameServerCard": {
@@ -2906,7 +2915,7 @@
         "mediaRetry": "Try again",
         "mediaOpening": "Still opening",
         "polar": "Polar in this chat",
-        "polarHint": "Polar reads what is said here from now on, and so do whoever runs Polaris and the model provider. Ask it with @polar.",
+        "polarRemoveHint": "Polar no longer reads encrypted chats. Turn this off to take its keys out.",
         "polarNotYours": "Only someone who may add people here can change this.",
         "gameBridge": "Shown in {servers}",
         "gameBridgeHint": "Everybody playing there sees what is said here, so a game bridge reads it from now on, and so does whoever runs Polaris.",

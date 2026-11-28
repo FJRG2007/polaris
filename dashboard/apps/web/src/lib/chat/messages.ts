@@ -29,7 +29,8 @@ import { rulesForChannel } from "./rules";
 import { mayStartThread } from "./thread-rules";
 import { checkForumPost } from "./forum-rules";
 import { directThreadsAllowed } from "./dm-threads";
-import { appCommandIn, commandIn } from "./chat-command";
+import { appCommandIn, asksAnApp, commandIn } from "./chat-command";
+import { requireAppsOn } from "./apps-off";
 import { publishChatChange } from "./live";
 import { nicknamesFor } from "@/lib/contact-names";
 import { clearFriendNoticeAbout, clearFriendNoticesAbout } from "@/lib/friends-service";
@@ -766,6 +767,9 @@ async function sendUnguarded(
     input = { ...input, body: await confineCustomEmoji(input.body, access.spaceId) };
     await requireSendable(actor, access, input.body);
     await refuseRoomMention(actor, access, input.body);
+    // `/polar`, `/task` or `@polar` where apps are off (sealed, advanced chat
+    // privacy): refused rather than stored for nobody to answer.
+    if (asksAnApp(input.body)) await requireAppsOn(input.channelId);
     await refuseIfBlocked(actor, access);
 
     // Nothing but whitespace, whatever punctuation it serialized into. The
