@@ -12,7 +12,14 @@
  * (Chromium tracks such subresources per page, crbug.com/634171,
  * https://codereview.chromium.org/2226523002). Such an address is
  * offered unproven instead, and the one this Polaris names under its own domain with
- * a public certificate (`lib/lan-hostname.ts`) is the one asked. Sign-in does not carry over: a session belongs to the address it began on.
+ * a public certificate (`lib/lan-hostname.ts`) is the one asked.
+ *
+ * Sign-in carries over to a proven address only: while the domain answers, the tab
+ * holds one single-use ticket per other address (`lib/instance-handoff`), and moving
+ * posts it there, where it is exchanged for a session of that address. With no
+ * ticket - an unproven address, or a tab that never reached the domain - the move
+ * is the front door, as before. Whatever a screen hands over (`window.polarisCarry`)
+ * rides in the URL fragment, which never reaches a server.
  * `public/offline.html` makes the same offer by the same rules, in a script of its
  * own, since no bundle can be counted on while the domain is down;
  * `test/app/offline-page.test.ts` holds the two together.
@@ -116,4 +123,141 @@ export async function findLocalAddress(): Promise<LocalOffer | null> {
     if (proven) return { origin: proven.origin, proven: true };
     const unasked = others.find(onLocalCertificate);
     return unasked ? { origin: unasked, proven: false } : null;
+}
+
+/** Where the tab keeps the tickets it was given. Per tab, never `localStorage`. */
+export const HANDOFF_KEY = "polaris.handoff";
+/** Where a carried hand-over waits on the new address until its screen takes it. */
+export const CARRY_KEY = "polaris.carry";
+/** The fragment that carries it: never sent to any server. */
+export const CARRY_FRAGMENT = "#polaris-carry=";
+const HANDOFF_PATH = "/api/instance/handoff";
+const REDEEM_PATH = "/api/instance/handoff/redeem";
+/** Fresh tickets this often while the domain answers (`HANDOFF_REFRESH_MS`). */
+const HANDOFF_REFRESH_MS = 20 * 60_000;
+
+/** What a screen may hand to the same screen on the new address. */
+export interface PolarisCarry {
+    take(): unknown;
+    give(data: unknown): unknown;
+}
+
+declare global {
+    interface Window {
+        polarisCarry?: PolarisCarry;
+    }
+}
+
+interface HeldTickets {
+    readonly at: number;
+    readonly tickets: Record<string, { ticket: string; expiresAt: number }>;
+}
+
+function heldTickets(): HeldTickets | null {
+    try {
+        const held = JSON.parse(window.sessionStorage.getItem(HANDOFF_KEY) ?? "null") as HeldTickets | null;
+        return held && typeof held.at === "number" && held.tickets ? held : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The ticket this tab holds for `origin`, while still in date. */
+export function heldTicket(origin: string, now: number = Date.now()): string | null {
+    const one = heldTickets()?.tickets[origin];
+    return one && typeof one.ticket === "string" && one.expiresAt > now ? one.ticket : null;
+}
+
+/**
+ * Ask for tickets while the domain answers: only when the instance has other
+ * addresses, at most every `HANDOFF_REFRESH_MS`. An older Polaris answers 404 and
+ * there is simply no ticket. Never throws.
+ */
+export async function refreshHandoff(): Promise<void> {
+    const held = heldTickets();
+    if (held && Date.now() - held.at < HANDOFF_REFRESH_MS) return;
+    const record = read()?.record;
+    if (!record || !record.addresses.some((origin) => origin !== window.location.origin)) return;
+    try {
+        const answer = await fetch(HANDOFF_PATH, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: "{}"
+        });
+        if (!answer.ok) return;
+        const body = (await answer.json()) as { tickets?: HeldTickets["tickets"] };
+        if (!body.tickets || typeof body.tickets !== "object") return;
+        window.sessionStorage.setItem(HANDOFF_KEY, JSON.stringify({ at: Date.now(), tickets: body.tickets }));
+    } catch {
+        // No ticket: the move, if it comes, is the front door.
+    }
+}
+
+/** What the screen on this page hands over, encoded for the fragment, or "". */
+async function takeCarry(): Promise<string> {
+    try {
+        const data = await window.polarisCarry?.take();
+        if (data === undefined || data === null) return "";
+        const bytes = new TextEncoder().encode(JSON.stringify(data));
+        let binary = "";
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        return CARRY_FRAGMENT + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    } catch {
+        return "";
+    }
+}
+
+/**
+ * Move this tab to `offer`. A proven address with a ticket gets the ticket, posted
+ * (never in a URL), and the reader arrives signed in on the same page; anything
+ * else gets `offerHref`. Only ever called with an offer `findLocalAddress` made.
+ */
+export async function moveTo(offer: LocalOffer): Promise<void> {
+    const ticket = offer.proven ? heldTicket(offer.origin) : null;
+    if (!ticket) {
+        window.location.assign(offerHref(offer));
+        return;
+    }
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = `${offer.origin}${REDEEM_PATH}${await takeCarry()}`;
+    form.style.display = "none";
+    const fields: readonly (readonly [string, string])[] = [
+        ["ticket", ticket],
+        ["to", `${window.location.pathname}${window.location.search}`]
+    ];
+    for (const [name, value] of fields) {
+        const field = document.createElement("input");
+        field.type = "hidden";
+        field.name = name;
+        field.value = value;
+        form.append(field);
+    }
+    document.body.append(form);
+    form.submit();
+}
+
+/**
+ * On arrival: take a hand-over out of the fragment, keep it for the tab
+ * (`CARRY_KEY`), strip it from the address bar and give it to the screen when one
+ * is listening. A screen that registers later reads `CARRY_KEY` itself.
+ */
+export function receiveCarry(): void {
+    const hash = window.location.hash;
+    if (!hash.startsWith(CARRY_FRAGMENT)) return;
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
+    try {
+        const encoded = hash.slice(CARRY_FRAGMENT.length).replace(/-/g, "+").replace(/_/g, "/");
+        const binary = atob(encoded);
+        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+        const data: unknown = JSON.parse(new TextDecoder().decode(bytes));
+        if (window.polarisCarry) {
+            void window.polarisCarry.give(data);
+            return;
+        }
+        window.sessionStorage.setItem(CARRY_KEY, JSON.stringify(data));
+    } catch {
+        // A hand-over that does not read is dropped, never half-applied.
+    }
 }

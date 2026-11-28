@@ -28,6 +28,7 @@
  */
 
 import { Button, cn } from "@polaris/ui";
+import { safeToReload } from "@/lib/reload-safety";
 import { Wifi, WifiOff, CloudOff, RefreshCw, Globe } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -35,8 +36,12 @@ import { useNetworkState } from "@enigmax/primitives/react/network";
 import { checkForNewBuild } from "@/lib/new-build";
 import {
     findLocalAddress,
+    heldTicket,
     isLocalOrigin,
+    moveTo,
     offerHref,
+    receiveCarry,
+    refreshHandoff,
     rememberInstance,
     type LocalOffer
 } from "@/lib/local-address";
@@ -74,8 +79,32 @@ export function ConnectionBanner() {
     const seenRecoveries = useRef(reach.recoveries);
 
     useEffect(() => {
-        void rememberInstance();
+        receiveCarry();
+        void rememberInstance().then(refreshHandoff);
     }, []);
+
+    // Tickets for the other addresses stay fresh while this one answers.
+    useEffect(() => {
+        if (!reach.reachable) return;
+        const timer = setInterval(() => void refreshHandoff(), 5 * 60_000);
+        return () => clearInterval(timer);
+    }, [reach.reachable]);
+
+    // A proven address with a ticket is used by itself, signed in, on the same page -
+    // as soon as nothing on the page would be lost by leaving it.
+    useEffect(() => {
+        if (reach.reachable || !local?.proven || !heldTicket(local.origin)) return;
+        const tryMove = () => {
+            if (!safeToReload()) return false;
+            void moveTo(local);
+            return true;
+        };
+        if (tryMove()) return;
+        const timer = setInterval(() => {
+            if (tryMove()) clearInterval(timer);
+        }, 2_000);
+        return () => clearInterval(timer);
+    }, [reach.reachable, local]);
 
     // Asked only once Polaris stopped answering, and forgotten when it is back.
     useEffect(() => {
@@ -194,6 +223,10 @@ export function ConnectionBanner() {
                         {local ? (
                             <a
                                 href={offerHref(local)}
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    void moveTo(local);
+                                }}
                                 className="inline-flex h-11 shrink-0 items-center whitespace-nowrap px-2 font-medium underline sm:h-6"
                             >
                                 {isLocalOrigin(local.origin)
