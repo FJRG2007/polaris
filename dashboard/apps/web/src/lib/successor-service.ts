@@ -151,6 +151,19 @@ export async function lookupSuccessor(
     return { kind: named.some((one) => one.id === viewerId) ? "self" : "none" };
 }
 
+/** The one account a typed identifier means, or the refusal to show. An
+ *  account that is the viewer's own comes back as itself, for the caller whose
+ *  rule about "yourself" differs (an organization's owner). */
+async function findPerson(
+    viewerId: string,
+    identifier: string
+): Promise<{ id: string; name: string }> {
+    const found = await lookupSuccessor(viewerId, identifier);
+    if (found.kind === "match") return { id: found.person.userId, name: found.person.name };
+    if (found.kind === "self") return { id: viewerId, name: "" };
+    throw new SuccessorError(refusalFor(found.kind));
+}
+
 /** Whether a code may be minted to name this account: somebody else, and real.
  *  Checked before anything is sent, so a code is never spent on an add that
  *  cannot succeed. */
