@@ -703,7 +703,7 @@ export async function eaAppFolders(programData: string, drives = "CDEFGHIJKLMNOP
     const titles = (await readdir(join(programData, "EA Desktop", "InstallData")).catch(() => [] as string[])).filter((title) => title && !/^(base-|\.)/i.test(title)).slice(0, MAX_PER_STORE);
     for (const title of titles) {
         for (const letter of drives) {
-            const dir = (await Promise.all([`${letter}:\Program Files\EA Games\${title}`, `${letter}:\EA Games\${title}`].map(async (path) => ((await exists(path)) ? path : null)))).find((path) => path !== null);
+            const dir = (await Promise.all([join(`${letter}:\\`, "Program Files", "EA Games", title), join(`${letter}:\\`, "EA Games", title)].map(async (path) => ((await exists(path)) ? path : null)))).find((path) => path !== null);
             if (dir) {
                 out.push({ name: title, folder: dir, store: storeId("ea", title) });
                 break;
