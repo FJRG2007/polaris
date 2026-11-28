@@ -12,6 +12,7 @@
  */
 
 import { z } from "zod";
+import { firesNow } from "../model/courses";
 import { chooseModifiers } from "../model/modifiers";
 import { modifierGroupSchema } from "../model/schemas";
 import { effectiveRate, readRates } from "../model/tax-presets";
@@ -20,7 +21,7 @@ import { HospitalityRefusal } from "./outcome";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
 import type { Approve } from "./approval";
-import type { AddLinesInput, FloorInput, HandoverInput, OpenOrderInput, SplitInput, VoidInput } from "../model/order-schemas";
+import type { AddLinesInput, FloorInput, HandoverInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
 import { orderTotals, type Discount, type OrderTotals, type PricedModifier } from "../model/pricing";
 
 export interface TableView {
@@ -55,6 +56,10 @@ export interface LineView {
     readonly modifiers: PricedModifier[];
     readonly note: string;
     readonly course: number;
+    /** The guest it is for (1, 2...), 0 when shared. */
+    readonly seat: number;
+    /** The sent line this one makes again at no charge, or null. */
+    readonly remakeOf: string | null;
     readonly station: string;
     readonly status: string;
     readonly discount: Discount | null;
@@ -161,6 +166,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 modifiers: readModifiers(line.modifiers),
                 note: line.note,
                 course: line.course,
+                seat: line.seat,
+                remakeOf: line.remakeOf,
                 station: line.station,
                 status: line.status,
                 discount: readDiscount(line.discount),
@@ -322,6 +329,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
             modifiers,
             note: line.note,
             course: line.course,
+            seat: line.seat,
             station: p.station ?? p.category.station,
             byName: actor.name
         };
@@ -343,27 +351,76 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
 }
 
 /**
- * Fires what is still pending ("marchar"): all of it, or one course. Answers
+ * Fires what is still pending ("marchar"): all of it, or one course. With
+ * `hold`, later courses stay pending for "Fire next" (model/courses). Answers
  * the lines this call fired, so their station orders print once; a retry
  * finds nothing pending and fires (and prints) nothing.
  */
-export async function fireLines(orderId: string, course: number | null, actor: Actor): Promise<string[]> {
+export async function fireLines(orderId: string, course: number | null, actor: Actor, hold = false): Promise<string[]> {
     const order = await liveOrder(orderId, actor);
     const fired = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor);
         // Read under the order's lock, so a second till firing at once finds them sent.
-        const pending = await tx.hospitalityOrderLine.findMany({
-            where: { orderId, status: "pending", ...(course === null ? {} : { course }) },
-            select: { id: true }
-        });
-        const ids = pending.map((l) => l.id);
+        const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId, status: { not: "void" } }, select: { id: true, course: true, status: true } });
+        const ids = lines.filter((l) => (course === null ? firesNow(l, lines, hold) : l.status === "pending" && l.course === course)).map((l) => l.id);
         if (ids.length === 0) return ids;
         await tx.hospitalityOrderLine.updateMany({ where: { id: { in: ids }, status: "pending" }, data: { status: "sent", sentAt: new Date() } });
-        await audit(tx, actor, { venueId: order.venueId, orderId, kind: "lines.send", payload: { course, count: ids.length } });
+        await audit(tx, actor, { venueId: order.venueId, orderId, kind: "lines.send", payload: { course, hold, count: ids.length } });
         return ids;
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
     return fired;
+}
+
+/**
+ * A sent line made again at no charge - sent back, dropped, wrong: a new line
+ * at the same station, course and seat, priced at zero with its options, sent
+ * at once, and the reason on record. The new line's id comes from the device,
+ * so a retry makes one remake. Answers its check and the line fired (none on
+ * a retry), for its station order to print.
+ */
+export async function remakeLine(input: RemakeInput, actor: Actor): Promise<{ orderId: string; fired: string[] }> {
+    const line = await prisma.hospitalityOrderLine.findUnique({ where: { id: input.lineId } });
+    if (!line) throw new HospitalityRefusal("orders.gone");
+    const order = await liveOrder(line.orderId, actor);
+    if (line.status === "pending" || line.status === "void") throw new HospitalityRefusal("remake.notSent");
+    const made = await prisma.$transaction(async (tx) => {
+        await touchOrder(tx, order.id, actor);
+        const created = await tx.hospitalityOrderLine.createMany({
+            data: [{
+                id: input.id,
+                orderId: order.id,
+                productId: line.productId,
+                name: line.name,
+                unitPrice: 0,
+                taxRateBp: line.taxRateBp,
+                quantity: line.quantity,
+                modifiers: readModifiers(line.modifiers).map((m) => ({ name: m.name, price: 0 })),
+                note: line.note,
+                course: line.course,
+                seat: line.seat,
+                station: line.station,
+                status: "sent",
+                sentAt: new Date(),
+                remakeOf: line.id,
+                byName: actor.name
+            }],
+            skipDuplicates: true
+        });
+        if (created.count === 0) return false;
+        await audit(tx, actor, {
+            venueId: order.venueId,
+            orderId: order.id,
+            subjectId: input.id,
+            kind: "line.remake",
+            payload: { reason: input.reason, of: line.id, name: line.name, quantity: line.quantity, unitPrice: line.unitPrice }
+        });
+        return true;
+    });
+    if (!made) return { orderId: order.id, fired: [] };
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    return { orderId: order.id, fired: [input.id] };
 }
 
 /** Fires what is still pending and answers how many lines went. */
@@ -418,6 +475,9 @@ const removedLineSchema = z.object({
             note: z.string(),
             course: z.number().int(),
             station: z.string(),
+            // Absent on a removal recorded before seats and remakes.
+            seat: z.number().int().optional(),
+            remakeOf: z.string().nullable().optional(),
             status: z.string(),
             discount: z.unknown(),
             byName: z.string()
@@ -454,6 +514,8 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
                     modifiers: (was.modifiers ?? []) as Prisma.InputJsonValue,
                     note: was.note,
                     course: was.course,
+                    seat: was.seat ?? 0,
+                    remakeOf: was.remakeOf ?? null,
                     station: was.station,
                     status: was.status,
                     discount: was.discount == null ? Prisma.DbNull : (was.discount as Prisma.InputJsonValue),

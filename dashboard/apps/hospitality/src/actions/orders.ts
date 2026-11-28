@@ -14,7 +14,7 @@ import * as staff from "../lib/staff";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, coversInput, floorInput, handoverInput, lineOnly, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, coversInput, floorInput, handoverInput, lineOnly, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
@@ -70,10 +70,21 @@ export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: num
     const input = sendInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
-        const fired = await orders.fireLines(input.data.orderId, input.data.course, user);
+        const fired = await orders.fireLines(input.data.orderId, input.data.course, user, input.data.hold);
         // The station orders print after the lines are sent; a printer problem never unsends them.
         const printed = await printing.quietly("kitchen order", () => printing.printKitchen(input.data.orderId, fired, user));
         return { sent: fired.length, fired, printed };
+    });
+}
+
+/** A sent line made again at no charge, with the reason; its station order prints like a send's. */
+export async function remakeLineAction(raw: unknown): Promise<Outcome<{ fired: string[]; orderId: string; printed: printing.KitchenPrint | null }>> {
+    const input = remakeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        const { orderId, fired } = await orders.remakeLine(input.data, user);
+        const printed = fired.length ? await printing.quietly("remake", () => printing.printKitchen(orderId, fired, user)) : {};
+        return { fired, orderId, printed };
     });
 }
 

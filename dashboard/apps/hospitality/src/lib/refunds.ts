@@ -268,6 +268,7 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
                     modifiers: (l.modifiers as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
                     note: l.note,
                     course: l.course,
+                    seat: l.seat,
                     station: l.station,
                     discount: (l.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
                     // Already made: it never goes back to the kitchen.

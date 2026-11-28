@@ -38,7 +38,8 @@ export const addLinesInput = z.object({
                 quantity: z.number().int().min(1).max(999),
                 modifierIds: z.array(z.string().min(1).max(40)).max(40).default([]),
                 note: z.string().trim().max(200).default(""),
-                course: z.number().int().min(0).max(9).default(0)
+                course: z.number().int().min(0).max(9).default(0),
+                seat: z.number().int().min(0).max(99).default(0)
             })
         )
         .min(1)
@@ -46,7 +47,16 @@ export const addLinesInput = z.object({
 });
 export type AddLinesInput = z.infer<typeof addLinesInput>;
 
-export const sendInput = z.object({ orderId: id, course: z.number().int().min(0).max(9).nullable().default(null) });
+/**
+ * `course` fires that course only; null fires what is pending. With `hold`,
+ * later courses wait for "Fire next" (lib/orders `fireLines`). A send queued
+ * on a device before `hold` existed fires everything, as it did then.
+ */
+export const sendInput = z.object({ orderId: id, course: z.number().int().min(0).max(9).nullable().default(null), hold: z.boolean().default(false) });
+
+/** A sent line made again at no charge (sent back, dropped): the new line's id is the device's, so a retry makes one. */
+export const remakeInput = z.object({ id, lineId: id, reason: z.string().trim().min(1).max(200) });
+export type RemakeInput = z.infer<typeof remakeInput>;
 
 export const lineOnly = z.object({ lineId: id, version });
 

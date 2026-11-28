@@ -554,6 +554,12 @@
             "cardFailed": "Tarjeta rechazada",
             "disputed": "Se negó a pagar",
             "unknown": "Nadie lo vio irse"
+        },
+        "remake": {
+            "sentBack": "Devuelto",
+            "dropped": "Se cayó",
+            "wrong": "Mal hecho",
+            "cold": "Llegó frío"
         }
     },
     "limits": {
@@ -668,5 +674,26 @@
             "failed": "No se pudo imprimir la comanda.",
             "again": "Reimprimir"
         }
+    },
+    "seats": {
+        "label": "Puesto",
+        "shared": "Común",
+        "seat": "Puesto {seat}",
+        "short": "P{seat}"
+    },
+    "courses": {
+        "held": "espera",
+        "fired": "{course} marchado",
+        "fireNext": "Marchar {course}"
+    },
+    "remake": {
+        "ticket": "REHACER",
+        "badge": "Rehecho",
+        "line": "Rehacer {name}",
+        "title": "Rehacer",
+        "hint": "Sale uno nuevo a su estación sin cargo. El motivo queda registrado.",
+        "confirm": "Rehacer",
+        "done": "{name} enviado de nuevo",
+        "notSent": "Solo se puede rehacer una línea ya enviada."
     }
 }

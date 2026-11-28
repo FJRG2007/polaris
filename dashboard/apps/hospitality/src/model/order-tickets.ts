@@ -34,6 +34,10 @@ export interface PrintLine {
     readonly course: number;
     readonly station: string;
     readonly status: string;
+    /** The guest it is for, 0 or absent when shared. */
+    readonly seat?: number;
+    /** Set on a remake: the kitchen sees it is the same dish again. */
+    readonly remakeOf?: string | null;
 }
 
 export interface PrintOrder {
@@ -66,6 +70,10 @@ export interface TicketWords {
     readonly tax: (rate: string) => string;
     readonly method: (method: string) => string;
     readonly course: (course: number) => string;
+    /** "Seat 2", on a station order; left out, no seat is printed. */
+    readonly seat?: (seat: number) => string;
+    /** "REMAKE", printed before a remade line's name. */
+    readonly remake?: string;
 }
 
 function header(venue: VenueHeader, title: string): TicketDocumentInput["header"] {
@@ -230,7 +238,7 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
         ],
         lines: lines.map((l) => ({
             quantity: l.quantity,
-            name: l.name,
+            name: [l.remakeOf && words.remake ? `${words.remake}:` : "", l.name, l.seat && words.seat ? `(${words.seat(l.seat)})` : ""].filter(Boolean).join(" ").slice(0, 500),
             unitPrice: 0,
             total: 0,
             modifiers: l.modifiers.map((m) => ({ label: m.name, amount: 0 })),

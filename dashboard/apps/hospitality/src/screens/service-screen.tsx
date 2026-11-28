@@ -21,6 +21,7 @@ import { HandoverDialog } from "./handover-dialog";
 import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
+import { firesNow, nextCourse } from "../model/courses";
 import { minutesSince } from "../model/floor";
 import { markBilledAction, printBillAction, printReceiptAction, reopenOrderAction, walkOutAction } from "../actions/till";
 import type { KitchenPrint } from "../lib/printing";
@@ -30,10 +31,10 @@ import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, Trash2, User, UserRoundCog, UserX, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
-import { markTableCleanAction, readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
+import { markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { sendOrQueue, useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
@@ -184,6 +185,8 @@ interface Draft {
     readonly product: ProductView;
     quantity: number;
     course: number;
+    /** The guest it is for (1, 2...), 0 when shared. */
+    seat: number;
     modifierIds: string[];
     note: string;
 }
@@ -217,6 +220,10 @@ function OrderPanel(props: {
     const [category, setCategory] = useState(props.menu.categories[0]?.id ?? null);
     const [drafts, setDrafts] = useState<Draft[]>([]);
     const [course, setCourse] = useState(0);
+    const [seat, setSeat] = useState(0);
+    /** A sent line being made again at no charge: it says why. */
+    const [remaking, setRemaking] = useState<LineView | null>(null);
+    const remakeReasons = useReasons(venue, "remake");
     const [sending, setSending] = useState(false);
     const [paying, setPaying] = useState(false);
     const [discounting, setDiscounting] = useState<LineView | "order" | null>(null);
@@ -251,6 +258,10 @@ function OrderPanel(props: {
     const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
     const products = mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
+    /** Whether Send fires anything already on the check (not only held courses). */
+    const firesSomething = sent.some((l) => firesNow(l, sent, true));
+    /** The course "Fire next" sends, null when none is held. */
+    const held = nextCourse(sent);
     /** Nothing fired and nothing paid: anyone closes the check in one tap. */
     const closable = Boolean(props.order) && props.order!.paid === 0 && sent.every((l) => l.status === "pending");
     const closeTable = () =>
@@ -267,9 +278,9 @@ function OrderPanel(props: {
         if (!product.available) return;
         if (product.modifiers.length > 0) return setPicking({ product, draft: null });
         setDrafts((all) => {
-            const same = all.find((d) => d.product.id === product.id && d.course === course && d.modifierIds.length === 0 && !d.note);
+            const same = all.find((d) => d.product.id === product.id && d.course === course && d.seat === seat && d.modifierIds.length === 0 && !d.note);
             if (same) return all.map((d) => (d === same ? { ...d, quantity: d.quantity + 1 } : d));
-            return [...all, { id: crypto.randomUUID(), product, quantity: 1, course, modifierIds: [], note: "" }];
+            return [...all, { id: crypto.randomUUID(), product, quantity: 1, course, seat, modifierIds: [], note: "" }];
         });
     };
 
@@ -292,7 +303,7 @@ function OrderPanel(props: {
      * twice. The drafts leave the screen only once they are safely queued.
      */
     const send = async () => {
-        if (sending || (drafts.length === 0 && !sent.some((l) => l.status === "pending"))) return;
+        if (sending || (drafts.length === 0 && !firesSomething)) return;
         setSending(true);
         try {
             const orderId = props.order?.id ?? crypto.randomUUID();
@@ -304,10 +315,11 @@ function OrderPanel(props: {
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
                           kind: "add",
-                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, modifierIds: d.modifierIds, note: d.note })) }
+                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, seat: d.seat, modifierIds: d.modifierIds, note: d.note })) }
                       }]
                     : []),
-                { id: `send:${crypto.randomUUID()}`, kind: "send", payload: { orderId, course: null } }
+                // Later courses wait on the check for "Fire next" (model/courses).
+                { id: `send:${crypto.randomUUID()}`, kind: "send", payload: { orderId, course: null, hold: true } }
             ];
             const result = await queue.submit(ops);
             setDrafts([]);
@@ -320,6 +332,29 @@ function OrderPanel(props: {
             setSending(false);
         }
     };
+
+    /** "Marchar": the next course held on the check goes to the kitchen now. */
+    const fireNext = async () => {
+        if (!props.order || held === null || sending) return;
+        setSending(true);
+        try {
+            const result = await queue.submit([{ id: `send:${crypto.randomUUID()}`, kind: "send", payload: { orderId: props.order.id, course: held } }]);
+            if (result.left > 0) toast.show({ title: t("offline.queued") });
+            else if (result.refused.length === 0) toast.show({ title: t("courses.fired", { course: t(`order.courses.${courseKey(held)}`) }) });
+        } catch (caught) {
+            toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setSending(false);
+        }
+    };
+
+    /** A sent line made again at no charge; its station gets the order at once. */
+    const remake = (line: LineView, reason: string) =>
+        unwrap(() => remakeLineAction({ id: crypto.randomUUID(), lineId: line.id, reason }), t("errors.saveFailed")).then((answer) => {
+            toast.show({ title: t("remake.done", { name: line.name }) });
+            kitchenNotice(answer.orderId, answer.fired, answer.printed);
+            props.onChanged();
+        });
 
     /** "Otra ronda": the last round fired, back as drafts at today's menu, to be checked and sent. */
     const repeat = () => {
@@ -416,6 +451,14 @@ function OrderPanel(props: {
                     onValueChange={(c) => setCourse(Number(c))}
                     options={COURSES.map((c) => ({ value: c, label: t(`order.courses.${c}`) }))}
                 />
+                {covers > 1 ? (
+                    <Select
+                        aria-label={t("seats.label")}
+                        value={String(Math.min(seat, covers))}
+                        onValueChange={(s) => setSeat(Number(s))}
+                        options={[{ value: "0", label: t("seats.shared") }, ...Array.from({ length: covers }, (_, i) => ({ value: String(i + 1), label: t("seats.seat", { seat: i + 1 }) }))]}
+                    />
+                ) : null}
             </header>
             <div className="flex min-w-0 gap-1.5 overflow-x-auto border-b p-2">
                 {props.menu.categories.map((c) => (
@@ -446,12 +489,19 @@ function OrderPanel(props: {
                 {sent.map((l) => (
                     <div key={l.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
-                        <LineName name={l.name} extras={[...l.modifiers.map((m) => m.name), l.note]} />
-                        <span className="shrink-0 text-xs text-muted-foreground">{t(`order.status.${lineStatus(l.status)}`)}</span>
+                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", l.seat > 0 ? t("seats.seat", { seat: l.seat }) : "", ...l.modifiers.map((m) => m.name), l.note]} />
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                            {l.status === "pending" && !firesNow(l, sent, true) ? t("courses.held") : t(`order.status.${lineStatus(l.status)}`)}
+                        </span>
                         <span className={cn("w-16 shrink-0 text-end tabular-nums", l.discount && "text-emerald-700 dark:text-emerald-400")}>{money(lineTotal(l))}</span>
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("discount.line", { name: l.name })} onClick={() => setDiscounting(l)}>
                             <Percent aria-hidden />
                         </Button>
+                        {l.status === "pending" ? null : (
+                            <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("remake.line", { name: l.name })} title={t("remake.title")} onClick={() => setRemaking(l)}>
+                                <ChefHat aria-hidden />
+                            </Button>
+                        )}
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.remove")} onClick={() => (l.status === "pending" ? removePending(l) : setRemoving(l))}>
                             <Trash2 aria-hidden />
                         </Button>
@@ -469,6 +519,7 @@ function OrderPanel(props: {
                         <button type="button" className="flex min-w-0 flex-1 text-start" aria-label={t("order.change", { name: d.product.name })} onClick={() => setPicking({ product: d.product, draft: d })}>
                             <LineName name={d.product.name} extras={[...draftModifiers(d).map((m) => m.name), d.note]} />
                         </button>
+                        {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
                         <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>
                         <span className="w-16 shrink-0 text-end tabular-nums">{money(lineTotal({ unitPrice: d.product.price, quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: draftModifiers(d) }))}</span>
                     </div>
@@ -530,7 +581,12 @@ function OrderPanel(props: {
                         </Button>
                     </>
                 ) : null}
-                <Button className={TOUCH} size="lg" onClick={send} disabled={sending || (drafts.length === 0 && !sent.some((l) => l.status === "pending"))}>
+                {held !== null && drafts.length === 0 ? (
+                    <Button className={TOUCH} variant="outline" size="lg" onClick={fireNext} disabled={sending}>
+                        <SkipForward aria-hidden /> {t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) })}
+                    </Button>
+                ) : null}
+                <Button className={TOUCH} size="lg" onClick={send} disabled={sending || (drafts.length === 0 && !firesSomething)}>
                     <Send aria-hidden /> {t("order.send")}
                 </Button>
             </footer>
@@ -635,6 +691,18 @@ function OrderPanel(props: {
                     run={(reason, pin) => remove(removing, reason, pin).finally(props.onChanged)}
                 />
             ) : null}
+            {remaking ? (
+                <ApprovalDialog
+                    title={t("remake.line", { name: remaking.name })}
+                    body={<p className="text-sm text-muted-foreground">{t("remake.hint")}</p>}
+                    confirmLabel={t("remake.confirm")}
+                    manager={props.manager}
+                    needsApproval={false}
+                    reasons={remakeReasons}
+                    onClose={() => setRemaking(null)}
+                    run={(reason) => remake(remaking, reason)}
+                />
+            ) : null}
             {moving && props.order ? (
                 <MoveDialog
                     order={props.order}
@@ -657,7 +725,7 @@ function OrderPanel(props: {
                         setDrafts((all) =>
                             editing
                                 ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: 1, course, modifierIds, note }]
+                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: 1, course, seat, modifierIds, note }]
                         );
                         setPicking(null);
                     }}

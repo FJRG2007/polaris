@@ -35,6 +35,10 @@ export interface KitchenTicket {
         quantity: number;
         note: string;
         course: number;
+        /** The guest it is for, 0 when shared. */
+        seat: number;
+        /** Made again after it was sent: the kitchen shows it as a remake. */
+        remake: boolean;
         modifiers: string[];
         status: string;
         sentAt: string;
@@ -73,6 +77,8 @@ export async function readKitchen(venueId: string, station: string | null): Prom
             quantity: line.quantity,
             note: line.note,
             course: line.course,
+            seat: line.seat,
+            remake: line.remakeOf !== null,
             modifiers,
             status: line.status,
             sentAt: (line.sentAt ?? line.createdAt).toISOString()

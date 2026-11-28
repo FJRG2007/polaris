@@ -207,7 +207,9 @@ function ticketWords(t: HospitalityTranslator): TicketWords {
         rounding: t("print.order.rounding"),
         tax: (rate) => t("print.order.tax", { rate }),
         method: (method) => (["cash", "card", "other", "account"].includes(method) ? t(`pay.methods.${method}` as never) : method),
-        course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course))
+        course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course)),
+        seat: (seat) => t("seats.seat", { seat }),
+        remake: t("remake.ticket")
     };
 }
 
@@ -230,7 +232,7 @@ async function orderForPrint(orderId: string, actor: Actor) {
         where: { id: orderId },
         select: {
             venueId: true, tableId: true, label: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, version: true, closedAt: true,
-            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true }, orderBy: { createdAt: "asc" } },
+            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
     });
