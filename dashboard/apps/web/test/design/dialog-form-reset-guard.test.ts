@@ -183,8 +183,20 @@ function offenders(file: string, text: string): string[] {
             // The actions that open it; each one has to set the field itself.
             const openers = handlers.filter((h) => {
                 const params = h.parameters.map((p) => p.name.getText(sf));
+                // A refusal that reopens the dialog puts back what was typed on
+                // purpose: the `.catch` of a request, or the branch for its error.
+                if (
+                    ts.isCallExpression(h.parent) &&
+                    /\.catch$/.test(h.parent.expression.getText(sf))
+                )
+                    return false;
                 const calls: ts.CallExpression[] = [];
                 const find = (n: ts.Node) => {
+                    if (ts.isIfStatement(n) && /error|fail|refus/i.test(n.expression.getText(sf))) {
+                        ts.forEachChild(n.expression, find);
+                        if (n.elseStatement) find(n.elseStatement);
+                        return;
+                    }
                     if (ts.isCallExpression(n)) calls.push(n);
                     if (n === h || !isFn(n)) ts.forEachChild(n, find);
                 };
@@ -251,6 +263,33 @@ describe("dialog forms reset when they open", () => {
             'const open = () => { setWhere(""); setMoving(true); };\n const [where'
         );
         expect(offenders("folder.tsx", seeded)).toEqual([]);
+    });
+
+    it("lets a refusal reopen the dialog on what was typed", () => {
+        const rollback = `
+            function Alias() {
+                const [adding, setAdding] = useState(false);
+                const [draft, setDraft] = useState("");
+                const save = () => {
+                    setAdding(false);
+                    start(async () => {
+                        const result = await action(draft);
+                        if (result.error) { setAdding(true); return; }
+                    });
+                    void send().catch(() => setAdding(true));
+                };
+                return (
+                    <>
+                        <Button onClick={() => { setDraft(""); setAdding(true); }} />
+                        <Dialog open={adding}><Input value={draft} onChange={(e) => setDraft(e.target.value)} /></Dialog>
+                    </>
+                );
+            }`;
+        expect(offenders("alias.tsx", rollback)).toEqual([]);
+        // The button that opens it still has to start it clean.
+        expect(offenders("alias.tsx", rollback.replace('setDraft(""); ', ""))).toEqual([
+            "alias.tsx#Alias(adding): setDraft"
+        ]);
     });
 
     it("keeps on purpose only fields that would otherwise fail", () => {

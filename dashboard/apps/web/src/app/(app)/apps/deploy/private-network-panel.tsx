@@ -31,8 +31,7 @@ import {
     DialogTitle,
     Input,
     Select,
-    Skeleton,
-    useResetOnOpen
+    Skeleton
 } from "@polaris/ui";
 import type {
     NamesApplied,
@@ -619,9 +618,6 @@ function AliasEditor({
     const [aliases, setAliases] = useState(view.aliases);
     const [draft, setDraft] = useState("");
     const [adding, setAdding] = useState(false);
-    useResetOnOpen(adding, () => {
-        setDraft("");
-    });
     const [error, setError] = useState<string | null>(null);
     const [pending, start] = useTransition();
 
@@ -665,7 +661,10 @@ function AliasEditor({
                         size="sm"
                         variant="outline"
                         className="shrink-0"
-                        onClick={() => setAdding(true)}
+                        onClick={() => {
+                            setDraft("");
+                            setAdding(true);
+                        }}
                     >
                         <Plus /> {t("addAliasButton")}
                     </Button>
