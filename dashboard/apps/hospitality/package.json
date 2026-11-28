@@ -314,6 +314,16 @@
                     }
                 }
             ],
+            "mcpSearch": [
+                {
+                    "id": "hospitality.products",
+                    "kind": {
+                        "en-US": "product",
+                        "es-ES": "producto"
+                    },
+                    "permission": "hospitality.use"
+                }
+            ],
             "sections": [
                 {
                     "label": {

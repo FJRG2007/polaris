@@ -14,7 +14,7 @@
  * newer Polaris"; it never takes the rest of the catalogue down with it.
  */
 
-import type { AppChatCommandDefinition, AppMcpToolDefinition, AppStepDefinition, AppStepField } from "@polaris/core";
+import type { AppChatCommandDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppStepDefinition, AppStepField } from "@polaris/core";
 import { z } from "zod";
 import { Package } from "lucide-react";
 import type { AppCategory, AppManifest } from "./catalog";
@@ -153,6 +153,21 @@ export const runtimeAppEntrySchema = z.object({
             })
         )
         .max(32)
+        .default([]),
+    /**
+     * What `polaris_search` finds in it: each provider `<id>.<what>`, the word
+     * for its hits and one of its own permissions (the scope a key needs); the
+     * bundle's `AppExtension.mcpSearchHandlers` answers, every hit checked.
+     */
+    mcpSearch: z
+        .array(
+            z.object({
+                id: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9-]{0,47}$/),
+                kind: localized(40),
+                permission: z.string().regex(PERMISSION)
+            })
+        )
+        .max(8)
         .default([]),
     /**
      * Its screens, for its rail and for search and the launcher: each one of its
@@ -325,6 +340,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly chatCommands?: readonly AppChatCommandDefinition[];
     /** Its MCP tools, worded in the reader's language. */
     readonly mcpTools?: readonly AppMcpToolDefinition[];
+    /** Its `polaris_search` providers, worded in the reader's language. */
+    readonly mcpSearch?: readonly AppMcpSearchDefinition[];
     /** Its kinds of alert, labelled in the reader's language. */
     readonly notificationKinds?: readonly {
         id: string;
@@ -421,8 +438,14 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
             output: tool.output,
             ...(tool.items ? { items: tool.items } : {})
         }));
+        const mcpSearch: AppMcpSearchDefinition[] = entry.mcpSearch.map((provider) => ({
+            id: provider.id,
+            kind: entryText(provider.kind, locale),
+            permission: provider.permission
+        }));
         views.push({
             ...view,
+            ...(mcpSearch.length ? { mcpSearch } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),

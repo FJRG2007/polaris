@@ -43,6 +43,7 @@ import type {
     AppWidgetDefinition,
     AppStepHandler,
     AppMcpToolHandler,
+    AppMcpSearchHandler,
     AppChatCommandHandler,
     AppWidgetView,
     AppSlot,
@@ -677,6 +678,7 @@ declare module "@polaris/app-host" {
         AppWidgetDefinition: AppWidgetDefinition;
         AppStepHandler: AppStepHandler;
         AppMcpToolHandler: AppMcpToolHandler;
+        AppMcpSearchHandler: AppMcpSearchHandler;
         AppChatCommandHandler: AppChatCommandHandler;
         AppWidgetView: AppWidgetView;
         AppSlot: AppSlot;

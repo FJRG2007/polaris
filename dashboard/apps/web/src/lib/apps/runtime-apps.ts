@@ -14,6 +14,8 @@ import {
     registerAppEvents,
     registerAppMcpTools,
     retainAppMcpTools,
+    registerAppMcpSearch,
+    retainAppMcpSearch,
     registerAppChatCommands,
     retainAppChatCommands,
     registerAppNotificationKinds,
@@ -40,7 +42,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     const key = JSON.stringify(views);
     if (key === last) return;
     last = key;
-    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, mcpTools: _tools, sections: _sections, chatCommands: _commands, ...view }) => ({ ...view, icon: Package })));
+    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, mcpTools: _tools, mcpSearch: _search, sections: _sections, chatCommands: _commands, ...view }) => ({ ...view, icon: Package })));
     // Its automation triggers: a withdrawn app's go with it, and a trigger naming one is refused with the reason.
     retainAppEvents(views.filter((view) => view.events).map((view) => view.id));
     for (const view of views) if (view.events) registerAppEvents(view.id, view.events, view.name);
@@ -51,6 +53,9 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     // Its MCP tools: their shape and gate known before its bundle loads.
     retainAppMcpTools(views.filter((view) => view.mcpTools).map((view) => view.id));
     for (const view of views) if (view.mcpTools) registerAppMcpTools(view.id, view.mcpTools);
+    // Its `polaris_search` providers: their gate known before its bundle loads.
+    retainAppMcpSearch(views.filter((view) => view.mcpSearch).map((view) => view.id));
+    for (const view of views) if (view.mcpSearch) registerAppMcpSearch(view.id, view.mcpSearch);
     retainAppSteps(views.filter((view) => view.automationSteps).map((view) => view.id));
     for (const view of views) if (view.automationSteps) registerAppSteps(view.id, view.name, view.automationSteps);
     // Its kinds of alert, under "apps" in Account > Notifications; a withdrawn app's are refused like any undeclared one.

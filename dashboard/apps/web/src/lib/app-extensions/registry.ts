@@ -572,6 +572,22 @@ async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> 
 }
 
 /**
+ * The apps whose host surfaces come only from their manifest: every app the
+ * published catalogue delivers, and any app that declares MCP tools or search
+ * in one. Their shape and gate are checked before the bundle loads, so what a
+ * bundle builds without declaring it is dropped (docs/addons-delivery.md).
+ * Apps built into this image keep building theirs in code.
+ */
+async function deliveredAppIds(): Promise<ReadonlySet<string>> {
+    const [core, { runnableIds }] = await Promise.all([import("@polaris/core"), import("@/lib/apps/runtime-catalog")]);
+    return new Set([
+        ...runnableIds(),
+        ...core.appMcpToolDefinitions().map((tool) => tool.app),
+        ...core.appMcpSearchDefinitions().map((provider) => provider.app)
+    ]);
+}
+
+/**
  * The MCP tools the installed apps offer, each with the app it came from.
  *
  * Asked on every call rather than kept: an app uninstalled a moment ago must
@@ -580,18 +596,12 @@ async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> 
  * never anybody else's.
  */
 export async function appMcpTools(): Promise<{ app: string; tool: AppMcpTool }[]> {
-    const [withTools, withHandlers, { manifestMcpTools }, declaredBy] = await Promise.all([
+    const [withTools, withHandlers, { manifestMcpTools }, delivered] = await Promise.all([
         installedWith("mcpTools"),
         installedWith("mcpToolHandlers"),
         import("@/lib/mcp/app-manifest-tools"),
-        import("@polaris/core").then((core) => core.appMcpToolDefinitions().map((tool) => tool.app))
+        deliveredAppIds()
     ]);
-    // An app the published catalogue delivers declares its tools in its manifest,
-    // so their shape and gate are checked before its bundle loads; a tool its
-    // bundle builds without declaring it is not listed. Apps built into this
-    // image keep building theirs in code.
-    const { runnableIds } = await import("@/lib/apps/runtime-catalog");
-    const delivered = new Set([...runnableIds(), ...declaredBy]);
     const extensionsOf = new Map([...withTools, ...withHandlers].map((extension) => [extension.id, extension]));
     const lists = await Promise.all(
         [...extensionsOf.values()].map(async (extension) => {
@@ -674,11 +684,20 @@ export async function appMcpToolLabels(locale: Locale): Promise<Map<string, stri
 export async function appMcpSearchProviders(): Promise<
     { app: string; provider: AppMcpSearchProvider }[]
 > {
+    const [withSearch, withHandlers, { manifestMcpSearchProviders }, delivered] = await Promise.all([
+        installedWith("mcpSearch"),
+        installedWith("mcpSearchHandlers"),
+        import("@/lib/mcp/app-manifest-search"),
+        deliveredAppIds()
+    ]);
+    const extensionsOf = new Map([...withSearch, ...withHandlers].map((extension) => [extension.id, extension]));
     const lists = await Promise.all(
-        (await installedWith("mcpSearch")).map(async (extension) => {
+        [...extensionsOf.values()].map(async (extension) => {
             try {
-                const providers = (await extension.mcpSearch?.()) ?? [];
-                return providers.map((provider) => ({ app: extension.id, provider }));
+                // A delivered app is searched only through what its manifest declares.
+                const coded = delivered.has(extension.id) ? [] : ((await extension.mcpSearch?.()) ?? []);
+                const declared = manifestMcpSearchProviders(extension.id, extension.mcpSearchHandlers);
+                return [...coded, ...declared].map((provider) => ({ app: extension.id, provider }));
             } catch (caught) {
                 console.error(`polaris: ${extension.id} could not list its search:`, caught);
                 return [];

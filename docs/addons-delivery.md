@@ -256,7 +256,7 @@ before the bundle loads. "Manifest" means a catalogue field, parsed by
 | Automation steps | `automationSteps` | manifest |
 | Automation nodes with their own settings UI | bundle `automationNodes` / slots | bundle |
 | MCP tools | `mcpTools` (`<id>_<name>`, own `permission` = scope, typed `fields`, `output`, optional `items`) -> `core/src/app-mcp-tools.ts`; bundle `mcpToolHandlers` does the work (`lib/mcp/app-manifest-tools.ts`) | manifest: input checked by the server, answer checked against the declared shape; a delivered app's undeclared bundle `mcpTools` are not listed; apps built into the image keep `mcpTools` in code |
-| MCP search providers | bundle `mcpSearch` | bundle; to do: manifest |
+| MCP search providers (`polaris_search`) | `mcpSearch` (`<id>.<what>`, the word for its hits, own `permission` = scope) -> `core/src/app-mcp-search.ts`; bundle `mcpSearchHandlers` answers (`lib/mcp/app-manifest-search.ts`) | manifest: every hit checked (shape, at most 50, `next` naming only the app's own tools); a delivered app's bundle `mcpSearch` is not asked; apps built into the image keep `mcpSearch` in code |
 | MCP resources and prompts | none | Polaris's MCP server speaks tools only (no `resources/*` or `prompts/*` methods in `lib/mcp/protocol.ts`), so there is nothing for an app to declare until the server serves them |
 | Polar agent tools and connectors | none found per app (Polar reaches apps through the MCP list) | to check |
 | Launcher / global search results | bundle `searchRecords`, `favorites` | bundle; to do: manifest launcher commands ("open table X") |

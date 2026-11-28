@@ -15,7 +15,7 @@ import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import type { McpTool } from "@/lib/mcp/protocol";
 import type { AppDeckAction } from "@/lib/deck/types";
-import type { McpSearchProvider } from "@/lib/mcp/search";
+import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
 import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -368,6 +368,16 @@ export interface AppExtension {
     readonly mcpSearch?: () => Promise<readonly AppMcpSearchProvider[]>;
 
     /**
+     * What answers each `polaris_search` provider its manifest declares
+     * (`mcpSearch`), by provider id. The host has already checked the caller
+     * holds the provider's permission; the handler enforces anything finer and
+     * answers candidates, each checked against the hit shape (its `next` naming
+     * only the app's own tools). An app the catalogue delivers is searched only
+     * through these: its bundle's `mcpSearch` is not asked.
+     */
+    readonly mcpSearchHandlers?: () => Promise<Readonly<Record<string, AppMcpSearchHandler>>>;
+
+    /**
      * What it offers a Stream Deck: keys and dials bound to its own MCP tools
      * (`AppDeckAction`), so a deck reaches exactly what an assistant does,
      * through the same checks. Asked only while the app is installed.
@@ -716,6 +726,16 @@ export type AppChatCommandHandler = (input: {
     /** The writer, already holding the command's permission. */
     readonly userId: string;
 }) => Promise<{ readonly reply?: string; readonly refused?: string }>;
+
+/** One manifest-declared `polaris_search` provider's work: candidates for the query, at most `limit`. */
+export type AppMcpSearchHandler = (
+    query: string,
+    context: {
+        /** The caller's account, already holding the provider's permission. */
+        readonly userId: string;
+    },
+    limit: number
+) => Promise<readonly (Omit<McpSearchHit, "kind"> & { readonly kind?: string })[]>;
 
 /** One manifest-declared MCP tool's work, handed input already checked. */
 export type AppMcpToolHandler = (
