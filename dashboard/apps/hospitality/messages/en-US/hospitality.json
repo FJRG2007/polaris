@@ -182,7 +182,8 @@
             "seated": "seated",
             "kitchen": "in kitchen",
             "served": "served",
-            "paying": "paying"
+            "paying": "paying",
+            "dirty": "needs cleaning"
         },
         "shape": {
             "square": "Square",
@@ -200,7 +201,9 @@
         "width": "Width",
         "depth": "Depth",
         "chairs": "Chairs",
-        "editHint": "Tap a table to change it, drag it to move it."
+        "editHint": "Tap a table to change it, drag it to move it.",
+        "dirtyFor": "Needs cleaning, {count} min",
+        "markClean": "Mark clean"
     },
     "order": {
         "back": "Back to the floor",

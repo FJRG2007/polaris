@@ -6,7 +6,7 @@
  * Table geometry is in grid units (one unit = one chair's width).
  */
 
-export const TABLE_STATES = ["free", "seated", "pending", "kitchen", "served", "billed", "paying"] as const;
+export const TABLE_STATES = ["free", "dirty", "seated", "pending", "kitchen", "served", "billed", "paying"] as const;
 export type TableState = (typeof TABLE_STATES)[number];
 
 /** Just the parts of an order the plan reads. */
@@ -19,12 +19,12 @@ export interface FloorOrder {
 }
 
 /**
- * Free, seated (open, nothing ordered), not sent, waiting on the kitchen,
+ * Free, needs cleaning (no order, its last check paid and not yet marked clean), seated (open, nothing ordered), not sent, waiting on the kitchen,
  * served, bill asked, paying (part paid). The most urgent wins: money first,
  * then what the waiter still has to do.
  */
-export function tableState(order: FloorOrder | undefined): TableState {
-    if (!order) return "free";
+export function tableState(order: FloorOrder | undefined, table?: { readonly dirtySince: string | null }): TableState {
+    if (!order) return table?.dirtySince ? "dirty" : "free";
     const lines = order.lines.filter((l) => l.status !== "void");
     if (order.paid > 0 && order.paid < order.totals.total) return "paying";
     if (order.status === "billed") return "billed";

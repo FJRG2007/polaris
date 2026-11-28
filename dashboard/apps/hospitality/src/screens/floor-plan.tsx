@@ -21,12 +21,13 @@ import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chairsOf, lastActivity, minutesSince, planBounds, snap, tableState, type TableState } from "../model/floor";
-import { Armchair, ChefHat, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { Armchair, SprayCan, ChefHat, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
     // Light mode first (venues work in daylight): 600/700 strokes on a pale tint, and the
     // state is always paired with its own icon, so color is never the only cue.
     free: { table: "fill-background stroke-foreground/50", chair: "fill-muted stroke-foreground/50", icon: Armchair },
+    dirty: { table: "fill-stone-500/20 stroke-stone-600", chair: "fill-stone-500 stroke-stone-700", icon: SprayCan },
     seated: { table: "fill-sky-500/15 stroke-sky-600", chair: "fill-sky-600 stroke-sky-700", icon: Users },
     pending: { table: "fill-amber-500/25 stroke-amber-600", chair: "fill-amber-600 stroke-amber-700", icon: Hourglass },
     kitchen: { table: "fill-orange-500/20 stroke-orange-600", chair: "fill-orange-600 stroke-orange-700", icon: ChefHat },
@@ -61,11 +62,11 @@ const TableMark = memo(function TableMark(props: {
 }) {
     const t = useHospitalityT();
     const { table, order } = props;
-    const state = tableState(order);
+    const state = tableState(order, table);
     const style = STATE_STYLE[state];
     const Icon = style.icon;
     const covers = order?.covers ?? 0;
-    const minutes = order ? minutesSince(lastActivity(order), props.now) : null;
+    const minutes = order ? minutesSince(lastActivity(order), props.now) : table.dirtySince ? minutesSince(Date.parse(table.dirtySince), props.now) : null;
     const chairs = chairsOf(table);
     const cx = table.x + table.width / 2;
     const middle = table.y + table.height / 2;
@@ -208,7 +209,7 @@ export function FloorPlan(props: {
     );
 }
 
-export type FloorDraft = Omit<TableView, "id" | "roomId"> & { id: string | null };
+export type FloorDraft = Omit<TableView, "id" | "roomId" | "dirtySince"> & { id: string | null };
 type Draft = FloorDraft & { key: string };
 
 /** The size a shape starts at, in grid units. */

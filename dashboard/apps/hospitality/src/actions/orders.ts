@@ -32,6 +32,14 @@ export async function readServiceScreenAction(raw: unknown): Promise<Outcome<loa
     });
 }
 
+const tableOnly = z.object({ tableId: z.string().uuid() });
+
+export async function markTableCleanAction(raw: unknown): Promise<Outcome<object>> {
+    const input = tableOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => (await orders.markTableClean(input.data.tableId, user), {}));
+}
+
 export async function setCoversAction(raw: unknown): Promise<Outcome<object>> {
     const input = coversInput.safeParse(raw);
     if (!input.success) return invalid();

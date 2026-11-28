@@ -182,7 +182,8 @@
             "seated": "sentados",
             "kitchen": "en cocina",
             "served": "servida",
-            "paying": "pagando"
+            "paying": "pagando",
+            "dirty": "por limpiar"
         },
         "shape": {
             "square": "Cuadrada",
@@ -200,7 +201,9 @@
         "width": "Ancho",
         "depth": "Fondo",
         "chairs": "Sillas",
-        "editHint": "Toca una mesa para cambiarla, arrástrala para moverla."
+        "editHint": "Toca una mesa para cambiarla, arrástrala para moverla.",
+        "dirtyFor": "Por limpiar, {count} min",
+        "markClean": "Ya limpia"
     },
     "order": {
         "back": "Volver a sala",

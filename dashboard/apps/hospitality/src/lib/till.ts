@@ -215,6 +215,8 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
                 data: { status: "paid", ticketNo, total: totals.total, shiftId: shift.id, closedAt: new Date() }
             });
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "order.paid", payload: { ticketNo, total: totals.total } });
+            // The guests leave: the table shows it needs cleaning until someone marks it.
+            if (order.tableId) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
         }
         return { closed: closes, ticketNo, due: Math.max(0, totals.total - paidBefore - paidNow) };
     });

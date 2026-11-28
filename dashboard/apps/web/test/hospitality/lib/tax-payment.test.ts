@@ -15,7 +15,8 @@ const db = vi.hoisted(() => ({
     created: [] as Array<Record<string, unknown>>,
     order: {} as Record<string, unknown>,
     venue: { ticketPrefix: "T", cashRoundingCents: 5 },
-    closed: vi.fn(async () => ({}))
+    closed: vi.fn(async () => ({})),
+    dirty: vi.fn(async () => ({ count: 1 }))
 }));
 
 vi.mock("@polaris/db", () => {
@@ -25,7 +26,8 @@ vi.mock("@polaris/db", () => {
             createMany: vi.fn(async ({ data }: { data: Array<Record<string, unknown>> }) => (db.created.push(...data), { count: data.length }))
         },
         hospitalityOrder: { findUniqueOrThrow: vi.fn(async () => db.order), update: db.closed },
-        hospitalityCounter: { upsert: vi.fn(async () => ({ value: 7 })) }
+        hospitalityCounter: { upsert: vi.fn(async () => ({ value: 7 })) },
+        hospitalityTable: { updateMany: db.dirty }
     };
     return {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
@@ -47,6 +49,7 @@ function check(taxIncluded: boolean, lines: Array<{ unitPrice: number; taxRateBp
     db.order = {
         id: ORDER,
         venueId: "v",
+        tableId: "0196f1d2-0000-7000-8000-0000000000t1",
         taxIncluded,
         discount: null,
         payments: [],
@@ -61,6 +64,7 @@ describe("hospitality payments with tax and rounding", () => {
         db.created.length = 0;
         db.audit.mockClear();
         db.closed.mockClear();
+        db.dirty.mockClear();
         db.venue = { ticketPrefix: "T", cashRoundingCents: 5 };
     });
 
@@ -71,6 +75,8 @@ describe("hospitality payments with tax and rounding", () => {
         expect(db.created[0]).toMatchObject({ amount: 1230, rounding: 2 });
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "payment.add", payload: expect.objectContaining({ amount: 1230, rounding: 2 }) }));
         expect(db.closed).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "paid", total: 1232 }) }));
+        // The guests leave: the table now needs cleaning.
+        expect(db.dirty).toHaveBeenCalledWith({ where: { id: "0196f1d2-0000-7000-8000-0000000000t1" }, data: { dirtySince: expect.any(Date) } });
     });
 
     it("never rounds a card payment, nor a cash amount that is not the rounded rest", async () => {
@@ -81,6 +87,8 @@ describe("hospitality payments with tax and rounding", () => {
         const answer = await till.pay(payment("cash", 1000), manager);
         expect(db.created[0]).toMatchObject({ rounding: 0 });
         expect(answer.closed).toBe(false);
+        // A check still open leaves the table as it is.
+        expect(db.dirty).not.toHaveBeenCalled();
     });
 
     it("does not round where the venue has no rounding", async () => {

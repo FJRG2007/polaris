@@ -19934,6 +19934,9 @@ model HospitalityTable {
     height    Float    @default(2)
     shape     String   @default("square")
     seats     Int      @default(4)
+    // Set when its check is paid and the guests leave; cleared when it is marked
+    // clean or the next guests sit down. Null: ready for guests.
+    dirtySince DateTime?
     createdAt DateTime @default(now())
 
     room HospitalityRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)

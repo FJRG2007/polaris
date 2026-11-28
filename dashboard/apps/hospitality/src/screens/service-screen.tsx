@@ -18,16 +18,17 @@ import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog } from "./order-dialogs";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
+import { minutesSince } from "../model/floor";
 import { markBilledAction } from "../actions/till";
 import { lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Euro, Minus, Move, Plus, Users, Percent, Receipt, Repeat, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, Send, Trash2 } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
-import { readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction } from "../actions/orders";
+import { markTableCleanAction, readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction } from "../actions/orders";
 import { useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
@@ -190,6 +191,7 @@ function OrderPanel(props: {
                 toast.show({ title: t("errors.saveFailed"), body: caught.message });
             });
     };
+    const [cleaning, setCleaning] = useState(false);
     /** The product whose options are being picked, and the draft it edits (null: a new one). */
     const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
     const products = mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
@@ -283,6 +285,26 @@ function OrderPanel(props: {
 
     return (
         <section className="flex min-h-0 w-full min-w-0 flex-col border-s bg-background md:w-[28rem] lg:w-[34rem]">
+            {!props.order && props.table.dirtySince ? (
+                <div className="flex min-w-0 items-center gap-2 border-b bg-stone-500/10 p-2">
+                    <SprayCan className="size-5 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-sm">{t("floor.dirtyFor", { count: minutesSince(Date.parse(props.table.dirtySince), Date.now()) })}</span>
+                    <Button
+                        className={TOUCH}
+                        variant="outline"
+                        disabled={cleaning}
+                        onClick={() => {
+                            setCleaning(true);
+                            unwrap(() => markTableCleanAction({ tableId: props.table.id }), t("errors.saveFailed"))
+                                .then(props.onChanged)
+                                .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+                                .finally(() => setCleaning(false));
+                        }}
+                    >
+                        {t("floor.markClean")}
+                    </Button>
+                </div>
+            ) : null}
             <header className="flex min-w-0 items-center gap-2 border-b p-2">
                 <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
                     <ArrowLeft aria-hidden />

@@ -32,6 +32,8 @@ export interface TableView {
     readonly height: number;
     readonly shape: string;
     readonly seats: number;
+    /** When it was left to clean (its check paid); null when it is ready for guests. */
+    readonly dirtySince: string | null;
 }
 
 export interface RoomView {
@@ -128,7 +130,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 width: t.width,
                 height: t.height,
                 shape: t.shape,
-                seats: t.seats
+                seats: t.seats,
+                dirtySince: t.dirtySince?.toISOString() ?? null
             }))
         })),
         orders: orders.map((order) => {
@@ -227,6 +230,8 @@ function createOrder(input: OpenOrderInput, actor: Actor) {
             skipDuplicates: true
         });
         if (made.count > 0) {
+            // Guests sitting down at a table left to clean: it was clean enough for them.
+            if (input.tableId) await tx.hospitalityTable.updateMany({ where: { id: input.tableId, dirtySince: { not: null } }, data: { dirtySince: null } });
             await audit(tx, actor, { venueId: input.venueId, orderId: input.id, kind: "order.open", payload: { tableId: input.tableId, label: input.label, covers: input.covers } });
         }
     });
@@ -547,6 +552,20 @@ export async function saveFloor(input: FloorInput, actorId: string): Promise<str
     ]);
     publishHospitalityChange({ venueId: room.venueId, actorId, topic: "floor" });
     return room.id;
+}
+
+/** A table left after a paid check is clean and ready again. Marking a clean one changes nothing. */
+export async function markTableClean(tableId: string, actor: Actor): Promise<void> {
+    const table = await prisma.hospitalityTable.findUnique({ where: { id: tableId }, select: { dirtySince: true, room: { select: { venueId: true } } } });
+    if (!table) throw new HospitalityRefusal("orders.tableGone");
+    ownVenue(actor, table.room.venueId);
+    if (!table.dirtySince) return;
+    const venueId = table.room.venueId;
+    await prisma.$transaction(async (tx) => {
+        const done = await tx.hospitalityTable.updateMany({ where: { id: tableId, dirtySince: { not: null } }, data: { dirtySince: null } });
+        if (done.count > 0) await audit(tx, actor, { venueId, subjectId: tableId, kind: "table.clean", payload: { dirtySince: table.dirtySince?.toISOString() } });
+    });
+    publishHospitalityChange({ venueId, actorId: actor.id, topic: "orders" });
 }
 
 /** Sets how many guests are at the table; every floor redraws its chairs. */

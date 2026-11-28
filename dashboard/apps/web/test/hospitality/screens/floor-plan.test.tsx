@@ -20,7 +20,7 @@ const { FloorPlan } = await import("@polaris-app/hospitality/src/screens/floor-p
 
 afterEach(cleanup);
 
-const table = (id: string, x: number, seats: number, shape = "square") => ({ id, roomId: "r", name: id, x, y: 1, width: 2, height: 2, shape, seats });
+const table = (id: string, x: number, seats: number, shape = "square") => ({ id, roomId: "r", name: id, x, y: 1, width: 2, height: 2, shape, seats, dirtySince: null });
 const order = (tableId: string, patch: object) => ({
     id: `o-${tableId}`, tableId, label: "", status: "open", covers: 2, waiterName: "Ana", note: "", openedAt: new Date().toISOString(),
     discount: null, lines: [], totals: { total: 1250 }, paid: 0, paidLineIds: [], version: 0, updatedByName: "", ...patch

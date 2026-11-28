@@ -19,6 +19,10 @@ const line = (status: string, sentAt: string | null = null) => ({ status, sentAt
 describe("hospitality floor state", () => {
     it("reads each state from the order", () => {
         expect(tableState(undefined)).toBe("free");
+        expect(tableState(undefined, { dirtySince: null })).toBe("free");
+        expect(tableState(undefined, { dirtySince: "2026-11-28T12:30:00.000Z" })).toBe("dirty");
+        // Guests already at a table left to clean: the order wins.
+        expect(tableState(order(), { dirtySince: "2026-11-28T12:30:00.000Z" })).toBe("seated");
         expect(tableState(order())).toBe("seated");
         expect(tableState(order({ lines: [line("void")] }))).toBe("seated");
         expect(tableState(order({ lines: [line("sent", "x"), line("pending")] }))).toBe("pending");
