@@ -160,7 +160,8 @@
         "menu": "Menu",
         "kitchen": "Kitchen",
         "till": "Register",
-        "devices": "Devices"
+        "devices": "Devices",
+        "calling": "Pickup"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -712,5 +713,25 @@
         "cert": "Venue certificate",
         "moveHint": "This server is on your network. Link here so it keeps working without internet.",
         "move": "Use local address"
+    },
+    "calling": {
+        "preparing": "Preparing",
+        "ready": "Ready to collect",
+        "nonePreparing": "Nothing being prepared.",
+        "noneReady": "No orders waiting to be collected.",
+        "collect": "Order {no} collected",
+        "collectHint": "Tap when it has been handed over",
+        "collected": "Order {no} collected."
+    },
+    "takeaway": {
+        "new": "Takeaway",
+        "no": "Takeaway {no}",
+        "readyNo": "Takeaway {no}, ready",
+        "call": "Call",
+        "uncall": "Not ready",
+        "collected": "Collected"
+    },
+    "pickup": {
+        "notTakeaway": "This order has no pickup number."
     }
 }

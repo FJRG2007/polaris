@@ -31,10 +31,10 @@ import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, User, UserRoundCog, UserX, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, PackageCheck, ShoppingBag, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
-import { markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
+import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { sendOrQueue, useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
@@ -58,6 +58,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const [service, setService] = useState<ServiceView | null>(() => readCache<ServiceView>("service"));
     const [roomId, setRoomId] = useState<string | null>(null);
     const [tableId, setTableId] = useState<string | null>(null);
+    /** The takeaway order open in the panel (its id, made here before the order exists). */
+    const [takeawayId, setTakeawayId] = useState<string | null>(null);
     const [editing, setEditing] = useState(false);
     const [handing, setHanding] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
@@ -85,7 +87,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
 
     const room = service?.rooms.find((r) => r.id === roomId) ?? service?.rooms[0] ?? null;
     const byTable = useMemo(() => new Map((service?.orders ?? []).map((o) => [o.tableId, o])), [service]);
-    const table = service?.rooms.flatMap((r) => r.tables).find((x) => x.id === tableId) ?? null;
+    const table = service?.rooms.flatMap((r) => r.tables).find((x) => x.id === tableId) ?? (takeawayId ? takeawayTable(takeawayId) : null);
+    const takeaways = useMemo(() => (service?.orders ?? []).filter((o) => o.pickupNo !== null), [service]);
     const busy = useMemo(() => new Set((service?.orders ?? []).flatMap((o) => (o.tableId ? [o.tableId] : []))), [service]);
 
     // One tap from the floor: a table left to clean is clean, a check nobody ordered on is closed.
@@ -127,6 +130,24 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="max-w-40 truncate" title={r.name}>{r.name}</span>
                         </Button>
                     ))}
+                    {editing ? null : (
+                        <Button className={TOUCH} variant="outline" size={basic ? "lg" : "md"} onClick={() => { setTableId(null); setTakeawayId(crypto.randomUUID()); }}>
+                            <ShoppingBag aria-hidden /> {t("takeaway.new")}
+                        </Button>
+                    )}
+                    {editing ? null : takeaways.map((o) => (
+                        <Button
+                            className={TOUCH}
+                            key={o.id}
+                            variant={o.id === takeawayId ? "primary" : "ghost"}
+                            size={basic ? "lg" : "md"}
+                            aria-label={t(o.readyAt ? "takeaway.readyNo" : "takeaway.no", { no: o.pickupNo ?? 0 })}
+                            onClick={() => { setTableId(null); setTakeawayId(o.id); }}
+                        >
+                            {o.readyAt ? <BellRing className="text-green-700 dark:text-green-400" aria-hidden /> : null}
+                            <span className="tabular-nums">#{o.pickupNo}</span>
+                        </Button>
+                    ))}
                     {me && !editing && (mineOnly || service.orders.some((o) => o.waiterId === me)) ? (
                         <Button className={TOUCH} variant={mineOnly ? "primary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
                             <User aria-hidden /> {t("floor.mine")}
@@ -154,7 +175,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                         }
                     />
                 ) : (
-                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={setTableId} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} />
+                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => { setTakeawayId(null); setTableId(id); }} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} />
                 )}
             </section>
             {table ? (
@@ -162,7 +183,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     key={table.id}
                     venueId={venueId}
                     table={table}
-                    order={byTable.get(table.id)}
+                    takeaway={takeawayId}
+                    order={takeawayId ? service.orders.find((o) => o.id === takeawayId) : byTable.get(table.id)}
                     menu={menu}
                     basic={basic}
                     manager={manager}
@@ -171,7 +193,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     onOptimistic={patchWaiter}
                     busy={busy}
                     onMoved={(id) => { setTableId(id); load(); }}
-                    onClose={() => setTableId(null)}
+                    onClose={() => { setTableId(null); setTakeawayId(null); }}
                     onChanged={load}
                 />
             ) : null}
@@ -200,6 +222,8 @@ function draftModifiers(d: Draft) {
 function OrderPanel(props: {
     venueId: string;
     table: TableView;
+    /** Set for a takeaway: the order's id, and no table behind it. */
+    takeaway?: string | null;
     order: OrderView | undefined;
     menu: MenuView;
     basic: boolean;
@@ -306,11 +330,11 @@ function OrderPanel(props: {
         if (sending || (drafts.length === 0 && !firesSomething)) return;
         setSending(true);
         try {
-            const orderId = props.order?.id ?? crypto.randomUUID();
+            const orderId = props.order?.id ?? props.takeaway ?? crypto.randomUUID();
             const ops = [
                 ...(props.order
                     ? []
-                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.table.id, covers } }]),
+                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) } }]),
                 ...(drafts.length
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
@@ -455,14 +479,19 @@ function OrderPanel(props: {
                     <ArrowLeft aria-hidden />
                 </Button>
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <h2 className="truncate text-lg font-semibold">{t("floor.table")} {props.table.name}</h2>
+                    <h2 className="truncate text-lg font-semibold">
+                        {props.takeaway ? (props.order?.pickupNo ? t("takeaway.no", { no: props.order.pickupNo }) : t("takeaway.new")) : `${t("floor.table")} ${props.table.name}`}
+                    </h2>
                     {props.order?.updatedByName ? (
                         <span className="truncate text-xs text-muted-foreground" title={props.order.updatedByName}>
                             {t("orders.lastChange", { name: props.order.updatedByName })}
                         </span>
                     ) : null}
                 </div>
-                <span className="flex shrink-0 items-center gap-1" role="group" aria-label={t("floor.covers", { count: covers })}>
+                {props.takeaway && props.order?.pickupNo ? (
+                    <PickupButtons order={props.order} onChanged={props.onChanged} onClose={props.onClose} />
+                ) : null}
+                <span className={cn("shrink-0 items-center gap-1", props.takeaway ? "hidden" : "flex")} role="group" aria-label={t("floor.covers", { count: covers })}>
                     <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.fewerGuests")} disabled={covers <= 1} onClick={() => changeCovers(covers - 1)}>
                         <Minus aria-hidden />
                     </Button>
@@ -580,7 +609,7 @@ function OrderPanel(props: {
                                 <Ban aria-hidden /> {t("void.title")}
                             </Button>
                         ) : null}
-                        {closable ? null : (
+                        {closable || props.takeaway ? null : (
                             <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setWalking(true)}>
                                 <UserX aria-hidden /> {t("walkout.title")}
                             </Button>
@@ -610,9 +639,11 @@ function OrderPanel(props: {
                         <Button className={TOUCH} variant="outline" size="lg" disabled={!sent.some((l) => l.sentAt)} onClick={repeat}>
                             <Repeat aria-hidden /> {t("order.repeat")}
                         </Button>
-                        <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setMoving(true)}>
-                            <ArrowRightLeft aria-hidden /> {t("order.move")}
-                        </Button>
+                        {props.takeaway ? null : (
+                            <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setMoving(true)}>
+                                <ArrowRightLeft aria-hidden /> {t("order.move")}
+                            </Button>
+                        )}
                         <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setPaying(true)}>
                             <Euro aria-hidden /> {t("order.pay")}
                         </Button>
@@ -780,5 +811,39 @@ function LineName({ name, extras }: { name: string; extras: string[] }) {
             <span className="truncate" title={name}>{name}</span>
             {detail ? <span className="truncate text-xs text-muted-foreground" title={detail}>{detail}</span> : null}
         </span>
+    );
+}
+
+/** A takeaway has no table: the panel gets one of no room, one guest and nothing to clean. */
+function takeawayTable(orderId: string): TableView {
+    return { id: `takeaway:${orderId}`, roomId: "", name: "", x: 0, y: 0, width: 0, height: 0, shape: "square", seats: 1, dirtySince: null, lastPaid: null };
+}
+
+/** Call a takeaway's number (or take the call back), and hand it over. */
+function PickupButtons(props: { order: OrderView; onChanged: () => void; onClose: () => void }) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const [busy, setBusy] = useState(false);
+    const run = (step: () => Promise<{ ok: boolean; error?: string }>, after?: () => void) => {
+        setBusy(true);
+        unwrap(step, t("errors.saveFailed"))
+            .then(() => { props.onChanged(); after?.(); })
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+            .finally(() => setBusy(false));
+    };
+    const id = props.order.id;
+    return props.order.readyAt ? (
+        <span className="flex shrink-0 items-center gap-1">
+            <Button className={TOUCH} variant="ghost" disabled={busy} onClick={() => run(() => callOrderAction({ orderId: id, ready: false }))}>
+                {t("takeaway.uncall")}
+            </Button>
+            <Button className={TOUCH} disabled={busy} onClick={() => run(() => collectOrderAction({ orderId: id, collected: true }), props.onClose)}>
+                <PackageCheck aria-hidden /> {t("takeaway.collected")}
+            </Button>
+        </span>
+    ) : (
+        <Button className={TOUCH} variant="outline" disabled={busy} onClick={() => run(() => callOrderAction({ orderId: id, ready: true }))}>
+            <BellRing aria-hidden /> {t("takeaway.call")}
+        </Button>
     );
 }

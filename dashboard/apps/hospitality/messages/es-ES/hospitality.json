@@ -160,7 +160,8 @@
         "menu": "Carta",
         "kitchen": "Cocina",
         "till": "Caja",
-        "devices": "Equipos"
+        "devices": "Equipos",
+        "calling": "Recogida"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -712,5 +713,25 @@
         "cert": "Certificado local",
         "moveHint": "El servidor está en tu red. Vincula aquí para seguir sin internet.",
         "move": "Usar dirección local"
+    },
+    "calling": {
+        "preparing": "Preparando",
+        "ready": "Para recoger",
+        "nonePreparing": "No se está preparando nada.",
+        "noneReady": "No hay pedidos esperando a ser recogidos.",
+        "collect": "Pedido {no} recogido",
+        "collectHint": "Toca cuando se haya entregado",
+        "collected": "Pedido {no} recogido."
+    },
+    "takeaway": {
+        "new": "Para llevar",
+        "no": "Para llevar {no}",
+        "readyNo": "Para llevar {no}, listo",
+        "call": "Llamar",
+        "uncall": "Aún no",
+        "collected": "Recogido"
+    },
+    "pickup": {
+        "notTakeaway": "Este pedido no tiene número de recogida."
     }
 }

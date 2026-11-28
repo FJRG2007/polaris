@@ -19985,6 +19985,11 @@ model HospitalityOrder {
     taxIncluded   Boolean @default(true)
     // The paid check this one was reopened from (its money refunded, its lines copied here).
     reopenedFrom  String? @db.Uuid
+    // A takeaway or counter order's number, called on the calling screen (daily per venue).
+    pickupNo      Int?
+    // Called: everything is ready to collect. Collected: handed over, off the screen.
+    readyAt       DateTime?
+    collectedAt   DateTime?
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
@@ -19996,6 +20001,7 @@ model HospitalityOrder {
     @@index([areaId])
     @@index([shiftId])
     @@index([reopenedFrom])
+    @@index([venueId, pickupNo])
 }
 
 model HospitalityOrderLine {

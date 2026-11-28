@@ -11,10 +11,13 @@ import * as orders from "../lib/orders";
 import * as printing from "../lib/printing";
 import * as load from "../lib/service-load";
 import * as staff from "../lib/staff";
+import * as pickup from "../lib/pickup";
+import { resolveVenue } from "../lib/catalog";
+import type { CallingBoard } from "../model/pickup";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
@@ -177,4 +180,28 @@ export async function removeManagerAction(raw: unknown): Promise<Outcome<object>
     const input = managerOnly.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => (await staff.removeManager(input.data.venueId, input.data.id, user), {}));
+}
+
+/** The calling screen's load in one request: which venue, and its numbers. */
+export async function readCallingAction(raw: unknown): Promise<Outcome<{ venueId: string | null; board: CallingBoard }>> {
+    const input = callingInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
+        if (!venue) return { venueId: null, board: { preparing: [], ready: [] } };
+        ownVenue(user, venue.id);
+        return { venueId: venue.id, board: await pickup.readCalling(venue.id) };
+    });
+}
+
+export async function callOrderAction(raw: unknown): Promise<Outcome<object>> {
+    const input = callInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => (await pickup.callOrder(input.data.orderId, input.data.ready, user), {}));
+}
+
+export async function collectOrderAction(raw: unknown): Promise<Outcome<object>> {
+    const input = collectInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => (await pickup.collectOrder(input.data.orderId, input.data.collected, user), {}));
 }

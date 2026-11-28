@@ -19,8 +19,9 @@ import { readDiscount, readModifiers } from "./orders";
 import type { Approver, ApproveDiscount } from "./approval";
 import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
-import { audit, ownVenue, touchOrder, type Actor } from "./audit";
+import { audit, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
+import { callWhenReady } from "./pickup";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
 import type { CashMoveInput, DiscountInput, PayInput } from "../model/till-schemas";
@@ -96,16 +97,20 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
     });
     const venueId = lines[0]?.order.venueId ?? null;
     for (const line of lines) ownVenue(actor, line.order.venueId);
-    await prisma.$transaction(async (tx) => {
+    const called = await prisma.$transaction(async (tx) => {
         const done = await tx.hospitalityOrderLine.updateMany({
             where: { id: { in: [...lineIds] }, status: ready ? "sent" : "ready" },
             data: ready ? { status: "ready", readyAt: new Date() } : { status: "sent", readyAt: null }
         });
         if (done.count > 0 && venueId) {
             await audit(tx, actor, { venueId, orderId: lines[0]?.orderId ?? null, kind: "kitchen.mark", payload: { lineIds, ready } });
+            return callWhenReady(tx, [...new Set(lines.map((l) => l.orderId))], actor, venueId);
         }
+        return false;
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "kitchen" });
+    // A takeaway called (or recalled) by this bump changes the calling screen too.
+    if (called) publishHospitalityChange({ venueId, actorId: actor.id, topic: "orders" });
 }
 
 /**
@@ -147,15 +152,6 @@ export async function setDiscount(input: DiscountInput, actor: Actor, approve: A
 /** The shift open at a venue, or null. */
 export async function openShift(venueId: string) {
     return prisma.hospitalityShift.findFirst({ where: { venueId, closedAt: null }, orderBy: { openedAt: "desc" } });
-}
-
-async function nextNumber(tx: Prisma.TransactionClient, key: string): Promise<number> {
-    const row = await tx.hospitalityCounter.upsert({
-        where: { key },
-        create: { key, value: 1 },
-        update: { value: { increment: 1 } }
-    });
-    return row.value;
 }
 
 /**

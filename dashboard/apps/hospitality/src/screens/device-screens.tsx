@@ -10,6 +10,7 @@ import { DegradedBanner } from "./connection";
 import { useHospitalityT } from "./i18n";
 import { ServiceScreen } from "./service-screen";
 import { KitchenScreen } from "./kitchen-screen";
+import { CallingScreen } from "./calling-screen";
 import { useEffect, useRef, useState } from "react";
 import { Button, ToastProvider } from "@polaris/ui";
 import { displayUserCode } from "../model/device-link";
@@ -85,18 +86,20 @@ export function LinkScreen() {
     );
 }
 
-type Work = "service" | "kitchen";
+type Work = "service" | "kitchen" | "calling";
+const WORKS: readonly Work[] = ["service", "kitchen", "calling"];
 const WORK_KEY = "hospitality:device-work";
 
 function readWork(): Work {
     try {
-        return localStorage.getItem(WORK_KEY) === "kitchen" ? "kitchen" : "service";
+        const kept = localStorage.getItem(WORK_KEY);
+        return WORKS.find((x) => x === kept) ?? "service";
     } catch {
         return "service";
     }
 }
 
-/** A linked device: the work screen at once, and one switch between service and kitchen. */
+/** A linked device: the work screen at once, and one switch between service, kitchen and the calling screen. */
 export function DeviceWork(props: { name: string }) {
     const t = useHospitalityT();
     const [work, setWork] = useState<Work>("service");
@@ -118,7 +121,7 @@ export function DeviceWork(props: { name: string }) {
         <ToastProvider>
             <div className="flex min-h-dvh min-w-0 flex-col bg-background">
                 <nav className="flex min-w-0 items-center gap-1 border-b px-3 py-1.5" aria-label={t("tabs.label")}>
-                    {(["service", "kitchen"] as const).map((x) => (
+                    {WORKS.map((x) => (
                         <Button key={x} className={TOUCH} variant={x === work ? "secondary" : "ghost"} aria-pressed={x === work} onClick={() => choose(x)}>
                             {t(`tabs.${x}`)}
                         </Button>
@@ -128,7 +131,7 @@ export function DeviceWork(props: { name: string }) {
                     </span>
                 </nav>
                 <DegradedBanner />
-                {work === "kitchen" ? <KitchenScreen /> : <ServiceScreen manager={false} />}
+                {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : <ServiceScreen manager={false} />}
             </div>
         </ToastProvider>
     );

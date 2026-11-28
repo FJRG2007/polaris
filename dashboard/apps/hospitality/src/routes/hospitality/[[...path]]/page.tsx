@@ -1,6 +1,6 @@
 /**
  * Hospitality: `/hospitality` is service (the floor and its orders) and
- * `/hospitality/kitchen` the kitchen display, `/hospitality/till` the till and
+ * `/hospitality/kitchen` the kitchen display, `/hospitality/calling` the takeaway calling screen, `/hospitality/till` the till and
  * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices. The server hands over the frame and nothing
  * else; the screens read their data in the browser, so the tabs are on screen
  * before any request has left.
@@ -13,6 +13,7 @@ import { hospitalityT } from "../../../lib/i18n";
 import { HospitalityScreen } from "../../../screens/menu-screen";
 import { ServiceScreen } from "../../../screens/service-screen";
 import { KitchenScreen } from "../../../screens/kitchen-screen";
+import { CallingScreen } from "../../../screens/calling-screen";
 import { TillScreen } from "../../../screens/till-screen";
 import { DevicesScreen } from "../../../screens/devices-screen";
 import { DegradedBanner } from "../../../screens/connection";
@@ -22,6 +23,7 @@ export const dynamic = "force-dynamic";
 const TABS = [
     { path: "", key: "tabs.service" },
     { path: "kitchen", key: "tabs.kitchen" },
+    { path: "calling", key: "tabs.calling" },
     { path: "till", key: "tabs.till" },
     { path: "menu", key: "tabs.menu" },
     { path: "devices", key: "tabs.devices" }
@@ -65,6 +67,8 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
                 <HospitalityScreen manager={manager} />
             ) : tab === "kitchen" ? (
                 <KitchenScreen />
+            ) : tab === "calling" ? (
+                <CallingScreen />
             ) : tab === "till" ? (
                 <TillScreen manager={manager} />
             ) : tab === "devices" ? (

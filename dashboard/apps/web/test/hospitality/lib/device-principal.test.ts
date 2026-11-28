@@ -59,7 +59,7 @@ describe("hospitality device principal", () => {
         await expect(orders.sendLines("o-b", null, device)).rejects.toMatchObject(refused);
         await expect(orders.removeLine("l-b", device)).rejects.toMatchObject(refused);
         await expect(orders.moveOrder("o-b", "t", device)).rejects.toMatchObject(refused);
-        await expect(orders.openOrder({ id: line, venueId: "venue-b", tableId: null, label: "", covers: 1 }, device)).rejects.toMatchObject(refused);
+        await expect(orders.openOrder({ id: line, venueId: "venue-b", tableId: null, label: "", covers: 1, takeaway: false }, device)).rejects.toMatchObject(refused);
         await expect(till.pay({ orderId: "o-b", payments: [] }, device)).rejects.toMatchObject(refused);
         await expect(till.markLines(["l-b"], true, device)).rejects.toMatchObject(refused);
         await expect(till.markBilled("o-b", device)).rejects.toMatchObject(refused);

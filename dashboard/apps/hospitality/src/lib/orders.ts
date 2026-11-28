@@ -18,7 +18,8 @@ import { modifierGroupSchema } from "../model/schemas";
 import { effectiveRate, readRates } from "../model/tax-presets";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
-import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
+import { audit, LIVE, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
+import { pickupKey, pickupLabel } from "../model/pickup";
 import { publishHospitalityChange } from "./live";
 import type { Approve } from "./approval";
 import type { AddLinesInput, FloorInput, HandoverInput, LineSeatInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
@@ -88,6 +89,9 @@ export interface OrderView {
     /** Sent back with a change, so a change made on a stale view is refused. */
     readonly version: number;
     readonly updatedByName: string;
+    /** A takeaway's number and when it was called, null for a table's check. */
+    readonly pickupNo: number | null;
+    readonly readyAt: string | null;
 }
 
 export interface ServiceView {
@@ -193,7 +197,9 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 paid: order.payments.reduce((sum, p) => sum + p.amount + p.rounding, 0),
                 paidLineIds: order.payments.flatMap((p) => p.lineIds),
                 version: order.version,
-                updatedByName: order.updatedByName
+                updatedByName: order.updatedByName,
+                pickupNo: order.pickupNo ?? null,
+                readyAt: order.readyAt?.toISOString() ?? null
             };
         })
     };
@@ -238,13 +244,19 @@ export async function openOrder(input: OpenOrderInput, actor: Actor): Promise<st
 function createOrder(input: OpenOrderInput, actor: Actor) {
     return prisma.$transaction(async (tx) => {
         const venue = await tx.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { pricesIncludeTax: true } });
+        // A takeaway gets the venue's next number of the day. A replay of an open already stored
+        // takes no number; two replays racing may skip one, never share one.
+        const pickupNo = input.takeaway && !input.tableId && !(await tx.hospitalityOrder.findUnique({ where: { id: input.id }, select: { id: true } }))
+            ? await nextNumber(tx, pickupKey(input.venueId, new Date()))
+            : null;
         const made = await tx.hospitalityOrder.createMany({
             data: [
                 {
                     id: input.id,
                     venueId: input.venueId,
                     tableId: input.tableId,
-                    label: input.label,
+                    label: input.label || (pickupNo === null ? "" : pickupLabel(pickupNo)),
+                    pickupNo,
                     covers: input.covers,
                     waiterId: actor.device ? null : actor.id,
                     waiterName: actor.name,
@@ -257,7 +269,7 @@ function createOrder(input: OpenOrderInput, actor: Actor) {
         if (made.count > 0) {
             // Guests sitting down at a table left to clean: it was clean enough for them.
             if (input.tableId) await tx.hospitalityTable.updateMany({ where: { id: input.tableId, dirtySince: { not: null } }, data: { dirtySince: null } });
-            await audit(tx, actor, { venueId: input.venueId, orderId: input.id, kind: "order.open", payload: { tableId: input.tableId, label: input.label, covers: input.covers } });
+            await audit(tx, actor, { venueId: input.venueId, orderId: input.id, kind: "order.open", payload: { tableId: input.tableId, label: input.label, covers: input.covers, pickupNo } });
         }
     });
 }

@@ -16,6 +16,12 @@ export const TABLE_SHAPES = ["square", "round", "long"] as const;
 
 export const venueOnly = z.object({ venueId: id });
 
+/** Call a takeaway order (ready) or take the call back; collected takes it off the screen. */
+export const callInput = z.object({ orderId: id, ready: z.boolean() });
+export const collectInput = z.object({ orderId: id, collected: z.boolean().default(true) });
+/** The calling screen's load: the signed-in person's venue, or the device's. */
+export const callingInput = z.object({ venueId: id.nullable() });
+
 /** How many guests sit at an order's table: the floor fills that many chairs. */
 export const coversInput = z.object({ orderId: id, covers: z.number().int().min(0).max(500) });
 
@@ -24,7 +30,9 @@ export const openOrderInput = z.object({
     venueId: id,
     tableId: id.nullable(),
     label: z.string().trim().max(60).default(""),
-    covers: z.number().int().min(0).max(500).default(0)
+    covers: z.number().int().min(0).max(500).default(0),
+    // A takeaway or counter order: no table, a number the customer is called by.
+    takeaway: z.boolean().default(false)
 });
 export type OpenOrderInput = z.infer<typeof openOrderInput>;
 

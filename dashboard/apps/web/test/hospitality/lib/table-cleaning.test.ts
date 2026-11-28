@@ -62,7 +62,7 @@ describe("hospitality tables left to clean", () => {
     });
 
     it("the next guests sitting down clear it", async () => {
-        await orders.openOrder({ id: ORDER, venueId: "v", tableId: TABLE, label: "", covers: 2 }, waiter);
+        await orders.openOrder({ id: ORDER, venueId: "v", tableId: TABLE, label: "", covers: 2, takeaway: false }, waiter);
         expect(db.updateMany).toHaveBeenCalledWith({ where: { id: TABLE, dirtySince: { not: null } }, data: { dirtySince: null } });
     });
 });
