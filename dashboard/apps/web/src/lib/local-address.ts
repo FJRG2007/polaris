@@ -125,6 +125,50 @@ export async function findLocalAddress(): Promise<LocalOffer | null> {
     return unasked ? { origin: unasked, proven: false } : null;
 }
 
+/**
+ * Whether this device can use the instance's LAN name (`lan-<ip>.<base>`), asked
+ * from the device itself while the domain answers: the name resolves only through
+ * public DNS, and a router's DNS rebinding protection drops public names that
+ * resolve to private addresses, which is the one thing that keeps a plain browser
+ * from moving on its own when the domain drops.
+ *
+ * - `none`: this Polaris publishes no LAN name (no deploy domain or wildcard yet).
+ * - `works`: the name answered as this same Polaris, proven by its key.
+ * - `blocked`: it did not; `host`, `ip` and `base` are what the reader types into
+ *   the router (a rebinding exception for `base`, or a local record `host` -> `ip`).
+ */
+export type LanNameCheck =
+    | { readonly kind: "none" }
+    | { readonly kind: "works"; readonly host: string }
+    | { readonly kind: "blocked"; readonly host: string; readonly ip: string; readonly base: string };
+
+/** `lan-192-168-1-2.example.com` -> its address and the domain under it, or null. */
+export function lanNameParts(host: string): { readonly ip: string; readonly base: string } | null {
+    const match = /^lan-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.(.+)$/.exec(host.toLowerCase());
+    if (!match) return null;
+    const octets = match.slice(1, 5).map(Number);
+    if (octets.some((octet) => octet > 255)) return null;
+    return { ip: octets.join("."), base: match[5]! };
+}
+
+export async function checkLanName(): Promise<LanNameCheck> {
+    await rememberInstance();
+    const held = read();
+    const origin = held?.record.addresses.find((address) => {
+        try {
+            const url = new URL(address);
+            return url.protocol === "https:" && lanNameParts(url.hostname) !== null;
+        } catch {
+            return false;
+        }
+    });
+    if (!held || !origin) return { kind: "none" };
+    const host = new URL(origin).hostname;
+    const verdict = await verifyAlternate(origin, held.record, undefined, LOCAL_CHALLENGE_MS).catch(() => null);
+    if (verdict?.kind === "same") return { kind: "works", host };
+    return { kind: "blocked", host, ...lanNameParts(host)! };
+}
+
 /** Where the tab keeps the tickets it was given. Per tab, never `localStorage`. */
 export const HANDOFF_KEY = "polaris.handoff";
 /** Where a carried hand-over waits on the new address until its screen takes it. */
