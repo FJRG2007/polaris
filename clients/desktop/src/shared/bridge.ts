@@ -281,6 +281,8 @@ export interface PolarisDesktop {
         watchLive?(id: string, on: boolean): Promise<boolean>;
         /** Called with a plugin's id and each channel's level (0-100 or null) while it is watched. Absent from an app older than them. */
         onLevels?(listener: (id: string, levels: unknown) => void): () => void;
+        /** Called with a plugin's id and its device's screen as the device shows it (a PNG data URL, or null) while it is watched. Absent from an app older than it. */
+        onFrame?(listener: (id: string, png: unknown) => void): () => void;
         /**
          * The device's official software on this computer, for the install
          * dialog and the plugin's page: `{ kind: "look" }`, `{ kind: "choose",
@@ -893,6 +895,7 @@ export const CHANNELS = {
     pluginsLive: "desktop:plugins-live",
     pluginsLiveGet: "desktop:plugins-live-get",
     pluginsLevels: "desktop:plugins-levels",
+    pluginsFrame: "desktop:plugins-frame",
     pluginsWatch: "desktop:plugins-watch",
     pluginsOfficial: "desktop:plugins-official",
     pluginsAction: "desktop:plugins-action",

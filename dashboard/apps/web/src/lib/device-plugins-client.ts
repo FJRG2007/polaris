@@ -510,3 +510,32 @@ export function usePluginLevels(bridge: Pick<PluginsBridge, "watchLive" | "onLev
     }, [bridge, id]);
     return levels;
 }
+
+const pluginFrameSchema = z.string().max(4_000_000).startsWith("data:image/png;base64,").nullable();
+
+/**
+ * The device's screen as the device itself draws it (a PNG data URL), while
+ * this page is open and seen ([`usePluginLevels`] asks the app to watch).
+ * Null until one arrives, with the screen off, and from an app older than it:
+ * the page then draws its own preview.
+ */
+export function usePluginFrame(bridge: Pick<PluginsBridge, "onFrame"> | null, id: string): string | null {
+    const [frame, setFrame] = useState<string | null>(null);
+    useEffect(() => {
+        if (!bridge?.onFrame) return;
+        const stop = bridge.onFrame((from, value) => {
+            if (from !== id) return;
+            const parsed = pluginFrameSchema.safeParse(value);
+            if (parsed.success) setFrame(parsed.data);
+        });
+        const hidden = () => {
+            if (document.visibilityState !== "visible") setFrame(null);
+        };
+        document.addEventListener("visibilitychange", hidden);
+        return () => {
+            document.removeEventListener("visibilitychange", hidden);
+            stop();
+        };
+    }, [bridge, id]);
+    return frame;
+}
