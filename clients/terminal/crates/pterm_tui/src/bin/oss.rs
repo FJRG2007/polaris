@@ -19,7 +19,6 @@ fn main() -> Result<()> {
             server_config: PtermServerConfig::without_server(),
             oz_config: OzConfig::without_server(),
             telemetry_config: None,
-            crash_reporting_config: None,
             autoupdate_config: None,
             mcp_static_config: None,
         },
