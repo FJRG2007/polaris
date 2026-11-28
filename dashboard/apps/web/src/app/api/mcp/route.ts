@@ -26,9 +26,10 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
-import { mcpTools } from "@/lib/mcp/catalog";
+import { mcpServerFeatures, mcpTools } from "@/lib/mcp/catalog";
+import type { McpServerFeatures } from "@/lib/mcp/resources";
 import { readCappedBody } from "@/lib/request-body";
-import { MCP_SCOPES, type McpScope } from "@/lib/mcp/scope-table";
+import { offeredMcpScopes, type McpScope } from "@/lib/mcp/scope-table";
 import { TURN_TOKEN_PREFIX, readTurnToken } from "@/lib/polar/claude-subscription/mcp-token";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { withKeyUsage } from "@/lib/api-usage/recorder";
@@ -55,6 +56,7 @@ import {
     RPC_INVALID_REQUEST,
     RPC_PARSE_ERROR,
     handleMcpMessage,
+    rpcError,
     toolFailure,
     type JsonRpcResponse,
     type McpCaller,
@@ -142,9 +144,10 @@ const SESSION_SCOPES: McpScope[] = ["tasks.read", "tasks.manage", "agents.read"]
 /** What a subscription chat turn may reach: every tool its person could use
  *  in Polar Chat, except starting and steering agents, for the same reason a
  *  session may not. */
-const TURN_SCOPES: McpScope[] = MCP_SCOPES.filter(
-    (scope) => scope !== "agents.manage" && scope !== "agents.coordinate" && scope !== "agents.report"
-);
+const turnScopes = (): McpScope[] =>
+    offeredMcpScopes().filter(
+        (scope) => scope !== "agents.manage" && scope !== "agents.coordinate" && scope !== "agents.report"
+    );
 
 /** A connected app carries no address rules of its own; its person's still
  *  apply, through `evaluateAccountAccess`. */
@@ -242,7 +245,7 @@ async function callerFor(
     if (token.startsWith(TURN_TOKEN_PREFIX)) {
         const turn = readTurnToken(token);
         if (!turn) return null;
-        const scopes = await sessionScopes(turn.userId, TURN_SCOPES);
+        const scopes = await sessionScopes(turn.userId, turnScopes());
         if (!scopes) return null;
         return { userId: turn.userId, isAdmin: false, scopes };
     }
@@ -275,6 +278,9 @@ async function callerFor(
     return { userId: owner, isAdmin: false, scopes, sessionId: session.id };
 }
 
+/** A read over budget: a server error in JSON-RPC's own range, since a resource has no "isError" result. */
+const RPC_TOO_MANY_CALLS = -32000;
+
 /** Spend a tool call's budgets (see `lib/mcp/call-guard`). Answers the reply
  *  for a call over budget, or null for one that may run - including every
  *  message that is not a tool call, which the handler answers as it always has. */
@@ -283,11 +289,16 @@ async function overBudget(
     caller: McpCaller,
     tools: readonly McpTool<never>[]
 ): Promise<JsonRpcResponse | null> {
-    if (message.method !== "tools/call") return null;
     const id = message.id;
     // A notification is answered with nothing and runs nothing, and a malformed
     // id is the handler's to refuse.
     if (typeof id !== "string" && typeof id !== "number" && id !== null) return null;
+    // Reading a resource runs an app's code, so it spends a read from the same budget a tool call does.
+    if (message.method === "resources/read") {
+        const wait = await spendToolBudget({ name: "resources/read", readOnly: true }, caller);
+        return wait === null ? null : rpcError(id, RPC_TOO_MANY_CALLS, tooManyCalls(wait));
+    }
+    if (message.method !== "tools/call") return null;
     const name = (message.params as { name?: unknown } | undefined)?.name;
     const tool = tools.find((candidate) => candidate.name === name);
     if (!tool) return null;
@@ -317,13 +328,14 @@ async function answer(
     message: Record<string, unknown>,
     caller: McpCaller,
     tools: readonly McpTool<never>[],
-    server: McpServerInfo
+    server: McpServerInfo,
+    features: McpServerFeatures
 ): Promise<JsonRpcResponse | null> {
     const refused = await overBudget(message, caller, tools);
     if (refused) return refused;
     let reply: JsonRpcResponse | null;
     try {
-        reply = await handleMcpMessage(message, tools, caller, server);
+        reply = await handleMcpMessage(message, tools, caller, server, features);
     } catch (error) {
         logMcp(message, caller, null, error);
         throw error;
@@ -427,7 +439,7 @@ export const POST = withKeyUsage(async (request: Request): Promise<Response> => 
     const payload = envelope.data;
 
     const headers = { "MCP-Protocol-Version": MCP_PROTOCOL_VERSION };
-    const tools = await mcpTools();
+    const [tools, features] = await Promise.all([mcpTools(), mcpServerFeatures()]);
     // The icons are on the origin the client used, which is the one it checks.
     const server = { ...SERVER, icons: serverIcons(originOf(request)) };
 
@@ -437,14 +449,14 @@ export const POST = withKeyUsage(async (request: Request): Promise<Response> => 
     if (Array.isArray(payload)) {
         const answers: JsonRpcResponse[] = [];
         for (const message of payload) {
-            const reply = await answer(message, caller, tools, server);
+            const reply = await answer(message, caller, tools, server, features);
             if (reply) answers.push(reply);
         }
         if (answers.length === 0) return new Response(null, { status: 202, headers });
         return Response.json(answers, { headers });
     }
 
-    const reply = await answer(payload, caller, tools, server);
+    const reply = await answer(payload, caller, tools, server, features);
     if (!reply) return new Response(null, { status: 202, headers });
     return Response.json(reply, { headers });
 });

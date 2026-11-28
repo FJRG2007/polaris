@@ -22,6 +22,7 @@ import { readMenuAction } from "../actions/catalog";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRightLeft, Euro, Minus, Move, Percent, Plus, Receipt, Save, Send, Trash2 } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
@@ -85,6 +86,23 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     }, [t, toast]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
+
+    // `?table=4`, as the launcher's "table 4" opens it: that table picked once the floor is read.
+    const askedTable = useSearchParams()?.get("table")?.trim().slice(0, 60) ?? "";
+    const pickedAsked = useRef("");
+    useEffect(() => {
+        if (!service || !askedTable || pickedAsked.current === askedTable) return;
+        pickedAsked.current = askedTable;
+        const wanted = askedTable.toLowerCase();
+        for (const r of service.rooms) {
+            const found = r.tables.find((x) => x.name.trim().toLowerCase() === wanted);
+            if (!found) continue;
+            setRoomId(r.id);
+            setTableId(found.id);
+            return;
+        }
+        toast.show({ title: t("chat.tableUnknown", { name: askedTable }) });
+    }, [service, askedTable, t, toast]);
 
     const room = service?.rooms.find((r) => r.id === roomId) ?? service?.rooms[0] ?? null;
     const byTable = useMemo(() => new Map((service?.orders ?? []).map((o) => [o.tableId, o])), [service]);

@@ -20,7 +20,8 @@
  */
 
 import * as core from "@polaris/core";
-import { Compass, Loader2, Search, X } from "lucide-react";
+import { Compass, CornerDownRight, Loader2, Search, X } from "lucide-react";
+import { launcherCommandEntries } from "@/lib/search/launcher-commands";
 import { useTourEntries } from "@/components/tours/guided-tours";
 import * as recentStore from "@/lib/search/recent";
 import { dropSnapshots } from "@/lib/snapshot-cache";
@@ -942,7 +943,17 @@ export function CommandPalette({
                 ? [{ kind: "ask", id: "ask", group: hostGroup(t, "polar"), question: trimmed }]
                 : [];
 
-        return [...links, ...sum, ...clock, ...remembered, ...commands, ...found, ...ask, ...others];
+        // "table 4": an app's command that takes a value leads, under the app's name.
+        const opened: Row[] = scope
+            ? []
+            : launcherCommandEntries(trimmed, navigation, CornerDownRight).map((entry) => ({
+                  kind: "entry",
+                  id: `entry:${entry.id}`,
+                  group: entry.group,
+                  entry
+              }));
+
+        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...ask, ...others];
     }, [
         host,
         hostRows,
