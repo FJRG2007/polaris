@@ -187,7 +187,11 @@ relabelled as another revision does not verify. A device remembers the
 highest revision it has seen of each edited message (its notes, keyed by
 conversation and message; an opened history version raises it past that
 version), and from then on refuses a lower one as the message - it opens to
-nothing, and its author's device does not edit over it. What no client can
+nothing, and its author's device does not edit over it. A seal does not
+bind the row the server keeps it in, so a server could store a sealed message
+again under a second id and show it twice; a device remembers which row each
+message id opened as on the page (50,000 at most, oldest first) and opens a
+copy under any other row to nothing (audit, 2026-11-28). What no client can
 tell is an edit it has never seen at all: a device that saw only an earlier
 version is shown that one until the server hands it the latest, as with any
 message the server holds back.
