@@ -187,3 +187,67 @@ fn test_unique_skills_does_not_dedupe_different_content() {
         "Skills with different content should not be deduped even if same directory and name"
     );
 }
+
+#[test]
+fn test_unique_skills_prefers_polaris_terminal_over_rook_in_same_repo() {
+    let repo = PathBuf::from("/home/user/repo");
+    let other_repo = PathBuf::from("/home/user/other");
+    let skill = |path: &PathBuf, name: &str, content: &str| ParsedSkill {
+        path: LocalOrRemotePath::Local(path.clone()),
+        name: name.to_string(),
+        description: "A test skill".to_string(),
+        content: content.to_string(),
+        line_range: None,
+        provider: SkillProvider::Pterm,
+        scope: SkillScope::Project,
+    };
+    let current = repo.join(".polaris/terminal/skills/deploy/SKILL.md");
+    let legacy = repo.join(".rook/skills/deploy/SKILL.md");
+    let legacy_only = repo.join(".rook/skills/lint/SKILL.md");
+    let other_legacy = other_repo.join(".rook/skills/deploy/SKILL.md");
+
+    let mut skills_by_path = HashMap::new();
+    // Different content, so only the folder rule can make them one.
+    skills_by_path.insert(
+        LocalOrRemotePath::Local(current.clone()),
+        skill(&current, "deploy", "new"),
+    );
+    skills_by_path.insert(
+        LocalOrRemotePath::Local(legacy.clone()),
+        skill(&legacy, "deploy", "old"),
+    );
+    skills_by_path.insert(
+        LocalOrRemotePath::Local(legacy_only.clone()),
+        skill(&legacy_only, "lint", "lint"),
+    );
+    skills_by_path.insert(
+        LocalOrRemotePath::Local(other_legacy.clone()),
+        skill(&other_legacy, "deploy", "old"),
+    );
+    let skill_paths: Vec<_> = [
+        (&repo, current.clone()),
+        (&repo, legacy),
+        (&repo, legacy_only.clone()),
+        (&other_repo, other_legacy.clone()),
+    ]
+    .into_iter()
+    .map(|(dir, path)| {
+        (
+            LocalOrRemotePath::Local(dir.clone()),
+            LocalOrRemotePath::Local(path),
+        )
+    })
+    .collect();
+
+    let mut kept: Vec<_> = unique_skills(&skill_paths, &skills_by_path)
+        .into_iter()
+        .map(|descriptor| descriptor.reference)
+        .collect();
+    kept.sort_by_key(|reference| format!("{reference:?}"));
+    let mut expected: Vec<_> = [current, legacy_only, other_legacy]
+        .into_iter()
+        .map(|path| SkillReference::Path(LocalOrRemotePath::Local(path)))
+        .collect();
+    expected.sort_by_key(|reference| format!("{reference:?}"));
+    assert_eq!(kept, expected);
+}
