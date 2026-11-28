@@ -267,9 +267,9 @@
         "label": "Servicio",
         "hint": "Mesas abiertas, comensales y lo que espera en el pase.",
         "busy": "En servicio",
-        "quiet": "Tranquilo",
+        "quiet": "Calma",
         "open": "Mesas abiertas",
-        "covers": "Comensales",
+        "covers": "Cubiertos",
         "waiting": "En el pase"
     },
     "automation": {
