@@ -136,8 +136,10 @@ export interface RichTextEditorProps {
      * shared space anywhere else in Polaris.
      */
     mentionsIn?: string | null;
-    /** Offer `@polar` without a conversation: a task's thread, where Polar
-     *  answers as a comment. Where there is a conversation it is offered anyway. */
+    /** Offer `@polar`. By default wherever there is a conversation; true also
+     *  offers it without one (a task's thread, where Polar answers as a
+     *  comment), false hides it in one where Polar does not reach - a sealed
+     *  chat, or one with advanced chat privacy (`lib/chat/apps-off.ts`). */
     polarMentions?: boolean;
     /**
      * Whether @ offers `@everyone` and `@here` in that conversation.
@@ -267,7 +269,7 @@ export function RichTextEditor({
     leadingBlankLine = false,
     onPasteFiles,
     mentionsIn = null,
-    polarMentions = false,
+    polarMentions,
     roomMentions = true,
     slashCommands,
     mentionSource = null,
@@ -355,7 +357,7 @@ export function RichTextEditor({
             mentionExtension(
                 search,
                 mentionsIn !== null && roomMentions,
-                mentionsIn !== null || polarMentions,
+                polarMentions ?? mentionsIn !== null,
                 (id) => words.current(`editor.mentions.${id}`),
                 () => seededPeople(known.current)
             ),

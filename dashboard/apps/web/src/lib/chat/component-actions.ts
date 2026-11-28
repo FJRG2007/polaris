@@ -39,6 +39,8 @@ export interface ComponentPress {
 export interface MessagePatch {
     readonly body?: string;
     readonly components?: readonly MessageComponentInput[];
+    /** False: not an edit - no "edited" mark and no earlier version kept. */
+    readonly edited?: boolean;
 }
 
 /** A follow-up answer to the press: a new message, ephemeral to the presser when asked. */
@@ -197,13 +199,10 @@ async function retryPolar({ user, message }: Pressed): Promise<void> {
     }
     // The answer spends the asker's access and limits, so only they ask again.
     if (asked.authorId !== user.id) throw new ChatAccessError({ key: "errors.componentNotYours" });
-    // A sealed question has no words here: Polar's device opens it, and seals the new answer over the old.
-    if (asked.e2eeEpoch != null) {
-        const { retrySealedPolar } = await import("./e2ee/sealed-polar");
-        const question = { channelId: asked.channelId, messageId: asked.id, authorId: user.id, parentId: asked.parentId, replyToId: asked.replyToId };
-        if (!(await retrySealedPolar(question, message.id))) throw new ChatAccessError({ key: "errors.componentGone" });
-        return;
-    }
+    // Polar never answers in a sealed conversation, nor where advanced chat privacy is on (BUG-0079).
+    const { appsOffError, requireAppsOn } = await import("./apps-off");
+    if (asked.e2eeEpoch != null) throw appsOffError("sealed");
+    await requireAppsOn(asked.channelId);
     const { answerPolarMention } = await import("./polar-mention");
     await answerPolarMention(
         {

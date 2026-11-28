@@ -40,6 +40,7 @@ import { planMediaSend, type EditedMedia } from "./media-edit";
 import { useKeyboardDictates, usePhone } from "@/components/use-phone";
 import { AttachSheet } from "./attach-sheet";
 import { watchKeyboard } from "@/lib/chat/keyboard-height";
+import { asksAnApp } from "@/lib/chat/chat-command";
 import { speechRecognizer, useDictation, usePrivateDictation } from "./use-dictation";
 import { VideoPreview } from "@/components/video-preview";
 import { ImageViewer } from "@/components/image-viewer";
@@ -147,7 +148,8 @@ export function Composer({
     onSend,
     canShareFromDrive = false,
     canViewOnce = false,
-    polarMentions = false,
+    polarMentions,
+    appsOff,
     onSchedule,
     onPoll,
     onLocation,
@@ -348,8 +350,12 @@ export function Composer({
     /** Whether a photo or video here may be sent to be seen once, on a phone. */
     canViewOnce?: boolean;
     /** Offer `@polar` where there is no conversation to mention people of - a
-     *  task's thread, where Polar answers as a comment. */
+     *  task's thread, where Polar answers as a comment. False hides it. */
     polarMentions?: boolean;
+    /** Why Polar and app commands are off in this conversation (sealed, or
+     *  advanced chat privacy), shown when a message asks them anyway - the
+     *  same rule the server refuses by (`lib/chat/apps-off.ts`). */
+    appsOff?: string;
     /** A GIF or sticker chosen from the picker. Its own path rather than a
      *  staged file: it is already somewhere, and it is the whole message. */
     onMedia?: (address: string) => void | Promise<void>;
@@ -930,6 +936,10 @@ export function Composer({
         if (disabled || tooLong || (!text && files.length === 0 && kept.length === 0)) return;
         // An edit that puts back the words already there changes nothing.
         if (editing && !isDirty(editing.body, text)) return onCancelEdit?.();
+        if (appsOff && asksAnApp(text)) {
+            setRefused(appsOff);
+            return;
+        }
         let translation: core.ChatSentTranslation | undefined;
         let words = text;
         // Seen once goes as written: a translation shown first would be a second
@@ -1700,7 +1710,7 @@ export function Composer({
                         // this account shares a Tasks space with, which is what
                         // it used to offer and is a different question entirely.
                         mentionsIn={channelId}
-                        polarMentions={polarMentions}
+                        polarMentions={appsOff ? false : polarMentions}
                         roomMentions={roomMentions}
                         slashCommands={commands}
                         mentionSource={mentionSource}

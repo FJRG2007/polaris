@@ -2652,6 +2652,7 @@
             "message": "Mensaje",
             "replyTo": "En respuesta a"
         },
+        "callApproved": "Aprobado.",
         "callCancelled": "Cancelado. No se ha cambiado nada."
     },
     "gameServerCard": {

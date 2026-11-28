@@ -104,7 +104,7 @@ const { handleMls } = await import("@/lib/chat/e2ee/mls-handler");
 const { MlsDevice, MlsRequestError } = await import("@/lib/chat/e2ee/mls-client");
 const { IndexedDbMlsStore } = await import("@polaris/core-rs/mls-store");
 const { forgetServiceDevice, withServiceDevice } = await import("@/lib/chat/e2ee/service-device");
-const { answerSealedPolar, approveSealedPolar, cancelSealedPolar, retrySealedPolar } = await import("@/lib/chat/e2ee/sealed-polar");
+const { cancelSealedPolar } = await import("@/lib/chat/e2ee/sealed-polar");
 const { postThroughWebhook } = await import("@/lib/chat/webhooks");
 const { pressComponent } = await import("@/lib/chat/component-actions");
 const { encodeSealedContent, decodeSealedContent } = await import("@/lib/chat/e2ee/sealed-chat");
@@ -121,7 +121,6 @@ const nativeDir = join(dirname(fileURLToPath(import.meta.url)), "../../../../../
 const nativeFile = existsSync(nativeDir) ? readdirSync(nativeDir).find((f) => f.startsWith(`polaris-core.${process.platform}-${process.arch}`)) : undefined;
 if (process.env.POLARIS_REQUIRE_CORE_RS_NATIVE && !nativeFile) throw new Error(`no Node binding of @polaris/core-rs for ${process.platform}-${process.arch} in ${nativeDir}`);
 
-const QUESTION = { channelId: CHANNEL, authorId: ALICE, parentId: null, replyToId: null };
 
 beforeEach(() => {
     process.env.POLARIS_INTERNAL_CHAT_E2EE = "1";
@@ -133,28 +132,6 @@ beforeEach(() => {
     state.updates = [];
     state.held = [];
     state.members = new Set([`${ALICE}:${CHANNEL}`]);
-});
-
-describe("Polar in a sealed conversation, before anything is opened", () => {
-    it("does nothing while sealed chat is off", async () => {
-        delete process.env.POLARIS_INTERNAL_CHAT_E2EE;
-        expect(await answerSealedPolar({ ...QUESTION, messageId: crypto.randomUUID() })).toBeNull();
-        expect(state.tables.mlsStoreEntry ?? []).toEqual([]);
-    });
-
-    it("does not open its device where it was added before (BUG-0079)", async () => {
-        state.tables.chatServiceMember = [{ channelId: CHANNEL, service: "polar", addedById: ALICE }];
-        state.members.add(`${POLAR_SERVICE_ID}:${CHANNEL}`);
-        expect(await answerSealedPolar({ ...QUESTION, messageId: crypto.randomUUID() })).toBeNull();
-        expect(state.tables.mlsStoreEntry ?? []).toEqual([]);
-        expect(state.asked).toEqual([]);
-    });
-
-    it("does not open its device where nobody added it", async () => {
-        expect(await answerSealedPolar({ ...QUESTION, messageId: crypto.randomUUID() })).toBeNull();
-        expect(state.tables.mlsStoreEntry ?? []).toEqual([]);
-        expect(state.asked).toEqual([]);
-    });
 });
 
 describe.skipIf(!nativeFile)("Polar and a webhook against a person's device", () => {
@@ -197,16 +174,10 @@ describe.skipIf(!nativeFile)("Polar and a webhook against a person's device", ()
         await addPolar();
         await say(person, "the build is green");
         const asked = await say(person, "@polar what did I say?");
-        // Nothing runs in the background of the send any more; asked directly, it refuses too.
-        expect(await answerSealedPolar({ ...QUESTION, messageId: asked })).toBeNull();
-        expect(await retrySealedPolar({ ...QUESTION, messageId: asked }, crypto.randomUUID())).toBeNull();
-        let ran = false;
-        const approved = await approveSealedPolar({ ...QUESTION, messageId: asked }, crypto.randomUUID(), async () => {
-            ran = true;
-            return [];
-        });
-        expect(approved).toBe(false);
-        expect(ran).toBe(false);
+        // Nothing runs in the background of the send any more: Approve and Try
+        // again refuse a sealed question (test/chat/polar-calls.test.ts).
+        expect(asked).toBeTruthy();
+        await new Promise((resolve) => setTimeout(resolve, 50));
         expect(state.asked).toEqual([]);
         expect(state.tables.chatMessage?.some((r) => r.agent === "polar") ?? false).toBe(false);
     }, 30_000);

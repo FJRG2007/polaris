@@ -318,6 +318,16 @@ on the device, through `openSealed`, with the same page cache.
 
 ## Server-run members: the design (decided; access built)
 
+**Polar is no longer one of them (2026-11-28, BUG-0079 / VULN-0053).** At the
+owner's request this reverses the earlier decision below: Polar and app
+commands (`/polar`, `/task`) are off in every sealed conversation, as with
+advanced chat privacy, through one check (`lib/chat/apps-off.ts`). Polar's
+device never opens a question there, it cannot be added to a sealed
+conversation (removing it where it was added before still works, and "Cancel"
+under an old sealed offer still seals the cancelled line), and the composer
+hides the commands with the reason. Webhooks and the game bridge keep their
+devices as described. What follows about Polar is kept as history.
+
 Polar and webhooks take part as MLS members the server runs (proposal 7),
 through the Node binding and `mls-store.ts`:
 
