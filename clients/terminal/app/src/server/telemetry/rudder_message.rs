@@ -11,19 +11,6 @@ use serde_json::Value;
 
 use crate::auth::UserUid;
 
-/// An enum containing all values which may be sent to RudderStack's API.
-#[derive(PartialEq, Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum Message {
-    Identify(Identify),
-    Track(Track),
-    Page(Page),
-    Screen(Screen),
-    Group(Group),
-    Alias(Alias),
-    Batch(Batch),
-}
-
 /// An identify event.
 #[derive(PartialEq, Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Identify {
@@ -203,25 +190,6 @@ pub struct Alias {
     /// Integrations to route this message to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integrations: Option<Value>,
-}
-
-/// A batch of events.
-#[derive(PartialEq, Debug, Clone, Serialize, Deserialize, Default)]
-pub struct Batch {
-    /// The batch of messages to send.
-    pub batch: Vec<BatchMessageItem>,
-
-    /// Context associated with this message.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<Value>,
-
-    /// Integrations to route this message to.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub integrations: Option<Value>,
-
-    /// The timestamp associated with this message.
-    #[serde(rename = "originalTimestamp", skip_serializing_if = "Option::is_none")]
-    pub original_timestamp: Option<DateTime<Utc>>,
 }
 
 /// An enum containing all messages which may be placed inside a batch.
