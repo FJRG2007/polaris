@@ -43,7 +43,7 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
     // The till is a manager's: a waiter is not offered the tab at all.
     if (MANAGER_ONLY.has(tab) && !manager) notFound();
     return (
-        <div className="flex min-h-0 min-w-0 flex-col">
+        <div className="flex h-full min-h-0 min-w-0 flex-col">
             <nav className="flex min-w-0 gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label={t("tabs.label")}>
                 {TABS.filter((x) => manager || !MANAGER_ONLY.has(x.path)).map((x) => (
                     <Link

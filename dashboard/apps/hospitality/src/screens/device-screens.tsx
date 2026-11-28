@@ -114,7 +114,7 @@ export function DeviceWork(props: { name: string }) {
     };
     return (
         <ToastProvider>
-            <div className="flex min-h-dvh min-w-0 flex-col bg-background">
+            <div className="flex h-dvh min-w-0 flex-col bg-background">
                 <nav className="flex min-w-0 items-center gap-1 border-b px-3 py-1.5" aria-label={t("tabs.label")}>
                     {(["service", "kitchen"] as const).map((x) => (
                         <Button key={x} className={TOUCH} variant={x === work ? "secondary" : "ghost"} aria-pressed={x === work} onClick={() => choose(x)}>
@@ -126,7 +126,14 @@ export function DeviceWork(props: { name: string }) {
                     </span>
                 </nav>
                 <DegradedBanner />
-                {work === "kitchen" ? <KitchenScreen /> : <ServiceScreen manager={false} />}
+                {/* The screen is the window: the order's total and Send never scroll out of it. */}
+                {work === "kitchen" ? (
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                        <KitchenScreen />
+                    </div>
+                ) : (
+                    <ServiceScreen manager={false} />
+                )}
             </div>
         </ToastProvider>
     );

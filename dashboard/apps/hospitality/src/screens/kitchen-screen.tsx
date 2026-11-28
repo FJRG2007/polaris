@@ -15,6 +15,7 @@ import { useOfflineQueue } from "./offline";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { LoadFailed } from "./states";
+import { TOUCH } from "./touch";
 import { Button, EmptyState, Select, Skeleton, cn, useToast } from "@polaris/ui";
 
 function minutesSince(iso: string, now: number): number {
@@ -115,17 +116,17 @@ export function KitchenScreen() {
                             <article
                                 key={ticket.orderId}
                                 className={cn(
-                                    "flex min-w-0 flex-col rounded-lg border-2 bg-background",
+                                    "flex max-h-[80dvh] min-w-0 flex-col rounded-lg border-2 bg-background",
                                     waited >= 20 ? "border-red-600" : waited >= 10 ? "border-amber-500" : "border-green-600"
                                 )}
                             >
-                                <header className="flex min-w-0 items-center gap-2 border-b p-2">
+                                <header className="flex min-w-0 shrink-0 items-center gap-2 border-b p-2">
                                     <span className={cn("min-w-0 flex-1 truncate font-bold", mode === "basic" ? "text-2xl" : "text-lg")} title={ticket.table}>
                                         {ticket.table}
                                     </span>
                                     <span className="shrink-0 tabular-nums">{t("kitchen.minutes", { count: waited })}</span>
                                 </header>
-                                <ul className="flex flex-col">
+                                <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                                     {ticket.lines.map((line) => (
                                         <li key={line.id}>
                                             <button
@@ -143,7 +144,7 @@ export function KitchenScreen() {
                                         </li>
                                     ))}
                                 </ul>
-                                <Button className="m-2" size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
+                                <Button className={cn("m-2 shrink-0", TOUCH)} size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
                                     <Check aria-hidden /> {t("kitchen.allReady")}
                                 </Button>
                             </article>

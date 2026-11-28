@@ -17,6 +17,8 @@ import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog } from "./order-dialogs";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
+import { searchProducts } from "../model/product-search";
+import { Highlight, NoMatch, ProductSearch } from "./product-search";
 import { markBilledAction } from "../actions/till";
 import { lineTotal, orderTotals } from "../model/pricing";
 import { TABLE_SHAPES } from "../model/order-schemas";
@@ -106,7 +108,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     if (!venueId || !room) return <NoVenue manager={manager} />;
 
     return (
-        <div className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col md:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
             <section className={cn("min-h-0 min-w-0 flex-1 flex-col overflow-auto p-3", table ? "hidden md:flex" : "flex")}>
                 <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
                     {service.rooms.map((r) => (
@@ -335,7 +337,13 @@ function OrderPanel(props: {
     const [moving, setMoving] = useState(false);
     /** The product whose options are being picked, and the draft it edits (null: a new one). */
     const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
-    const products = mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
+    const [query, setQuery] = useState("");
+    const searching = query.trim() !== "";
+    const categoryName = (id: string) => props.menu.categories.find((c) => c.id === id)?.name ?? "";
+    // A search looks through the whole menu, best match first; otherwise the chosen category, best sellers first.
+    const products = searching
+        ? searchProducts(props.menu.products, query, categoryName)
+        : mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
     const preview = orderTotals([
         ...sent,
@@ -426,7 +434,7 @@ function OrderPanel(props: {
 
     return (
         <section className="flex min-h-0 w-full min-w-0 flex-col border-s bg-background md:w-[28rem] lg:w-[34rem]">
-            <header className="flex min-w-0 items-center gap-2 border-b p-2">
+            <header className="flex min-w-0 shrink-0 items-center gap-2 border-b p-2">
                 <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
                     <ArrowLeft aria-hidden />
                 </Button>
@@ -445,32 +453,52 @@ function OrderPanel(props: {
                     options={COURSES.map((c) => ({ value: c, label: t(`order.courses.${c}`) }))}
                 />
             </header>
-            <div className="flex min-w-0 gap-1.5 overflow-x-auto border-b p-2">
+            <div className="shrink-0 border-b p-2">
+                <ProductSearch value={query} onChange={setQuery} large={props.basic} />
+            </div>
+            <div className="flex min-w-0 shrink-0 gap-1.5 overflow-x-auto border-b p-2">
                 {props.menu.categories.map((c) => (
-                    <Button className={TOUCH} key={c.id} size={props.basic ? "lg" : "sm"} variant={c.id === category ? "primary" : "outline"} onClick={() => setCategory(c.id)}>
+                    <Button
+                        className={TOUCH}
+                        key={c.id}
+                        size={props.basic ? "lg" : "sm"}
+                        variant={!searching && c.id === category ? "primary" : "outline"}
+                        onClick={() => {
+                            setCategory(c.id);
+                            setQuery("");
+                        }}
+                    >
                         <span className="max-w-32 truncate" title={c.name}>{c.name}</span>
                     </Button>
                 ))}
             </div>
-            <div className={cn("grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto p-2", props.basic ? "grid-cols-2" : "grid-cols-3")}>
-                {products.map((p) => (
-                    <button
-                        key={p.id}
-                        type="button"
-                        disabled={!p.available}
-                        onClick={() => add(p)}
-                        className={cn(
-                            "flex min-w-0 flex-col items-start rounded-lg border p-2 text-start active:scale-[0.98]",
-                            props.basic ? "min-h-20 text-base" : "min-h-14 text-sm",
-                            !p.available && "opacity-40"
-                        )}
-                    >
-                        <span className="w-full truncate font-medium" title={p.name}>{p.name}</span>
-                        <span className="tabular-nums text-muted-foreground">{p.available ? money(p.price) : t("menu.soldOut")}</span>
-                    </button>
-                ))}
-            </div>
-            <div className="max-h-[40%] min-h-0 overflow-y-auto border-t p-2">
+            {searching && products.length === 0 ? (
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                    <NoMatch query={query} onClear={() => setQuery("")} />
+                </div>
+            ) : (
+                <div className={cn("grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-2", props.basic ? "grid-cols-2" : "grid-cols-3")}>
+                    {products.map((p) => (
+                        <button
+                            key={p.id}
+                            type="button"
+                            disabled={!p.available}
+                            onClick={() => add(p)}
+                            className={cn(
+                                "flex min-w-0 flex-col items-start rounded-lg border p-2 text-start active:scale-[0.98]",
+                                props.basic ? "min-h-20 text-base" : "min-h-14 text-sm",
+                                !p.available && "opacity-40"
+                            )}
+                        >
+                            <span className="line-clamp-2 w-full break-words font-medium" title={p.name}>
+                                <Highlight text={p.name} query={query} />
+                            </span>
+                            <span className="tabular-nums text-muted-foreground">{p.available ? money(p.price) : t("menu.soldOut")}</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+            <div className="max-h-[40%] min-h-0 shrink overflow-y-auto overscroll-contain border-t p-2">
                 {sent.map((l) => (
                     <div key={l.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
@@ -501,23 +529,18 @@ function OrderPanel(props: {
                     </div>
                 ))}
             </div>
-            <footer className="flex min-w-0 flex-wrap items-center gap-2 border-t p-2">
-                <span className="min-w-0 flex-1 truncate text-lg font-semibold tabular-nums">{money(preview.total)}</span>
-                {queue.waiting > 0 ? (
-                    <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-xs" title={t("offline.waitingHint")}>
-                        {t("offline.waiting", { count: queue.waiting })}
-                    </span>
-                ) : null}
+            {/* Pinned under the lines: the total, Pay and Send are always on screen, whatever the order's length. */}
+            <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                 {props.order ? (
-                    <>
+                    <div className="flex min-w-0 gap-2 overflow-x-auto">
                         {props.manager ? (
-                            <Button className={TOUCH} variant="outline" size="lg" onClick={() => setDiscounting("order")}>
+                            <Button className={cn("shrink-0", TOUCH)} variant="outline" onClick={() => setDiscounting("order")}>
                                 <Percent aria-hidden /> {t("discount.title")}
                             </Button>
                         ) : null}
-                        <Button className={TOUCH}
+                        <Button
+                            className={cn("shrink-0", TOUCH)}
                             variant="outline"
-                            size="lg"
                             onClick={() =>
                                 props.order &&
                                 unwrap(() => markBilledAction({ orderId: props.order!.id }), t("errors.saveFailed"))
@@ -527,20 +550,30 @@ function OrderPanel(props: {
                         >
                             <Receipt aria-hidden /> {t("order.bill")}
                         </Button>
-                        <Button className={TOUCH} variant="outline" size="lg" disabled={!sent.some((l) => l.sentAt)} onClick={repeat}>
+                        <Button className={cn("shrink-0", TOUCH)} variant="outline" disabled={!sent.some((l) => l.sentAt)} onClick={repeat}>
                             <Repeat aria-hidden /> {t("order.repeat")}
                         </Button>
-                        <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setMoving(true)}>
+                        <Button className={cn("shrink-0", TOUCH)} variant="outline" disabled={drafts.length > 0} onClick={() => setMoving(true)}>
                             <ArrowRightLeft aria-hidden /> {t("order.move")}
                         </Button>
-                        <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setPaying(true)}>
+                    </div>
+                ) : null}
+                <div className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-lg font-semibold tabular-nums" aria-live="polite">{money(preview.total)}</span>
+                    {queue.waiting > 0 ? (
+                        <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-xs" title={t("offline.waitingHint")}>
+                            {t("offline.waiting", { count: queue.waiting })}
+                        </span>
+                    ) : null}
+                    {props.order ? (
+                        <Button className={cn("shrink-0", TOUCH)} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setPaying(true)}>
                             <Euro aria-hidden /> {t("order.pay")}
                         </Button>
-                    </>
-                ) : null}
-                <Button className={TOUCH} size="lg" onClick={send} disabled={sending || (drafts.length === 0 && !sent.some((l) => l.status === "pending"))}>
-                    <Send aria-hidden /> {t("order.send")}
-                </Button>
+                    ) : null}
+                    <Button className={cn("shrink-0", TOUCH)} size="lg" onClick={send} disabled={sending || (drafts.length === 0 && !sent.some((l) => l.status === "pending"))}>
+                        <Send aria-hidden /> {t("order.send")}
+                    </Button>
+                </div>
             </footer>
             {paying && props.order ? (
                 <PayDialog

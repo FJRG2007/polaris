@@ -275,11 +275,11 @@ export function PayDialog(props: { order: OrderView; currency: string; queue: Of
         });
     return (
         <Dialog open onOpenChange={(isOpen) => !isOpen && props.onClose()}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="flex flex-col overflow-hidden sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>{t("pay.title", { amount: money(total) })}</DialogTitle>
                 </DialogHeader>
-                <div className="flex max-h-[75dvh] flex-col gap-3 overflow-y-auto">
+                <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
                     <div className="grid grid-cols-3 gap-1.5">
                         {(["whole", "items", "even"] as const).map((m) => (
                             <Button className={TOUCH} key={m} size="sm" variant={mode === m ? "primary" : "outline"} aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -352,15 +352,19 @@ export function PayDialog(props: { order: OrderView; currency: string; queue: Of
                             </div>
                             {typed !== null && typed > total ? <p className="text-lg font-semibold">{t("pay.change", { amount: money(changeDue(total, typed)) })}</p> : null}
                             {typed !== null && typed < total && typed > 0 ? <p className="text-sm text-muted-foreground">{t("pay.short", { amount: money(total - typed) })}</p> : null}
-                            <Button className={TOUCH} size="lg" disabled={pending} onClick={() => pay("card", 0)}>
-                                <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
-                            </Button>
-                            {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}
                         </>
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("pay.pickItems")}</p>
                     )}
                 </div>
+                {due > 0 ? (
+                    <div className="mt-3 flex shrink-0 flex-col gap-2">
+                        {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}
+                        <Button className={TOUCH} size="lg" disabled={pending} onClick={() => pay("card", 0)}>
+                            <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
+                        </Button>
+                    </div>
+                ) : null}
             </DialogContent>
         </Dialog>
     );

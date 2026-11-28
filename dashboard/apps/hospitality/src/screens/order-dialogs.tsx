@@ -32,11 +32,11 @@ export function LineDialog(props: {
     const choice = chooseModifiers(groups, ids);
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="flex flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="truncate">{props.product.name}</DialogTitle>
                 </DialogHeader>
-                <div className="flex max-h-[70dvh] flex-col gap-4 overflow-y-auto">
+                <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1">
                     {groups.map((group) => {
                         const count = ids.filter((id) => group.options.some((o) => o.id === id)).length;
                         return (
@@ -71,7 +71,7 @@ export function LineDialog(props: {
                     })}
                     <Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder={t("order.note")} aria-label={t("order.note")} />
                 </div>
-                <Button className={TOUCH} size="lg" disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
+                <Button className={`mt-4 shrink-0 ${TOUCH}`} size="lg" disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
                     <Check aria-hidden /> {t("order.add")}
                 </Button>
             </DialogContent>
@@ -124,11 +124,11 @@ export function MoveDialog(props: {
 
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="flex flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t("move.title")}</DialogTitle>
                 </DialogHeader>
-                <div className="flex max-h-[70dvh] flex-col gap-4 overflow-y-auto">
+                <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1">
                     <div className="grid grid-cols-2 gap-2">
                         <Button className={TOUCH} variant={whole ? "primary" : "outline"} aria-pressed={whole} onClick={() => setWhole(true)}>{t("move.whole")}</Button>
                         <Button className={TOUCH} variant={whole ? "outline" : "primary"} aria-pressed={!whole} onClick={() => setWhole(false)}>{t("move.some")}</Button>
@@ -173,7 +173,7 @@ export function MoveDialog(props: {
                     ))}
                     {target && props.busy.has(target) ? <p className="text-sm text-muted-foreground">{t("move.joins", { table: targetName })}</p> : null}
                 </div>
-                <Button className={TOUCH} size="lg" disabled={!ready} onClick={move}>
+                <Button className={`mt-4 shrink-0 ${TOUCH}`} size="lg" disabled={!ready} onClick={move}>
                     <ArrowRightLeft aria-hidden /> {t("move.confirm")}
                 </Button>
             </DialogContent>
