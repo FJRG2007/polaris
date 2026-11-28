@@ -25,6 +25,7 @@ import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
 import { ReasonPicker } from "./reason-picker";
+import { seatChosen, seatsOn, toggleSeat } from "../model/seats";
 import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
 import { voidOrderAction } from "../actions/orders";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, X } from "lucide-react";
@@ -411,6 +412,22 @@ export function PayDialog(props: {
                             </Button>
                         ))}
                     </div>
+                    {mode === "items" && seatsOn(open).length > 0 ? (
+                        <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t("seats.split")}>
+                            {seatsOn(open).map((s) => (
+                                <Button
+                                    className={TOUCH}
+                                    key={s}
+                                    size="sm"
+                                    variant={seatChosen(open, s, chosen) ? "primary" : "outline"}
+                                    aria-pressed={seatChosen(open, s, chosen)}
+                                    onClick={() => setChosen((all) => toggleSeat(open, s, all))}
+                                >
+                                    {t("seats.seat", { seat: s })}
+                                </Button>
+                            ))}
+                        </div>
+                    ) : null}
                     {mode === "items" ? (
                         <ul className="flex flex-col gap-1">
                             {open.map((l) => (
@@ -423,6 +440,7 @@ export function PayDialog(props: {
                                     >
                                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
                                         <span className="min-w-0 flex-1 truncate" title={l.name}>{l.name}</span>
+                                        {l.seat > 0 ? <span className="shrink-0 text-xs text-muted-foreground">{t("seats.short", { seat: l.seat })}</span> : null}
                                         <span className="shrink-0 tabular-nums">{money(lineTotal(l))}</span>
                                     </button>
                                 </li>

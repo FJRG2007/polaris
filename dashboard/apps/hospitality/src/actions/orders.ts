@@ -14,7 +14,7 @@ import * as staff from "../lib/staff";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, coversInput, floorInput, handoverInput, lineOnly, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
@@ -85,6 +85,16 @@ export async function remakeLineAction(raw: unknown): Promise<Outcome<{ fired: s
         const { orderId, fired } = await orders.remakeLine(input.data, user);
         const printed = fired.length ? await printing.quietly("remake", () => printing.printKitchen(orderId, fired, user)) : {};
         return { fired, orderId, printed };
+    });
+}
+
+/** A line moved to another guest's seat, also after it was sent. */
+export async function setLineSeatAction(raw: unknown): Promise<Outcome<object>> {
+    const input = lineSeatInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        await orders.setLineSeat(input.data, user);
+        return {};
     });
 }
 

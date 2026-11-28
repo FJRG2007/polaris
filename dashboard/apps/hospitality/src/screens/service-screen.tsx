@@ -34,7 +34,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
-import { markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
+import { markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { sendOrQueue, useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
@@ -348,6 +348,34 @@ function OrderPanel(props: {
         }
     };
 
+    /** Seats moved here and not yet back from the server: shown at once, dropped again if refused. */
+    const [movedSeats, setMovedSeats] = useState<ReadonlyMap<string, number>>(new Map());
+    const seatOf = (l: LineView) => movedSeats.get(l.id) ?? l.seat;
+    const moveSeat = (line: LineView, to: number) => {
+        if (seatOf(line) === to) return;
+        const forget = () => setMovedSeats((all) => {
+            const next = new Map(all);
+            next.delete(line.id);
+            return next;
+        });
+        setMovedSeats((all) => new Map(all).set(line.id, to));
+        unwrap(() => setLineSeatAction({ lineId: line.id, seat: to }), t("errors.saveFailed"))
+            .then(() => props.onChanged())
+            .catch((caught: Error) => {
+                forget();
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            });
+    };
+    // A move stays shown until the check read back carries it.
+    useEffect(() => {
+        setMovedSeats((all) => {
+            const lines = props.order?.lines ?? [];
+            const left = new Map([...all].filter(([id, seat]) => lines.some((l) => l.id === id && l.seat !== seat)));
+            return left.size === all.size ? all : left;
+        });
+    }, [props.order?.lines]);
+    const seatOptions = [{ value: "0", label: t("seats.shared") }, ...Array.from({ length: Math.max(covers, ...sent.map((l) => l.seat)) }, (_, i) => ({ value: String(i + 1), label: t("seats.seat", { seat: i + 1 }) }))];
+
     /** A sent line made again at no charge; its station gets the order at once. */
     const remake = (line: LineView, reason: string) =>
         unwrap(() => remakeLineAction({ id: crypto.randomUUID(), lineId: line.id, reason }), t("errors.saveFailed")).then((answer) => {
@@ -489,7 +517,16 @@ function OrderPanel(props: {
                 {sent.map((l) => (
                     <div key={l.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
-                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", l.seat > 0 ? t("seats.seat", { seat: l.seat }) : "", ...l.modifiers.map((m) => m.name), l.note]} />
+                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", covers <= 1 && seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...l.modifiers.map((m) => m.name), l.note]} />
+                        {covers > 1 ? (
+                            <Select
+                                className="h-11 w-24 shrink-0"
+                                aria-label={t("seats.move", { name: l.name })}
+                                value={String(seatOf(l))}
+                                onValueChange={(v) => moveSeat(l, Number(v))}
+                                options={seatOptions}
+                            />
+                        ) : null}
                         <span className="shrink-0 text-xs text-muted-foreground">
                             {l.status === "pending" && !firesNow(l, sent, true) ? t("courses.held") : t(`order.status.${lineStatus(l.status)}`)}
                         </span>

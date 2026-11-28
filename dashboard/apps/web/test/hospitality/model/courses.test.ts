@@ -1,0 +1,59 @@
+/**
+ * Course hold ("marchar"): drinks always go, a held send fires only the course
+ * the table is on, and "Fire next" names the lowest course still waiting.
+ */
+
+import { describe, expect, it } from "vitest";
+import { currentCourse, firesNow, nextCourse } from "@polaris-app/hospitality/src/model/courses";
+
+const l = (course: number, status = "pending") => ({ course, status });
+
+describe("hospitality courses", () => {
+    it("has no current course with only drinks or nothing", () => {
+        expect(currentCourse([])).toBeNull();
+        expect(currentCourse([l(0), l(0, "sent")])).toBeNull();
+    });
+
+    it("is the first course taken when nothing numbered is fired", () => {
+        expect(currentCourse([l(3), l(2), l(0, "sent")])).toBe(2);
+    });
+
+    it("is the highest course fired once one is, voids not counted", () => {
+        expect(currentCourse([l(1, "sent"), l(2, "ready"), l(3)])).toBe(2);
+        expect(currentCourse([l(1, "sent"), l(3, "void"), l(2)])).toBe(1);
+    });
+
+    it("fires everything pending without hold, and never a sent line", () => {
+        const all = [l(0), l(1), l(3), l(2, "sent")];
+        expect(all.map((x) => firesNow(x, all, false))).toEqual([true, true, true, false]);
+    });
+
+    it("holds later courses: drinks and the current course go, the rest wait", () => {
+        const all = [l(0), l(1), l(2), l(3)];
+        expect(all.map((x) => firesNow(x, all, true))).toEqual([true, true, false, false]);
+        expect(nextCourse(all)).toBe(2);
+    });
+
+    it("a line added to a course already fired goes with the next send", () => {
+        const all = [l(1, "sent"), l(2, "sent"), l(1), l(2), l(3)];
+        expect(all.map((x) => firesNow(x, all, true))).toEqual([false, false, true, true, false]);
+        expect(nextCourse(all)).toBe(3);
+    });
+
+    it("has nothing next when no course is held", () => {
+        expect(nextCourse([l(0), l(1, "sent")])).toBeNull();
+        expect(nextCourse([l(1, "sent"), l(1)])).toBeNull();
+    });
+
+    it("fire next then hold again walks the courses in order", () => {
+        let lines = [l(1), l(2), l(3)];
+        const fired: number[] = [];
+        for (let round = 0; round < 3; round++) {
+            const go = round === 0 ? lines.filter((x) => firesNow(x, lines, true)) : lines.filter((x) => x.status === "pending" && x.course === nextCourse(lines));
+            fired.push(...go.map((x) => x.course));
+            lines = lines.map((x) => (go.includes(x) ? { ...x, status: "sent" } : x));
+        }
+        expect(fired).toEqual([1, 2, 3]);
+        expect(nextCourse(lines)).toBeNull();
+    });
+});

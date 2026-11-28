@@ -38,7 +38,13 @@ describe("hospitality repeat round", () => {
         const lines = [line("beer", second, { quantity: 3, modifiers: [{ name: "Lemon" }] }), line("wine", second), line("gone", second)];
         const round = repeatRound(lines, [beer, wine, water]);
         expect(round.missing).toBe(2);
-        expect(round.lines).toEqual([{ product: beer, quantity: 3, course: 0, note: "", modifierIds: ["o-lemon"] }]);
+        expect(round.lines).toEqual([{ product: beer, quantity: 3, course: 0, note: "", seat: 0, modifierIds: ["o-lemon"] }]);
+    });
+
+    it("repeats to the same seat and never takes a remake for the last round", () => {
+        const lines = [{ ...line("beer", first), seat: 2 }, { ...line("beer", second), remakeOf: "x" }];
+        expect(lastRound(lines)).toEqual([lines[0]]);
+        expect(repeatRound(lines, [beer]).lines).toEqual([expect.objectContaining({ product: beer, seat: 2 })]);
     });
 });
 

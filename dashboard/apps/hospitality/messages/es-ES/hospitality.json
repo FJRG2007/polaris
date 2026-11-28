@@ -679,7 +679,9 @@
         "label": "Puesto",
         "shared": "Común",
         "seat": "Puesto {seat}",
-        "short": "P{seat}"
+        "short": "P{seat}",
+        "split": "Pagar por puesto",
+        "move": "Puesto de {name}"
     },
     "courses": {
         "held": "espera",

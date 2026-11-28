@@ -679,7 +679,9 @@
         "label": "Seat",
         "shared": "Shared",
         "seat": "Seat {seat}",
-        "short": "S{seat}"
+        "short": "S{seat}",
+        "split": "Split by seat",
+        "move": "Seat for {name}"
     },
     "courses": {
         "held": "held",

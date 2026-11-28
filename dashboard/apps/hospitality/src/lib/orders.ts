@@ -21,7 +21,7 @@ import { HospitalityRefusal } from "./outcome";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
 import type { Approve } from "./approval";
-import type { AddLinesInput, FloorInput, HandoverInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
+import type { AddLinesInput, FloorInput, HandoverInput, LineSeatInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
 import { orderTotals, type Discount, type OrderTotals, type PricedModifier } from "../model/pricing";
 
 export interface TableView {
@@ -421,6 +421,24 @@ export async function remakeLine(input: RemakeInput, actor: Actor): Promise<{ or
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
     return { orderId: order.id, fired: [input.id] };
+}
+
+/**
+ * A line moved to another guest's seat (0 = shared), sent or not, so the
+ * bill can be split by seat after the kitchen already has it. Prices and
+ * the kitchen are untouched; the same seat again changes nothing.
+ */
+export async function setLineSeat(input: LineSeatInput, actor: Actor): Promise<void> {
+    const line = await prisma.hospitalityOrderLine.findUnique({ where: { id: input.lineId }, select: { id: true, orderId: true, status: true, seat: true } });
+    if (!line || line.status === "void") throw new HospitalityRefusal("orders.gone");
+    const order = await liveOrder(line.orderId, actor);
+    if (line.seat === input.seat) return;
+    await prisma.$transaction(async (tx) => {
+        await touchOrder(tx, order.id, actor);
+        await tx.hospitalityOrderLine.update({ where: { id: line.id }, data: { seat: input.seat } });
+        await audit(tx, actor, { venueId: order.venueId, orderId: order.id, subjectId: line.id, kind: "line.seat", payload: { from: line.seat, to: input.seat } });
+    });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
 }
 
 /** Fires what is still pending and answers how many lines went. */

@@ -135,7 +135,11 @@ export function KitchenScreen() {
                                             >
                                                 <span className="w-7 shrink-0 text-end font-bold tabular-nums">{line.quantity}</span>
                                                 <span className="flex min-w-0 flex-1 flex-col">
-                                                    <span className="truncate font-medium" title={line.name}>{line.name}</span>
+                                                    <span className="flex min-w-0 items-center gap-1.5">
+                                                        <span className="min-w-0 truncate font-medium" title={line.name}>{line.name}</span>
+                                                        {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums">{t("seats.short", { seat: line.seat })}</span> : null}
+                                                        {line.remake ? <span className="shrink-0 rounded bg-amber-100 px-1 text-xs font-bold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">{t("remake.badge")}</span> : null}
+                                                    </span>
                                                     {line.modifiers.length ? <span className="text-sm text-muted-foreground">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm text-amber-700 dark:text-amber-400">{line.note}</span> : null}
                                                 </span>

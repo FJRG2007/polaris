@@ -58,6 +58,10 @@ export const sendInput = z.object({ orderId: id, course: z.number().int().min(0)
 export const remakeInput = z.object({ id, lineId: id, reason: z.string().trim().min(1).max(200) });
 export type RemakeInput = z.infer<typeof remakeInput>;
 
+/** Moving a line to another guest (0 = shared), sent or not; the split by seat reads it. */
+export const lineSeatInput = z.object({ lineId: id, seat: z.number().int().min(0).max(99) });
+export type LineSeatInput = z.infer<typeof lineSeatInput>;
+
 export const lineOnly = z.object({ lineId: id, version });
 
 /** Taking a line off; one the kitchen already has says why (a tap on one of the venue's reasons). */
