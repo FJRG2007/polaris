@@ -142,9 +142,21 @@ export interface PolarisCarry {
     give(data: unknown): unknown;
 }
 
+/**
+ * What the desktop app asks the page before it moves an open window to the
+ * proven local address: whether nothing would be lost, and what the screen hands
+ * over (already encoded as `CARRY_FRAGMENT...`). The app owns the move and the
+ * ticket; the page only answers.
+ */
+export interface PolarisMoveCheck {
+    safe(): boolean;
+    carry(): Promise<string>;
+}
+
 declare global {
     interface Window {
         polarisCarry?: PolarisCarry;
+        polarisMoveCheck?: PolarisMoveCheck;
     }
 }
 
@@ -206,6 +218,11 @@ async function takeCarry(): Promise<string> {
     } catch {
         return "";
     }
+}
+
+/** Answer the desktop app's questions before it moves this window (`PolarisMoveCheck`). */
+export function answerMoveCheck(safe: () => boolean): void {
+    window.polarisMoveCheck = { safe, carry: takeCarry };
 }
 
 /**

@@ -35,6 +35,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useNetworkState } from "@enigmax/primitives/react/network";
 import { checkForNewBuild } from "@/lib/new-build";
 import {
+    answerMoveCheck,
     findLocalAddress,
     heldTicket,
     isLocalOrigin,
@@ -80,6 +81,7 @@ export function ConnectionBanner() {
 
     useEffect(() => {
         receiveCarry();
+        answerMoveCheck(safeToReload);
         void rememberInstance().then(refreshHandoff);
     }, []);
 

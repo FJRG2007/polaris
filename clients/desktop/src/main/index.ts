@@ -74,6 +74,9 @@ import {
     failedLoadStep,
     HANDOFF_STORAGE_KEY,
     readHandoffTickets,
+    readMoveCheck,
+    MOVE_CHECK_SCRIPT,
+    OPEN_PAGE_CHECK_MS,
     samePlaceOn,
     signedInLoad,
     titleWith,
@@ -146,6 +149,9 @@ let alternate: string | null = null;
  *  usual address (`keepHandoffTickets`), so a move can arrive signed in. */
 let handoffTickets: HandoffTickets | null = null;
 let ticketReader: ReturnType<typeof setInterval> | undefined;
+/** Checks an open window on the usual address still answers (`moveOpenPage`). */
+let openPageWatcher: ReturnType<typeof setInterval> | undefined;
+let movingOpenPage = false;
 /** Asks the usual address again while the windows are on the alternate. */
 let recheck: ReturnType<typeof setInterval> | null = null;
 
@@ -312,7 +318,7 @@ async function provenAddress(): Promise<{ readonly origin: string; readonly untr
 
 /** Put the main window on `to` - an alternate the failover proved, or null for
  *  the usual address - at the place it is on now. */
-function moveTo(window: BrowserWindow, to: string | null, from = window.webContents.getURL()): void {
+function moveTo(window: BrowserWindow, to: string | null, from = window.webContents.getURL(), carry = ""): void {
     const primary = current;
     if (!primary) return;
     const origin = to ?? primary;
@@ -323,7 +329,7 @@ function moveTo(window: BrowserWindow, to: string | null, from = window.webConte
     window.setTitle(titleWith(window.webContents.getTitle(), to ? addressWords(primary) : null));
     // To a proven alternate with a ticket the page was given for it: arrive signed
     // in (`signedInLoad`). The ticket is single-use, so it is dropped here.
-    const signedIn = to ? signedInLoad(to, from, handoffTickets) : null;
+    const signedIn = to ? signedInLoad(to, from, handoffTickets, Date.now(), carry) : null;
     if (to && signedIn) {
         const { [to]: _used, ...rest } = handoffTickets ?? {};
         handoffTickets = rest;
@@ -334,6 +340,41 @@ function moveTo(window: BrowserWindow, to: string | null, from = window.webConte
         return;
     }
     void window.loadURL(samePlaceOn(from, origin) ?? `${origin}${START}`);
+}
+
+/**
+ * The window is open on the usual address and its page is still there, but the
+ * usual address stopped answering: move it to the proven local address now,
+ * signed in, instead of waiting for a load to fail. Only with a ticket for exactly
+ * that address, only when the page says nothing would be lost, never during a
+ * call; its screen's hand-over rides along. Otherwise the window stays, and the
+ * next check - or a failed load - tries again.
+ */
+async function moveOpenPage(window: BrowserWindow): Promise<void> {
+    const primary = current;
+    if (movingOpenPage || !primary || alternate || window.isDestroyed()) return;
+    const failover = failoverFor(primary);
+    if (!failover || window.webContents.isLoading()) return;
+    const from = window.webContents.getURL();
+    try {
+        if (new URL(from).origin !== new URL(primary).origin) return;
+    } catch {
+        return;
+    }
+    movingOpenPage = true;
+    try {
+        const resolved = await failover.resolve().catch(() => primary);
+        if (resolved === primary || current !== primary || alternate || window.isDestroyed()) return;
+        if (!signedInLoad(resolved, from, handoffTickets) || holdsCall(window.webContents)) return;
+        const answer: unknown = await window.webContents.executeJavaScript(MOVE_CHECK_SCRIPT, true).catch(() => null);
+        const check = readMoveCheck(answer);
+        if (!check.safe || current !== primary || alternate || window.isDestroyed()) return;
+        if (window.webContents.getURL() !== from) return;
+        showNotice({ title: "Polaris", body: addressWords(primary) ?? undefined, tag: "polaris-address", silent: true, once: true });
+        moveTo(window, resolved, from, check.carry);
+    } finally {
+        movingOpenPage = false;
+    }
 }
 
 /** Read the page's tickets while it is a Polaris page on the usual address. An
@@ -532,6 +573,14 @@ function openMain(url: string): void {
                             ticketReader = undefined;
                         } else if (!alternate && !offline) keepHandoffTickets(window);
                     }, 10 * 60_000);
+                }
+                if (!openPageWatcher) {
+                    openPageWatcher = setInterval(() => {
+                        if (window.isDestroyed()) {
+                            clearInterval(openPageWatcher);
+                            openPageWatcher = undefined;
+                        } else if (!alternate && !offline && !failingOver) void moveOpenPage(window);
+                    }, OPEN_PAGE_CHECK_MS);
                 }
             }
             return;

@@ -159,7 +159,8 @@ export function signedInLoad(
     to: string,
     from: string,
     tickets: HandoffTickets | null,
-    now: number = Date.now()
+    now: number = Date.now(),
+    carry = ""
 ): { readonly url: string; readonly body: string } | null {
     const held = tickets?.[to];
     if (!held || held.expiresAt <= now) return null;
@@ -171,7 +172,42 @@ export function signedInLoad(
         // An unreadable place lands on the front page.
     }
     return {
-        url: `${to}/api/instance/handoff/redeem`,
+        // The hand-over rides in the fragment, which survives the redirect and never
+        // reaches a server (`receiveCarry` on the page reads it back).
+        url: `${to}/api/instance/handoff/redeem${carry}`,
         body: new URLSearchParams({ ticket: held.ticket, to: path }).toString()
     };
+}
+
+/** How often an open window on the usual address checks that it still answers. */
+export const OPEN_PAGE_CHECK_MS = 15_000;
+
+/** The fragment the page encodes its hand-over in (`CARRY_FRAGMENT` in the web app). */
+const CARRY_FRAGMENT = "#polaris-carry=";
+/** A hand-over larger than this is dropped rather than put in a URL. */
+const CARRY_MAX = 64 * 1024;
+
+/**
+ * Asked of an open page before the window moves it: whether nothing on it would
+ * be lost by leaving (`window.polarisMoveCheck` in the web app), and what its
+ * screen hands over. A page without the check - an older dashboard - answers null.
+ */
+export const MOVE_CHECK_SCRIPT = `(async () => {
+    const check = window.polarisMoveCheck;
+    if (!check || typeof check.safe !== "function") return null;
+    if (!check.safe()) return { safe: false, carry: "" };
+    return { safe: true, carry: await check.carry() };
+})()`;
+
+/** Read the page's answer. Anything unexpected is "not safe"; a malformed hand-over is dropped. */
+export function readMoveCheck(raw: unknown): { readonly safe: boolean; readonly carry: string } {
+    if (!raw || typeof raw !== "object") return { safe: false, carry: "" };
+    const { safe, carry } = raw as { safe?: unknown; carry?: unknown };
+    if (safe !== true) return { safe: false, carry: "" };
+    const valid =
+        typeof carry === "string" &&
+        carry.length <= CARRY_MAX &&
+        carry.startsWith(CARRY_FRAGMENT) &&
+        /^[A-Za-z0-9_-]*$/.test(carry.slice(CARRY_FRAGMENT.length));
+    return { safe: true, carry: valid ? carry : "" };
 }
