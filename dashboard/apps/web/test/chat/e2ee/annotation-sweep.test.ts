@@ -108,8 +108,8 @@ vi.mock("@polaris/db", () => {
     };
     return { Prisma: { DbNull: null }, prisma };
 });
-vi.mock("@/lib/chat/e2ee/flag", () => ({ chatE2eeEnabled: () => true }));
-vi.mock("@/lib/chat/e2ee/sealed-conversation", () => ({ conversationSealed: async () => db.sealed }));
+vi.mock("@/lib/chat/e2ee/flag", () => ({ chatE2eeEnabled: async () => true, chatE2eeAccounts: async () => true, sealingAllowed: async () => true }));
+vi.mock("@/lib/chat/e2ee/sealed-conversation", () => ({ conversationSealed: async () => db.sealed, sealedAlready: async () => db.sealed }));
 vi.mock("@/lib/chat/e2ee/legacy-migration", () => ({
     audienceOf: async () => [U1, U2],
     backupReady: async () => true,

@@ -35,8 +35,8 @@
  */
 
 import { prisma } from "@polaris/db";
-import { chatE2eeEnabled } from "./flag";
-import { conversationSealed } from "./sealed-conversation";
+import { chatE2eeAccounts, sealingAllowed } from "./flag";
+import { conversationSealed, sealedAlready } from "./sealed-conversation";
 import * as content from "@polaris/chat-crypto/message-content";
 import { SWEEP_EPOCH_FLOOR, SWEEP_EPOCH_TOP } from "./mls-history-keys";
 import { audienceOf, backupReady, sealToMembers } from "./legacy-migration";
@@ -236,8 +236,10 @@ async function hasClear(channelId: string, kept: readonly Pair[] = []): Promise<
  * verify), or `off`.
  */
 export async function sweepConversation(channelId: string): Promise<SweepOutcome> {
-    if (!chatE2eeEnabled()) return "off";
-    if (!(await conversationSealed(channelId))) return "none";
+    // In a pilot, only a chat under test is swept.
+    if (!(await sealingAllowed(channelId))) return "off";
+    // Chosen for the pilot is not enough: only a group or a cut has anything to sweep into.
+    if (!(await conversationSealed(channelId)) || !(await sealedAlready(channelId))) return "none";
     const migration = await prisma.chatMigration.findUnique({ where: { channelId }, select: { state: true } });
     if (migration?.state === "rolledBack") return "none";
     if (!(await hasClear(channelId))) return "none";
@@ -316,7 +318,7 @@ async function nextSealed(after: string | null, take: number): Promise<string[]>
  */
 export async function runAnnotationSweep(options: { pauseMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<Record<SweepOutcome, number>> {
     const counts: Record<SweepOutcome, number> = { sealed: 0, kept: 0, none: 0, pending: 0, failed: 0, off: 0 };
-    if (!chatE2eeEnabled() || !(await backupReady())) return counts;
+    if (!(await chatE2eeAccounts()) || !(await backupReady())) return counts;
     const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     let after: string | null = null;
     for (;;) {

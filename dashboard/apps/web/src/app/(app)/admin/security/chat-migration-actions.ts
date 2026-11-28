@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
-import { chatE2eeEnabled } from "@/lib/chat/e2ee/flag";
+import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import * as migration from "@/lib/chat/e2ee/legacy-migration";
 
 const channelId = z.string().trim().uuid();
@@ -14,7 +14,7 @@ export async function rollBackChatMigrationAction(input: unknown): Promise<{ res
     const user = await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = channelId.safeParse(input);
-    if (!parsed.success || !chatE2eeEnabled()) return { error: t("security.chatMigration.errors.notFound") };
+    if (!parsed.success || !(await sealedChatServed())) return { error: t("security.chatMigration.errors.notFound") };
     try {
         const outcome = await migration.rollBackConversation(parsed.data);
         if (outcome === "notCut") return { error: t("security.chatMigration.errors.notCut") };
@@ -32,7 +32,7 @@ export async function migrateChatAgainAction(input: unknown): Promise<{ ok: true
     const user = await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = channelId.safeParse(input);
-    if (!parsed.success || !chatE2eeEnabled()) return { error: t("security.chatMigration.errors.notFound") };
+    if (!parsed.success || !(await sealedChatServed())) return { error: t("security.chatMigration.errors.notFound") };
     if (!(await migration.migrateAgain(parsed.data))) return { error: t("security.chatMigration.errors.notRolledBack") };
     await recordAudit({ actorId: user.id, action: "chat.migration.retry", targetType: "chatChannel", targetId: parsed.data });
     return { ok: true };

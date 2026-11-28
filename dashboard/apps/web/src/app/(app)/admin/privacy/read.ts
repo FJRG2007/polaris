@@ -38,7 +38,7 @@ export async function readPrivacy(): Promise<PrivacyData> {
     return {
         publicProfiles: stored.get(PUBLIC_KEY) === "true",
         linkPreviews: stored.get(LINK_PREVIEWS_KEY) !== "off",
-        sealedDeviceDays: sealedChatServed() ? inactiveDaysFrom(stored.get(INACTIVE_DEVICE_DAYS_SETTING)) : null,
+        sealedDeviceDays: (await sealedChatServed()) ? inactiveDaysFrom(stored.get(INACTIVE_DEVICE_DAYS_SETTING)) : null,
         defaults: Object.fromEntries(
             core.PRIVACY_FIELDS.map((field) => [
                 field,

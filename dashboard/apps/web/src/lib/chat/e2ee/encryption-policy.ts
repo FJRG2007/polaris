@@ -133,7 +133,7 @@ export async function sealedHeadcount(target: SeatTarget): Promise<number | null
  */
 export async function refuseSealedPastCap(target: SeatTarget, adding: number): Promise<boolean> {
     // Nothing is sealed while sealed chat is off, so nothing is capped either.
-    if (adding <= 0 || !sealedChatServed()) return false;
+    if (adding <= 0 || !(await sealedChatServed())) return false;
     const current = await sealedHeadcount(target);
     if (current === null) return false;
     const seats = seatsAfter(current, adding);
