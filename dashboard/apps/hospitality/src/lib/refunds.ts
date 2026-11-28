@@ -1,0 +1,272 @@
+/**
+ * After the check is paid: money given back, a check reopened, a table that
+ * left without paying. Each needs a reason and a manager (`approve`), each is
+ * in the audit trail, and none edits what was paid - the database refuses
+ * that. A refund is a row of its own in the shift it was given in, so the Z of
+ * that shift subtracts it (cash refunds from the drawer too); a check paid in
+ * a closed shift is corrected the same way, in today's shift. Reopening gives
+ * back everything left on the check and copies its lines onto a new one (or
+ * onto the check already open at that table), which is charged as any other.
+ *
+ * Server-only.
+ */
+
+import { openShift } from "./till";
+import { readDiscount } from "./orders";
+import { randomUUID } from "node:crypto";
+import { Prisma, prisma } from "@polaris/db";
+import { HospitalityRefusal } from "./outcome";
+import { publishHospitalityChange } from "./live";
+import type { Approve, Approver } from "./approval";
+import { lineTotal, orderTotals } from "../model/pricing";
+import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
+import { refundable, refundedLines, refundProblem } from "../model/refunds";
+import type { RefundInput, ReopenInput, WalkOutInput } from "../model/till-schemas";
+
+export interface PaidCheck {
+    readonly id: string;
+    readonly ticketNo: string | null;
+    /** paid, or walkout. */
+    readonly status: string;
+    /** The table's name, or the order's own label. */
+    readonly place: string;
+    readonly total: number;
+    readonly closedAt: string | null;
+    readonly lines: ReadonlyArray<{ id: string; name: string; quantity: number; total: number; refunded: boolean }>;
+    /** What is still there to give back, per method. */
+    readonly refundable: ReadonlyArray<{ method: string; accountId: string | null; amount: number }>;
+    readonly refunded: number;
+    /** The check it was reopened into, when it was. */
+    readonly reopenedTo: string | null;
+}
+
+const CHECK_INCLUDE = {
+    lines: { where: { status: { not: "void" } }, orderBy: { createdAt: "asc" } },
+    payments: { select: { method: true, amount: true, rounding: true, accountId: true } },
+    refunds: { select: { method: true, amount: true, lineIds: true, accountId: true } }
+} satisfies Prisma.HospitalityOrderInclude;
+
+type CheckRow = Prisma.HospitalityOrderGetPayload<{ include: typeof CHECK_INCLUDE }>;
+
+function linesOf(order: Pick<CheckRow, "lines">) {
+    return order.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) }));
+}
+
+/**
+ * The checks closed in the shift that is open now, newest first - or, with a
+ * ticket number, that one check from any day (a correction after the Z).
+ */
+export async function readPaidChecks(venueId: string, ticketNo?: string): Promise<PaidCheck[]> {
+    const shift = ticketNo ? null : await openShift(venueId);
+    if (!ticketNo && !shift) return [];
+    const orders = await prisma.hospitalityOrder.findMany({
+        where: ticketNo ? { venueId, ticketNo } : { venueId, shiftId: shift!.id, status: { in: ["paid", "walkout"] } },
+        orderBy: { closedAt: "desc" },
+        include: CHECK_INCLUDE,
+        take: 200
+    });
+    const [tables, reopened] = await Promise.all([
+        prisma.hospitalityTable.findMany({ where: { id: { in: orders.flatMap((o) => (o.tableId ? [o.tableId] : [])) } }, select: { id: true, name: true } }),
+        prisma.hospitalityOrder.findMany({ where: { reopenedFrom: { in: orders.map((o) => o.id) } }, select: { id: true, reopenedFrom: true } })
+    ]);
+    const names = new Map(tables.map((t) => [t.id, t.name]));
+    const reopenedTo = new Map(reopened.map((o) => [o.reopenedFrom, o.id]));
+    return orders.map((o) => {
+        const done = refundedLines(o.refunds);
+        return {
+            id: o.id,
+            ticketNo: o.ticketNo,
+            status: o.status,
+            place: (o.tableId && names.get(o.tableId)) || o.label,
+            total: o.total,
+            closedAt: o.closedAt?.toISOString() ?? null,
+            lines: linesOf(o).map((l) => ({ id: l.id, name: l.name, quantity: l.quantity, total: lineTotal(l), refunded: done.has(l.id) })),
+            refundable: o.status === "paid" ? refundable(o.payments, o.refunds) : [],
+            refunded: o.refunds.reduce((s, r) => s + r.amount, 0),
+            reopenedTo: reopenedTo.get(o.id) ?? null
+        };
+    });
+}
+
+async function paidCheck(orderId: string, actor: Actor) {
+    const order = await prisma.hospitalityOrder.findUnique({ where: { id: orderId }, select: { id: true, venueId: true, status: true } });
+    if (!order) throw new HospitalityRefusal("orders.gone");
+    ownVenue(actor, order.venueId);
+    if (order.status !== "paid") throw new HospitalityRefusal("refund.notPaid");
+    return order;
+}
+
+/** The row lock on a paid check (its version is the one thing the database lets change). */
+async function lockPaid(tx: Prisma.TransactionClient, orderId: string, actor: Actor): Promise<CheckRow> {
+    const done = await tx.hospitalityOrder.updateMany({ where: { id: orderId, status: "paid" }, data: { version: { increment: 1 }, updatedByName: actor.name } });
+    if (done.count === 0) throw new HospitalityRefusal("refund.notPaid");
+    return tx.hospitalityOrder.findUniqueOrThrow({ where: { id: orderId }, include: CHECK_INCLUDE });
+}
+
+function by(approvedBy: Approver, actor: Actor) {
+    return { approvedById: approvedBy.via === "account" ? approvedBy.id : null, approvedByName: approvedBy.name, byId: actor.device ? null : actor.id, byName: actor.name };
+}
+
+/** Money given back on a paid check. Answers what is left to give back on it. */
+export async function refund(input: RefundInput, actor: Actor, approve: Approve): Promise<{ left: number }> {
+    const head = await paidCheck(input.orderId, actor);
+    const left = async () => {
+        const now = await prisma.hospitalityOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: CHECK_INCLUDE });
+        return { left: refundable(now.payments, now.refunds).reduce((s, r) => s + r.amount, 0) };
+    };
+    // A retry of a refund already given changes nothing.
+    if (await prisma.hospitalityRefund.findUnique({ where: { id: input.id }, select: { id: true } })) return left();
+    const shift = await openShift(head.venueId);
+    if (!shift) throw new HospitalityRefusal("till.noShift");
+    const approvedBy = await approve(head.venueId);
+    const result = await prisma.$transaction(async (tx) => {
+        const order = await lockPaid(tx, input.orderId, actor);
+        if (await tx.hospitalityRefund.findUnique({ where: { id: input.id }, select: { id: true } })) return null;
+        const problem = refundProblem({
+            method: input.method,
+            accountId: input.accountId,
+            amount: input.amount,
+            lineIds: input.lineIds,
+            lines: linesOf(order).map((l) => ({ id: l.id, total: lineTotal(l) })),
+            payments: order.payments,
+            refunds: order.refunds
+        });
+        if (problem) throw new HospitalityRefusal(problem);
+        await tx.hospitalityRefund.create({
+            data: { id: input.id, orderId: order.id, shiftId: shift.id, kind: "refund", method: input.method, accountId: input.accountId, amount: input.amount, lineIds: input.lineIds, reason: input.reason, ...by(approvedBy, actor) }
+        });
+        await audit(tx, actor, {
+            venueId: order.venueId,
+            orderId: order.id,
+            shiftId: shift.id,
+            subjectId: input.id,
+            kind: "order.refund",
+            payload: { method: input.method, amount: input.amount, lineIds: input.lineIds, reason: input.reason, ticketNo: order.ticketNo, approvedBy: { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } }
+        });
+        return { left: refundable(order.payments, [...order.refunds, { method: input.method, amount: input.amount, accountId: input.accountId }]).reduce((s, r) => s + r.amount, 0) };
+    });
+    publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
+    return result ?? left();
+}
+
+/**
+ * Opens a paid check again: what is left of its money is given back (one
+ * refund per method, kind "reopen") and its lines, less any already given
+ * back, go onto `newOrderId` - or onto the check open at that table now. A
+ * check reopens once; asking again answers the check it went to.
+ */
+export async function reopenOrder(input: ReopenInput, actor: Actor, approve: Approve): Promise<{ orderId: string }> {
+    const head = await paidCheck(input.orderId, actor);
+    const already = await prisma.hospitalityOrder.findFirst({ where: { reopenedFrom: input.orderId }, select: { id: true } });
+    if (already) return { orderId: already.id };
+    const shift = await openShift(head.venueId);
+    if (!shift) throw new HospitalityRefusal("till.noShift");
+    const approvedBy = await approve(head.venueId);
+    const orderId = await prisma.$transaction(async (tx) => {
+        const order = await lockPaid(tx, input.orderId, actor);
+        const again = await tx.hospitalityOrder.findFirst({ where: { reopenedFrom: order.id }, select: { id: true } });
+        if (again) return again.id;
+        const back = refundable(order.payments, order.refunds);
+        if (back.length > 0) {
+            await tx.hospitalityRefund.createMany({
+                data: back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: r.amount, lineIds: [], reason: input.reason, ...by(approvedBy, actor) }))
+            });
+        }
+        const done = refundedLines(order.refunds);
+        const lines = order.lines.filter((l) => !done.has(l.id));
+        const open = order.tableId ? await tx.hospitalityOrder.findFirst({ where: { tableId: order.tableId, status: { in: LIVE } }, select: { id: true } }) : null;
+        // The table has a check of its own already: the lines join it, so one table is one check.
+        const target = open?.id ?? input.newOrderId;
+        if (open) {
+            await touchOrder(tx, open.id, actor);
+        } else {
+            await tx.hospitalityOrder.create({
+                data: {
+                    id: input.newOrderId,
+                    venueId: order.venueId,
+                    tableId: order.tableId,
+                    areaId: order.areaId,
+                    label: order.label,
+                    covers: order.covers,
+                    waiterId: order.waiterId,
+                    waiterName: order.waiterName,
+                    staffId: order.staffId,
+                    discount: (order.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+                    note: order.note,
+                    taxIncluded: order.taxIncluded,
+                    updatedByName: actor.name,
+                    reopenedFrom: order.id
+                }
+            });
+            if (order.tableId) await tx.hospitalityTable.updateMany({ where: { id: order.tableId, dirtySince: { not: null } }, data: { dirtySince: null } });
+        }
+        if (lines.length > 0) {
+            await tx.hospitalityOrderLine.createMany({
+                data: lines.map((l) => ({
+                    id: randomUUID(),
+                    orderId: target,
+                    productId: l.productId,
+                    name: l.name,
+                    unitPrice: l.unitPrice,
+                    taxRateBp: l.taxRateBp,
+                    quantity: l.quantity,
+                    modifiers: (l.modifiers as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+                    note: l.note,
+                    course: l.course,
+                    station: l.station,
+                    discount: (l.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+                    // Already made: it never goes back to the kitchen.
+                    status: l.status === "pending" ? "pending" : "served",
+                    byName: l.byName,
+                    sentAt: l.sentAt,
+                    readyAt: l.readyAt
+                }))
+            });
+        }
+        const payload = { reason: input.reason, ticketNo: order.ticketNo, refunded: back, lines: lines.length, approvedBy: { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } };
+        await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "order.reopen", payload: { ...payload, to: target } });
+        if (target !== order.id) await audit(tx, actor, { venueId: order.venueId, orderId: target, shiftId: shift.id, kind: "order.reopened", payload: { ...payload, from: order.id } });
+        return target;
+    });
+    publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "orders" });
+    publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
+    return { orderId };
+}
+
+/**
+ * A table that left without paying: the check closes as a walk-out with its
+ * total stored, what was paid stays paid, and the rest is a loss on the Z.
+ */
+export async function walkOut(input: WalkOutInput, actor: Actor, approve: Approve): Promise<{ lost: number }> {
+    const head = await prisma.hospitalityOrder.findUnique({ where: { id: input.orderId }, select: { id: true, venueId: true, status: true, total: true, payments: { select: { amount: true, rounding: true } } } });
+    if (!head) throw new HospitalityRefusal("orders.gone");
+    ownVenue(actor, head.venueId);
+    if (head.status === "walkout") return { lost: Math.max(0, head.total - head.payments.reduce((s, p) => s + p.amount + p.rounding, 0)) };
+    if (!LIVE.includes(head.status)) throw new HospitalityRefusal("orders.closed");
+    const shift = await openShift(head.venueId);
+    if (!shift) throw new HospitalityRefusal("till.noShift");
+    const approvedBy = await approve(head.venueId);
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { freeAfterPaying: true } });
+    const lost = await prisma.$transaction(async (tx) => {
+        await touchOrder(tx, head.id, actor, input.version);
+        const order = await tx.hospitalityOrder.findUniqueOrThrow({ where: { id: head.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } } });
+        const lines = linesOf(order);
+        const totals = orderTotals(lines, readDiscount(order.discount), order.taxIncluded);
+        if (lines.every((l) => l.status === "void")) throw new HospitalityRefusal("walkout.empty");
+        const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
+        const left = Math.max(0, totals.total - paid);
+        await tx.hospitalityOrder.update({ where: { id: order.id }, data: { status: "walkout", total: totals.total, shiftId: shift.id, closedAt: new Date() } });
+        if (order.tableId && !venue?.freeAfterPaying) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
+        await audit(tx, actor, {
+            venueId: order.venueId,
+            orderId: order.id,
+            shiftId: shift.id,
+            kind: "order.walkout",
+            payload: { reason: input.reason, total: totals.total, paid, lost: left, approvedBy: { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } }
+        });
+        return left;
+    });
+    publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "orders" });
+    publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
+    return { lost };
+}

@@ -1,0 +1,244 @@
+"use client";
+
+/**
+ * The register's paid checks: money given back (whole, an amount, or by item,
+ * in the way it was paid) and a check reopened to change it, each with a
+ * reason and a manager. A check paid before the last Z is found by its ticket
+ * number and corrected in today's shift. The list draws from the last copy
+ * this device saw while it asks for the new one; a refund shows at once and
+ * goes back if the server refuses it.
+ */
+
+import { TOUCH } from "./touch";
+import { useEffect, useState } from "react";
+import type { PaidCheck } from "../lib/refunds";
+import { parsePrice } from "../model/catalog-csv";
+import { ApprovalDialog } from "./approval-dialog";
+import { useHospitalityFormat } from "./format";
+import { RotateCcw, Search, Undo2 } from "lucide-react";
+import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { Button, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
+
+type Method = "cash" | "card" | "other" | "account";
+
+export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void }) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const cacheKey = `paid-checks:${props.venueId}`;
+    const [checks, setChecks] = useState<PaidCheck[] | undefined>(() => readCache<PaidCheck[]>(cacheKey) ?? undefined);
+    const [ticket, setTicket] = useState("");
+    const [found, setFound] = useState<PaidCheck[] | null>(null);
+    const [refunding, setRefunding] = useState<PaidCheck | null>(null);
+    const [reopening, setReopening] = useState<PaidCheck | null>(null);
+    const load = () =>
+        unwrap(() => readPaidChecksAction({ venueId: props.venueId }), t("errors.loadFailed"))
+            .then((answer) => {
+                setChecks(answer.checks);
+                writeCache(cacheKey, answer.checks);
+            })
+            .catch(() => setChecks((now) => now ?? []));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => void load(), [props.venueId, props.refreshKey]);
+    const find = () => {
+        const no = ticket.trim();
+        if (!no) return setFound(null);
+        unwrap(() => readPaidChecksAction({ venueId: props.venueId, ticketNo: no }), t("errors.loadFailed"))
+            .then((answer) => {
+                setFound(answer.checks);
+                if (answer.checks.length === 0) toast.show({ title: t("refund.notFound") });
+            })
+            .catch((caught: Error) => toast.show({ title: t("errors.loadFailed"), body: caught.message }));
+    };
+    const shown = found ?? checks;
+    const changed = () => {
+        setFound(null);
+        load();
+        props.onChanged();
+    };
+    return (
+        <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
+            <h3 className="font-medium">{t("refund.paidTitle")}</h3>
+            <form className="flex min-w-0 gap-2" onSubmit={(e) => { e.preventDefault(); find(); }}>
+                <Input className="min-w-0 flex-1" value={ticket} maxLength={40} onChange={(e) => { setTicket(e.target.value); if (!e.target.value.trim()) setFound(null); }} placeholder={t("refund.find")} aria-label={t("refund.find")} />
+                <Button type="submit" className={TOUCH} variant="outline" disabled={!ticket.trim()}>
+                    <Search aria-hidden /> {t("refund.search")}
+                </Button>
+            </form>
+            {shown === undefined ? (
+                <div className="flex flex-col gap-2" aria-busy>
+                    <Skeleton className="h-14 w-full" />
+                    <Skeleton className="h-14 w-full" />
+                </div>
+            ) : shown.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{found ? t("refund.notFound") : t("refund.paidEmpty")}</p>
+            ) : (
+                <ul className="flex max-h-96 min-w-0 flex-col gap-2 overflow-y-auto">
+                    {shown.map((c) => {
+                        const left = c.refundable.reduce((s, r) => s + r.amount, 0);
+                        return (
+                            <li key={c.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border p-2">
+                                <div className="flex min-w-0 flex-1 flex-col">
+                                    <span className="truncate font-medium" title={c.place}>{c.place || t("till.noPlace")}</span>
+                                    <span className="truncate text-xs text-muted-foreground" title={c.ticketNo ?? ""}>
+                                        {[c.ticketNo, c.refunded ? t("refund.refunded", { amount: props.money(c.refunded) }) : null].filter(Boolean).join(" - ")}
+                                    </span>
+                                </div>
+                                {c.status === "walkout" ? <Badge>{t("refund.walkoutBadge")}</Badge> : null}
+                                {c.reopenedTo ? <Badge>{t("refund.reopenedBadge")}</Badge> : null}
+                                <span className="shrink-0 tabular-nums">{props.money(c.total)}</span>
+                                <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || left === 0} onClick={() => setRefunding(c)}>
+                                    <Undo2 aria-hidden /> {t("refund.title")}
+                                </Button>
+                                <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || Boolean(c.reopenedTo)} onClick={() => setReopening(c)}>
+                                    <RotateCcw aria-hidden /> {t("refund.reopen")}
+                                </Button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+            {refunding ? (
+                <RefundDialog
+                    check={refunding}
+                    money={props.money}
+                    manager={props.manager}
+                    onClose={() => setRefunding(null)}
+                    onOptimistic={(way, amount, lineIds) => {
+                        const before = checks;
+                        setChecks((all) => all?.map((c) => (c.id === refunding.id ? optimisticRefund(c, way, amount, lineIds) : c)));
+                        return () => setChecks(before);
+                    }}
+                    onDone={changed}
+                />
+            ) : null}
+            {reopening ? (
+                <ApprovalDialog
+                    title={t("refund.reopenTitle", { ticket: reopening.ticketNo ?? "" })}
+                    body={<p className="text-sm text-muted-foreground">{t("refund.reopenHint")}</p>}
+                    confirmLabel={t("refund.reopen")}
+                    manager={props.manager}
+                    onClose={() => setReopening(null)}
+                    run={(reason, pin) =>
+                        unwrap(() => reopenOrderAction({ orderId: reopening.id, newOrderId: crypto.randomUUID(), reason, pin }), t("errors.saveFailed")).then(() => {
+                            toast.show({ title: t("refund.reopened") });
+                            changed();
+                        })
+                    }
+                />
+            ) : null}
+        </div>
+    );
+}
+
+function Badge({ children }: { children: string }) {
+    return <span className="max-w-32 shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs" title={children}>{children}</span>;
+}
+
+/** The check as it will be once `amount` is given back: drawn before the server answers. */
+export function optimisticRefund(check: PaidCheck, way: { method: string; accountId: string | null }, amount: number, lineIds: readonly string[]): PaidCheck {
+    return {
+        ...check,
+        refunded: check.refunded + amount,
+        lines: check.lines.map((l) => (lineIds.includes(l.id) ? { ...l, refunded: true } : l)),
+        refundable: check.refundable
+            .map((r) => (r.method === way.method && r.accountId === way.accountId ? { ...r, amount: r.amount - amount } : r))
+            .filter((r) => r.amount > 0)
+    };
+}
+
+function RefundDialog(props: {
+    check: PaidCheck;
+    money: (c: number) => string;
+    manager: boolean;
+    onClose: () => void;
+    onOptimistic: (way: { method: string; accountId: string | null }, amount: number, lineIds: string[]) => () => void;
+    onDone: () => void;
+}) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const ways = props.check.refundable;
+    const [way, setWay] = useState(0);
+    const [byItem, setByItem] = useState(false);
+    const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+    const left = ways[way]?.amount ?? 0;
+    const format = useHospitalityFormat();
+    const [typed, setTyped] = useState(() => format.typed(left));
+    const items = props.check.lines.filter((l) => !l.refunded && l.total > 0);
+    const itemsWorth = items.filter((l) => chosen.has(l.id)).reduce((s, l) => s + l.total, 0);
+    const amount = byItem ? Math.min(itemsWorth, left) : parsePrice(typed);
+    const ready = amount !== null && amount > 0 && amount <= left && (!byItem || chosen.size > 0);
+    const method = ways[way]?.method as Method | undefined;
+    return (
+        <ApprovalDialog
+            title={t("refund.title")}
+            confirmLabel={ready && amount ? `${t("refund.confirm")} ${props.money(amount)}` : t("refund.confirm")}
+            manager={props.manager}
+            ready={ready}
+            onClose={props.onClose}
+            body={
+                <div className="flex min-w-0 flex-col gap-3">
+                    <p className="text-sm text-muted-foreground">{t("refund.hint")}</p>
+                    {ways.length > 1 ? (
+                        <label className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium">{t("refund.method")}</span>
+                            <Select
+                                value={String(way)}
+                                onValueChange={(v) => { setWay(Number(v)); setTyped(format.typed(ways[Number(v)]?.amount ?? 0)); }}
+                                options={ways.map((w, i) => ({ value: String(i), label: `${t(`pay.methods.${w.method as Method}`)} - ${props.money(w.amount)}` }))}
+                            />
+                        </label>
+                    ) : (
+                        <p className="truncate text-sm">{method ? `${t(`pay.methods.${method}`)} - ${t("refund.left", { amount: props.money(left) })}` : t("refund.nothingLeft")}</p>
+                    )}
+                    <div className="grid grid-cols-2 gap-2" role="group">
+                        <Button type="button" className={TOUCH} variant={byItem ? "outline" : "primary"} aria-pressed={!byItem} onClick={() => setByItem(false)}>
+                            {t("refund.whole")}
+                        </Button>
+                        <Button type="button" className={TOUCH} variant={byItem ? "primary" : "outline"} aria-pressed={byItem} disabled={items.length === 0} onClick={() => setByItem(true)}>
+                            {t("refund.byItem")}
+                        </Button>
+                    </div>
+                    {byItem ? (
+                        <ul className="flex max-h-60 min-w-0 flex-col gap-1 overflow-y-auto">
+                            {items.map((l) => (
+                                <li key={l.id}>
+                                    <button
+                                        type="button"
+                                        aria-pressed={chosen.has(l.id)}
+                                        onClick={() => setChosen((all) => { const next = new Set(all); if (next.has(l.id)) next.delete(l.id); else next.add(l.id); return next; })}
+                                        className={cn("flex min-h-12 w-full min-w-0 items-center gap-2 rounded-md border px-3 text-start", chosen.has(l.id) && "border-primary bg-primary/10")}
+                                    >
+                                        <span className="shrink-0 tabular-nums">{l.quantity}x</span>
+                                        <span className="min-w-0 flex-1 truncate" title={l.name}>{l.name}</span>
+                                        <span className="shrink-0 tabular-nums">{props.money(l.total)}</span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <label className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium">{t("refund.amount")} *</span>
+                            <Input inputMode="decimal" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="0,00" aria-invalid={typed.trim() !== "" && !ready} />
+                        </label>
+                    )}
+                </div>
+            }
+            run={(reason, pin) => {
+                const w = ways[way];
+                if (!w || amount === null) return Promise.reject(new Error(t("refund.tooMuch")));
+                const lineIds = byItem ? [...chosen] : [];
+                const rollback = props.onOptimistic(w, amount, lineIds);
+                return unwrap(() => refundAction({ id: crypto.randomUUID(), orderId: props.check.id, method: w.method, accountId: w.accountId, amount, lineIds, reason, pin }), t("errors.saveFailed"))
+                    .then(() => {
+                        toast.show({ title: t("refund.done", { amount: props.money(amount) }) });
+                        props.onDone();
+                    })
+                    .catch((caught: Error) => {
+                        rollback();
+                        throw caught;
+                    });
+            }}
+        />
+    );
+}

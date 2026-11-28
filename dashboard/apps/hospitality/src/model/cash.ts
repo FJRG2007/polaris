@@ -29,11 +29,25 @@ export interface ShiftSettlement {
     readonly amount: number;
 }
 
-export function expectedCash(float: number, payments: readonly ShiftPayment[], moves: readonly ShiftMove[], settlements: readonly ShiftSettlement[] = []): number {
+/** Money given back during the shift (a refund, or a check reopened), per method. */
+export interface ShiftRefund {
+    readonly method: string;
+    readonly amount: number;
+}
+
+export function expectedCash(
+    float: number,
+    payments: readonly ShiftPayment[],
+    moves: readonly ShiftMove[],
+    settlements: readonly ShiftSettlement[] = [],
+    refunds: readonly ShiftRefund[] = []
+): number {
     const sales = payments.filter((p) => p.method === "cash").reduce((sum, p) => sum + p.amount + p.tip, 0)
         + settlements.filter((s) => s.method === "cash").reduce((sum, s) => sum + s.amount, 0);
     const moved = moves.reduce((sum, m) => sum + (m.kind === "in" ? m.amount : m.kind === "out" ? -m.amount : 0), 0);
-    return float + sales + moved;
+    // Cash given back left the drawer.
+    const back = refunds.filter((r) => r.method === "cash").reduce((sum, r) => sum + r.amount, 0);
+    return float + sales + moved - back;
 }
 
 /** Counted minus expected: positive is money over, negative is money short. */
@@ -58,6 +72,8 @@ export interface ReportOrder {
     readonly discounts: number;
     readonly covers: number;
     readonly status: string;
+    /** What was paid on it (a walk-out: the part collected before they left). */
+    readonly paid?: number;
     readonly lines: ReadonlyArray<{ name: string; quantity: number; total: number; taxRateBp: number }>;
     /** The order's own tax rows (as its ticket shows them): summed as they are, so the Z adds up to its tickets. */
     readonly taxes?: ReadonlyArray<{ rateBp: number; base: number; amount: number }>;
@@ -79,6 +95,13 @@ export interface ShiftReport {
     readonly cashOut: number;
     /** Tabs paid off this shift, per method (not sales: the sale was the check charged to the tab). */
     readonly settled: ReadonlyArray<{ method: string; amount: number }>;
+    /** Money given back this shift, per method (also for checks paid in an earlier shift). */
+    readonly refunds: ReadonlyArray<{ method: string; amount: number; count: number }>;
+    readonly refunded: number;
+    /** Sales less what was given back. */
+    readonly net: number;
+    /** Tables that left without paying: how many, and what was not collected. */
+    readonly walkouts: { count: number; lost: number };
     readonly expected: number;
 }
 
@@ -101,8 +124,19 @@ export function shiftReport(input: {
     payments: readonly ShiftPayment[];
     moves: readonly ShiftMove[];
     settlements?: readonly ShiftSettlement[];
+    refunds?: readonly ShiftRefund[];
 }): ShiftReport {
     const settlements = input.settlements ?? [];
+    const refunds = input.refunds ?? [];
+    const back = new Map<string, { amount: number; count: number }>();
+    for (const r of refunds) {
+        const row = back.get(r.method) ?? { amount: 0, count: 0 };
+        row.amount += r.amount;
+        row.count += 1;
+        back.set(r.method, row);
+    }
+    const refunded = refunds.reduce((s, r) => s + r.amount, 0);
+    const walkouts = input.orders.filter((o) => o.status === "walkout");
     const settled = new Map<string, number>();
     for (const s of settlements) settled.set(s.method, (settled.get(s.method) ?? 0) + s.amount);
     const paid = input.orders.filter((o) => o.status === "paid");
@@ -135,11 +169,12 @@ export function shiftReport(input: {
     }
     const cashIn = input.moves.filter((m) => m.kind === "in").reduce((s, m) => s + m.amount, 0);
     const cashOut = input.moves.filter((m) => m.kind === "out").reduce((s, m) => s + m.amount, 0);
+    const sales = paid.reduce((s, o) => s + o.total, 0);
     return {
         orders: paid.length,
         voided: input.orders.filter((o) => o.status === "void").length,
         covers: paid.reduce((s, o) => s + o.covers, 0),
-        sales: paid.reduce((s, o) => s + o.total, 0),
+        sales,
         discounts: paid.reduce((s, o) => s + o.discounts, 0),
         tips: input.payments.reduce((s, p) => s + p.tip, 0),
         rounding: input.payments.reduce((s, p) => s + (p.rounding ?? 0), 0),
@@ -154,6 +189,10 @@ export function shiftReport(input: {
         cashIn,
         cashOut,
         settled: [...settled.entries()].map(([method, amount]) => ({ method, amount })),
-        expected: expectedCash(input.float, input.payments, input.moves, settlements)
+        refunds: [...back.entries()].map(([method, row]) => ({ method, ...row })),
+        refunded,
+        net: sales - refunded,
+        walkouts: { count: walkouts.length, lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0) },
+        expected: expectedCash(input.float, input.payments, input.moves, settlements, refunds)
     };
 }

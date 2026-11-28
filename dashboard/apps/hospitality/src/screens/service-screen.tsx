@@ -20,13 +20,13 @@ import { ApprovalDialog } from "./approval-dialog";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { minutesSince } from "../model/floor";
-import { markBilledAction } from "../actions/till";
+import { markBilledAction, reopenOrderAction, walkOutAction } from "../actions/till";
 import { lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, Send, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, Trash2, UserX, X } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
 import { markTableCleanAction, readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
@@ -191,6 +191,10 @@ function OrderPanel(props: {
     const [discounting, setDiscounting] = useState<LineView | "order" | null>(null);
     const [moving, setMoving] = useState(false);
     const [voiding, setVoiding] = useState(false);
+    const [walking, setWalking] = useState(false);
+    const [reopening, setReopening] = useState(false);
+    /** The check paid here a moment ago, while these guests order more: it can be reopened instead. */
+    const earlier = props.table.lastPaid && (!props.order || props.order.openedAt >= props.table.lastPaid.closedAt) ? props.table.lastPaid : null;
     /** Guests at the table: the floor fills that many chairs. Kept here until the order exists. */
     const [covers, setCovers] = useState(props.order?.covers ?? props.table.seats);
     useEffect(() => setCovers(props.order?.covers ?? props.table.seats), [props.order?.covers, props.table.seats]);
@@ -326,6 +330,15 @@ function OrderPanel(props: {
                     </Button>
                 </div>
             ) : null}
+            {earlier ? (
+                <div className="flex min-w-0 items-center gap-2 border-b bg-sky-500/10 p-2">
+                    <Receipt className="size-5 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-sm" title={earlier.ticketNo ?? ""}>{t("refund.lastPaid", { ticket: earlier.ticketNo ?? "", amount: money(earlier.total) })}</span>
+                    <Button className={TOUCH} variant="outline" disabled={drafts.length > 0} onClick={() => setReopening(true)}>
+                        <RotateCcw aria-hidden /> {t("refund.reopen")}
+                    </Button>
+                </div>
+            ) : null}
             <header className="flex min-w-0 items-center gap-2 border-b p-2">
                 <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
                     <ArrowLeft aria-hidden />
@@ -433,6 +446,11 @@ function OrderPanel(props: {
                                 <Ban aria-hidden /> {t("void.title")}
                             </Button>
                         ) : null}
+                        {closable ? null : (
+                            <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setWalking(true)}>
+                                <UserX aria-hidden /> {t("walkout.title")}
+                            </Button>
+                        )}
                         {props.manager ? (
                             <Button className={TOUCH} variant="outline" size="lg" onClick={() => setDiscounting("order")}>
                                 <Percent aria-hidden /> {t("discount.title")}
@@ -503,6 +521,37 @@ function OrderPanel(props: {
                             toast.show({ title: t("void.closed") });
                             props.onChanged();
                             props.onClose();
+                        })
+                    }
+                />
+            ) : null}
+            {walking && props.order ? (
+                <ApprovalDialog
+                    title={t("walkout.title")}
+                    body={<p className="text-sm text-muted-foreground">{t("walkout.hint", { amount: money(Math.max(0, props.order.totals.total - props.order.paid)) })}</p>}
+                    confirmLabel={t("walkout.confirm")}
+                    manager={props.manager}
+                    onClose={() => setWalking(false)}
+                    run={(reason, pin) =>
+                        unwrap(() => walkOutAction({ orderId: props.order!.id, version: props.order!.version, reason, pin }), t("errors.saveFailed")).then((x) => {
+                            toast.show({ title: t("walkout.done", { amount: money(x.lost) }) });
+                            props.onChanged();
+                            props.onClose();
+                        })
+                    }
+                />
+            ) : null}
+            {reopening && earlier ? (
+                <ApprovalDialog
+                    title={t("refund.reopenTitle", { ticket: earlier.ticketNo ?? "" })}
+                    body={<p className="text-sm text-muted-foreground">{t("refund.reopenHint")}</p>}
+                    confirmLabel={t("refund.reopen")}
+                    manager={props.manager}
+                    onClose={() => setReopening(false)}
+                    run={(reason, pin) =>
+                        unwrap(() => reopenOrderAction({ orderId: earlier.orderId, newOrderId: crypto.randomUUID(), reason, pin }), t("errors.saveFailed")).then(() => {
+                            toast.show({ title: t("refund.reopened") });
+                            props.onChanged();
                         })
                     }
                 />

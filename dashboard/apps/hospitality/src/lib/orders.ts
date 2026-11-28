@@ -35,6 +35,8 @@ export interface TableView {
     readonly seats: number;
     /** When it was left to clean (its check paid); null when it is ready for guests. */
     readonly dirtySince: string | null;
+    /** The last check paid at this table in the open shift: guests who order more see it. */
+    readonly lastPaid?: { orderId: string; ticketNo: string | null; total: number; closedAt: string } | null;
 }
 
 export interface RoomView {
@@ -101,7 +103,7 @@ function readModifiers(raw: unknown): PricedModifier[] {
 
 /** A venue's rooms and tables and every order still open, with its totals. */
 export async function readService(venueId: string): Promise<ServiceView> {
-    const [rooms, orders] = await Promise.all([
+    const [rooms, orders, paid] = await Promise.all([
         prisma.hospitalityRoom.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -116,8 +118,17 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 payments: { select: { amount: true, rounding: true, lineIds: true } }
             },
             take: 500
+        }),
+        // One row per table: the newest check paid there in the last twelve hours (a service).
+        prisma.hospitalityOrder.findMany({
+            where: { venueId, status: "paid", tableId: { not: null }, refunds: { none: { kind: "reopen" } }, closedAt: { gte: new Date(Date.now() - 12 * 3_600_000) } },
+            orderBy: { closedAt: "desc" },
+            distinct: ["tableId"],
+            select: { id: true, tableId: true, ticketNo: true, total: true, closedAt: true },
+            take: 500
         })
     ]);
+    const lastPaid = new Map(paid.map((o) => [o.tableId, { orderId: o.id, ticketNo: o.ticketNo, total: o.total, closedAt: (o.closedAt ?? new Date()).toISOString() }]));
     return {
         rooms: rooms.map((room) => ({
             id: room.id,
@@ -132,7 +143,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 height: t.height,
                 shape: t.shape,
                 seats: t.seats,
-                dirtySince: t.dirtySince?.toISOString() ?? null
+                dirtySince: t.dirtySince?.toISOString() ?? null,
+                lastPaid: lastPaid.get(t.id) ?? null
             }))
         })),
         orders: orders.map((order) => {

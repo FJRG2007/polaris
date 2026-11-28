@@ -9,12 +9,15 @@
 
 import * as till from "../lib/till";
 import * as accounts from "../lib/accounts";
+import * as refunds from "../lib/refunds";
+import { z } from "zod";
+import { approver } from "../lib/approval";
 import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, shiftCloseInput, shiftOpenInput, tillScreenInput } from "../model/till-schemas";
+import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
@@ -118,4 +121,37 @@ export async function settleAccountAction(raw: unknown): Promise<Outcome<{ owed:
     const input = settleInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ owed: await accounts.settleAccount(input.data, user) }));
+}
+
+const paidChecksQuery = z.object({ venueId: z.string().uuid(), ticketNo: z.string().trim().toUpperCase().min(1).max(40).optional() });
+
+/** The checks closed in the open shift, or one check by its ticket number (a correction after the Z). */
+export async function readPaidChecksAction(raw: unknown): Promise<Outcome<{ checks: refunds.PaidCheck[] }>> {
+    const input = paidChecksQuery.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        ownVenue(user, input.data.venueId);
+        return { checks: await refunds.readPaidChecks(input.data.venueId, input.data.ticketNo) };
+    });
+}
+
+/** Money given back on a paid check: always a reason and a manager. */
+export async function refundAction(raw: unknown): Promise<Outcome<{ left: number }>> {
+    const input = refundInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", (user) => refunds.refund(input.data, user, approver(user, input.data.pin)));
+}
+
+/** A paid check opened again to change it: its money given back, its lines on a new check. */
+export async function reopenOrderAction(raw: unknown): Promise<Outcome<{ orderId: string }>> {
+    const input = reopenInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", (user) => refunds.reopenOrder(input.data, user, approver(user, input.data.pin)));
+}
+
+/** A table that left without paying. */
+export async function walkOutAction(raw: unknown): Promise<Outcome<{ lost: number }>> {
+    const input = walkOutInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", (user) => refunds.walkOut(input.data, user, approver(user, input.data.pin)));
 }

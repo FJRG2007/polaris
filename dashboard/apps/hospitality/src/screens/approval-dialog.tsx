@@ -21,6 +21,8 @@ export function ApprovalDialog(props: {
     manager: boolean;
     /** Whether a manager's approval is needed at all (else only the reason, if asked). */
     needsApproval?: boolean;
+    /** False while the step's own fields (an amount, the items) are not right yet. */
+    ready?: boolean;
     onClose: () => void;
     run: (reason: string, pin: string | undefined) => Promise<unknown>;
 }) {
@@ -32,7 +34,7 @@ export function ApprovalDialog(props: {
     const askPin = (props.needsApproval ?? true) && !props.manager;
     const why = reason.trim();
     const pinOk = !askPin || /^\d{4,8}$/.test(pin);
-    const ready = why !== "" && pinOk && !pending;
+    const ready = why !== "" && pinOk && !pending && (props.ready ?? true);
     const submit = () => {
         if (!ready) return;
         setPending(true);

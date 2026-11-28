@@ -97,3 +97,35 @@ export const cashMoveInput = z.object({
     reason: z.string().trim().max(120).default("")
 });
 export type CashMoveInput = z.infer<typeof cashMoveInput>;
+
+const approvalReason = z.string().trim().min(1).max(120);
+const approvalPin = z.string().trim().regex(/^\d{4,8}$/).optional();
+
+/**
+ * Money given back on a paid check, by amount or by the lines it covers. The
+ * id is the device's, so a retry gives back once. Always a reason and a
+ * manager (signed in, or a PIN on this device).
+ */
+export const refundInput = z
+    .object({
+        id,
+        orderId: id,
+        method: z.enum(["cash", "card", "other", "account"]),
+        /** The tab it comes off: set exactly when the method is "account". */
+        accountId: id.nullable().default(null),
+        amount: cents.min(1),
+        lineIds: z.array(id).max(200).default([]),
+        reason: approvalReason,
+        pin: approvalPin
+    })
+    .refine((r) => (r.method === "account") === (r.accountId !== null), { path: ["accountId"] });
+export type RefundInput = z.infer<typeof refundInput>;
+
+/** A paid check opened again: its money given back, its lines on a new check (`newOrderId`, the device's). */
+export const reopenInput = z.object({ orderId: id, newOrderId: id, reason: approvalReason, pin: approvalPin });
+export type ReopenInput = z.infer<typeof reopenInput>;
+
+/** A table that left without paying (or paying part): what is left is written off. */
+export const walkOutInput = z.object({ orderId: id, version: z.number().int().min(0).optional(), reason: approvalReason, pin: approvalPin });
+export type WalkOutInput = z.infer<typeof walkOutInput>;
+

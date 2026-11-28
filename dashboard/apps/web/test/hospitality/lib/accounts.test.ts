@@ -15,6 +15,7 @@ const db = vi.hoisted(() => ({
     account: { venueId: "v", closedAt: null as Date | null, limit: 0 },
     charged: 0,
     settled: 0,
+    refunded: 0,
     settlements: new Set<string>()
 }));
 
@@ -32,6 +33,7 @@ vi.mock("@polaris/db", () => {
             findUnique: vi.fn(async ({ where }: { where: { id: string } }) => (db.settlements.has(where.id) ? { id: where.id } : null)),
             create: vi.fn(async ({ data }: { data: { id: string; amount: number } }) => (db.settlements.add(data.id), (db.settled += data.amount), data))
         },
+        hospitalityRefund: { aggregate: vi.fn(async () => ({ _sum: { amount: db.refunded } })) },
         hospitalityShift: { findFirst: vi.fn(async () => ({ id: "s", venueId: "v" })) }
     };
     return {

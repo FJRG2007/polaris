@@ -19,6 +19,7 @@ import type { OrderView } from "../lib/orders";
 import { useOfflineQueue, type OfflineQueue } from "./offline";
 import type { OpenCheck } from "../lib/service-load";
 import { AccountPicker, AccountsPanel } from "./accounts-panel";
+import { PaidChecks } from "./paid-checks";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityFormat } from "./format";
@@ -109,6 +110,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             .catch(fail)
                     }
                 />
+                <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} />
             </section>
             {collecting && venue ? (
@@ -235,6 +237,11 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
             {report.settled.map((s) => (
                 <Row key={`settled-${s.method}`} label={t("till.settled", { method: t(`pay.methods.${s.method === "card" ? "card" : "cash"}`) })} value={money(s.amount)} />
             ))}
+            {report.refunds.map((r) => (
+                <Row key={`refund-${r.method}`} label={t("till.refunds", { method: t(`pay.methods.${r.method as "cash" | "card" | "other" | "account"}`) })} value={money(-r.amount)} />
+            ))}
+            {report.refunded ? <Row label={t("till.net")} value={money(report.net)} strong /> : null}
+            {report.walkouts.count ? <Row label={t("till.walkouts", { count: report.walkouts.count })} value={money(report.walkouts.lost)} /> : null}
             <Row label={t("till.discounts")} value={money(report.discounts)} />
             <Row label={t("till.tips")} value={money(report.tips)} />
             {report.rounding ? <Row label={t("till.rounding")} value={money(report.rounding)} /> : null}

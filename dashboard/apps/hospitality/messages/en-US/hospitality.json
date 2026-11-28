@@ -303,7 +303,10 @@
         "checkPaid": "{paid} already paid",
         "collect": "Collect",
         "rounding": "Cash rounding",
-        "settled": "Accounts settled ({method})"
+        "settled": "Accounts settled ({method})",
+        "refunds": "Refunds, {method}",
+        "net": "Net sales",
+        "walkouts": "Walk-outs ({count})"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -452,5 +455,41 @@
         "pinWeak": "Too easy to guess. Avoid 1234 or 0000.",
         "add": "Add",
         "remove": "Remove {name}"
+    },
+    "refund": {
+        "title": "Refund",
+        "reopen": "Reopen",
+        "reopenTitle": "Reopen check {ticket}",
+        "reopenHint": "Its money is given back and its items go onto an open check, to change and charge again.",
+        "reopened": "Check reopened. Charge it again when it is ready.",
+        "hint": "Money given back comes off this shift's report.",
+        "amount": "Amount",
+        "method": "Give back as",
+        "whole": "Whole check",
+        "byItem": "By item",
+        "confirm": "Give back",
+        "done": "Refunded {amount}",
+        "notPaid": "Only a paid check can be refunded or reopened.",
+        "tooMuch": "That is more than is left to give back that way.",
+        "lineGone": "That item is not on this check.",
+        "lineTwice": "That item was already refunded.",
+        "paidTitle": "Paid checks",
+        "paidEmpty": "No check paid in this shift yet.",
+        "find": "Ticket number",
+        "search": "Find",
+        "notFound": "No check with that number.",
+        "refunded": "Refunded {amount}",
+        "left": "{amount} can be given back",
+        "nothingLeft": "Everything was given back.",
+        "reopenedBadge": "Reopened",
+        "lastPaid": "Paid earlier: {ticket}, {amount}",
+        "walkoutBadge": "Walked out"
+    },
+    "walkout": {
+        "title": "Walked out",
+        "hint": "What is not paid, {amount}, is written off as a loss on the shift report.",
+        "confirm": "Write off",
+        "done": "Written off {amount}",
+        "empty": "Nothing on this check. Close the table instead."
     }
 }

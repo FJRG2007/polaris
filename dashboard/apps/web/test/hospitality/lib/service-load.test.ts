@@ -38,7 +38,8 @@ vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChan
 
 const { readServiceScreen } = await import("@polaris-app/hospitality/src/lib/service-load");
 
-const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders"];
+// "orders" twice: the open checks, and each table's last paid one.
+const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders"];
 
 describe("hospitality service first load", () => {
     beforeEach(() => {

@@ -303,7 +303,10 @@
         "checkPaid": "{paid} ya pagado",
         "collect": "Cobrar",
         "rounding": "Redondeo caja",
-        "settled": "Saldado ({method})"
+        "settled": "Saldado ({method})",
+        "refunds": "Devoluciones, {method}",
+        "net": "Ventas netas",
+        "walkouts": "Sin pagar ({count})"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -452,5 +455,41 @@
         "pinWeak": "Muy fácil de adivinar. Evita 1234 o 0000.",
         "add": "Añadir",
         "remove": "Quitar a {name}"
+    },
+    "refund": {
+        "title": "Devolver",
+        "reopen": "Reabrir",
+        "reopenTitle": "Reabrir la cuenta {ticket}",
+        "reopenHint": "Se devuelve lo cobrado y sus productos pasan a una cuenta abierta, para cambiarla y cobrarla de nuevo.",
+        "reopened": "Cuenta reabierta. Cóbrala de nuevo cuando esté lista.",
+        "hint": "Lo devuelto se resta del informe de este turno.",
+        "amount": "Importe",
+        "method": "Devolver en",
+        "whole": "Toda la cuenta",
+        "byItem": "Por línea",
+        "confirm": "Devolver",
+        "done": "Devuelto {amount}",
+        "notPaid": "Solo una cuenta cobrada se puede devolver o reabrir.",
+        "tooMuch": "Es más de lo que queda por devolver de esa forma.",
+        "lineGone": "Ese producto no está en esta cuenta.",
+        "lineTwice": "Ese producto ya se devolvió.",
+        "paidTitle": "Cobradas",
+        "paidEmpty": "Aún no se ha cobrado ninguna cuenta en este turno.",
+        "find": "Nº de ticket",
+        "search": "Buscar",
+        "notFound": "No hay ninguna cuenta con ese número.",
+        "refunded": "Devuelto {amount}",
+        "left": "Se pueden devolver {amount}",
+        "nothingLeft": "Ya se devolvió todo.",
+        "reopenedBadge": "Reabierta",
+        "lastPaid": "Cobrada antes: {ticket}, {amount}",
+        "walkoutBadge": "Sin pagar"
+    },
+    "walkout": {
+        "title": "Sin pagar",
+        "hint": "Lo que no se pagó, {amount}, se anota como pérdida en el informe del turno.",
+        "confirm": "Dar de baja",
+        "done": "Pérdida anotada: {amount}",
+        "empty": "Esta cuenta está vacía. Cierra la mesa."
     }
 }

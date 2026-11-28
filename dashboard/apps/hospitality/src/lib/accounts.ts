@@ -31,13 +31,14 @@ export interface AccountView {
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
-/** What an account owes: everything charged to it minus everything paid against it. */
+/** What an account owes: everything charged to it minus everything paid against it or given back. */
 export async function owedBy(db: Db, accountId: string): Promise<number> {
-    const [charged, settled] = await Promise.all([
+    const [charged, settled, back] = await Promise.all([
         db.hospitalityPayment.aggregate({ where: { accountId, method: "account" }, _sum: { amount: true } }),
-        db.hospitalityAccountSettlement.aggregate({ where: { accountId }, _sum: { amount: true } })
+        db.hospitalityAccountSettlement.aggregate({ where: { accountId }, _sum: { amount: true } }),
+        db.hospitalityRefund.aggregate({ where: { accountId, method: "account" }, _sum: { amount: true } })
     ]);
-    return (charged._sum.amount ?? 0) - (settled._sum.amount ?? 0);
+    return (charged._sum.amount ?? 0) - (settled._sum.amount ?? 0) - (back._sum.amount ?? 0);
 }
 
 /** A venue's open accounts with what each owes, those who owe most first. */
@@ -50,13 +51,15 @@ export async function readAccounts(venueId: string): Promise<AccountView[]> {
     });
     if (accounts.length === 0) return [];
     const ids = accounts.map((a) => a.id);
-    const [charged, settled] = await Promise.all([
+    const [charged, settled, back] = await Promise.all([
         prisma.hospitalityPayment.groupBy({ by: ["accountId"], where: { accountId: { in: ids }, method: "account" }, _sum: { amount: true } }),
-        prisma.hospitalityAccountSettlement.groupBy({ by: ["accountId"], where: { accountId: { in: ids } }, _sum: { amount: true } })
+        prisma.hospitalityAccountSettlement.groupBy({ by: ["accountId"], where: { accountId: { in: ids } }, _sum: { amount: true } }),
+        prisma.hospitalityRefund.groupBy({ by: ["accountId"], where: { accountId: { in: ids }, method: "account" }, _sum: { amount: true } })
     ]);
     const owed = new Map<string, number>();
     for (const row of charged) if (row.accountId) owed.set(row.accountId, (owed.get(row.accountId) ?? 0) + (row._sum.amount ?? 0));
     for (const row of settled) owed.set(row.accountId, (owed.get(row.accountId) ?? 0) - (row._sum.amount ?? 0));
+    for (const row of back) if (row.accountId) owed.set(row.accountId, (owed.get(row.accountId) ?? 0) - (row._sum.amount ?? 0));
     return accounts
         .map((a) => ({ ...a, owed: owed.get(a.id) ?? 0 }))
         .sort((a, b) => b.owed - a.owed || a.name.localeCompare(b.name));

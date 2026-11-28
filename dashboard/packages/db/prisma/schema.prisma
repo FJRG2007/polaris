@@ -19983,15 +19983,19 @@ model HospitalityOrder {
     // Copied from the venue when the order opens: prices include the tax (true) or
     // have it added on top (false). A later venue change never changes this order.
     taxIncluded   Boolean @default(true)
+    // The paid check this one was reopened from (its money refunded, its lines copied here).
+    reopenedFrom  String? @db.Uuid
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
+    refunds  HospitalityRefund[]
 
     @@index([venueId, status, openedAt])
     @@index([venueId, status, closedAt])
     @@index([tableId, status])
     @@index([areaId])
     @@index([shiftId])
+    @@index([reopenedFrom])
 }
 
 model HospitalityOrderLine {
@@ -20063,6 +20067,36 @@ model HospitalityPayment {
 // A customer's tab at a venue: checks charged to it (payments with method
 // "account") and paid off later (settlements). It owes the difference. Never
 // deleted while it owes anything; closed instead.
+// Money given back on a paid check. Append-only (a trigger refuses edits and deletes):
+// the Z of the shift it was given in subtracts it from its method and, for cash, from the drawer.
+model HospitalityRefund {
+    // Made by the device, so a retry gives back once.
+    id             String   @id @db.Uuid
+    orderId        String   @db.Uuid
+    shiftId        String   @db.Uuid
+    // refund (money back), or reopen (the whole check given back to be charged again).
+    kind           String   @default("refund")
+    // cash, card, other, account (taken off the tab: accountId).
+    method         String
+    accountId      String?  @db.Uuid
+    amount         Int
+    // The lines given back, when it is by item.
+    lineIds        String[] @default([]) @db.Uuid
+    reason         String
+    approvedById   String?  @db.Uuid
+    approvedByName String   @default("")
+    byId           String?  @db.Uuid
+    byName         String   @default("")
+    createdAt      DateTime @default(now())
+
+    order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+    @@index([orderId])
+    @@index([shiftId, method])
+    @@index([accountId])
+    @@index([createdAt])
+}
+
 model HospitalityAccount {
     // Made by the device, so a retried create is the same account.
     id        String    @id @db.Uuid
