@@ -41,6 +41,8 @@ export interface VenuePrinting {
     readonly till: string | null;
     /** The printer each station's orders print on ("kitchen", "bar"), only the ones still there. */
     readonly stations: Record<string, string>;
+    /** Every station a category or product sends its lines to: kitchen and bar first, then the venue's own names. */
+    readonly stationNames: string[];
 }
 
 type PrinterMap = { till?: string | null; stations?: Record<string, string> };
@@ -55,10 +57,18 @@ function stationMap(map: PrinterMap): Record<string, string> {
     return Object.fromEntries(Object.entries(stations).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 }
 
+/** Kitchen and bar always (the menu offers them), then every other name in use, once, in alphabetical order. */
+export function stationNames(used: ReadonlyArray<string | null>): string[] {
+    const own = new Set(used.map((name) => name?.trim() ?? "").filter((name) => name !== "" && name !== "kitchen" && name !== "bar"));
+    return ["kitchen", "bar", ...[...own].sort((a, b) => a.localeCompare(b))];
+}
+
 export async function readVenuePrinting(venueId: string): Promise<VenuePrinting> {
-    const [printers, venue] = await Promise.all([
+    const [printers, venue, categories, products] = await Promise.all([
         host.receiptPrinters.listPrinters(),
-        prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } })
+        prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } }),
+        prisma.hospitalityCategory.findMany({ distinct: ["station"], select: { station: true } }),
+        prisma.hospitalityProduct.findMany({ where: { station: { not: null } }, distinct: ["station"], select: { station: true } })
     ]);
     const map = printerMap(venue.printers);
     const till = map.till ?? null;
@@ -66,7 +76,8 @@ export async function readVenuePrinting(venueId: string): Promise<VenuePrinting>
     return {
         printers: printers.map((p) => ({ id: p.id, name: p.name, address: p.address, paper: p.paper, problem: p.problem })),
         till: till && known.has(till) ? till : null,
-        stations: Object.fromEntries(Object.entries(stationMap(map)).filter(([, id]) => known.has(id)))
+        stations: Object.fromEntries(Object.entries(stationMap(map)).filter(([, id]) => known.has(id))),
+        stationNames: stationNames([...categories, ...products].map((row) => row.station))
     };
 }
 
@@ -286,15 +297,17 @@ export type KitchenPrint = Record<string, PrintOutcome>;
  * The lines just fired, one order per station on that station's printer. The
  * key is the station and the fired lines, so a retried send prints nothing
  * more; a station with no printer chosen prints nothing (its screen shows it).
+ * `again` prints a fresh copy (the waiter's "Print again"), only for the
+ * stations in `only` when given.
  */
-export async function printKitchen(orderId: string, lineIds: readonly string[], actor: Actor): Promise<KitchenPrint> {
+export async function printKitchen(orderId: string, lineIds: readonly string[], actor: Actor, again = false, only?: readonly string[]): Promise<KitchenPrint> {
     if (lineIds.length === 0) return {};
     const { venue, print } = await orderForPrint(orderId, actor);
     const stations = stationMap(printerMap(venue.printers));
     const fired = new Set(lineIds);
     const byStation = new Map<string, PrintLine[]>();
     for (const line of print.lines) {
-        if (!fired.has(line.id) || line.status === "void") continue;
+        if (!fired.has(line.id) || line.status === "void" || (only && !only.includes(line.station))) continue;
         byStation.set(line.station, [...(byStation.get(line.station) ?? []), line]);
     }
     const outcomes: KitchenPrint = {};
@@ -307,7 +320,7 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
         const stationName = station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station;
         const document = kitchenTicket({ stationName, order: print, lines, locale, at: new Date(), words });
         const ids = lines.map((l) => l.id).sort().join(",");
-        const key = `kitchen:${station}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}`;
+        const key = `kitchen:${station}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;
         outcomes[station] = await send(printerId, document, t, key);
     }
     return outcomes;

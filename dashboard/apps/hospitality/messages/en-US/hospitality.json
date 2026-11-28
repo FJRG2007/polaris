@@ -660,6 +660,13 @@
             "sent": "Test page sent",
             "button": "Print a test page on {name}",
             "short": "Test"
+        },
+        "kitchen": {
+            "notPrinted": "Order not printed at {stations}",
+            "notPrintedAny": "The order did not print at the stations",
+            "missing": "The printer chosen for it was removed. Pick another one in the venue settings.",
+            "failed": "The order could not be printed.",
+            "again": "Print again"
         }
     }
 }

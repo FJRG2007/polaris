@@ -10,7 +10,8 @@ import { useCallback } from "react";
 import { Printer } from "lucide-react";
 import { useToast } from "@polaris/ui";
 import { useHospitalityT } from "./i18n";
-import type { PrintOutcome } from "../lib/printing";
+import { printKitchenAction } from "../actions/orders";
+import type { KitchenPrint, PrintOutcome } from "../lib/printing";
 
 type Again = () => Promise<{ ok: true; printed: PrintOutcome } | { ok: false; error: string }>;
 
@@ -34,6 +35,55 @@ export function usePrintNotice() {
                 title,
                 body,
                 actions: printed === "noPrinter" ? [] : [{ label: t("print.slip.again"), icon: <Printer aria-hidden />, run }]
+            });
+        },
+        [t, toast]
+    );
+}
+
+/**
+ * The stations a firing failed to print on, and why, in the order they came
+ * back. `null` (the printing itself broke) is one failure with no station
+ * known: every station is printed again.
+ */
+export function kitchenFailures(printed: KitchenPrint | null): Array<{ station: string | null; outcome: PrintOutcome | null }> {
+    if (printed === null) return [{ station: null, outcome: null }];
+    return Object.entries(printed)
+        .filter(([, outcome]) => outcome !== "printed")
+        .map(([station, outcome]) => ({ station, outcome }));
+}
+
+/**
+ * Tells the waiter when the order they just sent did not come out at a
+ * station's printer, and offers "Print again" for those stations only. Says
+ * nothing when it printed, or when no station that got lines has a printer.
+ * The note stays until dismissed: a kitchen that never got the paper is
+ * waiting on it.
+ */
+export function useKitchenPrintNotice() {
+    const t = useHospitalityT();
+    const toast = useToast();
+    return useCallback(
+        (orderId: string, fired: readonly string[], printed: KitchenPrint | null) => {
+            if (fired.length === 0) return;
+            const failed = kitchenFailures(printed);
+            if (failed.length === 0) return;
+            const named = failed.flatMap((f) => (f.station === null ? [] : [f.station]));
+            const name = (station: string) => (station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station);
+            const why = (outcome: PrintOutcome | null) =>
+                outcome === "busy" ? t("print.slip.busy") : outcome === "noPrinter" ? t("print.kitchen.missing") : t("print.kitchen.failed");
+            const run = async () => {
+                const answer = await printKitchenAction({ orderId, lineIds: fired.slice(0, 200), stations: named.length ? named : undefined }).catch(() => null);
+                if (!answer) return t("print.kitchen.failed");
+                if (!answer.ok) return answer.error;
+                const still = kitchenFailures(answer.printed);
+                return still.length === 0 ? null : why(still[0]?.outcome ?? null);
+            };
+            toast.show({
+                title: named.length ? t("print.kitchen.notPrinted", { stations: named.map(name).join(", ") }) : t("print.kitchen.notPrintedAny"),
+                body: why(failed[0]?.outcome ?? null),
+                life: 0,
+                actions: failed.every((f) => f.outcome === "noPrinter") ? [] : [{ label: t("print.kitchen.again"), icon: <Printer aria-hidden />, run }]
             });
         },
         [t, toast]

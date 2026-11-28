@@ -132,6 +132,26 @@ describe("printKitchen", () => {
         expect(a?.key.startsWith("kitchen:kitchen:")).toBe(true);
     });
 
+    it("prints a fresh copy on \"Print again\", only at the stations asked for", async () => {
+        db.order = orderRow({ status: "open" });
+        db.printers = { till: TILL, stations: { kitchen: KITCHEN, bar: TILL } };
+        await printing.printKitchen(O1, ["l1", "l2"], waiter);
+        await expect(printing.printKitchen(O1, ["l1", "l2"], waiter, true, ["bar"])).resolves.toEqual({ bar: "printed" });
+        await printing.printKitchen(O1, ["l1", "l2"], waiter, true, ["bar"]);
+        const [kitchen, bar, again, twice] = calls();
+        expect(kitchen?.printer).toBe(KITCHEN);
+        expect(again?.printer).toBe(TILL);
+        expect(again?.doc.lines.map((l) => l.name)).toEqual(["Dish l2"]);
+        expect(again?.key.startsWith(`${bar?.key}:`)).toBe(true);
+        expect(twice?.key).not.toBe(again?.key);
+    });
+
+    it("says which station did not print and why", async () => {
+        db.order = orderRow({ status: "open" });
+        db.printTicket.mockResolvedValueOnce({ ok: false, reason: "busy" });
+        await expect(printing.printKitchen(O1, ["l1"], waiter)).resolves.toEqual({ kitchen: "busy" });
+    });
+
     it("prints nothing when no station has a printer or nothing was fired", async () => {
         db.printers = { till: TILL };
         await expect(printing.printKitchen(O1, ["l1"], waiter)).resolves.toEqual({});
@@ -141,6 +161,11 @@ describe("printKitchen", () => {
 });
 
 describe("stations and the test page", () => {
+    it("names kitchen and bar first, then every other station in use once", () => {
+        expect(printing.stationNames([])).toEqual(["kitchen", "bar"]);
+        expect(printing.stationNames(["Terraza", "bar", null, " ", "Grill", "Terraza", "kitchen"])).toEqual(["kitchen", "bar", "Grill", "Terraza"]);
+    });
+
     it("chooses a station's printer and keeps the till's", async () => {
         await printing.setStationPrinter(VENUE, "bar", TILL);
         expect(db.updated[0]).toMatchObject({ data: { printers: { till: TILL, stations: { kitchen: KITCHEN, bar: TILL } } } });

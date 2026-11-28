@@ -71,6 +71,9 @@ const heldPins = new Map<string, string>();
 
 type Answer = { ok: boolean; error?: string };
 
+/** What the server answered a delivered operation, for a screen that reads more than ok (a send's printing). */
+export type Answered = (op: QueuedOp, answer: Answer & Record<string, unknown>) => void;
+
 const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer>> = {
     open: (p) => openOrderAction(p) as Promise<{ ok: boolean; error?: string }>,
     add: (p) => addLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
@@ -85,7 +88,7 @@ const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer
     reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>
 };
 
-async function deliver(op: QueuedOp): Promise<Delivery> {
+async function deliver(op: QueuedOp, answered?: Answered): Promise<Delivery> {
     const action = ACTIONS[op.kind];
     if (!action) return { status: "refused", error: "" };
     let answer: { ok: boolean; error?: string };
@@ -97,6 +100,7 @@ async function deliver(op: QueuedOp): Promise<Delivery> {
     }
     reportReach(true);
     heldPins.delete(op.id);
+    if (answer.ok) answered?.(op, answer);
     return answer.ok ? { status: "ok" } : { status: "refused", error: answer.error ?? "" };
 }
 
@@ -107,17 +111,17 @@ export interface OfflineQueue {
     submit(ops: ReadonlyArray<Omit<QueuedOp, "queuedAt">>): Promise<{ left: number; refused: string[] }>;
 }
 
-export function useOfflineQueue(onDelivered: () => void, onRefused: (error: string) => void): OfflineQueue {
+export function useOfflineQueue(onDelivered: () => void, onRefused: (error: string) => void, onAnswered?: Answered): OfflineQueue {
     const [waiting, setWaiting] = useState(0);
-    const callbacks = useRef({ onDelivered, onRefused });
-    callbacks.current = { onDelivered, onRefused };
+    const callbacks = useRef({ onDelivered, onRefused, onAnswered });
+    callbacks.current = { onDelivered, onRefused, onAnswered };
     const busy = useRef<Promise<{ left: number; refused: string[] }> | null>(null);
 
     const drain = useCallback(async () => {
         // One flush at a time: a second would send the same op twice at once.
         if (busy.current) return busy.current;
         busy.current = (async () => {
-            const result = await flush(store(), deliver);
+            const result = await flush(store(), (op) => deliver(op, (...args) => callbacks.current.onAnswered?.(...args)));
             setWaiting(result.left);
             reportWaiting(result.left);
             if (result.sent) callbacks.current.onDelivered();

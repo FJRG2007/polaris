@@ -660,6 +660,13 @@
             "sent": "Prueba enviada",
             "button": "Imprimir prueba en {name}",
             "short": "Prueba"
+        },
+        "kitchen": {
+            "notPrinted": "Comanda sin imprimir en {stations}",
+            "notPrintedAny": "La comanda no se imprimió en las estaciones",
+            "missing": "Se quitó la impresora elegida. Elige otra en los ajustes del local.",
+            "failed": "No se pudo imprimir la comanda.",
+            "again": "Reimprimir"
         }
     }
 }

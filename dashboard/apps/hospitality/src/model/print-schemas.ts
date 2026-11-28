@@ -34,4 +34,9 @@ export const tillPrinterInput = z.object({ venueId: id, printerId: id.nullable()
 export const printRefundInput = z.object({ refundId: id });
 
 /** A station is a category's routing name ("kitchen", "bar", or one the venue typed). */
-export const stationPrinterInput = z.object({ venueId: id, station: z.string().trim().min(1).max(40), printerId: id.nullable() });
+const station = z.string().trim().min(1).max(40);
+
+export const stationPrinterInput = z.object({ venueId: id, station, printerId: id.nullable() });
+
+/** A station order printed again: the lines that were fired, and the stations whose paper did not come out (all of them when left out). */
+export const printKitchenInput = z.object({ orderId: id, lineIds: z.array(id).min(1).max(200), stations: z.array(station).min(1).max(20).optional() });

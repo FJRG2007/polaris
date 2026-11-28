@@ -19,8 +19,6 @@ import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinte
 const PAPERS = ["80", "58", "76"] as const;
 const NONE = "none";
 const PROBLEMS = ["paper-out", "cover-open", "error", "offline", "unreachable", "not-a-printer"] as const;
-/** The stations a category routes to (menu-screen.tsx offers the same two). */
-const STATIONS = ["kitchen", "bar"] as const;
 
 export function PrintersPanel({ venueId }: { venueId: string }) {
     const t = useHospitalityT();
@@ -33,9 +31,9 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readPrintingAction({ venueId }), t("errors.loadFailed"))
-            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations }))
+            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations, stationNames: answer.stationNames }))
             .catch((caught: Error) => {
-                setState({ printers: [], till: null, stations: {} });
+                setState({ printers: [], till: null, stations: {}, stationNames: [] });
                 toast.show({ title: t("errors.loadFailed"), body: caught.message });
             });
     }, [venueId, t, toast]);
@@ -60,6 +58,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
         setState((s) =>
             s
                 ? {
+                      ...s,
                       printers: s.printers.filter((p) => p.id !== id),
                       till: s.till === id ? null : s.till,
                       stations: Object.fromEntries(Object.entries(s.stations).filter(([, printer]) => printer !== id))
@@ -146,9 +145,9 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                 </label>
             ) : null}
             {state && state.printers.length > 0
-                ? STATIONS.map((station) => (
+                ? state.stationNames.map((station) => (
                       <label key={station} className="flex min-w-0 flex-col gap-1 text-sm">
-                          <span>{t("print.printers.station", { station: t(`stations.${station}`) })}</span>
+                          <span className="truncate">{t("print.printers.station", { station: station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station })}</span>
                           <Select
                               value={state.stations[station] ?? NONE}
                               onValueChange={(value) => chooseStation(station, value === NONE ? null : value)}

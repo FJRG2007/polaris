@@ -23,7 +23,8 @@ import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { minutesSince } from "../model/floor";
 import { markBilledAction, printBillAction, printReceiptAction, reopenOrderAction, walkOutAction } from "../actions/till";
-import { usePrintNotice } from "./print-notice";
+import type { KitchenPrint } from "../lib/printing";
+import { useKitchenPrintNotice, usePrintNotice } from "./print-notice";
 import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
@@ -272,7 +273,17 @@ function OrderPanel(props: {
         });
     };
 
-    const queue = useOfflineQueue(props.onChanged, (error) => toast.show({ title: t("errors.saveFailed"), body: error }));
+    const kitchenNotice = useKitchenPrintNotice();
+    // A send's answer carries what the station printers did, also when it went out later from the queue.
+    const queue = useOfflineQueue(
+        props.onChanged,
+        (error) => toast.show({ title: t("errors.saveFailed"), body: error }),
+        (op, answer) => {
+            if (op.kind !== "send" || !Array.isArray(answer.fired)) return;
+            const orderId = (op.payload as { orderId?: unknown }).orderId;
+            if (typeof orderId === "string") kitchenNotice(orderId, answer.fired as string[], (answer.printed ?? null) as KitchenPrint | null);
+        }
+    );
 
     /**
      * Opens the order if the table had none, adds the drafts and fires them, as

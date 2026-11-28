@@ -12,6 +12,7 @@ import * as printing from "../lib/printing";
 import * as load from "../lib/service-load";
 import * as staff from "../lib/staff";
 import { approver } from "../lib/approval";
+import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { addLinesInput, coversInput, floorInput, handoverInput, lineOnly, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
 
@@ -61,15 +62,26 @@ export async function addLinesAction(raw: unknown): Promise<Outcome<object>> {
     return outcome("hospitality.use", async (user) => (await orders.addLines(input.data, user), {}));
 }
 
-export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: number; printed: printing.KitchenPrint }>> {
+/**
+ * Fires the pending lines and prints each station's order. `printed` is null
+ * when the printing itself broke, so the waiter is told and can print again.
+ */
+export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: number; fired: string[]; printed: printing.KitchenPrint | null }>> {
     const input = sendInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         const fired = await orders.fireLines(input.data.orderId, input.data.course, user);
         // The station orders print after the lines are sent; a printer problem never unsends them.
         const printed = await printing.quietly("kitchen order", () => printing.printKitchen(input.data.orderId, fired, user));
-        return { sent: fired.length, printed: printed ?? {} };
+        return { sent: fired.length, fired, printed };
     });
+}
+
+/** A station order printed again on the waiter's "Print again" (a fresh copy, never deduplicated). */
+export async function printKitchenAction(raw: unknown): Promise<Outcome<{ printed: printing.KitchenPrint }>> {
+    const input = printKitchenInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ printed: await printing.printKitchen(input.data.orderId, input.data.lineIds, user, true, input.data.stations) }));
 }
 
 /** A pending line just goes; one the kitchen has needs a reason and a manager (account or PIN). */
