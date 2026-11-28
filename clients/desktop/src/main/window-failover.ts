@@ -121,3 +121,57 @@ export function markCertificateFailure(caught: unknown): unknown {
     }
     return caught;
 }
+
+/** The tickets the dashboard page keeps for the other addresses of its Polaris
+ *  (`apps/web/src/lib/local-address.ts`, `HANDOFF_KEY`), as read out of the page. */
+export type HandoffTickets = Readonly<Record<string, { readonly ticket: string; readonly expiresAt: number }>>;
+
+/** Where the page keeps them, in its own `sessionStorage`. */
+export const HANDOFF_STORAGE_KEY = "polaris.handoff";
+
+/** Read what the page stored, or null for anything else. Never throws. */
+export function readHandoffTickets(raw: unknown): HandoffTickets | null {
+    if (typeof raw !== "string") return null;
+    try {
+        const held = JSON.parse(raw) as { tickets?: unknown };
+        if (!held || typeof held.tickets !== "object" || held.tickets === null) return null;
+        const tickets: Record<string, { ticket: string; expiresAt: number }> = {};
+        for (const [origin, one] of Object.entries(held.tickets as Record<string, unknown>)) {
+            const entry = one as { ticket?: unknown; expiresAt?: unknown } | null;
+            if (typeof entry?.ticket === "string" && typeof entry.expiresAt === "number" && entry.ticket.length <= 1024) {
+                tickets[origin] = { ticket: entry.ticket, expiresAt: entry.expiresAt };
+            }
+        }
+        return tickets;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The load that moves the window to the proven alternate `to` signed in: a POST of
+ * the ticket the page was given for exactly that origin to its redeem route, which
+ * answers with the session cookie and a redirect to the same place. Null when
+ * there is no ticket in date for `to` - the window then moves as before, and the
+ * person signs in there. Only ever called with an alternate the failover proved.
+ */
+export function signedInLoad(
+    to: string,
+    from: string,
+    tickets: HandoffTickets | null,
+    now: number = Date.now()
+): { readonly url: string; readonly body: string } | null {
+    const held = tickets?.[to];
+    if (!held || held.expiresAt <= now) return null;
+    let path = "/";
+    try {
+        const url = new URL(from);
+        path = `${url.pathname}${url.search}`;
+    } catch {
+        // An unreadable place lands on the front page.
+    }
+    return {
+        url: `${to}/api/instance/handoff/redeem`,
+        body: new URLSearchParams({ ticket: held.ticket, to: path }).toString()
+    };
+}

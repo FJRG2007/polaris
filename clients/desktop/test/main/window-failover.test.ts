@@ -6,7 +6,9 @@ import {
     backStep,
     failedLoadStep,
     markCertificateFailure,
+    readHandoffTickets,
     samePlaceOn,
+    signedInLoad,
     titleWith,
     triggersFailover
 } from "@/main/window-failover";
@@ -192,5 +194,28 @@ describe("a refused certificate from net.fetch", () => {
         const caught = markCertificateFailure(new TypeError("net::ERR_NAME_NOT_RESOLVED")) as { code?: string; };
         expect(caught.code).toBeUndefined();
         expect(markCertificateFailure("ERR_CERT_DATE_INVALID")).toBe("ERR_CERT_DATE_INVALID");
+    });
+});
+
+describe("moving signed in", () => {
+    const lan = "https://192.168.1.2";
+    const stored = JSON.stringify({ at: 1, tickets: { [lan]: { ticket: "t.k", expiresAt: 5_000 }, bad: { ticket: 7 } } });
+
+    it("reads only well-formed tickets out of the page", () => {
+        expect(readHandoffTickets(stored)).toEqual({ [lan]: { ticket: "t.k", expiresAt: 5_000 } });
+        expect(readHandoffTickets(null)).toBeNull();
+        expect(readHandoffTickets("{")).toBeNull();
+    });
+
+    it("posts the ticket for exactly that origin, with the place the window was on", () => {
+        const load = signedInLoad(lan, "https://polaris.example.com/chat/a?b=1#c", readHandoffTickets(stored), 1_000);
+        expect(load?.url).toBe(`${lan}/api/instance/handoff/redeem`);
+        expect(Object.fromEntries(new URLSearchParams(load?.body))).toEqual({ ticket: "t.k", to: "/chat/a?b=1" });
+    });
+
+    it("has nothing for another origin, or once out of date", () => {
+        const tickets = readHandoffTickets(stored);
+        expect(signedInLoad("https://polaris.local", "https://x/", tickets, 1_000)).toBeNull();
+        expect(signedInLoad(lan, "https://x/", tickets, 5_000)).toBeNull();
     });
 });
