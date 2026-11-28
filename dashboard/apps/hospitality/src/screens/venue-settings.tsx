@@ -13,6 +13,7 @@ import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
 import { Input, Select, Switch } from "@polaris/ui";
 import { saveVenueAction } from "../actions/catalog";
+import { ManagersPanel } from "./managers-panel";
 import { PRESET_COUNTRIES, TAX_CLASSES, detectCountry, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
@@ -48,6 +49,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const [currency, setCurrency] = useState(v.currency);
     const [included, setIncluded] = useState(v.pricesIncludeTax);
     const [rounding, setRounding] = useState(v.cashRoundingCents);
+    const [freeAfterPaying, setFreeAfterPaying] = useState(v.freeAfterPaying);
     const start: TaxRates = v.taxRates ?? (v.country ? {} : presetFor(v.country || detected).rates);
     const [rates, setRates] = useState<Record<TaxClass, string>>(
         () => Object.fromEntries(TAX_CLASSES.map((c) => [c, rateText(start[c])])) as Record<TaxClass, string>
@@ -92,6 +94,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                             country,
                             pricesIncludeTax: included,
                             cashRoundingCents: rounding,
+                            freeAfterPaying,
                             taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
                         }),
                     t("errors.saveFailed")
@@ -144,6 +147,14 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                     }))}
                 />
             </Field>
+            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+                <span className="min-w-0">
+                    <span className="block font-medium">{t("venue.freeAfterPaying")}</span>
+                    <span className="block text-muted-foreground">{freeAfterPaying ? t("venue.freeOn") : t("venue.freeOff")}</span>
+                </span>
+                <Switch checked={freeAfterPaying} onChange={setFreeAfterPaying} aria-label={t("venue.freeAfterPaying")} />
+            </label>
+            <ManagersPanel venueId={v.id} />
         </FormDialog>
     );
 }

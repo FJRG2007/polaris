@@ -19,7 +19,8 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
-import type { AddLinesInput, FloorInput, OpenOrderInput, SplitInput } from "../model/order-schemas";
+import type { Approve } from "./approval";
+import type { AddLinesInput, FloorInput, OpenOrderInput, SplitInput, VoidInput } from "../model/order-schemas";
 import { orderTotals, type Discount, type OrderTotals, type PricedModifier } from "../model/pricing";
 
 export interface TableView {
@@ -578,6 +579,45 @@ export async function setCovers(orderId: string, covers: number, actor: Actor): 
         await touchOrder(tx, orderId, actor);
         await tx.hospitalityOrder.update({ where: { id: orderId }, data: { covers } });
         await audit(tx, actor, { venueId: order.venueId, orderId, kind: "order.covers", payload: { from: order.covers, to: covers } });
+    });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+}
+
+/**
+ * Closes a check that should not be there: a table opened by mistake, guests
+ * who left without ordering. Nothing sent and nothing paid: anyone closes it
+ * in one tap. Something the kitchen already has: it needs a reason and a
+ * manager's approval, and those lines are voided so the kitchen screen drops
+ * them. A check with a payment on it is never voided here: that money is
+ * refunded first. The table is free again; closing it twice changes nothing.
+ */
+export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve): Promise<void> {
+    const order = await prisma.hospitalityOrder.findUnique({
+        where: { id: input.orderId },
+        select: { id: true, venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { status: true } }, _count: { select: { payments: true } } }
+    });
+    if (!order) throw new HospitalityRefusal("orders.gone");
+    ownVenue(actor, order.venueId);
+    if (order.status === "void") return;
+    if (!LIVE.includes(order.status)) throw new HospitalityRefusal("orders.closed");
+    if (order._count.payments > 0) throw new HospitalityRefusal("orders.voidPaid");
+    const fired = order.lines.filter((l) => l.status !== "pending").length;
+    if (fired > 0 && !input.reason) throw new HospitalityRefusal("orders.voidReason");
+    const approvedBy = fired > 0 ? await approve(order.venueId) : null;
+    const shift = await prisma.hospitalityShift.findFirst({ where: { venueId: order.venueId, closedAt: null }, select: { id: true } });
+    await prisma.$transaction(async (tx) => {
+        await touchOrder(tx, order.id, actor, input.version);
+        // Under the lock: a payment taken a moment ago on another till wins.
+        if ((await tx.hospitalityPayment.count({ where: { orderId: order.id } })) > 0) throw new HospitalityRefusal("orders.voidPaid");
+        await tx.hospitalityOrderLine.updateMany({ where: { orderId: order.id, status: { not: "void" } }, data: { status: "void" } });
+        await tx.hospitalityOrder.update({ where: { id: order.id }, data: { status: "void", closedAt: new Date(), shiftId: shift?.id ?? null } });
+        await audit(tx, actor, {
+            venueId: order.venueId,
+            orderId: order.id,
+            shiftId: shift?.id ?? null,
+            kind: "order.void",
+            payload: { reason: input.reason, lines: order.lines.length, fired, approvedBy: approvedBy ? { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } : null }
+        });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
 }

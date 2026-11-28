@@ -23,7 +23,8 @@ import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEven
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
-import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus } from "lucide-react";
+import { voidOrderAction } from "../actions/orders";
+import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, readTillScreenAction, setDiscountAction } from "../actions/till";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
 
@@ -98,7 +99,16 @@ export function TillScreen({ manager }: { manager: boolean }) {
             <section className="flex min-w-0 flex-col gap-2">
                 <h2 className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
                 <Report report={till.report} money={money} hideExpected />
-                <OpenChecks checks={checks} money={money} onCollect={setCollecting} />
+                <OpenChecks
+                    checks={checks}
+                    money={money}
+                    onCollect={setCollecting}
+                    onCloseEmpty={(order) =>
+                        unwrap(() => voidOrderAction({ orderId: order.id, version: order.version }), t("errors.saveFailed"))
+                            .then(() => { toast.show({ title: t("void.closed") }); load(); })
+                            .catch(fail)
+                    }
+                />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} />
             </section>
             {collecting && venue ? (
@@ -183,7 +193,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 }
 
 /** Checks still open, part-paid first, with what is left: settle a table that left it for later. */
-function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; onCollect: (order: OrderView) => void }) {
+function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; onCollect: (order: OrderView) => void; onCloseEmpty: (order: OrderView) => void }) {
     const t = useHospitalityT();
     return (
         <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
@@ -196,9 +206,16 @@ function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; 
                         {c.order.paid > 0 ? <span className="truncate text-xs">{t("till.checkPaid", { paid: props.money(c.order.paid) })}</span> : null}
                     </span>
                     <span className="shrink-0 font-semibold tabular-nums">{props.money(c.left)}</span>
-                    <Button className={TOUCH} variant="outline" onClick={() => props.onCollect(c.order)}>
-                        <Banknote aria-hidden /> {t("till.collect")}
-                    </Button>
+                    {c.left === 0 ? (
+                        // Nothing on it: the table was opened by mistake or the guests left. One tap frees it.
+                        <Button className={TOUCH} variant="outline" onClick={() => props.onCloseEmpty(c.order)}>
+                            <X aria-hidden /> {t("void.close")}
+                        </Button>
+                    ) : (
+                        <Button className={TOUCH} variant="outline" onClick={() => props.onCollect(c.order)}>
+                            <Banknote aria-hidden /> {t("till.collect")}
+                        </Button>
+                    )}
                 </div>
             ))}
         </div>

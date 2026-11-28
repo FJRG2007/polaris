@@ -63,20 +63,23 @@ describe("hospitality comps and discounts", () => {
 describe("hospitality open checks on the register", () => {
     const order = (id: string, patch: object) => ({ id, tableId: null, label: "", openedAt: "2026-11-28T12:00:00.000Z", paid: 0, totals: { total: 1000 }, lines: [{}], ...patch });
 
-    it("lists what is left to collect in exact cents, part-paid first, and skips settled or empty checks", async () => {
+    it("lists what is left to collect in exact cents, part-paid first, skips settled ones and lists empty ones to close", async () => {
         db.service = {
             rooms: [{ id: "r", name: "Room", tables: [{ id: "t1", name: "5" }] }],
             orders: [
                 order("a", { tableId: "t1", openedAt: "2026-11-28T11:00:00.000Z" }),
                 order("b", { label: "Bar", paid: 333, totals: { total: 1001 } }),
                 order("c", { paid: 1000 }),
-                order("d", { lines: [] })
+                order("d", { lines: [], totals: { total: 0 } }),
+                order("e", { lines: [{ status: "void" }], totals: { total: 0 } })
             ]
         };
         const checks = await readOpenChecks("v");
         expect(checks.map((c) => [c.order.id, c.place, c.left])).toEqual([
             ["b", "Bar", 668],
-            ["a", "5", 1000]
+            ["a", "5", 1000],
+            ["d", "", 0],
+            ["e", "", 0]
         ]);
     });
 });

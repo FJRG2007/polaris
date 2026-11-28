@@ -62,7 +62,10 @@
             "US": "Estados Unidos",
             "CA": "Canadá",
             "MX": "México"
-        }
+        },
+        "freeAfterPaying": "Liberar mesa al pagar",
+        "freeOn": "Una mesa pagada queda libre al momento.",
+        "freeOff": "Una mesa pagada espera a que alguien la limpie."
     },
     "menu": {
         "title": "Carta",
@@ -203,7 +206,10 @@
         "chairs": "Sillas",
         "editHint": "Toca una mesa para cambiarla, arrástrala para moverla.",
         "dirtyFor": "Por limpiar, {count} min",
-        "markClean": "Ya limpia"
+        "markClean": "Ya limpia",
+        "quick": "Acciones rápidas",
+        "cleanTable": "Limpiar {name}",
+        "closeTable": "Cerrar {name}"
     },
     "order": {
         "back": "Volver a sala",
@@ -251,7 +257,9 @@
         "removed": "{name} quitado",
         "undo": "Deshacer",
         "lastChange": "Ultimo cambio: {name}",
-        "tableBusy": "Una mesa que quitaste tiene una cuenta abierta."
+        "tableBusy": "Una mesa que quitaste tiene una cuenta abierta.",
+        "voidPaid": "Parte de la cuenta está pagada. Devuélvela antes de cerrarla.",
+        "voidReason": "Di el motivo: cocina ya tiene parte de este pedido."
     },
     "kitchen": {
         "station": "Puesto",
@@ -417,5 +425,32 @@
         "stillOwes": "Esta cuenta aún debe dinero. Sáldala antes.",
         "overLimit": "La cuenta superaría su límite de crédito.",
         "overpaid": "Es más de lo que debe la cuenta."
+    },
+    "approval": {
+        "reason": "Motivo",
+        "pin": "PIN encargado",
+        "pinHint": "Un encargado escribe aquí su PIN.",
+        "needed": "Hace falta un encargado. Pide que escriba su PIN.",
+        "wrongPin": "Ese PIN no es de un encargado. Prueba otra vez.",
+        "locked": "Demasiados PIN erróneos. Espera 10 minutos o avisa a un encargado.",
+        "noManagers": "Ningún encargado tiene PIN. Un encargado lo añade en Impuestos y moneda."
+    },
+    "void": {
+        "close": "Cerrar mesa",
+        "closed": "Mesa cerrada",
+        "title": "Anular cuenta",
+        "hint": "Lo enviado se anula y sale de la pantalla de cocina.",
+        "confirm": "Anular cuenta"
+    },
+    "managers": {
+        "title": "PIN encargados",
+        "hint": "El PIN de un encargado aprueba anulaciones, devoluciones y simpas en un equipo compartido.",
+        "empty": "Ningún encargado tiene PIN.",
+        "name": "Nombre",
+        "pin": "PIN",
+        "pinHint": "De 4 a 8 cifras.",
+        "pinWeak": "Muy fácil de adivinar. Evita 1234 o 0000.",
+        "add": "Añadir",
+        "remove": "Quitar a {name}"
     }
 }

@@ -21,7 +21,7 @@ import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chairsOf, lastActivity, minutesSince, planBounds, snap, tableState, type TableState } from "../model/floor";
-import { Armchair, SprayCan, ChefHat, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { Armchair, SprayCan, ChefHat, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
     // Light mode first (venues work in daylight): 600/700 strokes on a pale tint, and the
@@ -59,9 +59,16 @@ const TableMark = memo(function TableMark(props: {
     selected: boolean;
     money: (cents: number) => string;
     onPick: (id: string) => void;
+    /** A long press: the table's one quick action (clean it, close an empty check). */
+    onLongPress: (id: string) => void;
 }) {
     const t = useHospitalityT();
     const { table, order } = props;
+    const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false });
+    const cancelPress = () => {
+        if (press.current.timer) clearTimeout(press.current.timer);
+        press.current.timer = null;
+    };
     const state = tableState(order, table);
     const style = STATE_STYLE[state];
     const Icon = style.icon;
@@ -86,7 +93,23 @@ const TableMark = memo(function TableMark(props: {
             tabIndex={0}
             aria-label={label}
             className="cursor-pointer outline-none"
-            onClick={() => props.onPick(table.id)}
+            onPointerDown={() => {
+                cancelPress();
+                press.current.fired = false;
+                press.current.timer = setTimeout(() => {
+                    press.current.fired = true;
+                    props.onLongPress(table.id);
+                }, 600);
+            }}
+            onPointerUp={cancelPress}
+            onPointerLeave={cancelPress}
+            onPointerCancel={cancelPress}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={() => {
+                // The press already did its action: the tap that ends it opens nothing.
+                if (press.current.fired) return void (press.current.fired = false);
+                props.onPick(table.id);
+            }}
             onKeyDown={(e) => {
                 if (e.key !== "Enter" && e.key !== " ") return;
                 e.preventDefault();
@@ -144,6 +167,27 @@ function ZoomBar({ zoom, setZoom, children }: { zoom: number; setZoom: (z: numbe
     );
 }
 
+/**
+ * The one-tap actions a room offers on its floor: every table left to clean
+ * (Clean), and every check with nothing ordered and nothing paid (Close).
+ */
+export interface QuickAction {
+    readonly table: TableView;
+    /** The empty check to close; absent for a table to clean. */
+    readonly order: OrderView | undefined;
+    readonly kind: "clean" | "close";
+}
+
+export function quickActions(tables: readonly TableView[], byTable: ReadonlyMap<string | null, OrderView>): QuickAction[] {
+    return tables.flatMap((x): QuickAction[] => {
+        const order = byTable.get(x.id);
+        const state = tableState(order, x);
+        if (state === "dirty") return [{ table: x, order: undefined, kind: "clean" }];
+        if (order && state === "seated" && order.paid === 0) return [{ table: x, order, kind: "close" }];
+        return [];
+    });
+}
+
 /** The live plan: fits the room to the screen, zooms, and opens a table on tap. */
 export function FloorPlan(props: {
     currency: string;
@@ -152,6 +196,8 @@ export function FloorPlan(props: {
     basic: boolean;
     selected: string | null;
     onPick: (id: string) => void;
+    onClean: (tableId: string) => void;
+    onCloseEmpty: (order: OrderView) => void;
 }) {
     const t = useHospitalityT();
     const money = useMoney(props.currency);
@@ -172,11 +218,38 @@ export function FloorPlan(props: {
         }
         return { free, covers };
     }, [props.room.tables, props.byTable]);
+    // The floor's quick actions, as big buttons over the plan: what to clean, what to close.
+    const quick = useMemo(() => quickActions(props.room.tables, props.byTable), [props.room.tables, props.byTable]);
+    const longPress = (id: string) => {
+        const action = quick.find((q) => q.table.id === id);
+        if (action?.kind === "clean") props.onClean(id);
+        else if (action?.order) props.onCloseEmpty(action.order);
+        else props.onPick(id);
+    };
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <ZoomBar zoom={zoom} setZoom={setZoom}>
                 <span className="min-w-0 truncate text-sm text-muted-foreground">{t("floor.summary", { free: counts.free, covers: counts.covers })}</span>
             </ZoomBar>
+            {quick.length > 0 ? (
+                <div className="flex min-w-0 gap-2 overflow-x-auto" role="group" aria-label={t("floor.quick")}>
+                    {quick.map((q) => {
+                        const label = t(q.kind === "clean" ? "floor.cleanTable" : "floor.closeTable", { name: q.table.name });
+                        return (
+                            <Button
+                                key={q.table.id}
+                                className={`min-h-12 shrink-0 ${TOUCH}`}
+                                variant="outline"
+                                title={label}
+                                onClick={() => (q.order ? props.onCloseEmpty(q.order) : props.onClean(q.table.id))}
+                            >
+                                {q.kind === "clean" ? <SprayCan aria-hidden /> : <X aria-hidden />}
+                                <span className="max-w-40 truncate">{label}</span>
+                            </Button>
+                        );
+                    })}
+                </div>
+            ) : null}
             <div className="min-h-60 min-w-0 flex-1 overflow-auto rounded-lg border bg-background">
                 <svg
                     viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
@@ -187,7 +260,7 @@ export function FloorPlan(props: {
                     aria-label={props.room.name}
                 >
                     {props.room.tables.map((x) => (
-                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} />
+                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} />
                     ))}
                 </svg>
             </div>

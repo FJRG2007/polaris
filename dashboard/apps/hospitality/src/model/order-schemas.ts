@@ -84,3 +84,32 @@ export const floorInput = z.object({
         .max(300)
 });
 export type FloorInput = z.infer<typeof floorInput>;
+
+/** A manager's PIN typed on a shared device: 4 to 8 digits. */
+export const managerPin = z.string().trim().regex(/^\d{4,8}$/);
+
+/** Why: required whenever the kitchen already has something, or money is involved. */
+const reason = z.string().trim().max(120).default("");
+
+/**
+ * Closing a check that should not be there. Nothing sent or paid: anyone, no
+ * reason. Something already sent: a reason and a manager's approval.
+ */
+export const voidInput = z.object({ orderId: id, version, reason, pin: managerPin.optional() });
+export type VoidInput = z.infer<typeof voidInput>;
+
+/**
+ * A PIN anyone would try first: not 4-8 digits, one digit repeated (0000), or
+ * a run up or down (1234, 9876). Null while it is still being typed (shorter).
+ */
+export function weakPin(pin: string): boolean | null {
+    if (!/^\d*$/.test(pin) || pin.length > 8) return true;
+    if (pin.length < 4) return null;
+    const steps = new Set([...pin].slice(1).map((d, i) => Number(d) - Number(pin[i])));
+    return steps.size === 1 && [0, 1, -1].includes([...steps][0]!);
+}
+
+export const managerInput = z.object({ venueId: id, name: z.string().trim().min(1).max(60), pin: managerPin.refine((p) => weakPin(p) === false) });
+export type ManagerInput = z.infer<typeof managerInput>;
+
+export const managerOnly = z.object({ venueId: id, id });

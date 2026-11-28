@@ -29,7 +29,8 @@ export const venueInput = z.object({
     country: z.string().trim().toUpperCase().regex(COUNTRY).optional(),
     taxRates: z.record(z.enum(TAX_CLASSES), z.number().int().min(0).max(10_000)).optional(),
     pricesIncludeTax: z.boolean().optional(),
-    cashRoundingCents: z.union([z.literal(0), z.literal(5), z.literal(10), z.literal(50), z.literal(100)]).optional()
+    cashRoundingCents: z.union([z.literal(0), z.literal(5), z.literal(10), z.literal(50), z.literal(100)]).optional(),
+    freeAfterPaying: z.boolean().optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 

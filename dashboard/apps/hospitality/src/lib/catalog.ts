@@ -31,6 +31,8 @@ export interface VenueView {
     readonly taxRates: TaxRates | null;
     readonly pricesIncludeTax: boolean;
     readonly cashRoundingCents: number;
+    /** A paid table is free at once (true) or left to clean first (false). */
+    readonly freeAfterPaying: boolean;
 }
 
 export interface CategoryView {
@@ -108,7 +110,8 @@ const VENUE_SELECT = {
     country: true,
     taxRates: true,
     pricesIncludeTax: true,
-    cashRoundingCents: true
+    cashRoundingCents: true,
+    freeAfterPaying: true
 } as const;
 
 /**

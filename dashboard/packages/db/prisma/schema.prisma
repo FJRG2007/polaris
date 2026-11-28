@@ -20185,6 +20185,8 @@ model HospitalityVenue {
     pricesIncludeTax  Boolean @default(true)
     // Cash totals round to this many cents (5 = to 0.05); 0 = to the cent.
     cashRoundingCents Int     @default(0)
+    // A paid table is free at once (true, a bar) or left to clean first (false).
+    freeAfterPaying   Boolean @default(false)
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)

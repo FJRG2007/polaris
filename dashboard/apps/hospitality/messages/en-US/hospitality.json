@@ -62,7 +62,10 @@
             "US": "United States",
             "CA": "Canada",
             "MX": "Mexico"
-        }
+        },
+        "freeAfterPaying": "Free table when paid",
+        "freeOn": "A paid table is ready for guests at once.",
+        "freeOff": "A paid table waits until someone marks it clean."
     },
     "menu": {
         "title": "Menu",
@@ -203,7 +206,10 @@
         "chairs": "Chairs",
         "editHint": "Tap a table to change it, drag it to move it.",
         "dirtyFor": "Needs cleaning, {count} min",
-        "markClean": "Mark clean"
+        "markClean": "Mark clean",
+        "quick": "Quick actions",
+        "cleanTable": "Clean {name}",
+        "closeTable": "Close {name}"
     },
     "order": {
         "back": "Back to the floor",
@@ -251,7 +257,9 @@
         "undoExpired": "That can no longer be undone.",
         "removed": "{name} removed",
         "undo": "Put back",
-        "lastChange": "Last change: {name}"
+        "lastChange": "Last change: {name}",
+        "voidPaid": "Part of this check is paid. Refund it before closing the check.",
+        "voidReason": "Say why: the kitchen already has part of this order."
     },
     "kitchen": {
         "station": "Station",
@@ -417,5 +425,32 @@
         "stillOwes": "This account still owes money. Settle it first.",
         "overLimit": "This would take the account over its credit limit.",
         "overpaid": "That is more than the account owes."
+    },
+    "approval": {
+        "reason": "Reason",
+        "pin": "Manager PIN",
+        "pinHint": "A manager types their PIN here.",
+        "needed": "This needs a manager. Ask one to type their PIN.",
+        "wrongPin": "That PIN is not a manager's. Try again.",
+        "locked": "Too many wrong PINs. Wait 10 minutes or ask a manager.",
+        "noManagers": "No manager has a PIN yet. A manager adds one in Taxes and currency."
+    },
+    "void": {
+        "close": "Close table",
+        "closed": "Table closed",
+        "title": "Void check",
+        "hint": "Sent items are voided and leave the kitchen screen.",
+        "confirm": "Void check"
+    },
+    "managers": {
+        "title": "Manager PINs",
+        "hint": "A manager's PIN approves voids, refunds and walk-outs on a shared device.",
+        "empty": "No manager has a PIN yet.",
+        "name": "Name",
+        "pin": "PIN",
+        "pinHint": "4 to 8 digits.",
+        "pinWeak": "Too easy to guess. Avoid 1234 or 0000.",
+        "add": "Add",
+        "remove": "Remove {name}"
     }
 }

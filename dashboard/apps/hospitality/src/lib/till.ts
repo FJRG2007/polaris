@@ -145,7 +145,7 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
     if (head.status === "void") throw new HospitalityRefusal("orders.closed");
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { ticketPrefix: true, cashRoundingCents: true } });
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { ticketPrefix: true, cashRoundingCents: true, freeAfterPaying: true } });
     const year = new Date().getFullYear();
     const result = await prisma.$transaction(async (tx) => {
         // A payment already stored (a retry, a queue replayed) answers what it did, before any lock.
@@ -215,8 +215,9 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
                 data: { status: "paid", ticketNo, total: totals.total, shiftId: shift.id, closedAt: new Date() }
             });
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "order.paid", payload: { ticketNo, total: totals.total } });
-            // The guests leave: the table shows it needs cleaning until someone marks it.
-            if (order.tableId) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
+            // The guests leave: the table shows it needs cleaning until someone marks it,
+            // unless the venue frees a paid table at once (a bar).
+            if (order.tableId && !venue?.freeAfterPaying) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
         }
         return { closed: closes, ticketNo, due: Math.max(0, totals.total - paidBefore - paidNow) };
     });

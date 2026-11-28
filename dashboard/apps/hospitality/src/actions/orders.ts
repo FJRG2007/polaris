@@ -9,8 +9,10 @@ import { z } from "zod";
 import { ownVenue } from "../lib/audit";
 import * as orders from "../lib/orders";
 import * as load from "../lib/service-load";
+import * as staff from "../lib/staff";
+import { approver } from "../lib/approval";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, coversInput, floorInput, lineOnly, moveInput, openOrderInput, sendInput, splitInput, venueOnly } from "../model/order-schemas";
+import { addLinesInput, coversInput, floorInput, lineOnly, managerInput, managerOnly, moveInput, openOrderInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
@@ -97,4 +99,30 @@ export async function saveFloorAction(raw: unknown): Promise<Outcome<{ id: strin
     const input = floorInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ id: await orders.saveFloor(input.data, user.id) }));
+}
+
+/** Closes a check that should not be there; with sent items a manager approves (account or PIN). */
+export async function voidOrderAction(raw: unknown): Promise<Outcome<object>> {
+    const input = voidInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => (await orders.voidOrder(input.data, user, approver(user, input.data.pin)), {}));
+}
+
+/** The managers whose PIN approves a step on a shared device. */
+export async function readManagersAction(raw: unknown): Promise<Outcome<{ managers: staff.ManagerView[] }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ managers: await staff.readManagers(input.data.venueId) }));
+}
+
+export async function addManagerAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = managerInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ id: await staff.addManager(input.data, user) }));
+}
+
+export async function removeManagerAction(raw: unknown): Promise<Outcome<object>> {
+    const input = managerOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await staff.removeManager(input.data.venueId, input.data.id, user), {}));
 }

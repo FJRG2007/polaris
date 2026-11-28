@@ -16,6 +16,7 @@ import { FloorEditor, FloorPlan } from "./floor-plan";
 import { useMoney } from "./menu-screen";
 import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog } from "./order-dialogs";
+import { ApprovalDialog } from "./approval-dialog";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { minutesSince } from "../model/floor";
@@ -25,10 +26,10 @@ import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Ban, Euro, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, Send, Trash2, X } from "lucide-react";
 import type { LineView, OrderView, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
-import { markTableCleanAction, readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction } from "../actions/orders";
+import { markTableCleanAction, readServiceScreenAction, removeLineAction, setCoversAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
@@ -77,6 +78,18 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const table = service?.rooms.flatMap((r) => r.tables).find((x) => x.id === tableId) ?? null;
     const busy = useMemo(() => new Set((service?.orders ?? []).flatMap((o) => (o.tableId ? [o.tableId] : []))), [service]);
 
+    // One tap from the floor: a table left to clean is clean, a check nobody ordered on is closed.
+    const clean = useCallback((id: string) => {
+        unwrap(() => markTableCleanAction({ tableId: id }), t("errors.saveFailed"))
+            .then(load)
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+    }, [load, t, toast]);
+    const closeEmpty = useCallback((order: OrderView) => {
+        unwrap(() => voidOrderAction({ orderId: order.id, version: order.version }), t("errors.saveFailed"))
+            .then(() => { toast.show({ title: t("void.closed") }); load(); })
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+    }, [load, t, toast]);
+
     // A venue that is not set up yet has no floor to wait for: say so, and point a manager at where it is set up.
     if (menu && !venueId) return <NoVenue manager={manager} />;
     if (failed && (!menu || !service)) return <LoadFailed message={failed} onRetry={load} />;
@@ -115,7 +128,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                         }
                     />
                 ) : (
-                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={setTableId} />
+                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={setTableId} onClean={clean} onCloseEmpty={closeEmpty} />
                 )}
             </section>
             {table ? (
@@ -177,6 +190,7 @@ function OrderPanel(props: {
     const [paying, setPaying] = useState(false);
     const [discounting, setDiscounting] = useState<LineView | "order" | null>(null);
     const [moving, setMoving] = useState(false);
+    const [voiding, setVoiding] = useState(false);
     /** Guests at the table: the floor fills that many chairs. Kept here until the order exists. */
     const [covers, setCovers] = useState(props.order?.covers ?? props.table.seats);
     useEffect(() => setCovers(props.order?.covers ?? props.table.seats), [props.order?.covers, props.table.seats]);
@@ -196,6 +210,13 @@ function OrderPanel(props: {
     const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
     const products = mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
+    /** Nothing fired and nothing paid: anyone closes the check in one tap. */
+    const closable = Boolean(props.order) && props.order!.paid === 0 && sent.every((l) => l.status === "pending");
+    const closeTable = () =>
+        props.order &&
+        unwrap(() => voidOrderAction({ orderId: props.order!.id, version: props.order!.version }), t("errors.saveFailed"))
+            .then(() => { toast.show({ title: t("void.closed") }); props.onChanged(); props.onClose(); })
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
     const preview = orderTotals([
         ...sent,
         ...drafts.map((d) => ({ unitPrice: d.product.price, quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: draftModifiers(d) }))
@@ -403,6 +424,15 @@ function OrderPanel(props: {
                 ) : null}
                 {props.order ? (
                     <>
+                        {closable ? (
+                            <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={closeTable}>
+                                <X aria-hidden /> {t("void.close")}
+                            </Button>
+                        ) : props.order.paid === 0 ? (
+                            <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setVoiding(true)}>
+                                <Ban aria-hidden /> {t("void.title")}
+                            </Button>
+                        ) : null}
                         {props.manager ? (
                             <Button className={TOUCH} variant="outline" size="lg" onClick={() => setDiscounting("order")}>
                                 <Percent aria-hidden /> {t("discount.title")}
@@ -459,6 +489,22 @@ function OrderPanel(props: {
                     lineName={discounting === "order" ? undefined : discounting.name}
                     onClose={() => setDiscounting(null)}
                     onSaved={props.onChanged}
+                />
+            ) : null}
+            {voiding && props.order ? (
+                <ApprovalDialog
+                    title={t("void.title")}
+                    body={<p className="text-sm text-muted-foreground">{t("void.hint")}</p>}
+                    confirmLabel={t("void.confirm")}
+                    manager={props.manager}
+                    onClose={() => setVoiding(false)}
+                    run={(reason, pin) =>
+                        unwrap(() => voidOrderAction({ orderId: props.order!.id, version: props.order!.version, reason, pin }), t("errors.saveFailed")).then(() => {
+                            toast.show({ title: t("void.closed") });
+                            props.onChanged();
+                            props.onClose();
+                        })
+                    }
                 />
             ) : null}
             {moving && props.order ? (
