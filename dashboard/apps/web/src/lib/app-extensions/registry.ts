@@ -13,7 +13,7 @@ import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
 import { installedExtensions } from "./installed";
-import type { BusyEvent, Locale } from "@polaris/core";
+import { appMayProvide, type BusyEvent, type Locale } from "@polaris/core";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -96,7 +96,9 @@ export async function appAutomationNodes(): Promise<AutomationServerNode[]> {
         extensions().map(async (extension) => {
             if (!extension.automationNodes && !extension.automationSteps) return [];
             if (!(await isAppInstalled(extension.id))) return [];
-            const own = extension.automationNodes ? await extension.automationNodes().catch(() => []) : [];
+            const own = (extension.automationNodes ? await extension.automationNodes().catch(() => []) : []).filter((node) =>
+                appMayProvide(extension.id, "automationNodes", node.type)
+            );
             // The steps its manifest declares, checked and run through the host.
             const { manifestStepNodes } = await import("@/lib/automations/app-steps");
             return [...own, ...manifestStepNodes(extension.id, extension.automationSteps)];
@@ -167,7 +169,7 @@ export function appJobs(): AppJob[] {
 export function appBackupSource(kind: BackupSource["kind"]): BackupSource | null {
     for (const extension of extensions()) {
         const source = extension.backupSources?.()[kind];
-        if (source) return source;
+        if (source && appMayProvide(extension.id, "backupSources", kind)) return source;
     }
     return null;
 }
@@ -175,8 +177,9 @@ export function appBackupSource(kind: BackupSource["kind"]): BackupSource | null
 /** Every backup source the apps provide. */
 export function appBackupSources(): BackupSource[] {
     return extensions().flatMap((extension) =>
-        Object.values(extension.backupSources?.() ?? {}).filter((source): source is BackupSource =>
-            Boolean(source)
+        Object.values(extension.backupSources?.() ?? {}).filter(
+            (source): source is BackupSource =>
+                Boolean(source) && appMayProvide(extension.id, "backupSources", source!.kind)
         )
     );
 }
@@ -334,7 +337,7 @@ export async function presenceCalendarsFor(
  *  fails to say leaves the rail without them, never broken. */
 export async function appFavorites(appId: string, userId: string): Promise<AppFavorite[]> {
     const extension = (await installedWith("favorites")).find((one) => one.id === appId);
-    if (!extension) return [];
+    if (!extension || !appMayProvide(appId, "favorites")) return [];
     try {
         return [...(await extension.favorites!(userId))];
     } catch (caught) {
@@ -351,7 +354,7 @@ export async function appRecordHits(
     limit: number
 ): Promise<AppRecordHit[]> {
     const lists = await Promise.all(
-        (await installedWith("searchRecords")).map(async (extension) => {
+        (await installedWith("searchRecords")).filter((extension) => appMayProvide(extension.id, "searchRecords")).map(async (extension) => {
             try {
                 return [...(await extension.searchRecords!(userId, query, limit))];
             } catch (caught) {
@@ -402,7 +405,7 @@ export async function appWidgetDefinitions(): Promise<
     { readonly app: string; readonly definition: AppWidgetDefinition }[]
 > {
     return (await installedWith("overviewWidgets")).flatMap((extension) =>
-        (extension.overviewWidgets?.() ?? []).map((definition) => ({
+        (extension.overviewWidgets?.() ?? []).filter((definition) => appMayProvide(extension.id, "overviewCards", definition.kind)).map((definition) => ({
             app: extension.id,
             definition
         }))
@@ -627,7 +630,7 @@ export async function appDeckActions(): Promise<AppDeckAction[]> {
     const lists = await Promise.all(
         (await installedWith("deckActions")).map(async (extension) => {
             try {
-                return [...((await extension.deckActions?.()) ?? [])];
+                return ((await extension.deckActions?.()) ?? []).filter((action) => appMayProvide(extension.id, "deckActions", action.id));
             } catch (caught) {
                 console.error(`polaris: ${extension.id} could not list its deck actions:`, caught);
                 return [];

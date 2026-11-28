@@ -14,7 +14,7 @@
  * newer Polaris"; it never takes the rest of the catalogue down with it.
  */
 
-import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppStepDefinition, AppStepField } from "@polaris/core";
+import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField } from "@polaris/core";
 import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { Package } from "lucide-react";
@@ -62,6 +62,9 @@ const declaredFields = z
     .default([]);
 /** A typed answer an app declares: plain fields, checked before anybody reads it. */
 const declaredOutput = z.record(z.enum(["string", "number", "boolean", "id"])).default({});
+
+/** Ids a manifest names a bundle surface by. */
+const KEYS = z.array(z.string().regex(/^[a-z][a-zA-Z0-9._:-]{0,95}$/)).max(32).default([]);
 
 export const runtimeAppEntrySchema = z.object({
     id: z.string().regex(APP_ID),
@@ -228,6 +231,41 @@ export const runtimeAppEntrySchema = z.object({
         )
         .max(16)
         .default([]),
+    /**
+     * What its bundle adds to the surfaces that are still code: each Overview
+     * card kind, Stream Deck action id, automation node type and backed-up
+     * resource kind, and whether it has favorites and record search. Whatever
+     * its bundle adds without being named here is dropped.
+     */
+    provides: z
+        .object({
+            overviewCards: KEYS,
+            deckActions: KEYS,
+            automationNodes: KEYS,
+            backupSources: KEYS,
+            favorites: z.boolean().default(false),
+            searchRecords: z.boolean().default(false)
+        })
+        .default({}),
+    /**
+     * Its launcher commands that take a value ("table 4"): the words that start
+     * one, the row with `{value}`, and one of its own pages with `{value}` once.
+     * Offered only where that page is.
+     */
+    launcherCommands: z
+        .array(
+            z.object({
+                words: z.array(localized(24).refine((all) => Object.values(all).every((one) => /^\S+$/.test(one)))).min(1).max(4),
+                label: localized(60).refine((all) => Object.values(all).every((one) => one.includes("{value}"))),
+                path: z
+                    .string()
+                    .max(200)
+                    .regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,48}|\/\{value\})*(\?[a-z][a-zA-Z0-9]{0,31}=\{value\})?$/)
+                    .refine((path) => path.split("{value}").length === 2)
+            })
+        )
+        .max(8)
+        .default([]),
     /** Its Chat slash commands (`/<name>`), behind one of its own permissions; its bundle answers them. */
     chatCommands: z
         .array(
@@ -378,6 +416,10 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly automationSteps?: readonly AppStepDefinition[];
     /** Its screens, worded in the reader's language; only its own pages. */
     readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean }[];
+    /** What its bundle may add to the surfaces that are still code; set on every runnable entry. */
+    readonly provides?: AppProvides;
+    /** Its launcher commands that take a value, worded in the reader's language (and English). */
+    readonly launcherCommands?: readonly { words: readonly string[]; label: string; path: string }[];
     /** Its Chat slash commands, worded in the reader's language. */
     readonly chatCommands?: readonly AppChatCommandDefinition[];
     /** Its MCP tools, worded in the reader's language. */
@@ -502,8 +544,18 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
             arguments: prompt.arguments.map((argument) => ({ ...argument, description: entryText(argument.description, locale) })),
             text: entryText(prompt.text, locale)
         }));
+        // Only its own pages; a command starts with its words in the reader's language or in English.
+        const launcherCommands = entry.launcherCommands
+            .filter((command) => command.path.startsWith(`${own}/`) || command.path.startsWith(`${own}?`))
+            .map((command) => ({
+                words: [...new Set(command.words.flatMap((word) => [entryText(word, locale), word["en-US"]]))],
+                label: entryText(command.label, locale),
+                path: command.path
+            }));
         views.push({
             ...view,
+            ...(launcherCommands.length ? { launcherCommands } : {}),
+            provides: entry.provides,
             ...(mcpSearch.length ? { mcpSearch } : {}),
             ...(mcpResources.length ? { mcpResources } : {}),
             ...(mcpPrompts.length ? { mcpPrompts } : {}),

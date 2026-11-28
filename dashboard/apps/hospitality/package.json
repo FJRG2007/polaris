@@ -382,6 +382,26 @@
                     }
                 }
             ],
+            "provides": {
+                "overviewCards": [
+                    "service"
+                ]
+            },
+            "launcherCommands": [
+                {
+                    "words": [
+                        {
+                            "en-US": "table",
+                            "es-ES": "mesa"
+                        }
+                    ],
+                    "label": {
+                        "en-US": "Open table {value}",
+                        "es-ES": "Abrir mesa {value}"
+                    },
+                    "path": "/x/hospitality?table={value}"
+                }
+            ],
             "sections": [
                 {
                     "label": {

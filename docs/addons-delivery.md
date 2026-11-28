@@ -250,23 +250,24 @@ before the bundle loads. "Manifest" means a catalogue field, parsed by
 | Rail entry | `nav` (`category`, `permission`) | manifest |
 | Nav sections, search and launcher pages | `sections` (label, `/x/<id>/...` path, own `permission`, keywords) -> `APP_SECTIONS` in `runtime-apps.ts` | manifest: the rail, global search and the launcher list them; a page or permission outside the app is left out; an app built into the image keeps its own |
 | Settings page | `settingsAt` | manifest |
-| Overview cards | bundle `overviewWidgets` (`permission`: own id) | bundle, gated |
+| Overview cards | bundle `overviewWidgets` (`permission`: own id), declared in `provides.overviewCards` | bundle, gated; a delivered app's undeclared kinds are dropped (`core/src/app-provides.ts`) |
 | Notification kinds | `notificationKinds` | manifest |
 | Automation trigger events | `events` (+ `permission`) | manifest, offered in the picker |
 | Automation steps | `automationSteps` | manifest |
-| Automation nodes with their own settings UI | bundle `automationNodes` / slots | bundle |
+| Automation nodes with their own settings UI | bundle `automationNodes` / slots, declared in `provides.automationNodes` | bundle; a delivered app's undeclared types are dropped |
 | MCP tools | `mcpTools` (`<id>_<name>`, own `permission` = scope, typed `fields`, `output`, optional `items`) -> `core/src/app-mcp-tools.ts`; bundle `mcpToolHandlers` does the work (`lib/mcp/app-manifest-tools.ts`) | manifest: input checked by the server, answer checked against the declared shape; a delivered app's undeclared bundle `mcpTools` are not listed; apps built into the image keep `mcpTools` in code |
 | MCP search providers (`polaris_search`) | `mcpSearch` (`<id>.<what>`, the word for its hits, own `permission` = scope) -> `core/src/app-mcp-search.ts`; bundle `mcpSearchHandlers` answers (`lib/mcp/app-manifest-search.ts`) | manifest: every hit checked (shape, at most 50, `next` naming only the app's own tools); a delivered app's bundle `mcpSearch` is not asked; apps built into the image keep `mcpSearch` in code |
 | MCP resources and prompts | `mcpResources` (`<id>_<name>`, `polaris-app://<id>/...` address, `{part}`s for a template, type json/text/markdown, own `permission`) and `mcpPrompts` (words with `{{argument}}` holes, declared arguments, own `permission`) -> `core/src/app-mcp-resources.ts`; bundle `mcpResourceHandlers` reads (`lib/mcp/app-manifest-resources.ts`); the server speaks `resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get` (`lib/mcp/resources.ts`) | manifest: announced on initialize only when an installed app declares one; a caller without the scope is shown none and told "not found"; a read spends the tool-call budget; a prompt runs no app code |
 | Polar agent tools and connectors | none found per app (Polar reaches apps through the MCP list) | to check |
-| Launcher / global search results | bundle `searchRecords`, `favorites` | bundle; to do: manifest launcher commands ("open table X") |
-| Deck (Stream Deck) actions | bundle `deckActions` | bundle |
+| Launcher commands that take a value ("table 4") | `launcherCommands` (words, label with `{value}`, own `/x/<id>/...` page with `{value}` once) -> `APP_LAUNCHER_COMMANDS` in `lib/search/launcher-commands.ts`, read by the command palette | manifest: started by the words in the reader's language or English, offered only where search already lists the page; hospitality `table 4` opens service with that table picked |
+| Launcher / global search results | bundle `searchRecords`, `favorites`, declared by `provides.searchRecords` / `provides.favorites` | bundle; a delivered app that does not declare them is not asked |
+| Deck (Stream Deck) actions | bundle `deckActions`, declared in `provides.deckActions` | bundle; a delivered app's undeclared ids are dropped |
 | Chat slash commands (`/<name> ...`) | `chatCommands` (name, description, hint, own `permission`) -> `core/src/app-chat-commands.ts`; bundle `chatCommandHandlers` answers (`lib/chat/app-commands.ts`) | manifest: listed in the composer and run only for a writer holding the permission while the app is installed, rate limited, reply posted under the app's name, a refusal shown to the writer alone; reserved and taken names are refused. Linked game servers' `answerChatCommand` stays bundle |
 | Chat message components | none per app | to do |
 | Deep links, `polaris://` routes | `lib/open-in-app.ts`, `lib/desktop-bridge.ts` | to check: per-app routes hard-coded? |
 | Context menus, quick actions | `lib/context-menu/` | to check |
 | Share targets | none found | missing |
-| Whole-Polaris export/import sections | `lib/backups/sources/*` (built-in), bundle `backupSources` | bundle; to do: manifest declaration |
+| Whole-Polaris export/import sections | `lib/backups/sources/*` (built-in), bundle `backupSources`, declared in `provides.backupSources` | bundle; a delivered app's undeclared kinds are dropped |
 | Audit event types | `audit-service.ts` | to check |
 | API key scopes | `permissionDefs` (`scopeLabel`/`scopeAppArea` in `api-key-scopes.ts`, `appScopes` in `lib/mcp/scope-table.ts`) | manifest already: an app's permissions are offered as key and MCP scopes under its name |
 | i18n catalogs | the app's own (`apps/<id>/src/lib/i18n.ts`), manifest words localized per field | manifest for declared words; bundle for screens |

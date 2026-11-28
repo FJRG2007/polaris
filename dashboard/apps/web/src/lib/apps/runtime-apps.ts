@@ -10,6 +10,7 @@ import { Package } from "lucide-react";
 import { setRuntimeApps } from "./catalog";
 import { APP_CATEGORIES, APP_SECTIONS, POLARIS_APPS, type AppEntry, type AppSection } from "@/lib/apps";
 import type { RuntimeAppView } from "./runtime-catalog-schema";
+import { APP_LAUNCHER_COMMANDS } from "@/lib/search/launcher-commands";
 import {
     registerAppEvents,
     registerAppMcpTools,
@@ -19,6 +20,8 @@ import {
     registerAppMcpResources,
     registerAppMcpPrompts,
     retainAppMcpResources,
+    registerAppProvides,
+    retainAppProvides,
     registerAppChatCommands,
     retainAppChatCommands,
     registerAppNotificationKinds,
@@ -45,7 +48,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     const key = JSON.stringify(views);
     if (key === last) return;
     last = key;
-    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, sections: _sections, chatCommands: _commands, ...view }) => ({ ...view, icon: Package })));
+    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, ...view }) => ({ ...view, icon: Package })));
     // Its automation triggers: a withdrawn app's go with it, and a trigger naming one is refused with the reason.
     retainAppEvents(views.filter((view) => view.events).map((view) => view.id));
     for (const view of views) if (view.events) registerAppEvents(view.id, view.events, view.name);
@@ -73,6 +76,14 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     // Each app's own permissions, filed under its name; a withdrawn app's go with it.
     retainAppPermissions(views.filter((view) => view.permissionDefs).map((view) => view.id));
     for (const view of views) if (view.permissionDefs) registerAppPermissions(view.id, view.name, view.permissionDefs);
+    // What its bundle may add to the surfaces that are still code; anything else it adds is dropped.
+    retainAppProvides(views.filter((view) => view.provides).map((view) => view.id));
+    for (const view of views) if (view.provides) registerAppProvides(view.id, view.provides);
+    // Its launcher commands that take a value, offered where their page is.
+    for (const id of Object.keys(APP_LAUNCHER_COMMANDS)) delete APP_LAUNCHER_COMMANDS[id];
+    for (const view of views) {
+        if (view.launcherCommands) APP_LAUNCHER_COMMANDS[view.id] = view.launcherCommands.map((command) => ({ app: view.id, ...command }));
+    }
     // Its screens: its rail, search and the launcher read them like any app's.
     for (const id of sectioned) delete APP_SECTIONS[id];
     sectioned.clear();
