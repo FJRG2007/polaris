@@ -1270,6 +1270,7 @@ function start(): void {
     app.on("will-quit", () => {
         stopDevicePlugins();
         void runner().use(null);
+        runner().dispose();
         releaseCallHotkeys();
         closeVoiceWidget();
         launcher.stopLauncher();

@@ -26,6 +26,9 @@ import { app, safeStorage } from "electron";
 import { version } from "../../../package.json";
 import { ChatHost, type ClaudeSdk } from "./chat";
 import * as localModels from "./local-models";
+import * as hardware from "./hardware";
+import { LocalInstaller } from "./model-install";
+import { execFile } from "node:child_process";
 import { Folders } from "./folders";
 import { createReadStream } from "node:fs";
 import * as workspace from "./workspace";
@@ -276,6 +279,39 @@ class RunnerService {
         send: (frame) => this.#connection?.send(frame) ?? false,
         lanHosts: () => this.#lanHosts
     });
+    /** Hardware read at most this often; GPUs and RAM do not change in a session. */
+    #hardware: { at: number; value: Promise<Awaited<ReturnType<typeof hardware.detectHardware>>>; } | null = null;
+    #announceTimer: ReturnType<typeof setTimeout> | null = null;
+    readonly #modelsDir = () => join(app.getPath("userData"), "models");
+    readonly #installer = new LocalInstaller({
+        platform: process.platform,
+        arch: process.arch,
+        toolRoot: join(app.getPath("userData"), "toolchain"),
+        modelsDir: join(app.getPath("userData"), "models"),
+        fetch: (input, init) => fetch(input, init),
+        install: (item, onProgress, signal) =>
+            toolchain.installTool(item, {
+                root: this.#toolRoot(),
+                platform: process.platform,
+                fetch,
+                run: toolchain.spawnRun,
+                signal,
+                onProgress: (progress) => {
+                    if (progress.step === "download" || progress.step === "verify" || progress.step === "install") onProgress(progress.received, progress.total, progress.step);
+                }
+            }),
+        serve: (file, env) => {
+            const child = spawn(file, ["serve"], { env, windowsHide: true, stdio: "ignore" });
+            const exited = new Promise<number>((resolve) => {
+                child.once("error", () => resolve(1));
+                child.once("exit", (code) => resolve(code ?? 1));
+            });
+            return { kill: () => void child.kill(), exited };
+        },
+        hardware: () => this.#readHardware(),
+        freeDisk: (dir) => hardware.defaultFreeDisk(dir),
+        changed: () => this.#announceSoon()
+    });
     readonly #chat = new ChatHost({
         send: (frame) => this.#connection?.send(frame) ?? false,
         prepare: () => this.#prepareChat(),
@@ -337,7 +373,7 @@ class RunnerService {
             capabilities: () => this.#capabilities(),
             sessions: () => this.#sessions.ids(),
             onCommand: (frame) => {
-                if (this.#sessions.handle(frame) || this.#local.handle(frame) || this.#chat.handle(frame)) return;
+                if (this.#sessions.handle(frame) || this.#local.handle(frame) || this.#installer.handle(frame) || this.#chat.handle(frame)) return;
                 if (frame.type === "local.config") void this.#saveLanHosts(frame.lanHosts);
                 if (frame.type === "toolchain.prepare") void this.#prepareRequested(frame.requestId, frame.agents);
                 if (frame.type === "workspace.read") void this.#readWorkspace(frame);
@@ -355,6 +391,36 @@ class RunnerService {
         connection.start();
         this.#modelWatch = setInterval(() => void this.#announceModelsIfChanged(), MODEL_WATCH_MS);
         this.#modelWatch.unref?.();
+        // The runtime Polaris installed comes back with the app; nothing to do otherwise.
+        void this.#installer.ensureRunning().then((up) => up && this.#announceSoon());
+    }
+
+    /** Stop what this app started (the managed model runtime) as it quits. */
+    dispose(): void {
+        this.#installer.dispose();
+    }
+
+    #readHardware() {
+        const now = Date.now();
+        if (!this.#hardware || now - this.#hardware.at > HARDWARE_TTL_MS) {
+            this.#hardware = {
+                at: now,
+                value: hardware.detectHardware({ platform: process.platform, arch: process.arch, read: readProgram, modelsDir: this.#modelsDir() })
+            };
+        }
+        return this.#hardware.value;
+    }
+
+    /** Announce capabilities once things settle: install progress changes
+     *  many times a second, the screen needs it about once one. */
+    #announceSoon(): void {
+        if (this.#announceTimer) return;
+        this.#announceTimer = setTimeout(() => {
+            this.#announceTimer = null;
+            const connection = this.#connection;
+            if (connection && this.#state === "online") void this.#capabilities().then((frame) => connection.send(frame));
+        }, ANNOUNCE_MS);
+        this.#announceTimer.unref?.();
     }
 
     async pair(code: string): Promise<PairOutcome> {
@@ -549,10 +615,13 @@ class RunnerService {
             shells: [],
             clis: ready.filter((item) => agentSet.has(item.tool)).map((item) => ({ id: item.tool, version: item.version, signedIn: "unknown" as const })),
             maxSessions: MAX_SESSIONS,
-            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot"],
+            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install"],
             toolchain: ready,
             localModels: await localModels.detectLocalServers(this.#lanHosts),
-            lanHosts: this.#lanHosts
+            lanHosts: this.#lanHosts,
+            hardware: await this.#readHardware(),
+            ...(this.#installer.runtime() ? { localRuntime: this.#installer.runtime() } : {}),
+            localJobs: this.#installer.jobs()
         };
     }
 }
@@ -561,6 +630,18 @@ class RunnerService {
  *  managed npm, integrity-checked like the agent CLIs. */
 /** How often the runner looks again for model servers on this computer. */
 const MODEL_WATCH_MS = 60_000;
+/** How long the hardware reading is kept. */
+const HARDWARE_TTL_MS = 5 * 60_000;
+/** Fewest milliseconds between two capability announcements for install progress. */
+const ANNOUNCE_MS = 1500;
+
+/** A program's stdout, run with an argument array, no shell, no window, and
+ *  a short timeout; null when it is missing or fails. */
+function readProgram(file: string, args: readonly string[]): Promise<string | null> {
+    return new Promise((resolve) => {
+        execFile(file, [...args], { windowsHide: true, timeout: 5000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => resolve(error ? null : String(stdout)));
+    });
+}
 
 export function sdkDownload(): pins.ToolchainDownload {
     const sdk = pins.TOOLCHAIN_CLAUDE_AGENT_SDK;

@@ -1,0 +1,124 @@
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import * as install from "@/main/runner/model-install";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+
+const GIB = 1024 ** 3;
+const REQUEST = "7d4f7a52-8a9c-4f0e-9b7d-2c5e6f1a3b4c";
+const HW = { cpu: { model: "CPU", cores: 8 }, ramBytes: 32 * GIB, gpus: [] };
+
+function ndjson(lines: object[]): Response {
+    const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+            for (const line of lines) controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+            controller.close();
+        }
+    });
+    return new Response(body, { status: 200 });
+}
+
+const PULLED = [{ status: "pulling manifest" }, { status: "pulling a", digest: "sha256:a", total: 100, completed: 100 }, { status: "success" }];
+
+function rig(options: { answering?: boolean; free?: number | null; pull?: object[]; installOk?: boolean; } = {}) {
+    const root = mkdtempSync(join(tmpdir(), "polaris-models-"));
+    let up = options.answering ?? true;
+    const calls: { url: string; body?: string; }[] = [];
+    const installed: string[] = [];
+    let served = 0;
+    const deps: install.InstallDeps = {
+        platform: "linux",
+        arch: "x64",
+        toolRoot: join(root, "toolchain"),
+        modelsDir: join(root, "models"),
+        fetch: (async (url: string, init?: RequestInit) => {
+            calls.push({ url: String(url), ...(typeof init?.body === "string" ? { body: init.body } : {}) });
+            if (!up) throw new TypeError("connect ECONNREFUSED");
+            if (String(url).endsWith("/api/pull")) return ndjson(options.pull ?? PULLED);
+            return new Response("{}", { status: 200 });
+        }) as typeof fetch,
+        install: async (item) => {
+            installed.push(item.url);
+            if (options.installOk === false) return { ok: false, code: "checksum" };
+            const dir = join(root, "toolchain", "ollama", "0.40.16");
+            mkdirSync(join(dir, "bin"), { recursive: true });
+            writeFileSync(join(dir, "bin", "ollama"), "");
+            writeFileSync(join(dir, ".polaris-ready"), "0.40.16\n");
+            return { ok: true };
+        },
+        serve: () => {
+            served++;
+            up = true;
+            return { kill: () => undefined, exited: new Promise<number>(() => undefined) };
+        },
+        hardware: async () => HW,
+        freeDisk: async () => (options.free === undefined ? 500 * GIB : options.free),
+        changed: () => undefined,
+        sleep: async () => undefined
+    };
+    return { installer: new install.LocalInstaller(deps), calls, installed, served: () => served };
+}
+
+const frame = (action: object) => ({ v: 1, type: "local.install" as const, requestId: REQUEST, action }) as never;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+describe("model install", () => {
+    it("pulls into the Ollama already running, with progress, and ends done", async () => {
+        const { installer, calls, installed } = rig();
+        expect(installer.handle(frame({ kind: "pull", tag: "qwen3:8b", sizeBytes: 100 }))).toBe(true);
+        await settle();
+        expect(installed).toEqual([]);
+        expect(calls.find((call) => call.url.endsWith("/api/pull"))?.body).toContain("\"model\":\"qwen3:8b\"");
+        expect(calls.every((call) => call.url.startsWith("http://127.0.0.1:11434/"))).toBe(true);
+        expect(installer.jobs()).toEqual([{ kind: "pull", tag: "qwen3:8b", step: "done" }]);
+    });
+
+    it("installs and starts the runtime first when nothing answers", async () => {
+        const { installer, installed, served } = rig({ answering: false });
+        installer.handle(frame({ kind: "pull", tag: "qwen3:8b", sizeBytes: 100 }));
+        await settle();
+        expect(installed[0]).toBe("https://github.com/ollama/ollama/releases/download/v0.40.16/ollama-linux-amd64.tar.zst");
+        expect(served()).toBe(1);
+        expect(installer.runtime()).toEqual({ version: "0.40.16", running: true });
+        expect(installer.jobs().at(-1)).toEqual({ kind: "pull", tag: "qwen3:8b", step: "done" });
+    });
+
+    it("refuses a pull the disk cannot hold, before anything downloads", async () => {
+        const { installer, calls } = rig({ free: 2 * GIB });
+        installer.handle(frame({ kind: "pull", tag: "gpt-oss:20b", sizeBytes: 13 * GIB }));
+        await settle();
+        expect(calls).toEqual([]);
+        expect(installer.jobs()).toEqual([{ kind: "pull", tag: "gpt-oss:20b", step: "failed", code: "disk" }]);
+    });
+
+    it("says what a failed runtime install was", async () => {
+        const { installer } = rig({ answering: false, installOk: false });
+        installer.handle(frame({ kind: "runtime" }));
+        await settle();
+        expect(installer.jobs()).toEqual([{ kind: "runtime", step: "failed", code: "checksum" }]);
+    });
+
+    it("turns a registry error into a word", async () => {
+        const { installer } = rig({ pull: [{ error: "pull model manifest: file does not exist" }] });
+        installer.handle(frame({ kind: "pull", tag: "nope:1b", sizeBytes: 100 }));
+        await settle();
+        expect(installer.jobs()).toEqual([{ kind: "pull", tag: "nope:1b", step: "failed", code: "not-found" }]);
+    });
+
+    it("keeps a paused pull and forgets a cancelled one", async () => {
+        const { installer } = rig();
+        installer.handle(frame({ kind: "stop", tag: "qwen3:8b", keep: true }));
+        await settle();
+        expect(installer.jobs()).toEqual([{ kind: "pull", tag: "qwen3:8b", step: "paused" }]);
+        installer.handle(frame({ kind: "stop", tag: "qwen3:8b", keep: false }));
+        await settle();
+        expect(installer.jobs()).toEqual([]);
+    });
+
+    it("reads pull lines and the disk margin", () => {
+        expect(install.readPullLine("{\"status\":\"pulling x\",\"digest\":\"sha256:x\",\"total\":10,\"completed\":4}")).toEqual({ digest: "sha256:x", total: 10, completed: 4 });
+        expect(install.readPullLine("not json")).toBeNull();
+        expect(install.diskEnough(null, 10)).toBe(true);
+        expect(install.diskEnough(GIB, GIB)).toBe(false);
+    });
+});
