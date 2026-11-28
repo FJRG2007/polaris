@@ -372,7 +372,7 @@
         "quickAi": {
             "row": "Preguntar a Polar \"{query}\"",
             "rowHint": "Responde aquí - Tab",
-            "hint": "Preguntar a Polar",
+            "hint": "Preguntar",
             "label": "Respuesta de Polar",
             "followUp": "Haz otra pregunta",
             "thinking": "Pensando...",
@@ -382,7 +382,7 @@
             "paste": "Pegar",
             "copy": "Copiar",
             "continue": "Seguir en el chat",
-            "regenerate": "Preguntar otra vez",
+            "regenerate": "Repetir",
             "tryAgain": "Reintentar",
             "openSettings": "Abrir ajustes de Polar",
             "copied": "Respuesta copiada",
