@@ -12,13 +12,14 @@
 import { TOUCH } from "./touch";
 import { useEffect, useState } from "react";
 import type { PaidCheck } from "../lib/refunds";
+import type { PrintOutcome } from "../lib/printing";
 import { parsePrice } from "../model/catalog-csv";
 import { ApprovalDialog } from "./approval-dialog";
 import { useHospitalityFormat } from "./format";
-import { RotateCcw, Search, Undo2 } from "lucide-react";
+import { Printer, RotateCcw, Search, Undo2 } from "lucide-react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { Button, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
-import { readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
+import { printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
 
 type Method = "cash" | "card" | "other" | "account";
@@ -132,7 +133,8 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                     run={(reason, pin) =>
                         sendOrQueue(props.queue, { id: reopening.id, kind: "reopen", payload: { orderId: reopening.id, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
                             if (how === "queued") return awaiting(reopening.id);
-                            toast.show({ title: t("refund.reopened") });
+                            const { printed } = slip;
+                        toast.show({ title: t("refund.reopened") });
                             changed();
                         })
                     }
@@ -245,11 +247,23 @@ function RefundDialog(props: {
                 const rollback = props.onOptimistic(w, amount, lineIds);
                 const id = crypto.randomUUID();
                 const payload = { id, orderId: props.check.id, method: w.method, accountId: w.accountId, amount, lineIds, reason };
-                return sendOrQueue(props.queue, { id, kind: "refund", payload }, pin, refundAction)
+                const slip: { printed: PrintOutcome | null } = { printed: null };
+                const send = (p: Record<string, unknown>) => refundAction(p).then((answer) => ((slip.printed = answer.ok ? answer.printed : null), answer));
+                return sendOrQueue(props.queue, { id, kind: "refund", payload }, pin, send)
                     .then((how) => {
                         // Kept as applied: the server confirms the manager when the network is back.
                         if (how === "queued") return props.onQueued();
-                        toast.show({ title: t("refund.done", { amount: props.money(amount) }) });
+                        const again = async () => {
+                            const answer = await printRefundAction({ refundId: id }).catch(() => null);
+                            if (!answer) return t("print.slip.failed");
+                            if (!answer.ok) return answer.error;
+                            return answer.printed === "printed" ? null : t(`print.slip.${answer.printed}`);
+                        };
+                        toast.show({
+                            title: t("refund.done", { amount: props.money(amount) }),
+                            body: printed === "noPrinter" || printed === "busy" ? t(`print.slip.${printed}`) : printed === "printed" ? t("print.slip.printed") : undefined,
+                            actions: printed === "noPrinter" ? [] : [{ label: t("print.slip.again"), icon: <Printer aria-hidden />, run: again }]
+                        });
                         props.onDone();
                     })
                     .catch((caught: Error) => {

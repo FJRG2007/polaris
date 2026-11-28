@@ -578,5 +578,57 @@
         "done": "{count, plural, one {# table} other {# tables}} now with {name}",
         "back": "Back",
         "gone": "That person is no longer on staff here."
+    },
+    "print": {
+        "refund": {
+            "title": "REFUND TICKET",
+            "ofTicket": "Refund of ticket",
+            "date": "Date",
+            "by": "Given by",
+            "approvedBy": "Approved by",
+            "unconfirmed": "Pending manager",
+            "reason": "Reason",
+            "amountLine": "Amount given back",
+            "total": "REFUNDED"
+        },
+        "labels": {
+            "subtotal": "Subtotal",
+            "tip": "Tip given",
+            "change": "Change",
+            "voided": "VOID",
+            "taxBase": "{rate} base {base}"
+        },
+        "notFound": "That refund is not on this venue.",
+        "printerGone": "That printer was removed. Pick another one.",
+        "printers": {
+            "title": "Ticket printers",
+            "hint": "Type the address the printer shows on its self-test page (hold the feed button while turning it on).",
+            "empty": "No printer added yet.",
+            "name": "Name",
+            "address": "Address",
+            "addressInvalid": "Use the printer's address on this network, like 192.168.1.50.",
+            "paper": "Paper width",
+            "paperMm": "{mm} mm",
+            "add": "Add a printer",
+            "remove": "Remove {name}",
+            "till": "Printer at the till",
+            "tillNone": "No printer",
+            "problem": "Last seen: {problem}"
+        },
+        "slip": {
+            "printed": "Refund ticket printed",
+            "noPrinter": "No ticket printer chosen for the till. Pick one in the venue settings.",
+            "busy": "The printer has too many tickets waiting. Try again in a moment.",
+            "again": "Print ticket",
+            "failed": "The ticket could not be printed."
+        },
+        "problems": {
+            "paper-out": "Out of paper",
+            "cover-open": "Cover open",
+            "error": "Printer error",
+            "offline": "Offline",
+            "unreachable": "Not answering",
+            "not-a-printer": "Not a printer"
+        }
     }
 }

@@ -30,7 +30,8 @@ const db = vi.hoisted(() => ({
     updates: [] as Row[],
     canManage: true,
     audit: vi.fn(async () => undefined),
-    tellManagers: vi.fn(async () => undefined)
+    tellManagers: vi.fn(async () => undefined),
+    printRefund: vi.fn(async () => "printed" as const)
 }));
 
 vi.mock("@polaris/db", () => {
@@ -66,6 +67,7 @@ vi.mock("@polaris/app-host", () => ({
 vi.mock("@polaris/core/link-password", () => ({ verifyLinkPassword: vi.fn(async () => false) }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
 vi.mock("@polaris-app/hospitality/src/lib/manager-alerts", () => ({ tellManagers: db.tellManagers }));
+vi.mock("@polaris-app/hospitality/src/lib/printing", () => ({ printRefundQuietly: db.printRefund }));
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
 
 const refunds = await import("@polaris-app/hospitality/src/lib/refunds");
@@ -151,12 +153,16 @@ describe("hospitality refunds - giving back", () => {
         db.canManage = true;
         db.audit.mockClear();
         db.tellManagers.mockClear();
+        db.printRefund.mockClear();
     });
 
     it("gives back part of the cash, once however often it is sent", async () => {
         const input = refundInput.parse({ id: R1, orderId: ORDER, method: "cash", amount: 400, reason: "Cold soup" });
-        await expect(refunds.refund(input, manager, approver(manager, undefined))).resolves.toEqual({ left: 2600 });
-        await refunds.refund(input, manager, approver(manager, undefined));
+        await expect(refunds.refund(input, manager, approver(manager, undefined))).resolves.toEqual({ left: 2600, printed: "printed" });
+        // The retry prints no second slip.
+        await expect(refunds.refund(input, manager, approver(manager, undefined))).resolves.toEqual({ left: 2600, printed: null });
+        expect(db.printRefund).toHaveBeenCalledTimes(1);
+        expect(db.printRefund).toHaveBeenCalledWith(R1, manager);
         // A confirmed refund rings nobody.
         expect(db.tellManagers).not.toHaveBeenCalled();
         expect(db.refunds).toHaveLength(1);
@@ -179,7 +185,7 @@ describe("hospitality refunds - giving back", () => {
     it("keeps an offline refund whose PIN does not check out, marked unconfirmed and flagged", async () => {
         db.canManage = false;
         const offline = refundInput.parse({ id: R1, orderId: ORDER, method: "cash", amount: 400, reason: "Cold", offlineAt: Date.now() - 60_000 });
-        await expect(refunds.refund(offline, manager, approver(manager, undefined))).resolves.toEqual({ left: 2600 });
+        await expect(refunds.refund(offline, manager, approver(manager, undefined))).resolves.toEqual({ left: 2600, printed: "printed" });
         expect(db.refunds[0]).toMatchObject({ confirmation: "unconfirmed", approvedByName: "", offlineAt: expect.any(Date) });
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "approval.unconfirmed" }));
         expect(db.tellManagers).toHaveBeenCalledWith(expect.objectContaining({ step: "refund", outcome: "unconfirmed", amount: 400, stepId: R1 }));

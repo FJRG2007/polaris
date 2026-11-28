@@ -578,5 +578,57 @@
         "done": "{count, plural, one {# mesa} other {# mesas}} ahora con {name}",
         "back": "Atrás",
         "gone": "Esa persona ya no está en el personal."
+    },
+    "print": {
+        "refund": {
+            "title": "DEVOLUCIÓN",
+            "ofTicket": "Devolución de",
+            "date": "Fecha",
+            "by": "Hecha por",
+            "approvedBy": "Aprobada por",
+            "unconfirmed": "Falta encargado",
+            "reason": "Motivo",
+            "amountLine": "Importe devuelto",
+            "total": "DEVUELTO"
+        },
+        "labels": {
+            "subtotal": "Subtotal",
+            "tip": "Propina",
+            "change": "Cambio",
+            "voided": "ANULADO",
+            "taxBase": "{rate} base {base}"
+        },
+        "notFound": "Esa devolución no es de este local.",
+        "printerGone": "Esa impresora se quitó. Elige otra.",
+        "printers": {
+            "title": "Impresoras",
+            "hint": "Escribe la dirección que la impresora muestra en su página de prueba (mantén el botón de avance al encenderla).",
+            "empty": "Aún no hay impresoras.",
+            "name": "Nombre",
+            "address": "Dirección",
+            "addressInvalid": "Usa la dirección de la impresora en esta red, como 192.168.1.50.",
+            "paper": "Ancho papel",
+            "paperMm": "{mm} mm",
+            "add": "Añadir impresora",
+            "remove": "Quitar {name}",
+            "till": "Impresora de caja",
+            "tillNone": "Ninguna",
+            "problem": "Último aviso: {problem}"
+        },
+        "slip": {
+            "printed": "Devolución impresa",
+            "noPrinter": "La caja no tiene impresora. Elige una en los ajustes del local.",
+            "busy": "La impresora tiene demasiados tickets en cola. Prueba en un momento.",
+            "again": "Imprimir ticket",
+            "failed": "No se pudo imprimir el ticket."
+        },
+        "problems": {
+            "paper-out": "Sin papel",
+            "cover-open": "Tapa abierta",
+            "error": "Error",
+            "offline": "Apagada",
+            "unreachable": "No responde",
+            "not-a-printer": "No es impresora"
+        }
     }
 }

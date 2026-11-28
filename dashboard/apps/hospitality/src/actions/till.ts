@@ -11,12 +11,14 @@
 import * as till from "../lib/till";
 import * as accounts from "../lib/accounts";
 import * as refunds from "../lib/refunds";
+import * as printing from "../lib/printing";
 import { z } from "zod";
 import { approver, discountApprover } from "../lib/approval";
 import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
+import { printerInput, printerOnly, printRefundInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
@@ -138,7 +140,7 @@ export async function readPaidChecksAction(raw: unknown): Promise<Outcome<{ chec
 }
 
 /** Money given back on a paid check: always a reason and a manager. */
-export async function refundAction(raw: unknown): Promise<Outcome<{ left: number }>> {
+export async function refundAction(raw: unknown): Promise<Outcome<refunds.RefundDone>> {
     const input = refundInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", (user) => refunds.refund(input.data, user, approver(user, input.data.pin)));
@@ -156,4 +158,36 @@ export async function walkOutAction(raw: unknown): Promise<Outcome<{ lost: numbe
     const input = walkOutInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", (user) => refunds.walkOut(input.data, user, approver(user, input.data.pin)));
+}
+
+/** The printers Polaris knows and which one is this venue's till's. */
+export async function readPrintingAction(raw: unknown): Promise<Outcome<printing.VenuePrinting>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", () => printing.readVenuePrinting(input.data.venueId));
+}
+
+export async function addPrinterAction(raw: unknown): Promise<Outcome<{ printer: printing.PrinterView }>> {
+    const input = printerInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ printer: await printing.addPrinter(input.data) }));
+}
+
+export async function removePrinterAction(raw: unknown): Promise<Outcome<{ removed: true }>> {
+    const input = printerOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => (await printing.removePrinter(input.data.printerId), { removed: true as const }));
+}
+
+export async function setTillPrinterAction(raw: unknown): Promise<Outcome<{ till: string | null }>> {
+    const input = tillPrinterInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => (await printing.setTillPrinter(input.data.venueId, input.data.printerId), { till: input.data.printerId }));
+}
+
+/** Another copy of a refund's slip on the till printer. */
+export async function printRefundAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = printRefundInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ printed: await printing.printRefund(input.data.refundId, user, true) }));
 }

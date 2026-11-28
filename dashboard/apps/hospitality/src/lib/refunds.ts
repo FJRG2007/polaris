@@ -18,6 +18,7 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { tellManagers } from "./manager-alerts";
+import { printRefundQuietly, type PrintOutcome } from "./printing";
 import { offlineApproval, type Approve, type OfflineApproval } from "./approval";
 import { lineTotal, orderTotals } from "../model/pricing";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
@@ -140,17 +141,20 @@ async function offlineRefused<T>(actor: Actor, venueId: string, offlineAt: numbe
 }
 
 /** Money given back on a paid check. Answers what is left to give back on it. */
-export async function refund(input: RefundInput, actor: Actor, approve: Approve): Promise<{ left: number }> {
+/** What is left to give back, and whether the slip printed (null: not this time - a retry, or the printer layer failed). */
+export type RefundDone = { left: number; printed: PrintOutcome | null };
+
+export async function refund(input: RefundInput, actor: Actor, approve: Approve): Promise<RefundDone> {
     const head = await paidCheck(input.orderId, actor);
     const { pin: _pin, ...step } = input;
     return offlineRefused(actor, head.venueId, input.offlineAt, { kind: "refund", orderId: input.orderId, id: input.id, amount: input.amount, reason: input.reason, payload: step }, () => refundPaid(input, head.venueId, actor, approve));
 }
 
-async function refundPaid(input: RefundInput, venueId: string, actor: Actor, approve: Approve): Promise<{ left: number }> {
+async function refundPaid(input: RefundInput, venueId: string, actor: Actor, approve: Approve): Promise<RefundDone> {
     const head = { venueId };
     const left = async () => {
         const now = await prisma.hospitalityOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: CHECK_INCLUDE });
-        return { left: refundable(now.payments, now.refunds).reduce((s, r) => s + r.amount, 0) };
+        return { left: refundable(now.payments, now.refunds).reduce((s, r) => s + r.amount, 0), printed: null };
     };
     // A retry of a refund already given changes nothing.
     if (await prisma.hospitalityRefund.findUnique({ where: { id: input.id }, select: { id: true } })) return left();
@@ -190,7 +194,8 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
     if (result && approval.confirmation === "unconfirmed") {
         await tellManagers({ venueId: head.venueId, orderId: input.orderId, step: "refund", outcome: "unconfirmed", amount: input.amount, by: actor.name, reason: input.reason, stepId: input.id });
     }
-    return result ?? left();
+    if (!result) return left();
+    return { left: result.left, printed: await printRefundQuietly(input.id, actor) };
 }
 
 /**
