@@ -12,6 +12,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { desktopBridge, type DesktopComputer, type DesktopComputerState } from "@/lib/desktop-bridge";
 import type { ComputerView } from "@/lib/computers/computer-service";
+import { LocalModelsInstall } from "./local-models-install";
 import { Cpu, Laptop, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-react";
 import { LAN_HOSTS_MAX, lanHostSchema, normalizeLanHost } from "@/lib/computers/lan-hosts";
 import {
@@ -39,6 +40,8 @@ import {
 } from "./actions";
 
 const POLL_LIST_MS = 30_000;
+/** While a model or the runtime installs, so its progress moves. */
+const POLL_BUSY_MS = 3_000;
 const NAME_MAX = 60;
 
 const PLATFORM_NAMES: Record<string, string> = {
@@ -55,7 +58,19 @@ export function ComputersView({ initial }: { initial: ComputerView[] }) {
     const [error, setError] = useState<string | null>(null);
     const [pairing, setPairing] = useState(false);
     const [renaming, setRenaming] = useState<ComputerView | null>(null);
-    const [modelsOf, setModelsOf] = useState<ComputerView | null>(null);
+    const [modelsOfId, setModelsOf] = useState<string | null>(null);
+    // The open dialog reads the list as it refreshes, so progress follows.
+    const modelsOf = items.find((item) => item.id === modelsOfId) ?? null;
+    // A press waits for the runner's answer; poll fast until it comes.
+    const [waiting, setWaiting] = useState(false);
+    const busy =
+        waiting ||
+        Boolean(modelsOf?.localModels?.install?.jobs.some((job) => job.step !== "done" && job.step !== "failed" && job.step !== "paused"));
+    useEffect(() => {
+        if (!waiting) return;
+        const timer = setTimeout(() => setWaiting(false), POLL_LIST_MS);
+        return () => clearTimeout(timer);
+    }, [waiting]);
     const [confirm, confirmElement] = useConfirm();
 
     const reload = useCallback(() => {
@@ -64,9 +79,9 @@ export function ComputersView({ initial }: { initial: ComputerView[] }) {
             .catch(() => undefined);
     }, []);
     useEffect(() => {
-        const timer = setInterval(reload, POLL_LIST_MS);
+        const timer = setInterval(reload, busy ? POLL_BUSY_MS : POLL_LIST_MS);
         return () => clearInterval(timer);
-    }, [reload]);
+    }, [reload, busy]);
 
     const revoke = async (computer: ComputerView) => {
         const ok = await confirm({
@@ -165,7 +180,7 @@ export function ComputersView({ initial }: { initial: ComputerView[] }) {
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                     {computer.localModels ? (
-                                        <DropdownMenuItem onSelect={() => setModelsOf(computer)}>
+                                        <DropdownMenuItem onSelect={() => setModelsOf(computer.id)}>
                                             <Cpu className="size-4" aria-hidden />
                                             {t("computers.local.button")}
                                         </DropdownMenuItem>
@@ -191,9 +206,13 @@ export function ComputersView({ initial }: { initial: ComputerView[] }) {
                 <LocalModelsDialog
                     computer={modelsOf}
                     onClose={() => setModelsOf(null)}
+                    onChanged={() => {
+                        setWaiting(true);
+                        reload();
+                    }}
                     onSaved={() => {
                         setModelsOf(null);
-                        void listComputersAction().then(setItems).catch(() => undefined);
+                        reload();
                     }}
                 />
             ) : null}
@@ -259,7 +278,17 @@ function PairDialog({ onClose }: { onClose: () => void }) {
  * network it may look at too. Loopback is always looked at; nothing else is
  * until the person adds it here.
  */
-function LocalModelsDialog({ computer, onClose, onSaved }: { computer: ComputerView; onClose: () => void; onSaved: () => void }) {
+function LocalModelsDialog({
+    computer,
+    onClose,
+    onChanged,
+    onSaved
+}: {
+    computer: ComputerView;
+    onClose: () => void;
+    onChanged: () => void;
+    onSaved: () => void;
+}) {
     const t = useTranslations("account");
     const local = computer.localModels!;
     const [hosts, setHosts] = useState<string[]>([...local.lanHosts]);
@@ -288,12 +317,19 @@ function LocalModelsDialog({ computer, onClose, onSaved }: { computer: ComputerV
 
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className="max-w-md">
+            <DialogContent className={local.install && computer.online ? "w-[min(42rem,95vw)] max-w-[42rem]" : "max-w-md"}>
                 <DialogHeader>
                     <DialogTitle className="min-w-0 truncate">{t("computers.local.title", { name: computer.name })}</DialogTitle>
                     <DialogDescription>{t("computers.local.intro")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex min-w-0 flex-col gap-4">
+                    {!computer.online ? (
+                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("computers.local.offline")}</p>
+                    ) : local.install ? (
+                        <LocalModelsInstall computerId={computer.id} install={local.install} onChanged={onChanged} />
+                    ) : (
+                        <p className={settingType.hint}>{t("computers.install.update")}</p>
+                    )}
                     {local.servers.length > 0 ? (
                         <ul className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
                             {local.servers.map((one) => (

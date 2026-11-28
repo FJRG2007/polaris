@@ -2457,6 +2457,79 @@
                 "vllm": "vLLM",
                 "llamacpp": "llama.cpp"
             }
+        },
+        "install": {
+            "title": "Instalar modelos",
+            "update": "Actualiza Polaris Desktop en este equipo para instalar modelos desde aquí.",
+            "invalid": "Ese paso no está disponible para este modelo.",
+            "measuring": "Comprobando la memoria y la tarjeta gráfica de este equipo...",
+            "memory": "{size} de memoria",
+            "gpu": "{name} ({size})",
+            "noGpu": "Sin GPU útil",
+            "disk": "{size} libres",
+            "runtime": {
+                "none": "Ollama se instala con el primer modelo.",
+                "ready": "Ollama {version} está en marcha.",
+                "stopped": "Ollama {version} está instalado, sin arrancar.",
+                "own": "Se usa el Ollama que ya tiene este equipo.",
+                "removing": "Quitando Ollama...",
+                "remove": "Quitar Ollama",
+                "removeHint": "Se borran de este equipo Ollama y los modelos que descargó Polaris."
+            },
+            "steps": {
+                "download": "Descargando Ollama...",
+                "verify": "Comprobando la descarga...",
+                "install": "Instalando Ollama...",
+                "pull": "Descargando...",
+                "paused": "En pausa.",
+                "failed": "Ha fallado.",
+                "done": "Listo."
+            },
+            "failures": {
+                "offline": "La descarga se detuvo. Revisa la conexión de este equipo y vuelve a intentarlo.",
+                "checksum": "La descarga llegó dañada. Vuelve a intentarlo.",
+                "disk": "No hay espacio libre suficiente en este equipo.",
+                "unsupported": "Ollama no funciona en el sistema de este equipo.",
+                "blocked": "Algo en este equipo bloqueó la instalación, como un antivirus.",
+                "install": "Ollama no arrancó en este equipo. Vuelve a intentarlo.",
+                "registry": "La biblioteca de modelos no respondió. Inténtalo más tarde.",
+                "not-found": "Este modelo ya no está publicado."
+            },
+            "fit": {
+                "fits": "Va bien",
+                "slow": "Va lento",
+                "no": "Muy grande"
+            },
+            "placement": {
+                "gpu": "En la GPU",
+                "split": "GPU y CPU",
+                "cpu": "En la CPU"
+            },
+            "uses": {
+                "chat": "Chat",
+                "code": "Código",
+                "reasoning": "Razonamiento",
+                "vision": "Imágenes"
+            },
+            "tools": "Usa funciones",
+            "speed": "unos {rate} tokens/s",
+            "params": "{count}B parámetros",
+            "download": "{size} de descarga",
+            "tooLarge": "Demasiado grande para la memoria de este equipo.",
+            "install": "Instalar",
+            "resume": "Reanudar",
+            "retry": "Reintentar",
+            "use": "Usar en Polar",
+            "pause": "Pausar {name}",
+            "cancel": "Cancelar {name}",
+            "remove": "Borrar {name}",
+            "keep": "Dejar",
+            "delete": "Borrar",
+            "installed": "Instalado",
+            "paused": "En pausa",
+            "starting": "Iniciando...",
+            "showAll": "Ver los {count} modelos",
+            "showFitting": "Solo lo que va aquí"
         }
     },
     "openInApp": {

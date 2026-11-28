@@ -61,6 +61,20 @@ export interface ComputerView {
 export interface LocalModelsView {
     readonly lanHosts: readonly string[];
     readonly servers: ReadonlyArray<{ server: string; host: string; models: number }>;
+    /** Installing models from here (`local-install`); null on a runner
+     *  without the feature. */
+    readonly install: LocalInstallView | null;
+}
+
+export interface LocalInstallView {
+    /** Null until the runner has measured its computer. */
+    readonly hardware: core.LocalHardware | null;
+    /** The runtime Polaris installed here; null when it did not (one the
+     *  person runs on their own still serves `installed`). */
+    readonly runtime: { readonly version: string; readonly running: boolean } | null;
+    readonly jobs: readonly core.LocalJob[];
+    /** The tags this computer's own Ollama lists. */
+    readonly installed: readonly string[];
 }
 
 /** A runner's stored capabilities as the screen shows its local models. Pure. */
@@ -69,9 +83,29 @@ export function localModelsOf(raw: unknown): LocalModelsView | null {
     const source = raw as { localModels?: unknown; lanHosts?: unknown };
     const served = core.runnerCapabilitiesSchema.shape.localModels.safeParse(source.localModels);
     const hosts = core.runnerCapabilitiesSchema.shape.lanHosts.safeParse(source.lanHosts);
+    const list = served.success ? (served.data ?? []) : [];
     return {
         lanHosts: hosts.success ? (hosts.data ?? []) : [],
-        servers: served.success ? (served.data ?? []).map((one) => ({ server: one.server, host: one.host, models: one.models.length })) : []
+        servers: list.map((one) => ({ server: one.server, host: one.host, models: one.models.length })),
+        install: localInstallOf(raw, list)
+    };
+}
+
+/** What the screen needs to install models on this computer, or null when its
+ *  runner cannot. Every field is read on its own, so one bad field costs only
+ *  itself. Pure. */
+function localInstallOf(raw: unknown, served: NonNullable<core.RunnerCapabilities["localModels"]>): LocalInstallView | null {
+    if (!core.runnerHasFeature(raw as { features?: string[] } | null, "local-install")) return null;
+    const source = raw as { hardware?: unknown; localRuntime?: unknown; localJobs?: unknown };
+    const shape = core.runnerCapabilitiesSchema.shape;
+    const hardware = shape.hardware.safeParse(source.hardware);
+    const runtime = shape.localRuntime.safeParse(source.localRuntime);
+    const jobs = shape.localJobs.safeParse(source.localJobs);
+    return {
+        hardware: hardware.success ? (hardware.data ?? null) : null,
+        runtime: runtime.success ? (runtime.data ?? null) : null,
+        jobs: jobs.success ? (jobs.data ?? []) : [],
+        installed: served.filter((one) => one.server === "ollama" && one.host === "loopback").flatMap((one) => one.models.map((model) => model.id))
     };
 }
 

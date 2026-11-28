@@ -2457,6 +2457,79 @@
                 "vllm": "vLLM",
                 "llamacpp": "llama.cpp"
             }
+        },
+        "install": {
+            "title": "Install models",
+            "update": "Update Polaris Desktop on this computer to install models from here.",
+            "invalid": "That step is not available for this model.",
+            "measuring": "Checking this computer's memory and graphics card...",
+            "memory": "{size} memory",
+            "gpu": "{name} ({size})",
+            "noGpu": "No usable GPU",
+            "disk": "{size} free",
+            "runtime": {
+                "none": "Ollama is installed with the first model.",
+                "ready": "Ollama {version} is running.",
+                "stopped": "Ollama {version} is installed, not running.",
+                "own": "Using the Ollama already on this computer.",
+                "removing": "Removing Ollama...",
+                "remove": "Remove Ollama",
+                "removeHint": "Ollama and the models Polaris downloaded are deleted from this computer."
+            },
+            "steps": {
+                "download": "Downloading Ollama...",
+                "verify": "Checking the download...",
+                "install": "Installing Ollama...",
+                "pull": "Downloading...",
+                "paused": "Paused.",
+                "failed": "Failed.",
+                "done": "Done."
+            },
+            "failures": {
+                "offline": "The download stopped. Check this computer's connection and try again.",
+                "checksum": "The download arrived damaged. Try again.",
+                "disk": "Not enough free disk on this computer.",
+                "unsupported": "Ollama does not run on this computer's system.",
+                "blocked": "Something on this computer blocked the install, such as an antivirus.",
+                "install": "Ollama did not start on this computer. Try again.",
+                "registry": "The model library did not answer. Try again later.",
+                "not-found": "This model is no longer published."
+            },
+            "fit": {
+                "fits": "Runs well",
+                "slow": "Runs slowly",
+                "no": "Too large"
+            },
+            "placement": {
+                "gpu": "On the GPU",
+                "split": "GPU and CPU",
+                "cpu": "On the CPU"
+            },
+            "uses": {
+                "chat": "Chat",
+                "code": "Code",
+                "reasoning": "Reasoning",
+                "vision": "Images"
+            },
+            "tools": "Uses tools",
+            "speed": "about {rate} tokens/s",
+            "params": "{count}B parameters",
+            "download": "{size} download",
+            "tooLarge": "Too large for this computer's memory.",
+            "install": "Install",
+            "resume": "Resume",
+            "retry": "Try again",
+            "use": "Use in Polar",
+            "pause": "Pause {name}",
+            "cancel": "Cancel {name}",
+            "remove": "Delete {name}",
+            "keep": "Keep",
+            "delete": "Delete",
+            "installed": "Installed",
+            "paused": "Paused",
+            "starting": "Starting...",
+            "showAll": "Show all {count} models",
+            "showFitting": "Only what runs here"
         }
     },
     "openInApp": {
