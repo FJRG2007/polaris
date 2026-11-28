@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { OrderView } from "../lib/orders";
 import { useOfflineQueue, type OfflineQueue } from "./offline";
 import type { OpenCheck } from "../lib/service-load";
-import { changeDue, itemsDue, lineTotal, quickTenders, splitEvenly } from "../model/pricing";
+import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
@@ -32,7 +32,7 @@ type Closed = Awaited<ReturnType<typeof closeShift>>;
 export function TillScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
-    const [venue, setVenue] = useState<{ id: string; currency: string } | null>(null);
+    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number } | null>(null);
     const [till, setTill] = useState<Till | undefined>(undefined);
     const [float, setFloat] = useState("");
     const [move, setMove] = useState({ kind: "out", amount: "", reason: "" });
@@ -104,6 +104,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     order={collecting}
                     queue={queue}
                     currency={venue.currency}
+                    cashRounding={venue.cashRoundingCents}
                     onClose={() => { setCollecting(null); load(); }}
                     onPaid={(ticketNo) => {
                         setCollecting(null);
@@ -213,6 +214,7 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
             ))}
             <Row label={t("till.discounts")} value={money(report.discounts)} />
             <Row label={t("till.tips")} value={money(report.tips)} />
+            {report.rounding ? <Row label={t("till.rounding")} value={money(report.rounding)} /> : null}
             <Row label={t("till.in")} value={money(report.cashIn)} />
             <Row label={t("till.out")} value={money(report.cashOut)} />
             {report.taxes.map((x) => (
@@ -232,7 +234,34 @@ type PayMode = "whole" | "items" | "even";
  * Taking payment: the whole bill, some items (split by item) or one equal
  * part; a tip on top; then cash with one-tap amounts and the change, or card.
  */
-export function PayDialog(props: { order: OrderView; currency: string; queue: OfflineQueue; onClose: () => void; onPaid: (ticketNo: string | null) => void; }) {
+/** The tax rows of a check, one per rate, as its ticket prints them; with tax on top, the subtotal first. */
+export function TaxRows({ totals, money }: { totals: OrderTotals; money: (c: number) => string }) {
+    const t = useHospitalityT();
+    const format = useHospitalityFormat();
+    if (totals.taxes.length === 0) return null;
+    return (
+        <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">
+            {totals.taxIncluded ? null : <Row label={t("pay.subtotal")} value={money(totals.total - totals.taxes.reduce((s, x) => s + x.amount, 0))} />}
+            {totals.taxes.map((x) => (
+                <Row
+                    key={x.rateBp}
+                    label={t(totals.taxIncluded ? "pay.taxIn" : "pay.taxOn", { rate: format.rate(x.rateBp), base: money(x.base) })}
+                    value={money(x.amount)}
+                />
+            ))}
+        </div>
+    );
+}
+
+export function PayDialog(props: {
+    order: OrderView;
+    currency: string;
+    /** The venue's cash rounding step in cents (0: none). */
+    cashRounding: number;
+    queue: OfflineQueue;
+    onClose: () => void;
+    onPaid: (ticketNo: string | null) => void;
+}) {
     const t = useHospitalityT();
     const toast = useToast();
     const format = useHospitalityFormat();
@@ -258,15 +287,20 @@ export function PayDialog(props: { order: OrderView; currency: string; queue: Of
     );
     const tip = tipPercent !== null ? Math.round((due * tipPercent) / 100) : (parsePrice(tipTyped) ?? 0);
     const total = due + tip;
+    // Cash that settles the whole rest of the check rounds to the venue's step; the
+    // server works out the same rounding itself and never takes it from here.
+    const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
+    const cashTotal = settle.amount + tip;
     const typed = parsePrice(tendered);
     const pay = (method: "cash" | "card", handed: number) => {
         if (busy.current || due <= 0) return;
         busy.current = true;
         setPending(true);
         const lineIds = mode === "items" ? [...chosen] : [];
-        const id = paymentId(`${method}:${due}:${tip}:${lineIds.join(",")}`);
-        const payload = { orderId: props.order.id, payments: [{ id, method, amount: due, tip, tendered: handed, lineIds }] };
-        const change = () => method === "cash" && handed > total && toast.show({ title: t("pay.change", { amount: money(changeDue(total, handed)) }) });
+        const amount = method === "cash" ? settle.amount : due;
+        const id = paymentId(`${method}:${amount}:${tip}:${lineIds.join(",")}`);
+        const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip, tendered: handed, lineIds }] };
+        const change = () => method === "cash" && handed > cashTotal && toast.show({ title: t("pay.change", { amount: money(changeDue(cashTotal, handed)) }) });
         // A payment is shown as done only once the server took it, or once it is in this
         // device's queue that replays it (same id, so it is stored once) when the server is back.
         // Anything already queued goes first, so the payment never overtakes the lines it pays.
@@ -321,6 +355,7 @@ export function PayDialog(props: { order: OrderView; currency: string; queue: Of
                     <DialogTitle>{t("pay.title", { amount: money(total) })}</DialogTitle>
                 </DialogHeader>
                 <div className="flex max-h-[75dvh] flex-col gap-3 overflow-y-auto">
+                    <TaxRows totals={props.order.totals} money={money} />
                     <div className="grid grid-cols-3 gap-1.5">
                         {(["whole", "items", "even"] as const).map((m) => (
                             <Button className={TOUCH} key={m} size="sm" variant={mode === m ? "primary" : "outline"} aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -379,7 +414,7 @@ export function PayDialog(props: { order: OrderView; currency: string; queue: Of
                     {due > 0 ? (
                         <>
                             <div className="grid grid-cols-2 gap-2">
-                                {quickTenders(total).map((amount) => (
+                                {quickTenders(cashTotal).map((amount) => (
                                     <Button className={TOUCH} key={amount} size="lg" variant="outline" disabled={pending} onClick={() => pay("cash", amount)}>
                                         <Banknote aria-hidden /> {money(amount)}
                                     </Button>
@@ -387,12 +422,15 @@ export function PayDialog(props: { order: OrderView; currency: string; queue: Of
                             </div>
                             <div className="flex gap-2">
                                 <Input inputMode="decimal" value={tendered} onChange={(e) => setTendered(e.target.value)} placeholder={t("pay.handed")} aria-label={t("pay.handed")} />
-                                <Button className={TOUCH} disabled={pending || typed === null || typed < total} onClick={() => typed !== null && pay("cash", typed)}>
+                                <Button className={TOUCH} disabled={pending || typed === null || typed < cashTotal} onClick={() => typed !== null && pay("cash", typed)}>
                                     {t("pay.methods.cash")}
                                 </Button>
                             </div>
-                            {typed !== null && typed > total ? <p className="text-lg font-semibold">{t("pay.change", { amount: money(changeDue(total, typed)) })}</p> : null}
-                            {typed !== null && typed < total && typed > 0 ? <p className="text-sm text-muted-foreground">{t("pay.short", { amount: money(total - typed) })}</p> : null}
+                            {settle.rounding !== 0 ? (
+                                <p className="text-sm text-muted-foreground">{t("pay.cashRounded", { amount: money(cashTotal), rounding: money(-settle.rounding) })}</p>
+                            ) : null}
+                            {typed !== null && typed > cashTotal ? <p className="text-lg font-semibold">{t("pay.change", { amount: money(changeDue(cashTotal, typed)) })}</p> : null}
+                            {typed !== null && typed < cashTotal && typed > 0 ? <p className="text-sm text-muted-foreground">{t("pay.short", { amount: money(cashTotal - typed) })}</p> : null}
                             <Button className={TOUCH} size="lg" disabled={pending} onClick={() => pay("card", 0)}>
                                 <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
                             </Button>

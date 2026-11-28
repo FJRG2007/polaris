@@ -15,7 +15,54 @@
         "basic": "Vista simple"
     },
     "venue": {
-        "pick": "Local"
+        "pick": "Local",
+        "settings": "Impuestos y moneda",
+        "country": "País",
+        "currency": "Moneda",
+        "otherCountry": "Otro país",
+        "noPreset": "No hay tipos de impuesto para este país. Escribe los de tu agencia tributaria.",
+        "rates": "Impuestos (%)",
+        "classes": {
+            "standard": "General",
+            "reduced": "Reducido",
+            "reduced2": "Segundo reducido",
+            "superReduced": "Superreducido",
+            "zero": "Cero"
+        },
+        "unused": "Sin usar",
+        "badRate": "No es un tipo",
+        "included": "Precios con impuesto",
+        "includedOn": "Los precios de la carta ya incluyen el impuesto.",
+        "includedOff": "El impuesto se suma al cobrar.",
+        "rounding": "Redondeo caja",
+        "roundNone": "Al céntimo",
+        "roundTo": "A {amount}",
+        "countries": {
+            "ES": "España",
+            "ES-CN": "Canarias",
+            "ES-CE": "Ceuta y Melilla",
+            "PT": "Portugal (continente)",
+            "PT-30": "Madeira",
+            "PT-20": "Azores",
+            "FR": "Francia",
+            "IT": "Italia",
+            "DE": "Alemania",
+            "AT": "Austria",
+            "NL": "Países Bajos",
+            "BE": "Bélgica",
+            "IE": "Irlanda",
+            "SE": "Suecia",
+            "DK": "Dinamarca",
+            "FI": "Finlandia",
+            "NO": "Noruega",
+            "CH": "Suiza",
+            "GB": "Reino Unido",
+            "AU": "Australia",
+            "NZ": "Nueva Zelanda",
+            "US": "Estados Unidos",
+            "CA": "Canadá",
+            "MX": "México"
+        }
     },
     "menu": {
         "title": "Carta",
@@ -54,7 +101,8 @@
         "description": "Descripción",
         "sku": "Código",
         "image": "Imagen",
-        "allergens": "Alérgenos"
+        "allergens": "Alérgenos",
+        "fixedRate": "Fijo {rate}"
     },
     "category": {
         "new": "Nueva familia",
@@ -242,7 +290,8 @@
         "checksEmpty": "Ninguna cuenta espera cobro.",
         "noPlace": "Sin mesa",
         "checkPaid": "{paid} ya pagado",
-        "collect": "Cobrar"
+        "collect": "Cobrar",
+        "rounding": "Redondeo caja"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -267,7 +316,11 @@
         "more": "Más gente",
         "parts": "{count} personas, {amount} cada una",
         "short": "Faltan {amount} para el total",
-        "pickItems": "Toca lo que paga esta persona."
+        "pickItems": "Toca lo que paga esta persona.",
+        "subtotal": "Subtotal",
+        "taxIn": "Impuesto {rate} de {base}",
+        "taxOn": "Impuesto {rate} s/ {base}",
+        "cashRounded": "Efectivo {amount} (redondeo {rounding})"
     },
     "discount": {
         "title": "Descuento",

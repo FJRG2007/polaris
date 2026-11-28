@@ -19883,6 +19883,9 @@ model HospitalityProduct {
     price       Int
     // Basis points: 1000 = 10 %.
     taxRateBp   Int      @default(1000)
+    // The venue's tax class it pays (standard, reduced, reduced2, superReduced, zero);
+    // null keeps taxRateBp, which is also the rate where the venue has no such class.
+    taxClass    String?
     // EU allergen keys ("gluten", "milk"...).
     allergens   String[] @default([])
     imageUrl    String?
@@ -19970,6 +19973,9 @@ model HospitalityOrder {
     // another device's change is refused instead of overwriting it.
     version       Int    @default(0)
     updatedByName String @default("")
+    // Copied from the venue when the order opens: prices include the tax (true) or
+    // have it added on top (false). A later venue change never changes this order.
+    taxIncluded   Boolean @default(true)
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
@@ -20025,6 +20031,9 @@ model HospitalityPayment {
     tip       Int      @default(0)
     // What the customer handed over (cash), to print the change.
     tendered  Int      @default(0)
+    // Cash rounding (signed cents) this payment settled: amount + rounding is what it
+    // covered of the check. Set by the server only on the cash payment that closes it.
+    rounding  Int      @default(0)
     // The lines this payment covered when the bill was split by item.
     lineIds   String[] @default([]) @db.Uuid
     byId      String?  @db.Uuid
@@ -20123,6 +20132,15 @@ model HospitalityVenue {
     ticketPrefix String   @default("T")
     // How staff are picked on a shared device: none, tap, pin, shift.
     staffMode    String   @default("none")
+    // ISO country or region ("ES", "ES-CN") its taxes were preset from; "" = never set.
+    country           String  @default("")
+    // Basis points per tax class: { standard: 2100, reduced: 1000 }. Null on a venue
+    // made before classes existed: its products keep their own rates.
+    taxRates          Json?
+    // Menu prices include the tax (Europe) or have it added on top (United States).
+    pricesIncludeTax  Boolean @default(true)
+    // Cash totals round to this many cents (5 = to 0.05); 0 = to the cent.
+    cashRoundingCents Int     @default(0)
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)

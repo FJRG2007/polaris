@@ -9,6 +9,8 @@ import { z } from "zod";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { changedPrice } from "../model/pricing";
+import { audit, type Actor } from "./audit";
+import { effectiveRate, presetFor, readRates, type TaxClass, type TaxRates } from "../model/tax-presets";
 import { publishHospitalityChange } from "./live";
 import type { Allergen } from "../model/allergens";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
@@ -23,6 +25,12 @@ export interface VenueView {
     readonly currency: string;
     readonly footer: string;
     readonly ticketPrefix: string;
+    /** ISO country or region ("ES", "ES-CN"); "" when never set. */
+    readonly country: string;
+    /** Null on a venue made before tax classes: its products keep their own rates. */
+    readonly taxRates: TaxRates | null;
+    readonly pricesIncludeTax: boolean;
+    readonly cashRoundingCents: number;
 }
 
 export interface CategoryView {
@@ -40,7 +48,11 @@ export interface ProductView {
     /** The venue's price when it overrides the menu's. */
     readonly price: number;
     readonly menuPrice: number;
+    /** The rate it pays at this venue: its class's rate there, else its own. */
     readonly taxRateBp: number;
+    /** The rate saved on the product, used where its class has no rate. */
+    readonly ownTaxRateBp: number;
+    readonly taxClass: TaxClass | null;
     readonly allergens: Allergen[];
     readonly sku: string | null;
     readonly station: string | null;
@@ -92,15 +104,19 @@ const VENUE_SELECT = {
     address: true,
     currency: true,
     footer: true,
-    ticketPrefix: true
+    ticketPrefix: true,
+    country: true,
+    taxRates: true,
+    pricesIncludeTax: true,
+    cashRoundingCents: true
 } as const;
 
 /**
  * The venue a screen works on: the one asked for when it exists, else the
  * first. One indexed row, for screens that need the venue and not its menu.
  */
-export async function resolveVenue(venueId: string | null): Promise<{ id: string; currency: string } | null> {
-    const select = { id: true, currency: true } as const;
+export async function resolveVenue(venueId: string | null): Promise<{ id: string; currency: string; cashRoundingCents: number } | null> {
+    const select = { id: true, currency: true, cashRoundingCents: true } as const;
     const own = venueId ? await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select }) : null;
     return own ?? prisma.hospitalityVenue.findFirst({ select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
 }
@@ -117,6 +133,7 @@ const PRODUCT_SELECT = {
     description: true,
     price: true,
     taxRateBp: true,
+    taxClass: true,
     allergens: true,
     sku: true,
     station: true,
@@ -134,7 +151,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     const early = venueId ? venueExtras(venueId) : null;
     // Read only if the venue turns out to exist; never left to reject unobserved.
     early?.catch(() => undefined);
-    const [venues, categories, products] = await Promise.all([
+    const [rows, categories, products] = await Promise.all([
         prisma.hospitalityVenue.findMany({ select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),
         prisma.hospitalityCategory.findMany({
             select: { id: true, name: true, color: true, station: true },
@@ -147,6 +164,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
             take: 5000
         })
     ]);
+    const venues: VenueView[] = rows.map((v) => ({ ...v, taxRates: readRates(v.taxRates) }));
     const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
     const [overrides, sales] = !venue
         ? [[], new Map<string, number>()]
@@ -168,7 +186,9 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 description: p.description,
                 price: own?.price ?? p.price,
                 menuPrice: p.price,
-                taxRateBp: p.taxRateBp,
+                taxRateBp: effectiveRate(p, venue?.taxRates ?? null),
+                ownTaxRateBp: p.taxRateBp,
+                taxClass: (p.taxClass as TaxClass | null) ?? null,
                 allergens: p.allergens as Allergen[],
                 sku: p.sku,
                 station: p.station,
@@ -180,12 +200,35 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     };
 }
 
-export async function saveVenue(input: VenueInput, actorId: string): Promise<string> {
-    const { id, ...data } = input;
-    const saved = id
-        ? await prisma.hospitalityVenue.update({ where: { id }, data, select: { id: true } })
-        : await prisma.hospitalityVenue.create({ data, select: { id: true } });
-    publishHospitalityChange({ venueId: saved.id, actorId, topic: "menu" });
+const TAX_FIELDS = { currency: true, country: true, taxRates: true, pricesIncludeTax: true, cashRoundingCents: true } as const;
+
+/**
+ * Saves a venue. A new venue with a country and no rates of its own starts
+ * from that country's preset. A change to its currency or taxes is audited
+ * with what it was and what it became, in the same transaction.
+ */
+export async function saveVenue(input: VenueInput, actor: Actor): Promise<string> {
+    const { id, taxRates, ...rest } = input;
+    const preset = !id && input.country ? presetFor(input.country) : null;
+    const data = {
+        ...rest,
+        ...(preset
+            ? { pricesIncludeTax: input.pricesIncludeTax ?? preset.pricesIncludeTax, cashRoundingCents: input.cashRoundingCents ?? preset.cashRoundingCents }
+            : {}),
+        ...(taxRates !== undefined ? { taxRates: taxRates as Prisma.InputJsonValue } : preset ? { taxRates: preset.rates as Prisma.InputJsonValue } : {})
+    };
+    const saved = await prisma.$transaction(async (tx) => {
+        const before = id ? await tx.hospitalityVenue.findUnique({ where: { id }, select: TAX_FIELDS }) : null;
+        const row = id
+            ? await tx.hospitalityVenue.update({ where: { id }, data, select: { id: true, ...TAX_FIELDS } })
+            : await tx.hospitalityVenue.create({ data, select: { id: true, ...TAX_FIELDS } });
+        const after = { currency: row.currency, country: row.country, taxRates: row.taxRates, pricesIncludeTax: row.pricesIncludeTax, cashRoundingCents: row.cashRoundingCents };
+        if (JSON.stringify(before) !== JSON.stringify(after)) {
+            await audit(tx, actor, { venueId: row.id, kind: "venue.tax", payload: { before, after } });
+        }
+        return row;
+    });
+    publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "menu" });
     return saved.id;
 }
 
@@ -327,9 +370,16 @@ export async function exportCatalog(): Promise<string> {
  * restaurant can take an order in the first minute and edit from there. Does
  * nothing when a venue already exists.
  */
-export async function seedSample(words: { venue: string; room: string; sample: string }, actorId: string) {
+export async function seedSample(words: { venue: string; room: string; sample: string }, country: string, actor: Actor) {
     if ((await prisma.hospitalityVenue.count()) > 0) return;
-    const venue = await prisma.hospitalityVenue.create({ data: { name: words.venue }, select: { id: true } });
+    const actorId = actor.id;
+    const preset = presetFor(country);
+    const venue = {
+        id: await saveVenue(
+            { id: null, name: words.venue, businessName: "", taxId: "", address: "", currency: preset.currency || "EUR", footer: "", ticketPrefix: "T", country },
+            actor
+        )
+    };
     const room = await prisma.hospitalityRoom.create({ data: { venueId: venue.id, name: words.room }, select: { id: true } });
     await prisma.hospitalityTable.createMany({
         data: Array.from({ length: 8 }, (_, i) => ({

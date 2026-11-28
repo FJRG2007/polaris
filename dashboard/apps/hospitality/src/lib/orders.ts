@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { chooseModifiers } from "../model/modifiers";
 import { modifierGroupSchema } from "../model/schemas";
+import { effectiveRate, readRates } from "../model/tax-presets";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
@@ -109,7 +110,7 @@ export async function readService(venueId: string): Promise<ServiceView> {
             orderBy: { openedAt: "asc" },
             include: {
                 lines: { orderBy: { createdAt: "asc" } },
-                payments: { select: { amount: true, lineIds: true } }
+                payments: { select: { amount: true, rounding: true, lineIds: true } }
             },
             take: 500
         })
@@ -159,8 +160,9 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 openedAt: order.openedAt.toISOString(),
                 discount,
                 lines,
-                totals: orderTotals(lines, discount),
-                paid: order.payments.reduce((sum, p) => sum + p.amount, 0),
+                totals: orderTotals(lines, discount, order.taxIncluded),
+                // A cash rounding settles its part of the check like money does.
+                paid: order.payments.reduce((sum, p) => sum + p.amount + p.rounding, 0),
                 paidLineIds: order.payments.flatMap((p) => p.lineIds),
                 version: order.version,
                 updatedByName: order.updatedByName
@@ -207,6 +209,7 @@ export async function openOrder(input: OpenOrderInput, actor: Actor): Promise<st
 
 function createOrder(input: OpenOrderInput, actor: Actor) {
     return prisma.$transaction(async (tx) => {
+        const venue = await tx.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { pricesIncludeTax: true } });
         const made = await tx.hospitalityOrder.createMany({
             data: [
                 {
@@ -217,7 +220,8 @@ function createOrder(input: OpenOrderInput, actor: Actor) {
                     covers: input.covers,
                     waiterId: actor.device ? null : actor.id,
                     waiterName: actor.name,
-                    updatedByName: actor.name
+                    updatedByName: actor.name,
+                    taxIncluded: venue?.pricesIncludeTax ?? true
                 }
             ],
             skipDuplicates: true
@@ -238,7 +242,7 @@ async function paidInClosedShift(orderId: string): Promise<boolean> {
 async function liveOrder(orderId: string, actor: Actor) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
-        select: { id: true, venueId: true, status: true }
+        select: { id: true, venueId: true, status: true, taxIncluded: true }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
@@ -255,7 +259,7 @@ async function liveOrder(orderId: string, actor: Actor) {
 export async function addLines(input: AddLinesInput, actor: Actor): Promise<void> {
     const order = await liveOrder(input.orderId, actor);
     const ids = [...new Set(input.lines.map((l) => l.productId))];
-    const [products, overrides, stored] = await Promise.all([
+    const [products, overrides, stored, venue] = await Promise.all([
         prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
             include: { category: { select: { station: true } } }
@@ -264,8 +268,10 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         prisma.hospitalityOrderLine.findMany({
             where: { id: { in: input.lines.map((l) => l.id) } },
             select: { id: true }
-        })
+        }),
+        prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { taxRates: true } })
     ]);
+    const rates = readRates(venue?.taxRates);
     const known = new Set(stored.map((s) => s.id));
     const fresh = input.lines.filter((l) => !known.has(l.id));
     if (fresh.length === 0) return;
@@ -287,7 +293,8 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
             productId: p.id,
             name: p.name,
             unitPrice: o?.price ?? p.price,
-            taxRateBp: p.taxRateBp,
+            // The venue's rate for the product's class, copied: a later rate change never changes this line.
+            taxRateBp: effectiveRate(p, rates),
             quantity: line.quantity,
             modifiers,
             note: line.note,
@@ -424,8 +431,10 @@ export async function moveOrder(orderId: string, tableId: string, actor: Actor, 
     if (!table) throw new HospitalityRefusal("orders.tableGone");
     const target = await prisma.hospitalityOrder.findFirst({
         where: { tableId, status: { in: LIVE }, id: { not: orderId } },
-        select: { id: true }
+        select: { id: true, taxIncluded: true }
     });
+    // Tax in the price and tax on top cannot share a check: the total would change.
+    if (target && target.taxIncluded !== order.taxIncluded) throw new HospitalityRefusal("orders.changed");
     // A payment taken before the till was closed stays with the shift that counted it
     // (a closed Z never changes), so a part-paid order cannot be merged into another.
     // Moving only the unpaid items is the way forward, and the sentence says so.
@@ -480,7 +489,8 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                     tableId: input.tableId,
                     waiterId: actor.device ? null : actor.id,
                     waiterName: actor.name,
-                    updatedByName: actor.name
+                    updatedByName: actor.name,
+                    taxIncluded: order.taxIncluded
                 }
             });
         }

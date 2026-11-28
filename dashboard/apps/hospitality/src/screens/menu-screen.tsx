@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Ban, Check, Download, Pencil, Percent, Plus, Upload } from "lucide-react";
+import { Ban, Check, Download, Landmark, Pencil, Percent, Plus, Upload } from "lucide-react";
 import {
     Button,
     Dialog,
@@ -39,6 +39,8 @@ import {
     setAvailabilityAction
 } from "../actions/catalog";
 import { PictureField } from "./picture-field";
+import { useDetectedCountry, VenueSettingsDialog } from "./venue-settings";
+import { TAX_CLASSES, type TaxRates } from "../model/tax-presets";
 import { hostUi } from "@polaris/app-host/client";
 import { parsePrice } from "../model/catalog-csv";
 import { csvToXlsx, xlsxToCsv } from "../model/catalog-xlsx";
@@ -110,6 +112,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 
     const venue = menu?.venues.find((v) => v.id === menu.venueId) ?? null;
     const money = useMoney(venue?.currency ?? "EUR");
+    const detected = useDetectedCountry();
+    const [venueSettings, setVenueSettings] = useState(false);
     const basic = mode === "basic";
     const shown = (menu?.products ?? []).filter((p) => !category || p.categoryId === category);
     const colorOf = new Map((menu?.categories ?? []).map((c) => [c.id, c.color]));
@@ -130,7 +134,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 
     const seed = () => {
         setSeeding(true);
-        unwrap(() => seedSampleAction(), t("errors.saveFailed"))
+        unwrap(() => seedSampleAction({ country: detected }), t("errors.saveFailed"))
             .then(load)
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
             .finally(() => setSeeding(false));
@@ -168,6 +172,12 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                         </Button>
                         {manager && menu && menu.venues.length > 0 ? (
                             <>
+                                {venue ? (
+                                    <Button variant="outline" onClick={() => setVenueSettings(true)}>
+                                        <Landmark aria-hidden /> {t("venue.settings")}
+                                    </Button>
+                                ) : null}
+                                {venueSettings && venue ? <VenueSettingsDialog venue={venue} onClose={() => setVenueSettings(false)} onSaved={load} /> : null}
                                 <Button variant="outline" onClick={() => setImporting(true)}>
                                     <Upload aria-hidden /> {t("menu.import")}
                                 </Button>
@@ -280,6 +290,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                     product={editing === "new" ? null : editing}
                     categories={menu.categories}
                     defaultCategory={category ?? menu.categories[0]?.id ?? ""}
+                    rates={venue?.taxRates ?? null}
                     onClose={() => setEditing(null)}
                     onSaved={load}
                 />
@@ -322,7 +333,7 @@ function CategoryChip(props: {
 }
 
 /** The common frame of every form here: a title, the fields, Cancel and Save. */
-function FormDialog(props: {
+export function FormDialog(props: {
     title: string;
     ready: boolean;
     submit: () => Promise<unknown>;
@@ -365,7 +376,7 @@ function FormDialog(props: {
     );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
     return (
         <label className="flex min-w-0 flex-col gap-1 text-sm">
             <span className="font-medium">{label}</span>
@@ -378,6 +389,8 @@ function ProductDialog(props: {
     product: ProductView | null;
     categories: CategoryView[];
     defaultCategory: string;
+    /** The venue's tax classes; null on a venue made before them. */
+    rates: TaxRates | null;
     onClose: () => void;
     onSaved: () => void;
 }) {
@@ -387,7 +400,18 @@ function ProductDialog(props: {
     const [name, setName] = useState(p?.name ?? "");
     const [categoryId, setCategoryId] = useState(p?.categoryId ?? props.defaultCategory);
     const [price, setPrice] = useState(p ? format.typed(p.menuPrice) : "");
-    const [tax, setTax] = useState(String(p?.taxRateBp ?? 1000));
+    // "class:reduced" pays the venue's rate for that class; "rate:1000" a fixed rate (products saved before classes).
+    const rates: TaxRates = props.rates ?? {};
+    const classes = TAX_CLASSES.filter((c) => rates[c] !== undefined);
+    const [tax, setTax] = useState(
+        p?.taxClass ? `class:${p.taxClass}` : p ? `rate:${p.ownTaxRateBp}` : classes.includes("reduced") ? "class:reduced" : classes[0] ? `class:${classes[0]}` : "rate:1000"
+    );
+    const taxClass = tax.startsWith("class:") ? (tax.slice(6) as (typeof TAX_CLASSES)[number]) : null;
+    const taxRateBp = taxClass ? (rates[taxClass] ?? p?.ownTaxRateBp ?? 0) : Number(tax.slice(5));
+    const taxOptions = [
+        ...classes.map((c) => ({ value: `class:${c}`, label: `${t(`venue.classes.${c}`)} - ${format.rate(rates[c] ?? 0)}` })),
+        ...[...new Set([...TAX_RATES, ...(p && !p.taxClass ? [p.ownTaxRateBp] : [])])].map((r) => ({ value: `rate:${r}`, label: t("product.fixedRate", { rate: format.rate(r) }) }))
+    ];
     const [description, setDescription] = useState(p?.description ?? "");
     const [sku, setSku] = useState(p?.sku ?? "");
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
@@ -408,7 +432,8 @@ function ProductDialog(props: {
                             name,
                             description,
                             price: cents ?? 0,
-                            taxRateBp: Number(tax),
+                            taxRateBp,
+                            taxClass,
                             allergens,
                             sku: sku || null,
                             station: p?.station ?? null,
@@ -428,7 +453,7 @@ function ProductDialog(props: {
                     <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="0,00" />
                 </Field>
                 <Field label={t("product.tax")}>
-                    <Select value={tax} onValueChange={setTax} options={TAX_RATES.map((r) => ({ value: String(r), label: format.rate(r) }))} />
+                    <Select value={tax} onValueChange={setTax} options={taxOptions} />
                 </Field>
             </div>
             <Field label={`${t("product.category")} *`}>

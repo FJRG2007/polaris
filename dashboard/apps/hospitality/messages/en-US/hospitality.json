@@ -15,7 +15,54 @@
         "basic": "Simple view"
     },
     "venue": {
-        "pick": "Venue"
+        "pick": "Venue",
+        "settings": "Taxes and currency",
+        "country": "Country",
+        "currency": "Currency",
+        "otherCountry": "Other country",
+        "noPreset": "No tax rates on file for this country. Type the rates your tax office uses.",
+        "rates": "Tax rates (%)",
+        "classes": {
+            "standard": "Standard",
+            "reduced": "Reduced",
+            "reduced2": "Second reduced",
+            "superReduced": "Super-reduced",
+            "zero": "Zero"
+        },
+        "unused": "Not used",
+        "badRate": "Not a rate",
+        "included": "Prices include tax",
+        "includedOn": "Menu prices already include the tax.",
+        "includedOff": "Tax is added on top at checkout.",
+        "rounding": "Cash rounding",
+        "roundNone": "To the cent",
+        "roundTo": "To {amount}",
+        "countries": {
+            "ES": "Spain",
+            "ES-CN": "Canary Islands",
+            "ES-CE": "Ceuta and Melilla",
+            "PT": "Portugal (mainland)",
+            "PT-30": "Madeira",
+            "PT-20": "Azores",
+            "FR": "France",
+            "IT": "Italy",
+            "DE": "Germany",
+            "AT": "Austria",
+            "NL": "Netherlands",
+            "BE": "Belgium",
+            "IE": "Ireland",
+            "SE": "Sweden",
+            "DK": "Denmark",
+            "FI": "Finland",
+            "NO": "Norway",
+            "CH": "Switzerland",
+            "GB": "United Kingdom",
+            "AU": "Australia",
+            "NZ": "New Zealand",
+            "US": "United States",
+            "CA": "Canada",
+            "MX": "Mexico"
+        }
     },
     "menu": {
         "title": "Menu",
@@ -54,7 +101,8 @@
         "description": "Description",
         "sku": "Code",
         "image": "Image",
-        "allergens": "Allergens"
+        "allergens": "Allergens",
+        "fixedRate": "Fixed {rate}"
     },
     "category": {
         "new": "New category",
@@ -242,7 +290,8 @@
         "checksEmpty": "No check is waiting to be paid.",
         "noPlace": "No table",
         "checkPaid": "{paid} already paid",
-        "collect": "Collect"
+        "collect": "Collect",
+        "rounding": "Cash rounding"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -267,7 +316,11 @@
         "more": "More people",
         "parts": "{count} people, {amount} each",
         "short": "{amount} short of the total",
-        "pickItems": "Tap what this person is paying for."
+        "pickItems": "Tap what this person is paying for.",
+        "subtotal": "Subtotal",
+        "taxIn": "Tax {rate} on {base}",
+        "taxOn": "Tax {rate} on {base}",
+        "cashRounded": "Cash {amount} (rounded {rounding})"
     },
     "discount": {
         "title": "Discount",

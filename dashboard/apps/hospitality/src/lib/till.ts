@@ -18,7 +18,7 @@ import { readDiscount } from "./orders";
 import { HospitalityRefusal } from "./outcome";
 import { audit, ownVenue, touchOrder, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
-import { lineTotal, orderTotals, type Discount } from "../model/pricing";
+import { cashSettlement, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
 import type { CashMoveInput, DiscountInput, PayInput } from "../model/till-schemas";
 
@@ -144,7 +144,7 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
     if (head.status === "void") throw new HospitalityRefusal("orders.closed");
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { ticketPrefix: true } });
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { ticketPrefix: true, cashRoundingCents: true } });
     const year = new Date().getFullYear();
     const result = await prisma.$transaction(async (tx) => {
         // A payment already stored (a retry, a queue replayed) answers what it did, before any lock.
@@ -157,22 +157,34 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
         const order = await tx.hospitalityOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: { lines: true, payments: true } });
         const totals = orderTotals(
             order.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) })),
-            readDiscount(order.discount)
+            readDiscount(order.discount),
+            order.taxIncluded
         );
-        const paidBefore = order.payments.reduce((s, p) => s + p.amount, 0);
-        const paidNow = fresh.reduce((s, p) => s + p.amount, 0);
+        const paidBefore = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
+        // Cash rounding is worked out here, never taken from the device: only a cash
+        // payment of exactly the rounded rest of the check settles it with a rounding.
+        const step = venue?.cashRoundingCents ?? 0;
+        let rest = totals.total - paidBefore;
+        const rounded = fresh.map((p) => {
+            const settle = cashSettlement(rest, step);
+            const rounding = p.method === "cash" && settle.rounding !== 0 && p.amount === settle.amount ? settle.rounding : 0;
+            rest -= p.amount + rounding;
+            return { ...p, rounding };
+        });
+        const paidNow = rounded.reduce((s, p) => s + p.amount + p.rounding, 0);
         if (paidBefore + paidNow > totals.total) throw new HospitalityRefusal("till.overpaid");
         // An item already paid for on another till cannot be paid for again.
         const paidLines = new Set(order.payments.flatMap((p) => p.lineIds));
         if (fresh.some((p) => p.lineIds.some((id) => paidLines.has(id)))) throw new HospitalityRefusal("orders.changed");
         const closes = paidBefore + paidNow === totals.total;
         await tx.hospitalityPayment.createMany({
-            data: fresh.map((p) => ({
+            data: rounded.map((p) => ({
                 id: p.id,
                 orderId: order.id,
                 shiftId: shift.id,
                 method: p.method,
                 amount: p.amount,
+                rounding: p.rounding,
                 tip: p.tip,
                 tendered: p.tendered,
                 lineIds: p.lineIds,
@@ -180,14 +192,14 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
                 byName: actor.name
             }))
         });
-        for (const p of fresh) {
+        for (const p of rounded) {
             await audit(tx, actor, {
                 venueId: order.venueId,
                 orderId: order.id,
                 shiftId: shift.id,
                 subjectId: p.id,
                 kind: "payment.add",
-                payload: { method: p.method, amount: p.amount, tip: p.tip, tendered: p.tendered, lineIds: p.lineIds }
+                payload: { method: p.method, amount: p.amount, rounding: p.rounding, tip: p.tip, tendered: p.tendered, lineIds: p.lineIds }
             });
         }
         let ticketNo: string | null = null;
@@ -207,12 +219,13 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
         return result;
     }
     // Nothing new: answer the order as it stands.
-    const now = await prisma.hospitalityOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: { lines: true, payments: { select: { amount: true } } } });
+    const now = await prisma.hospitalityOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: { lines: true, payments: { select: { amount: true, rounding: true } } } });
     const totals = orderTotals(
         now.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) })),
-        readDiscount(now.discount)
+        readDiscount(now.discount),
+        now.taxIncluded
     );
-    const paid = now.payments.reduce((s, p) => s + p.amount, 0);
+    const paid = now.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
     return { closed: now.status === "paid", ticketNo: now.ticketNo, due: now.status === "paid" ? 0 : Math.max(0, totals.total - paid) };
 }
 
@@ -267,7 +280,7 @@ export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void
 async function reportOf(shift: { id: string; float: number }): Promise<ShiftReport> {
     const [orders, payments, moves] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true }, take: 10_000 }),
-        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true } }),
+        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true } }),
         prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } })
     ]);
     return shiftReport({
@@ -276,12 +289,13 @@ async function reportOf(shift: { id: string; float: number }): Promise<ShiftRepo
         moves,
         orders: orders.map((o) => {
             const lines = o.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) }));
-            const totals = orderTotals(lines, readDiscount(o.discount));
+            const totals = orderTotals(lines, readDiscount(o.discount), o.taxIncluded);
             return {
                 status: o.status,
                 total: o.total,
                 covers: o.covers,
                 discounts: totals.discounts,
+                taxes: totals.taxes,
                 lines: lines.filter((l) => l.status !== "void").map((l) => ({ name: l.name, quantity: l.quantity, total: lineTotal(l), taxRateBp: l.taxRateBp }))
             };
         })

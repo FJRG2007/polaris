@@ -14,6 +14,8 @@ export interface ShiftPayment {
     readonly method: string;
     readonly amount: number;
     readonly tip: number;
+    /** Cash rounding the payment settled (signed): sales = payments + rounding. */
+    readonly rounding?: number;
 }
 
 export interface ShiftMove {
@@ -50,6 +52,8 @@ export interface ReportOrder {
     readonly covers: number;
     readonly status: string;
     readonly lines: ReadonlyArray<{ name: string; quantity: number; total: number; taxRateBp: number }>;
+    /** The order's own tax rows (as its ticket shows them): summed as they are, so the Z adds up to its tickets. */
+    readonly taxes?: ReadonlyArray<{ rateBp: number; base: number; amount: number }>;
 }
 
 export interface ShiftReport {
@@ -59,6 +63,8 @@ export interface ShiftReport {
     readonly sales: number;
     readonly discounts: number;
     readonly tips: number;
+    /** Cash rounding given (negative) or taken (positive) on the shift's checks. */
+    readonly rounding: number;
     readonly byMethod: ReadonlyArray<{ method: string; amount: number; count: number }>;
     readonly taxes: ReadonlyArray<{ rateBp: number; base: number; amount: number }>;
     readonly products: ReadonlyArray<{ name: string; quantity: number; total: number }>;
@@ -71,6 +77,15 @@ export interface ShiftReport {
  * One shift's report. The same function draws the X (any time, nothing
  * closes) and the Z (at close, with the count beside it).
  */
+function mergeTaxes(exact: Map<number, { base: number; amount: number }>, estimated: ReadonlyArray<{ rateBp: number; base: number; amount: number }>) {
+    const all = new Map(exact);
+    for (const x of estimated) {
+        const row = all.get(x.rateBp) ?? { base: 0, amount: 0 };
+        all.set(x.rateBp, { base: row.base + x.base, amount: row.amount + x.amount });
+    }
+    return [...all.entries()].sort((a, b) => b[0] - a[0]).map(([rateBp, row]) => ({ rateBp, ...row }));
+}
+
 export function shiftReport(input: {
     float: number;
     orders: readonly ReportOrder[];
@@ -86,14 +101,19 @@ export function shiftReport(input: {
         methods.set(p.method, row);
     }
     const rates = new Map<number, number>();
+    const exact = new Map<number, { base: number; amount: number }>();
     const products = new Map<string, { quantity: number; total: number }>();
     for (const order of paid) {
         // The order's own discount is spread over its lines by their totals,
         // the same way the ticket's tax rows were worked out.
         const lineSum = order.lines.reduce((s, l) => s + l.total, 0);
         const factor = lineSum > 0 ? order.total / lineSum : 0;
+        for (const tax of order.taxes ?? []) {
+            const row = exact.get(tax.rateBp) ?? { base: 0, amount: 0 };
+            exact.set(tax.rateBp, { base: row.base + tax.base, amount: row.amount + tax.amount });
+        }
         for (const line of order.lines) {
-            rates.set(line.taxRateBp, (rates.get(line.taxRateBp) ?? 0) + line.total * factor);
+            if (!order.taxes) rates.set(line.taxRateBp, (rates.get(line.taxRateBp) ?? 0) + line.total * factor);
             const row = products.get(line.name) ?? { quantity: 0, total: 0 };
             row.quantity += line.quantity;
             row.total += line.total;
@@ -109,10 +129,12 @@ export function shiftReport(input: {
         sales: paid.reduce((s, o) => s + o.total, 0),
         discounts: paid.reduce((s, o) => s + o.discounts, 0),
         tips: input.payments.reduce((s, p) => s + p.tip, 0),
+        rounding: input.payments.reduce((s, p) => s + (p.rounding ?? 0), 0),
         byMethod: [...methods.entries()].map(([method, row]) => ({ method, ...row })),
-        taxes: [...rates.entries()]
-            .sort((a, b) => b[0] - a[0])
-            .map(([rateBp, amount]) => ({ rateBp, ...taxInside(Math.round(amount), rateBp) })),
+        taxes: mergeTaxes(
+            exact,
+            [...rates.entries()].map(([rateBp, amount]) => ({ rateBp, ...taxInside(Math.round(amount), rateBp) }))
+        ),
         products: [...products.entries()]
             .map(([name, row]) => ({ name, ...row }))
             .sort((a, b) => b.total - a.total),

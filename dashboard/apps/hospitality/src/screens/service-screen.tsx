@@ -197,7 +197,7 @@ function OrderPanel(props: {
     const preview = orderTotals([
         ...sent,
         ...drafts.map((d) => ({ unitPrice: d.product.price, quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: draftModifiers(d) }))
-    ], props.order?.discount);
+    ], props.order?.discount, props.order?.totals.taxIncluded ?? venue?.pricesIncludeTax ?? true);
 
     const add = (product: ProductView) => {
         if (!product.available) return;
@@ -418,6 +418,7 @@ function OrderPanel(props: {
                     order={props.order}
                     queue={queue}
                     currency={venue?.currency ?? "EUR"}
+                    cashRounding={venue?.cashRoundingCents ?? 0}
                     onClose={() => { setPaying(false); props.onChanged(); }}
                     onPaid={(ticketNo) => {
                         setPaying(false);
