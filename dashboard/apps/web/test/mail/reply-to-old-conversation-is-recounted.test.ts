@@ -1,7 +1,7 @@
 /**
  * A reply arriving in an old conversation brings that conversation up to date.
  *
- * The report (BUG-0080): the rail said "Inbox 1" and the inbox showed nothing
+ * The report (BUG-0081): the rail said "Inbox 1" and the inbox showed nothing
  * new. The rail counts unread messages; the list draws conversations from the
  * summary held on each one. The recount after a sync only read the newest five
  * hundred conversations by the date they held, and a reply to one older than

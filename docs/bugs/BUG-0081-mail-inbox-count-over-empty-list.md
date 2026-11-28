@@ -1,5 +1,5 @@
 ---
-id: BUG-0080
+id: BUG-0081
 title: Mail says "Inbox 1" and the inbox shows nothing new
 status: fixed-watching
 area: mail
