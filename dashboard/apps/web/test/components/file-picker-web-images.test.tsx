@@ -42,8 +42,13 @@ function stubNetwork(results: unknown[] = [RESULT]) {
         vi.fn(async (input: string) => {
             asked.push(input);
             if (input.startsWith("/api/picker/web-images/image")) {
-                return new Response(new Blob([new Uint8Array([0x89, 0x50])], { type: "image/png" }), {
-                    headers: { "x-polaris-filename": encodeURIComponent("Red fox.png") }
+                // Raw bytes with a header: jsdom's Blob is not one the runtime's
+                // Response recognizes, and would arrive as "[object Blob]".
+                return new Response(new Uint8Array([0x89, 0x50]), {
+                    headers: {
+                        "content-type": "image/png",
+                        "x-polaris-filename": encodeURIComponent("Red fox.png")
+                    }
                 });
             }
             if (input.startsWith("/api/picker/web-images")) {
