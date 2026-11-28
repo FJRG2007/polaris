@@ -2529,7 +2529,34 @@
             "paused": "En pausa",
             "starting": "Iniciando...",
             "showAll": "Ver los {count} modelos",
-            "showFitting": "Solo lo que va aquí"
+            "showFitting": "Solo lo que va aquí",
+            "server": {
+                "measuring": "Comprobando la memoria y la tarjeta gráfica de este servidor...",
+                "tooLarge": "Demasiado grande para la memoria de este servidor.",
+                "turnOn": "Encender",
+                "runtime": {
+                    "none": "El servidor de modelos está apagado. Enciéndelo para descargar modelos aquí.",
+                    "remove": "Quitar servidor",
+                    "removeHint": "El servidor de modelos y sus modelos se borran de este servidor."
+                },
+                "failures": {
+                    "offline": "La descarga se detuvo. Revisa la conexión de este servidor y vuelve a intentarlo.",
+                    "disk": "No hay espacio libre suficiente en este servidor.",
+                    "unsupported": "Ollama no funciona en el sistema de este servidor.",
+                    "blocked": "Algo en este servidor bloqueó la instalación.",
+                    "install": "El servidor de modelos no arrancó en este servidor. Vuelve a intentarlo."
+                },
+                "errors": {
+                    "gone": "Este servidor ya no está conectado.",
+                    "public": "La dirección de este servidor es pública y el servidor de modelos no pide inicio de sesión, así que no se encendió. Polaris necesita una dirección privada para él.",
+                    "unknown": "Polaris aún no conoce la dirección de esta máquina. Vuelve a intentarlo en un minuto.",
+                    "swarm": "Este servidor ejecuta los servicios como pila de swarm, que publicaría el servidor de modelos en todas las direcciones. No se encendió.",
+                    "exists": "El servidor de modelos ya está encendido.",
+                    "absent": "Enciende primero el servidor de modelos.",
+                    "disk": "No hay espacio libre suficiente en este servidor.",
+                    "unreachable": "El servidor de modelos no responde. Vuelve a intentarlo en un momento."
+                }
+            }
         }
     },
     "openInApp": {

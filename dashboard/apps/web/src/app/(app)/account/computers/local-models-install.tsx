@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Installing models on one computer from here: what it has (memory, GPU,
- * disk), the Ollama runtime Polaris keeps there, and every catalogue model
+ * Installing models on one computer, or one of the deployment's servers,
+ * from here: what it has (memory, GPU, disk), the Ollama runtime Polaris
+ * keeps there (on a server, the model server container), and every catalogue model
  * with the size that suits it, whether it runs well, and Install / Pause /
  * Resume / Cancel / Remove. The runner does the work and answers through its
  * capabilities, which the list around this reads again (faster while
@@ -14,13 +15,40 @@ import Link from "next/link";
 import * as core from "@polaris/core";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { localInstallAction, modelCatalogueAction } from "./actions";
 import type { LocalInstallView } from "@/lib/computers/computer-service";
 import { Badge, Button, cn, ProgressBar, settingType } from "@polaris/ui";
 import { Cpu, Download, HardDrive, MemoryStick, Pause, Play, RotateCcw, Trash2, X } from "lucide-react";
 import { installRows, runtimeJob, shownByDefault, jobPercent, type InstallRow } from "@/lib/polar/local-models/install-rows";
 
 type Say = ReturnType<typeof useTranslations>;
+
+/** Where the models go: a person's computer (its runner does the work) or one
+ *  of the deployment's servers (the dashboard runs Ollama there). */
+export type InstallPlace = "computer" | "server";
+
+/** The texts that name the machine, which a server words as a server. */
+const PLACE_WORDED = new Set([
+    "measuring",
+    "tooLarge",
+    "runtime.none",
+    "runtime.remove",
+    "runtime.removeHint",
+    "failures.offline",
+    "failures.disk",
+    "failures.unsupported",
+    "failures.blocked",
+    "failures.install"
+]);
+
+/** `t` for the install texts, with the ones that name the machine worded for `place`. */
+function placeWords(t: Say, place: InstallPlace): Say {
+    if (place === "computer") return t;
+    return ((key: string, values?: Record<string, unknown>) => {
+        const rest = key.startsWith("computers.install.") ? key.slice("computers.install.".length) : null;
+        const worded = rest !== null && PLACE_WORDED.has(rest) ? `computers.install.server.${rest}` : key;
+        return (t as unknown as (key: string, values?: Record<string, unknown>) => string)(worded, values);
+    }) as unknown as Say;
+}
 
 /** A press the runner has not answered yet, by tag (`runtime` for the runtime). */
 type Pending = Record<string, "pull" | "stop" | "remove" | "runtime" | "uninstall">;
@@ -29,16 +57,25 @@ type Pending = Record<string, "pull" | "stop" | "remove" | "runtime" | "uninstal
 const PENDING_MS = 30_000;
 
 export function LocalModelsInstall({
-    computerId,
+    id,
+    place,
     install,
+    onAction,
+    loadCatalogue,
     onChanged
 }: {
-    computerId: string;
+    /** The computer's or the server's id, for the heading's own id. */
+    id: string;
+    place: InstallPlace;
     install: LocalInstallView;
-    /** Read the computer again now; the caller polls faster while `busy` holds. */
+    /** Send one step; an `error` is shown as it is. */
+    onAction: (action: core.LocalInstallAction) => Promise<{ error?: string }>;
+    /** The newest model catalogue; the bundled one is shown until it answers. */
+    loadCatalogue: () => Promise<core.ModelCatalogue>;
+    /** Read the machine again now; the caller polls faster while `busy` holds. */
     onChanged: () => void;
 }) {
-    const t = useTranslations("account");
+    const t = placeWords(useTranslations("account"), place);
     const [catalogue, setCatalogue] = useState<core.ModelCatalogue>(core.BUNDLED_MODEL_CATALOGUE);
     const [pending, setPending] = useState<Pending>({});
     const [error, setError] = useState<string | null>(null);
@@ -47,12 +84,14 @@ export function LocalModelsInstall({
 
     useEffect(() => {
         let live = true;
-        void modelCatalogueAction()
+        void loadCatalogue()
             .then((fetched) => live && setCatalogue(fetched))
             .catch(() => undefined);
         return () => {
             live = false;
         };
+        // The loader is the caller's server action, the same on every render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // A press is answered once the runner's jobs or list move; drop it then, or after PENDING_MS.
@@ -71,7 +110,7 @@ export function LocalModelsInstall({
     const send = async (key: string, mark: Pending[string], action: core.LocalInstallAction) => {
         setError(null);
         setPending((current) => ({ ...current, [key]: mark }));
-        const result = await localInstallAction(computerId, action).catch(() => ({ error: t("computers.local.offline") }));
+        const result = await onAction(action).catch(() => ({ error: t("computers.local.offline") }));
         if (result.error) {
             setPending((current) => {
                 const { [key]: _dropped, ...rest } = current;
@@ -84,15 +123,16 @@ export function LocalModelsInstall({
     };
 
     return (
-        <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`install-${computerId}`}>
+        <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`install-${id}`}>
             <div className="flex min-w-0 flex-col gap-1">
-                <h3 id={`install-${computerId}`} className="font-medium">
+                <h3 id={`install-${id}`} className="font-medium">
                     {t("computers.install.title")}
                 </h3>
                 <HardwareLine t={t} hardware={install.hardware} />
             </div>
             <RuntimeLine
                 t={t}
+                place={place}
                 install={install}
                 pending={pending.runtime}
                 confirming={removing === "runtime"}
@@ -179,6 +219,7 @@ function failure(t: Say, code: core.LocalJob["code"]): string {
 
 function RuntimeLine({
     t,
+    place,
     install,
     pending,
     confirming,
@@ -188,6 +229,7 @@ function RuntimeLine({
     onConfirmRemove
 }: {
     t: Say;
+    place: InstallPlace;
     install: LocalInstallView;
     pending: Pending[string] | undefined;
     confirming: boolean;
@@ -204,6 +246,8 @@ function RuntimeLine({
     else if (install.runtime) text = t(install.runtime.running ? "computers.install.runtime.ready" : "computers.install.runtime.stopped", { version: install.runtime.version });
     else if (install.installed.length > 0) text = t("computers.install.runtime.own");
     else text = t("computers.install.runtime.none");
+    // A server's model server is turned on by hand; a computer's runtime comes with its first model.
+    const offerOn = place === "server" && !install.runtime && !job && !pending;
     const percent = running ? jobPercent(job) : null;
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
@@ -225,6 +269,11 @@ function RuntimeLine({
                     <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
                         <Trash2 className="size-4" aria-hidden />
                         {t("computers.install.runtime.remove")}
+                    </Button>
+                ) : offerOn ? (
+                    <Button type="button" variant="primary" size="sm" onClick={onInstall}>
+                        <Play className="size-4" aria-hidden />
+                        {t("computers.install.server.turnOn")}
                     </Button>
                 ) : job?.step === "failed" && !pending ? (
                     <Button type="button" variant="outline" size="sm" onClick={onInstall}>

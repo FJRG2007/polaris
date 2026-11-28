@@ -2529,7 +2529,34 @@
             "paused": "Paused",
             "starting": "Starting...",
             "showAll": "Show all {count} models",
-            "showFitting": "Only what runs here"
+            "showFitting": "Only what runs here",
+            "server": {
+                "measuring": "Checking this server's memory and graphics card...",
+                "tooLarge": "Too large for this server's memory.",
+                "turnOn": "Turn on",
+                "runtime": {
+                    "none": "The model server is off. Turn it on to download models here.",
+                    "remove": "Remove model server",
+                    "removeHint": "The model server and its models are deleted from this server."
+                },
+                "failures": {
+                    "offline": "The download stopped. Check this server's connection and try again.",
+                    "disk": "Not enough free disk on this server.",
+                    "unsupported": "Ollama does not run on this server's system.",
+                    "blocked": "Something on this server blocked the install.",
+                    "install": "The model server did not start on this server. Try again."
+                },
+                "errors": {
+                    "gone": "This server is no longer connected.",
+                    "public": "This server's address is public, and the model server has no sign-in, so it was not turned on. Polaris needs a private address for it.",
+                    "unknown": "Polaris does not know this machine's address yet. Try again in a minute.",
+                    "swarm": "This server runs services as a swarm stack, which would publish the model server on every address. It was not turned on.",
+                    "exists": "The model server is already on.",
+                    "absent": "Turn on the model server first.",
+                    "disk": "Not enough free disk on this server.",
+                    "unreachable": "The model server is not answering. Try again in a moment."
+                }
+            }
         }
     },
     "openInApp": {

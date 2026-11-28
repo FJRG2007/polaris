@@ -2937,5 +2937,8 @@
         "read": "Read {path}",
         "search": "Searched {repo} for {query}",
         "commits": "Checked commits in {repo}"
+    },
+    "serverModels": {
+        "label": "Your servers"
     }
 }

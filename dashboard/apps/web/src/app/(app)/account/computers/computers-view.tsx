@@ -33,6 +33,8 @@ import {
 } from "@polaris/ui";
 import {
     listComputersAction,
+    localInstallAction,
+    modelCatalogueAction,
     openPairingAction,
     renameComputerAction,
     revokeComputerAction,
@@ -326,7 +328,14 @@ function LocalModelsDialog({
                     {!computer.online ? (
                         <p className={cn(settingType.body, "text-muted-foreground")}>{t("computers.local.offline")}</p>
                     ) : local.install ? (
-                        <LocalModelsInstall computerId={computer.id} install={local.install} onChanged={onChanged} />
+                        <LocalModelsInstall
+                            id={computer.id}
+                            place="computer"
+                            install={local.install}
+                            onAction={(action) => localInstallAction(computer.id, action)}
+                            loadCatalogue={modelCatalogueAction}
+                            onChanged={onChanged}
+                        />
                     ) : (
                         <p className={settingType.hint}>{t("computers.install.update")}</p>
                     )}
