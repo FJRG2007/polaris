@@ -63,6 +63,44 @@ pub fn install_command(origin: &str, platform: Platform) -> Option<String> {
     })
 }
 
+/// What the Polaris CLI row in Settings > Account shows: the button label, the
+/// line under it and, when the button is live, the install line it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstallRow {
+    pub label: &'static str,
+    pub description: &'static str,
+    pub command: Option<String>,
+}
+
+/// The row for a computer that does (`installed`) or does not have the CLI,
+/// signed in to `origin` or not.
+pub fn install_row(installed: bool, origin: Option<&str>, platform: Platform) -> InstallRow {
+    if installed {
+        return InstallRow {
+            label: "Installed",
+            description: "Run plr in any terminal to reach your Polaris.",
+            command: None,
+        };
+    }
+    match origin.and_then(|origin| install_command(origin, platform)) {
+        Some(command) => InstallRow {
+            label: "Install",
+            description: "Installs plr from your Polaris in a new tab. It needs Node 20 or newer, and says so if it is missing.",
+            command: Some(command),
+        },
+        None if origin.is_some() => InstallRow {
+            label: "Install",
+            description: "This Polaris address is not one plr can be installed from. Sign in again with the address you open Polaris at.",
+            command: None,
+        },
+        None => InstallRow {
+            label: "Install",
+            description: "Sign in to Polaris above to install plr from it.",
+            command: None,
+        },
+    }
+}
+
 /// Whether `plr` or `polaris` is on this process's `PATH`, or in the folder
 /// the installer uses (a terminal started before the install does not see the
 /// `PATH` entry the installer added).

@@ -344,16 +344,17 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   `curl -fsSL <instance>/cli/install.sh | sh` elsewhere. The installer needs
   Node 20 or newer and says so itself when it is missing; the pane shows that
   sentence. The hidden `--control` flag stays as the fallback with no instance.
-- **Built:** Settings > Scripting has a "Polaris CLI" row
-  (`settings_view/scripting_page.rs`, `app/src/polaris_cli.rs`). It reads
+- **Built:** Settings > Account has a "Polaris CLI" row under the Polaris
+  sign-in (`settings_view/main_page.rs`, `app/src/polaris_cli.rs`
+  `install_row`), so every build shows it, release builds included. It reads
   "Installed" when `plr` or `polaris` is on `PATH` or in the installer's own
   folder (`~/.local/bin`, `%LOCALAPPDATA%\Programs\polaris-cli`); otherwise,
   when the terminal is signed in, Install opens a tab
   (`WorkspaceAction::AddTerminalTabRunning`, PowerShell on Windows) that runs
   the line above against the signed-in origin, re-parsed so only a plain
-  `http`/`https` origin reaches the shell. Signed out, the row says to sign in
-  first. The Scripting page itself is still only shown with
-  `FeatureFlag::PtermControlCli`.
+  `http`/`https` origin reaches the shell. Signed out, the button is disabled
+  and the row says to sign in above; an origin that is not a plain address
+  disables it with a sentence saying so.
 
 ### Telemetry
 
@@ -429,8 +430,10 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   repository: project workflows are read from `./.rook/` when
   `./.polaris/terminal/` does not exist (`paths::project_config_dir_for_reading`).
   Project skills under `./.rook/skills` are read too, as the last entry of the
-  provider list (`crates/ai/src/skills/skill_provider.rs`), so a skill of the
-  same name under `./.polaris/terminal/skills` wins; nothing is written there.
+  provider list (`crates/ai/src/skills/skill_provider.rs`); when the same
+  repository has a skill of the same name under `./.polaris/terminal/skills`,
+  only that one is listed (`SkillDeduplicator::into_descriptors` in
+  `app/src/ai/skills/skill_utils.rs`). Nothing is written under `./.rook`.
 
 ### The rook.dev links
 
@@ -538,7 +541,7 @@ side before the tree exists. In order:
    - Telemetry: remove RudderStack and the Sentry DSN.
    - User data: the one-time copy from `~/.rook-oss` / `~/.rook` and the
      `dev.rook.RookOss` data directory, with a marker.
-   - Scripting: install-if-missing for the CLI (see "CLI integration").
+   - Account: install-if-missing for the CLI (see "CLI integration").
 10. **Verify:** `cargo nextest run` in `clients/terminal/` on the three systems through
     CI, `npm run build` in `dashboard/`, a sign-in from a fresh terminal against
     a real instance (browser path and Desktop path), `plr terminal run app.ping`

@@ -61,3 +61,29 @@ fn a_folder_named_like_the_command_is_not_the_command() {
         Platform::Unix
     ));
 }
+
+#[test]
+fn install_row_is_live_only_when_signed_in_and_missing() {
+    let signed_out = install_row(false, None, Platform::Unix);
+    assert_eq!(signed_out.label, "Install");
+    assert_eq!(signed_out.command, None);
+    assert!(signed_out.description.contains("Sign in"));
+
+    let signed_in = install_row(
+        false,
+        Some("https://polaris.example.com"),
+        Platform::Windows,
+    );
+    assert_eq!(
+        signed_in.command.as_deref(),
+        Some("irm 'https://polaris.example.com/cli/install.ps1' | iex")
+    );
+
+    let unusable = install_row(false, Some("file:///etc/passwd"), Platform::Unix);
+    assert_eq!(unusable.command, None);
+    assert!(!unusable.description.contains("Sign in to Polaris above"));
+
+    let installed = install_row(true, Some("https://polaris.example.com"), Platform::Unix);
+    assert_eq!(installed.label, "Installed");
+    assert_eq!(installed.command, None);
+}
