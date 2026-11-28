@@ -75,7 +75,7 @@ function sealedReply(question: SealedQuestion): polar.SealedReply {
 
 /** Answer a sealed message if it asks Polar: the id of Polar's answer, or null when it did not ask. */
 export async function answerSealedPolar(question: SealedQuestion): Promise<string | null> {
-    if (!sealedChatServed() || !(await polarAdded(question.channelId))) return null;
+    if (!(await sealedChatServed()) || !(await polarAdded(question.channelId))) return null;
     const body = (await openAsPolar(question.channelId, [question.messageId])).get(question.messageId);
     if (!body) return null;
     const replied = polarMentioned(body) ? false : await polar.repliesToPolar(question.channelId, question.replyToId);
@@ -90,7 +90,7 @@ export async function answerSealedPolar(question: SealedQuestion): Promise<strin
  * from before it was added), so the press is answered as gone.
  */
 export async function retrySealedPolar(question: SealedQuestion, answerId: string): Promise<string | null> {
-    if (!sealedChatServed() || !(await polarAdded(question.channelId))) return null;
+    if (!(await sealedChatServed()) || !(await polarAdded(question.channelId))) return null;
     const body = (await openAsPolar(question.channelId, [question.messageId])).get(question.messageId);
     if (!body) return null;
     return polar.answerPolarMention({ ...question, body }, answerId, [], sealedReply(question));
@@ -113,7 +113,7 @@ export async function approveSealedPolar(
     answerId: string,
     run: () => Promise<readonly DoneCall[] | null>
 ): Promise<boolean> {
-    if (!sealedChatServed() || !(await polarAdded(question.channelId))) return false;
+    if (!(await sealedChatServed()) || !(await polarAdded(question.channelId))) return false;
     const body = (await openAsPolar(question.channelId, [question.messageId])).get(question.messageId);
     if (!body) return false;
     const done = await run();
@@ -129,7 +129,7 @@ export async function approveSealedPolar(
  * runs either way.
  */
 export async function cancelSealedPolar(channelId: string, answerId: string, text: string): Promise<void> {
-    if (sealedChatServed() && (await polarAdded(channelId))) {
+    if ((await sealedChatServed()) && (await polarAdded(channelId))) {
         await withServiceDevice("polar", channelId, async (device) => {
             await device.ensureGroup(channelId);
             await device.editSealed(channelId, answerId, encodeSealedContent({ body: text }));
