@@ -36,8 +36,7 @@ export default async function WatchPage() {
         if (await reachesAnySubject(viewer.id, ["place.server"])) redirect("/watch/servers");
     }
     const user = await requirePermission("deploy.read");
-    const overview = await getWatchOverview(user.id);
-    const t = await getTranslations("watch");
+    const [overview, t] = await Promise.all([getWatchOverview(user.id), getTranslations("watch")]);
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
