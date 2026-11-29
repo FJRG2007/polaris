@@ -1,4 +1,4 @@
-# BUG-0121: Every hospitality screen scrolled the whole page, tabs included
+# BUG-0124: Every hospitality screen scrolled the whole page, tabs included
 
 - Area: Hospitality
 - Status: Fixed, watching
