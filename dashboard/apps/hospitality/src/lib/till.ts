@@ -22,6 +22,7 @@ import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
 import { audit, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
 import * as events from "./events";
+import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
@@ -438,6 +439,7 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "cash" });
     events.shiftClosed(shift.id, venueId, zNumber, counted, expected);
+    void tellZClosed({ venueId, shiftId: shift.id, zNumber, sales: report.sales, counted, expected });
     const paper = { zNumber, openedAt: shift.openedAt, closedAt, openedByName: shift.openedByName, closedByName: actor.name, counted, expected };
     // The Z prints as the button says; a printer that is off never undoes the close (the screen offers it again).
     const printed = await quietly("z report", () => printShift({ venueId, shiftId: shift.id, report, carried, shift: paper }, false));
