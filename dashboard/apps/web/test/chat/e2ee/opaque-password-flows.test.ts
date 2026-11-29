@@ -357,7 +357,7 @@ describe("proving the current password", () => {
         expect([...state.limits.keys()].some((key) => key.startsWith("e2ee-proof:"))).toBe(true);
     });
 
-    it("a step-up password becomes its OPAQUE proof, or goes as it was", async () => {
+    it("a step-up password becomes its OPAQUE proof, and a failed one sends nothing", async () => {
         const alice = await adoptedAccount();
         let stretched = false;
         const proof = await flows.sentStepUpProof({ proof: "password", password: PASSWORD }, () => {
@@ -368,18 +368,19 @@ describe("proving the current password", () => {
         expect(JSON.stringify(proof)).not.toContain(PASSWORD);
         expect(await server.provesPassword(alice.id, proof as { loginId: string; finishLoginRequest?: string; })).toBe(true);
 
-        // A code is never touched; a worker that is down falls back to the password.
+        // A code is never touched; on OPAQUE a worker that is down never sends
+        // the password itself (VULN-0057).
         expect(await flows.sentStepUpProof({ proof: "totp", code: "123456" })).toEqual({ proof: "totp", code: "123456" });
         worker.down = true;
         expect(await flows.sentStepUpProof({ proof: "password", password: PASSWORD })).toEqual({
             proof: "password",
-            password: PASSWORD
+            password: ""
         });
     });
 });
 
 describe("the proof a step-up screen sends", () => {
-    it("a typed password goes as its OPAQUE proof, a code and every fallback as typed", async () => {
+    it("a typed password goes as its OPAQUE proof, a code as typed, and a failed proof as nothing", async () => {
         const { stepUpProofToSend } = await import("@/lib/step-up-proof-client");
         const alice = await adoptedAccount();
         const proof = await stepUpProofToSend({ proof: "password", password: PASSWORD });
@@ -390,7 +391,7 @@ describe("the proof a step-up screen sends", () => {
         worker.down = true;
         expect(await stepUpProofToSend({ proof: "password", password: PASSWORD })).toEqual({
             proof: "password",
-            password: PASSWORD
+            password: ""
         });
         worker.down = false;
         state.sessionUser = { id: account("bob@example.com", PASSWORD).id, sessionId: "session-b" };
@@ -615,6 +616,16 @@ describe("a password set over OPAQUE still opens every check that takes one", ()
         expect(await check(alice.id, NEXT)).toBe(false);
     });
 
+    it("never opens an account that has an account key, even with the right password", async () => {
+        const alice = await adoptedAccount();
+        const set = await flows.prepareNewPassword(NEXT, { email: alice.email });
+        expect(await server.setPasswordOverOpaque(alice.id, set)).toBe(true);
+        expect(await check(alice.id, NEXT)).toBe(true);
+        state.tables.keys.set(alice.id, { userId: alice.id, akVersion: 1 });
+        expect(await service.passwordOpensHashlessAccount(state.credentials.get(alice.id)!, NEXT)).toBe(false);
+        expect(await check(alice.id, NEXT)).toBe(false);
+    });
+
     it("an account merely moved onto OPAQUE keeps its hash as the only check", async () => {
         const alice = await adoptedAccount();
         expect(await check(alice.id, PASSWORD)).toBe(true);
@@ -653,16 +664,22 @@ describe("a form that used to send the password", () => {
         expect(run).not.toHaveBeenCalled();
     });
 
-    it("an account not moved yet, or a worker that does not start, sends the password as typed", async () => {
+    it("an account not moved yet sends the password as typed; one on OPAQUE never does", async () => {
         const bob = account("bob@example.com", PASSWORD);
         state.sessionUser = { id: bob.id, name: "Bob", email: bob.email, sessionId: "session-b" };
         expect(await flows.sentPassword(PASSWORD)).toBe(PASSWORD);
         const run = vi.fn(async (password: string) => password === PASSWORD);
         expect(await server.withPasswordOrProof(bob.id, PASSWORD, run)).toBe(true);
 
+        // On OPAQUE a worker that does not start, or a refused proof, sends an
+        // empty password that is refused as a wrong one (VULN-0057).
         await adoptedAccount();
         worker.down = true;
-        expect(await flows.sentPassword(PASSWORD)).toBe(PASSWORD);
+        expect(await flows.sentPassword(PASSWORD)).toBe("");
+        worker.down = false;
+        state.limitCap = 0;
+        expect(await flows.sentPassword(PASSWORD)).toBe("");
+        expect(sent(PASSWORD)).toBe(false);
         expect(await flows.sentPassword("")).toBe("");
     });
 
@@ -708,8 +725,20 @@ describe("a screen that clears a gate", () => {
         const counted = [...state.limits.keys()];
         expect(counted.some((key) => key.startsWith("e2ee-proof:"))).toBe(true);
         expect(counted).toContain("e2ee-proof-address:203.0.113.9");
+        // A refused start reads as "not on OPAQUE": the residual exposure
+        // VULN-0057 names for the lock screen.
         state.limitCap = 0;
         expect(await flows.sentGatePassword(PASSWORD)).toBe(PASSWORD);
+    });
+
+    it("a proof that fails after the route answered sends nothing", async () => {
+        await lockedAlice();
+        // The route answered (the stretching is about to run), then the worker stops.
+        const given = await flows.sentGatePassword(PASSWORD, () => {
+            worker.down = true;
+        });
+        expect(given).toBe("");
+        expect(sent(PASSWORD)).toBe(false);
     });
 
     it("finishes only on the gated session that started it, and only for its account", async () => {
@@ -778,5 +807,44 @@ describe("a screen that clears a gate", () => {
         state.sessionUser = { id: bob.id, name: "Bob", email: bob.email, sessionId: "session-b" };
         expect(await flows.sentGatePassword(PASSWORD)).toBe(PASSWORD);
         expect(state.tables.logins.size).toBe(0);
+    });
+});
+
+describe("the personal recovery kit ops", () => {
+    async function envelopeFor(userId: string, akVersion: number): Promise<string> {
+        const recovery = await import("@polaris/chat-crypto/recovery-code");
+        const { toText } = await import("@/lib/chat/e2ee/base64url");
+        const sealed = await recovery.sealWithRecoveryCode(new Uint8Array(32).fill(9), recovery.generateRecoveryCode(), userId, akVersion, 1000);
+        return toText(sealed);
+    }
+
+    it("stores the envelope for the current key version only, and hands it back to its own account", async () => {
+        const alice = await adoptedAccount();
+        state.tables.keys.set(alice.id, { userId: alice.id, akVersion: 2 });
+        expect(await (await post("/api/e2ee/keys", { op: "recovery-code-envelope" })).json()).toEqual({ lock: null });
+
+        const stale = await envelopeFor(alice.id, 1);
+        expect((await post("/api/e2ee/keys", { op: "put-recovery-code", akVersion: 1, envelope: stale })).status).toBe(409);
+        const envelope = await envelopeFor(alice.id, 2);
+        const stored = await post("/api/e2ee/keys", { op: "put-recovery-code", akVersion: 2, envelope });
+        expect(stored.status).toBe(200);
+        expect(await stored.json()).toEqual({ stored: true });
+        expect(await (await post("/api/e2ee/keys", { op: "recovery-code-envelope" })).json()).toEqual({ lock: { akVersion: 2, envelope } });
+
+        // Another account sees only its own (none).
+        const bob = account("bob@example.com", PASSWORD);
+        state.sessionUser = { id: bob.id, name: "Bob", email: bob.email, sessionId: "session-b" };
+        expect(await (await post("/api/e2ee/keys", { op: "recovery-code-envelope" })).json()).toEqual({ lock: null });
+    });
+
+    it("refuses an envelope of the wrong shape", async () => {
+        const alice = await adoptedAccount();
+        state.tables.keys.set(alice.id, { userId: alice.id, akVersion: 1 });
+        expect((await post("/api/e2ee/keys", { op: "put-recovery-code", akVersion: 1, envelope: "short" })).status).toBe(400);
+    });
+
+    it("answers every organisation recovery op as retired (VULN-0056)", async () => {
+        await adoptedAccount();
+        expect((await post("/api/e2ee/keys", { op: "recovery-key-state" })).status).toBe(410);
     });
 });

@@ -22,6 +22,13 @@ describe("hospitality order screen layout", () => {
         for (const area of ["chips", "menu", "lines", "foot", "top"]) expect(source).toContain(`lg:[grid-area:${area}]`);
     });
 
+    it("never cuts the check total to an ellipsis", () => {
+        const total = source.slice(source.indexOf("<dd", source.indexOf("order.total")), source.indexOf('data-testid="order-total"'));
+        expect(total).toContain("shrink-0");
+        expect(total).toContain("whitespace-nowrap");
+        expect(total).not.toContain("truncate");
+    });
+
     it("keeps line names whole in the narrow check column", () => {
         expect(source).toContain("sm:flex lg:hidden");
         expect(source).toContain('"sm:hidden lg:flex"');

@@ -388,9 +388,14 @@ export function LoginForm({
         let viaOpaque = e2ee
             ? await e2ee.signInWithOpaque(email, parsed.password, () => setProtecting(true))
             : null;
+        // An account this browser has seen on OPAQUE never sends its password
+        // in the clear (VULN-0057): the refusal reads as a wrong password.
+        const opaqueOnly = !viaOpaque && e2ee ? await e2ee.knownOnOpaque(email) : false;
         let { data, error: signInError } = viaOpaque
             ? { data: { twoFactorRedirect: viaOpaque.challenged } as unknown, error: null }
-            : await signIn.email({
+            : opaqueOnly
+              ? { data: null as unknown, error: { code: "INVALID_EMAIL_OR_PASSWORD", status: 401 } as unknown as never }
+              : await signIn.email({
                   email,
                   password: parsed.password
               });

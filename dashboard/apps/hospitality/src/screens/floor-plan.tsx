@@ -19,9 +19,10 @@ import { useHospitalityFormat } from "./format";
 import { TABLE_SHAPES } from "../model/order-schemas";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { PLAN_MIN, chairsOf, lastActivity, minutesSince, planBounds, planScale, servedByOthers, snap, tableState, type TableState } from "../model/floor";
-import { Armchair, SprayCan, ChefHat, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
+import { FOOTPRINT_GAP, clip, collisions, fitLabel, freeSpot, planLayout, spreadTables, type LabelRow } from "../model/floor-layout";
+import { Armchair, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
     // Light mode first (venues work in daylight): 600/700 strokes on a pale tint, and the
@@ -41,14 +42,9 @@ type Box = Pick<TableView, "x" | "y" | "width" | "height" | "shape">;
 /** Shape outline of a table in grid units. */
 function TableShape({ table, className }: { table: Box; className: string }) {
     if (table.shape === "round") {
-        return <ellipse className={className} cx={table.x + table.width / 2} cy={table.y + table.height / 2} rx={table.width / 2} ry={table.height / 2} strokeWidth={0.1} />;
+        return <ellipse data-shape="round" className={className} cx={table.x + table.width / 2} cy={table.y + table.height / 2} rx={table.width / 2} ry={table.height / 2} strokeWidth={0.1} />;
     }
-    return <rect className={className} x={table.x} y={table.y} width={table.width} height={table.height} rx={0.25} strokeWidth={0.1} />;
-}
-
-/** A name cut to what fits; the whole one is in the table's label. */
-function clip(text: string, max: number): string {
-    return text.length > max ? `${text.slice(0, Math.max(1, max - 1))}...` : text;
+    return <rect data-shape="rect" className={className} x={table.x} y={table.y} width={table.width} height={table.height} rx={0.25} strokeWidth={0.1} />;
 }
 
 const TableMark = memo(function TableMark(props: {
@@ -80,9 +76,13 @@ const TableMark = memo(function TableMark(props: {
     const covers = order?.covers ?? 0;
     const minutes = order ? minutesSince(lastActivity(order), props.now) : table.dirtySince ? minutesSince(Date.parse(table.dirtySince), props.now) : null;
     const chairs = chairsOf(table);
-    const cx = table.x + table.width / 2;
-    const middle = table.y + table.height / 2;
-    const fits = Math.max(3, Math.floor(table.width * 2.4));
+    const late = minutes !== null && minutes >= 20 && state !== "served";
+    const minutesText = minutes !== null ? t("floor.minutes", { count: minutes }) : null;
+    const rows: LabelRow[] = [{ key: "name", text: table.name, size: props.basic ? 0.75 : 0.6, bold: true, icon: 0.9 }];
+    if (order) rows.push({ key: "total", text: props.money(order.totals.total), size: props.basic ? 0.5 : 0.42, minSize: 0.3 });
+    if (booking) rows.push({ key: "booking", text: `${format.time(booking.at)} ${booking.name} (${booking.partySize})`, short: format.time(booking.at), size: props.basic ? 0.45 : 0.38 });
+    if (minutesText) rows.push({ key: "minutes", text: !props.basic && order?.waiterName ? `${minutesText} - ${order.waiterName}` : minutesText, short: minutesText, size: 0.36, minSize: 0.3 });
+    const fitted = fitLabel(table, rows);
     const label = [
         `${t("floor.table")} ${table.name}`,
         t(`floor.state.${state}`),
@@ -97,6 +97,7 @@ const TableMark = memo(function TableMark(props: {
         <g
             role="button"
             tabIndex={0}
+            data-hospitality-table={table.id}
             aria-label={label}
             className={props.dimmed ? "cursor-pointer opacity-30 outline-none" : "cursor-pointer outline-none"}
             onPointerDown={() => {
@@ -131,31 +132,130 @@ const TableMark = memo(function TableMark(props: {
                 <TableShape table={{ ...table, x: table.x - 0.18, y: table.y - 0.18, width: table.width + 0.36, height: table.height + 0.36 }} className="fill-none stroke-primary" />
             ) : null}
             <TableShape table={table} className={style.table} />
-            <Icon x={table.x + 0.12} y={table.y + 0.12} width={0.6} height={0.6} strokeWidth={2.4} className="text-foreground" aria-hidden />
-            <text x={cx} y={order || booking ? middle - 0.1 : middle + 0.22} textAnchor="middle" className="fill-foreground font-semibold" fontSize={props.basic ? 0.75 : 0.6}>
-                {clip(table.name, fits)}
-            </text>
-            {order ? (
-                <text x={cx} y={middle + 0.5} textAnchor="middle" className="fill-foreground tabular-nums" fontSize={props.basic ? 0.5 : 0.42}>
-                    {clip(props.money(order.totals.total), fits + 4)}
-                </text>
-            ) : null}
-            {booking ? (
-                <text x={cx} y={middle + 0.5} textAnchor="middle" className="fill-sky-800 font-semibold tabular-nums dark:fill-sky-300" fontSize={props.basic ? 0.45 : 0.38}>
-                    {clip(`${format.time(booking.at)} ${booking.name} (${booking.partySize})`, fits + 4)}
-                </text>
-            ) : null}
-            {minutes !== null && table.height >= 1.8 ? (
-                <text x={cx} y={middle + 0.95} textAnchor="middle" fontSize={0.36}
-                    className={cn("tabular-nums", minutes >= 20 && state !== "served" ? "fill-red-700 font-semibold dark:fill-red-400" : "fill-foreground")}
-                >
-                    {t("floor.minutes", { count: minutes })}
-                    {!props.basic && order?.waiterName ? ` - ${clip(order.waiterName, 10)}` : ""}
-                </text>
-            ) : null}
+            {fitted.map((row) => (
+                <g key={row.key} data-label-row={row.key}>
+                    {row.iconSize > 0 ? (
+                        <Icon x={row.left} y={row.y - row.size * 0.92 + (row.size * 1.2 - row.iconSize) / 2} width={row.iconSize} height={row.iconSize} strokeWidth={2.4} className="text-foreground" aria-hidden />
+                    ) : null}
+                    <text
+                        x={row.iconSize > 0 ? row.left + row.iconSize + row.size * 0.15 : table.x + table.width / 2}
+                        y={row.y}
+                        textAnchor={row.iconSize > 0 ? "start" : "middle"}
+                        fontSize={row.size}
+                        className={cn(
+                            "tabular-nums",
+                            row.bold && "font-semibold",
+                            row.key === "booking" ? "fill-sky-800 font-semibold dark:fill-sky-300" : row.key === "minutes" && late ? "fill-red-700 font-semibold dark:fill-red-400" : "fill-foreground"
+                        )}
+                    >
+                        {row.text}
+                    </text>
+                </g>
+            ))}
         </g>
     );
 });
+
+const ZOOM_MAX = 4;
+
+/** The zoom this device last used on a room (1: fit), kept in this browser only. */
+function useRoomZoom(roomId: string): [number, (zoom: number) => void] {
+    const key = `hospitality.floor.zoom.${roomId}`;
+    const read = useCallback(() => {
+        try {
+            const stored = Number(localStorage.getItem(key));
+            return Number.isFinite(stored) && stored >= 1 && stored <= ZOOM_MAX ? stored : 1;
+        } catch {
+            return 1;
+        }
+    }, [key]);
+    const [zoom, setZoomState] = useState(1);
+    useEffect(() => setZoomState(read()), [read]);
+    const setZoom = useCallback((next: number) => {
+        const clamped = Math.min(ZOOM_MAX, Math.max(1, next));
+        setZoomState(clamped);
+        try {
+            localStorage.setItem(key, String(clamped));
+        } catch {
+            // Storage off (a private window): the zoom just is not remembered.
+        }
+    }, [key]);
+    return [zoom, setZoom];
+}
+
+/**
+ * Pinch and ctrl + wheel zoom the plan; a mouse drag on the plan pans it (a
+ * finger scrolls it natively). A drag never ends as a tap on a table.
+ */
+function usePanZoom(frame: RefObject<HTMLDivElement | null>, zoom: number, setZoom: (zoom: number) => void) {
+    const zoomRef = useRef(zoom);
+    zoomRef.current = zoom;
+    const pointers = useRef(new Map<number, { x: number; y: number }>());
+    const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+    const pan = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
+    const dragged = useRef(false);
+    useEffect(() => {
+        const node = frame.current;
+        if (!node) return;
+        // Not passive: ctrl + wheel would otherwise zoom the whole page.
+        const wheel = (e: WheelEvent) => {
+            if (!e.ctrlKey) return;
+            e.preventDefault();
+            setZoom(zoomRef.current * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+        };
+        node.addEventListener("wheel", wheel, { passive: false });
+        return () => node.removeEventListener("wheel", wheel);
+    }, [frame, setZoom]);
+    const spread = () => {
+        const [a, b] = [...pointers.current.values()];
+        return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    return {
+        onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+            pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            dragged.current = false;
+            if (pointers.current.size === 2) pinch.current = { distance: spread(), zoom: zoomRef.current };
+            else if (e.pointerType === "mouse" && frame.current) pan.current = { x: e.clientX, y: e.clientY, left: frame.current.scrollLeft, top: frame.current.scrollTop, moved: false };
+        },
+        onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+            if (!pointers.current.has(e.pointerId)) return;
+            pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            const p = pinch.current;
+            if (p && pointers.current.size === 2 && p.distance > 0) {
+                dragged.current = true;
+                setZoom(p.zoom * (spread() / p.distance));
+                return;
+            }
+            const d = pan.current;
+            if (d && frame.current) {
+                const dx = e.clientX - d.x;
+                const dy = e.clientY - d.y;
+                if (!d.moved && Math.hypot(dx, dy) < 6) return;
+                d.moved = true;
+                dragged.current = true;
+                frame.current.scrollLeft = d.left - dx;
+                frame.current.scrollTop = d.top - dy;
+            }
+        },
+        onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
+            pointers.current.delete(e.pointerId);
+            if (pointers.current.size < 2) pinch.current = null;
+            pan.current = null;
+        },
+        onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => {
+            pointers.current.delete(e.pointerId);
+            pinch.current = null;
+            pan.current = null;
+        },
+        // A pan or a pinch that ends over a table does not open it.
+        onClickCapture: (e: ReactMouseEvent<HTMLDivElement>) => {
+            if (!dragged.current) return;
+            dragged.current = false;
+            e.stopPropagation();
+            e.preventDefault();
+        }
+    };
+}
 
 /** Zoom buttons beside a plan's tools; "fit" puts the whole room back on screen. */
 function ZoomBar({ zoom, setZoom, children }: { zoom: number; setZoom: (z: number) => void; children?: ReactNode }) {
@@ -170,7 +270,7 @@ function ZoomBar({ zoom, setZoom, children }: { zoom: number; setZoom: (z: numbe
                 <Button className={TOUCH} variant="outline" onClick={() => setZoom(1)}>
                     <Maximize aria-hidden /> {t("floor.fit")}
                 </Button>
-                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("floor.zoomIn")} title={t("floor.zoomIn")} disabled={zoom >= 4} onClick={() => setZoom(Math.min(4, zoom * 1.25))}>
+                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("floor.zoomIn")} title={t("floor.zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(Math.min(ZOOM_MAX, zoom * 1.25))}>
                     <ZoomIn aria-hidden />
                 </Button>
             </div>
@@ -260,13 +360,12 @@ export function FloorPlan(props: {
 }) {
     const t = useHospitalityT();
     const money = useMoney(props.currency);
-    const [zoom, setZoom] = useState(1);
+    const [zoom, setZoom] = useRoomZoom(props.room.id);
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 30_000);
         return () => clearInterval(timer);
     }, []);
-    const box = useMemo(() => planBounds(props.room.tables, 1, PLAN_MIN), [props.room.tables]);
     // The space the plan has, so a crowded room scrolls at a tappable size instead of shrinking.
     const frame = useRef<HTMLDivElement>(null);
     const [space, setSpace] = useState<{ width: number; height: number } | null>(null);
@@ -277,7 +376,10 @@ export function FloorPlan(props: {
         observer.observe(node);
         return () => observer.disconnect();
     }, []);
-    const scale = space && space.width > 0 && space.height > 0 ? planScale(box, props.room.tables, space, zoom) : null;
+    // Tables spread so no two (with their chairs) meet, fitted to the space at this zoom.
+    const layout = useMemo(() => planLayout(props.room.tables, space, zoom), [props.room.tables, space, zoom]);
+    const { box, scale } = layout;
+    const gestures = usePanZoom(frame, zoom, setZoom);
     const counts = useMemo(() => {
         let free = 0;
         let covers = 0;
@@ -320,7 +422,7 @@ export function FloorPlan(props: {
                     })}
                 </ScrollRow>
             ) : null}
-            <div ref={frame} className="flex min-h-60 min-w-0 flex-1 overflow-auto rounded-lg border bg-background">
+            <div ref={frame} {...gestures} className="flex min-h-60 min-w-0 flex-1 touch-pan-x touch-pan-y overflow-auto rounded-lg border bg-background">
                 <svg
                     viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
                     preserveAspectRatio="xMidYMid meet"
@@ -329,7 +431,7 @@ export function FloorPlan(props: {
                     role="group"
                     aria-label={props.room.name}
                 >
-                    {props.room.tables.map((x) => (
+                    {layout.tables.map((x) => (
                         <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine)} />
                     ))}
                 </svg>
@@ -372,6 +474,24 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
     const drag = useRef<{ key: string; dx: number; dy: number } | null>(null);
     const svg = useRef<SVGSVGElement>(null);
     const update = (key: string, patch: Partial<Draft>) => setTables((all) => all.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+    /** A change that makes a table bigger (or moves it): it slides to the nearest spot where it meets nobody. */
+    const settle = (key: string, patch: Partial<Draft> = {}) =>
+        setTables((all) => {
+            const table = all.find((x) => x.key === key);
+            if (!table) return all;
+            const next = { ...table, ...patch };
+            const spot = freeSpot(next, all.filter((x) => x.key !== key));
+            return all.map((x) => (x.key === key ? { ...next, ...spot } : x));
+        });
+    const clashing = useMemo(() => new Set(collisions(tables, FOOTPRINT_GAP).flat().map((i) => tables[i]!.key)), [tables]);
+    const spaceOut = () =>
+        setTables((all) => {
+            const spread = spreadTables(all).map((x) => ({ ...x, x: snap(x.x), y: snap(x.y) }));
+            // Snapping can bring two back together: each then slides to a free spot.
+            const placed: Draft[] = [];
+            for (const x of spread) placed.push({ ...x, ...freeSpot(x, placed) });
+            return placed;
+        });
     const current = tables.find((x) => x.key === picked) ?? null;
     const bounds = planBounds(tables, 2);
     // Room to drag into: never smaller than a 24 x 16 floor.
@@ -394,13 +514,21 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                     variant="outline"
                     onClick={() => {
                         const key = crypto.randomUUID();
-                        setTables((all) => [...all, { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 }]);
+                        setTables((all) => {
+                            const fresh: Draft = { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 };
+                            return [...all, { ...fresh, ...freeSpot(fresh, all) }];
+                        });
                         setPicked(key);
                     }}
                 >
                     <Plus aria-hidden /> {t("floor.addTable")}
                 </Button>
-                <Button className={TOUCH} onClick={() => props.onSave(name, tables.map(({ key: _key, ...x }) => x))}>
+                {clashing.size > 0 ? (
+                    <Button className={TOUCH} variant="outline" onClick={spaceOut}>
+                        <Shrink aria-hidden /> {t("floor.spaceOut")}
+                    </Button>
+                ) : null}
+                <Button className={TOUCH} disabled={clashing.size > 0} title={clashing.size > 0 ? t("floor.overlap") : undefined} onClick={() => props.onSave(name, tables.map(({ key: _key, ...x }) => x))}>
                     <Save aria-hidden /> {t("actions.save")}
                 </Button>
             </ZoomBar>
@@ -412,13 +540,13 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                         value={current.shape}
                         onValueChange={(shape) => {
                             const [width, height] = SIZES[shape] ?? [2, 2];
-                            update(current.key, { shape, width, height });
+                            settle(current.key, { shape, width, height });
                         }}
                         options={TABLE_SHAPES.map((s) => ({ value: s, label: t(`floor.shape.${s}`) }))}
                     />
-                    <Stepper label={t("floor.width")} shown={format.number(current.width)} value={current.width} onChange={(width) => update(current.key, { width })} />
-                    <Stepper label={t("floor.depth")} shown={format.number(current.height)} value={current.height} onChange={(height) => update(current.key, { height })} />
-                    <Stepper label={t("floor.chairs")} shown={t("floor.seats", { count: current.seats })} value={current.seats} step={1} max={60} onChange={(seats) => update(current.key, { seats })} />
+                    <Stepper label={t("floor.width")} shown={format.number(current.width)} value={current.width} onChange={(width) => settle(current.key, { width })} />
+                    <Stepper label={t("floor.depth")} shown={format.number(current.height)} value={current.height} onChange={(height) => settle(current.key, { height })} />
+                    <Stepper label={t("floor.chairs")} shown={t("floor.seats", { count: current.seats })} value={current.seats} step={1} max={60} onChange={(seats) => settle(current.key, { seats })} />
                     <Button className={TOUCH} variant="ghost" onClick={() => { setTables((all) => all.filter((x) => x.key !== current.key)); setPicked(null); }}>
                         <Trash2 aria-hidden /> {t("floor.removeTable")}
                     </Button>
@@ -426,6 +554,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
             ) : (
                 <p className="text-sm text-muted-foreground">{t("floor.editHint")}</p>
             )}
+            {clashing.size > 0 ? <p className="text-sm font-medium text-destructive" role="status">{t("floor.overlap")}</p> : null}
             <div className="min-h-80 min-w-0 flex-1 overflow-auto rounded-lg border border-dashed">
                 <svg
                     ref={svg}
@@ -439,7 +568,11 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                         if (!d || !at) return;
                         update(d.key, { x: snap(at.x - d.dx), y: snap(at.y - d.dy) });
                     }}
-                    onPointerUp={() => (drag.current = null)}
+                    onPointerUp={() => {
+                        // Let go on top of another table: it slides to the nearest free spot.
+                        if (drag.current) settle(drag.current.key);
+                        drag.current = null;
+                    }}
                     onPointerCancel={() => (drag.current = null)}
                 >
                     <defs>
@@ -461,7 +594,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                             }}
                         >
                             {chairsOf(x).map((c, i) => <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className="fill-muted stroke-border" />)}
-                            <TableShape table={x} className={picked === x.key ? "fill-primary/15 stroke-primary" : "fill-background stroke-foreground/40"} />
+                            <TableShape table={x} className={clashing.has(x.key) ? "fill-destructive/15 stroke-destructive" : picked === x.key ? "fill-primary/15 stroke-primary" : "fill-background stroke-foreground/40"} />
                             <text x={x.x + x.width / 2} y={x.y + x.height / 2 + 0.2} textAnchor="middle" fontSize={0.6} className="pointer-events-none fill-foreground font-semibold">
                                 {clip(x.name, Math.max(3, Math.floor(x.width * 2.4)))}
                             </text>

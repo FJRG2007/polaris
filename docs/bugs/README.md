@@ -122,3 +122,4 @@ Security findings are not kept here; they live in
 | BUG-0116 | An item sold out while in the round loses the whole round | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0117 | Hospitality name fields and the cash button squeezed to a sliver on a phone | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/managers-panel.tsx | 2026-11-29 |
 | BUG-0118 | A long hospitality dialog title runs under the close button | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-29 |
+| BUG-0119 | Floor-plan tables and their chairs drawn on top of each other | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/floor-layout.ts | 2026-11-29 |

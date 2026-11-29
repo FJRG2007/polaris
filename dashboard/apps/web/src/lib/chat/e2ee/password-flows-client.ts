@@ -9,8 +9,9 @@
  * switched off, the account has not moved yet, the host predates these routes,
  * or the network failed - the form uses its old action, which still takes the
  * password. Every Argon2id runs in the password worker; a worker that does not
- * start throws `PasswordFlowUnavailable` before anything was sent, and the form
- * falls back the same way.
+ * start throws `PasswordFlowUnavailable` before anything was sent. Once the
+ * account is on OPAQUE, a failed proof sends an empty password instead of the
+ * typed one (VULN-0057), so it is refused as a wrong password.
  */
 
 import type { StepUpProofInput } from "@polaris/core";
@@ -145,28 +146,36 @@ export function resealAfterNewPassword(password: string): void {
 }
 
 /** What a form sends where it used to send the account password: a proof when
- *  the account can give one, the password itself otherwise and on every
- *  fallback. `onStretching` fires when the key stretching is about to run. */
+ *  the account can give one, the password itself only for an account that is
+ *  not on OPAQUE. Once it is, a proof that fails sends an empty password - the
+ *  attempt is refused as a wrong one, and the password never leaves the tab
+ *  (VULN-0057). `onStretching` fires when the key stretching is about to run. */
 export async function sentPassword(password: string, onStretching?: () => void): Promise<string | OpaqueFinish> {
     if (!password || !(await opaquePasswordReady())) return password;
     try {
         onStretching?.();
         return await provePassword(password);
     } catch {
-        return password;
+        return "";
     }
 }
 
 /** `sentPassword` for a screen that clears a gate (the idle lock, an owed
  *  second factor or security key). Such a session has no state to ask first, so
  *  the proof is tried straight away; the route answers it only for an account on
- *  OPAQUE, and every refusal or failure sends the typed password as before. */
+ *  OPAQUE. A start it refuses sends the typed password (an account not moved
+ *  yet); once it answered, the account is on OPAQUE and a proof that fails
+ *  sends nothing (VULN-0057). */
 export async function sentGatePassword(password: string, onStretching?: () => void): Promise<string | OpaqueFinish> {
     if (!password) return password;
+    let answered = false;
     try {
-        return await provePassword(password, onStretching);
-    } catch {
-        return password;
+        return await provePassword(password, () => {
+            answered = true;
+            onStretching?.();
+        });
+    } catch (caught) {
+        return caught instanceof PasswordFlowUnavailable && !answered ? password : "";
     }
 }
 
@@ -182,6 +191,7 @@ export async function sentStepUpProof(
         onStretching?.();
         return { proof: "opaque-password", ...(await provePassword(proof.password)) };
     } catch {
-        return proof;
+        // On OPAQUE the password itself is never the fallback (VULN-0057).
+        return { ...proof, password: "" };
     }
 }
