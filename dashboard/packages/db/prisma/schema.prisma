@@ -20350,8 +20350,9 @@ model HospitalityPriceOverride {
 model HospitalityDevice {
     id          String    @id @default(uuid(7)) @db.Uuid
     venueId     String    @db.Uuid
-    // terminal (takes orders) or display (a station's screen).
-    role        String    @default("terminal")
+    // handheld, pos, kds or customer (apps/hospitality/src/model/device-roles.ts).
+    // Rows from before roles read terminal -> pos and display -> kds.
+    role        String    @default("handheld")
     // Areas it opens on (empty: all) and, for a display, its station.
     areaIds     String[]  @default([]) @db.Uuid
     stationId   String?   @db.Uuid
@@ -20378,6 +20379,8 @@ model HospitalityDeviceLink {
     deviceCodeHash String    @unique
     venueId        String?   @db.Uuid
     name           String    @default("")
+    // The role the admin picked when approving; the device is made with it.
+    role           String?
     approvedById   String?   @db.Uuid
     approvedAt     DateTime?
     deviceId       String?   @db.Uuid

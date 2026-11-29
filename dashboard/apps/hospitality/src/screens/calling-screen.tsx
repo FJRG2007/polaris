@@ -15,6 +15,7 @@ import { Skeleton, cn, useToast } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CallingBoard, CallingNumber } from "../model/pickup";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { useDeviceCan } from "./device-grants";
 import { collectOrderAction, readCallingAction } from "../actions/orders";
 
 /** A short two-note chime made in the browser: no sound file to ship or to fail to load. */
@@ -44,6 +45,8 @@ export function CallingScreen() {
     const [venueId, setVenueId] = useState<string | null>(null);
     const [board, setBoard] = useState<CallingBoard | null>(() => readCache<CallingBoard>("calling"));
     const [failed, setFailed] = useState<string | null>(null);
+    // The guest-facing board shows the numbers; marking one collected is staff work.
+    const mayCollect = useDeviceCan("pickup");
     const shown = useRef(board);
     shown.current = board;
     /** Numbers already called on this screen, so only a new call chimes. */
@@ -135,6 +138,7 @@ export function CallingScreen() {
                                     className={cn(TOUCH, "min-w-24 rounded-lg bg-green-700 px-5 py-3 text-center font-bold tabular-nums text-white", i === 0 ? "text-6xl" : "text-5xl")}
                                     aria-label={t("calling.collect", { no: n.no })}
                                     title={t("calling.collectHint")}
+                                    disabled={!mayCollect}
                                     onClick={() => collect(n)}
                                 >
                                     {n.no}

@@ -26,6 +26,7 @@ import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { firesNow, nextCourse } from "../model/courses";
 import { minutesSince } from "../model/floor";
+import { useDeviceCan } from "./device-grants";
 import { markBilledAction, printBillAction, printReceiptAction, reopenOrderAction, walkOutAction } from "../actions/till";
 import type { KitchenPrint } from "../lib/printing";
 import { useKitchenPrintNotice, usePrintNotice } from "./print-notice";
@@ -317,6 +318,8 @@ function OrderPanel(props: {
     const compReasons = useReasons(venue, "comp");
     const walkoutReasons = useReasons(venue, "walkout");
     const [reopening, setReopening] = useState(false);
+    // Paid checks (reopen, walk-out) are the front desk's, not a handheld's.
+    const mayChecks = useDeviceCan("checks");
     /** The check paid here a moment ago, while these guests order more: it can be reopened instead. */
     const earlier = props.table.lastPaid && (!props.order || props.order.openedAt >= props.table.lastPaid.closedAt) ? props.table.lastPaid : null;
     /** Guests at the table: the floor fills that many chairs. Kept here until the order exists. */
@@ -550,7 +553,7 @@ function OrderPanel(props: {
                     </Button>
                 </div>
             ) : null}
-            {earlier ? (
+            {earlier && mayChecks ? (
                 <div className="flex min-w-0 items-center gap-2 border-b bg-sky-500/10 p-2">
                     <Receipt className="size-5 shrink-0" aria-hidden />
                     <span className="min-w-0 flex-1 truncate text-sm" title={earlier.ticketNo ?? ""}>{t("refund.lastPaid", { ticket: earlier.ticketNo ?? "", amount: money(earlier.total) })}</span>
@@ -715,7 +718,7 @@ function OrderPanel(props: {
                                 <Ban aria-hidden /> {t("void.title")}
                             </Button>
                         ) : null}
-                        {closable || props.takeaway ? null : (
+                        {closable || props.takeaway || !mayChecks ? null : (
                             <Button className={TOUCH} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setWalking(true)}>
                                 <UserX aria-hidden /> {t("walkout.title")}
                             </Button>

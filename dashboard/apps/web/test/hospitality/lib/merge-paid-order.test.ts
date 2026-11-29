@@ -43,7 +43,7 @@ describe("hospitality merging a part-paid order", () => {
 
     it("refuses in words and writes nothing when a payment is in a closed shift", async () => {
         db.closedShifts = 1;
-        const answer = await outcome("hospitality.use", async (actor) => ({ id: await orders.moveOrder("o-1", "t-2", actor) }));
+        const answer = await outcome("hospitality.use", async (actor) => ({ id: await orders.moveOrder("o-1", "t-2", actor) }), "service");
         expect(answer).toEqual({ ok: false, error: "orders.paidBeforeClose" });
         expect(db.transaction).not.toHaveBeenCalled();
     });
