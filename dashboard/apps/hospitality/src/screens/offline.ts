@@ -63,6 +63,11 @@ function store(): QueueStore {
     return shared;
 }
 
+/** How many writes wait on this device; a move to another address waits for none, since the queue belongs to this one. */
+export async function queuedCount(): Promise<number> {
+    return (await store().all()).length;
+}
+
 /**
  * The queue handed from one address of this Polaris to another: the desktop
  * app moves a till from the public name to the local address (or back) when

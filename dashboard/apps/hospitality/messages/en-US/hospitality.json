@@ -406,14 +406,42 @@
         "unlink": "Unlink device",
         "unlinkTitle": "Unlink {name}?",
         "unlinkHint": "It stops working at once and needs a new code to be linked again.",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "notAllowed": "This device's role does not include that. A manager can change it on the Devices tab.",
+        "role": "Role",
+        "roleOf": "Role of {name}",
+        "listTitle": "Linked devices",
+        "count": "{count, plural, one {# device} other {# devices}}",
+        "actionsFor": "Actions for {name}",
+        "columns": {
+            "device": "Device",
+            "role": "Role",
+            "lastSeen": "Last seen",
+            "linked": "Linked",
+            "actions": "Actions"
+        },
+        "roles": {
+            "handheld": "Waiter handheld",
+            "pos": "POS terminal",
+            "kds": "Kitchen screen",
+            "customer": "Customer screen"
+        },
+        "roleHints": {
+            "handheld": "Takes orders at the table and the payment. No kitchen, paid checks or bookings.",
+            "pos": "The bar or front desk: orders, payments, paid checks, pickup and bookings.",
+            "kds": "A kitchen or bar station: its tickets and the pickup call. Takes no orders or payments.",
+            "customer": "Faces the guest: shows the bill and the pickup numbers, nothing else."
+        }
     },
     "link": {
         "title": "Link this device",
         "hint": "On the Devices tab of Hospitality, type this code. This screen opens the work as soon as it is linked.",
         "code": "Link code",
         "failed": "Could not get a code from the server.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "moving": "Moving to the local address",
+        "movingHint": "This device keeps its link and works without internet from here.",
+        "expires": "The code changes every 10 minutes until it is used."
     },
     "degraded": {
         "offline": "No connection to the server: {count, plural, =0 {nothing waiting} one {# waiting} other {# waiting}}",
@@ -715,8 +743,8 @@
         "notSent": "Only a line already sent can be remade."
     },
     "lan": {
-        "title": "Address without internet",
-        "hint": "Link tills and tablets on this address so service goes on when the internet is down.",
+        "title": "Addresses",
+        "hint": "Open this address on the device. On the venue network it moves to the local one by itself, so service goes on without internet.",
         "copy": "Copy",
         "copied": "Address copied",
         "reach": {
@@ -726,8 +754,8 @@
         },
         "certHint": "Each device has to trust the venue certificate once: download it on the device and open it.",
         "cert": "Venue certificate",
-        "moveHint": "This server is on your network. Link here so it keeps working without internet.",
-        "move": "Use local address"
+        "internet": "Internet",
+        "local": "Local network"
     },
     "calling": {
         "preparing": "Preparing",

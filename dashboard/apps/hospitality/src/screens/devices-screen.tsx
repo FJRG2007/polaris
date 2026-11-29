@@ -1,20 +1,47 @@
 "use client";
 /**
- * The venue's linked handhelds, tills and kitchen screens: link one with the
- * code it shows, rename it, or unlink it (it stops working at once). A device
- * acts for this venue only and never with the session of whoever linked it.
+ * The venue's linked handhelds, terminals, kitchen screens and customer
+ * screens: link one with the code it shows and the role it plays, change the
+ * role, rename it, or unlink it (it stops working at once). A device acts for
+ * this venue only, within its role, and never with the session of whoever
+ * linked it. The list is the table every Polaris list is drawn as (account
+ * sessions, API keys) and follows the live channel, so a device that links or
+ * is unlinked elsewhere shows here without a reload.
  */
 import { TOUCH } from "./touch";
 import type { DeviceView } from "../lib/devices";
 import { useHospitalityFormat } from "./format";
 import { readMenuAction } from "../actions/catalog";
-import { Link2, Pencil, Unlink } from "lucide-react";
+import { useHospitalityLive } from "./live-client";
+import { LanAddressPanel } from "./lan-address";
+import { LoadFailed, NoVenue } from "./states";
 import { useCallback, useEffect, useState } from "react";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
-import { LoadFailed, NoVenue } from "./states";
-import { LanAddressPanel } from "./lan-address";
-import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction } from "../actions/devices";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Skeleton, useToast } from "@polaris/ui";
+import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
+import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, Unlink } from "lucide-react";
+import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceRoleAction } from "../actions/devices";
+import {
+    Badge,
+    Button,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+    Input,
+    Select,
+    Skeleton,
+    cn,
+    settingType,
+    useToast
+} from "@polaris/ui";
+
+const DEVICES_TOPIC = ["devices"] as const;
+
+const ROLE_ICON: Record<DeviceRole, typeof Smartphone> = { handheld: Smartphone, pos: Store, kds: ChefHat, customer: Monitor };
 
 export function DevicesScreen() {
     const t = useHospitalityT();
@@ -24,6 +51,7 @@ export function DevicesScreen() {
     const [devices, setDevices] = useState<DeviceView[] | undefined>(undefined);
     const [code, setCode] = useState("");
     const [name, setName] = useState("");
+    const [role, setRole] = useState<DeviceRole>(DEFAULT_DEVICE_ROLE);
     const [linking, setLinking] = useState(false);
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
@@ -41,15 +69,16 @@ export function DevicesScreen() {
             .catch((caught: Error) => setFailed(caught.message));
     }, [t]);
     useEffect(load, [load]);
+    useHospitalityLive(venueId ?? null, load, DEVICES_TOPIC);
 
-    const seen = (at: string | null) =>
-        at ? format.dateTime(at) : t("devices.neverSeen");
+    const roleOptions = DEVICE_ROLES.map((r) => ({ value: r, label: t(`devices.roles.${r}`) }));
+    const seen = (at: string | null) => (at ? format.dateTime(at) : t("devices.neverSeen"));
     const ready = code.trim().length > 0 && name.trim().length > 0 && !linking;
 
     const link = () => {
         if (!ready || !venueId) return;
         setLinking(true);
-        unwrap(() => approveDeviceAction({ userCode: code.trim(), venueId, name: name.trim() }), t("errors.saveFailed"))
+        unwrap(() => approveDeviceAction({ userCode: code.trim(), venueId, name: name.trim(), role }), t("errors.saveFailed"))
             .then(() => {
                 toast.show({ title: t("devices.linked", { name: name.trim() }) });
                 setCode("");
@@ -60,62 +89,133 @@ export function DevicesScreen() {
             .finally(() => setLinking(false));
     };
 
+    /** Optimistic: the row shows the new role at once and goes back if the server refuses. */
+    const changeRole = (device: DeviceView, next: DeviceRole) => {
+        if (next === device.role) return;
+        setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, role: next } : d)));
+        unwrap(() => setDeviceRoleAction({ id: device.id, role: next }), t("errors.saveFailed")).catch((caught: Error) => {
+            setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, role: device.role } : d)));
+            fail(caught);
+        });
+    };
+
     if (failed && venueId === undefined) return <LoadFailed message={failed} onRetry={load} />;
-    if (venueId === undefined) return <Skeleton className="m-4 h-48" />;
-    if (!venueId) return <NoVenue manager />;
+    if (venueId === null) return <NoVenue manager />;
 
     return (
-        <div className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-4 p-4">
-            <section className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-                <h2 className="text-base font-semibold">{t("devices.linkTitle")}</h2>
-                <p className="text-sm text-muted-foreground">{t("devices.linkHint")}</p>
-                <div className="flex min-w-0 flex-wrap gap-2">
-                    <Input
-                        className="min-w-0 flex-1 font-mono uppercase"
-                        aria-label={t("devices.code")}
-                        placeholder={t("devices.code")}
-                        value={code}
-                        maxLength={20}
-                        autoComplete="off"
-                        onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    />
-                    <Input
-                        className="min-w-0 flex-1"
-                        aria-label={t("devices.name")}
-                        placeholder={t("devices.namePlaceholder")}
-                        value={name}
-                        maxLength={60}
-                        onChange={(e) => setName(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && link()}
-                    />
-                    <Button className={TOUCH} size="lg" disabled={!ready} onClick={link}>
+        <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-8 p-4 sm:p-6">
+            <section className="flex min-w-0 flex-col gap-3" aria-labelledby="hospitality-link-device">
+                <div className="flex min-w-0 flex-col gap-1">
+                    <h2 id="hospitality-link-device" className="text-base font-semibold">{t("devices.linkTitle")}</h2>
+                    <p className={settingType.hint}>{t("devices.linkHint")}</p>
+                </div>
+                <div className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-end">
+                    <label className="flex min-w-0 flex-col gap-1.5">
+                        <span className={cn(settingType.title)}>{t("devices.code")}</span>
+                        <Input className="font-mono uppercase" value={code} maxLength={20} autoComplete="off" placeholder="ABCD-EFGH" onChange={(e) => setCode(e.target.value.toUpperCase())} />
+                    </label>
+                    <label className="flex min-w-0 flex-col gap-1.5">
+                        <span className={cn(settingType.title)}>{t("devices.name")}</span>
+                        <Input value={name} maxLength={60} placeholder={t("devices.namePlaceholder")} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && link()} />
+                    </label>
+                    <label className="flex min-w-0 flex-col gap-1.5">
+                        <span className={cn(settingType.title)}>{t("devices.role")}</span>
+                        <Select aria-label={t("devices.role")} value={role} onValueChange={(v) => setRole(v as DeviceRole)} options={roleOptions} />
+                    </label>
+                    <Button className={TOUCH} disabled={!ready || !venueId} onClick={link}>
                         <Link2 aria-hidden /> {t("devices.link")}
                     </Button>
                 </div>
+                <p className={settingType.hint}>{t(`devices.roleHints.${role}`)}</p>
             </section>
+
             <LanAddressPanel />
-            {devices === undefined ? (
-                <Skeleton className="h-32" />
-            ) : devices.length === 0 ? (
-                <EmptyState title={t("devices.none")} description={t("devices.noneHint")} />
-            ) : (
-                <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
-                    {devices.map((d) => (
-                        <li key={d.id} className="flex min-w-0 flex-wrap items-center gap-2 p-3">
-                            <div className="flex min-w-0 flex-1 flex-col">
-                                <span className="truncate font-medium" title={d.name}>{d.name}</span>
-                                <span className="truncate text-xs text-muted-foreground">{t("devices.lastSeen", { when: seen(d.lastSeenAt) })}</span>
-                            </div>
-                            <Button className={TOUCH} variant="outline" onClick={() => setRenaming({ id: d.id, name: d.name })}>
-                                <Pencil aria-hidden /> {t("devices.rename")}
-                            </Button>
-                            <Button className={TOUCH} variant="outline" onClick={() => setRevoking(d)}>
-                                <Unlink aria-hidden /> {t("devices.unlink")}
-                            </Button>
-                        </li>
-                    ))}
-                </ul>
-            )}
+
+            <section className="flex min-w-0 flex-col gap-3" aria-labelledby="hospitality-linked">
+                <div className="flex min-w-0 items-baseline justify-between gap-3">
+                    <h2 id="hospitality-linked" className="text-base font-semibold">{t("devices.listTitle")}</h2>
+                    {devices && devices.length > 0 ? <span className={settingType.hint}>{t("devices.count", { count: devices.length })}</span> : null}
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-border">
+                    <table className={cn(settingType.body, "w-full")}>
+                        <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
+                            <tr>
+                                <th scope="col" className="w-full max-w-0 px-3 py-2 text-start font-medium">{t("devices.columns.device")}</th>
+                                <th scope="col" className="px-3 py-2 text-start font-medium">{t("devices.columns.role")}</th>
+                                <th scope="col" className="hidden px-3 py-2 text-start font-medium md:table-cell">{t("devices.columns.lastSeen")}</th>
+                                <th scope="col" className="hidden px-3 py-2 text-start font-medium lg:table-cell">{t("devices.columns.linked")}</th>
+                                <th scope="col" className="px-3 py-2">
+                                    <span className="sr-only">{t("devices.columns.actions")}</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {devices === undefined ? (
+                                [0, 1].map((i) => (
+                                    <tr key={i} className="border-t border-border">
+                                        <td colSpan={5} className="px-3 py-2.5">
+                                            <Skeleton className="h-8 w-full" />
+                                        </td>
+                                    </tr>
+                                ))
+                            ) : devices.length === 0 ? (
+                                <tr>
+                                    <td colSpan={5} className="px-3 py-10 text-center">
+                                        <p className="font-medium">{t("devices.none")}</p>
+                                        <p className={cn(settingType.hint, "mx-auto mt-1 max-w-sm")}>{t("devices.noneHint")}</p>
+                                    </td>
+                                </tr>
+                            ) : (
+                                devices.map((d) => {
+                                    const Icon = ROLE_ICON[d.role];
+                                    return (
+                                        <tr key={d.id} className="border-t border-border">
+                                            <td className="w-full max-w-0 px-3 py-2">
+                                                <div className="flex min-w-0 items-center gap-3">
+                                                    <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                                                    <div className="min-w-0">
+                                                        <button type="button" className="block max-w-full truncate text-start font-medium hover:underline" title={d.name} onClick={() => setRenaming({ id: d.id, name: d.name })}>
+                                                            {d.name}
+                                                        </button>
+                                                        <p className={cn(settingType.hint, "truncate md:hidden")}>{t("devices.lastSeen", { when: seen(d.lastSeenAt) })}</p>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                <div className="w-40">
+                                                    <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />
+                                                </div>
+                                            </td>
+                                            <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">
+                                                {d.lastSeenAt ? seen(d.lastSeenAt) : <Badge>{t("devices.neverSeen")}</Badge>}
+                                            </td>
+                                            <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground lg:table-cell">{format.dateTime(d.createdAt)}</td>
+                                            <td className="px-3 py-2 text-end">
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button variant="ghost" size="icon" aria-label={t("devices.actionsFor", { name: d.name })}>
+                                                            <MoreHorizontal aria-hidden />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                        <DropdownMenuItem onSelect={() => setRenaming({ id: d.id, name: d.name })}>
+                                                            <Pencil aria-hidden /> {t("devices.rename")}
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem className="text-danger" onSelect={() => setRevoking(d)}>
+                                                            <Unlink aria-hidden /> {t("devices.unlink")}
+                                                        </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
             {renaming ? (
                 <Dialog open onOpenChange={(open) => !open && setRenaming(null)}>
                     <DialogContent className="sm:max-w-sm">

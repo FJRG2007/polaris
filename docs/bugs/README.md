@@ -106,3 +106,6 @@ Security findings are not kept here; they live in
 | BUG-0097 | Polar stops answering in a chat for good, and an OpenRouter key with no credit is asked paid models | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/tool-pairing.ts | 2026-11-29 |
 | BUG-0098 | The sign-in QR never loads, or loads, runs out and never comes back | Sign-in | Fixed, watching | dashboard/apps/web/src/app/oauth/login/qr-panel.tsx | 2026-11-29 |
 | BUG-0099 | Every page, the sign-in screen included, downloads all of the shared domain code before it can run | Performance | Fixed, watching | dashboard/apps/web/next.config.mjs | 2026-11-29 |
+| BUG-0105 | The Devices tab of Hospitality shows no address to open on a device | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/lan-address.tsx | 2026-11-29 |
+| BUG-0106 | A device linked on the Devices tab only shows in the list after a reload | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/devices-screen.tsx | 2026-11-29 |
+| BUG-0107 | A waiter's handheld can open the kitchen screen and every other device screen | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/device-roles.ts | 2026-11-29 |

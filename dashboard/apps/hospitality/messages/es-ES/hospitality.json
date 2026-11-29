@@ -406,14 +406,42 @@
         "unlink": "Desvincular",
         "unlinkTitle": "Desvincular {name}?",
         "unlinkHint": "Deja de funcionar al momento y necesitara un codigo nuevo para volver a vincularse.",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "notAllowed": "El rol de este dispositivo no lo incluye. Un encargado puede cambiarlo en Dispositivos.",
+        "role": "Rol",
+        "roleOf": "Rol de {name}",
+        "listTitle": "Dispositivos vinculados",
+        "count": "{count, plural, one {# dispositivo} other {# dispositivos}}",
+        "actionsFor": "Acciones de {name}",
+        "columns": {
+            "device": "Dispositivo",
+            "role": "Rol",
+            "lastSeen": "Visto",
+            "linked": "Vinculado",
+            "actions": "Acciones"
+        },
+        "roles": {
+            "handheld": "PDA de camarero",
+            "pos": "Terminal TPV",
+            "kds": "Pantalla de cocina",
+            "customer": "Pantalla cliente"
+        },
+        "roleHints": {
+            "handheld": "Toma comandas en mesa y cobra. Sin cocina, tickets cobrados ni reservas.",
+            "pos": "La barra o la caja: comandas, cobros, tickets cobrados, recogida y reservas.",
+            "kds": "Una partida de cocina o barra: sus comandas y el aviso de recogida. No toma pedidos ni cobra.",
+            "customer": "De cara al cliente: muestra la cuenta y los números de recogida, nada más."
+        }
     },
     "link": {
         "title": "Vincular equipo",
         "hint": "En la pestana Equipos de Hosteleria, escribe este codigo. La pantalla se abre en cuanto quede vinculado.",
         "code": "Codigo",
         "failed": "No se pudo pedir un codigo al servidor.",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "moving": "Pasando a la dirección local",
+        "movingHint": "Este dispositivo sigue vinculado y desde aquí funciona sin internet.",
+        "expires": "El código cambia cada 10 minutos hasta que se usa."
     },
     "degraded": {
         "offline": "Sin conexion: {count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",
@@ -715,8 +743,8 @@
         "notSent": "Solo se puede rehacer una línea ya enviada."
     },
     "lan": {
-        "title": "Sin internet",
-        "hint": "Vincula cajas y tablets en esta dirección para seguir sin internet.",
+        "title": "Direcciones",
+        "hint": "Abre esta dirección en el dispositivo. En la red del local pasa sola a la local, y el servicio sigue sin internet.",
         "copy": "Copiar",
         "copied": "Copiada",
         "reach": {
@@ -726,8 +754,8 @@
         },
         "certHint": "Cada equipo debe confiar una vez en el certificado del local: descárgalo en él y ábrelo.",
         "cert": "Certificado local",
-        "moveHint": "El servidor está en tu red. Vincula aquí para seguir sin internet.",
-        "move": "Usar dirección local"
+        "internet": "Internet",
+        "local": "Red local"
     },
     "calling": {
         "preparing": "Preparando",
