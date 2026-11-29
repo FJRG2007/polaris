@@ -151,6 +151,14 @@ export function useOpenedSealed(
 ): readonly ChatMessageView[] {
     // Bumped when an open lands, so the rows are drawn again from the page's cache.
     const [version, setVersion] = useState(0);
+    // Bumped when keys reach this account in one of these conversations: what waited on them is opened again.
+    const [keyed, setKeyed] = useState(0);
+    useEffect(() => {
+        const here = new Set(messages.map((message) => message.channelId));
+        return sealedChat.onKeysArrived((channelId) => {
+            if (here.has(channelId)) setKeyed((current) => current + 1);
+        });
+    }, [messages]);
     useEffect(() => {
         if (!sealedChat.sealedChatActive()) return;
         const wanted = unopened(messages);
@@ -166,7 +174,7 @@ export function useOpenedSealed(
         return () => {
             live = false;
         };
-    }, [messages]);
+    }, [messages, keyed]);
     // The files of opened messages, fetched and opened once each; a row draws one when it lands.
     useEffect(() => {
         if (!sealedChat.sealedChatActive()) return;

@@ -22,6 +22,8 @@
 
 import { chatE2eeState, sealedChatServed, sealingAllowed } from "./flag";
 import { NextResponse } from "next/server";
+import { announceSealing } from "./sealing-notice";
+import { publishChatChange } from "@/lib/chat/live";
 import * as delivery from "./mls-delivery";
 import * as sealed from "./sealed-messages";
 import * as segments from "./search-segments-service";
@@ -301,6 +303,8 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
             if ((await channelEncryptionMode(body.channelId)) === "open") return json({ error: "openChannel" }, 409);
             if (!(await fitsCap(body.channelId))) return json({ error: "sealedGroupFull", cap: SEALED_MEMBER_CAP }, 409);
             await delivery.createGroup(body.channelId, bytes(body.groupId), body.ciphersuite, bytes(body.groupInfo));
+            // The moment the conversation is sealed: one line in it saying so, for everybody in it.
+            await announceSealing(body.channelId, "on", userId);
             return json({ ok: true });
         case "commit": {
             if (!(await ownDevice(userId, body.device))) return json(REFUSED, 403);
@@ -336,7 +340,26 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
                 const allowed = new Set((await conversationRecoveryKeys(userId, body.channelId)).map((key) => recoveryRecipient(key.id)));
                 if (recoveryKeys.some((r) => !allowed.has(r))) return json(REFUSED, 403);
             }
-            await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), body.envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
+            const written = await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), body.envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
+            // A key somebody lacked reached them: their screens open what was waiting on it now, not at the next reload.
+            const given = accounts.filter((id) => id !== userId);
+            if (written > 0 && given.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience: given });
+            return json({ ok: true });
+        }
+        case "history-key-gaps": {
+            // Only to a member who holds the key: anybody else is answered nothing to seal.
+            const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? []).filter((id) => id !== userId);
+            const epochs = await delivery.epochKeyGaps(body.channelId, userId, audience);
+            return json({ epochs: epochs.map((entry) => ({ epoch: entry.epoch.toString(), accountKeys: entry.accountKeys.map((k) => ({ userId: k.userId, hpkePublicKey: text(k.hpkePublicKey) })) })) });
+        }
+        case "request-history-keys": {
+            // Asked only for epochs the caller has no envelope of: the people in it are told, and their devices
+            // seal what they hold (`history-key-gaps` decides who may have it). Says nothing back either way.
+            const lacking = await Promise.all(body.epochs.map((e) => delivery.holdsHistoryKey(body.channelId, BigInt(e), userId).then((held) => !held)));
+            if (lacking.some(Boolean)) {
+                const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? []).filter((id) => id !== userId);
+                if (audience.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience, wanted: true });
+            }
             return json({ ok: true });
         }
         case "history-keys": {
@@ -446,22 +469,7 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
         }
         case "read-sealed": {
             const rows = await sealed.readSealed(userId, body.channelId, body.messageIds);
-            return json({
-                messages: rows.map((r) => ({
-                    id: r.id,
-                    authorId: r.authorId,
-                    signer: r.signer,
-                    clientKey: r.clientKey,
-                    device: r.device,
-                    epoch: r.epoch.toString(),
-                    senderLeaf: r.senderLeaf,
-                    revision: r.revision,
-                    ...(r.editedAt ? { editedAt: r.editedAt.toISOString() } : {}),
-                    ciphertext: text(r.ciphertext),
-                    signature: text(r.signature),
-                    signatureKey: text(r.signatureKey)
-                }))
-            });
+            return json({ messages: rows.map(sealed.sealedWire) });
         }
     }
 }

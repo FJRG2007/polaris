@@ -240,3 +240,23 @@ export function noticeExcerpt(
     const lastSpace = cut.lastIndexOf(" ");
     return `${(lastSpace > max / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}...`;
 }
+
+/** Whether a conversation's encryption line says it started or stopped (`e2ee/sealing-notice.ts`). */
+export type SealingNotice = "on" | "off";
+
+/**
+ * The stored bodies of the encryption lines. Fixed English sentences, as every
+ * notice here is stored, and matched exactly by the screen (`NoticeText`), which
+ * draws each in the reader's language instead.
+ */
+export const SEALING_NOTICE_BODIES: Readonly<Record<SealingNotice, string>> = {
+    on: "Messages in this chat are now end-to-end encrypted",
+    off: "Messages in this chat are no longer end-to-end encrypted"
+};
+
+/** Which encryption line a system row's body is, or null for any other. */
+export function sealingNoticeOf(body: string): SealingNotice | null {
+    if (body === SEALING_NOTICE_BODIES.on) return "on";
+    if (body === SEALING_NOTICE_BODIES.off) return "off";
+    return null;
+}

@@ -23,6 +23,16 @@ import { GROUP_RECEIPT_MAX_MEMBERS } from "./group-receipts";
  * touched. Nothing draws ticks anywhere else, so a mark there is a write nobody
  * reads.
  *
+ * A sealed message (end to end, `e2eeCiphertext` set) is the exception: being
+ * on the wire is not having it, because a device that cannot open it holds
+ * nothing it can show. In WhatsApp and Signal the two-tick device ack "highlights
+ * that the recipient has received and successfully decrypted the message"
+ * ("Careless Whisper", arXiv:2411.11194, section II); a device that cannot
+ * decrypt asks for it again instead (Signal-Desktop `ts/util/handleRetry.ts`,
+ * libsignal's DecryptionErrorMessage), and the sender keeps one tick. So nothing here moves a mark past a sealed message on arrival:
+ * `markDelivered` stops just before the first one not yet acknowledged, and
+ * `markDecrypted` moves it over the ones the device says it opened.
+ *
  * Every call is idempotent and monotonic. A row moves only when a message from
  * somebody else is newer than its mark, and only ever forwards, so a repeated or
  * late acknowledgement writes nothing, announces nothing, and can never undo a
@@ -71,13 +81,29 @@ export async function markDelivered(
     // each was. `lastMessageAt` is the cheap filter - it moves on every post,
     // thread replies included - and the EXISTS is the real one: only a message
     // from somebody else moves the mark, so the sender's own post never claims
-    // that their message reached them. Ephemeral answers addressed to somebody
+    // that their message reached them. Only a plain one: a sealed message is
+    // delivered when the device says it opened it (`markDecrypted`), and the
+    // reach stops a millisecond before the first sealed one past the mark, so a
+    // later plain message cannot carry the mark over it either. Ephemeral answers addressed to somebody
     // (`audience`) are nobody's ticks and do not count. Skipped when locked: a
     // concurrent acknowledgement for the same row is already doing this.
     const moved = await prisma.$queryRaw<Moved[]>`
         WITH due AS (
             SELECT m.id, m."channelId", m."lastDeliveredAt" AS previous, c.kind,
-                   GREATEST(${at}::timestamp(3), c."lastMessageAt") AS reach
+                   LEAST(
+                       GREATEST(${at}::timestamp(3), c."lastMessageAt"),
+                       COALESCE((
+                           SELECT MIN(s."createdAt") - interval '1 millisecond'
+                           FROM "ChatMessage" s
+                           WHERE s."channelId" = m."channelId"
+                             AND s."authorId" <> m."userId"
+                             AND cardinality(s."audience") = 0
+                             AND s."e2eeCiphertext" IS NOT NULL
+                             AND s."deletedAt" IS NULL
+                             AND (s."expiresAt" IS NULL OR s."expiresAt" > (now() AT TIME ZONE 'UTC'))
+                             AND s."createdAt" > COALESCE(m."lastDeliveredAt", '-infinity'::timestamp)
+                       ), 'infinity'::timestamp)
+                   ) AS reach
             FROM "ChatChannelMember" m
             JOIN "ChatChannel" c ON c.id = m."channelId"
             WHERE m."userId" = ${userId}::uuid
@@ -90,6 +116,7 @@ export async function markDelivered(
                   WHERE x."channelId" = m."channelId"
                     AND x."authorId" <> ${userId}::uuid
                     AND cardinality(x."audience") = 0
+                    AND x."e2eeCiphertext" IS NULL
                     AND x."createdAt" > COALESCE(m."lastDeliveredAt", '-infinity'::timestamp)
               )
             LIMIT ${everywhere ? MAX_EVERYWHERE : core.MAX_CHAT_DELIVERED}::int
@@ -101,6 +128,11 @@ export async function markDelivered(
         WHERE t.id = due.id
           AND (t."lastDeliveredAt" IS NULL OR t."lastDeliveredAt" < due.reach)
         RETURNING due."channelId"::text AS "channelId", due.kind, due.previous, due.reach`;
+    return settle(userId, moved, now);
+}
+
+/** The stamp on one-to-one messages and the announcement, for rows that moved. */
+async function settle(userId: string, moved: readonly Moved[], now: Date): Promise<string[]> {
     if (moved.length === 0) return [];
 
     // The moment on each one-to-one message it crossed, in one statement for
@@ -125,6 +157,80 @@ export async function markDelivered(
 
     await announceDelivered(userId, moved);
     return moved.map((row) => row.channelId);
+}
+
+/** Sealed messages a page of one conversation reads, most, when working out
+ *  how far a device's acknowledgement reaches. */
+const MAX_SEALED_WALK = 200;
+
+/**
+ * The second tick for sealed messages: this device opened these. Moves the mark
+ * over every sealed message from somebody else, oldest first, for as long as
+ * each is one the device names - the first it does not name (still waiting for
+ * its key, or not fetched yet) is where the mark stops, because marks are times
+ * and passing it would say that one arrived too. Plain messages in between are
+ * carried along, and the ones after the last sealed message are left to
+ * `markDelivered`, which runs right after for the same conversations.
+ *
+ * The same guarantees as `markDelivered`: only the caller's own rows, only in
+ * conversations of people they are a member of, only forwards. Naming a message
+ * of another conversation, or one that is not sealed, moves nothing.
+ */
+export async function markDecrypted(
+    userId: string,
+    opened: readonly { readonly channelId: string; readonly messageIds: readonly string[] }[],
+    now: Date = new Date()
+): Promise<string[]> {
+    const named = new Map<string, Set<string>>();
+    for (const entry of opened.slice(0, core.MAX_CHAT_DELIVERED)) {
+        const set = named.get(entry.channelId) ?? new Set<string>();
+        for (const id of entry.messageIds) set.add(id);
+        named.set(entry.channelId, set);
+    }
+    if (named.size === 0) return [];
+    const rows = await prisma.chatChannelMember.findMany({
+        where: { userId, channelId: { in: [...named.keys()] }, channel: { spaceId: null, kind: { in: ["dm", "group"] } } },
+        select: { channelId: true, lastDeliveredAt: true, channel: { select: { kind: true } } }
+    });
+    const walks = await Promise.all(
+        rows.map((row) =>
+            prisma.chatMessage.findMany({
+                where: {
+                    channelId: row.channelId,
+                    authorId: { not: userId },
+                    audience: { isEmpty: true },
+                    e2eeCiphertext: { not: null },
+                    // What the device can be handed at all (`readSealed`): a deleted or vanished message never
+                    // opens, so it must not hold the mark back for good.
+                    deletedAt: null,
+                    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+                    ...(row.lastDeliveredAt ? { createdAt: { gt: row.lastDeliveredAt } } : {})
+                },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                take: MAX_SEALED_WALK,
+                select: { id: true, createdAt: true }
+            })
+        )
+    );
+    const moved: Moved[] = [];
+    for (const [at, row] of rows.entries()) {
+        const ids = named.get(row.channelId)!;
+        let reach: Date | null = null;
+        for (const message of walks[at]!) {
+            if (!ids.has(message.id)) break;
+            reach = message.createdAt;
+        }
+        if (!reach) continue;
+        const written = await prisma.chatChannelMember.updateMany({
+            where: { userId, channelId: row.channelId, OR: [{ lastDeliveredAt: null }, { lastDeliveredAt: { lt: reach } }] },
+            data: { lastDeliveredAt: reach }
+        });
+        if (written.count > 0) moved.push({ channelId: row.channelId, kind: row.channel.kind, previous: row.lastDeliveredAt, reach });
+    }
+    const sealedMoved = await settle(userId, moved, now);
+    // Plain messages after the last sealed one the device opened.
+    const plainMoved = await markDelivered(userId, [...named.keys()], now);
+    return [...new Set([...sealedMoved, ...plainMoved])];
 }
 
 /**

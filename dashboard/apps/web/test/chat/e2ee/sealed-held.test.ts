@@ -13,7 +13,7 @@ const device = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/chat/e2ee/mls-browser", () => ({ openBrowserDevice: async () => device }));
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false }));
 
 import { configureSealedChat, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 

@@ -19,6 +19,7 @@
  */
 
 import { useOpenedSealed } from "./opened-sealed";
+import { sealedWaiting } from "@/lib/chat/e2ee/sealed-chat";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
 import { fittedSize, placeholderUrl } from "@/lib/chat/media-shape";
@@ -1083,7 +1084,14 @@ const Message = memo(function Message({
             <WaitingClock className="size-3" />
         </span>
     );
-    const bodyText = (
+    // Sealed before this device had its key: never an empty bubble, as WhatsApp's "Waiting for this message" (BUG-0103).
+    const keyWaiting = message.sealed === true && !message.body && sealedWaiting(message.id, message.sealedEditedAt);
+    const bodyText = keyWaiting ? (
+        <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
+            <WaitingClock className="size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0">{t("messageList.sealedWaiting")}</span>
+        </p>
+    ) : (
         <div className={cn("text-sm", captionBelow && "mt-1")}>
             <TranslatableText id={message.id} body={message.body} live={live} sealed={message.sealed === true}>
                 <RichText

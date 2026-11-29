@@ -1,6 +1,7 @@
 import * as core from "@polaris/core";
 import { NextResponse } from "next/server";
-import { markDelivered } from "@/lib/chat/delivered";
+import { markDecrypted, markDelivered } from "@/lib/chat/delivered";
+import { sealedDeliveredSchema } from "@/lib/chat/e2ee/sealed-delivered";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { backgroundUser, sessionCan } from "@/lib/session";
 
@@ -19,6 +20,9 @@ const ACKS_PER_MINUTE = 120;
  * action so anything signed in with the page's cookie can say it, and JSON
  * only, which a cross-site form cannot send without asking first.
  *
+ * A sealed message is not delivered by landing: the device that opened it says
+ * so with `opened` (`lib/chat/e2ee/sealed-delivered.ts`), naming the messages.
+ *
  * Only ever moves the caller's own marks, only forwards, and only in
  * conversations they are a member of (see `markDelivered`): a conversation they
  * are not in is ignored rather than refused, so the answer says nothing about
@@ -34,12 +38,18 @@ export async function POST(request: Request): Promise<Response> {
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     if (!(await sessionCan(session, "chat.use"))) return NextResponse.json({ moved: 0 });
 
-    const parsed = core.chatDeliveredSchema.safeParse(await request.json().catch(() => null));
+    const body: unknown = await request.json().catch(() => null);
+    // Either conversations a message landed in, or - for sealed messages, which
+    // count as delivered only once opened - the messages this device decrypted.
+    const plain = core.chatDeliveredSchema.safeParse(body);
+    const sealed = plain.success ? null : sealedDeliveredSchema.safeParse(body);
     // i18n-ignore: status bodies no screen shows
-    if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    if (!plain.success && !sealed?.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     if (!(await rateLimit(`chat-delivered:${session.id}`, ACKS_PER_MINUTE, 60_000)).ok) {
         return NextResponse.json({ moved: 0 }, { status: 429 });
     }
-    const moved = await markDelivered(session.id, parsed.data.channelIds);
+    const moved = plain.success
+        ? await markDelivered(session.id, plain.data.channelIds)
+        : await markDecrypted(session.id, sealed!.data!.opened);
     return NextResponse.json({ moved: moved.length });
 }

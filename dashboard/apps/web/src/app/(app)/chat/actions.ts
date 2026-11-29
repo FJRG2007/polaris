@@ -26,6 +26,7 @@ import * as joinRequests from "@/lib/chat/join-requests";
 import * as saved from "@/lib/chat/saved-media";
 import * as chat from "@/lib/chat/chat-service";
 import * as messages from "@/lib/chat/messages";
+import * as sealedMessages from "@/lib/chat/e2ee/sealed-messages";
 import * as polls from "@/lib/chat/polls";
 import * as pollBallots from "@/lib/chat/poll-ballots";
 import * as sealedReactions from "@/lib/chat/sealed-reactions";
@@ -167,13 +168,25 @@ export async function readSinceAction(
     channelId: string,
     afterId: string | null,
     proof?: string | null
-): Promise<{ page?: ChatNewerPage; error?: string }> {
+): Promise<{ page?: ChatNewerPage; sealed?: readonly sealedMessages.SealedWireJson[]; error?: string }> {
     const me = await actor();
     const unlock = proofSchema.safeParse(proof);
     const result = await guard(() =>
         messages.readSince(me, channelId, afterId, unlock.success ? unlock.data : null)
     );
-    return result.error ? { error: result.error } : { page: result.value };
+    const page = result.value;
+    if (result.error || !page) return result.error ? { error: result.error } : {};
+    // The sealed content rides with the page: the device opens a new message
+    // without asking for it again (`read-sealed`), which was a second round
+    // trip on every sealed message that arrived. A failure leaves it to ask.
+    const ids = page.messages.filter((message) => message.sealed).map((message) => message.id);
+    const sealed = ids.length
+        ? await sealedMessages
+              .readSealed(me.id, channelId, ids)
+              .then((rows) => rows.map(sealedMessages.sealedWire))
+              .catch(() => [])
+        : [];
+    return sealed.length ? { page, sealed } : { page };
 }
 
 const aroundSchema = z.object({
