@@ -358,6 +358,7 @@
         "calculationLabel": "Copy {value}",
         "calculationUse": "Use {value}. Ctrl+C or Cmd+C copies it.",
         "calculationCopy": "Copy the result",
+        "calculationRateMissing": "No {from} -> {to} rate right now",
         "clock": {
             "timer": "Start a {length} timer",
             "alarm": "Set an alarm for {time}",

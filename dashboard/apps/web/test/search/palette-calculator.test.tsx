@@ -8,6 +8,7 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import { CommandPalette } from "@/components/command-palette";
+import { forgetCurrencyRates } from "@/lib/search/use-currency-rates";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -189,5 +190,69 @@ describe("the search panel's calculator", () => {
         fireEvent.change(again, { target: { value: "/proj" } });
         fireEvent.keyDown(again, { key: "Enter" });
         expect(await screen.findByRole("button", { name: /^Stop searching/ })).toBeTruthy();
+    });
+});
+
+describe("the search panel's calculator, as Raycast's", () => {
+    const RATES = { base: "EUR", date: "2026-11-27", rates: { EUR: 1, USD: 1.1, GBP: 0.85 } };
+
+    beforeEach(() => forgetCurrencyRates());
+
+    /** The panel's fetch, answering the rates route with `rates`. */
+    function ratesAre(rates: unknown): ReturnType<typeof vi.fn> {
+        const fetcher = vi.fn(async (url: RequestInfo | URL) =>
+            String(url).includes("/api/search/rates")
+                ? Response.json({ rates })
+                : Response.json({ hits: [], resources: [] })
+        );
+        vi.stubGlobal("fetch", fetcher);
+        return fetcher;
+    }
+
+    it("converts units, and Tab keeps the unit to go on working with it", async () => {
+        const field = await openField();
+        fireEvent.change(field, { target: { value: "5 km to mi" } });
+        expect(ghost()?.textContent).toBe("5 km to mi = 3.106855961 mi");
+        fireEvent.keyDown(field, { key: "Tab" });
+        expect(field.value).toBe("3.106855961 mi");
+
+        fireEvent.change(field, { target: { value: "20 is what % of 200" } });
+        expect(ghost()?.textContent).toBe("20 is what % of 200 = 10%");
+    });
+
+    it("asks for exchange rates only once money is typed, and converts with them", async () => {
+        const fetcher = ratesAre(RATES);
+        const field = await openField();
+        fireEvent.change(field, { target: { value: "2 * 3" } });
+        expect(fetcher.mock.calls.some(([url]) => String(url).includes("/api/search/rates"))).toBe(false);
+
+        fireEvent.change(field, { target: { value: "100 eur in usd" } });
+        await waitFor(() => expect(ghost()?.textContent).toBe("100 eur in usd = $110.00"));
+        expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/api/search/rates"))).toHaveLength(1);
+        fireEvent.click(screen.getByRole("button", { name: "Copy $110.00" }));
+        expect(writeText).toHaveBeenCalledWith("110.00");
+    });
+
+    it("says the rate is missing rather than giving a wrong number", async () => {
+        ratesAre(null);
+        const field = await openField();
+        fireEvent.change(field, { target: { value: "100 usd in gbp" } });
+        expect(
+            await screen.findByRole("option", { name: "Use No USD -> GBP rate right now. Ctrl+C or Cmd+C copies it." })
+        ).toBeTruthy();
+        expect(ghost()).toBeNull();
+        fireEvent.keyDown(field, { key: "Enter" });
+        expect(field.value).toBe("100 usd in gbp");
+        expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it("tells the time in a city, and Enter copies it", async () => {
+        const field = await openField();
+        fireEvent.change(field, { target: { value: "time in tokyo" } });
+        const drawn = ghost()?.textContent ?? "";
+        expect(drawn.startsWith("time in tokyo = ")).toBe(true);
+        fireEvent.keyDown(field, { key: "Enter" });
+        expect(field.value).toBe("time in tokyo");
+        expect(writeText).toHaveBeenCalledWith(drawn.slice("time in tokyo = ".length));
     });
 });

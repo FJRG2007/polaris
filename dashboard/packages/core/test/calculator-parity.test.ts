@@ -72,12 +72,12 @@ describe("math", () => {
         expect(calculate(input)).toBe(expected);
     });
 
-    it("reads thousands separators that are not in doubt, and the rest by locale", () => {
+    it("reads thousands separators that are not in doubt, and leaves the rest alone", () => {
         expect(calculate("1,234.5 * 2")).toBe(2469);
         expect(calculate("1.234,5 * 2")).toBe(2469);
         expect(calculate("1,234,567 + 1")).toBe(1234568);
-        expect(calculate("1,000 + 1", { locale: "en-US" })).toBe(1001);
-        expect(calculate("1,000 + 1", { locale: "es-ES" })).toBe(2);
+        expect(calculate("1,000 + 1", { locale: "en-US" })).toBeNull();
+        expect(calculate("1,000 + 1", { locale: "es-ES" })).toBeNull();
         expect(calculate("1.234.567 + 1", { locale: "es-ES" })).toBe(1234568);
         expect(calculate("1,5 + 1.5", { locale: "es-ES" })).toBe(3);
         expect(calculate("1,000 + 1")).toBeNull();

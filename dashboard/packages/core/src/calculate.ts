@@ -65,7 +65,7 @@ export interface Calculation {
 
 /** What a question is answered with, besides what is typed. */
 export interface CalculatorContext {
-    /** The reader's locale: "1,000" is a thousand in en-US and one in es-ES. */
+    /** The reader's locale: it settles "1.234.567" and the order of "5/12". */
     readonly locale?: string;
     /** The moment it is, in epoch milliseconds. Without it, no time or date is answered. */
     readonly now?: number;
@@ -273,14 +273,14 @@ function decimalComma(locale: string | undefined): boolean | null {
     }
 }
 
-/** A number with thousands separators: "1,234.5", "1.234,5", "1,234,567", or
- *  "1,000" when the locale says which separator that comma is. */
+/** A number with thousands separators that are not in doubt: "1,234.5",
+ *  "1.234,5", "1,234,567", and "1.234.567" to a reader who writes a decimal
+ *  comma. A lone "1,000" stays in doubt whatever the locale (see `tokenize`). */
 function groupedNumber(rest: string, comma: boolean | null): { value: number; length: number } | null {
     const commas = /^(\d{1,3}(?:,\d{3})+)(\.\d+)?(?![\d,])/.exec(rest);
     if (commas) {
         const groups = commas[1]!.split(",").length - 1;
-        // "1,000" alone is a thousand only to a reader who writes a decimal point.
-        if (groups > 1 || commas[2] !== undefined || comma === false) {
+        if (groups > 1 || commas[2] !== undefined) {
             return { value: Number(`${commas[1]!.replace(/,/g, "")}${commas[2] ?? ""}`), length: commas[0].length };
         }
         return null;
@@ -326,9 +326,9 @@ function tokenize(input: string, comma: boolean | null): Token[] {
         const number = /^(\d+(?:\.\d*|,\d+)?|[.,]\d+)(e[+-]?\d+(?![a-z]))?/i.exec(rest);
         if (number) {
             const mantissa = number[1]!;
-            // "1,000" is a thousand to one reader and one to another: with no
-            // locale to say which, no answer beats a wrong one. "1,5" is not in doubt.
-            if (/^\d+,\d{3}$/.test(mantissa) && comma !== true) throw new NotArithmetic();
+            // "1,000" is a thousand to one reader and one to another, and a
+            // Spanish reader types either: no answer beats a wrong one. "1,5" is not in doubt.
+            if (/^\d+,\d{3}$/.test(mantissa)) throw new NotArithmetic();
             tokens.push({ kind: "number", value: Number(`${mantissa.replace(",", ".")}${number[2] ?? ""}`) });
             index += number[0].length;
             continue;
