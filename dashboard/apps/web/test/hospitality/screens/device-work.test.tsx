@@ -17,6 +17,7 @@ vi.mock("@polaris-app/hospitality/src/screens/kitchen-screen", () => ({ KitchenS
 vi.mock("@polaris-app/hospitality/src/screens/calling-screen", () => ({ CallingScreen: () => <p>calling-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/customer-display", () => ({ CustomerDisplay: () => <p>display-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/reservations-screen", () => ({ ReservationsScreen: () => <p>reservations-screen</p> }));
+vi.mock("@polaris-app/hospitality/src/screens/staff-gate", () => ({ StaffGate: ({ children }: { children: unknown }) => children }));
 
 const { DeviceWork } = await import("@polaris-app/hospitality/src/screens/device-screens");
 

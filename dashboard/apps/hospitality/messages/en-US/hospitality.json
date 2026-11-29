@@ -8,7 +8,8 @@
     "actions": {
         "retry": "Try again",
         "cancel": "Cancel",
-        "save": "Save"
+        "save": "Save",
+        "close": "Close"
     },
     "mode": {
         "standard": "Standard view",
@@ -84,7 +85,9 @@
         "exportFile": "menu.csv",
         "categoryNotEmpty": "Move or delete its products first.",
         "exportXlsx": "menu.xlsx",
-        "exportCsv": "CSV",
+        "exportCsv": "Export to CSV (.csv)",
+        "duplicate": "A product like this is already on the menu. Open it, or confirm you want both.",
+        "exportExcel": "Export to Excel (.xlsx)",
         "moreActions": "More menu actions",
         "categories": "Categories"
     },
@@ -129,17 +132,129 @@
         "percent": "Percent",
         "amount": "Amount",
         "value": "How much",
-        "hint": "Use a minus sign to lower prices. Percent changes round to 5 cents.",
-        "done": "{count, plural, one {# price changed} other {# prices changed}}"
+        "hint": "Use a minus sign to lower prices. Untick a product to leave it as it is. Prices a venue sets for itself do not change.",
+        "done": "{count, plural, one {# price changed} other {# prices changed}}",
+        "search": "Name or code contains",
+        "searchHint": "e.g. beer",
+        "rounding": "Round to",
+        "rule": {
+            "none": "No rounding",
+            "step5": "0.05",
+            "step10": "0.10",
+            "step50": "0.50",
+            "step100": "Whole units",
+            "end9": "Ending in 9 (x.x9)",
+            "end99": "Ending in .99"
+        },
+        "badValue": "Type a number, such as 5 or -0,50.",
+        "nothing": "No price would change with this.",
+        "preview": "Prices before and after",
+        "becomes": "becomes",
+        "willChange": "{count, plural, one {# price will change} other {# prices will change}}",
+        "needValue": "Type how much to change.",
+        "undo": "Put back",
+        "undone": "{count, plural, one {# price put back} other {# prices put back}}",
+        "undoneKept": "{reverted} put back; {kept} edited since kept their new price",
+        "last": "Last change: {count, plural, one {# price} other {# prices}}, by {name}",
+        "moved": "A price changed while you were looking. Check the list again and apply.",
+        "undoGone": "That change can no longer be undone.",
+        "undoDone": "That change was already undone."
     },
     "import": {
         "title": "Import menu",
         "run": "Import",
-        "hint": "A CSV or Excel file with the columns category, name, price, tax, allergens, code. Products already there are updated.",
+        "hint": "Export the menu from your current till as CSV or Excel, then pick the program and the file. Nothing is saved until you review it.",
         "done": "{created} added, {updated} updated",
         "skipped": "Rows skipped: {rows}",
         "unreadable": "That file could not be read.",
-        "choose": "Choose file"
+        "choose": "Choose file",
+        "source": "Exported from",
+        "sources": {
+            "auto": "Detect it",
+            "numier": "Numier",
+            "revo": "Revo",
+            "agora": "Agora",
+            "glop": "Glop",
+            "square": "Square",
+            "toast": "Toast",
+            "lightspeed": "Lightspeed",
+            "loyverse": "Loyverse",
+            "odoo": "Odoo",
+            "generic": "Other spreadsheet"
+        },
+        "about": {
+            "auto": "The columns are recognized from their names. You can change any of them in the next step.",
+            "numier": "Numier publishes no export layout. Export the items to Excel and match the columns in the next step.",
+            "revo": "Revo publishes no export layout. Export the products to Excel and match the columns in the next step.",
+            "agora": "Agora publishes no export layout. Export the products to Excel and match the columns in the next step.",
+            "glop": "Glop publishes no export layout. Export the items to Excel and match the columns in the next step.",
+            "square": "Items > Actions > Export library. Each variation becomes a product; taxes are read from the Tax columns.",
+            "toast": "The menu import template. It has no tax column, so the 10 % default is used.",
+            "lightspeed": "Items export from the Back Office. Only rows of type Item are products; taxes come from accounting groups, so 10 % is used.",
+            "loyverse": "Items > Export. Each variant becomes a product; taxes are read from the Tax columns.",
+            "odoo": "Export the products with name, sales price, category, barcode and customer taxes.",
+            "generic": "Any CSV or Excel with one product per row. Match the columns in the next step."
+        },
+        "step": {
+            "file": "Import menu",
+            "columns": "Match the columns",
+            "review": "Check before importing",
+            "done": "Import finished"
+        },
+        "columnsHint": "{file}: {rows, plural, one {# row} other {# rows}}. Pick the column of each field.",
+        "notInFile": "Not in the file",
+        "needColumns": "Choose the columns for: {fields}",
+        "field": {
+            "category": "Category",
+            "name": "Name",
+            "variant": "Variant",
+            "price": "Price",
+            "tax": "Tax",
+            "allergens": "Allergens",
+            "sku": "Code",
+            "barcode": "Barcode",
+            "plu": "PLU",
+            "description": "Description",
+            "available": "Available",
+            "station": "Station",
+            "image": "Picture link",
+            "optionGroup": "Option group",
+            "option": "Option",
+            "optionPrice": "Option price",
+            "type": "Row type"
+        },
+        "status": {
+            "create": "{count, plural, one {# new} other {# new}}",
+            "update": "{count, plural, one {# update} other {# updates}}",
+            "unchanged": "{count, plural, one {# unchanged} other {# unchanged}}",
+            "review": "{count, plural, one {# to check} other {# to check}}",
+            "skipped": "{count, plural, one {# skipped} other {# skipped}}"
+        },
+        "defaultTax": "Some rows have no tax, so they get 10 %. Change it per product afterwards if needed.",
+        "ignored": "Not imported: {columns}",
+        "reviewTitle": "{count, plural, one {# row looks like a product already there} other {# rows look like products already there}}",
+        "row": "Row {row}",
+        "undecided": "{count, plural, one {Choose what to do with # row} other {Choose what to do with # rows}}",
+        "back": "Back",
+        "next": "Next",
+        "empty": "That file has no rows under its header.",
+        "tooMany": "That file has more than {max} rows. Split it into parts.",
+        "skippedTitle": "{count, plural, one {# row not imported} other {# rows not imported}}",
+        "reason": {
+            "name": "no name",
+            "category": "no category",
+            "price": "price or tax not readable",
+            "type": "not a product (group or option row)",
+            "repeated": "repeats an earlier row",
+            "review": "looks like a product already there and was skipped",
+            "gone": "the product to update was deleted"
+        },
+        "report": {
+            "created": "{count, plural, one {# added} other {# added}}",
+            "updated": "{count, plural, one {# updated} other {# updated}}",
+            "unchanged": "{count, plural, one {# already up to date} other {# already up to date}}",
+            "categories": "{count, plural, one {# new category} other {# new categories}}"
+        }
     },
     "allergens": {
         "gluten": "Gluten",
@@ -498,6 +613,31 @@
         "offline": "No connection to the server: {count, plural, =0 {nothing waiting} one {# waiting} other {# waiting}}",
         "offlineHint": "Keep working: everything is saved here and sent when it is back",
         "syncing": "Sending {count, plural, one {# item} other {# items}} saved here"
+    },
+    "dup": {
+        "title": "{count, plural, one {This looks like a product already on the menu} other {This looks like # products already on the menu}}",
+        "reason": {
+            "code": "Same code",
+            "name": "Same name",
+            "similar": "Similar name"
+        },
+        "this": "This one",
+        "existing": "On the menu",
+        "same": "Same",
+        "open": "Edit that one",
+        "keepBoth": "Keep both: they are different products",
+        "merge": "Update it",
+        "keep": "Keep both",
+        "skip": "Skip",
+        "keepAll": "Keep all",
+        "skipAll": "Skip all"
+    },
+    "search": {
+        "label": "Search products",
+        "placeholder": "Search by name or code",
+        "clear": "Clear search",
+        "none": "No product matches \"{query}\"",
+        "count": "{count, plural, one {# product} other {# products}}"
     },
     "accounts": {
         "title": "House accounts",
@@ -944,6 +1084,77 @@
         "tableUnknown": "There is no table called {name}",
         "tableFree": "{name} is free",
         "tableOpen": "{name}: {covers} covers, {total} so far, served by {waiter}"
+    },
+    "modifiers": {
+        "title": "Sizes and extras",
+        "empty": "No sizes or extras. Add them for a drink served in several sizes or a dish with toppings.",
+        "addSizes": "Sizes",
+        "addExtras": "Extras",
+        "addOption": "Add option",
+        "groupName": "Group",
+        "required": "Must choose one",
+        "upTo": "Up to",
+        "fewer": "One fewer",
+        "more": "One more",
+        "optionName": "Option",
+        "optionPrice": "Extra price",
+        "priceHint": "The price change is added to the product's price; type a minus for a smaller size.",
+        "removeGroup": "Remove {name}",
+        "removeOption": "Remove {name}",
+        "sizes": {
+            "name": "Size",
+            "small": "Small",
+            "double": "Double",
+            "pitcher": "Pitcher"
+        },
+        "extras": {
+            "name": "Extras"
+        },
+        "problems": {
+            "groupName": "Name the group, like Size or Extras.",
+            "options": "Add at least one option.",
+            "repeated": "This option is already in the group.",
+            "price": "Type a price like 0.50 or -1.00."
+        }
+    },
+    "staff": {
+        "modeTitle": "Shared devices",
+        "mode": "Who is serving",
+        "modes": {
+            "none": "Nobody asked (fastest)",
+            "tap": "Tap your name",
+            "pin": "Tap your name and PIN",
+            "shift": "Sign in for the shift"
+        },
+        "modeHints": {
+            "none": "Orders carry the device's name. Nothing to tap before taking an order.",
+            "tap": "Whoever picks up the device taps their name. After each Send it asks again.",
+            "pin": "Like tapping your name, plus your PIN. After each Send it asks again.",
+            "shift": "Sign in once with your name (and PIN if you have one). The device stays yours until you sign out."
+        },
+        "title": "Staff",
+        "empty": "No staff yet. Add the people who take orders here.",
+        "add": "Add",
+        "remove": "Remove {name}",
+        "pinOptional": "PIN (optional)",
+        "who": "Who is serving?",
+        "serving": "Serving: {name}",
+        "switch": "Switch",
+        "signOut": "Sign out",
+        "back": "Back",
+        "pin": "PIN",
+        "pinFor": "PIN for {name}",
+        "erase": "Erase",
+        "go": "Enter",
+        "none": "No staff to choose from",
+        "noneHint": "A manager adds them on the Menu tab, in Taxes and currency.",
+        "needsPin": "{name} needs a PIN first. A manager sets it in Taxes and currency.",
+        "needsPinShort": "Needs a PIN",
+        "deviceOnly": "Only a shared device picks who is serving.",
+        "off": "This venue does not ask who is serving.",
+        "gone": "That person is no longer on the staff.",
+        "noPin": "{name} has no PIN yet. A manager can add one in Taxes and currency.",
+        "wrongPin": "That PIN is not right. Try again."
     },
     "library": {
         "categories": {

@@ -22,14 +22,20 @@ name: Dashboard CI
 # run on eight machines at once. Standard runners cost nothing on this public
 # repository, so the extra setup costs no money, only runner slots.
 #
-# Not on main, and that is the point. The publish workflow calls this one, and both
-# instances share the concurrency group below; with cancellation off on main the
-# called one simply waited for the standalone one to finish and then ran the
-# identical suite again, which cost the publish four minutes before it started. On
-# main the call is the run. What that gives up is a push to main touching only paths
-# the publish does not watch (docs/, scripts/, ROADMAP.md): those get no run there.
-# Everything reaches main through a pull request, so that code was already checked on
-# its branch.
+# Three scopes, so one product's red test never holds back another's release.
+# `checks` (typecheck, lint, the packages' tests) and `web` (the web app's suite)
+# are what the dashboard image is gated on; dashboard-publish.yml calls each once.
+# `apps` is the apps that ship on their own - the browser extension, the companion,
+# the Stream Deck plugin and the site - none of which is in any image: before the
+# split, a red extension test held every image back. With no scope (a pull request
+# or a dispatch) all three run, exactly as before.
+#
+# On main the publish's calls are the run for `checks` and `web`, and a push to main
+# runs only `apps` here, as its own run that gates no image. The concurrency group
+# carries the workflow's name and the scope: inside the publish `github.workflow`
+# is the publish's name, so its calls and this run never wait on or replace each
+# other. Sharing one group is what used to make the called suite wait out the
+# standalone one, or be replaced by it while pending.
 #
 # On a branch it runs for the pull request only. It used to run for the push as well,
 # and since the two have different refs the concurrency group never joined them: every
@@ -54,6 +60,17 @@ on:
       - "!dashboard/*.md"
       - "!dashboard/experiments/**"
       - ".github/workflows/dashboard-ci.yml"
+      - ".github/scripts/ci-workspaces.mjs"
+  # Main only, and only the `apps` jobs (see the scopes above).
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/**"
+      - "!dashboard/docs/**"
+      - "!dashboard/*.md"
+      - "!dashboard/experiments/**"
+      - ".github/workflows/dashboard-ci.yml"
+      - ".github/scripts/ci-workspaces.mjs"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -61,13 +78,17 @@ on:
         description: "Skip the app build - the caller is building the same app inside its image."
         type: boolean
         default: false
+      scope:
+        description: "checks, web or apps; empty runs all three."
+        type: string
+        default: ""
 
 # A superseded run is stopped on a branch, and left to finish on the default one.
 # GitHub records a cancelled run as a failure against its commit, and main's
 # history is the one people read; a red mark there on work that was fine costs
 # more than the runner it saves.
 concurrency:
-  group: dashboard-ci-${{ github.ref }}
+  group: dashboard-ci-${{ github.workflow }}-${{ inputs.scope || 'all' }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
@@ -75,6 +96,9 @@ defaults:
     working-directory: dashboard
 
 env:
+  # The apps that ship on their own (the `apps` scope). Named, not guessed: the
+  # selection fails when a name here matches no workspace.
+  STANDALONE_APPS: "@polaris/extension @polaris/companion @polaris/streamdeck @polaris/site"
   # Nothing here is interactive, and neither of these tells anyone anything.
   NEXT_TELEMETRY_DISABLED: "1"
   NPM_CONFIG_FUND: "false"
@@ -124,6 +148,7 @@ env:
 jobs:
   checks:
     name: typecheck, lint, test
+    if: ${{ inputs.scope == 'checks' || (!inputs.scope && github.event_name != 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -191,25 +216,68 @@ jobs:
       # Node's ~4 GB default heap, so it gets the same room the build step has.
       # It also covers the app bundles under apps/game-servers and apps/places
       # (apps/web/tsconfig.typecheck.json), which nothing else type-checks.
-      - run: npm run typecheck
+      # Every workspace but the standalone apps, which the `apps` job checks.
+      - name: Typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=8192
-      - run: npm run lint --if-present
+        run: |
+          workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs typecheck except $STANDALONE_APPS)
+          [ -n "$workspaces" ] || { echo "::error::No workspace with a typecheck was found."; exit 1; }
+          npm run typecheck $workspaces
+      - name: Lint
+        run: |
+          workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs lint except $STANDALONE_APPS)
+          if [ -n "$workspaces" ]; then npm run lint $workspaces; else echo "No workspace has a lint script."; fi
       # Every workspace's tests but the web app's, which the shards below run.
       - name: Test the packages and the other apps
         run: |
-          workspaces=$(npm query .workspace | node -e '
-            let raw = "";
-            process.stdin.on("data", (chunk) => (raw += chunk)).on("end", () => {
-              const all = JSON.parse(raw).filter((w) => w.scripts?.test && w.name !== "@polaris/web");
-              console.log(all.map((w) => `-w ${w.name}`).join(" "));
-            });')
+          workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs test except @polaris/web $STANDALONE_APPS)
           [ -n "$workspaces" ] || { echo "::error::No workspace with tests was found."; exit 1; }
           npm run test $workspaces
           npm run test:scripts
+          node --test ../.github/scripts/ci-workspaces.test.mjs
+
+  # The apps that ship on their own, each released by its own workflow and none in
+  # an image: typecheck, lint and tests, the same as `checks` runs for the rest.
+  apps:
+    name: standalone apps (extension, companion, Stream Deck, site)
+    if: ${{ inputs.scope == 'apps' || !inputs.scope }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+      - name: Typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs typecheck only $STANDALONE_APPS)
+          [ -n "$workspaces" ] || { echo "::error::No standalone app with a typecheck was found."; exit 1; }
+          npm run typecheck $workspaces
+      - name: Lint
+        run: |
+          workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs lint only $STANDALONE_APPS)
+          if [ -n "$workspaces" ]; then npm run lint $workspaces; else echo "No standalone app has a lint script."; fi
+      - name: Test
+        run: |
+          workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs test only $STANDALONE_APPS)
+          [ -n "$workspaces" ] || { echo "::error::No standalone app with tests was found."; exit 1; }
+          npm run test $workspaces
 
   web-tests:
     name: web tests (${{ matrix.shard }}/8)
+    if: ${{ inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -241,6 +309,7 @@ jobs:
   # (test/chat/e2ee/sealed-browser.test.ts), held to the same rule.
   web-mls-native:
     name: web MLS devices (Node binding)
+    if: ${{ inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -288,7 +357,7 @@ jobs:
   # job would be skipped exactly where it is the only gate there is.
   app:
     name: build
-    if: ${{ !inputs.skip_app }}
+    if: ${{ !inputs.skip_app && (inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
