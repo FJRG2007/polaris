@@ -18,6 +18,8 @@
  */
 
 import type { SignInBody } from "@/lib/chat/e2ee/schemas";
+import { captchaProof } from "@/lib/captcha/client";
+import { CAPTCHA_HEADER } from "@/lib/captcha/shared";
 import type { PasswordKsfVersion } from "@polaris/chat-crypto/password-lock";
 import { settleAfterPassword } from "@/lib/chat/e2ee/account-key-client";
 import * as passwordLock from "@/lib/chat/e2ee/password-worker-client";
@@ -26,9 +28,10 @@ const ROUTE = "/api/e2ee/sign-in";
 
 async function post<T>(body: SignInBody): Promise<T | null> {
     try {
+        const proof = body.op === "sign-in-start" ? await captchaProof(body.email) : null;
         const response = await fetch(ROUTE, {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", ...(proof ? { [CAPTCHA_HEADER]: proof } : {}) },
             credentials: "same-origin",
             body: JSON.stringify(body)
         });

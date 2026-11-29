@@ -114,6 +114,13 @@ export async function handleSignIn(request: Request): Promise<Response> {
         switch (body.op) {
             case "sign-in-start":
             case "verify-start": {
+                if (body.op === "sign-in-start") {
+                    const { checkCaptcha } = await import("@/lib/captcha/guard");
+                    const { CAPTCHA_HEADER, decodeProof } = await import("@/lib/captcha/shared");
+                    const proof = decodeProof(request.headers.get(CAPTCHA_HEADER));
+                    const verdict = await checkCaptcha({ proof, ip: address === "unknown" ? null : address, identifier: body.email });
+                    if (!verdict.ok) return json({ error: "captcha", reason: verdict.reason }, 403);
+                }
                 const refusal = await limited([
                     [`e2ee-sign-in-address:${address}`, PER_ADDRESS],
                     [`e2ee-sign-in:${body.email}`, PER_ACCOUNT]

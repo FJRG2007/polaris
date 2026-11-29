@@ -10,6 +10,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { captchaRefusal } from "@/lib/captcha/action-guard";
 import { clientIp } from "@/lib/request-context";
 import { liftBanOnSignIn } from "@/lib/waf-intel-service";
 import { passwordIsBreached } from "@/lib/pwned-passwords";
@@ -24,10 +25,13 @@ import { claimInviteSchema, inviteCodeField, INVITE_REFUSALS } from "@polaris/co
  * whether a one-time password is still owed.
  */
 export async function lookupInviteCodeAction(
-    input: unknown
+    input: unknown,
+    proof?: unknown
 ): Promise<{ invite?: { email: string; needsPassword: boolean }; error?: string }> {
     const t = await getTranslations("auth");
     const tv = await getTranslations("validation");
+    const refused = await captchaRefusal(proof);
+    if (refused) return { error: refused };
     const parsed = inviteCodeField.safeParse(input);
     if (!parsed.success) {
         const issue = parsed.error.issues[0]?.message;
@@ -42,10 +46,13 @@ export async function lookupInviteCodeAction(
 }
 
 export async function acceptInviteAction(
-    input: unknown
+    input: unknown,
+    proof?: unknown
 ): Promise<{ email?: string; error?: string }> {
     const t = await getTranslations("auth");
     const tv = await getTranslations("validation");
+    const refused = await captchaRefusal(proof);
+    if (refused) return { error: refused };
     const parsed = claimInviteSchema.safeParse(input);
     if (!parsed.success) {
         const issue = parsed.error.issues[0]?.message;

@@ -93,6 +93,7 @@
         "@xterm/xterm": "5.5.0",
         "acme-client": "5.4.0",
         "ai": "7.0.143",
+        "altcha-lib": "2.8.0",
         "archiver": "7.0.1",
         "archiver-zip-encrypted": "2.0.0",
         "better-auth": "1.7.14",

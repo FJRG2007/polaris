@@ -349,7 +349,12 @@ export function LoginForm({
         setError(null);
         const email = await resolveIdentifier(identifier);
         if (email) {
-            await authClient.signIn.magicLink({ email, callbackURL: postLoginTarget() });
+            const { error: linkError } = await authClient.signIn.magicLink({ email, callbackURL: postLoginTarget() });
+            if (signInRefusal(linkError) === "captcha") {
+                setPending(false);
+                setError(t("captcha.refused"));
+                return;
+            }
         }
         setPending(false);
         setLinkSent(true);

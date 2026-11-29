@@ -703,6 +703,15 @@ export interface AuthOptions {
     readonly configuredHosts?: (request?: Request) => Promise<readonly string[]>;
 
     /**
+     * Wraps every request the catch-all route serves, so the app can refuse an
+     * unauthenticated credential request (a sign-in, a mailed link) that does not
+     * carry its sign-in check, and count the passwords it refuses. It decides
+     * which paths it guards; anything it passes on must go through `run`.
+     * Absent, requests are served as they arrive.
+     */
+    readonly credentialGuard?: (request: Request, run: (request: Request) => Promise<Response>) => Promise<Response>;
+
+    /**
      * Origins a passkey ceremony may also report beyond this address's own: the
      * phone app's, `android:apk-key-hash:<sha256 of its signing certificate>`,
      * which is what Android puts in the client data when the app's WebView makes
@@ -1034,9 +1043,12 @@ export function createRequestAuth(options: AuthOptions = {}): RequestAuth {
         handle: async (request) => {
             const refusal = await refuseProtectedEndpoint(shared, request);
             if (refusal) return refusal;
-            const address = await resolvePasskeyAddress(request, options);
-            const response = await instanceFor(address).handler(request);
-            return address ? recordPasskeyOrigin(request, response, address) : response;
+            const serve = async (incoming: Request): Promise<Response> => {
+                const address = await resolvePasskeyAddress(incoming, options);
+                const response = await instanceFor(address).handler(incoming);
+                return address ? recordPasskeyOrigin(incoming, response, address) : response;
+            };
+            return options.credentialGuard ? options.credentialGuard(request, serve) : serve(request);
         }
     };
 }

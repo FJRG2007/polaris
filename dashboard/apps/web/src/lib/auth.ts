@@ -58,6 +58,16 @@ const requestAuth = createRequestAuth({
             ...lan
         ];
     },
+    // The sign-in check (docs/auth-captcha.md): refused before better-auth sees
+    // the request when an unauthenticated credential endpoint carries no valid
+    // proof. Lazily imported: it reaches the database.
+    credentialGuard: async (request, run) => {
+        const { authPath, GUARDED_AUTH_PATHS, PASSWORD_AUTH_PATHS } = await import("./captcha/shared");
+        const path = authPath(request.url);
+        if (request.method !== "POST" || !GUARDED_AUTH_PATHS.has(path)) return run(request);
+        const { guardAuthRequest } = await import("./captcha/guard");
+        return guardAuthRequest(request, PASSWORD_AUTH_PATHS.has(path), run);
+    },
     // Lazily imported for the same reason as the domain modules: the mail service
     // reaches the database and pulls in an SMTP client, and this module is loaded
     // by everything. Resolved per send, so nominating a channel takes effect
