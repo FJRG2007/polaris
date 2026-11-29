@@ -9,6 +9,7 @@
 
 import { Prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
+import { eventHash, GENESIS } from "./audit-chain";
 import type { DeviceRole } from "../model/device-roles";
 
 export interface Actor {
@@ -41,20 +42,42 @@ export interface AuditEntry {
     readonly payload?: Record<string, unknown>;
 }
 
-export function audit(tx: Prisma.TransactionClient, actor: Actor, entry: AuditEntry) {
-    return tx.hospitalityAuditEvent.create({
-        data: {
-            venueId: entry.venueId,
-            kind: entry.kind,
-            orderId: entry.orderId ?? null,
-            shiftId: entry.shiftId ?? null,
-            subjectId: entry.subjectId ?? null,
-            actorId: actor.device ? null : actor.id,
-            actorName: actor.name,
-            actorKind: actor.device ? "device" : "user",
-            payload: (entry.payload ?? {}) as Prisma.InputJsonValue
-        }
+type AuditClient = Prisma.TransactionClient | { $transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> };
+
+/**
+ * Appends one event to the venue's chain (lib/audit-chain.ts). Moving the
+ * chain's head locks its row until the transaction ends, so a venue's events
+ * are numbered one after the other with no gap and no fork. Given the client
+ * rather than a transaction (a refusal recorded on its own), it opens one.
+ */
+export async function audit(client: AuditClient, actor: Actor, entry: AuditEntry): Promise<void> {
+    if ("$transaction" in client) return client.$transaction((tx) => audit(tx, actor, entry));
+    const tx = client;
+    const link = await tx.hospitalityAuditChain.upsert({
+        where: { venueId: entry.venueId },
+        create: { venueId: entry.venueId, seq: 1, head: GENESIS },
+        update: { seq: { increment: 1 } },
+        select: { seq: true, head: true }
     });
+    // jsonb keeps what JSON keeps: hashing the same shape the database will hand back.
+    const payload = JSON.parse(JSON.stringify(entry.payload ?? {})) as Record<string, unknown>;
+    const fields = {
+        venueId: entry.venueId,
+        seq: link.seq,
+        kind: entry.kind,
+        orderId: entry.orderId ?? null,
+        shiftId: entry.shiftId ?? null,
+        subjectId: entry.subjectId ?? null,
+        actorId: actor.device ? null : actor.id,
+        actorName: actor.name,
+        actorKind: actor.device ? "device" : "user",
+        payload,
+        at: new Date()
+    };
+    const prevHash = link.head || GENESIS;
+    const hash = eventHash(prevHash, fields);
+    await tx.hospitalityAuditEvent.create({ data: { ...fields, payload: payload as Prisma.InputJsonValue, prevHash, hash } });
+    await tx.hospitalityAuditChain.update({ where: { venueId: entry.venueId }, data: { head: hash } });
 }
 
 /**

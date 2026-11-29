@@ -20218,10 +20218,26 @@ model HospitalityAuditEvent {
     actorKind String   @default("user")
     payload   Json     @default("{}")
     at        DateTime @default(now())
+    // The venue's hash chain (lib/audit-chain.ts): the event's place in it, the
+    // hash of the one before and its own. Null on events written before the chain.
+    seq       Int?
+    prevHash  String?
+    hash      String?
 
+    @@unique([venueId, seq])
     @@index([venueId, at])
     @@index([orderId, at])
     @@index([subjectId])
+}
+
+// The head of a venue's audit chain: the last event's number and hash. Every
+// audited write moves it in its own transaction, so a deleted or edited event
+// (or a cut tail) no longer matches. Only moves forward (enforced by a trigger).
+model HospitalityAuditChain {
+    venueId   String   @id @db.Uuid
+    seq       Int      @default(0)
+    head      String   @default("")
+    updatedAt DateTime @updatedAt
 }
 
 // Numbering series, one per venue: "<venueId>:ticket:2026", "<venueId>:z".
@@ -20313,6 +20329,8 @@ model HospitalityVenue {
     // How much each role may discount alone, in basis points: { waiter, bar, cashier }.
     // Null: nothing, every discount needs a manager.
     discountLimits    Json?
+    // Loss prevention settings (model/loss-prevention.ts); null: the safe defaults in code.
+    lossPrevention    Json?
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
