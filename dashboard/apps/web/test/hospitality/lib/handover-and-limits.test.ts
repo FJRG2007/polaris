@@ -25,10 +25,13 @@ vi.mock("@polaris/db", () => {
         hospitalityOrder: {
             findMany: vi.fn(async () => db.orders),
             findFirst: vi.fn(async () => ({ waiterName: "Luis" })),
-            findUnique: vi.fn(async () => ({ id: "o", venueId: VENUE, status: "open" })),
+            findUnique: vi.fn(async () => ({ id: "o", venueId: VENUE, status: "open", payments: [], lines: [] })),
             update: db.update
         },
         hospitalityStaff: { findFirst: vi.fn(async () => db.staff) },
+        hospitalityPromotion: { findMany: vi.fn(async () => []) },
+        hospitalityVenue: { findUnique: vi.fn(async () => null) },
+        hospitalityProduct: { findMany: vi.fn(async () => []) },
         hospitalityOrderLine: { findUnique: vi.fn(async () => db.line), update: vi.fn(async () => ({})), delete: vi.fn(async () => ({})) },
         $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(client))
     };

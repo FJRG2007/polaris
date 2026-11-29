@@ -50,6 +50,7 @@ export const CODE_COMMANDS = [
     "simplify",
     "copy",
     "btw",
+    "config",
     "exit"
 ] as const;
 export type CodeCommand = (typeof CODE_COMMANDS)[number];
@@ -87,12 +88,13 @@ const LOCAL: Record<Exclude<CodeCommand, Forwarded>, readonly CodeCommandPlace[]
     goal: ["start", "thread"],
     copy: ["thread"],
     btw: ["thread"],
+    config: ["start", "thread"],
     exit: ["thread"]
 };
 
 /** Commands whose words after them matter, so picking one from the list
  *  puts it in the box instead of running it. */
-const TAKES_TEXT = new Set<CodeCommand>(["compact", "review", "rename", "goal", "plan", "simplify"]);
+const TAKES_TEXT = new Set<CodeCommand>(["compact", "review", "rename", "goal", "plan", "simplify", "config"]);
 
 export function takesText(command: CodeCommand): boolean {
     return TAKES_TEXT.has(command);

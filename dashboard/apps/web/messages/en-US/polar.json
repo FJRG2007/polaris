@@ -263,7 +263,8 @@
             "stop": "Stop the answer on its way",
             "copy": "Copy Polar's last answer",
             "btw": "Ask a side question without interrupting",
-            "recap": "Get a short recap of this chat"
+            "recap": "Get a short recap of this chat",
+            "config": "Change how many agents Polar uses"
         },
         "code": {
             "help": "Show every command",
@@ -296,7 +297,8 @@
             "memoryNone": "This session has no repository to remember.",
             "memoryClose": "Close memory",
             "btw": "Ask a side question (in Polar chat)",
-            "btwHere": "Side questions work in Polar chat. Here the agent holds this conversation itself, so a question to it would become a turn of its own."
+            "btwHere": "Side questions work in Polar chat. Here the agent holds this conversation itself, so a question to it would become a turn of its own.",
+            "config": "Change how many agents a task uses"
         }
     },
     "context": {
@@ -317,7 +319,9 @@
         "suggestion": {
             "described": "Suggestion: {text}. Press Tab to use it.",
             "use": "Use suggestion: {text}"
-        }
+        },
+        "agentBudget": "Polar will use at most {count} agents",
+        "agentBudgetNone": "Polar will use no agents"
     },
     "picker": {
         "automatic": "Automatic",
@@ -1241,6 +1245,33 @@
             "label": "Suggest the next message",
             "hint": "After each turn, a message you might send next appears in the empty box. Tab or a tap uses it.",
             "failed": "Could not save the suggestion setting. Try again."
+        },
+        "workflow": {
+            "title": "Agents for a task",
+            "intro": "How Polar splits a big task among agents.",
+            "sizeLabel": "Dynamic workflow size",
+            "sizeHint": "How many agents Polar aims for when it splits a task. A number in your message wins.",
+            "sizeDefault": "Default ({size})",
+            "sizeOptions": {
+                "small": "Small (under 5)",
+                "medium": "Medium (under 10)",
+                "large": "Large (under 50)",
+                "unrestricted": "Unrestricted"
+            },
+            "sizes": {
+                "small": "Small",
+                "medium": "Medium",
+                "large": "Large",
+                "unrestricted": "Unrestricted"
+            },
+            "atOnceLabel": "Agents at once",
+            "atOnceHint": "Most agents running at the same time.",
+            "atOnceDefault": "Default ({count})",
+            "atOnceCount": "{count} at once",
+            "failed": "Couldn't save that setting. Try again.",
+            "configUnknown": "Use workflow-size=small, medium, large, unrestricted or default, or agents-at-once=1 to 20.",
+            "configSize": "Dynamic workflow size: {size}. It applies from your next message.",
+            "configAtOnce": "Agents at once: {count}. It applies from the next agent."
         }
     },
     "temporary": {
@@ -2614,8 +2645,18 @@
             "too_many": "You have as many subagents running as you may. Wait for one to end.",
             "unknown_type": "There is no subagent of that kind.",
             "no_model": "None of that agent's models can be used now.",
-            "not_resumable": "That subagent cannot be continued."
-        }
+            "not_resumable": "That subagent cannot be continued.",
+            "size_cap": "You asked for fewer agents for this task."
+        },
+        "counter": {
+            "of": "Agents {started} of {cap} - {running} running",
+            "aiming": "Agents {started} - aiming under {aim} ({size})",
+            "plain": "Agents {started} - {running} running"
+        },
+        "large": "Large workflow",
+        "largeHint": "{count} agents started for this message. Stop them if that is more than you meant.",
+        "stopAll": "Stop all",
+        "stopAllFailed": "Couldn't stop the agents. Try again."
     },
     "ask": {
         "title": "Polar asks you",

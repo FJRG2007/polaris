@@ -47,6 +47,13 @@ export const pluginNoteSchema = z.object({
     text: z.string().trim().min(1).max(200)
 });
 
+/** Which of its device's pages is shown, and the setting each control reads from there (`button1` -> `page2Button1`). */
+export const pluginPageSchema = z.object({
+    index: z.number().int().min(0).max(7),
+    count: z.number().int().min(2).max(8),
+    slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
+});
+
 export const pluginMessageSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("ready") }),
     z.object({ type: z.literal("log"), level: z.enum(["info", "warn", "error"]), text: z.string().max(2_000) }),
@@ -57,7 +64,9 @@ export const pluginMessageSchema = z.discriminatedUnion("type", [
         type: z.literal("state"),
         knobs: z.array(z.object({ label: z.string().max(80), volume: z.number().int().min(0).max(100).nullable(), muted: z.boolean() })).max(8),
         /** A status line under one of its settings groups (a connection it keeps, say), in the app's language. */
-        notes: z.array(pluginNoteSchema).max(8).optional()
+        notes: z.array(pluginNoteSchema).max(8).optional(),
+        /** The page its controls are on, once there is more than one: `slots` names the setting each control runs from on it. */
+        page: pluginPageSchema.optional()
     }),
     /** What each channel plays now, 0-100 or null, sent only while a page watches (`watch`). */
     z.object({ type: z.literal("levels"), levels: z.array(z.number().int().min(0).max(100).nullable()).max(8) }),
@@ -103,4 +112,4 @@ export function judgeCall(granted: readonly PluginPermission[], method: string, 
 }
 
 /** A plugin's live values, as its newest `state` message carried them. */
-export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"]; readonly notes?: readonly z.infer<typeof pluginNoteSchema>[] };
+export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"]; readonly notes?: readonly z.infer<typeof pluginNoteSchema>[]; readonly page?: z.infer<typeof pluginPageSchema> };

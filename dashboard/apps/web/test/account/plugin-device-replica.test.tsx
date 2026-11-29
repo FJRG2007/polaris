@@ -24,13 +24,13 @@ vi.mock("@polaris/ui", async (importOriginal) => ({ ...(await importOriginal<obj
 vi.mock("@/components/confirm-dialog", () => ({ useConfirm: () => [async () => false, null] }));
 
 const { PluginPage } = await import("@/app/(app)/account/plugins/plugins-view");
-const { replicaDrop, replicaLayout } = await import("@/app/(app)/account/plugins/device-replica");
+const { pagedLayout, replicaDrop, replicaLayout } = await import("@/app/(app)/account/plugins/device-replica");
 const { resetPluginsCache, resetPluginSettingsCache } = await import("@/lib/device-plugins-client");
 
 const raw = JSON.parse(readFileSync(join(process.cwd(), "../../../clients/device-plugins/hercules-stream100/manifest.json"), "utf8")) as Record<string, unknown>;
 const manifest = readPluginManifest(raw)!;
 
-function open(setSetting: (id: string, key: string, value: unknown) => Promise<unknown>) {
+function open(setSetting: (id: string, key: string, value: unknown) => Promise<unknown>, live: unknown = null) {
     desktop.bridge = {
         plugins: {
             get: async () => ({
@@ -44,7 +44,8 @@ function open(setSetting: (id: string, key: string, value: unknown) => Promise<u
             settings: async () => ({}),
             setSetting,
             setEnabled: vi.fn(async () => true),
-            uninstall: vi.fn(async () => true)
+            uninstall: vi.fn(async () => true),
+            ...(live ? { live: async () => live, onLive: () => () => undefined } : {})
         }
     };
     return render(<PluginPage id={manifest.id} />);
@@ -155,6 +156,30 @@ describe("the device replica", () => {
         fireEvent.click(within(library).getByRole("button", { name: "plugins.action.camera" }));
         await waitFor(() => expect(setSetting).toHaveBeenCalledWith(manifest.id, "press3", "call.camera"));
         expect(setSetting).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads each button and press from the page the device is on", () => {
+        const second = { button1: "page2Button1", press2: "page2Press2", button3: "nowhere", button4: "knob1" };
+        const paged = pagedLayout(layout, manifest, second);
+        expect(paged.buttons.map((button) => button.key)).toEqual(["page2Button1", "button2", "button3", "button4"]);
+        expect(paged.knobs.map((knob) => [knob.turn?.key, knob.press?.key])[1]).toEqual(["knob2", "page2Press2"]);
+        // The first page, or an app older than pages: the layout as declared.
+        expect(pagedLayout(layout, manifest, null)).toBe(layout);
+        expect(pagedLayout(layout, manifest, {})).toBe(layout);
+    });
+
+    it("draws the second page's controls while the device shows it, and says which page it is", async () => {
+        const live = {
+            knobs: [],
+            page: { index: 1, count: 2, slots: { button1: "page2Button1", button2: "page2Button2", button3: "page2Button3", button4: "page2Button4", press1: "page2Press1", press2: "page2Press2", press3: "page2Press3", press4: "page2Press4" } }
+        };
+        const setSetting = app();
+        open(setSetting, live);
+        expect(await screen.findByText(/plugins.replica.page/)).toBeTruthy();
+        const buttons = screen.getByRole("region", { name: "Botones iluminados" });
+        const library = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        dragOnto(within(library).getByRole("button", { name: "plugins.action.camera" }), within(buttons).getAllByRole("button")[0]!);
+        await waitFor(() => expect(setSetting).toHaveBeenCalledWith(manifest.id, "page2Button1", "call.camera"));
     });
 
     it("shelves the device's own actions apart from the custom ones", async () => {

@@ -3,12 +3,13 @@
 /**
  * A venue's money settings: country, currency, tax classes and their rates,
  * whether menu prices include the tax, and cash rounding. Picking a country
- * fills everything from its preset; every field stays editable after.
+ * fills everything from its preset; every field stays editable after. Also
+ * the venue's own ways to pay and its tipping.
  */
 
 import { useState } from "react";
 import type { VenueView } from "../lib/catalog";
-import { useHospitalityFormat } from "./format";
+import { useDetectedCountry, useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
 import { TOUCH } from "./touch";
@@ -17,19 +18,14 @@ import { Button, Input, Select, Switch, cn } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
+import { StaffPanel } from "./staff-panel";
+import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
-import { PRESET_COUNTRIES, TAX_CLASSES, detectCountry, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
+import { TendersEditor, TipsEditor } from "./payment-settings";
+import { tendersProblem, typedPercents, type Tender } from "../model/tenders";
+import { PRESET_COUNTRIES, TAX_CLASSES, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
-
-/** The country this device suggests: the Polaris time zone preference, else the browser's, else the language. */
-export function useDetectedCountry(): string {
-    const format = useHospitalityFormat();
-    const preferred = format.preferences.timeZone;
-    const zone = preferred && preferred !== "auto" ? preferred : Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const locales = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? []), navigator.language];
-    return detectCountry({ timeZone: zone, locales });
-}
 
 /** "21" or "5,5" typed -> basis points; null when it is not a rate. */
 export function typedRate(text: string): number | null {
@@ -56,9 +52,18 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const [freeAfterPaying, setFreeAfterPaying] = useState(v.freeAfterPaying);
     const [voidReasons, setVoidReasons] = useState<string[]>(v.voidReasons);
     const [compReasons, setCompReasons] = useState<string[]>(v.compReasons);
+    const [staffMode, setStaffMode] = useState<StaffMode>(v.staffMode);
     const [caps, setCaps] = useState<Record<LimitRole, string>>(
         () => Object.fromEntries(LIMIT_ROLES.map((r) => [r, v.discountLimits[r] ? rateText(v.discountLimits[r]) : ""])) as Record<LimitRole, string>
     );
+    // A venue drawn from what an older server sent has no payment settings: they are neither shown nor saved,
+    // so a save from it never switches off the tips the venue has.
+    const payments = Array.isArray(v.tenders) && typeof v.tipsEnabled === "boolean" && Array.isArray(v.tipPercents);
+    const [tenders, setTenders] = useState<Tender[]>(payments ? v.tenders : []);
+    const [savedTenders] = useState<ReadonlySet<string>>(() => new Set(tenders.map((x) => x.id)));
+    const [tipsEnabled, setTipsEnabled] = useState(payments && v.tipsEnabled);
+    const [tipText, setTipText] = useState(payments ? v.tipPercents.join(", ") : "");
+    const tipPercents = typedPercents(tipText);
     const start: TaxRates = v.taxRates ?? (v.country ? {} : presetFor(v.country || detected).rates);
     const [rates, setRates] = useState<Record<TaxClass, string>>(
         () => Object.fromEntries(TAX_CLASSES.map((c) => [c, rateText(start[c])])) as Record<TaxClass, string>
@@ -77,7 +82,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const badRate = parsed.some(([, text, bp]) => text.trim() !== "" && bp === null);
     const capped = LIMIT_ROLES.map((r) => [r, caps[r], caps[r].trim() === "" ? 0 : typedRate(caps[r])] as const);
     const badCap = capped.some(([, , bp]) => bp === null);
-    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap;
+    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap && tendersProblem(tenders) === null && (!tipsEnabled || tipPercents !== null);
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
     const options = [
         ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
@@ -108,7 +113,16 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                             freeAfterPaying,
                             voidReasons,
                             compReasons,
+                            staffMode,
                             discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
+                            ...(payments
+                                ? {
+                                      tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
+                                      tipsEnabled,
+                                      // Tips off and the field left half typed: the venue keeps the ones it had.
+                                      tipPercents: tipPercents ?? v.tipPercents
+                                  }
+                                : {}),
                             taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
                         }),
                     t("errors.saveFailed")
@@ -188,6 +202,20 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                         </Field>
                     ))}
                 </div>
+            </fieldset>
+            {payments ? (
+                <>
+                    <TendersEditor value={tenders} saved={savedTenders} onChange={setTenders} />
+                    <TipsEditor enabled={tipsEnabled} percents={tipText} valid={tipPercents !== null} onEnabled={setTipsEnabled} onPercents={setTipText} />
+                </>
+            ) : null}
+            <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                <legend className="mb-1 text-sm font-semibold">{t("staff.modeTitle")}</legend>
+                <Field label={t("staff.mode")}>
+                    <Select value={staffMode} onValueChange={(m) => setStaffMode(m as StaffMode)} options={STAFF_MODES.map((m) => ({ value: m, label: t(`staff.modes.${m}`) }))} />
+                </Field>
+                <p className="text-xs text-muted-foreground">{t(`staff.modeHints.${staffMode}`)}</p>
+                {staffMode !== "none" ? <StaffPanel venueId={v.id} mode={staffMode} /> : null}
             </fieldset>
             <ManagersPanel venueId={v.id} />
             <PrintersPanel venueId={v.id} />

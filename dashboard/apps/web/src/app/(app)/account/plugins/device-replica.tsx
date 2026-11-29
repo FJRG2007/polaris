@@ -132,6 +132,25 @@ export function replicaDrop(drag: ReplicaDrag, target: ReplicaSlot, slots: Reado
 
 const DRAG_TYPE = "application/x-polaris-device-action";
 
+/**
+ * The layout with each control the device's current page moves elsewhere
+ * (`slots`: `button1` -> `page2Button1`) swapped for that setting, when the
+ * manifest has it and it is of the same kind; anything else stays.
+ */
+export function pagedLayout(layout: ReplicaLayout, manifest: Pick<PluginManifest, "settings">, slots: Readonly<Record<string, string>> | null): ReplicaLayout {
+    if (!slots || Object.keys(slots).length === 0) return layout;
+    const swap = <T extends ReplicaSlot>(setting: T | null): T | null => {
+        if (!setting || !Object.hasOwn(slots, setting.key)) return setting;
+        const other = manifest.settings.find((candidate) => candidate.key === slots[setting.key]);
+        return other && other.kind === setting.kind ? (other as T) : setting;
+    };
+    return {
+        ...layout,
+        knobs: layout.knobs.map((knob) => ({ turn: swap(knob.turn), press: swap(knob.press) })),
+        buttons: layout.buttons.map((button) => swap(button) ?? button)
+    };
+}
+
 interface ReplicaProps {
     readonly manifest: PluginManifest;
     readonly layout: ReplicaLayout;
@@ -150,8 +169,11 @@ interface ReplicaProps {
 }
 
 /** The device with its controls in place, the actions to drag onto them, and the selected control's pickers. */
-export function DeviceReplica({ manifest, layout, values, live = null, levels = null, frame = null, locale, onChange, control }: ReplicaProps) {
+export function DeviceReplica({ manifest, layout: declared, values, live = null, levels = null, frame = null, locale, onChange, control }: ReplicaProps) {
     const t = useTranslations("account");
+    const page = live?.page ?? null;
+    // The controls as the page the device is on has them: on the second, a button reads from its page-2 setting.
+    const layout = useMemo(() => pagedLayout(declared, manifest, page?.slots ?? null), [declared, manifest, page?.slots]);
     const extra = useDeviceActionOptions();
     const slots = useMemo(() => {
         const all = new Map<string, ReplicaSlot>();
@@ -171,7 +193,14 @@ export function DeviceReplica({ manifest, layout, values, live = null, levels = 
     const [over, setOver] = useState<string | null>(null);
     const [find, setFind] = useState("");
 
-    const current = selected ? (slots.get(selected) ?? null) : null;
+    // A control selected on the other page stays selected as this page's same control.
+    const [moved, setMoved] = useState<Readonly<Record<string, string>>>({});
+    if (page?.slots && Object.keys(page.slots).length > 0 && page.slots !== moved) setMoved(page.slots);
+    const sameControl = (key: string) => {
+        if (Object.hasOwn(moved, key)) return moved[key] ?? key;
+        return Object.keys(moved).find((from) => moved[from] === key) ?? key;
+    };
+    const current = selected ? (slots.get(selected) ?? slots.get(sameControl(selected)) ?? null) : null;
     const labelOf = (setting: ReplicaSlot) => pluginText(setting.label, locale);
     const valueLabel = (setting: ReplicaSlot): string => {
         const value = values[setting.key] ?? null;
@@ -251,7 +280,7 @@ export function DeviceReplica({ manifest, layout, values, live = null, levels = 
                 id={pluginSettingAnchor(slot.key)}
                 type="button"
                 draggable
-                aria-pressed={selected === slot.key}
+                aria-pressed={current?.key === slot.key}
                 aria-label={say(t, "replica.holds", { name: labelOf(slot), value: valueLabel(slot) })}
                 title={say(t, "replica.holds", { name: labelOf(slot), value: valueLabel(slot) })}
                 onClick={() => setSelected(slot.key)}
@@ -267,7 +296,7 @@ export function DeviceReplica({ manifest, layout, values, live = null, levels = 
                     shape === "key" && "aspect-[4/3] w-full max-w-24 rounded-lg p-2",
                     shape !== "ring" && (lit ? "border-primary bg-primary/15" : "border-border bg-background"),
                     shape === "ring" && "border-border",
-                    selected === slot.key && "border-foreground",
+                    current?.key === slot.key && "border-foreground",
                     target.can && "border-dashed border-primary",
                     over === slot.key && "bg-primary/25"
                 )}
@@ -295,6 +324,11 @@ export function DeviceReplica({ manifest, layout, values, live = null, levels = 
                         ) : (
                             <div aria-hidden className="aspect-[480/272] w-3/5 max-w-64 rounded-md border-2 border-border bg-foreground/85" />
                         )}
+                        {page ? (
+                            <p className={cn(settingType.small, "text-foreground-subtle")} aria-live="polite">
+                                {say(t, "replica.page", { index: page.index + 1, count: page.count })}
+                            </p>
+                        ) : null}
                         {layout.knobs.length > 0 && layout.dials ? (
                             <div id={pluginGroupAnchor(layout.dials.key)} role="region" aria-label={pluginText(layout.dials.label, locale)} className="grid w-full min-w-0 scroll-mt-24 grid-cols-4 gap-2 sm:gap-4">
                                 {layout.knobs.map((knob, index) => (

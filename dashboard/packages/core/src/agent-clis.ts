@@ -507,6 +507,41 @@ export function agentEffortArgs(cliId: string, level: string | null | undefined)
     return [support.flag, level];
 }
 
+/** Most subagents a person may let run at once, as Polar's settings offer it. */
+export const AGENT_CONCURRENCY_MAX = 20;
+/** Claude Code's size guidelines (`workflowSizeGuideline`). */
+export const WORKFLOW_SIZE_GUIDELINES = ["unrestricted", "small", "medium", "large"] as const;
+
+function concurrencyOf(max: number | null | undefined): number | null {
+    return typeof max === "number" && Number.isInteger(max) && max >= 1 && max <= AGENT_CONCURRENCY_MAX ? max : null;
+}
+
+/**
+ * The words that cap how many subagents a tool runs at once, on the setting
+ * its docs name: Codex's `agents.max_concurrent_threads_per_session`, as a
+ * `-c key=value` override (https://learn.chatgpt.com/docs/agent-configuration/subagents,
+ * https://learn.chatgpt.com/docs/developer-commands?surface=cli). None for a
+ * tool without one, or no number - the tool's own default then holds.
+ */
+export function agentConcurrencyArgs(cliId: string, max: number | null | undefined): string[] {
+    const count = concurrencyOf(max);
+    if (count === null) return [];
+    if (cliId === "codex") return ["-c", `agents.max_concurrent_threads_per_session=${count}`];
+    return [];
+}
+
+/**
+ * The same through the environment: Claude Code's
+ * `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`
+ * (https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit).
+ */
+export function agentConcurrencyEnv(cliId: string, max: number | null | undefined): Record<string, string> {
+    const count = concurrencyOf(max);
+    if (count === null) return {};
+    if (cliId === "claude") return { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(count) };
+    return {};
+}
+
 /** See `AgentCli.model`. Exactly one of `env` and `flag`. */
 export interface AgentModelSupport {
     /** The provider's id in the public model index (models.dev). */

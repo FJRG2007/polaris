@@ -13,6 +13,7 @@ import { polarInputSchema } from "@/lib/polar/tool-input";
 import { noticeSubagentEnd } from "@/lib/polar/run-notices";
 import { typesDescription } from "@/lib/polar/subagents/types";
 import { runSubagent, type SubagentHost } from "@/lib/polar/subagents/runner";
+import { sizeCapSentence, startsPerTurn } from "@/lib/polar/subagents/sizing";
 
 // The output is checked with `taskOutputSchema` where it is read back
 // (`readTaskOutput`); as the tool's `outputSchema` it recurses past the
@@ -24,10 +25,18 @@ export function refusedOutput(refusal: string, name = ""): shared.TaskOutput {
     return { ...shared.erroredTask(), name, startedAt: now, endedAt: now, refusal };
 }
 
+/** A refusal for a host: the prompt's ceiling is said with its number. */
+function refusedFor(host: SubagentHost, refusal: string, name = ""): shared.TaskOutput {
+    const output = refusedOutput(refusal, name);
+    return refusal === "size_cap" ? { ...output, summary: sizeCapSentence(host.budget?.cap ?? 0) } : output;
+}
+
 const REFUSALS: Record<string, string> = {
     invalid: "The task could not be read; give it a description and a prompt.",
-    per_turn: `This turn already started ${shared.SUBAGENTS_PER_TURN} subagents; do the rest yourself.`,
-    too_many: `The person already has ${shared.SUBAGENTS_MAX} subagents running; wait for one or do it yourself.`,
+    per_turn: "This turn already started as many subagents as one turn may; do the rest yourself.",
+    too_many:
+        "Concurrent subagent limit reached: the person already has as many subagents running as they allow. Do not retry now; do it yourself or wait for one to finish.",
+    size_cap: "The person asked for fewer subagents for this task than this would make. Do the rest yourself; do not retry.",
     unknown_type: "There is no subagent type by that name; use one listed in the tool's description.",
     no_model: "None of that subagent's models can be used now; do it yourself or pick another type.",
     not_resumable: "That subagent cannot be continued: it is still running, or it is not in this chat."
@@ -35,6 +44,7 @@ const REFUSALS: Record<string, string> = {
 
 /** What the parent model reads back: the summary, never the steps. */
 export function taskModelText(output: shared.TaskOutput): string {
+    if (output.refusal === "size_cap" && output.summary) return output.summary;
     if (output.refusal) return REFUSALS[output.refusal] ?? "The subagent could not start.";
     const who = `Subagent "${output.name}" (id ${output.id})`;
     if (output.status === "running")
@@ -55,9 +65,10 @@ const DESCRIPTION = [
     "Types:"
 ].join("\n");
 
-/** The task tool for a turn, or none when this depth may not delegate. */
+/** The task tool for a turn, or none when this depth may not delegate or the
+ *  person asked for no subagents. */
 export function polarTaskTools(host: SubagentHost): ToolSet {
-    if (host.depth >= shared.SUBAGENT_MAX_DEPTH) return {};
+    if (host.depth >= shared.SUBAGENT_MAX_DEPTH || host.budget?.cap === 0) return {};
     return {
         [shared.TASK_TOOL]: tool({
             description: `${DESCRIPTION}\n${typesDescription(host.types)}`,
@@ -72,7 +83,12 @@ export function polarTaskTools(host: SubagentHost): ToolSet {
                     yield refusedOutput("invalid");
                     return;
                 }
-                if (host.started.count >= shared.SUBAGENTS_PER_TURN) {
+                const cap = host.budget?.cap ?? null;
+                if (cap !== null && host.started.count >= cap) {
+                    yield refusedFor(host, "size_cap");
+                    return;
+                }
+                if (host.started.count >= startsPerTurn(host.budget ?? null, shared.SUBAGENTS_PER_TURN)) {
                     yield refusedOutput("per_turn");
                     return;
                 }
@@ -97,7 +113,7 @@ export function polarTaskTools(host: SubagentHost): ToolSet {
                         new Promise<null>((resolve) => (wake = () => resolve(null)))
                     ]);
                     if (typeof first === "string") {
-                        yield refusedOutput(first, input.type);
+                        yield refusedFor(host, first, input.type);
                         return;
                     }
                     void run.then((end) => {
@@ -121,7 +137,7 @@ export function polarTaskTools(host: SubagentHost): ToolSet {
                     }
                 }
                 const end = await run;
-                yield typeof end === "string" ? refusedOutput(end, input.type) : end;
+                yield typeof end === "string" ? refusedFor(host, end, input.type) : end;
             }
         })
     };

@@ -44,6 +44,7 @@ model User {
     translateHistory  TranslateHistory[]
     translateGlossaries TranslateGlossary[]
     translateKeepList TranslateKeepList?
+    devicePluginProfiles DevicePluginProfile[]
     polarToolGrants   PolarToolGrant[]
     polarChatCalls    PolarChatCall[]
     polarCommentCalls PolarCommentCall[]
@@ -18297,6 +18298,13 @@ model PolarSubagentRun {
     delivered    Boolean     @default(false)
     startedAt    DateTime    @default(now())
     endedAt      DateTime?
+    // Touched while a process holds the run, so another process can tell a
+    // live run from one left by a process that is gone. Null on rows written
+    // before it existed, which read by startedAt.
+    heartbeatAt  DateTime?
+    // Set when the person stops it from a process that does not hold it; the
+    // one that does reads it with its heartbeat and stops the run.
+    stopRequestedAt DateTime?
 
     @@index([threadId, startedAt])
     @@index([userId, status])
@@ -18405,6 +18413,14 @@ model PolarPreference {
     // Whether a Code session suggests the next message after each turn
     // (apps/web/src/lib/polar/code-suggestion.ts).
     codeSuggestions Boolean @default(true)
+    // How many subagents Polar aims for when it splits a task, as Claude
+    // Code's workflowSizeGuideline: unrestricted, small, medium or large
+    // (apps/web/src/lib/polar/subagents/sizing.ts). Null is the default,
+    // medium. Advice to the model; a ceiling typed in a prompt is enforced.
+    workflowSize   String?
+    // Most subagents this person may have running at once, 1-20. Null is the
+    // default in code (AGENTS_AT_ONCE_DEFAULT).
+    maxConcurrentAgents Int?
     updatedAt      DateTime @updatedAt
 }
 
@@ -18970,6 +18986,26 @@ model TranslateKeepList {
     user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     terms     Json     @default("[]")
     updatedAt DateTime @updatedAt
+}
+
+// A device plugin's profile kept on the account (Polaris for desktop's
+// Stream 100 profiles), so every computer signed in to it has the same ones.
+// `revision` goes up by one on every change and a change made from an older
+// one is refused. A deleted profile keeps its row with no file, so the other
+// computers delete it too; those rows go after 180 days.
+model DevicePluginProfile {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    userId    String    @db.Uuid
+    user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    plugin    String
+    profileId String
+    revision  Int
+    file      Json?
+    deletedAt DateTime?
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+
+    @@unique([userId, plugin, profileId])
 }
 
 // A badge an administrator made for this instance: a name, a sentence and one
@@ -19907,6 +19943,8 @@ model HospitalityProduct {
     // Modifier groups: [{ id, name, min, max, options: [{ id, name, price }] }].
     modifiers   Json?
     available   Boolean  @default(true)
+    // When it is sold: days, hours and channels (model/availability); null is always.
+    schedule    Json?
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20001,6 +20039,11 @@ model HospitalityOrder {
     allergies     String[]  @default([])
     // The paid check's receipt link (the QR on the paper and the customer screen), made on first use.
     receiptToken  String?   @unique
+    // Service charge (basis points) copied from the venue when the check opened.
+    serviceBp     Int       @default(0)
+    promoCode     String    @default("")
+    // Manual promotions staff applied to this check.
+    promoIds      String[]  @default([])
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
@@ -20045,6 +20088,11 @@ model HospitalityOrderLine {
     sentAt    DateTime?
     readyAt   DateTime?
     createdAt DateTime  @default(now())
+    // What a promotion takes off this line, and its name; recomputed by lib/pricing.
+    promoOff  Int       @default(0)
+    promoName String    @default("")
+    // The area surcharge on this line, frozen like the price once it is sent.
+    surcharge Int       @default(0)
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -20101,6 +20149,8 @@ model HospitalityRefund {
     method         String
     accountId      String?  @db.Uuid
     amount         Int
+    // The tip given back with it (never part of the sale it refunds).
+    tip            Int      @default(0)
     // The lines given back, when it is by item.
     lineIds        String[] @default([]) @db.Uuid
     reason         String
@@ -20313,6 +20363,20 @@ model HospitalityVenue {
     // How much each role may discount alone, in basis points: { waiter, bar, cashier }.
     // Null: nothing, every discount needs a manager.
     discountLimits    Json?
+    serviceBp         Int     @default(0)
+    // best (one promotion, the biggest saving) or stack.
+    promoStacking     String  @default("best")
+    // IANA zone for happy hours; empty follows the country.
+    timeZone          String  @default("")
+    // Minutes after midnight the business day ends: a sale at 02:00 counts for
+    // the day before until then (reports, "today", the day comparisons).
+    dayEndsAt         Int     @default(360)
+    // The venue's own ways to pay (meal vouchers, gift cards...): [{ id, name, inDrawer,
+    // change, refundSameWay, archived }]. A payment with one is stored as "tender:<id>".
+    tenders           Json?
+    // Tips offered at payment and suggested on the bill; off until the venue turns them on.
+    tipsEnabled       Boolean @default(false)
+    tipPercents       Int[]   @default([5, 10, 15])
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
@@ -20363,6 +20427,9 @@ model HospitalityDevice {
     revokedAt   DateTime?
     createdById String?   @db.Uuid
     createdAt   DateTime  @default(now())
+    // The staff profile serving on it now (venue staffMode tap, pin or shift); null: the device itself.
+    staffId     String?   @db.Uuid
+    staffSince  DateTime?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
@@ -20409,6 +20476,11 @@ model HospitalityArea {
     // Ticket texts; empty inherits the venue's.
     header      String   @default("")
     footer      String   @default("")
+    // none, percent (basis points of the price) or amount (cents per item).
+    surchargeKind  String @default("none")
+    surchargeValue Int    @default(0)
+    // Shown on each table's check in this area, never enforced.
+    minimumSpend   Int    @default(0)
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20417,6 +20489,36 @@ model HospitalityArea {
     overrides HospitalityAreaOverride[]
 
     @@index([venueId, position])
+}
+
+// A promotion of a venue: multibuy (buy N pay M), combo (slots at a fixed price),
+// percent or amount off; optionally by day/time, dates, channel, code, or manual.
+model HospitalityPromotion {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    venueId     String   @db.Uuid
+    name        String
+    kind        String
+    value       Int      @default(0)
+    buy         Int      @default(0)
+    pay         Int      @default(0)
+    productIds  String[] @default([])
+    categoryIds String[] @default([])
+    slots       Json?
+    days        Int[]    @default([])
+    fromMinute  Int?
+    toMinute    Int?
+    startsOn    String?
+    endsOn      String?
+    channels    String[] @default([])
+    code        String?
+    manual      Boolean  @default(false)
+    roles       String[] @default([])
+    active      Boolean  @default(true)
+    position    Float    @default(0)
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([venueId, active])
 }
 
 // The third layer of a price: catalogue -> venue override -> area override.
@@ -20483,6 +20585,32 @@ model HospitalityStaff {
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
     @@index([venueId, active])
+}
+
+// The menu's own trail: every bulk price change and import, who made it and what
+// it changed, so a change can be undone once. Append-only (a trigger refuses
+// updates and deletes); an undo is a row of its own pointing at what it reverts.
+model HospitalityCatalogChange {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    // prices, prices.undo, import.
+    kind      String
+    actorId   String?  @db.Uuid
+    actorName String   @default("")
+    // prices: { change, steps: [{ id, from, to }] }; import: the report.
+    payload   Json     @default("{}")
+    // Set on an undo; unique, so a change is undone once even when two people press Undo together.
+    revertsId String?  @unique @db.Uuid
+    at        DateTime @default(now())
+
+    @@index([at])
+}
+
+// The column match last used for a spreadsheet with these headers, from this program.
+model HospitalityImportMapping {
+    // "<source>:<hash of the folded header row>".
+    key       String   @id
+    columns   Json
+    updatedAt DateTime @updatedAt
 }
 
 // A receipt or kitchen printer the dashboard prints to (lib/receipt-print).

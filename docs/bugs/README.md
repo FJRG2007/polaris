@@ -124,3 +124,7 @@ Security findings are not kept here; they live in
 | BUG-0118 | A long hospitality dialog title runs under the close button | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-29 |
 | BUG-0119 | Floor-plan tables and their chairs drawn on top of each other | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/floor-layout.ts | 2026-11-29 |
 | BUG-0120 | The hospitality image picker shows images that do not load, and the rest are poor | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/image-library-dialog.tsx | 2026-11-29 |
+| BUG-0121 | One product's CI holds back another product's release (dashboard image unpublished for hours) | CI | Fixed, watching | .github/workflows/dashboard-publish.yml | 2026-11-29 |
+| BUG-0122 | Pay sat disabled next to Send with no reason given | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
+| BUG-0123 | On a phone the menu was a 144 px strip and jumped when an item was added | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
+| BUG-0124 | Every hospitality screen scrolled the whole page, tabs included | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/frame.tsx | 2026-11-29 |

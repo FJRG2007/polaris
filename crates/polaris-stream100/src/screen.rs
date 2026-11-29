@@ -166,6 +166,16 @@ pub struct Screen {
     pub idle: Option<Idle>,
     /// How it looks: colours, label size and pictures.
     pub theme: std::sync::Arc<Theme>,
+    /// Which page the buttons and presses are on, marked on the knobs page
+    /// once there is more than one.
+    pub page: PageMark,
+}
+
+/// The page shown (`index`, from 0) out of `count`; a count under 2 marks nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PageMark {
+    pub index: u8,
+    pub count: u8,
 }
 
 impl Screen {
@@ -704,12 +714,15 @@ pub fn render(screen: &Screen) -> Option<IndexedFrame> {
         (DisplayMode::NowPlaying, _, Some(playing)) => {
             playing_page(&mut canvas, playing, screen.locale)
         }
-        _ => mixer_page(
-            &mut canvas,
-            &screen.knobs,
-            &screen.buttons,
-            &screen.button_icons,
-        ),
+        _ => {
+            mixer_page(
+                &mut canvas,
+                &screen.knobs,
+                &screen.buttons,
+                &screen.button_icons,
+            );
+            page_mark(&mut canvas, screen.page);
+        }
     }
     Some(canvas.finish())
 }
@@ -807,6 +820,35 @@ fn mixer_page(
             let top = BAR_TOP + bar_height + (ACTION_ZONE - ACTION_CAP) / 2 + 2;
             canvas.action(name, icons[index], center, top, ACTION_CAP, 12);
         }
+    }
+}
+
+/// One dot per page under the bars, the page shown lit, as Stream Control
+/// marks its pages.
+const PAGE_DOT: usize = 6;
+const PAGE_GAP: usize = 8;
+
+fn page_mark(canvas: &mut Canvas<'_>, mark: PageMark) {
+    let count = usize::from(mark.count.min(8));
+    if count < 2 {
+        return;
+    }
+    let span = count * PAGE_DOT + (count - 1) * PAGE_GAP;
+    let left = (WIDTH - span) / 2;
+    let top = BAR_TOP + BAR_HEIGHT + (HEIGHT - BAR_TOP - BAR_HEIGHT - PAGE_DOT) / 2;
+    for dot in 0..count {
+        let role = if dot == usize::from(mark.index) {
+            FILL
+        } else {
+            TRACK
+        };
+        canvas.rect(
+            left + dot * (PAGE_DOT + PAGE_GAP),
+            top,
+            PAGE_DOT,
+            PAGE_DOT,
+            role,
+        );
     }
 }
 

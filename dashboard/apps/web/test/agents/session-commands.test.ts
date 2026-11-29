@@ -787,6 +787,14 @@ describe("claudeHookSettings", () => {
         };
         expect(settings.hooks.PreToolUse?.[0]?.matcher).toBe("*");
     });
+
+    it("writes the person's size guideline under Claude Code's own key, and nothing for the default", () => {
+        expect(claudeHookSettings("/w/hook.sh", { workflowSize: "large" })).toMatchObject({
+            workflowSizeGuideline: "large"
+        });
+        expect(claudeHookSettings("/w/hook.sh")).not.toHaveProperty("workflowSizeGuideline");
+        expect(claudeHookSettings("/w/hook.sh", { workflowSize: "huge" })).not.toHaveProperty("workflowSizeGuideline");
+    });
 });
 
 describe("normalizeHookEvent", () => {

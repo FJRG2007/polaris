@@ -89,8 +89,9 @@ export function KitchenScreen() {
     };
 
     return (
-        <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
+        // The heading and station picker stay put; only the tickets scroll, so a cook never loses the station.
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
                 <h1 className="min-w-0 flex-1 truncate text-lg font-semibold 2xl:text-2xl">
                     {t("tabs.kitchen")}
                     {tickets && tickets.length > 0 ? <span className={cn(settingType.small, "ms-2 font-normal text-muted-foreground tabular-nums 2xl:text-lg")}>{t("kitchen.count", { count: tickets.length })}</span> : null}
@@ -117,6 +118,7 @@ export function KitchenScreen() {
                     </Button>
                 ) : null}
             </div>
+            <div data-kitchen-tickets className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
             {failed && tickets === null ? (
                 <LoadFailed message={failed} onRetry={load} />
             ) : tickets === null ? (
@@ -133,14 +135,14 @@ export function KitchenScreen() {
                             <article
                                 key={ticket.orderId}
                                 className={cn(
-                                    "flex min-w-0 flex-col overflow-hidden rounded-lg border bg-background shadow-sm",
+                                    "flex max-h-[80dvh] min-w-0 flex-col overflow-hidden rounded-lg border bg-background shadow-sm",
                                     waited >= 20 ? "border-red-600" : waited >= 10 ? "border-amber-500" : "border-border"
                                 )}
                                 aria-label={ticket.table}
                             >
                                 <header
                                     className={cn(
-                                        "flex min-w-0 items-center gap-3 border-b px-3 py-2",
+                                        "flex min-w-0 shrink-0 items-center gap-3 border-b px-3 py-2",
                                         waited >= 20 ? "bg-red-600 text-white" : waited >= 10 ? "bg-amber-400 text-amber-950" : "bg-green-600/10 text-foreground"
                                     )}
                                 >
@@ -150,7 +152,7 @@ export function KitchenScreen() {
                                     <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums 2xl:text-2xl"><Clock className="size-4 2xl:size-6" aria-hidden /> {t("kitchen.minutes", { count: waited })}</span>
                                 </header>
                                 <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg 2xl:text-2xl" : "2xl:text-xl"} />
-                                <ul className="flex flex-col">
+                                <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                                     {byCourse(ticket.lines).flatMap((group, _i, groups) => [
                                         ...(groups.length > 1
                                             ? [
@@ -182,7 +184,7 @@ export function KitchenScreen() {
                                         ))
                                     ])}
                                 </ul>
-                                <Button className={cn("m-3 2xl:h-14 2xl:text-2xl", TOUCH)} size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
+                                <Button className={cn("m-3 shrink-0 2xl:h-14 2xl:text-2xl", TOUCH)} size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
                                     <Check aria-hidden /> {t("kitchen.allReady")}
                                 </Button>
                             </article>
@@ -190,6 +192,7 @@ export function KitchenScreen() {
                     })}
                 </div>
             )}
+            </div>
         </div>
     );
 }

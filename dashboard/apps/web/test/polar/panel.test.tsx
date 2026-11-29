@@ -301,13 +301,13 @@ describe("the / commands", () => {
         mount();
         await ready();
         slash("/");
-        // Polar's six, the sixteen that act on the chat (with /btw and /recap),
+        // Polar's seven (with /config), the sixteen that act on the chat (with /btw and /recap),
         // then the entry that writes a new one.
-        expect(options()).toHaveLength(23);
+        expect(options()).toHaveLength(24);
         expect(screen.getByText("Keep working until a condition is met")).toBeTruthy();
         expect(options().some((option) => option?.startsWith("/btw"))).toBe(true);
         expect(options().some((option) => option?.startsWith("/recap"))).toBe(true);
-        expect(options()[22]).toMatch(/^New command/);
+        expect(options()[23]).toMatch(/^New command/);
         expect(highlighted()).toMatch(/^\/new/);
         const box = screen.getByLabelText("Message Polar");
         expect(box.getAttribute("aria-activedescendant")).toBe(

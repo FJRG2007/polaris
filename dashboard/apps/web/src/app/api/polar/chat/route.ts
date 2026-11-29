@@ -61,6 +61,8 @@ import { agentSkills, enabledSkills } from "@/lib/polar/skills/store";
 import { listAgents, polarThreadAgent } from "@/lib/polar/agents/store";
 import { agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
 import * as subagentTasks from "@/lib/polar/subagents/task-tool";
+import { turnBudget, withBudgetPart } from "@/lib/polar/subagents/turn-budget";
+import { budgetPromptLine } from "@/lib/polar/subagents/sizing";
 import { subagentTypes } from "@/lib/polar/subagents/types";
 import { takeFinishedBackground } from "@/lib/polar/subagents/store";
 import { TASK_TOOL } from "@/lib/polar/subagents/shared";
@@ -518,6 +520,9 @@ export async function POST(request: Request): Promise<Response> {
         console.error("polar: could not read the agents for subagents", error);
         return [];
     });
+    // What this prompt allows (`sizing.ts`): a ceiling typed in it is held in
+    // code, the size guideline is advice the system prompt carries.
+    const agentBudget = await turnBudget(user.id, body.data.threadId, messages);
     const taskTools = subagentTasks.polarTaskTools({
         userId: user.id,
         threadId: body.data.threadId,
@@ -555,7 +560,10 @@ export async function POST(request: Request): Promise<Response> {
                 ...routeRecord(child)
             });
         },
-        started: { count: 0 }
+        started: { count: 0 },
+        budget: agentBudget.budget,
+        budgetSince: agentBudget.since,
+        maxAgents: agentBudget.maxAgents
     });
     // What the model is sent: the discovery tools, and any tool this
     // conversation already reached for or loaded. Every one stays registered, so an
@@ -702,6 +710,7 @@ export async function POST(request: Request): Promise<Response> {
             enigma ? enigmaPrompt(enigmaSkills) : "",
             fenceSummary(compacted.summary),
             subagentTasks.finishedBackgroundPrompt(finishedBackground),
+            TASK_TOOL in taskTools ? budgetPromptLine(agentBudget.budget) : "",
             // Only on a turn asked again from an answer's row: that turn's
             // prefix is not cached, every other one is.
             refineLine(body.data.refine)
@@ -877,7 +886,9 @@ export async function POST(request: Request): Promise<Response> {
         // A turn that continues an answer keeps that answer's id.
         generateId,
         execute: ({ writer }) => {
-            const told = answer.pipeThrough(finalAnswer(finalAnswerStep, countFinalStep)).pipeThrough(failureIntoAnswer());
+            const answered = answer.pipeThrough(finalAnswer(finalAnswerStep, countFinalStep)).pipeThrough(failureIntoAnswer());
+            // The counter over the composer reads the prompt's budget from here.
+            const told = TASK_TOOL in taskTools ? answered.pipeThrough(withBudgetPart(agentBudget)) : answered;
             writer.merge(
                 activeGoal
                     ? told.pipeThrough(

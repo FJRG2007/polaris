@@ -29,7 +29,9 @@ import {
     type PluginManifest,
     type PluginPermission,
     type PluginPlatform,
-    type PluginSettingValue
+    type PluginSettingValue,
+    pluginProfileSyncMarksSchema,
+    type PluginProfileSyncMarks
 } from "@polaris/core/device-plugins";
 
 const grantedSchema = z.array(z.enum(PLUGIN_PERMISSIONS));
@@ -349,4 +351,24 @@ export async function readPluginProfilesFile(dir: string, manifest: PluginManife
 export async function writePluginProfilesFile(dir: string, id: string, profiles: PluginProfiles): Promise<void> {
     await mkdir(join(dir, "settings"), { recursive: true });
     await writeWhole(join(dir, "settings", `${id}.profiles.json`), JSON.stringify(profiles));
+}
+
+/**
+ * What this computer last agreed with the account about each profile
+ * (`planPluginProfileSync`), beside the profiles file. Lost or unreadable, it
+ * reads as none: the next round then keeps both versions of anything that
+ * differs, so nothing is lost.
+ */
+export async function readPluginProfileSyncFile(dir: string, id: string): Promise<PluginProfileSyncMarks> {
+    try {
+        const parsed = pluginProfileSyncMarksSchema.safeParse(JSON.parse(await readFile(join(dir, "settings", `${id}.profile-sync.json`), "utf8")));
+        return parsed.success ? parsed.data : {};
+    } catch {
+        return {};
+    }
+}
+
+export async function writePluginProfileSyncFile(dir: string, id: string, marks: PluginProfileSyncMarks): Promise<void> {
+    await mkdir(join(dir, "settings"), { recursive: true });
+    await writeWhole(join(dir, "settings", `${id}.profile-sync.json`), JSON.stringify(marks));
 }

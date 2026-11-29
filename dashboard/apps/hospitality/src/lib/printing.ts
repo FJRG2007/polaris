@@ -29,7 +29,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { ticketDocumentSchema, ticketToPrint, type PrintBlock } from "@polaris/core/receipt-print";
 import { lineTotal } from "../model/pricing";
-import { methodKey } from "../model/till-schemas";
+import { inDrawer, methodLabel, readTenders, readTipPercents, type Tender } from "../model/tenders";
 import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
@@ -227,16 +227,17 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
     const refund = await prisma.hospitalityRefund.findUnique({
         where: { id: refundId },
         select: {
-            kind: true, method: true, amount: true, reason: true, byName: true, approvedByName: true, confirmation: true, createdAt: true, lineIds: true,
-            order: { select: { venueId: true, ticketNo: true, lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, status: true } } } }
+            kind: true, method: true, amount: true, tip: true, reason: true, byName: true, approvedByName: true, confirmation: true, createdAt: true, lineIds: true,
+            order: { select: { venueId: true, ticketNo: true, lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, status: true, promoOff: true, promoName: true, surcharge: true } } } }
         }
     });
     if (!refund || refund.kind !== "refund") throw new HospitalityRefusal("print.notFound");
     if (actor.device && actor.venueId !== refund.order.venueId) throw new HospitalityRefusal("print.notFound");
     const venue = await prisma.hospitalityVenue.findUniqueOrThrow({
         where: { id: refund.order.venueId },
-        select: { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true }
+        select: { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true }
     });
+    const tenders = readTenders(venue.tenders);
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
@@ -255,6 +256,7 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
         refund,
         lines,
         locale,
+        drawer: inDrawer(refund.method, tenders),
         words: {
             title: t("print.refund.title"),
             ofTicket: t("print.refund.ofTicket"),
@@ -264,7 +266,7 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
             unconfirmed: t("print.refund.unconfirmed"),
             reason: t("print.refund.reason"),
             amountLine: t("print.refund.amountLine"),
-            method: t(`pay.methods.${methodKey(refund.method)}`)
+            method: methodLabel(refund.method, tenders, t)
         }
     });
     const labels = {
@@ -288,7 +290,7 @@ export async function printRefundQuietly(refundId: string, actor: Actor): Promis
         return null;
     }
 }
-export function ticketWords(t: HospitalityTranslator): TicketWords {
+export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[] = []): TicketWords {
     return {
         receiptTitle: t("print.order.receiptTitle"),
         billTitle: t("print.order.billTitle"),
@@ -302,9 +304,13 @@ export function ticketWords(t: HospitalityTranslator): TicketWords {
         due: t("print.order.due"),
         discount: t("print.order.discount"),
         rounding: t("print.order.rounding"),
+        surcharge: t("order.surcharge"),
+        service: t("order.service"),
         allergy: (list) => t("allergy.ticket", { list }),
         tax: (rate) => t("print.order.tax", { rate }),
-        method: (method) => t(`pay.methods.${methodKey(method)}`),
+        method: (method) => methodLabel(method, tenders, t),
+        tipLine: (rate) => t("pay.tipLine", { rate }),
+        tipSuggested: t("pay.tipSuggested"),
         course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course)),
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),
@@ -324,7 +330,12 @@ function ticketLabels(t: HospitalityTranslator) {
     };
 }
 
-const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true } as const;
+const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true } as const;
+
+/** The venue's tip suggestions for the bill: none when it does not take tips. */
+function billTips(venue: { tipsEnabled: boolean; tipPercents: number[] }): number[] {
+    return venue.tipsEnabled ? readTipPercents(venue.tipPercents) : [];
+}
 
 /** A check as the papers print it, with its venue. Another venue's device is answered as if it did not exist. */
 async function orderForPrint(orderId: string, actor: Actor) {
@@ -338,8 +349,8 @@ export async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, version: true, closedAt: true,
-            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true }, orderBy: { createdAt: "asc" } },
+            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true,
+            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
     });
@@ -361,6 +372,7 @@ export async function printableOrder(orderId: string) {
         note: order.note,
         discount: readDiscount(order.discount),
         taxIncluded: order.taxIncluded,
+        serviceBp: order.serviceBp,
         lines,
         payments: order.payments
     };
@@ -383,7 +395,7 @@ export async function printReceipt(orderId: string, actor: Actor, again: boolean
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
     const [t, locale, link] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale(), quietly("receipt link", () => receiptLink(orderId))]);
-    const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t), kickDrawer: !again });
+    const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t, readTenders(venue.tenders)), kickDrawer: !again, drawer: (m) => inDrawer(m, readTenders(venue.tenders)) });
     // The QR opens the same receipt on the customer's phone; a link that could not be made prints without it.
     const scannable = link ? { ...document, qr: link, footer: [...(document.footer ?? []), { text: t("receipt.scan"), align: "center" as const }] } : document;
     return send(venue.printers, till, scannable, t, again ? `receipt:${orderId}:${randomUUID()}` : `receipt:${orderId}`);
@@ -422,7 +434,7 @@ export async function readReceipt(token: string): Promise<TicketDocumentInput | 
     const found = await printableOrder(row.id);
     if (!found) return null;
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
-    return receiptTicket({ venue: found.venue, order: found.print, locale, at: found.order.closedAt ?? new Date(), words: ticketWords(t), kickDrawer: false });
+    return receiptTicket({ venue: found.venue, order: found.print, locale, at: found.order.closedAt ?? new Date(), words: ticketWords(t, readTenders(found.venue.tenders)), kickDrawer: false });
 }
 
 /** What a receipt page draws: the paper's own lines, without what only a printer does. */
@@ -449,7 +461,7 @@ export async function printBill(orderId: string, actor: Actor, again: boolean): 
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
-    const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t) });
+    const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t, readTenders(venue.tenders)), tips: billTips(venue) });
     return send(venue.printers, till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
 }
 
@@ -465,7 +477,8 @@ export async function printShift(
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
-    const document = shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values) });
+    const tenders = readTenders(venue.tenders);
+    const document = shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) });
     return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
 }
 
@@ -492,7 +505,7 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
     const outcomes: KitchenPrint = {};
     if (![...byStation.keys()].some((station) => stations[station])) return outcomes;
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
-    const words = ticketWords(t);
+    const words = ticketWords(t, readTenders(venue.tenders));
     for (const [station, lines] of byStation) {
         const printerId = stations[station];
         if (!printerId) continue;

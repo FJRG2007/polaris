@@ -11,6 +11,12 @@
  * signal), the model change (`setModel`), the permission mode (`setMode`) and
  * compaction (automatic above a budget, or `compact()` for /compact).
  *
+ * Subagents follow the same sizing as Chat (`subagents/sizing.ts`): each
+ * prompt is read for a ceiling the person typed ("use at most 5 agents"),
+ * which Task starts past it are refused with; the size guideline is a line of
+ * the system prompt; and Task calls the model makes together run at most
+ * `maxAgents` at a time rather than all at once.
+ *
  * The model is any AI SDK `LanguageModel`: in a session it is Polaris's own
  * compatible API, so the router picks keys and fallbacks for any provider; in
  * a test it is a scripted mock.
@@ -33,6 +39,51 @@ import {
 } from "@/lib/polar/native/tools";
 import type { Workspace } from "@/lib/polar/native/workspace";
 import { TranscriptWriter, type TranscriptBlock, type TranscriptBlockToolResult } from "@/lib/polar/native/transcript";
+import {
+    AGENTS_AT_ONCE_DEFAULT,
+    budgetPromptLine,
+    effectiveBudget,
+    sizeCapSentence,
+    type AgentBudget,
+    type WorkflowSize
+} from "@/lib/polar/subagents/sizing";
+
+/** At most `size` holders at once; the rest wait their turn in order. */
+export class Semaphore {
+    private active = 0;
+    private readonly waiting: (() => void)[] = [];
+
+    constructor(private readonly size: number) {}
+
+    /** Resolves with the release once a place is free; rejects if `signal`
+     *  aborts while it waits. */
+    async acquire(signal?: AbortSignal): Promise<() => void> {
+        if (this.active >= this.size) {
+            await new Promise<void>((resolve, reject) => {
+                const go = () => {
+                    signal?.removeEventListener("abort", stop);
+                    resolve();
+                };
+                const stop = () => {
+                    const index = this.waiting.indexOf(go);
+                    if (index >= 0) this.waiting.splice(index, 1);
+                    reject(signal?.reason ?? new Error("aborted"));
+                };
+                if (signal?.aborted) return stop();
+                signal?.addEventListener("abort", stop, { once: true });
+                this.waiting.push(go);
+            });
+        }
+        this.active += 1;
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            this.active -= 1;
+            this.waiting.shift()?.();
+        };
+    }
+}
 
 /** Model calls in one turn before it stops and says so. */
 export const NATIVE_MAX_STEPS = 200;
@@ -66,6 +117,10 @@ export interface NativeSessionOptions {
     readonly child?: { readonly tools: readonly NativeTool<never>[]; readonly agentId: string };
     /** The person's custom tools (`custom-tools.ts`), beside the built-in ones. */
     readonly customTools?: readonly NativeTool<never>[];
+    /** The person's size guideline; null or absent is the default. */
+    readonly workflowSize?: WorkflowSize | null;
+    /** Most subagents running at once; absent is the default. */
+    readonly maxAgents?: number;
 }
 
 export interface TurnResult {
@@ -82,6 +137,10 @@ export class NativeSession {
     private modelName: string;
     private readonly allowed = new Set<string>();
     private readonly transcript: TranscriptWriter;
+    /** What the prompt being answered allows, and how many it started. */
+    private budget: AgentBudget | null = null;
+    private started = 0;
+    private readonly agentSlots: Semaphore;
 
     constructor(private readonly options: NativeSessionOptions) {
         this.state = sessionState(options.ws.root, options.mode ?? "default");
@@ -93,6 +152,7 @@ export class NativeSession {
             options.writeTranscript,
             Boolean(options.child)
         );
+        this.agentSlots = new Semaphore(Math.max(1, options.maxAgents ?? AGENTS_AT_ONCE_DEFAULT));
     }
 
     /** The conversation as the model reads it; for tests and resume. */
@@ -141,13 +201,15 @@ export class NativeSession {
     }
 
     private systemPrompt(memory: PromptEnvironment["memory"]): string {
-        return nativeSystemPrompt({
+        const base = nativeSystemPrompt({
             ...this.options.environment,
             memory,
             cwd: this.state.cwd,
             model: this.modelName,
             planMode: this.state.mode === "plan"
         });
+        const line = this.budget && !this.options.child ? budgetPromptLine(this.budget) : "";
+        return line ? `${base}\n\n${line}` : base;
     }
 
     /** Tells Polaris the session is up and where its transcript is. */
@@ -157,7 +219,12 @@ export class NativeSession {
 
     /** One user turn, to its end, an interruption, or the step ceiling. */
     async turn(prompt: string, signal: AbortSignal): Promise<TurnResult> {
-        if (!this.options.child) await this.options.hooks.event({ ...this.base("UserPromptSubmit"), prompt });
+        if (!this.options.child) {
+            await this.options.hooks.event({ ...this.base("UserPromptSubmit"), prompt });
+            // A new prompt, a new budget: its own ceiling, else the guideline.
+            this.budget = effectiveBudget({ prompt, setting: this.options.workflowSize ?? null });
+            this.started = 0;
+        }
         this.transcript.user(prompt);
         this.messages.push({ role: "user", content: prompt });
         const maxSteps = this.options.maxSteps ?? (this.options.child ? SUBAGENT_MAX_STEPS : NATIVE_MAX_STEPS);
@@ -367,6 +434,19 @@ export class NativeSession {
     }
 
     private async subagent(task: TaskInput, signal: AbortSignal): Promise<string> {
+        const cap = this.budget?.cap ?? null;
+        if (cap !== null && this.started >= cap) return sizeCapSentence(cap);
+        this.started += 1;
+        // Calls of one reply run together, never more than `maxAgents` at once.
+        const release = await this.agentSlots.acquire(signal);
+        try {
+            return await this.runSubagent(task, signal);
+        } finally {
+            release();
+        }
+    }
+
+    private async runSubagent(task: TaskInput, signal: AbortSignal): Promise<string> {
         const agentId = randomUUID().replace(/-/g, "").slice(0, 16);
         const agentType = task.subagent_type ?? "general-purpose";
         await this.options.hooks.event({ ...this.base("SubagentStart"), agent_id: agentId, agent_type: agentType });

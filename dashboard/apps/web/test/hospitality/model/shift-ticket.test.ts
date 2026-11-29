@@ -25,6 +25,24 @@ describe("hospitality Z paper", () => {
         expect(paper.header.some((h) => h.text === "till.zCopy")).toBe(false);
     });
 
+    it("shows offers and the service charge on lines of their own, only when there were any", () => {
+        const orders = [
+            { status: "paid", total: 2200, discounts: 300, promotions: 200, service: 200, covers: 2, lines: [{ name: "Menu", quantity: 2, total: 2000, taxRateBp: 1000 }] },
+            { status: "paid", total: 1000, discounts: 100, covers: 1, lines: [{ name: "Menu", quantity: 1, total: 1000, taxRateBp: 1000 }] },
+            { status: "void", total: 0, discounts: 0, promotions: 500, service: 500, covers: 1, lines: [] }
+        ];
+        const report = shiftReport({ float: 0, orders, payments: [], moves: [] });
+        expect(report.discounts).toBe(400);
+        expect(report.promotions).toBe(200);
+        expect(report.service).toBe(200);
+        const paper = ticketDocumentSchema.parse(shiftTicket({ venue, locale: "es-ES", report, shift: shift(0, 0), carried: { count: 0, due: 0 }, copy: false, say }));
+        const row = (label: string) => paper.rows.find((r) => r.label === label);
+        expect(row("- till.offers")?.amount).toBe(200);
+        expect(row("till.service")?.amount).toBe(200);
+        const plain = shiftTicket({ venue, locale: "es-ES", report: shiftReport({ float: 0, orders: [orders[1]!], payments: [], moves: [] }), shift: shift(0, 0), carried: { count: 0, due: 0 }, copy: false, say });
+        expect((plain.rows ?? []).some((r) => r.label === "- till.offers" || r.label === "till.service")).toBe(false);
+    });
+
     it("names a shortfall, the open checks passed on, and a copy", () => {
         const report = shiftReport({ float: 10_000, orders: [], payments: [], moves: [] });
         const paper = ticketDocumentSchema.parse(shiftTicket({ venue, locale: "es-ES", report, shift: shift(9_950, 10_000), carried: { count: 2, due: 1200 }, copy: true, say }));
