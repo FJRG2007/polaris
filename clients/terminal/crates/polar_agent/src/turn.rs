@@ -35,17 +35,24 @@ fn event(kind: EventType) -> api::ResponseEvent {
 }
 
 fn actions(actions: Vec<api::client_action::Action>) -> api::ResponseEvent {
-    event(EventType::ClientActions(api::response_event::ClientActions {
-        actions: actions
-            .into_iter()
-            .map(|action| api::ClientAction { action: Some(action) })
-            .collect(),
-    }))
+    event(EventType::ClientActions(
+        api::response_event::ClientActions {
+            actions: actions
+                .into_iter()
+                .map(|action| api::ClientAction {
+                    action: Some(action),
+                })
+                .collect(),
+        },
+    ))
 }
 
 fn add(task_id: &str, messages: Vec<api::Message>) -> api::ResponseEvent {
     actions(vec![api::client_action::Action::AddMessagesToTask(
-        api::client_action::AddMessagesToTask { task_id: task_id.to_owned(), messages },
+        api::client_action::AddMessagesToTask {
+            task_id: task_id.to_owned(),
+            messages,
+        },
     )])
 }
 
@@ -54,16 +61,20 @@ fn append(task_id: &str, message: api::Message, path: &str) -> api::ResponseEven
         api::client_action::AppendToMessageContent {
             task_id: task_id.to_owned(),
             message: Some(message),
-            mask: Some(prost_types::FieldMask { paths: vec![path.to_owned()] }),
+            mask: Some(prost_types::FieldMask {
+                paths: vec![path.to_owned()],
+            }),
         },
     )])
 }
 
 /// The last event of a turn that failed, in words the terminal shows.
 pub fn failed(message: impl Into<String>) -> api::ResponseEvent {
-    finished(Reason::InternalError(api::response_event::stream_finished::InternalError {
-        message: message.into(),
-    }))
+    finished(Reason::InternalError(
+        api::response_event::stream_finished::InternalError {
+            message: message.into(),
+        },
+    ))
 }
 
 fn finished(reason: Reason) -> api::ResponseEvent {
@@ -106,7 +117,10 @@ impl Turn {
                 let id = uuid::Uuid::new_v4().to_string();
                 events.push(actions(vec![api::client_action::Action::CreateTask(
                     api::client_action::CreateTask {
-                        task: Some(api::Task { id: id.clone(), ..Default::default() }),
+                        task: Some(api::Task {
+                            id: id.clone(),
+                            ..Default::default()
+                        }),
                     },
                 )]));
                 id
@@ -118,19 +132,31 @@ impl Turn {
         if !new.is_empty() {
             events.push(add(&task_id, new));
         }
-        let turn = Self { task_id, request_id, text_id: None, reasoning_id: None, calls: BTreeMap::new() };
+        let turn = Self {
+            task_id,
+            request_id,
+            text_id: None,
+            reasoning_id: None,
+            calls: BTreeMap::new(),
+        };
         (turn, events, body)
     }
 
     fn text(&mut self, delta: &str, reasoning: bool) -> api::ResponseEvent {
-        let slot = if reasoning { &mut self.reasoning_id } else { &mut self.text_id };
+        let slot = if reasoning {
+            &mut self.reasoning_id
+        } else {
+            &mut self.text_id
+        };
         let kind = if reasoning {
             Kind::AgentReasoning(api::message::AgentReasoning {
                 reasoning: delta.to_owned(),
                 ..Default::default()
             })
         } else {
-            Kind::AgentOutput(api::message::AgentOutput { text: delta.to_owned() })
+            Kind::AgentOutput(api::message::AgentOutput {
+                text: delta.to_owned(),
+            })
         };
         match slot {
             Some(id) => {
@@ -139,7 +165,11 @@ impl Turn {
                 append(
                     &self.task_id,
                     message,
-                    if reasoning { "agent_reasoning.reasoning" } else { "agent_output.text" },
+                    if reasoning {
+                        "agent_reasoning.reasoning"
+                    } else {
+                        "agent_output.text"
+                    },
                 )
             }
             None => {
@@ -163,14 +193,29 @@ impl Turn {
         let mut events = Vec::new();
         let choices = chunk.get("choices").and_then(Value::as_array);
         for choice in choices.into_iter().flatten() {
-            let Some(delta) = choice.get("delta") else { continue };
-            if let Some(text) = delta.get("reasoning_content").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+            let Some(delta) = choice.get("delta") else {
+                continue;
+            };
+            if let Some(text) = delta
+                .get("reasoning_content")
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+            {
                 events.push(self.text(text, true));
             }
-            if let Some(text) = delta.get("content").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+            if let Some(text) = delta
+                .get("content")
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+            {
                 events.push(self.text(text, false));
             }
-            for call in delta.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
+            for call in delta
+                .get("tool_calls")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 let index = call.get("index").and_then(Value::as_u64).unwrap_or(0);
                 let partial = self.calls.entry(index).or_default();
                 if let Some(id) = call.get("id").and_then(Value::as_str) {
@@ -196,11 +241,18 @@ impl Turn {
         for partial in self.calls.into_values() {
             match tool(&partial.name, &partial.arguments) {
                 Some(tool) => {
-                    let id = if partial.id.is_empty() { uuid::Uuid::new_v4().to_string() } else { partial.id };
+                    let id = if partial.id.is_empty() {
+                        uuid::Uuid::new_v4().to_string()
+                    } else {
+                        partial.id
+                    };
                     messages.push(chat::message(
                         &self.task_id,
                         &self.request_id,
-                        Kind::ToolCall(api::message::ToolCall { tool_call_id: id, tool: Some(tool) }),
+                        Kind::ToolCall(api::message::ToolCall {
+                            tool_call_id: id,
+                            tool: Some(tool),
+                        }),
                     ));
                 }
                 None => unreadable.push(partial.name),
@@ -211,7 +263,10 @@ impl Turn {
                 &self.task_id,
                 &self.request_id,
                 Kind::AgentOutput(api::message::AgentOutput {
-                    text: format!("\n\nThe model asked for a tool it cannot use here: {}.", unreadable.join(", ")),
+                    text: format!(
+                        "\n\nThe model asked for a tool it cannot use here: {}.",
+                        unreadable.join(", ")
+                    ),
                 }),
             ));
         }
@@ -219,7 +274,9 @@ impl Turn {
         if !messages.is_empty() {
             events.push(add(&self.task_id, messages));
         }
-        events.push(finished(Reason::Done(api::response_event::stream_finished::Done {})));
+        events.push(finished(Reason::Done(
+            api::response_event::stream_finished::Done {},
+        )));
         events
     }
 }
@@ -228,19 +285,34 @@ fn strings(value: &Value, key: &str) -> Vec<String> {
     value
         .get(key)
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
 fn string(value: &Value, key: &str) -> String {
-    value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// A finished tool call as the terminal's own tool, or `None` when it names
 /// a tool that was not offered or its arguments are not an object.
 pub fn tool(name: &str, arguments: &str) -> Option<Tool> {
     use api::message::tool_call::{self as call, apply_file_diffs as diffs};
-    let args: Value = serde_json::from_str(if arguments.trim().is_empty() { "{}" } else { arguments }).ok()?;
+    let args: Value = serde_json::from_str(if arguments.trim().is_empty() {
+        "{}"
+    } else {
+        arguments
+    })
+    .ok()?;
     if !args.is_object() {
         return None;
     }
@@ -261,10 +333,16 @@ pub fn tool(name: &str, arguments: &str) -> Option<Tool> {
         chat::READ_FILES => Tool::ReadFiles(call::ReadFiles {
             files: strings(&args, "paths")
                 .into_iter()
-                .map(|name| call::read_files::File { name, line_ranges: Vec::new() })
+                .map(|name| call::read_files::File {
+                    name,
+                    line_ranges: Vec::new(),
+                })
                 .collect(),
         }),
-        chat::GREP => Tool::Grep(call::Grep { queries: strings(&args, "queries"), path: string(&args, "path") }),
+        chat::GREP => Tool::Grep(call::Grep {
+            queries: strings(&args, "queries"),
+            path: string(&args, "path"),
+        }),
         chat::FILE_GLOB => Tool::FileGlobV2(call::FileGlobV2 {
             patterns: strings(&args, "patterns"),
             search_dir: string(&args, "search_dir"),
@@ -272,7 +350,10 @@ pub fn tool(name: &str, arguments: &str) -> Option<Tool> {
         }),
         chat::APPLY_FILE_DIFFS => {
             let objects = |key: &str| -> Vec<Value> {
-                args.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
+                args.get(key)
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default()
             };
             Tool::ApplyFileDiffs(call::ApplyFileDiffs {
                 summary: string(&args, "summary"),

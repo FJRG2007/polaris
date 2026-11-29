@@ -12,14 +12,16 @@ fn query_request(query: &str, tasks: Vec<api::Task>, tools: &[api::ToolType]) ->
         task_context: Some(api::request::TaskContext { tasks }),
         input: Some(api::request::Input {
             context: None,
-            r#type: Some(api::request::input::Type::UserInputs(api::request::input::UserInputs {
-                inputs: vec![UserInput {
-                    input: Some(Input::UserQuery(api::request::input::UserQuery {
-                        query: query.to_owned(),
-                        ..Default::default()
-                    })),
-                }],
-            })),
+            r#type: Some(api::request::input::Type::UserInputs(
+                api::request::input::UserInputs {
+                    inputs: vec![UserInput {
+                        input: Some(Input::UserQuery(api::request::input::UserQuery {
+                            query: query.to_owned(),
+                            ..Default::default()
+                        })),
+                    }],
+                },
+            )),
         }),
         settings: Some(api::request::Settings {
             supported_tools: tools.iter().map(|tool| *tool as i32).collect(),
@@ -47,16 +49,28 @@ fn a_new_conversation_creates_the_root_task_and_echoes_the_query() {
     let (_, events, body) = Turn::start(&request);
     assert!(matches!(events[0].r#type, Some(EventType::Init(_))));
     let actions = all_actions(&events);
-    let Action::CreateTask(create) = &actions[0] else { panic!("expected CreateTask first") };
+    let Action::CreateTask(create) = &actions[0] else {
+        panic!("expected CreateTask first")
+    };
     let root = create.task.as_ref().unwrap().id.clone();
-    let Action::AddMessagesToTask(added) = &actions[1] else { panic!("expected the echoed query") };
+    let Action::AddMessagesToTask(added) = &actions[1] else {
+        panic!("expected the echoed query")
+    };
     assert_eq!(added.task_id, root);
-    assert!(matches!(&added.messages[0].message, Some(Kind::UserQuery(q)) if q.query == "list the files"));
+    assert!(
+        matches!(&added.messages[0].message, Some(Kind::UserQuery(q)) if q.query == "list the files")
+    );
 
     assert_eq!(body["stream"], json!(true));
-    assert_eq!(body["messages"][1], json!({ "role": "user", "content": "list the files" }));
+    assert_eq!(
+        body["messages"][1],
+        json!({ "role": "user", "content": "list the files" })
+    );
     assert_eq!(body["tools"].as_array().unwrap().len(), 1);
-    assert_eq!(body["tools"][0]["function"]["name"], json!("run_shell_command"));
+    assert_eq!(
+        body["tools"][0]["function"]["name"],
+        json!("run_shell_command")
+    );
 }
 
 #[test]
@@ -64,24 +78,40 @@ fn only_the_tools_the_terminal_runs_are_offered() {
     let request = query_request(
         "hi",
         vec![],
-        &[api::ToolType::Grep, api::ToolType::SuggestPlan, api::ToolType::FileGlobV2],
+        &[
+            api::ToolType::Grep,
+            api::ToolType::SuggestPlan,
+            api::ToolType::FileGlobV2,
+        ],
     );
     let names: Vec<String> = tools(&request)
         .iter()
         .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(names, ["grep", "file_glob"]);
-    assert!(body(&query_request("hi", vec![], &[]), &[], &[]).get("tools").is_none());
+    assert!(
+        body(&query_request("hi", vec![], &[]), &[], &[])
+            .get("tools")
+            .is_none()
+    );
 }
 
 #[test]
 fn text_streams_into_one_message_and_tool_calls_land_at_the_end() {
     let request = query_request("run ls", vec![], &[api::ToolType::RunShellCommand]);
     let (mut turn, _, _) = Turn::start(&request);
-    let first = turn.chunk(&json!({ "choices": [{ "index": 0, "delta": { "content": "Look" } }] })).unwrap();
-    let second = turn.chunk(&json!({ "choices": [{ "index": 0, "delta": { "content": "ing" } }] })).unwrap();
-    let Action::AddMessagesToTask(added) = &all_actions(&first)[0] else { panic!() };
-    let Action::AppendToMessageContent(appended) = &all_actions(&second)[0] else { panic!() };
+    let first = turn
+        .chunk(&json!({ "choices": [{ "index": 0, "delta": { "content": "Look" } }] }))
+        .unwrap();
+    let second = turn
+        .chunk(&json!({ "choices": [{ "index": 0, "delta": { "content": "ing" } }] }))
+        .unwrap();
+    let Action::AddMessagesToTask(added) = &all_actions(&first)[0] else {
+        panic!()
+    };
+    let Action::AppendToMessageContent(appended) = &all_actions(&second)[0] else {
+        panic!()
+    };
     assert_eq!(added.messages[0].id, appended.message.as_ref().unwrap().id);
     assert_eq!(appended.mask.as_ref().unwrap().paths, ["agent_output.text"]);
 
@@ -89,15 +119,23 @@ fn text_streams_into_one_message_and_tool_calls_land_at_the_end() {
         { "index": 0, "id": "call_1", "type": "function", "function": { "name": "run_shell_command", "arguments": "{\"comm" } }
     ] } }] }))
     .unwrap();
-    turn.chunk(&json!({ "choices": [{ "index": 0, "delta": { "tool_calls": [
+    turn.chunk(
+        &json!({ "choices": [{ "index": 0, "delta": { "tool_calls": [
         { "index": 0, "function": { "arguments": "and\":\"ls\",\"is_read_only\":true}" } }
-    ] } }] }))
+    ] } }] }),
+    )
     .unwrap();
     let end = turn.finish();
-    let Action::AddMessagesToTask(calls) = &all_actions(&end)[0] else { panic!() };
-    let Some(Kind::ToolCall(call)) = &calls.messages[0].message else { panic!() };
+    let Action::AddMessagesToTask(calls) = &all_actions(&end)[0] else {
+        panic!()
+    };
+    let Some(Kind::ToolCall(call)) = &calls.messages[0].message else {
+        panic!()
+    };
     assert_eq!(call.tool_call_id, "call_1");
-    let Some(api::message::tool_call::Tool::RunShellCommand(run)) = &call.tool else { panic!() };
+    let Some(api::message::tool_call::Tool::RunShellCommand(run)) = &call.tool else {
+        panic!()
+    };
     assert_eq!(run.command, "ls");
     assert!(run.is_read_only);
     assert!(matches!(
@@ -131,27 +169,42 @@ fn history_and_results_rebuild_the_conversation_for_the_model() {
     let msg = |kind: Kind| chat::message(task, "r0", kind);
     let finished = api::RunShellCommandResult {
         command: "ls".to_owned(),
-        result: Some(api::run_shell_command_result::Result::CommandFinished(api::ShellCommandFinished {
-            output: "a.rs".to_owned(),
-            exit_code: 0,
-            ..Default::default()
-        })),
+        result: Some(api::run_shell_command_result::Result::CommandFinished(
+            api::ShellCommandFinished {
+                output: "a.rs".to_owned(),
+                exit_code: 0,
+                ..Default::default()
+            },
+        )),
         ..Default::default()
     };
     let history = vec![
-        msg(Kind::UserQuery(api::message::UserQuery { query: "run ls".to_owned(), ..Default::default() })),
-        msg(Kind::AgentOutput(api::message::AgentOutput { text: "Sure.".to_owned() })),
+        msg(Kind::UserQuery(api::message::UserQuery {
+            query: "run ls".to_owned(),
+            ..Default::default()
+        })),
+        msg(Kind::AgentOutput(api::message::AgentOutput {
+            text: "Sure.".to_owned(),
+        })),
         msg(Kind::ToolCall(api::message::ToolCall {
             tool_call_id: "c1".to_owned(),
-            tool: Some(Tool::RunShellCommand(RunShellCommand { command: "ls".to_owned(), ..Default::default() })),
+            tool: Some(Tool::RunShellCommand(RunShellCommand {
+                command: "ls".to_owned(),
+                ..Default::default()
+            })),
         })),
         msg(Kind::ToolCall(api::message::ToolCall {
             tool_call_id: "c2".to_owned(),
-            tool: Some(Tool::RunShellCommand(RunShellCommand { command: "pwd".to_owned(), ..Default::default() })),
+            tool: Some(Tool::RunShellCommand(RunShellCommand {
+                command: "pwd".to_owned(),
+                ..Default::default()
+            })),
         })),
         msg(Kind::ToolCallResult(api::message::ToolCallResult {
             tool_call_id: "c1".to_owned(),
-            result: Some(api::message::tool_call_result::Result::RunShellCommand(finished)),
+            result: Some(api::message::tool_call_result::Result::RunShellCommand(
+                finished,
+            )),
             ..Default::default()
         })),
     ];
@@ -162,31 +215,58 @@ fn history_and_results_rebuild_the_conversation_for_the_model() {
     assert_eq!(messages[2]["role"], json!("assistant"));
     assert_eq!(messages[2]["content"], json!("Sure."));
     assert_eq!(messages[2]["tool_calls"].as_array().unwrap().len(), 2);
-    assert_eq!(messages[3], json!({ "role": "tool", "tool_call_id": "c1", "content": "Exit code 0\na.rs" }));
+    assert_eq!(
+        messages[3],
+        json!({ "role": "tool", "tool_call_id": "c1", "content": "Exit code 0\na.rs" })
+    );
     // The call that never got a result is answered before the conversation ends.
-    assert_eq!(messages[4], json!({ "role": "tool", "tool_call_id": "c2", "content": "Not run." }));
+    assert_eq!(
+        messages[4],
+        json!({ "role": "tool", "tool_call_id": "c2", "content": "Not run." })
+    );
 }
 
 #[test]
 fn a_continued_conversation_reuses_its_root_task() {
-    let root = api::Task { id: "root-1".to_owned(), ..Default::default() };
+    let root = api::Task {
+        id: "root-1".to_owned(),
+        ..Default::default()
+    };
     let mut request = query_request("again", vec![root], &[]);
-    request.metadata = Some(api::request::Metadata { conversation_id: "conv-1".to_owned(), ..Default::default() });
+    request.metadata = Some(api::request::Metadata {
+        conversation_id: "conv-1".to_owned(),
+        ..Default::default()
+    });
     let (_, events, _) = Turn::start(&request);
-    let Some(EventType::Init(init)) = &events[0].r#type else { panic!() };
+    let Some(EventType::Init(init)) = &events[0].r#type else {
+        panic!()
+    };
     assert_eq!(init.conversation_id, "conv-1");
     let actions = all_actions(&events);
-    assert!(!actions.iter().any(|action| matches!(action, Action::CreateTask(_))));
-    let Action::AddMessagesToTask(added) = &actions[0] else { panic!() };
+    assert!(
+        !actions
+            .iter()
+            .any(|action| matches!(action, Action::CreateTask(_)))
+    );
+    let Action::AddMessagesToTask(added) = &actions[0] else {
+        panic!()
+    };
     assert_eq!(added.task_id, "root-1");
 }
 
 #[test]
 fn signed_out_finishes_with_the_sign_in_sentence() {
     let events: Vec<_> = futures::executor::block_on(
-        run(reqwest::Client::new(), None, query_request("hi", vec![], &[])).collect(),
+        run(
+            reqwest::Client::new(),
+            None,
+            query_request("hi", vec![], &[]),
+        )
+        .collect(),
     );
-    let Some(EventType::Finished(finished)) = &events.last().unwrap().r#type else { panic!() };
+    let Some(EventType::Finished(finished)) = &events.last().unwrap().r#type else {
+        panic!()
+    };
     assert!(matches!(
         &finished.reason,
         Some(api::response_event::stream_finished::Reason::InternalError(e)) if e.message == SIGNED_OUT

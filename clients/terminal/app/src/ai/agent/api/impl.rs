@@ -150,7 +150,8 @@ pub async fn generate_multi_agent_output(
 
 /// One HTTP client for every turn, so connections to the instance are reused.
 fn polar_http_client() -> reqwest::Client {
-    static CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(reqwest::Client::new);
+    static CLIENT: std::sync::LazyLock<reqwest::Client> =
+        std::sync::LazyLock::new(reqwest::Client::new);
     CLIENT.clone()
 }
 

@@ -29,7 +29,10 @@ pub struct Endpoint {
 
 impl std::fmt::Debug for Endpoint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Endpoint").field("origin", &self.origin).field("key", &"<redacted>").finish()
+        f.debug_struct("Endpoint")
+            .field("origin", &self.origin)
+            .field("key", &"<redacted>")
+            .finish()
     }
 }
 
@@ -40,7 +43,10 @@ pub const SIGNED_OUT: &str = "Sign in to Polaris in Settings > Account to use th
 
 fn is_passive(request: &api::Request) -> bool {
     matches!(
-        request.input.as_ref().and_then(|input| input.r#type.as_ref()),
+        request
+            .input
+            .as_ref()
+            .and_then(|input| input.r#type.as_ref()),
         Some(api::request::input::Type::GeneratePassiveSuggestions(_))
     )
 }
@@ -48,9 +54,14 @@ fn is_passive(request: &api::Request) -> bool {
 /// What the person reads when the instance answers a turn with an error status.
 pub fn status_words(status: u16) -> String {
     match status {
-        401 => "Polaris did not accept this terminal's sign-in. Sign in again in Settings > Account.".to_owned(),
-        403 => "Your Polaris account cannot use the assistant. An administrator can allow it.".to_owned(),
-        404 => "This Polaris does not offer the assistant yet. Update it from Settings on Polaris.".to_owned(),
+        401 => {
+            "Polaris did not accept this terminal's sign-in. Sign in again in Settings > Account."
+                .to_owned()
+        }
+        403 => "Your Polaris account cannot use the assistant. An administrator can allow it."
+            .to_owned(),
+        404 => "This Polaris does not offer the assistant yet. Update it from Settings on Polaris."
+            .to_owned(),
         429 => "Too many requests for now. Try again in a minute.".to_owned(),
         _ => format!("Polaris could not answer (HTTP {status}). Try again."),
     }
@@ -63,10 +74,12 @@ pub fn run(client: reqwest::Client, endpoint: Option<Endpoint>, request: api::Re
     if is_passive(&request) {
         let done = api::response_event::stream_finished::Reason::Done(Default::default());
         let finished = api::ResponseEvent {
-            r#type: Some(api::response_event::Type::Finished(api::response_event::StreamFinished {
-                reason: Some(done),
-                ..Default::default()
-            })),
+            r#type: Some(api::response_event::Type::Finished(
+                api::response_event::StreamFinished {
+                    reason: Some(done),
+                    ..Default::default()
+                },
+            )),
         };
         return futures::stream::iter([finished]).boxed();
     }
@@ -74,11 +87,21 @@ pub fn run(client: reqwest::Client, endpoint: Option<Endpoint>, request: api::Re
     let Some(endpoint) = endpoint else {
         return futures::stream::iter(opening.into_iter().chain([failed(SIGNED_OUT)])).boxed();
     };
-    let url = format!("{}/api/v1/chat/completions", endpoint.origin.trim_end_matches('/'));
+    let url = format!(
+        "{}/api/v1/chat/completions",
+        endpoint.origin.trim_end_matches('/')
+    );
     let builder = client.post(url).bearer_auth(&endpoint.key).json(&body);
     let source = match EventSource::new(builder) {
         Ok(source) => source,
-        Err(_) => return futures::stream::iter(opening.into_iter().chain([failed("The request could not be built.")])).boxed(),
+        Err(_) => {
+            return futures::stream::iter(
+                opening
+                    .into_iter()
+                    .chain([failed("The request could not be built.")]),
+            )
+            .boxed();
+        }
     };
 
     let state = (source, Some(turn), false);
@@ -87,7 +110,7 @@ pub fn run(client: reqwest::Client, endpoint: Option<Endpoint>, request: api::Re
             return None;
         }
         loop {
-            let Some(current) = turn.as_mut() else { return None };
+            let current = turn.as_mut()?;
             match source.next().await {
                 Some(Ok(Event::Open)) => continue,
                 Some(Ok(Event::Message(message))) => {
@@ -116,12 +139,17 @@ pub fn run(client: reqwest::Client, endpoint: Option<Endpoint>, request: api::Re
                 }
                 Some(Err(reqwest_eventsource::Error::InvalidStatusCode(status, _))) => {
                     source.close();
-                    return Some((vec![failed(status_words(status.as_u16()))], (source, None, true)));
+                    return Some((
+                        vec![failed(status_words(status.as_u16()))],
+                        (source, None, true),
+                    ));
                 }
                 Some(Err(_)) => {
                     source.close();
                     return Some((
-                        vec![failed("Polaris could not be reached. Check the connection and try again.")],
+                        vec![failed(
+                            "Polaris could not be reached. Check the connection and try again.",
+                        )],
                         (source, None, true),
                     ));
                 }

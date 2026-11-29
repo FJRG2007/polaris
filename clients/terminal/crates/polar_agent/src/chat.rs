@@ -31,7 +31,11 @@ const RESULT_LIMIT: usize = 64 * 1024;
 
 /// The request's new inputs as the task messages they become. These are added
 /// to the task (the terminal shows and keeps them) and sent to the model.
-pub fn input_messages(request: &api::Request, task_id: &str, request_id: &str) -> Vec<api::Message> {
+pub fn input_messages(
+    request: &api::Request,
+    task_id: &str,
+    request_id: &str,
+) -> Vec<api::Message> {
     let Some(input) = request.input.as_ref() else {
         return Vec::new();
     };
@@ -76,7 +80,7 @@ fn user_query(query: &api::request::input::UserQuery, context: Option<api::Input
         query: query.query.clone(),
         context,
         referenced_attachments: query.referenced_attachments.clone(),
-        mode: query.mode.clone(),
+        mode: query.mode,
         intended_agent: query.intended_agent,
     })
 }
@@ -110,7 +114,10 @@ pub fn body(request: &api::Request, history: &[api::Message], new: &[api::Messag
     for item in history.iter().chain(new) {
         match item.message.as_ref() {
             Some(Kind::AgentOutput(output)) => {
-                assistant.get_or_insert_with(Default::default).0.push_str(&output.text);
+                assistant
+                    .get_or_insert_with(Default::default)
+                    .0
+                    .push_str(&output.text);
             }
             Some(Kind::ToolCall(call)) => {
                 if let Some(value) = tool_call_value(call) {
@@ -195,7 +202,11 @@ fn user_text(query: &api::message::UserQuery) -> String {
     if selected.is_empty() {
         return query.query.clone();
     }
-    format!("{}\n\nSelected text:\n{}", query.query, selected.join("\n---\n"))
+    format!(
+        "{}\n\nSelected text:\n{}",
+        query.query,
+        selected.join("\n---\n")
+    )
 }
 
 fn system_prompt(request: &api::Request) -> String {
@@ -205,7 +216,10 @@ fn system_prompt(request: &api::Request) -> String {
          the change when the user asks for one. Commands run in the user's shell, in the \
          current directory, and the user may be asked to approve them first. Keep answers short.",
     );
-    let context = request.input.as_ref().and_then(|input| input.context.as_ref());
+    let context = request
+        .input
+        .as_ref()
+        .and_then(|input| input.context.as_ref());
     if let Some(context) = context {
         if let Some(directory) = context.directory.as_ref() {
             if !directory.pwd.is_empty() {
@@ -215,10 +229,21 @@ fn system_prompt(request: &api::Request) -> String {
                 prompt.push_str(&format!("\nHome directory: {}", directory.home));
             }
         }
-        if let Some(os) = context.operating_system.as_ref().filter(|os| !os.platform.is_empty()) {
-            prompt.push_str(&format!("\nOperating system: {} {}", os.platform, os.distribution));
+        if let Some(os) = context
+            .operating_system
+            .as_ref()
+            .filter(|os| !os.platform.is_empty())
+        {
+            prompt.push_str(&format!(
+                "\nOperating system: {} {}",
+                os.platform, os.distribution
+            ));
         }
-        if let Some(shell) = context.shell.as_ref().filter(|shell| !shell.name.is_empty()) {
+        if let Some(shell) = context
+            .shell
+            .as_ref()
+            .filter(|shell| !shell.name.is_empty())
+        {
             prompt.push_str(&format!("\nShell: {} {}", shell.name, shell.version));
         }
     }
@@ -340,7 +365,10 @@ fn tool_call_value(call: &api::message::ToolCall) -> Option<Value> {
             json!({ "paths": c.files.iter().map(|file| file.name.clone()).collect::<Vec<_>>() }),
         ),
         Tool::Grep(c) => (GREP, json!({ "queries": c.queries, "path": c.path })),
-        Tool::FileGlobV2(c) => (FILE_GLOB, json!({ "patterns": c.patterns, "search_dir": c.search_dir })),
+        Tool::FileGlobV2(c) => (
+            FILE_GLOB,
+            json!({ "patterns": c.patterns, "search_dir": c.search_dir }),
+        ),
         Tool::ApplyFileDiffs(c) => (
             APPLY_FILE_DIFFS,
             json!({
@@ -381,7 +409,9 @@ pub fn render_result(result: &api::message::ToolCallResult) -> String {
             Some(Shell::LongRunningCommandSnapshot(snapshot)) => {
                 format!("Still running. Output so far:\n{}", snapshot.output)
             }
-            Some(Shell::PermissionDenied(_)) => "The user's settings do not allow this command.".to_owned(),
+            Some(Shell::PermissionDenied(_)) => {
+                "The user's settings do not allow this command.".to_owned()
+            }
             None => format!("Exit code {}\n{}", r.exit_code, r.output),
         },
         Some(Outcome::ReadFiles(r)) => {
@@ -393,12 +423,20 @@ pub fn render_result(result: &api::message::ToolCallResult) -> String {
                         .iter()
                         .map(|file| format!("== {}\n{}", file.file_path, file.content))
                         .collect();
-                    out.extend(ok.failed_reads.iter().map(|f| format!("== {}: {}", f.path, f.message)));
+                    out.extend(
+                        ok.failed_reads
+                            .iter()
+                            .map(|f| format!("== {}: {}", f.path, f.message)),
+                    );
                     out.join("\n")
                 }
                 Some(Read::AnyFilesSuccess(ok)) => {
                     let mut out = vec![format!("Read {} file(s).", ok.files.len())];
-                    out.extend(ok.failed_reads.iter().map(|f| format!("== {}: {}", f.path, f.message)));
+                    out.extend(
+                        ok.failed_reads
+                            .iter()
+                            .map(|f| format!("== {}: {}", f.path, f.message)),
+                    );
                     out.join("\n")
                 }
                 Some(Read::Error(error)) => format!("Error: {}", error.message),
@@ -413,8 +451,11 @@ pub fn render_result(result: &api::message::ToolCallResult) -> String {
                     .matched_files
                     .iter()
                     .map(|file| {
-                        let lines: Vec<String> =
-                            file.matched_lines.iter().map(|line| line.line_number.to_string()).collect();
+                        let lines: Vec<String> = file
+                            .matched_lines
+                            .iter()
+                            .map(|line| line.line_number.to_string())
+                            .collect();
                         format!("{}: lines {}", file.file_path, lines.join(", "))
                     })
                     .collect::<Vec<_>>()
@@ -426,7 +467,9 @@ pub fn render_result(result: &api::message::ToolCallResult) -> String {
         Some(Outcome::FileGlobV2(r)) => {
             use api::file_glob_v2_result::Result as Globbed;
             match r.result.as_ref() {
-                Some(Globbed::Success(ok)) if ok.matched_files.is_empty() => "No files match.".to_owned(),
+                Some(Globbed::Success(ok)) if ok.matched_files.is_empty() => {
+                    "No files match.".to_owned()
+                }
                 Some(Globbed::Success(ok)) => ok
                     .matched_files
                     .iter()
@@ -455,8 +498,16 @@ pub fn render_result(result: &api::message::ToolCallResult) -> String {
                         .filter_map(|updated| updated.file.as_ref())
                         .map(|file| format!("Updated {}", file.file_path))
                         .collect();
-                    out.extend(ok.deleted_files.iter().map(|f| format!("Deleted {}", f.file_path)));
-                    if out.is_empty() { "Applied.".to_owned() } else { out.join("\n") }
+                    out.extend(
+                        ok.deleted_files
+                            .iter()
+                            .map(|f| format!("Deleted {}", f.file_path)),
+                    );
+                    if out.is_empty() {
+                        "Applied.".to_owned()
+                    } else {
+                        out.join("\n")
+                    }
                 }
                 Some(Applied::Error(error)) => format!("Error: {}", error.message),
                 None => String::new(),
