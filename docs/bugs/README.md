@@ -99,3 +99,4 @@ Security findings are not kept here; they live in
 | BUG-0089 | An OpenAI live call stays "live" after OpenAI ends the session | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/realtime-link.ts | 2026-11-29 |
 | BUG-0090 | A message sent into a full Polar queue loses its files and quote | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx | 2026-11-29 |
 | BUG-0092 | Polar answers as if it read a file it was never given | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/attachments.ts | 2026-11-29 |
+| BUG-0093 | Trying a failed Polar answer again forgets what it asked, and offers the model that failed | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx | 2026-11-29 |
