@@ -108,7 +108,7 @@ describe("device plugin profiles in the app", () => {
         const { manager } = await setup(fake.files);
         expect(await view(manager)).toMatchObject({ sync: true });
         await manager.profile("fixture-mixer", { op: "create", name: "Work" });
-        const read = (await manager.profile("fixture-mixer", { op: "sync-read" })) as { ok: true; profiles: { id: string; file: { name: string; values: Record<string, unknown> } }[]; marks: object };
+        const read = (await manager.profile("fixture-mixer", { op: "sync-read" })) as unknown as { ok: true; profiles: { id: string; file: { name: string; values: Record<string, unknown> } }[]; marks: object };
         expect(read.ok).toBe(true);
         expect(read.profiles.map((item) => [item.id, item.file.name])).toEqual([["p1", "Work"]]);
         expect(read.marks).toEqual({});
