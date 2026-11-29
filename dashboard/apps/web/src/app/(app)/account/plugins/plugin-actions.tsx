@@ -322,7 +322,20 @@ export function PluginActions({ bridge }: { bridge: PluginsBridge }) {
         const answer = await ask(bridge, { kind: "run", id });
         const outcome = typeof answer.value === "string" ? answer.value : "failed";
         if (outcome === "ran") toast.show({ title: say(t, "ran") });
+        else if (outcome === "disabled") toast.show({ title: say(t, "disabledRun") });
         else if (outcome !== "declined" && outcome !== "busy") toast.show({ title: say(t, "runFailed") });
+        await reload(bridge);
+    };
+    // One that came with an imported profile runs nothing until it is turned on here.
+    const enable = async (id: string) => {
+        const previous = view;
+        if (previous) publish({ ...previous, actions: previous.actions.map((item) => (item.id === id ? { ...item, disabled: false } : item)) });
+        const answer = await ask(bridge, { kind: "enable", id });
+        if (!answer.ok) {
+            publish(previous);
+            toast.show({ title: say(t, "failed") });
+            return;
+        }
         await reload(bridge);
     };
     const remove = async (action: DeviceAction) => {
@@ -355,9 +368,14 @@ export function PluginActions({ bridge }: { bridge: PluginsBridge }) {
                                 <p className={cn("truncate text-muted-foreground", settingType.small)}>
                                     {say(t, "summary", { count: action.steps.length })}
                                     {action.off ? ` - ${say(t, action.on ? "stateSecond" : "stateFirst")}` : ""}
-                                    {action.confirmed ? "" : ` - ${say(t, "unconfirmed")}`}
+                                    {action.disabled ? ` - ${say(t, "importedOff")}` : action.confirmed ? "" : ` - ${say(t, "unconfirmed")}`}
                                 </p>
                             </div>
+                            {action.disabled ? (
+                                <Button variant="secondary" size="sm" className="shrink-0" onClick={() => void enable(action.id)}>
+                                    {say(t, "turnOn")}
+                                </Button>
+                            ) : null}
                             <Button variant="ghost" size="icon" aria-label={say(t, "try")} onClick={() => void run(action.id)}><Play className="size-4 shrink-0" /></Button>
                             <Button variant="ghost" size="icon" aria-label={say(t, "edit")} onClick={() => open(action)}><Pencil className="size-4 shrink-0" /></Button>
                             <Button variant="ghost" size="icon" aria-label={say(t, "remove.confirm")} onClick={() => void remove(action)}><Trash2 className="size-4 shrink-0" /></Button>
