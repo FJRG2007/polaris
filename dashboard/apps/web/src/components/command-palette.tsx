@@ -1018,6 +1018,17 @@ export function CommandPalette({
     function copyCalculation(result: core.Calculation): void {
         const text = core.calculationCopy(result, locale);
         if (!text) return;
+        // A copied answer joins the recent searches, with its result, so it can
+        // be found again and worked out anew (Raycast's calculator history).
+        if (trimmed) {
+            remember({
+                kind: "query",
+                scope: null,
+                term: trimmed.slice(0, core.SEARCH_TERM_MAX),
+                label: `${trimmed} = ${core.formatCalculation(result, locale)}`.slice(0, 200),
+                href: null
+            });
+        }
         void navigator.clipboard
             .writeText(text)
             .then(() =>

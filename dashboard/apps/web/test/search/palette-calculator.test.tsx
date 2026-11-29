@@ -147,6 +147,16 @@ describe("the search panel's calculator", () => {
         expect(screen.getByRole("combobox")).toBe(field);
     });
 
+    it("keeps a copied answer in the recent searches, with its result, to work out again", async () => {
+        const field = await openField();
+        fireEvent.change(field, { target: { value: "1.75 as fraction" } });
+        fireEvent.click(screen.getByRole("button", { name: "Copy 7/4" }));
+        expect(writeText).toHaveBeenCalledWith("7/4");
+        fireEvent.change(field, { target: { value: "" } });
+        fireEvent.click(await screen.findByText("1.75 as fraction = 7/4"));
+        expect(field.value).toBe("1.75 as fraction");
+    });
+
     it("adds a percentage to an amount of money and shows it as money", async () => {
         const field = await openField();
         fireEvent.change(field, { target: { value: "539€ + 21%" } });
