@@ -69,6 +69,7 @@ vi.mock("@/lib/chat/agent-message", async () => {
         }
     };
 });
+vi.mock("@/lib/chat/apps-off", () => ({ appsOffError: (reason: string) => new Error(reason), requireAppsOn: async () => undefined }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/mcp/session-call", () => ({
     sessionCaller: async (user: { id: string }) => ({ userId: user.id, scopes: [] }),

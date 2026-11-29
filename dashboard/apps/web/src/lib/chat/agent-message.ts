@@ -119,8 +119,9 @@ export async function updateAgentMessage(input: AgentMessageUpdate): Promise<boo
         select: { body: true, audience: true }
     });
     if (!current) return false;
-    const editedAt = input.body === undefined && input.edited === false ? undefined : new Date();
-    const keepHistory = input.body !== undefined && input.body !== current.body
+    // `edited: false` is never an edit, words changed or not: no mark, no history.
+    const editedAt = input.edited === false ? undefined : new Date();
+    const keepHistory = input.edited !== false && input.body !== undefined && input.body !== current.body
         ? (await import("./rules").then((rules) => rules.rulesForChannel(input.channelId))).keepEditHistory
         : false;
     const changed = await prisma.$transaction(async (tx) => {

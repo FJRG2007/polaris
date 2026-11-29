@@ -12,6 +12,7 @@ let body = "/task Buy milk";
 let lists: unknown = [{ name: "Work", lists: [{ id: "l1", name: "Inbox" }] }];
 const asked: Record<string, unknown>[] = [];
 const posted: Record<string, any>[] = [];
+let appsOff: "sealed" | "shielded" | null = null;
 
 vi.mock("@polaris/auth", () => ({ can: async () => tasksManage }));
 vi.mock("@polaris/db", () => ({
@@ -33,6 +34,7 @@ vi.mock("@/lib/chat/access", () => ({ channelAccess: async () => ({ channelId: "
 vi.mock("@/lib/chat/text", () => ({ chatWordsFor: async () => (key: string) => key }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: polarUse }) }));
+vi.mock("@/lib/chat/apps-off", () => ({ appsOffIn: async () => appsOff }));
 vi.mock("@/lib/chat/agent-message", () => ({
     postAgentMessage: async (input: Record<string, unknown>) => {
         posted.push(input);
@@ -54,6 +56,7 @@ vi.mock("@/lib/mcp/session-call", () => ({
 const { appCommandsFor, runAppCommand } = await import("@/lib/chat/app-commands");
 
 beforeEach(() => {
+    appsOff = null;
     polarUse = true;
     tasksManage = true;
     body = "/task Buy milk";
@@ -79,6 +82,18 @@ describe("a command sent", () => {
         expect(asked).toEqual([
             { channelId: "c1", messageId: "q1", authorId: "u1", parentId: null, body: "/polar what changed?" }
         ]);
+    });
+
+    it("runs neither `/polar` nor `/task` in a sealed chat or one with advanced chat privacy (BUG-0079)", async () => {
+        for (const reason of ["sealed", "shielded"] as const) {
+            appsOff = reason;
+            body = "/polar what changed?";
+            await runAppCommand("q1", "u1");
+            body = "/task Buy milk";
+            await runAppCommand("q1", "u1");
+        }
+        expect(asked).toEqual([]);
+        expect(posted).toEqual([]);
     });
 
     it("`/task` is answered by Tasks with a form for the one who asked, the title already in it", async () => {
