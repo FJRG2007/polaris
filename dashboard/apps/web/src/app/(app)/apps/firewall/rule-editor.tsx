@@ -336,7 +336,7 @@ function startingPosition(index: number | null): RulePosition {
 }
 
 /** A radio, styled to match the design system. Native input so the arrow-key
- *  behaviour, the label association and the announcement come for free. */
+ *  behavior, the label association and the announcement come for free. */
 function Radio({
     name,
     label,

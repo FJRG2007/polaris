@@ -41,7 +41,7 @@ export const HOST_LABELS: Readonly<Record<DeckHost, string>> = {
 
 /**
  * Each app's own mark, the way the extension's picker shows each browser's.
- * Elgato's is Simple Icons' single-colour glyph, drawn in the text colour so it
+ * Elgato's is Simple Icons' single-colour glyph, drawn in the text color so it
  * reads on both themes; OpenDeck and Companion publish only their app icons,
  * taken from their repositories (nekename/OpenDeck, bitfocus/companion).
  */

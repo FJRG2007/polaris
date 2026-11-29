@@ -1,6 +1,6 @@
 "use client";
 
-/** The labelled controls the router's dialogs share: a field with its error or hint
+/** The labeled controls the router's dialogs share: a field with its error or hint
  *  beneath, a note that opens to explain a concept, and the VLAN tag picker. */
 
 import { useState } from "react";

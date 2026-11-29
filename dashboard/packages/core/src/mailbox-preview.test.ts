@@ -149,7 +149,7 @@ describe("a preview stored before any of this existed", () => {
         expect(snippetFrom(wrapped)).toContain("Paga en 4");
     });
 
-    it("is read back when the slice was cut short and ellipsised", () => {
+    it("is read back when the slice was cut short and ellipsized", () => {
         // What a row written before the base64 repair existed actually holds:
         // 200 characters of base64 with the list's own ellipsis on the end. The
         // ellipsis is not base64, so the repair refused the whole line and the
@@ -192,7 +192,7 @@ describe("the second attempt at a slice that stripped to nothing", () => {
 
 describe("a run that looks like base64 and is not", () => {
     it("leaves an opaque token alone rather than decoding it to nonsense", () => {
-        // A long identifier is spelt out of the same alphabet base64 is, so it
+        // A long identifier is spelled out of the same alphabet base64 is, so it
         // passes every test up to the decode - and what comes back is one
         // replacement character per byte that was not UTF-8. Counting those as
         // readable is how a line somebody could read became a wall of `<?>`.

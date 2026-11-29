@@ -81,7 +81,7 @@ function message(index: number) {
     return {
         id: `m${index}`,
         channelId: "c1",
-        // Alternating, so the blocks are short and a new line's neighbour is
+        // Alternating, so the blocks are short and a new line's neighbor is
         // the one case where a row above legitimately changes.
         authorId: index % 2 === 0 ? "grace" : "ada",
         authorName: index % 2 === 0 ? "grace" : "ada",
@@ -156,7 +156,7 @@ describe("message list redraws", () => {
         expect(rowRenders.count).toBe(0);
     });
 
-    it("draws only the new line and its neighbour when a message arrives", () => {
+    it("draws only the new line and its neighbor when a message arrives", () => {
         const view = render(list(messages));
         rowRenders.count = 0;
         view.rerender(list([...messages, message(ROWS)]));

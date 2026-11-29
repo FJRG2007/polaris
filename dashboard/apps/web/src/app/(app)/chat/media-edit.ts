@@ -36,7 +36,7 @@ export interface TextMark {
     readonly kind: "text";
     readonly text: string;
     readonly color: string;
-    /** Centre of the line. */
+    /** Center of the line. */
     readonly x: number;
     readonly y: number;
     /** Font size, as a fraction of the picture's shorter side. */
@@ -62,7 +62,7 @@ export const MIN_CROP = 0.08;
  *  more; past this nobody can tell, and the file only gets heavier. */
 export const MAX_EDITED_SIDE = 4096;
 
-/** Colours offered for drawing and text: white and black first, since they read
+/** Colors offered for drawing and text: white and black first, since they read
  *  on any photo. */
 export const MARK_COLORS = ["#ffffff", "#111111", "#ef4444", "#f59e0b", "#22c55e", "#3b82f6"] as const;
 

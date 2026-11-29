@@ -10,7 +10,7 @@ import { GROUP_RECEIPT_MAX_MEMBERS } from "./group-receipts";
  * WhatsApp's meaning, and the one the ticks were always drawn for. It used to be
  * recorded only when the conversation itself was fetched - which is opening it,
  * which also reads it - so the sender went from one tick straight to two in
- * colour and never saw the grey pair in between. Now any screen that is told a
+ * color and never saw the gray pair in between. Now any screen that is told a
  * message arrived says so (`/api/chat/delivered`), and so does loading Polaris at
  * all, through `deliverEverywhere`.
  *
@@ -25,8 +25,8 @@ import { GROUP_RECEIPT_MAX_MEMBERS } from "./group-receipts";
  *
  * Every call is idempotent and monotonic. A row moves only when a message from
  * somebody else is newer than its mark, and only ever forwards, so a repeated or
- * late acknowledgement writes nothing, announces nothing, and can never undo a
- * newer one. That guard is also what coalesces: a burst of acknowledgements for
+ * late acknowledgment writes nothing, announces nothing, and can never undo a
+ * newer one. That guard is also what coalesces: a burst of acknowledgments for
  * the same conversation is one write and one frame, and the rest find nothing to
  * move.
  */
@@ -73,7 +73,7 @@ export async function markDelivered(
     // from somebody else moves the mark, so the sender's own post never claims
     // that their message reached them. Ephemeral answers addressed to somebody
     // (`audience`) are nobody's ticks and do not count. Skipped when locked: a
-    // concurrent acknowledgement for the same row is already doing this.
+    // concurrent acknowledgment for the same row is already doing this.
     const moved = await prisma.$queryRaw<Moved[]>`
         WITH due AS (
             SELECT m.id, m."channelId", m."lastDeliveredAt" AS previous, c.kind,

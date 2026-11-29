@@ -21,15 +21,15 @@ export function cleanText(value: string): string {
 /** A one-line name: cleaned, then required and bounded. */
 export const nameSchema = z.string().transform(cleanText).pipe(z.string().min(1).max(120));
 
-/** A CSS hex colour. */
+/** A CSS hex color. */
 export const colorSchema = z
     .string()
     .trim()
     .toLowerCase()
     .pipe(z.string().regex(/^#[0-9a-f]{6}$/));
 
-/** The colours offered for a calendar: the blue a new calendar gets, d3's ten
- *  categorical colours, and a lighter blue. */
+/** The colors offered for a calendar: the blue a new calendar gets, d3's ten
+ *  categorical colors, and a lighter blue. */
 export const CALENDAR_COLORS = [
     "#2563eb",
     "#1f77b4",

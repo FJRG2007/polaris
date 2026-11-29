@@ -21,7 +21,7 @@ let stored: string | null = null;
 
 /** How many times that column has been rewritten. The screen behind this polls
  *  every twelve seconds per reader, so how often it writes is as much a part of
- *  the behaviour as what it writes. */
+ *  the behavior as what it writes. */
 let writes = 0;
 
 vi.mock("@polaris/db", () => ({

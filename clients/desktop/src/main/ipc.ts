@@ -673,7 +673,7 @@ export function registerIpc(host: IpcHost): void {
         }
     });
 
-    // The window buttons drawn over the page's header, in its colours.
+    // The window buttons drawn over the page's header, in its colors.
     ipcMain.handle(CHANNELS.titleBarColors, (event, raw: unknown): void => {
         if (!fromPolaris(event) || process.platform === "darwin") return;
         const colors = titleBarColorsSchema.safeParse(raw);

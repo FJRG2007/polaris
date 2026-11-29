@@ -6,7 +6,7 @@
  *   answers `data.is_free_tier` ("Whether the user has paid for credits
  *   before") and `data.limit_remaining` ("Remaining credits for the key, or
  *   null if unlimited") - openrouter.ai/docs/api-reference/limits.
- * - GET https://openrouter.ai/api/v1/models is the public catalogue, no key
+ * - GET https://openrouter.ai/api/v1/models is the public catalog, no key
  *   needed; `supported_parameters=tools` keeps the models that call tools.
  *   A free model's id ends in `:free`, and its `pricing.prompt` and
  *   `pricing.completion` are the string "0" -
@@ -14,7 +14,7 @@
  *
  * Without this the router only learns a key has no credit from a 402 on a
  * paid model, a round trip per turn until the memo of it is noted; and the
- * free models it can fall to are only the few the catalogue happens to list.
+ * free models it can fall to are only the few the catalog happens to list.
  * Both answers are kept in memory, a failed lookup briefly, and a lookup that
  * fails never changes the plan. Server-only.
  */
@@ -31,7 +31,7 @@ const MODELS_KEPT_MS = 6 * 60 * 60_000;
 const FAILED_KEPT_MS = 2 * 60_000;
 /** Keys remembered at most. */
 const KEYS_MOST = 500;
-/** Free models taken from the catalogue at most. */
+/** Free models taken from the catalog at most. */
 export const FREE_MODELS_MOST = 40;
 
 const keySchema = z.object({
@@ -51,7 +51,7 @@ const modelSchema = z.object({
 });
 const modelsSchema = z.object({ data: z.array(z.unknown()).max(5_000) });
 
-/** One free model that calls tools, as the catalogue lists it. */
+/** One free model that calls tools, as the catalog lists it. */
 export interface FreeToolModel {
     id: string;
     name: string;
@@ -72,7 +72,7 @@ export function keyCannotPay(body: unknown): boolean | null {
     return freeTier === false ? false : null;
 }
 
-/** The free models that call tools in a catalogue answer, newest first. An
+/** The free models that call tools in a catalog answer, newest first. An
  *  entry that does not parse is skipped, not fatal. Pure. */
 export function freeToolModels(body: unknown): FreeToolModel[] {
     const parsed = modelsSchema.safeParse(body);
@@ -133,7 +133,7 @@ export async function openRouterCannotPay(secret: string, now = Date.now()): Pro
 let models: { until: number; value: FreeToolModel[] | null } | null = null;
 
 /** OpenRouter's free models that call tools, remembered a few hours; null
- *  when the catalogue could not be read. Never throws. */
+ *  when the catalog could not be read. Never throws. */
 export async function openRouterFreeModels(now = Date.now()): Promise<FreeToolModel[] | null> {
     if (models && models.until > now) return models.value;
     let value: FreeToolModel[] | null = null;

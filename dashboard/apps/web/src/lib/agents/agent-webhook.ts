@@ -269,7 +269,7 @@ export function describe(incident: Incident, repoFullName: string): string {
     ].filter(Boolean);
 
     // Untrusted text, and deliberately so: this is the thing the agent is being
-    // asked about. It is fenced and labelled rather than blended into the
+    // asked about. It is fenced and labeled rather than blended into the
     // sentences above, so a body claiming to be an instruction reads as what it
     // is - somebody's issue text.
     const body = incident.body.trim();
@@ -360,7 +360,7 @@ export async function handleAgentWebhook(params: {
     if (!repoFullName) return [];
 
     // A workflow finishing is the one event we send to ourselves that we must
-    // read. It is how a run whose job failed, was cancelled or was killed stops
+    // read. It is how a run whose job failed, was canceled or was killed stops
     // saying "running", and its sender is our own App because our own dispatch
     // started it - so it has to be handled before the self-ignore below, which
     // used to swallow it and leave every failed run running until the six-hour
@@ -645,7 +645,7 @@ export function runOutcome(
 /**
  * Close out a run whose workflow has finished.
  *
- * The runtime reports its own outcome, but a job that was cancelled, killed or
+ * The runtime reports its own outcome, but a job that was canceled, killed or
  * never started reports nothing at all. This is the webhook that covers those,
  * and it is why a run does not sit at "running" until the sweep notices it hours
  * later.
@@ -697,7 +697,7 @@ async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
     // A run that got far enough to work out why it failed has already reported
     // it, and that is the reason worth keeping. This webhook only ever knows
     // that the job ended badly, so it fills in for the failures that never got
-    // to say anything - a cancelled runner, an image that would not start.
+    // to say anything - a canceled runner, an image that would not start.
     await finishAgentRun(run.id, {
         state,
         error:

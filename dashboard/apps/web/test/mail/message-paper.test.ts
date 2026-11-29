@@ -6,11 +6,11 @@
  * most complained-about thing in any mail client. Give a receipt or a password
  * reset a white page it never asked for and a dark mailbox has a torch in the
  * middle of it - and that is most of the mail anybody gets, because almost every
- * automated message sets a colour on a heading and no background at all.
+ * automated message sets a color on a heading and no background at all.
  *
- * So the test is a background, not a colour. What follows from it is checked
+ * So the test is a background, not a color. What follows from it is checked
  * here rather than by eye, because the case that matters - a message with a dark
- * grey heading, on a dark page - is invisible in exactly the way a screenshot
+ * gray heading, on a dark page - is invisible in exactly the way a screenshot
  * does not show.
  */
 
@@ -24,8 +24,8 @@ describe("whether a message brought its own page", () => {
         expect(dressesItself('<body style="background:#111 url(x.png)">Hi</body>')).toBe(true);
     });
 
-    it("says no for a message that only colours its own words", () => {
-        // The commonest mail there is: a receipt with a grey heading. It was
+    it("says no for a message that only colors its own words", () => {
+        // The commonest mail there is: a receipt with a gray heading. It was
         // written against whatever page it landed on, and a white card in the
         // middle of a dark mailbox is not what its author had in mind either.
         expect(dressesItself('<p style="color:#333">Your order shipped</p>')).toBe(false);

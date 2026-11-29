@@ -1,5 +1,5 @@
 /**
- * The colour beside each thing an account can choose to appear as.
+ * The color beside each thing an account can choose to appear as.
  *
  * Its own module rather than a constant in the picker, because the schedule
  * screen draws the same four dots for the same four words and two tables would

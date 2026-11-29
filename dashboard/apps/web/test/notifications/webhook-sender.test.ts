@@ -80,7 +80,7 @@ function bodyAt(path: string): Record<string, unknown> {
 }
 
 describe("delivering to a webhook", () => {
-    it("posts a Discord embed carrying the title, body, link and severity colour", async () => {
+    it("posts a Discord embed carrying the title, body, link and severity color", async () => {
         expect(await sendWebhook(`${base}/discord`, "discord", PAYLOAD)).toEqual({});
         const embed = (bodyAt("/discord").embeds as Array<Record<string, unknown>>)[0];
         expect(embed.title).toBe(PAYLOAD.title);

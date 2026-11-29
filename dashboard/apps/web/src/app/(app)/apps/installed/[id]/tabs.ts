@@ -47,7 +47,7 @@ const EVERY_GAME: readonly GameId[] = ["minecraft", "ark", "fivem"];
 export const GAME_TABS: readonly GameTab[] = [
     { slug: "", label: "Overview", permission: "games.read", games: EVERY_GAME }, // i18n-ignore
     { slug: "console", label: "Console", permission: "games.console", games: EVERY_GAME }, // i18n-ignore
-    // Titles, a line in the chat and a sound, written with colours rather than
+    // Titles, a line in the chat and a sound, written with colors rather than
     // typed as JSON into the console. The same grant, since it is the server
     // talking to everybody on it; Minecraft only, the one game with titles.
     { slug: "announce", label: "Announce", permission: "games.console", games: ["minecraft"] }, // i18n-ignore

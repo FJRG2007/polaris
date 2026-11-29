@@ -61,7 +61,7 @@ describe("availableOverviewWidgets", () => {
         ).toContain("dnsBlocker");
     });
 
-    it("keeps the catalogue order, so the grid is arranged the way it is written", async () => {
+    it("keeps the catalog order, so the grid is arranged the way it is written", async () => {
         const offered = await availableOverviewWidgets({
             ...holding("drive.read", "deploy.read", "tasks.read", "games.read"),
             features: { games: true }

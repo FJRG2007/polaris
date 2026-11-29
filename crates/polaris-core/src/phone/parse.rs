@@ -103,7 +103,7 @@ fn is_viable(number: &str) -> bool {
 // The two `phone-context` patterns are created with the `g` flag and used with
 // `test()`, so each keeps `lastIndex` between calls: after a match the next
 // test of either pattern fails (it is anchored at 0) and resets it. This is
-// libphonenumber-js's observable behaviour, and it is kept.
+// libphonenumber-js's observable behavior, and it is kept.
 static GLOBAL_DIGITS_ARMED: AtomicBool = AtomicBool::new(false);
 static DOMAIN_NAME_ARMED: AtomicBool = AtomicBool::new(false);
 

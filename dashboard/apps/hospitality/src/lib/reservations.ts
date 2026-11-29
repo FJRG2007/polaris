@@ -106,7 +106,7 @@ async function tableOfVenue(tableId: string | null, venueId: string): Promise<vo
 /**
  * Takes a booking or a waiting party, or saves changes to one still to come.
  * The same id again with the same values writes nothing; a party already
- * seated, cancelled or marked a no-show is not edited.
+ * seated, canceled or marked a no-show is not edited.
  */
 export async function saveReservation(input: rules.ReservationInput, actor: Actor): Promise<void> {
     ownVenue(actor, input.venueId);

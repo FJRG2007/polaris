@@ -221,8 +221,8 @@ export interface ShelfChoice {
 /** The person this extension is signed in as, as little of them as the popup
  *  needs to say so. */
 export interface ExtensionAccount {
-    /** The account's id, which is what its initials are coloured by - the same
-     *  colour the dashboard gives it. Absent until the server has been asked. */
+    /** The account's id, which is what its initials are colored by - the same
+     *  color the dashboard gives it. Absent until the server has been asked. */
     readonly id?: string | null;
     readonly name: string | null;
     readonly email: string | null;

@@ -1,5 +1,5 @@
 /**
- * The camera's light, colour and framing.
+ * The camera's light, color and framing.
  *
  * Two halves. The arithmetic - what filter a look becomes, how much a dark frame
  * is lifted, where a person is in a mask, how the crop follows them - is pure
@@ -169,7 +169,7 @@ describe("the filter a look becomes", () => {
         expect(look.lookFilter(look.LOOK_DEFAULT)).toBe("none");
     });
 
-    it("puts the light before the colour", () => {
+    it("puts the light before the color", () => {
         const filter = look.lookFilter({ light: "bright", style: "mono", frame: "off" });
         expect(filter.indexOf("brightness")).toBeLessThan(filter.indexOf("grayscale"));
     });
@@ -257,7 +257,7 @@ describe("the camera pipeline", () => {
         expect(await maskCamera(cameraTrack(), "off", null, look.LOOK_DEFAULT)).toBeNull();
     });
 
-    it("applies light and colour without fetching the model", async () => {
+    it("applies light and color without fetching the model", async () => {
         const built = await maskCamera(cameraTrack(), "off", null, {
             light: "bright",
             style: "warm",

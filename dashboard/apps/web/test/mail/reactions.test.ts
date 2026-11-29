@@ -4,7 +4,7 @@
  * A reaction is a reply with one extra body part, and both directions have to
  * hold for it to be worth anything: what Polaris sends must be a reaction in
  * Gmail (the part, its JSON, In-Reply-To naming the message), and what Gmail
- * sends must be recognised here so it is drawn under its message instead of as
+ * sends must be recognized here so it is drawn under its message instead of as
  * a one-character reply. The part order is Google's: the reaction between the
  * plain text and the HTML, so a client that shows only the first or only the
  * last part of an alternative still lands on the emoji.
@@ -48,7 +48,7 @@ describe("what a reaction may carry", () => {
 });
 
 describe("a reaction arriving", () => {
-    it("is recognised by its part, and the part is never offered as a file", () => {
+    it("is recognized by its part, and the part is never offered as a file", () => {
         const shape = readShape(
             node({
                 type: "multipart/alternative",

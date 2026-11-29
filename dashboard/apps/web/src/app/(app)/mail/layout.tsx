@@ -9,7 +9,7 @@
  *
  * **Several mailboxes is the ordinary case, not the advanced one.** The rail
  * leads with the views that merge them - one inbox holding everything - and the
- * individual mailboxes sit under it, each with its own colour so a row in a
+ * individual mailboxes sit under it, each with its own color so a row in a
  * merged list says which mailbox it came from without being read. Somebody with
  * one mailbox sees the same rail with one entry under it, which costs them
  * nothing; somebody with four does not have to go and find each of them.

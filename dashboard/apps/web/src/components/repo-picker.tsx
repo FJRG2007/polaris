@@ -271,7 +271,7 @@ export function RepoPicker({
     );
 }
 
-/** One labelled block of repository rows. Both sources render the same row, so a
+/** One labeled block of repository rows. Both sources render the same row, so a
  *  repository looks the same whether it came from the account or from a search. */
 function RepoGroup({
     label,

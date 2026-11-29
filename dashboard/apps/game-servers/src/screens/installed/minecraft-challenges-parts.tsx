@@ -2,7 +2,7 @@
 
 /**
  * The pieces of the Challenges tab: what a challenge is, a reward's fields, a
- * community goal's editor, the players' table and the catalogue.
+ * community goal's editor, the players' table and the catalog.
  */
 
 import { useState } from "react";
@@ -480,7 +480,7 @@ function PlayerLine({
     );
 }
 
-/** The catalogue: categories on or off and weighted, each challenge explained and switchable. */
+/** The catalog: categories on or off and weighted, each challenge explained and switchable. */
 export function CatalogueCard({
     settings,
     onChange,

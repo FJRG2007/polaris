@@ -38,7 +38,7 @@ export function memoryPrisma(state: MemoryTablesState) {
             }
             return same(row[key] ?? null, want);
         });
-    // A single-column numeric `orderBy` is honoured; anything else keeps the rows in the order they were written.
+    // A single-column numeric `orderBy` is honored; anything else keeps the rows in the order they were written.
     const ordered = (found: Row[], orderBy: unknown): Row[] => {
         const entries = orderBy && typeof orderBy === "object" && !Array.isArray(orderBy) ? Object.entries(orderBy as Row) : [];
         if (entries.length !== 1) return found;
@@ -141,7 +141,7 @@ export function memoryPrisma(state: MemoryTablesState) {
         chatMigrationRollback: table("chatMigrationRollback", ["kind", "id"]),
         // Who a migration asks on behalf of (`legacy-migration.ts audienceOf`).
         chatChannelMember: table("chatChannelMember", ["channelId", "userId"]),
-        // The organisation recovery keys a committer seals history to (`recovery-keys.ts`).
+        // The organization recovery keys a committer seals history to (`recovery-keys.ts`).
         chatRecoveryKey: table("chatRecoveryKey", ["id"]),
         // All or nothing, one at a time (Postgres's row lock on the group does
         // the same for two commits): run on the live tables, put the copy back

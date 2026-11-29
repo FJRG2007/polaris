@@ -88,7 +88,7 @@ function PickerMenu({
  * The brand's own mark, where there is one to use.
  *
  * Only marks the vendor actually publishes appear here. A logo drawn to look
- * like somebody's is worse than no logo - it is unrecognisable and it is their
+ * like somebody's is worse than no logo - it is unrecognizable and it is their
  * trademark either way - so every other brand gets the same neutral camera and
  * is told apart by its name, which is what the reader was reading anyway.
  */
@@ -118,8 +118,8 @@ function ModelLabel({ model }: { model: CameraModel }) {
 /**
  * Which make it is.
  *
- * It was a plain select labelled "Make", which is a word half the people setting
- * up a camera do not use, with no mark to recognise a brand by and no way to
+ * It was a plain select labeled "Make", which is a word half the people setting
+ * up a camera do not use, with no mark to recognize a brand by and no way to
  * type. Typing matters more here than it looks: the list is short, but somebody
  * who knows they own a C410 and not what TP-Link calls its camera brand can type
  * the model and get the make that sells it.

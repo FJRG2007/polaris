@@ -111,7 +111,7 @@ describe("the WAV it writes", () => {
         const view = await bytes(asWav(buffer([[2, -2]])));
 
         // Wrapping turns the loudest moment of a recording into a click, which
-        // is the one artefact people notice immediately.
+        // is the one artifact people notice immediately.
         expect(view.getInt16(44, true)).toBe(0x7fff);
         expect(view.getInt16(46, true)).toBe(-0x8000);
     });

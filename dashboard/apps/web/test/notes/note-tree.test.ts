@@ -45,7 +45,7 @@ vi.mock("@polaris/db", () => ({
                         (args.where.spaceId === undefined || row.spaceId === args.where.spaceId)
                 );
                 // The real query orders by pinned then updatedAt; the service
-                // relies on that, so the double must honour it.
+                // relies on that, so the double must honor it.
                 return [...wanted].sort(
                     (left, right) =>
                         Number(right.pinned) - Number(left.pinned) ||

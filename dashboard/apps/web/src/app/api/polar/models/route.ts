@@ -1,6 +1,6 @@
 /**
  * GET /api/polar/models - what Polar's picker offers this person: providers
- * they can spend a key on, the catalogue's models for each, and who pays -
+ * they can spend a key on, the catalog's models for each, and who pays -
  * plus the title of every tool Polar may use for them, for its cards, and
  * whether they can dictate and talk to it.
  */

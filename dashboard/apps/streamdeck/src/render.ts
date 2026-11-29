@@ -1,7 +1,7 @@
 /**
  * What a key looks like: one SVG, drawn from its state.
  *
- * Rendered rather than picked from bundled images, so a colour, a count or a
+ * Rendered rather than picked from bundled images, so a color, a count or a
  * line of status needs no file per combination. 144 by 144, the size the
  * Stream Deck app draws a key at on a high-density deck; it scales down.
  *
@@ -10,7 +10,7 @@
 
 import { iconMarkup } from "./icons";
 
-/** How a key is coloured: its state's tone, or one of the plugin's own. */
+/** How a key is colored: its state's tone, or one of the plugin's own. */
 export type KeyTone = "ok" | "warn" | "bad" | "idle" | "off";
 
 const BACKGROUND: Record<KeyTone, string> = {
@@ -65,7 +65,7 @@ export function clip(text: string, max: number): string {
     return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
 }
 
-/** Polaris violet, the colour of its mark. */
+/** Polaris violet, the color of its mark. */
 const CALL_TILE = "#7632EC";
 
 /** A call tile's fill for a state: violet at rest, green while the camera or a
@@ -89,7 +89,7 @@ const MARK_PATH = "M16 3Q17.6 12.6 29 16Q17.6 19.4 16 29Q14.4 19.4 3 16Q14.4 12.
 function renderTile(face: KeyFace, look: KeyLook): string {
     const { fill, glyph } = tileColors(look, face.tone);
     const hasValue = face.value !== undefined && face.value !== "";
-    // 24-unit icons: 64 px wide centred above the label, smaller with a value.
+    // 24-unit icons: 64 px wide centered above the label, smaller with a value.
     const icon = hasValue
         ? `<g transform="translate(48 12) scale(2)">`
         : face.label

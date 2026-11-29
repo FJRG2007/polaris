@@ -16,7 +16,7 @@ describe("motdMap", () => {
         expect(map.codes[0]).toEqual({ color: "a", styles: [] });
     });
 
-    it("stacks a style on a colour and drops the styles when the colour changes", () => {
+    it("stacks a style on a color and drops the styles when the color changes", () => {
         const map = motdMap("&a&lBold&cRed");
         expect(map.plain).toBe("BoldRed");
         expect(map.codes[0]).toEqual({ color: "a", styles: ["l"] });
@@ -38,7 +38,7 @@ function formattingOf(raw: string): { color: string | null; styles: readonly str
 
 describe("applyMotdCode", () => {
     it("formats the selection instead of replacing it", () => {
-        // The bug this exists for: colouring a word used to delete the word.
+        // The bug this exists for: coloring a word used to delete the word.
         const result = applyMotdCode("Hello world", 6, 11, "a");
         expect(stripMotd(result.text)).toBe("Hello world");
         expect(formattingOf(result.text)[6]).toEqual({ color: "a", styles: [] });
@@ -51,7 +51,7 @@ describe("applyMotdCode", () => {
         expect(formattingOf(result.text)[6]?.color).toBe("c");
     });
 
-    it("keeps a style under a colour, which the notation on its own does not", () => {
+    it("keeps a style under a color, which the notation on its own does not", () => {
         const result = applyMotdCode("&c&lHello world", 6, 11, "a");
         expect(formattingOf(result.text)[6]).toEqual({ color: "a", styles: ["l"] });
         expect(formattingOf(result.text)[0]).toEqual({ color: "c", styles: ["l"] });
@@ -70,7 +70,7 @@ describe("applyMotdCode", () => {
         expect(formattingOf(whole.text).every((codes) => codes.styles.includes("l"))).toBe(true);
     });
 
-    it("clears a colour when the same one is applied again", () => {
+    it("clears a color when the same one is applied again", () => {
         const once = applyMotdCode("Hello", 0, 5, "a");
         const twice = applyMotdCode(once.text, 0, 5, "a");
         expect(stripMotd(twice.text)).toBe("Hello");
@@ -121,13 +121,13 @@ describe("applyMotdCode", () => {
 });
 
 describe("toggleCenterMotd", () => {
-    it("centres lines that are against the left", () => {
+    it("centers lines that are against the left", () => {
         const centred = toggleCenterMotd("Hello");
         expect(centred.startsWith(" ")).toBe(true);
         expect(centred.trim()).toBe("Hello");
     });
 
-    it("puts them back when they are already centred", () => {
+    it("puts them back when they are already centered", () => {
         // The bug: pressing it twice used to leave the text where it was, with no
         // way back short of deleting the spaces by hand.
         const centred = toggleCenterMotd("Hello\nthere");
@@ -143,23 +143,23 @@ describe("toggleCenterMotd", () => {
         expect(isCenteredMotd(toggleCenterMotd("&aHello"))).toBe(true);
     });
 
-    it("does not call text with no padding centred", () => {
+    it("does not call text with no padding centered", () => {
         expect(isCenteredMotd("Hello")).toBe(false);
         expect(isCenteredMotd("")).toBe(false);
     });
 
-    it("centres both lines, not just the first", () => {
+    it("centers both lines, not just the first", () => {
         const centred = toggleCenterMotd("one\ntwo");
         expect(centred.split("\n").every((line) => line.startsWith(" "))).toBe(true);
     });
 });
 
 describe("replaceMotdPlain", () => {
-    it("takes typing at the end and keeps the colour it is in", () => {
+    it("takes typing at the end and keeps the color it is in", () => {
         expect(replaceMotdPlain("&aHi", "Hi!")).toBe("&aHi!");
     });
 
-    it("takes typing in the middle of a coloured run", () => {
+    it("takes typing in the middle of a colored run", () => {
         expect(replaceMotdPlain("&aHello", "Heyllo")).toBe("&aHeyllo");
     });
 

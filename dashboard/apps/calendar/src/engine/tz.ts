@@ -276,7 +276,7 @@ export function formatWall(wall: WallTime): string {
 
 /**
  * A wall time moved by whole units of calendar arithmetic (days, minutes...),
- * normalised the way a clock would: 23:30 plus 60 minutes is 00:30 next day.
+ * normalized the way a clock would: 23:30 plus 60 minutes is 00:30 next day.
  */
 export function addToWall(wall: WallTime, change: { days?: number; seconds?: number }): WallTime {
     const date = new Date(
@@ -305,7 +305,7 @@ export function zoneLabel(zone: string, instant: Date, locale: string): string {
     const sign = offset < 0 ? "-" : "+";
     const abs = Math.abs(offset);
     const name = zone.replace(/_/g, " ");
-    // The offset reads the same in every language; only digits are localised.
+    // The offset reads the same in every language; only digits are localized.
     const digits = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false });
     return `GMT${sign}${digits.format(Math.floor(abs / 60))}:${digits.format(abs % 60)} ${name}`;
 }

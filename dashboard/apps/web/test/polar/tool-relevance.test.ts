@@ -85,7 +85,7 @@ describe("what discovery loads", () => {
         ]);
     });
 
-    it("loads a short polaris_tools answer for an intent, never the whole catalogue", () => {
+    it("loads a short polaris_tools answer for an intent, never the whole catalog", () => {
         const rows = (count: number) => ({
             ok: true,
             text: "...",

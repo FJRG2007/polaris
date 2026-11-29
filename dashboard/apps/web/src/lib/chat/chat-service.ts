@@ -582,7 +582,7 @@ export async function addSpaceMembers(
 /**
  * Leaving a space, or being turned out of one.
  *
- * @param quietly - Leave without the space being told. Only honoured for
+ * @param quietly - Leave without the space being told. Only honored for
  *   somebody leaving of their own accord: an administrator removing somebody
  *   cannot also decide that the room does not get to know, because the people
  *   left behind are the ones who need the line.

@@ -53,7 +53,7 @@ describe("relayFirewallRules", () => {
         ]);
     });
 
-    it("keeps neighbouring ports apart when they serve different things", () => {
+    it("keeps neighboring ports apart when they serve different things", () => {
         const split = relayFirewallRules(52000, [7881, 7882], []);
         expect(split.slice(1).map(portText)).toEqual(["7881", "7882"]);
     });

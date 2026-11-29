@@ -107,7 +107,7 @@ function uniqueViolation(error: unknown): boolean {
  * Start (or queue, skip, hold back) one run for a firing, by the automation's
  * mode and rate limit. Idempotent on the firing key.
  *
- * Callers serialise admission across processes through the intake lease
+ * Callers serialize admission across processes through the intake lease
  * (`outbox.ts`), so "single" means single.
  */
 export async function startRun(firing: Firing): Promise<StartedRun | null> {
@@ -301,12 +301,12 @@ async function promoteQueued(automationId: string): Promise<string | null> {
 }
 
 // ---------------------------------------------------------------------------
-// Cancelling
+// Canceling
 // ---------------------------------------------------------------------------
 
 /**
  * Stop a run. Its Finally lane runs only when the automation ticked "also when
- * cancelled": a cancel is a decision to stop doing things.
+ * canceled": a cancel is a decision to stop doing things.
  */
 export async function cancelRun(runId: string, reason = "cancelled"): Promise<boolean> {
     const run = await prisma.automationRun.findUnique({

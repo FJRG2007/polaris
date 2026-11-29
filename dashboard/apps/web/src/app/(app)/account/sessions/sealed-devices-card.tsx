@@ -10,7 +10,7 @@
  * or who lost a laptop, takes one off by hand.
  *
  * A device id is a random code the device made for itself, so the code, when it
- * was added and when it was last used are what a row can be recognised by. The
+ * was added and when it was last used are what a row can be recognized by. The
  * browser this page is open in is marked and offers no Remove: taking itself out
  * would only have it register again as a new device on the next chat.
  *

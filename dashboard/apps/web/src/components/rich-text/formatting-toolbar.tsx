@@ -6,7 +6,7 @@
  * A comment gets the bar over a selection and nothing else, because a comment
  * is a few lines and a row of controls over it would be bigger than what is
  * written. A document is the opposite: somebody writes in it for an hour, and
- * the controls a word processor has always had - the font, the size, the colour,
+ * the controls a word processor has always had - the font, the size, the color,
  * the alignment, the lists, a table - have to be somewhere they can be found
  * without first selecting something.
  *
@@ -79,14 +79,14 @@ export { FONT_FAMILIES };
 /** Sizes in points, the unit every word processor counts in. */
 export const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72] as const;
 
-/** A colour on offer, and the name it is read out under. */
+/** A color on offer, and the name it is read out under. */
 export interface ColorChoice {
     value: string;
     label: NamespaceKey<"components">;
 }
 
-/** Text colours: a dark and a strong of each family, enough for emphasis and a
- *  colour key without a picker. */
+/** Text colors: a dark and a strong of each family, enough for emphasis and a
+ *  color key without a picker. */
 export const TEXT_COLORS: readonly ColorChoice[] = [
     { value: "#000000", label: "editor.toolbar.colors.black" },
     { value: "#4d5561", label: "editor.toolbar.colors.darkGray" },
@@ -662,7 +662,7 @@ function Picked({
     );
 }
 
-/** A colour, from a short palette or none at all. */
+/** A color, from a short palette or none at all. */
 export function SwatchMenu({
     label,
     noneLabel,

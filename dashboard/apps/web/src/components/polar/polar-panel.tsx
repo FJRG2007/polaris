@@ -1377,7 +1377,7 @@ export function PolarChat({
     }, [settled, threadId]);
     // The suggested next message (`lib/polar/suggestions.ts`): asked for once
     // after an answer finishes in this tab, never for one only opened, and
-    // shown greyed in the empty composer until Tab takes it, Escape or typing
+    // shown grayed in the empty composer until Tab takes it, Escape or typing
     // dismisses it, or the next answer replaces it. Voice mode has none.
     const [suggested, setSuggested] = useState<{
         threadId: string;
@@ -1975,7 +1975,7 @@ export function PolarChat({
         }
     };
 
-    /** Summarises the conversation so far into a marker the next turns send
+    /** Summarizes the conversation so far into a marker the next turns send
      *  instead of the history. True once the marker is in. */
     const compact = async (instructions: string | null, auto: boolean): Promise<boolean> => {
         const leaf = chat.messages.at(-1);
@@ -2173,7 +2173,7 @@ export function PolarChat({
         }
     };
 
-    // An answer this screen watched finish brings its goal's judgement to the
+    // An answer this screen watched finish brings its goal's judgment to the
     // bar, and a not-met one sends the next turn. One read back from history
     // never does: opening a chat does not start work on its own.
     const watchedAnswer = useRef<string | null>(null);
@@ -3468,7 +3468,7 @@ export function PolarChat({
 }
 
 /** The window of the chosen model: the provider's own figure when its API
- *  reports one, else the catalogue's; null for Automatic (the model is picked
+ *  reports one, else the catalog's; null for Automatic (the model is picked
  *  per turn) or a model with no known window. */
 export function windowOf(
     providers: ModelSelectorProvider[] | null,

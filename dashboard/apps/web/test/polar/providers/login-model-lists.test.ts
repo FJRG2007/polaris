@@ -1,6 +1,6 @@
 /**
- * A login provider lists only the catalogue models it can answer: GitLab's
- * gateway serves the ids its table maps, so one the catalogue carries beyond
+ * A login provider lists only the catalog models it can answer: GitLab's
+ * gateway serves the ids its table maps, so one the catalog carries beyond
  * it (`duo-chat-gpt-5-3-codex`) is left out instead of failing every turn.
  */
 
@@ -24,7 +24,7 @@ describe("the models a login lists", () => {
         expect(loginListsModel("github-copilot", "gpt-5")).toBe(true);
     });
 
-    it("lists whatever the catalogue carries for any other provider", () => {
+    it("lists whatever the catalog carries for any other provider", () => {
         expect(loginListsModel("openai", "duo-chat-gpt-5-3-codex")).toBe(true);
         expect(loginListsModel("openai", "gpt-5-chat-latest")).toBe(true);
     });

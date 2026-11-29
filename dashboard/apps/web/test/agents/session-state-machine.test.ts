@@ -1,7 +1,7 @@
 /**
  * What each Claude hook does to a session's state, and what a hook that arrives
  * out of order does (nothing). Pure: the payloads are the shapes Claude Code
- * posts, run through the same normaliser and reducer the ingest route uses.
+ * posts, run through the same normalizer and reducer the ingest route uses.
  */
 
 import * as core from "@polaris/core";

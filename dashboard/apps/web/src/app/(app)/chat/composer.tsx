@@ -9,7 +9,7 @@
  * breaks the line - the shape people already have in their fingers.
  *
  * Editing reuses this rather than growing a second editor inside the message
- * row. One composer means one set of keys, one set of mention behaviour and one
+ * row. One composer means one set of keys, one set of mention behavior and one
  * place a bug can be; an inline editor means two of each.
  *
  * Typing is announced on an interval rather than per keystroke. The indicator is
@@ -735,7 +735,7 @@ export function Composer({
      *
      * Not staged like a picked file: somebody who has just said the thing has
      * already decided to send it, and a recording sitting in a tray waiting for
-     * a second press is the shape everybody gets wrong. Cancelling is the other
+     * a second press is the shape everybody gets wrong. Canceling is the other
      * button, and it is next to it while the recording runs.
      */
     /** The recording being made goes to be heard once. */
@@ -1742,7 +1742,7 @@ export function Composer({
                         onSubmit={(next) => void submit(next)}
                         emoji={editorEmoji}
                     />
-                    {/* What is still being guessed at, greyed until it is final
+                    {/* What is still being guessed at, grayed until it is final
                         and goes into the text at the caret. */}
                     {dictation.interim && (
                         <p
@@ -2251,7 +2251,7 @@ function StagedFile({
                 // Shown as it will arrive. A cover that is only a checkbox is one
                 // people press and then wonder about. The blur is clipped by the
                 // frame around it, the same way the conversation clips it: left
-                // unclipped it throws the picture's colour past its own edges as
+                // unclipped it throws the picture's color past its own edges as
                 // a halo, which reads as a broken thumbnail rather than a covered
                 // one.
                 <tile.AttachmentThumbnail

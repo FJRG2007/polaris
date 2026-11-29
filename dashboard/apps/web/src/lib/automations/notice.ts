@@ -18,7 +18,7 @@ import * as core from "@polaris/core";
 export interface AutomationNotice {
     /** The account the automation runs as: who is told, and whose channels are used. */
     readonly userId: string;
-    /** A catalogue event, such as `automations.message`. */
+    /** A catalog event, such as `automations.message`. */
     readonly event: string;
     readonly title: string;
     readonly body: string | null;

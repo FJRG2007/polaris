@@ -1,6 +1,6 @@
 /**
  * Chat slash commands an app declares in its manifest: registered under the
- * app's own permission, never over a reserved or taken name, recognised in a
+ * app's own permission, never over a reserved or taken name, recognized in a
  * message, and listed in the composer only to a writer holding the permission
  * while the app is installed.
  */
@@ -78,7 +78,7 @@ describe("a manifest's Chat commands", () => {
         expect(core.appChatCommand("loaf")?.app).toBe("bakery");
     });
 
-    it("is recognised in a message only while it is declared", () => {
+    it("is recognized in a message only while it is declared", () => {
         expect(appCommandIn("/loaf rye")).toBeNull();
         deliver([bakery]);
         expect(appCommandIn("/loaf rye")).toEqual({ name: "loaf", text: "rye" });

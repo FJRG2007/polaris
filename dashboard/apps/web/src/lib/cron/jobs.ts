@@ -958,7 +958,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // update two web containers serve at once, and both were probing. The
         // probe itself survives that - it writes the result before it decides
         // whether to announce anything - but there is no reason for a deployment
-        // to be dialled twice by the same Polaris, and the evaluator below did
+        // to be dialed twice by the same Polaris, and the evaluator below did
         // not survive it.
         leaseMs: 5 * MINUTE,
         run: probeAllDomains

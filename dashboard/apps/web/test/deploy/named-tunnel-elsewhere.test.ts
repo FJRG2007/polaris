@@ -160,7 +160,7 @@ describe("the connections endpoint", () => {
         expect(list).toEqual([{ id: "c1", originIps: ["203.0.113.7"], runAt: "2026-11-29T10:00:00Z" }]);
     });
 
-    it("throws on a shape it does not recognise rather than guessing", async () => {
+    it("throws on a shape it does not recognize rather than guessing", async () => {
         fetchMock.mockResolvedValue(
             new Response(JSON.stringify({ success: true, result: { unexpected: true } }))
         );

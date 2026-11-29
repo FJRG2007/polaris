@@ -266,7 +266,7 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
      *
      * Built here rather than inside `submit` so one thing decides both whether
      * the button works and what is sent. It was only built on the press, so an
-     * empty form had a live Add button whose entire behaviour was to turn itself
+     * empty form had a live Add button whose entire behavior was to turn itself
      * into a validation error - the reader was told to check a form they had not
      * filled in yet, about a field the message did not name.
      */

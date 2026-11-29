@@ -6,7 +6,7 @@
  * which is why the operator sets the default and, unless they say otherwise,
  * each account may pick its own.
  *
- * A theme is a class on the document and a block of colour tokens in
+ * A theme is a class on the document and a block of color tokens in
  * `tokens.css`; nothing else in the interface knows a theme exists. That is the
  * whole point of the token layer, and it is why adding one here is adding one
  * block of variables rather than touching a screen.
@@ -25,8 +25,8 @@ export interface ThemeInfo {
     /** One line about when somebody would pick it. */
     readonly description: string;
     /**
-     * What the browser should assume about the page's own colours: it decides
-     * the colour of scrollbars, form controls it draws itself, and the flash
+     * What the browser should assume about the page's own colors: it decides
+     * the color of scrollbars, form controls it draws itself, and the flash
      * before the first paint. `system` follows the machine.
      */
     readonly scheme: "dark" | "light" | "system";

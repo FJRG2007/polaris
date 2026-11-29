@@ -617,7 +617,7 @@ export async function answerProposal(
     const now = new Date();
     // The vote is appended in SQL rather than written back as the list read
     // above, and the update holds the row until the transaction ends: two
-    // people accepting at once are serialised, and whoever goes second sees
+    // people accepting at once are serialized, and whoever goes second sees
     // the first one's vote when deciding whether everybody has agreed.
     const settled = await prisma.$transaction(async (tx) => {
         const moved = await tx.chatRuleProposal.updateMany({

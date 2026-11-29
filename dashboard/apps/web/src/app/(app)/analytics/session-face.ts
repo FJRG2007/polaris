@@ -1,5 +1,5 @@
 /**
- * The face a session is drawn with: shapes and colours derived from its id
+ * The face a session is drawn with: shapes and colors derived from its id
  * alone, so the same session looks the same everywhere and on every machine.
  */
 

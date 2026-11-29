@@ -269,7 +269,7 @@ describe("every device kind has a key", () => {
         });
     });
 
-    it("sends a light's warmth and colour, and a mode or fan by name", () => {
+    it("sends a light's warmth and color, and a mode or fan by name", () => {
         expect(
             action("places.light-white").run.input({ deviceId: DEVICE, kelvin: 2700 }, {})
         ).toEqual({

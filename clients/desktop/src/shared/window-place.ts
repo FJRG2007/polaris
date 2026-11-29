@@ -31,7 +31,7 @@ function reachableOn(place: Area, area: Area): boolean {
     );
 }
 
-/** What to open with. No `x` and `y` leaves the system to centre it. */
+/** What to open with. No `x` and `y` leaves the system to center it. */
 export function restoredPlace(
     saved: WindowPlace,
     displays: readonly Area[],

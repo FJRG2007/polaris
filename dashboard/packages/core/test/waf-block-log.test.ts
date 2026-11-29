@@ -63,7 +63,7 @@ describe("parseWafBlockRecord", () => {
         expect(parseWafBlockRecord("text")).toBeNull();
     });
 
-    it("recognises the reference shape", () => {
+    it("recognizes the reference shape", () => {
         expect(isWafBlockReference(REF)).toBe(true);
         expect(isWafBlockReference(REF.toUpperCase())).toBe(false);
     });

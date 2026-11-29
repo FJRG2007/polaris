@@ -131,7 +131,7 @@ describe("what may be served as itself", () => {
 
     it("refuses everything else, which stays a download", () => {
         // The two that matter: a document that can carry script, and anything
-        // unrecognised. Both are handed over as bytes to save.
+        // unrecognized. Both are handed over as bytes to save.
         expect(isPlayableMedia("image/svg+xml")).toBe(false);
         expect(isInlineImage("image/svg+xml")).toBe(false);
         expect(isPlayableMedia("text/html")).toBe(false);

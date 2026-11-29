@@ -3,7 +3,7 @@
 /**
  * What decides, moment to moment, whether this browser is sending.
  *
- * Three answers, and only one of them is new behaviour anybody gets without
+ * Three answers, and only one of them is new behavior anybody gets without
  * asking. `open` is what Polaris has always done - the track is live until
  * somebody presses mute - and it is the default; the other two are somebody
  * choosing on the settings screen.

@@ -44,7 +44,7 @@ export function fieldLabel(t: Words, field: WafRuleField): string {
 }
 
 /** The signature checks, named as the managed rule that owns them is - so somebody
- *  who turned "Block SQL injection" on recognises it in the field list. */
+ *  who turned "Block SQL injection" on recognizes it in the field list. */
 export function signalLabel(t: Words, signal: WafRuleSignal): string {
     return t(`rules.signals.${signal}`);
 }

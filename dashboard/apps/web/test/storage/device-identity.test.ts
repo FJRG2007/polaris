@@ -31,7 +31,7 @@ describe("whether it is the same device", () => {
         expect(compareIdentity(NAS, { ...NAS })).toBe("same");
     });
 
-    it("is on the GUID alone, as in the limited edition with no neighbour table", () => {
+    it("is on the GUID alone, as in the limited edition with no neighbor table", () => {
         expect(
             compareIdentity(NAS, { serverGuid: NAS.serverGuid, netbiosName: "OFFICE-NAS" })
         ).toBe("same");
@@ -140,7 +140,7 @@ describe("the pieces", () => {
         expect(neighbourhoodOf("nas.example")).toEqual([]);
     });
 
-    it("reads complete neighbour entries and skips the incomplete ones", () => {
+    it("reads complete neighbor entries and skips the incomplete ones", () => {
         const table = parseNeighbourTable(
             [
                 "10.0.1.1 0x2 aa:bb:cc:dd:ee:01",
@@ -173,7 +173,7 @@ describe("a GUID that is only the device's name", () => {
         netbiosName: "UNAS-63F86E5350"
     };
 
-    it("is recognised as a name, on either the NetBIOS or the DNS name", () => {
+    it("is recognized as a name, on either the NetBIOS or the DNS name", () => {
         expect(guidIsName(before)).toBe(true);
         expect(guidIsName({ serverGuid: spelled("unas-pro"), dnsName: "unas-pro.local" })).toBe(true);
         expect(guidIsName(NAS)).toBe(false);

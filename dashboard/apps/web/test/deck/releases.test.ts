@@ -1,7 +1,7 @@
 /**
  * What a deck is told about the newest plugin and Companion module: the
  * versions from the release lookup, nothing when it fails, and nothing - rather
- * than a slow catalogue - when GitHub is slow to answer.
+ * than a slow catalog - when GitHub is slow to answer.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

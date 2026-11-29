@@ -3,7 +3,7 @@
 /**
  * The calendar's sidebar: a month to jump with, every calendar the reader
  * reaches - their own, the ones shared with them, the ones linked from outside
- * (by account) and the subscriptions - each with its colour, a box to show or
+ * (by account) and the subscriptions - each with its color, a box to show or
  * hide it, drag to reorder and a menu of what can be done with it; the world
  * clock; and the tasks that have no date yet, which can be dragged onto the
  * grid to give them one.

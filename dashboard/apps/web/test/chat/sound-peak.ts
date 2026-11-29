@@ -1,5 +1,5 @@
 /**
- * What a synthesised sound asks of the speakers, worked out from its notes.
+ * What a synthesized sound asks of the speakers, worked out from its notes.
  *
  * Shared by the ring's tests and the seasonal packs', which have to meet the
  * same limits.

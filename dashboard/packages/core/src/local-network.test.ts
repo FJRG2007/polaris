@@ -4,7 +4,7 @@
  * The cost of getting this wrong is asymmetric, which is what the cases below
  * are shaped around. Calling a far address near means one connection attempt
  * that fails before anything is written down. Calling a near address far means a
- * server two metres away is reached through the router for the rest of its life
+ * server two meters away is reached through the router for the rest of its life
  * - slower for every byte, and gone entirely when the line is.
  *
  * So the rule is narrow on purpose: only the three ranges a home or office

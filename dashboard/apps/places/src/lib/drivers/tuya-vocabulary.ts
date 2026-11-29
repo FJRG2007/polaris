@@ -11,7 +11,7 @@
  *
  * Two things about their model are dealt with here and nowhere else. Their
  * taxonomy is a two-letter category per device, so what a screen may offer is
- * decided by translating that into a kind - and anything not recognised is left
+ * decided by translating that into a kind - and anything not recognized is left
  * out rather than listed with controls that would do nothing. And a switch is not
  * a device but a data point on one: a four-gang wall switch is one device with
  * four switches on it, so it arrives here as four, each addressed by the device

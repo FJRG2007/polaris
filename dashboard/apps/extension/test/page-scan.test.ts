@@ -126,7 +126,7 @@ describe("sign-ins written as components", () => {
         expect(nameAt(inputs, fields.username)).toBe("j_id7");
     });
 
-    it("takes a box labelled only 'ID' as the username before a password", () => {
+    it("takes a box labeled only 'ID' as the username before a password", () => {
         const { fields, inputs } = read(`
             <form>
                 <label for="u">ID</label><input id="u" name="x1">

@@ -771,7 +771,7 @@ export async function killArkPlayer(
  *
  * All three of what the game counts separately - the bag, the item slots and what
  * they are wearing - because a moderator asking for this wants them empty, and
- * leaving the armour on is the version of it nobody meant.
+ * leaving the armor on is the version of it nobody meant.
  */
 export async function clearArkPlayerInventory(
     ownerId: string,
@@ -806,7 +806,7 @@ export async function giveArkExperience(
 }
 
 /** An in-game player id is digits and nothing else. It comes from a file Polaris
- *  read rather than from a form, so this is the second line of defence rather than
+ *  read rather than from a form, so this is the second line of defense rather than
  *  the first - but it is what stops a malformed one reaching the console. */
 function assertPlayerId(playerId: string): string {
     if (!/^\d{1,20}$/.test(playerId)) throw new Error(gameMessage("games", "lib.notInGameId"));

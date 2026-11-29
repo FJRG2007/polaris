@@ -90,7 +90,7 @@ export interface AgentSignin {
     /** The login prints this credential as its result, so Polaris reads it off
      *  the screen and keeps it without anybody copying it. */
     readonly onScreen: boolean;
-    /** Which catalogued tools this one signs in. Carries the id as well as the
+    /** Which cataloged tools this one signs in. Carries the id as well as the
      *  label so a screen can draw the tool's mark without matching on words. */
     readonly serves: readonly { readonly id: string; readonly label: string }[];
     /** The login stays in the sessions' home and nothing is stored for it. */
@@ -107,11 +107,11 @@ export interface AgentSignin {
 /**
  * Every credential that has no home but this one.
  *
- * Subtraction, as above: the catalogue names what each tool reads, the model key
+ * Subtraction, as above: the catalog names what each tool reads, the model key
  * store already answers for its own providers, and the session already answers
  * for GitHub. Whatever is left over is what a person would otherwise have no way
  * at all to give Polaris - and every one of them arrived here by a tool being
- * added to the catalogue rather than by anybody maintaining a second list.
+ * added to the catalog rather than by anybody maintaining a second list.
  */
 export function agentSignins(): AgentSignin[] {
     const served = servedByModelKeys();
@@ -145,17 +145,17 @@ export function agentSignins(): AgentSignin[] {
 }
 
 /** Whether a slug names a sign-in somebody may store NOW. What the write path
- *  asks: a variable no catalogued tool reads is not one to start holding. */
+ *  asks: a variable no cataloged tool reads is not one to start holding. */
 export function isSigninSlug(slug: string): boolean {
     return agentSignins().some((signin) => signin.slug === slug);
 }
 
 /**
- * Whether a stored row IS a sign-in, whatever the catalogue says today.
+ * Whether a stored row IS a sign-in, whatever the catalog says today.
  *
  * The reading question rather than the writing one, and they have to be
- * different. A tool leaving the catalogue leaves its rows behind, and a listing
- * that asked `isSigninSlug` would stop recognising them - which would not lose
+ * different. A tool leaving the catalog leaves its rows behind, and a listing
+ * that asked `isSigninSlug` would stop recognizing them - which would not lose
  * them, it would show them on the provider table as a credential for a provider
  * that does not exist. The prefix is what a row is, and it never changes.
  */

@@ -7,7 +7,7 @@
  * system, the address the request came from, which of this deployment's names
  * it arrived on, and exactly what the key will be allowed to do. None of it is
  * proof - a name is only a label - but a request from a computer or an address
- * nobody recognises is exactly what somebody should be able to turn away.
+ * nobody recognizes is exactly what somebody should be able to turn away.
  */
 
 import Link from "next/link";

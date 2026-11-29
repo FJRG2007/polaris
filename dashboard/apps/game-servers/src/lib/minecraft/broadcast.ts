@@ -11,7 +11,7 @@
  * ours to choose. It costs one thing worth knowing: `say` expands selectors in
  * the message (`@p` becomes a name) and this does not, so what is typed is what
  * is shown. For a message an operator wrote for people to read, that is the
- * behaviour you want anyway.
+ * behavior you want anyway.
  *
  * Pure, so what the server is actually sent can be asserted without a server.
  */

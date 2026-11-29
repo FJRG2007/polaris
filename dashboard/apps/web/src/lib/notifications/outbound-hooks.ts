@@ -215,7 +215,7 @@ export function signPayload(secret: string, timestamp: number, body: string): st
     return `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 }
 
-/** A fresh signing secret: 32 random bytes, prefixed so it is recognisable. */
+/** A fresh signing secret: 32 random bytes, prefixed so it is recognizable. */
 export function newSigningSecret(): string {
     return `whsec_${randomBytes(32).toString("base64url")}`;
 }

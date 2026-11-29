@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { composite, foreignPageCss, hexOf, overlayHeight, rgbaOf, symbolFor, titleBarColorsSchema } from "@/shared/title-bar";
 
-describe("title bar colours", () => {
-    it("reads an opaque computed colour as hex", () => {
+describe("title bar colors", () => {
+    it("reads an opaque computed color as hex", () => {
         expect(hexOf("rgb(16, 17, 20)")).toBe("#101114");
         expect(hexOf("rgba(255, 255, 255, 1)")).toBe("#ffffff");
         expect(hexOf("rgb(16 17 20 / 100%)")).toBe("#101114");
@@ -19,7 +19,7 @@ describe("title bar colours", () => {
         expect(symbolFor("#ffffff")).toBe("#1c1d21");
     });
 
-    it("refuses anything but two hex colours from the page", () => {
+    it("refuses anything but two hex colors from the page", () => {
         expect(titleBarColorsSchema.safeParse({ background: "#101114", symbol: "#e6e7ea" }).success).toBe(true);
         expect(titleBarColorsSchema.safeParse({ background: "red", symbol: "#e6e7ea" }).success).toBe(false);
     });
@@ -40,7 +40,7 @@ describe("title bar colours", () => {
         expect(() => foreignPageCss("red; } body { display: none")).toThrow();
     });
 
-    it("paints the buttons the dimmed colour a dialog's backdrop makes, not the page under it", () => {
+    it("paints the buttons the dimmed color a dialog's backdrop makes, not the page under it", () => {
         // A white header under an 80% black backdrop is what the eye sees as
         // #333333; the first opaque layer alone would say #ffffff.
         const backdrop = rgbaOf("rgba(0, 0, 0, 0.8)")!;
@@ -49,12 +49,12 @@ describe("title bar colours", () => {
         expect(composite([header])).toBe("#ffffff");
     });
 
-    it("waits for something opaque before it says a colour", () => {
+    it("waits for something opaque before it says a color", () => {
         expect(composite([rgbaOf("rgba(0, 0, 0, 0.5)")!])).toBeNull();
         expect(composite([])).toBeNull();
     });
 
-    it("reads the colour functions a computed style can come back as", () => {
+    it("reads the color functions a computed style can come back as", () => {
         expect(rgbaOf("rgb(16 17 20 / 0.5)")).toEqual({ r: 16, g: 17, b: 20, a: 0.5 });
         expect(rgbaOf("color(srgb 1 0 0.5)")).toEqual({ r: 255, g: 0, b: 127.5, a: 1 });
         expect(rgbaOf("transparent")).toBeNull();

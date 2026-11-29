@@ -13,7 +13,7 @@
  * leave, escape to leave - so opening a clip and opening a photograph are the
  * same gesture with the same way out. The player inside is the one every screen
  * in Polaris uses, so the controls, the keyboard and the download are the ones
- * already learnt.
+ * already learned.
  */
 
 import { X } from "lucide-react";

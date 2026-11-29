@@ -1,8 +1,8 @@
 /**
- * Booting every catalogued agent, read off the boot script rather than run.
+ * Booting every cataloged agent, read off the boot script rather than run.
  *
  * `session-commands.test.ts` runs the script in a shell; this one pins what each
- * catalogue entry hands it, for each way a tool is started - installed by npm,
+ * catalog entry hands it, for each way a tool is started - installed by npm,
  * by uv or by the vendor's own script, launched on its terminal interface or
  * one turn at a time - so an entry that could not boot fails here first.
  */
@@ -11,10 +11,10 @@ import * as core from "@polaris/core";
 import { describe, expect, it } from "vitest";
 import * as commands from "@/lib/agents/session-commands";
 
-describe("the boot script for any catalogued agent", () => {
+describe("the boot script for any cataloged agent", () => {
     const setup = commands.SESSION_SETUP;
 
-    it("installs from the catalogue's command, as the agent's own user", () => {
+    it("installs from the catalog's command, as the agent's own user", () => {
         expect(setup).toContain('as_agent "$POLARIS_AGENT_INSTALL"');
         expect(setup).toContain('command -v "$POLARIS_AGENT_BINARY"');
     });
@@ -32,7 +32,7 @@ describe("the boot script for any catalogued agent", () => {
     const script = core.AGENT_CLIS.filter((cli) => cli.install?.startsWith("curl "));
     const uv = core.AGENT_CLIS.filter((cli) => cli.install?.startsWith("uv tool install "));
 
-    it("covers every install method the catalogue uses", () => {
+    it("covers every install method the catalog uses", () => {
         expect(npm.length).toBeGreaterThan(0);
         expect(script.length).toBeGreaterThan(0);
         expect(uv.length).toBeGreaterThan(0);
@@ -53,7 +53,7 @@ describe("the boot script for any catalogued agent", () => {
 
     it("starts a tool with headless flags one turn at a time, and the rest on their terminal", () => {
         // Headless flags are only ever ones checked against the tool's own
-        // documentation; every agent added from Agent Orchestrator's catalogue
+        // documentation; every agent added from Agent Orchestrator's catalog
         // keeps its terminal interface until that is done.
         const headless = core.AGENT_CLIS.filter((cli) => cli.headless).map((cli) => cli.id);
         expect(headless).toEqual(["claude"]);

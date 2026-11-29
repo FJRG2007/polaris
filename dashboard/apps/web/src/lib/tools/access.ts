@@ -44,7 +44,7 @@ export class ToolsError extends Error {}
 /**
  * The install, refusing rather than answering when there is none.
  *
- * For the actions below the screens: converting a file has no useful behaviour
+ * For the actions below the screens: converting a file has no useful behavior
  * without an install, and answering null would have every caller invent its own
  * sentence for a state the screen above it already handles.
  */

@@ -4,7 +4,7 @@
  * sides, so a value the form accepts is never refused on save.
  *
  * Text fields arrive from inputs as "" when empty, and every optional one
- * accepts that. Addresses are normalised (trimmed, lowercased, `mailto:`
+ * accepts that. Addresses are normalized (trimmed, lowercased, `mailto:`
  * dropped) before they are checked.
  */
 

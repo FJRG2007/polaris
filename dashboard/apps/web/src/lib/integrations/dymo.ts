@@ -86,7 +86,7 @@ export function settleIpVerdict(answer: z.infer<typeof IP_VERDICT>): {
         answer.response?.mobile === true;
     if (answer.allow || !shared) return { allow: answer.allow, reasons, shared };
     const kept = reasons.filter((reason) => !BEHAVIOURAL_IP_RULES.has(reason));
-    // Nothing behavioural to drop: whatever refused it is not this function's to undo.
+    // Nothing behavioral to drop: whatever refused it is not this function's to undo.
     if (kept.length === reasons.length) return { allow: false, reasons, shared };
     return { allow: kept.length === 0, reasons: kept, shared };
 }

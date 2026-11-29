@@ -83,7 +83,7 @@ export async function GET(
                 // A claim is about one seat and concerns only the browsers
                 // sitting in it. Sent to the whole room it did the opposite of
                 // its job: everybody else read a device id they could not
-                // recognise, concluded they had been replaced, and hung up - so
+                // recognize, concluded they had been replaced, and hung up - so
                 // a second person joining ended the call for the first. The
                 // browsers of this seat still compare the device id with their
                 // own, which is what separates "another of my devices took it"

@@ -80,7 +80,7 @@ describe("whether a copy is due", () => {
 
     it("waits the interval out, measured from the newest archive on disk", () => {
         // From what is on disk rather than a recorded run: a restart, a restore or
-        // somebody deleting the last backup all desynchronise a stored timestamp,
+        // somebody deleting the last backup all desynchronize a stored timestamp,
         // and what is on disk cannot be wrong.
         expect(policy.backupDue(daily, new Date(NOW.getTime() - 23 * HOUR), NOW)).toBe(false);
         expect(policy.backupDue(daily, new Date(NOW.getTime() - 25 * HOUR), NOW)).toBe(true);

@@ -4,7 +4,7 @@
  * `browser-tools.ts`, which is server-only.
  *
  * One tool, `browser`, with an `action`. The six `browser_*` tools it replaced
- * are still recognised here so a stored conversation that used them reads the
+ * are still recognized here so a stored conversation that used them reads the
  * same as it did.
  */
 

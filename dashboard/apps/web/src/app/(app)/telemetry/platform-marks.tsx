@@ -6,12 +6,12 @@
  * assets - the source of each is listed in Simple Icons' data file). Windows
  * and Edge are not in Simple Icons, which removed Microsoft's marks at
  * Microsoft's request, so those two are from the gilbarbara `logos` set on
- * Iconify (https://icon-sets.iconify.design/logos/), the vendor's own colours.
+ * Iconify (https://icon-sets.iconify.design/logos/), the vendor's own colors.
  *
- * Colour: a mark is drawn in its brand colour only where that colour reads on
+ * Color: a mark is drawn in its brand color only where that color reads on
  * both the dark and the light theme (a contrast of at least 2.2 against each,
  * for a solid glyph beside its name); otherwise it is drawn as Simple Icons
- * publishes it, monochrome in the text colour - which is what keeps Apple,
+ * publishes it, monochrome in the text color - which is what keeps Apple,
  * Bun, Rust and the yellow of Tux from vanishing on one of the two.
  */
 

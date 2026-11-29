@@ -32,7 +32,7 @@ describe("parseListeningPorts", () => {
         expect(ports).not.toContain(10000);
     });
 
-    it("reads nothing out of a table it does not recognise", () => {
+    it("reads nothing out of a table it does not recognize", () => {
         expect(net.parseListeningPorts("cat: /proc/net/tcp6: No such file or directory")).toEqual(
             []
         );
@@ -56,7 +56,7 @@ describe("dnsVerdict", () => {
         expect(net.dnsVerdict({ addresses: ["203.0.113.7"], cnames: [] }, expected)).toBe("ok");
     });
 
-    it("recognises Cloudflare's edge on both families", () => {
+    it("recognizes Cloudflare's edge on both families", () => {
         expect(net.dnsVerdict({ addresses: ["104.16.1.1"], cnames: [] }, expected)).toBe("proxied");
         expect(net.dnsVerdict({ addresses: ["2606:4700::6810:1"], cnames: [] }, expected)).toBe(
             "proxied"

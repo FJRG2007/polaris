@@ -14,7 +14,7 @@
  *
  * The reading side is checked too, because a row written before this - or by
  * anything that ever gets this wrong again - must not be drawn in the wrong
- * thread either. One rule in two places, which is what defence in depth is for
+ * thread either. One rule in two places, which is what defense in depth is for
  * when the cost is a column in a `where`.
  */
 

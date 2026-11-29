@@ -48,7 +48,7 @@ describe("whether a login is for this page", () => {
         ).toBe(false);
     });
 
-    it("honours never, whatever else the item says", () => {
+    it("honors never, whatever else the item says", () => {
         // Somebody's only way of saying "not here, ever". It has to beat an
         // address that would otherwise match exactly.
         expect(matchesPage([saved("https://example.com", URI_MATCH_NEVER)], "https://example.com/")).toBe(

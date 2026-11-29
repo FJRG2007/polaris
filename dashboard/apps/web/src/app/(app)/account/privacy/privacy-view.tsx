@@ -41,7 +41,7 @@ export function PrivacyView({
     locked = []
 }: {
     settings: core.PrivacySettings;
-    /** Fields the administrator holds to their default. Greyed out here; the
+    /** Fields the administrator holds to their default. Grayed out here; the
      *  server ignores whatever is sent for them, so this is only the picture. */
     locked?: readonly core.PrivacyField[];
     /** The lists this account saved under a name, which any rule may use. */

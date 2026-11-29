@@ -1149,7 +1149,7 @@ function CodeStart({
     });
     // What was just sent, shown at once as the first message of the session
     // while the machine for it comes up, rather than a composer that only
-    // greys out for the minute that can take.
+    // grays out for the minute that can take.
     const [sent, setSent] = useState<string | null>(null);
     // Again after a send: the next session gets a spare of its own.
     useSpareWarmup(sent === null);
@@ -1299,7 +1299,7 @@ function CodeStart({
                                 provider: runModel?.provider ?? "",
                                 model: runModel?.model ?? null
                             },
-                            // This task's engine, honoured only where it can run the pick.
+                            // This task's engine, honored only where it can run the pick.
                             engine: engineOverride,
                             // One of the person's own agents: its instructions
                             // lead the task (`polarCodeStart`).

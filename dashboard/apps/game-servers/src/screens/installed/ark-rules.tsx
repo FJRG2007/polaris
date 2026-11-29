@@ -209,7 +209,7 @@ export function ArkRules({
             {/* Forty-odd rows in six groups, and somebody arriving here has
                 usually just read the name of one on a wiki. Matched against the
                 key as well as the words, which is the half that makes that
-                arrival work. The catalogue is Polaris' own, so the search and
+                arrival work. The catalog is Polaris' own, so the search and
                 every row are drawn at once; only the values wait for the
                 container. */}
             <label className="relative">

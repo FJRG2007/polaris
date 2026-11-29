@@ -109,7 +109,7 @@ describe("reading the operator's stored value", () => {
         expect(usernameCooldownDays("7")).toBe(7);
     });
 
-    it("honours zero rather than treating it as unset", () => {
+    it("honors zero rather than treating it as unset", () => {
         // The bug this exists to prevent: `stored || DEFAULT` would turn the
         // operator's deliberate "no wait" back into thirty days.
         expect(usernameCooldownDays("0")).toBe(0);

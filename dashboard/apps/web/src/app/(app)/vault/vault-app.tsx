@@ -1563,7 +1563,7 @@ function Section({
     );
 }
 
-/** One labelled value, with the affordances that value deserves. */
+/** One labeled value, with the affordances that value deserves. */
 /** One personal detail as a reader wants it: a date in their own format, a
  *  country by its name, a status in words. Text another client stored in some
  *  other shape is shown as it was. */

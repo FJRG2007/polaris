@@ -276,7 +276,7 @@ if (Object.prototype.hasOwnProperty.call(readers, cli)) { try { readers[cli](); 
 process.stdout.write(JSON.stringify({ v: 1, rows: [...rows.values()] }) + "\n");
 `;
 
-/** The CLIs the program has a reader for, by catalogue id. */
+/** The CLIs the program has a reader for, by catalog id. */
 export const USAGE_READER_CLIS: ReadonlySet<string> = new Set([
     "opencode",
     "goose",

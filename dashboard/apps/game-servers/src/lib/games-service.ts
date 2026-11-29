@@ -412,7 +412,7 @@ export async function listGameServerFacts(
                   ? config.slots
                   : null,
             release: releaseOf(config, env.get(RELEASE_VAR)),
-            // `PAPER` as somebody writes it, from the same catalogue the picker
+            // `PAPER` as somebody writes it, from the same catalog the picker
             // offers - so NeoForge is not filed under "Neoforge" and a server
             // running something this build has never heard of is still nameable.
             software: (env.get(SOFTWARE_VAR) ?? "").trim()

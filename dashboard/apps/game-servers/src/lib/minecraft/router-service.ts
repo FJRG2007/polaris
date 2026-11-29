@@ -17,7 +17,7 @@
  * rather than an API call, because there is then no port, no token and no
  * reachability to get wrong, and the table survives a restart of either side.
  *
- * Backends are dialled on the host by their published port, exactly as the edge
+ * Backends are dialed on the host by their published port, exactly as the edge
  * dials a deployed app, so nothing about how a game server is deployed has to
  * change for it to be routable.
  */
@@ -191,7 +191,7 @@ export async function shardRoutes(shard?: string): Promise<ShardRoute[]> {
         });
         const wanted: { hostname: string; applicationId: string; routed: boolean }[] = [];
         for (const install of installs) {
-            // Only a client that names the address it dialled can be routed by it. ARK
+            // Only a client that names the address it dialed can be routed by it. ARK
             // and Bedrock are UDP and carry no such field, so they keep their port.
             if (!routesByHostname(install.catalogId) || !install.applicationId) continue;
             const config = readInstallConfig(install.config);

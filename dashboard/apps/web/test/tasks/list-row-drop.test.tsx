@@ -11,7 +11,7 @@
  * written to answer.
  *
  * Also here: a row let go on itself, which names the place it is already in and
- * must write nothing at all. Reported as two empty neighbours, the server reads
+ * must write nothing at all. Reported as two empty neighbors, the server reads
  * "no position given" and sends it to the bottom.
  */
 

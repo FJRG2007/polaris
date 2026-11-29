@@ -1,5 +1,5 @@
 /**
- * What the global search can find, and how it is labelled.
+ * What the global search can find, and how it is labeled.
  *
  * Navigation entries are derived from the same registries that draw the app
  * switcher and the left rail, so a page added there becomes findable without a

@@ -173,7 +173,7 @@ describe("a route with injection protection", () => {
 
         expect(config).toContain("polaris-waf-guard");
         expect(config).toContain("X-Polaris-Waf");
-        // Beside the path, not in it: the app is still dialled directly.
+        // Beside the path, not in it: the app is still dialed directly.
         expect(config).toContain('url: "http://10.0.0.7:8123"');
         expect(config).not.toContain("X-Polaris-Origin");
     });
@@ -313,7 +313,7 @@ describe("an app whose container is not answering", () => {
 
     it("fetches the page from the listener the probe found, not the proxy an obfuscated route dials", () => {
         // The error page's sub-request carries the signed origin the route stamped, and
-        // the proxy reads that as app traffic - dialling the stopped app a second time.
+        // the proxy reads that as app traffic - dialing the stopped app a second time.
         const config = renderDynamicConfig([route({ emailObfuscation: true })], {
             vacantAvailable: true,
             vacantUpstream: "http://polaris-edge-guard:8080"

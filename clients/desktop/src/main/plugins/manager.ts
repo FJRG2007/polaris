@@ -145,9 +145,9 @@ export function profileFileName(name: string): string {
 
 /** The system's save and open dialogs and the custom actions, as a profile file needs them. */
 export interface ProfileFiles {
-    /** Ask where to save `text`, suggesting `name`: false when the person cancelled. */
+    /** Ask where to save `text`, suggesting `name`: false when the person canceled. */
     save(name: string, text: string): Promise<boolean>;
-    /** Ask for a file and read it, at most `limit` bytes: null when the person cancelled, "too-big" over the limit. */
+    /** Ask for a file and read it, at most `limit` bytes: null when the person canceled, "too-big" over the limit. */
     open(limit: number): Promise<string | null | "too-big">;
     /** A new custom action's id. */
     actionId(): string;

@@ -6,7 +6,7 @@
  * The server decides access and enforces it at every write; this is the same
  * answer carried into the tree so a control nobody can use is not drawn at all.
  * A button that exists and then refuses is a worse screen than a button that was
- * never there, and hiding one here is a courtesy rather than a defence - the
+ * never there, and hiding one here is a courtesy rather than a defense - the
  * action re-resolves the same access on its own.
  *
  * Seeded from the server per project rather than fetched, so the first paint

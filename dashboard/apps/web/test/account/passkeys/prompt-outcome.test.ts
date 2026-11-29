@@ -7,7 +7,7 @@ const tv = ((key: string) => key) as never;
 const FALLBACK = "passkeys.notCompleted";
 
 describe("a passkey that was not added", () => {
-    it("reads as cancelled when the device prompt was dismissed or left waiting", () => {
+    it("reads as canceled when the device prompt was dismissed or left waiting", () => {
         const browser = "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.";
         expect(passkeyProblem(t, tv, { code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY", message: browser }, FALLBACK)).toBe(
             "passkeys.cancelled"

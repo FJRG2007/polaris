@@ -2,7 +2,7 @@
  * Polaris design tokens.
  *
  * A control plane is read for hours at a time, so the surfaces are quiet and the
- * colour is spent where it carries meaning: the active section, the primary
+ * color is spent where it carries meaning: the active section, the primary
  * action, focus, and status. Neutrals carry a faint cool cast rather than a
  * violet one - a wash of hue across every surface is what makes an interface
  * read as decoration rather than instrumentation - and the violet is kept for
@@ -16,12 +16,12 @@
  *              card it opens over, which is what `elevated` exists for.
  *   Text       foreground -> muted-foreground -> subtle-foreground. Three steps,
  *              because a table has a value, a label and a hint, and collapsing
- *              the last two into one grey is what makes a dense screen unreadable.
+ *              the last two into one gray is what makes a dense screen unreadable.
  *   Radius     4/6/8/12px. Tight enough to look drawn rather than defaulted.
  *   Motion     one easing curve and two durations, so nothing animates on its
  *              own timing.
  *
- * Dark is the default; the .light class flips it. Colours are HSL channels so
+ * Dark is the default; the .light class flips it. Colors are HSL channels so
  * Tailwind utilities can compose them with alpha via hsl(var(--token) / <alpha>).
  */
 
@@ -71,14 +71,14 @@
     --border-strong: 225 10% 24%;
     --ring: 258 88% 66%;
 
-    /* Accent. One violet, used sparingly; `accent` is its warmer neighbour, for
+    /* Accent. One violet, used sparingly; `accent` is its warmer neighbor, for
        the rare place two related hues are needed rather than one. */
     --primary: 258 82% 62%;
     --primary-foreground: 0 0% 100%;
     --accent: 275 70% 62%;
     --accent-foreground: 0 0% 100%;
 
-    /* Status. The bare name is the colour itself, for a line of text or an icon.
+    /* Status. The bare name is the color itself, for a line of text or an icon.
        Each status also has the four parts a status CHIP is made of, set per
        theme rather than mixed at each site with an alpha: a 15% tint of a light
        green is a chip on a dark card and a smudge on a white one, and the text
@@ -88,7 +88,7 @@
          soft       the tinted fill behind it
          edge       the chip's border
          solid      a filled badge, a dot, a progress bar - desaturated in the
-                    dark themes so it reads as colour rather than as neon
+                    dark themes so it reads as color rather than as neon
          foreground text on the solid */
     --success: 152 52% 44%;
     --success-ink: 150 52% 64%;
@@ -251,7 +251,7 @@
  * block repeated inside the query. Repeated rather than shared because CSS has
  * no way to apply one rule set from another, and the alternative (a class the
  * browser cannot set on its own) would need JavaScript and would flash the wrong
- * colours before it ran.
+ * colors before it ran.
  */
 @media (prefers-color-scheme: light) {
     :root.system {
@@ -342,7 +342,7 @@
  * a dark interface reading as a switched-off television - and which some people
  * see as a cast they cannot unsee. This is the neutral version: the same steps,
  * the same contrast, four percent of saturation instead of twelve. The accent
- * stays violet; a grey interface with no colour at all in it is a different
+ * stays violet; a gray interface with no color at all in it is a different
  * decision and not one worth making by accident.
  */
 :root.graphite {
@@ -569,7 +569,7 @@ html[data-input="touch"] :is(a, button, [role="button"], [role="tab"], [role="me
 }
 
 /* Something that appears or leaves moves on the same curve as everything that
-   changes colour. tailwindcss-animate sets a name and a duration and leaves the
+   changes color. tailwindcss-animate sets a name and a duration and leaves the
    timing to the browser's default `ease`, which is a second curve nobody chose.
    Zero specificity, so an element that asks for another one still gets it.
    Matched on the class text rather than the class, because most of them carry it

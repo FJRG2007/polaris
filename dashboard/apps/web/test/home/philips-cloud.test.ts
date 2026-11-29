@@ -1464,7 +1464,7 @@ describe("the account's region", () => {
         expect(answer.done && "foundIn" in answer).toBe(false);
     });
 
-    it("signs in at Gigya's one data centre whatever the country", async () => {
+    it("signs in at Gigya's one data center whatever the country", async () => {
         philips({ airplusDevices: [PURIFIER] });
         configuration(() => jsonReply(FIXTURE_REGION));
         await signIn("US");

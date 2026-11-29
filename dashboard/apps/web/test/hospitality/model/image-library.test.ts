@@ -1,8 +1,8 @@
 /**
  * The product photos the hospitality app ships (BUG-0120): every one is a
  * file in the app's own bundle, small, square WebP, named in both languages,
- * and credited - who took it, on what licence, where it was published. A photo
- * without a licence that allows redistribution must never ship.
+ * and credited - who took it, on what license, where it was published. A photo
+ * without a license that allows redistribution must never ship.
  */
 
 import { join } from "node:path";
@@ -56,7 +56,7 @@ describe("the bundled product photos", () => {
         expect(files.sort()).toEqual(LIBRARY.map((image) => `${image.id}.webp`).sort());
     });
 
-    it("credits every photo with a redistributable licence, its author and its source", () => {
+    it("credits every photo with a redistributable license, its author and its source", () => {
         expect(Object.keys(manifest.images).sort()).toEqual(LIBRARY.map((image) => image.id).sort());
         for (const [id, credit] of Object.entries(manifest.images)) {
             expect(credit.file, id).toBe(`${id}.webp`);

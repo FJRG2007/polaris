@@ -1,7 +1,7 @@
 /**
  * A TXT record read back from Cloudflare, as the DNS plan compares it.
  *
- * Read with its quotes, an existing SPF is not recognised as one, the plan
+ * Read with its quotes, an existing SPF is not recognized as one, the plan
  * publishes a second, and a domain with two SPF records fails SPF everywhere.
  */
 

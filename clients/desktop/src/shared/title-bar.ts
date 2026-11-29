@@ -1,10 +1,10 @@
 /**
- * The colours of the window buttons drawn over a Polaris page.
+ * The colors of the window buttons drawn over a Polaris page.
  *
  * On Windows and Linux the minimize, maximize and close buttons sit on the
  * page's header (`titleBar` in windows.ts), so they have to be painted like it:
  * a dark page under light-theme buttons is a white block in the corner. Polaris
- * has its own theme setting, independent of the system's, so the colours are
+ * has its own theme setting, independent of the system's, so the colors are
  * read off the page itself - whatever is drawn under the buttons - and read
  * again whenever the theme changes.
  */
@@ -33,7 +33,7 @@ export function overlayHeight(zoom: number): number {
     return Math.round(TITLE_BAR_HEIGHT * factor) - Math.max(1, Math.round(factor));
 }
 
-/** The buttons' colours before a page has said what is under them, following
+/** The buttons' colors before a page has said what is under them, following
  *  the system's theme. */
 export function defaultTitleBarColors(dark: boolean): TitleBarColors {
     return dark ? { background: "#101114", symbol: "#e6e7ea" } : { background: "#ffffff", symbol: "#1c1d21" };
@@ -55,7 +55,7 @@ export function foreignPageCss(background: string): string {
 }
 
 /** `rgb(16, 17, 20)` / `rgba(...)` as `#101114`, or null when it is see-through
- *  or not a colour at all. */
+ *  or not a color at all. */
 export function hexOf(css: string): string | null {
     const match = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(css.trim());
     if (!match) return null;
@@ -72,7 +72,7 @@ export function symbolFor(background: string): string {
     return luminance < 0.5 ? "#e6e7ea" : "#1c1d21";
 }
 
-/** A colour's channels (0-255) and alpha (0-1). */
+/** A color's channels (0-255) and alpha (0-1). */
 export interface Rgba {
     readonly r: number;
     readonly g: number;
@@ -80,8 +80,8 @@ export interface Rgba {
     readonly a: number;
 }
 
-/** A computed colour - `rgb(...)`, `rgba(...)`, or the `color(srgb ...)` a
- *  newer colour function computes to - or null when it is not one. */
+/** A computed color - `rgb(...)`, `rgba(...)`, or the `color(srgb ...)` a
+ *  newer color function computes to - or null when it is not one. */
 export function rgbaOf(css: string): Rgba | null {
     const value = css.trim();
     const alphaOf = (raw: string | undefined) =>
@@ -101,13 +101,13 @@ export function rgbaOf(css: string): Rgba | null {
 }
 
 /**
- * What shows through a stack of layers, top first: each one's colour over
+ * What shows through a stack of layers, top first: each one's color over
  * everything under it. Null when nothing in the stack is opaque enough to say.
  *
- * The buttons are one flat colour, so they have to be what the eye sees there,
+ * The buttons are one flat color, so they have to be what the eye sees there,
  * not the first opaque thing under them: with a dialog open the page under the
  * buttons is dimmed by its backdrop, and reading past the backdrop to the page
- * painted the buttons the undimmed colour - a light block in the corner of a
+ * painted the buttons the undimmed color - a light block in the corner of a
  * dark screen.
  */
 export function composite(layers: readonly Rgba[]): string | null {
@@ -126,7 +126,7 @@ export function composite(layers: readonly Rgba[]): string | null {
     return `#${hex(sum.r)}${hex(sum.g)}${hex(sum.b)}`;
 }
 
-/** The colour the eye sees at a point: every layer drawn there, top first,
+/** The color the eye sees at a point: every layer drawn there, top first,
  *  with its own opacity and its ancestors' folded in. */
 function backgroundAt(x: number, y: number): string | null {
     const layers: Rgba[] = [];
@@ -141,7 +141,7 @@ function backgroundAt(x: number, y: number): string | null {
 }
 
 /**
- * Report the colours under the buttons now and whenever the page's theme or its
+ * Report the colors under the buttons now and whenever the page's theme or its
  * content changes. Runs in a page's preload; `report` is only called with a
  * change, so a page that redraws often does not send a message per frame.
  */
@@ -180,7 +180,7 @@ export function followTitleBarColors(report: (colors: TitleBarColors) => void): 
     });
     window.addEventListener("load", soon);
     // A dialog's backdrop fades in: read again once it has, or the buttons keep
-    // the colour of its first frame.
+    // the color of its first frame.
     document.addEventListener("transitionend", soon, true);
     document.addEventListener("animationend", soon, true);
     window.addEventListener("resize", soon);

@@ -16,7 +16,7 @@ export function avatarUrl(userId: string): string {
 
 /** The wide picture across the top of somebody's profile. Answers a transparent
  *  pixel when they have none, like every other picture route here, so what is
- *  drawn underneath - a colour taken from their face - shows through. */
+ *  drawn underneath - a color taken from their face - shows through. */
 export function bannerUrl(userId: string): string {
     return `/api/banner/${userId}`;
 }

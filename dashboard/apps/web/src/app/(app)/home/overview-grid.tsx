@@ -193,7 +193,7 @@ export function OverviewGrid({
      *  written away the next time anything is saved. */
     preferences: OverviewPreferences;
     available: readonly OverviewWidgetId[];
-    /** The stored arrangement, already resolved against the catalogue and this
+    /** The stored arrangement, already resolved against the catalog and this
      *  account's permissions. */
     layout: OverviewWidgetPreference[];
     apps: OverviewApp[];

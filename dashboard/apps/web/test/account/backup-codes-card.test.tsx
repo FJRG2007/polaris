@@ -1,7 +1,7 @@
 /**
  * What the Security page says about backup codes.
  *
- * The card exists because the codes used to appear once, inside the enrolment
+ * The card exists because the codes used to appear once, inside the enrollment
  * dialog, and never again - so what it has to get right is telling somebody
  * where they stand before they are locked out rather than after. That means the
  * count is on screen, a set running out reads as something to act on, and the

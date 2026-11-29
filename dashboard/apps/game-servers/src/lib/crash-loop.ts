@@ -279,7 +279,7 @@ function shorten(line: string): string {
  * Four, and it is meant to stay about four. Every entry has to earn itself by
  * being a failure whose message does not already say what to do, and a table that
  * grows past what anyone maintains is a table that starts giving wrong advice.
- * Anything unrecognised gets null and the cause line stands on its own, which is
+ * Anything unrecognized gets null and the cause line stands on its own, which is
  * already far better than the panel saying "starting".
  */
 /** Paper 26 refusing a dimension that was imported without its generation

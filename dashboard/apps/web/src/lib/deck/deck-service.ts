@@ -1,11 +1,11 @@
 /**
- * The Stream Deck's catalogue, its runs and its live state.
+ * The Stream Deck's catalog, its runs and its live state.
  *
  * Core's actions and the installed apps' (through the extension registry, so
  * core never imports an app) are held to one rule: an action is offered only
  * when the deck's key carries the permission it needs, and the same check runs
  * again on every press, because a key's scopes are narrowed to what its owner
- * holds at every call and the catalogue the plugin cached may be older.
+ * holds at every call and the catalog the plugin cached may be older.
  *
  * Server-only.
  */

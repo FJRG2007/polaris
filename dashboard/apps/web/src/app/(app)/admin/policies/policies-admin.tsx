@@ -3,7 +3,7 @@
 /**
  * Client view for policy management. Policies are authored as JSON documents, so
  * the editor is the shared JSON editor seeded with a working template; the server
- * validates the shape on save. Each policy card summarises its statements, lists
+ * validates the shape on save. Each policy card summarizes its statements, lists
  * its attachments, and offers attach/detach and delete controls.
  */
 

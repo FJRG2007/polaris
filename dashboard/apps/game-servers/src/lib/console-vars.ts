@@ -1,7 +1,7 @@
 /**
  * Variables in a kept console command: `give {player} {item} {amount}`.
  *
- * Two sources, one syntax. The catalogue the announcements and the side panel
+ * Two sources, one syntax. The catalog the announcements and the side panel
  * use (`text-vars`) - `{player}`, `{server.online}` - and the person's own,
  * declared on the command with a label, a type and a default, and asked for when
  * it is run. A variable may also be declared in the command itself: `{x}` asks
@@ -88,7 +88,7 @@ const CUSTOM_NAME = /^[a-z][a-z0-9_]{0,23}$/;
  *  which a one-line command has no place to wait for. */
 const READ_FROM_GAME = new Set<string>([LEVELS_VARIABLE, ...RANK_VARIABLES]);
 
-/** The catalogue variables a kept command can use on this server: Minecraft
+/** The catalog variables a kept command can use on this server: Minecraft
  *  only, the ones its edition draws, and of the per-player ones the name and
  *  whatever Polaris can ask the game for before the line goes (`player-read`):
  *  where they stand, their dimension, level and health. */
@@ -136,7 +136,7 @@ export interface CommandVariables {
 
 /**
  * The variables a command asks for: the ones declared on it, and the ones it
- * declares itself (`{x}`, `{x=100}`). A name of the catalogue's is never taken
+ * declares itself (`{x}`, `{x=100}`). A name of the catalog's is never taken
  * over - `{player=x}` is left as written - and only a lowercase name is, so a
  * brace of game data stays the game's.
  */
@@ -217,7 +217,7 @@ export function usesRelative(
 export interface CommandUses {
     /** `{player}` or an account value: a line per player. */
     readonly perPlayer: boolean;
-    /** Any catalogue variable at all: the server has to fill it in. */
+    /** Any catalog variable at all: the server has to fill it in. */
     readonly catalogue: boolean;
     /** The declared ones it uses, in the order they are declared. */
     readonly custom: readonly CustomVariable[];
@@ -472,7 +472,7 @@ export const runTargetSchema = z.union([
  * The declared variables as they should be stored, or the reason they cannot be.
  *
  * Refused rather than repaired: a name the command does not use is a variable
- * that would be asked for and go nowhere, and one that shadows a catalogue name
+ * that would be asked for and go nowhere, and one that shadows a catalog name
  * would change what an existing `{player}` means.
  */
 export function customVariablesProblem(
@@ -619,7 +619,7 @@ export interface FillValues {
     readonly custom: readonly CustomVariable[];
     /** The declared values, as `valuesSchema` returned them. */
     readonly values: Readonly<Record<string, string>>;
-    /** The server's catalogue values (`server.name`...). */
+    /** The server's catalog values (`server.name`...). */
     readonly server: VariableValues;
 }
 

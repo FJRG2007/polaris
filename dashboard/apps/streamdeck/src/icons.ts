@@ -3,7 +3,7 @@
  *
  * From Lucide (lucide.dev, ISC license, Copyright (c) Lucide Contributors), the
  * set the dashboard draws the same actions with, so a key and the screen it
- * stands for look alike. Names are the ones the catalogue hands out; anything
+ * stands for look alike. Names are the ones the catalog hands out; anything
  * else falls back to a question mark.
  */
 

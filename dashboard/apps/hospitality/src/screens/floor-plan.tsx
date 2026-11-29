@@ -2,13 +2,13 @@
 
 /**
  * The floor of a room as a drawing: every table in its shape and size with
- * its chairs around it, coloured and marked by state (free, seated, not sent,
+ * its chairs around it, colored and marked by state (free, seated, not sent,
  * waiting on the kitchen, served, bill asked, paying), with the minutes since
  * the last thing happened, the covers, the waiter and the running total. One
  * SVG scaled to the space it has, so a handheld and a wall tablet draw the
  * same plan crisply; zoom in and out or fit it back.
  *
- * Fast with a hundred tables: each table is a memoised group redrawn only when
+ * Fast with a hundred tables: each table is a memoized group redrawn only when
  * its own order changes, and one timer per plan moves the clocks.
  */
 

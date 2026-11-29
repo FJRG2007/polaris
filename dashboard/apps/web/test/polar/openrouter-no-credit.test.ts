@@ -1,7 +1,7 @@
 /**
  * BUG-0097: an OpenRouter key on an account that never bought credit was
  * asked a paid model (402 "can only afford 50") every turn, and the only
- * free models it could fall to were the few the catalogue listed. Its
+ * free models it could fall to were the few the catalog listed. Its
  * standing is now read from OpenRouter (`/api/v1/key`), and its free models
  * from OpenRouter's live list of free models that call tools; the turn moves
  * across them on a 429 and never asks a paid one.
@@ -113,7 +113,7 @@ function catalogue(provider: string, modelId: string, cost: number, reasoning = 
 }
 
 vi.mock("@/lib/agents/model-catalog", () => ({
-    // The catalogue lists only paid OpenRouter models: the free ones come
+    // The catalog lists only paid OpenRouter models: the free ones come
     // from OpenRouter's own live list.
     listCatalogModels: async () => [
         catalogue("openrouter", "qwen/qwen3-coder-next", 0.2),

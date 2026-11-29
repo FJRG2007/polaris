@@ -507,7 +507,7 @@ export function TaskMenu({
      * The same act as the picker inside a task, in the same gesture - typing the
      * name IS choosing it. The menu used to answer this with a dialog, which
      * asked somebody to confirm a name they had just finished typing and to pick
-     * a colour they had no opinion about.
+     * a color they had no opinion about.
      *
      * Only an exact name counts as already existing. Typing "back" while
      * "backend" is there means "back": picking the near miss is what leaves work

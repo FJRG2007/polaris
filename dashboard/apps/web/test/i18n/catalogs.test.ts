@@ -13,9 +13,9 @@
  * key - it reads the source's for those - but what it does carry is held to the
  * same rules: no key the source lacks, the same arguments and tags, valid ICU.
  *
- * The navigation's labels are checked against the app catalogue itself: a screen
+ * The navigation's labels are checked against the app catalog itself: a screen
  * added to `lib/apps.ts` needs its label here, and the English one must be the
- * catalogue's own word for word, which is what keeps an English reader's rail
+ * catalog's own word for word, which is what keeps an English reader's rail
  * exactly as it was.
  */
 
@@ -135,14 +135,14 @@ describe("the catalogs", () => {
 describe("the navigation catalog", () => {
     const english = webCatalogs.catalogs["en-US"].nav;
 
-    it("has every label the app catalogue can draw, in English word for word", () => {
+    it("has every label the app catalog can draw, in English word for word", () => {
         const labels = english.labels as Readonly<Record<string, string>>;
         const wanted = [...navLabels()];
         expect(wanted.length).toBeGreaterThan(100);
         expect(wanted.filter((label) => labels[label] !== label)).toEqual([]);
     });
 
-    it("carries no label the catalogue no longer has", () => {
+    it("carries no label the catalog no longer has", () => {
         const wanted = navLabels();
         expect(Object.keys(english.labels).filter((label) => !wanted.has(label))).toEqual([]);
     });
@@ -151,7 +151,7 @@ describe("the navigation catalog", () => {
         expect(Object.keys(english.labels).filter((label) => label.includes("."))).toEqual([]);
     });
 
-    it("describes every app exactly as the catalogue does", () => {
+    it("describes every app exactly as the catalog does", () => {
         const apps = english.apps as Readonly<
             Record<
                 string,

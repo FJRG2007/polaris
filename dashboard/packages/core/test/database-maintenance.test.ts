@@ -174,7 +174,7 @@ describe("Redis", () => {
         );
     });
 
-    it("reads a replica's synchronisation as finished only once the link is up and nothing is loading", () => {
+    it("reads a replica's synchronization as finished only once the link is up and nothing is loading", () => {
         expect(
             core.redisSyncDone(
                 "role:slave\r\nmaster_link_status:up\r\nmaster_sync_in_progress:0\r\n"

@@ -190,7 +190,7 @@ export interface ApproachChoice {
 
 /**
  * What the generic wording gets wrong on a particular server. The tunnel side reads
- * the same everywhere; the direct one does not - there is no router in a data centre,
+ * the same everywhere; the direct one does not - there is no router in a data center,
  * and on a carrier-NAT line there is no inbound port to open at all, which the label
  * would otherwise promise.
  */

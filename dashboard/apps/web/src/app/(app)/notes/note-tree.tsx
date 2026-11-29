@@ -3,7 +3,7 @@
 /**
  * The left pane: every shelf, its folders, and the notes on it.
  *
- * Three kinds of row and one behaviour, which is the point - a shelf, a folder
+ * Three kinds of row and one behavior, which is the point - a shelf, a folder
  * and a note all rename in place, all right-click to the same shaped menu, and
  * all take a drop. Somebody who has used a file manager already knows how to use
  * this, and somebody who has used Notion finds the note-inside-a-note they

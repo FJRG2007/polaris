@@ -63,7 +63,7 @@ describe("a service with more than one copy", () => {
         expect(expanded.services[0]?.aliases).toEqual(["web"]);
         expect(expanded.services[1]?.aliases).toEqual(["web", "web-abc1234", "web-r2"]);
         expect(expanded.services[2]?.aliases).toEqual(["web", "web-abc1234", "web-r3"]);
-        // Labelled alike, so an edge that reads the labels merges them into one.
+        // Labeled alike, so an edge that reads the labels merges them into one.
         expect(new Set(expanded.services.map((service) => JSON.stringify(service.labels))).size).toBe(1);
         // Every name the copies answer to is on every network they join.
         const yaml = renderComposeYaml(expanded, "/v", "/m");

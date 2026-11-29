@@ -102,7 +102,7 @@ export interface ZoomPan {
     /** Told the shape of the picture and of the frame (width over height), for
      *  a picture drawn `object-contain` into an element that fills the frame.
      *  Without it the covered share is measured from the target's own box,
-     *  which is right for a picture sized to itself and centred. */
+     *  which is right for a picture sized to itself and centered. */
     readonly measure: (picture: number | null, frame: number | null) => void;
 }
 

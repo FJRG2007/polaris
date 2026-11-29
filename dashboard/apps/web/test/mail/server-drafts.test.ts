@@ -166,7 +166,7 @@ describe("the copy in Drafts", () => {
         expect(calls).toContain("delete 41");
     });
 
-    it("is recognised by sync, and nothing else is", () => {
+    it("is recognized by sync, and nothing else is", () => {
         expect(isPolarisDraftMessageId(`<${polarisDraftMessageId(draftRow.id)}>`)).toBe(true);
         expect(isPolarisDraftMessageId("<CAB12@mail.gmail.com>")).toBe(false);
     });

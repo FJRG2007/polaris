@@ -198,7 +198,7 @@ describe("adding an account", () => {
         expect(account).toMatchObject({ email: "ana@fixture.test", username: null });
     });
 
-    it("enrols a session opened before accounts could be added, so the next sign-in cannot push it out", async () => {
+    it("enrolls a session opened before accounts could be added, so the next sign-in cannot push it out", async () => {
         const browser = new Browser();
         await signIn(browser, "ana");
         // What a browser signed in before this existed holds: the session cookie alone.
@@ -280,7 +280,7 @@ describe("signing out", () => {
         ).toEqual(["ben"]);
     });
 
-    it("signs the last account out completely, even one that predates enrolment", async () => {
+    it("signs the last account out completely, even one that predates enrollment", async () => {
         const browser = new Browser();
         await signIn(browser, "ana");
         for (const name of browser.multiCookies()) browser.jar.delete(name);

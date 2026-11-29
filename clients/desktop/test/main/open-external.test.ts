@@ -77,7 +77,7 @@ describe("openOutside", () => {
     });
 
     // BUG-0020: the address reaches the system whole and in one canonical form.
-    it("hands over a long tracking link whole, trimmed and normalised", async () => {
+    it("hands over a long tracking link whole, trimmed and normalized", async () => {
         const long = `https://click.example.com/ls/click?upn=${"a1B2".repeat(1500)}&x=%7C`;
         const spy = deps(async () => undefined);
         await expect(openOutside(`  ${long}
@@ -86,7 +86,7 @@ describe("openOutside", () => {
         expect((spy.open.mock.calls[0] as unknown as [string])[0].length).toBe(new URL(long).href.length);
     });
 
-    it("normalises an address with a space in it before any route sees it", async () => {
+    it("normalizes an address with a space in it before any route sees it", async () => {
         const spy = deps(async () => {
             throw new Error("first");
         });

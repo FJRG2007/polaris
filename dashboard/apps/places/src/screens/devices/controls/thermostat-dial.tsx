@@ -2,10 +2,10 @@
 
 /**
  * The thermostat dial: drag the handle round the arc to set the temperature,
- * with the target and the room's temperature large in the middle. Modelled on
+ * with the target and the room's temperature large in the middle. Modeled on
  * Home Assistant's `ha-state-control-climate-temperature` and
  * `ha-control-circular-slider` (Apache-2.0, adapted rather than copied) and the
- * Nest / Google Home thermostat: the arc is coloured by what the unit is doing -
+ * Nest / Google Home thermostat: the arc is colored by what the unit is doing -
  * warm for heating, cool for cooling - and a unit that keeps a range shows two
  * handles, the low end and the high.
  *
@@ -29,10 +29,10 @@ import {
     type DualSetpoint
 } from "./dial-math";
 
-/** What the unit is doing, which colours the arc. */
+/** What the unit is doing, which colors the arc. */
 export type DialTone = "heat" | "cool" | "auto" | "dry" | "idle";
 
-/** The arc's colour for each tone. Cooling has no status token of its own, so it
+/** The arc's color for each tone. Cooling has no status token of its own, so it
  *  is the blue every thermostat uses for it; the rest are the theme's. */
 const TONE_COLORS: Readonly<Record<DialTone, string>> = {
     heat: "hsl(var(--warning))",
@@ -154,7 +154,7 @@ export function ThermostatDial({
 
     const end = DIAL_START + DIAL_SWEEP;
     const angles = shown.map((point) => angleFromValue(point, range));
-    // The coloured part: from the start to the target, or between the two ends.
+    // The colored part: from the start to the target, or between the two ends.
     const filled =
         angles.length === 2
             ? arcPath(CENTER, CENTER, RADIUS, angles[0]!, angles[1]!)

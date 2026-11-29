@@ -21,7 +21,7 @@ export const geocodeQuerySchema = z
     .transform((value) => value.trim().replace(/\s+/g, " "))
     .pipe(z.string().min(2).max(100));
 
-/** One place a search found, its coordinate kept to about a kilometre. */
+/** One place a search found, its coordinate kept to about a kilometer. */
 export interface GeoPlace {
     readonly id: string;
     readonly name: string;

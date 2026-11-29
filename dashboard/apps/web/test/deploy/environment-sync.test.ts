@@ -6,7 +6,7 @@
  * preview, domains are never copied, a volume only the receiving side has is
  * kept, removals are opt-in and parked in the changeset, and applying the same
  * sync twice does nothing the second time. Copying a whole environment goes
- * through the same per-service copy, so its behaviour is pinned too.
+ * through the same per-service copy, so its behavior is pinned too.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

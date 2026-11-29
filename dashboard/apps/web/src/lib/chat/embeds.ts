@@ -22,7 +22,7 @@
  * The short links a site hands out from its share button (`vm.tiktok.com`,
  * `on.soundcloud.com`, `spotify.link`, `redd.it`, Reddit's `/s/` links) name
  * nothing on their own - the thing they point at is only known by following the
- * redirect. `isShareLink` recognises them so the server can follow them once,
+ * redirect. `isShareLink` recognizes them so the server can follow them once,
  * through the same checked fetch as every unfurl, and store where they led
  * (`landingOf`); the player is then built from that address, by the same rules
  * as one posted directly. A player is never built from somewhere Polaris has not
@@ -435,7 +435,7 @@ const TIKTOK_RETRYABLE = new Set([2001, 3001]);
  * check your network connection". The second load carries the cookie and plays.
  * It does the same with no sandbox and on TikTok's other embed address, so it is
  * TikTok's, not the frame's. The player reports it through its documented
- * `onPlayerError` message, which is what this recognises.
+ * `onPlayerError` message, which is what this recognizes.
  *
  * The message comes from another site, so all of it is checked: the origin the
  * frame was built for, TikTok's own marker, the type, and a numeric code.
@@ -647,7 +647,7 @@ function vimeo(parts: string[], url: URL): Embed | null {
 }
 
 /** A Spotify track, album, playlist, episode, show or artist. An address may be
- *  localised (`/intl-es/track/<id>`) or already the embed. Spotify's player does
+ *  localized (`/intl-es/track/<id>`) or already the embed. Spotify's player does
  *  not take a parameter to start on its own. */
 function spotify(parts: string[]): Embed | null {
     const at = parts.findIndex((part) => SPOTIFY_KINDS.has(part));
@@ -720,7 +720,7 @@ function instagram(parts: string[]): Embed | null {
 /**
  * A post on X, on either of its names, including the `/i/web/status/` form
  * links take when the account is not known. `dnt=true` asks X not to use the
- * view for personalisation, which is the nearest thing it offers to a
+ * view for personalization, which is the nearest thing it offers to a
  * no-cookie player.
  */
 function post(parts: string[]): Embed | null {

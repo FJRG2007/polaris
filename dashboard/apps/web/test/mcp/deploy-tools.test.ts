@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe("the deploy tools", () => {
-    it("are all in the catalogue a client lists", () => {
+    it("are all in the catalog a client lists", () => {
         const names = MCP_TOOLS.map((tool) => tool.name);
         for (const tool of DEPLOY_TOOLS) expect(names).toContain(tool.name);
     });

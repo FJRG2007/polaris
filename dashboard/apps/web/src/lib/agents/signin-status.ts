@@ -2,9 +2,9 @@
  * Whether an agent that keeps its login in the sessions' home is signed in.
  *
  * Two sources, never mixed. A tool whose docs name a status command is asked,
- * in a container on that home, and the answer is labelled as checked. Every
+ * in a container on that home, and the answer is labeled as checked. Every
  * other tool is shown what the last sign-in or sign-out run from Polaris ended
- * in, labelled as last known - because a login that expired on the vendor's side
+ * in, labeled as last known - because a login that expired on the vendor's side
  * since then is something only the tool could have said.
  *
  * Both stores here are this process's memory. What a check found is also kept
@@ -114,7 +114,7 @@ export function recordSigninOutcome(userId: string, env: string, mode: "login" |
     checked.delete(keyOf(userId, env));
 }
 
-/** The last recorded outcome, as a status labelled last known. */
+/** The last recorded outcome, as a status labeled last known. */
 export function lastKnownStatus(userId: string, env: string): SigninStatus {
     const state = outcomes.get(keyOf(userId, env));
     return state ? { state, lastKnown: true } : UNKNOWN_STATUS;

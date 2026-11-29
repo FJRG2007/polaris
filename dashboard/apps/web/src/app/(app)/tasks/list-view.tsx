@@ -425,7 +425,7 @@ export function ListScreen({
      * A change made from a row, applied here before it is sent.
      *
      * The overlay carries the resolved shape a row renders - a status id is no
-     * use to a cell that draws a colour - so the screen repaints on the click
+     * use to a cell that draws a color - so the screen repaints on the click
      * rather than on the round trip. A refused write reloads and the overlay
      * goes with it.
      */
@@ -608,7 +608,7 @@ export function ListScreen({
         // went through.
         else if (result && !result.queued && sort.field !== "manual" && position.placed) {
             const dragged = rowById.get(taskId);
-            // A neighbour from another list is not a place: the two are ordered
+            // A neighbor from another list is not a place: the two are ordered
             // against their own lists, so there is no gap between them to be put
             // in. Whichever side of the drop names one has to be in the same list
             // as what was dragged.

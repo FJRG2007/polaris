@@ -7,7 +7,7 @@
  * credentials whose MAC has become the IP the device answers on right now - and
  * whatever it hands back to be stored (a bridge's key next to its address, a
  * renewed sign-in) has that IP turned back into the MAC, so the next use looks
- * it up again instead of dialling an address the router may lend to somebody
+ * it up again instead of dialing an address the router may lend to somebody
  * else.
  *
  * When a call fails because the device did not answer, the MAC is looked up
@@ -120,7 +120,7 @@ async function run<T>(
 
 /** The driver, taking MACs where its connection takes addresses. A driver that
  *  can find its own units by MAC (`locate`) is asked that way too, which is what
- *  works where the host's neighbour table cannot be read. */
+ *  works where the host's neighbor table cannot be read. */
 export function withAddresses(driver: DeviceDriver): DeviceDriver {
     const id = driver.connection;
     const own: OwnLookup | undefined = driver.locate?.bind(driver);

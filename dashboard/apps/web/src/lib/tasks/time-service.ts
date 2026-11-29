@@ -97,7 +97,7 @@ export async function deleteTimeEntry(
     canModerate: boolean
 ): Promise<void> {
     // Kept to the task the caller was cleared for: moderating one task's time
-    // is not a licence over every entry on the instance.
+    // is not a license over every entry on the instance.
     const deleted = await prisma.taskTimeEntry.deleteMany({
         where: canModerate ? { id: entryId, taskId } : { id: entryId, taskId, userId }
     });

@@ -123,7 +123,7 @@ export function modelIndex(providers: ModelSelectorProvider[]): Fuse<ModelEntry>
 
 /** The picker's button on the composer's tool row; Code's agent picker wears it too. */
 /** Model rows drawn at first, and added each time the end of the list comes
- *  into view: a catalogue of every provider is thousands of rows, and a menu
+ *  into view: a catalog of every provider is thousands of rows, and a menu
  *  only ever shows a screenful of them. */
 export const MODELS_PAGE = 60;
 

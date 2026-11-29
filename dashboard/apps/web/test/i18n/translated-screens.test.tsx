@@ -11,7 +11,7 @@
  *
  * The language picker is exercised through a stand-in for the design system's
  * dropdown (a native one, which jsdom can operate): what is under test is the
- * card's own behaviour - it moves at once, and moves back with the reason when
+ * card's own behavior - it moves at once, and moves back with the reason when
  * the save is refused.
  */
 

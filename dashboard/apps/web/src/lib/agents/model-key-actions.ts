@@ -126,7 +126,7 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
                 (await readerWords("api"))("refusals.aiKeys.checkKey")
         };
     // A provider an operator added in another process is known once the
-    // catalogue is read again.
+    // catalog is read again.
     await ensureProviderCatalog();
     if (!isStorableProvider(parsed.data.provider))
         return { error: (await readerWords("api"))("refusals.aiKeys.notAProvider") };

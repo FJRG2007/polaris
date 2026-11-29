@@ -6,8 +6,8 @@
 
 /**
  * The one switch for the public, not end-to-end encrypted mode. Off: every
- * conversation is sealed when sealed chat is on (the behaviour before this
- * policy), no channel is labelled public, and the sweep is a no-op. Turned on
+ * conversation is sealed when sealed chat is on (the behavior before this
+ * policy), no channel is labeled public, and the sweep is a no-op. Turned on
  * by changing this constant in a release, like `CHAT_E2EE_DEFAULT_ON`: no
  * install sets anything.
  */

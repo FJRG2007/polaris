@@ -23,7 +23,7 @@ export interface BanEntry {
     readonly source: string | null;
 }
 
-/** Minecraft colours its console output with section-sign codes, and a terminal
+/** Minecraft colors its console output with section-sign codes, and a terminal
  *  in the middle may add ANSI on top. Neither is content. */
 export function stripFormatting(text: string): string {
     return text.replace(/\[[0-9;]*m/g, "").replace(/[§&][0-9a-fk-orA-FK-OR]/g, "");
@@ -165,7 +165,7 @@ export function saysNoSuchPlayer(output: string): boolean {
  * refused at the login screen with both halves insisting they are welcome.
  *
  * Only a refusal the server actually stated is treated as one. An answer this
- * does not recognise is not invented into a failure: plugins reword these, and a
+ * does not recognize is not invented into a failure: plugins reword these, and a
  * grant that worked must not be reported as broken because the wording moved.
  */
 export function parseWhitelistRefusal(output: string): string | null {
@@ -289,7 +289,7 @@ const LOG_SIGNAL = /^(?:\S+\s+)?(?:\[init\]|\[mc-image-helper\]|.*\bERROR\b|.*\b
  * So the loudest thing in a broken server's log is Polaris talking to itself, and
  * any rule that reads the last error line reads that: a real server was reported as
  * having died of "Asynchronous command dispatch", which is the question rather than
- * the answer. Recognised in one place because two rules quote log lines back to
+ * the answer. Recognized in one place because two rules quote log lines back to
  * people, and both have to skip these.
  */
 export function isPollNoise(line: string): boolean {
@@ -326,7 +326,7 @@ export function lastStartupSignal(log: string): string | null {
  *
  * Read backwards for the last line that names a step, because the newest one is the
  * step it is on. Every phrase here is matched against a line these images actually
- * print; a log that says nothing recognisable gets null and the caller falls back
+ * print; a log that says nothing recognizable gets null and the caller falls back
  * to quoting the line itself, which is what it did before any of this.
  */
 const STARTUP_PHASES: readonly (readonly [RegExp, string])[] = [

@@ -22,7 +22,7 @@ export type PolarisProduct =
 /**
  * Another Polaris product's logo, drawn at text size beside the words that name
  * it - the way a meeting button wears the meeting product's mark - so a reader
- * recognises the product before reading its name. Decorative: the label beside
+ * recognizes the product before reading its name. Decorative: the label beside
  * it already says which product it is.
  */
 export function ProductMark({

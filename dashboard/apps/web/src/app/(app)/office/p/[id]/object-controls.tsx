@@ -5,7 +5,7 @@
  *
  * A table: rows and columns added and taken out beside the cell being typed
  * in (or the first one), the header row and banding switched, the header's
- * fill and the borders' colour and weight - PowerPoint's Table Design ribbon,
+ * fill and the borders' color and weight - PowerPoint's Table Design ribbon,
  * cut to what a slide needs. A chart: its data, its kind, its key and its
  * value labels - Google Slides' chart menu.
  */

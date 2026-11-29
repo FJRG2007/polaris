@@ -171,7 +171,7 @@ const M_AC1715: PhilipsModel = {
  * AC2210, AC2221, AC3210, AC3220, AC3221, AC4220, AC4221.
  *
  * The 4200 series (PureProtect Pro 4200: AC4220, and the AC4221 that is the
- * same unit in another colour) is this family in kongo09/philips-airpurifier-coap
+ * same unit in another color) is this family in kongo09/philips-airpurifier-coap
  * too (`philips.py` at 964ef214, line 1612: `PhilipsAC4220(PhilipsAC22xx)`, and
  * line 1618 `PhilipsAC4221(PhilipsAC4220)`), with the same presets, speeds, light
  * and switches (lines 799-853). What sets it apart is a gas sensor (`D03122`),

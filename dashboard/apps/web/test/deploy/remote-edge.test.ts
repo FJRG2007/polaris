@@ -3,7 +3,7 @@
  *
  * Polaris is a control plane and not a data path: a domain on a remote server
  * resolves to that server, and that server's own Traefik serves it. So an app in a
- * data centre goes on answering while the control plane at the end of somebody's
+ * data center goes on answering while the control plane at the end of somebody's
  * home broadband is off, unreachable, or being updated - and everything here
  * exists to keep that true.
  *

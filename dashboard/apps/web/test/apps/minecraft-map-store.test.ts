@@ -47,7 +47,7 @@ function fixtureMap(id = "fixture-map", bytes = BYTES): WorldMap {
     };
 }
 
-/** A registry that answers the token and then the blob, honouring a range. */
+/** A registry that answers the token and then the blob, honoring a range. */
 function registry(body: Buffer = BYTES, status?: number) {
     const calls: { url: string; headers: Record<string, string> }[] = [];
     const fetcher = vi.fn(async (url: string, init?: { headers?: Record<string, string> }) => {

@@ -1,10 +1,10 @@
 /**
  * A formatted document leaves with its formatting.
  *
- * The document editor gained a toolbar - fonts, sizes, colours, highlights,
+ * The document editor gained a toolbar - fonts, sizes, colors, highlights,
  * alignment, indents, links, tables - and every one of those is stored in the
  * Yjs tree the export reads. The export used to flatten each paragraph to its
- * bare text, so a document set in red, centred and bold arrived in Word as
+ * bare text, so a document set in red, centered and bold arrived in Word as
  * plain left-aligned text. These build the tree the way the editor's own
  * binding does (y-prosemirror, against the document schema) and read the
  * Word package and the page that come out.
@@ -104,7 +104,7 @@ async function wordParts(): Promise<{ body: string; rels: string }> {
 }
 
 describe("exporting a formatted document to Word", () => {
-    it("keeps bold, colour, font, size, underline and highlight on the runs", async () => {
+    it("keeps bold, color, font, size, underline and highlight on the runs", async () => {
         const { body } = await wordParts();
         expect(body).toContain("<w:b/>");
         expect(body).toContain('w:color w:val="DC2626"');
@@ -213,7 +213,7 @@ describe("exporting a formatted document to a page and to Markdown", () => {
         );
     });
 
-    it("never writes a stored value that is not a colour or a safe link", async () => {
+    it("never writes a stored value that is not a color or a safe link", async () => {
         const hostile = stored([
             {
                 type: "paragraph",

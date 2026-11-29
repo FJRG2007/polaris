@@ -4,7 +4,7 @@
  * of the sidebar, no heading repeated above the list, conversations grouped by
  * when they were last touched, rename and delete behind each row's "..." menu
  * (delete asks in the app's own dialog), a sidebar that can be put away and
- * remembers it, and a centred welcome while the conversation is empty.
+ * remembers it, and a centered welcome while the conversation is empty.
  */
 
 import type { ReactNode } from "react";

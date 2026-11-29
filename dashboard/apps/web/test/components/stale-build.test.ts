@@ -16,7 +16,7 @@ import {
     reloadForNewBuild
 } from "@/lib/stale-build";
 
-describe("recognising an old build", () => {
+describe("recognizing an old build", () => {
     it("catches a server action from a build that is gone", () => {
         // Verbatim from the browser, which is the only form that matters.
         expect(

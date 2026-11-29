@@ -84,7 +84,7 @@ describe("swapScreen", () => {
         };
     }
 
-    it("keeps the current share untouched when the picker is cancelled", async () => {
+    it("keeps the current share untouched when the picker is canceled", async () => {
         const deps = setup({ audio: fakeTrack("audio", "old-audio") });
         const result = await swapScreen({
             ...deps,

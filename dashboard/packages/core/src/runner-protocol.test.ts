@@ -54,7 +54,7 @@ describe("runner frames", () => {
         expect(parseRunnerFrame(JSON.stringify({ v: 1, type: "terminal.output", sessionId: SESSION, seq: 1, data: big })).ok).toBe(false);
     });
 
-    it("takes hook events in the normalised vocabulary only", () => {
+    it("takes hook events in the normalized vocabulary only", () => {
         expect(parseRunnerFrame(JSON.stringify({ v: 1, type: "event", sessionId: SESSION, kind: "turn.end", detail: "" })).ok).toBe(true);
         expect(parseRunnerFrame(JSON.stringify({ v: 1, type: "event", sessionId: SESSION, kind: "Stop", detail: "" })).ok).toBe(false);
     });

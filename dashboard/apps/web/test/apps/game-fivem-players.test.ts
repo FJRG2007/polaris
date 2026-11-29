@@ -5,7 +5,7 @@
  * sets their own, two of them can pick the same one, and either can change it
  * between one evening and the next - so every rule Polaris writes is written
  * against an identifier the game handed over. Which identifier is not a detail:
- * a licence is the account and is always presented, a Steam id only appears when
+ * a license is the account and is always presented, a Steam id only appears when
  * the server was given a Steam key, and an address is whoever is sitting behind
  * it today.
  *
@@ -79,7 +79,7 @@ describe("an identifier", () => {
         expect(players.identifierOf(ALICE, "steam")).toBe(null);
     });
 
-    it("prefers the licence, which is the account rather than a shop it was bought from", () => {
+    it("prefers the license, which is the account rather than a shop it was bought from", () => {
         expect(players.primaryIdentifier(ALICE)).toBe(
             "license:0123456789abcdef0123456789abcdef01234567"
         );

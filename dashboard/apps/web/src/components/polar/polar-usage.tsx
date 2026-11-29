@@ -4,7 +4,7 @@
  * What the signed-in person has spent through Polar this month, per model and
  * per key, with the tools it called most and how many chats used it, read from
  * /api/polar/usage when the dialog opens. The cost is the
- * catalogue's estimate (`lib/polar/usage.ts`); a model it has no price for
+ * catalog's estimate (`lib/polar/usage.ts`); a model it has no price for
  * shows its tokens and says the cost is unknown.
  */
 

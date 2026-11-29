@@ -19,7 +19,7 @@
  * other at once. `cacheKey` is what they agree on, which is why it has to name
  * everything the read depends on.
  *
- * `useLiveRead` is the same behaviour over any promise - a server action, a
+ * `useLiveRead` is the same behavior over any promise - a server action, a
  * measurement, anything that is not a GET - so a panel of tracked figures gets
  * the instant paint whether the numbers arrive over an endpoint or an action.
  */

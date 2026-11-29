@@ -238,7 +238,7 @@ export function transferFraction(transfer: Transfer): number | null {
  *
  * Null until there is enough to divide by - the first moments of a transfer are
  * all connection and no bytes, and "3 hours remaining" for a file that takes four
- * seconds is the estimate everybody has learnt to ignore.
+ * seconds is the estimate everybody has learned to ignore.
  */
 export function transferSecondsLeft(transfer: Transfer, now = Date.now()): number | null {
     if (!transfer.total || transfer.moved <= 0) return null;

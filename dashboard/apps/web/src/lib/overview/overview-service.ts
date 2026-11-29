@@ -126,7 +126,7 @@ export interface OverviewGameServer {
     id: string;
     name: string;
     /** Which game it plays, so the row can carry that game's own mark. Null for
-     *  an install no game in the catalogue claims. */
+     *  an install no game in the catalog claims. */
     game: string | null;
     /** The game it plays and the machine it runs on, as one line. */
     detail: string;
@@ -365,7 +365,7 @@ async function gameServers(userId: string): Promise<OverviewGames> {
         id: server.id,
         name: server.name,
         game: server.game,
-        // The game is named in the mark beside the row when the catalogue knows
+        // The game is named in the mark beside the row when the catalog knows
         // it, so what is left to say is where it runs; a row whose game nothing
         // claims keeps the name, because then the mark is a dot.
         detail: [server.game ? null : server.catalogName, server.serverName]
@@ -428,7 +428,7 @@ async function recentActivity(userId: string): Promise<OverviewActivityEntry[]> 
 /**
  * The deploy applications that are really something else wearing a container.
  *
- * An installed app - a game server, anything from the catalogue - is backed by a
+ * An installed app - a game server, anything from the catalog - is backed by a
  * Deploy application, so it is deployed in the literal sense and would be counted
  * and listed as a service on top of appearing on its own card and its own screen.
  * One thing, in two lists, under two names. It belongs to whatever installed it,

@@ -60,7 +60,7 @@ export interface MessageTarget {
      * The id of the attachment the pointer was over: a picture, a clip, a
      * recording or a file chip. Read from `data-attachment` on whatever the row
      * drew it in, so it is set for the kinds that have no element of their own
-     * to recognise - a voice note, a document - and the menu can offer that one
+     * to recognize - a voice note, a document - and the menu can offer that one
      * file's download instead of every file the message carries.
      */
     readonly attachment: string | null;

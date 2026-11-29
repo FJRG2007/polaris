@@ -13,7 +13,7 @@
 import type { Gesture } from "./presses";
 import type { DeckState } from "./polaris";
 
-/** The catalogue entry a Polaris timer key runs. */
+/** The catalog entry a Polaris timer key runs. */
 export const CALENDAR_TIMER = "calendar.timer";
 
 /** Where a timer key's timer is kept. Absent - every key set before Polaris

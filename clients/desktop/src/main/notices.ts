@@ -7,7 +7,7 @@
  * A finished deploy can be announced twice - by the push window that started it
  * and by the dashboard's alert feed - under two different tags, since neither
  * knows the other's. Both are raised with `once`, and both word it the same way
- * (see `deploy-outcome`), so the second is recognised by its words and dropped.
+ * (see `deploy-outcome`), so the second is recognized by its words and dropped.
  * Only a notice from the other announcer is dropped, and only one: two deploys
  * of the same service read the same too, and each is announced.
  */

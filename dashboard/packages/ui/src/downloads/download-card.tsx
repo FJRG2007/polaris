@@ -4,14 +4,14 @@
  * bottom, and the rows inside it - a mark, a name, and the one thing to press.
  *
  * Plain markup with no state, so the server page and the client cards draw them
- * alike. Each card carries a faint wash of its own colour, which is identity,
+ * alike. Each card carries a faint wash of its own color, which is identity,
  * not status, and so is drawn from the palette rather than the status tokens.
  */
 
 import { cn } from "../lib/cn";
 import type { ReactNode } from "react";
 
-/** The colour each card is washed with, from its top edge down. */
+/** The color each card is washed with, from its top edge down. */
 export type CardTint = "violet" | "sky" | "amber" | "emerald" | "rose" | "slate";
 
 const TINTS: Readonly<Record<CardTint, string>> = {

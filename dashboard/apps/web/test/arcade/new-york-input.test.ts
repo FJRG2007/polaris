@@ -280,7 +280,7 @@ describe("switching mode never leaves NaN", () => {
 });
 
 describe("arrival placement", () => {
-    // A northbound avenue (north = -z) along x = 0, lanes 2 m and 5 m right of its centre line, 200 m long
+    // A northbound avenue (north = -z) along x = 0, lanes 2 m and 5 m right of its center line, 200 m long
     const avenue = { sx: 0, sz: 100, dx: 0, dz: -1, rx: 1, rz: 0, len: 200, lanes: [2, 5] };
     // A building block east of the avenue, x 10..60, z -40..40
     const block = { minX: 10, maxX: 60, minZ: -40, maxZ: 40 };
@@ -433,7 +433,7 @@ describe("brake lamps", () => {
         expect(rules.brakeLamp(0.5, 10)).toBe(0);
     });
 
-    it("keeps every vehicle lamp visible by day and its colour below the ACES washout", () => {
+    it("keeps every vehicle lamp visible by day and its color below the ACES washout", () => {
         const g = rules.LAMP_GLOW;
         // A running tail lamp is lit at all hours, and braking at least quadruples it
         expect(g.tail).toBeGreaterThan(0.3);

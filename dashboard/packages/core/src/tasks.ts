@@ -74,11 +74,11 @@ export interface TaskFacts {
  */
 export const ORDER_STEP = 1024;
 
-/** Below this, two neighbours are too close to keep splitting reliably. */
+/** Below this, two neighbors are too close to keep splitting reliably. */
 export const MIN_ORDER_GAP = 0.001;
 
 /**
- * The order key for a task dropped between two neighbours. Either side may be
+ * The order key for a task dropped between two neighbors. Either side may be
  * null, meaning "the end of the list" in that direction.
  */
 export function orderBetween(before: number | null, after: number | null): number {
@@ -104,8 +104,8 @@ export function rebalanceOrders(count: number): number[] {
  *
  * Needed when a screen was in the order the engine chose rather than one anybody
  * wrote down: the drop has to be applied to what was on screen before that
- * arrangement can be kept, and the drop is described by its neighbours the same
- * way every other move is. A neighbour that is not in the sequence - it was
+ * arrangement can be kept, and the drop is described by its neighbors the same
+ * way every other move is. A neighbor that is not in the sequence - it was
  * filtered out from under the pointer - puts the task at the end rather than
  * dropping it.
  */
@@ -448,7 +448,7 @@ function deadlineOf(task: Pick<TaskFacts, "dueDate" | "timed">, zone?: string): 
 
 /**
  * Which pile a task belongs in on the home screen. A finished task is never
- * overdue: the date has stopped mattering once the work is done, and colouring
+ * overdue: the date has stopped mattering once the work is done, and coloring
  * it red is how a done list ends up looking like a crisis.
  *
  * `zone` is the reader's, for a caller on a server (see the Dates section).
@@ -555,7 +555,7 @@ function asRelative(value: string): work.RelativeDate | null {
     return tokens.includes(value) ? (value as work.RelativeDate) : null;
 }
 
-/** Resolve a condition value to an instant, honouring relative tokens. */
+/** Resolve a condition value to an instant, honoring relative tokens. */
 function conditionDate(
     value: string | undefined,
     now: Date,
@@ -865,7 +865,7 @@ export interface TaskGroup<T> {
     readonly tasks: T[];
 }
 
-/** The names and colours grouping needs, so the engine never reads a database. */
+/** The names and colors grouping needs, so the engine never reads a database. */
 export interface GroupContext {
     readonly statuses?: readonly { id: string; name: string; color: string }[];
     readonly people?: readonly { id: string; name: string }[];
@@ -881,7 +881,7 @@ export interface GroupContext {
  * needed one is the band in between, because a space that has drawn three stages
  * of work in progress had them rendered as three identical filled circles, and
  * the only thing telling "In progress" from "In review" from "Ready to ship" was
- * a colour somebody had to have learned.
+ * a color somebody had to have learned.
  *
  * The fraction is the status's own place among the in-progress stages of its
  * space, in the order that space put them in. Nothing here is invented: a space
@@ -1134,7 +1134,7 @@ export interface ProgressRollup {
 }
 
 /** How far a list, a sprint or a parent task has got. Closed work counts as
- *  resolved: a cancelled task is not outstanding. */
+ *  resolved: a canceled task is not outstanding. */
 export function rollupProgress(tasks: readonly Pick<TaskFacts, "statusType">[]): ProgressRollup {
     const total = tasks.length;
     const done = tasks.filter((task) => work.isFinishedStatus(task.statusType)).length;
@@ -1212,7 +1212,7 @@ export function buildTaskTree<T extends TaskFacts>(
     return roots.map((task) => build(task, 0));
 }
 
-/** A tree flattened back to rows, honouring which parents are collapsed. */
+/** A tree flattened back to rows, honoring which parents are collapsed. */
 export function flattenTree<T extends TaskFacts>(
     nodes: readonly TaskNode<T>[],
     collapsed: ReadonlySet<string> = new Set()
@@ -1230,7 +1230,7 @@ export function flattenTree<T extends TaskFacts>(
 // Folder trees
 // ---------------------------------------------------------------------------
 
-/** The little a folder has to expose for the tree maths to work on it. */
+/** The little a folder has to expose for the tree math to work on it. */
 export interface FolderRow {
     readonly id: string;
     readonly parentId: string | null;

@@ -20,7 +20,7 @@ function clamp(value: number, min = -1, max = 1): number {
     return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : 0;
 }
 
-/** The stick's axes for a touch `dx, dy` pixels from its centre, on a stick of `radius` pixels. */
+/** The stick's axes for a touch `dx, dy` pixels from its center, on a stick of `radius` pixels. */
 export function stickAxes(dx: number, dy: number, radius: number): { x: number; y: number } {
     if (!(radius > 0)) return { x: 0, y: 0 };
     const length = Math.hypot(dx, dy);

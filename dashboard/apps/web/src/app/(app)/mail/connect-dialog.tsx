@@ -16,7 +16,7 @@
  *   hiding the fields from them would be hiding the only thing left.
  *
  * The lookup runs on the address settling rather than on a button, because the
- * button was the whole reason it felt like two screens. It is cancelled and
+ * button was the whole reason it felt like two screens. It is canceled and
  * re-run as the address changes, and a stale answer is dropped rather than
  * filling the form in with the wrong servers.
  *
@@ -965,7 +965,7 @@ export function ConnectMailboxDialog({
  * What a mailbox already here knows about itself, in the shape a lookup would
  * have answered with - so the rest of the form reads the same either way.
  *
- * Its servers are the ones it has, not the catalogue's: somebody may have
+ * Its servers are the ones it has, not the catalog's: somebody may have
  * changed them, and a form that quietly put the defaults back would be
  * reconnecting a mailbox to somewhere it was moved away from.
  */
@@ -1031,10 +1031,10 @@ function lookupSentence(
 }
 
 /**
- * What core's provider catalogue says about a service - its password advice,
- * its note - in the reader's language. The catalogue is English (the API reads
+ * What core's provider catalog says about a service - its password advice,
+ * its note - in the reader's language. The catalog is English (the API reads
  * it); the words for the services it knows are in `mail.providers`, and a
- * service with none there says what the catalogue says.
+ * service with none there says what the catalog says.
  */
 function providerWords(
     t: NamespaceTranslator<"mail">,

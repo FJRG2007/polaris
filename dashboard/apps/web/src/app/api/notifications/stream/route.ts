@@ -48,7 +48,7 @@ const QUIET_EVERY_MS = 15_000;
  *  the browser - kept the count until its five-minute sweep. */
 const WAITING_EVERY_MS = POLL_MS;
 
-/** What kind of Polaris is asking. A value nobody recognises is not refused - the
+/** What kind of Polaris is asking. A value nobody recognizes is not refused - the
  *  kind only decides which client makes a sound, and getting it wrong must never
  *  cost somebody their feed - it simply takes no part in the election. */
 const clientSchema = z.enum(["desktop", "browser"]);

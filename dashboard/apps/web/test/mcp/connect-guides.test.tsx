@@ -74,7 +74,7 @@ describe("a client's guide", () => {
         fireEvent.click(screen.getByText(name));
     }
 
-    /** The labelled values a step shows, as `label: value`. */
+    /** The labeled values a step shows, as `label: value`. */
     function fields(step: HTMLElement): string[] {
         return [...step.querySelectorAll("code")].map((code) => {
             const label = code.parentElement?.previousElementSibling?.textContent;

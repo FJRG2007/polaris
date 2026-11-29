@@ -43,7 +43,7 @@ export type ItemArgumentRefusal = "unreadable" | "too-long";
 /**
  * The stack as `/item replace ... with` takes it, or a refusal.
  *
- * Two shapes, and the reply already said which: a componentised server wrote
+ * Two shapes, and the reply already said which: a componentized server wrote
  * `components: {"minecraft:x": v}` and takes `id[minecraft:x=v]`; an older one
  * wrote `tag: {...}` and takes `id{...}` verbatim.
  */
@@ -83,7 +83,7 @@ function build(item: InventoryItem): string | null {
  * unquoted and the first colon found is the one inside the key, which silently
  * yields `minecraft=damage` - a component nobody asked for, in place of the one
  * that was there. Vanilla quotes every component key for exactly this reason, so
- * anything that arrives unquoted is a shape this does not recognise and must not
+ * anything that arrives unquoted is a shape this does not recognize and must not
  * guess at.
  */
 function componentList(snbt: string): string | null {

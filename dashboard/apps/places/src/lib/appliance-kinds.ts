@@ -4,7 +4,7 @@
  *
  * Its own kind because none of the others fits. Such an appliance is not
  * switched like a socket and not aimed at a figure like an air conditioner: it
- * runs a programme somebody started standing in front of it, with a temperature
+ * runs a program somebody started standing in front of it, with a temperature
  * and a time, and the useful thing to see from elsewhere is where it has got to.
  * The one thing it may be told from here is to stop (`device-kinds`); nothing
  * that starts it heating is offered, since nobody would be there to watch it.
@@ -59,7 +59,7 @@ const degrees = z.number().finite().min(-50).max(400);
 export const applianceSchema = z.object({
     type: z.enum(APPLIANCE_TYPES),
     status: z.enum(APPLIANCE_STATUSES).nullable(),
-    /** The recipe or programme by name, where the appliance names it. */
+    /** The recipe or program by name, where the appliance names it. */
     program: z.string().max(120).nullable(),
     /** The temperature it is set to, and the one it has reached. */
     target: degrees.nullable(),

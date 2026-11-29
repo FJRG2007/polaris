@@ -33,7 +33,7 @@ export function TaskMark({
     onToggle
 }: {
     task: TaskItemView;
-    /** What the mark is drawn in where the task has no status colour of its own. */
+    /** What the mark is drawn in where the task has no status color of its own. */
     color: string;
     /** The tick on a done mark drawn in `color` (see `StatusIcon`). */
     markColor?: string;

@@ -1,7 +1,7 @@
 /**
- * Every label the rail and the app switcher can draw from the app catalogue.
+ * Every label the rail and the app switcher can draw from the app catalog.
  *
- * Read off the catalogue itself rather than listed here, so a screen added to
+ * Read off the catalog itself rather than listed here, so a screen added to
  * `lib/apps.ts` is a label the navigation catalog test asks a translation for
  * without anybody remembering to.
  */

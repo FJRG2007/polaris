@@ -468,7 +468,7 @@ export function ChannelView({
     const heldBack = useRef(false);
     // Which message each optimistic draft turned into. Reconciling on the id the
     // server gave back rather than on the text is what keeps two people saying
-    // "ok" from cancelling each other's draft off the screen.
+    // "ok" from canceling each other's draft off the screen.
     const drafts = useRef(0);
     const sent = useRef(new Map<string, string>());
     // The same cursors as `olderThan` and `newerThan`, kept as refs because a
@@ -1031,7 +1031,7 @@ export function ChannelView({
      * A message still drawn as sending is asked about until it is not.
      *
      * It settles on its own echo from the stream or on the send's answer, and a
-     * window that was not in front - the desktop app minimised to the tray, a
+     * window that was not in front - the desktop app minimized to the tray, a
      * tab behind another - could miss both: the frame arrived while the one
      * fetch slot was held or the connection was being handed between tabs, and
      * the reload after the send answered was the router's to run whenever it
@@ -1085,7 +1085,7 @@ export function ChannelView({
         if (!element) return false;
         // The newest message - what a message notice nearly always points at -
         // is where the conversation opens anyway: at the bottom, following it.
-        // Centred instead, the list stopped following, and whatever loaded under
+        // Centered instead, the list stopped following, and whatever loaded under
         // it afterwards (a picture, a link's preview) pushed the view up past
         // the bottom it should have stayed at.
         if (!newerThanRef.current && held.current[held.current.length - 1]?.id === messageId) {
@@ -1417,7 +1417,7 @@ export function ChannelView({
      * message held, and a changed message is not newer - which is how a
      * deletion stayed on every other screen until it was reloaded. One that
      * does not come back is gone, and leaves; a cursor that pointed at it moves
-     * to its neighbour, or the next page would be asked from an id that no
+     * to its neighbor, or the next page would be asked from an id that no
      * longer exists.
      */
     const freshenChanged = useCallback(
@@ -1813,7 +1813,7 @@ export function ChannelView({
         (deliberate = false) => {
             if (!following.current) return;
             // Being at the live end is not the same as reading it. A tab in the
-            // background, a minimised window, or a browser with something on top of it
+            // background, a minimized window, or a browser with something on top of it
             // is a conversation nobody is looking at - and marking those messages read
             // loses them twice over, because the notification that would have said so is
             // suppressed for exactly the same reason. See `components/use-attention`.
@@ -2122,8 +2122,8 @@ export function ChannelView({
     /**
      * Ask a question with answers under it.
      *
-     * The bar the composer is showing is honoured the same way a scheduled
-     * message honours it, and comes down only once the poll has actually gone:
+     * The bar the composer is showing is honored the same way a scheduled
+     * message honors it, and comes down only once the poll has actually gone:
      * the dialog stays open on a refusal, and clearing the reply under it would
      * leave somebody looking at an error with the thing they were answering
      * already forgotten.
@@ -2201,7 +2201,7 @@ export function ChannelView({
      * What the composer's bar is pointing at, taken and put down.
      *
      * The bar means "the next thing sent answers this", and until now only
-     * typing honoured it: a GIF or a saved picture chosen from the picker sent
+     * typing honored it: a GIF or a saved picture chosen from the picker sent
      * itself as an unrelated message and left the bar standing, so the note
      * typed after it answered something the reader believed they had already
      * replied to.

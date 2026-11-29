@@ -20,7 +20,7 @@ import { MessagesWrapper } from "../setup/i18n";
 
 afterEach(cleanup);
 
-/** The real catalogue, answered as it would be for an account holding only a
+/** The real catalog, answered as it would be for an account holding only a
  *  Claude subscription token - so `claude` reads ready and every other tool
  *  with sourced credentials reads "Not linked", the same split the picker was
  *  built to show. */
@@ -85,7 +85,7 @@ describe("AgentSelect", () => {
         expect(claudeRow.textContent).not.toContain("Not linked");
     });
 
-    it("lists every catalogued tool by its own name", async () => {
+    it("lists every cataloged tool by its own name", async () => {
         render(<AgentSelect options={choicesFor(new Set())} value="" onChange={() => {}} />, {
             wrapper: MessagesWrapper
         });
@@ -145,7 +145,7 @@ describe("SignInNotice", () => {
         const link = screen.getByRole("link", { name: /sign in under ai providers/i });
         // Connected accounts, at its AI providers section.
         expect(link.getAttribute("href")).toBe("/account/connections?provider=ai-keys");
-        // The credential's own label from the catalogue, not a name invented
+        // The credential's own label from the catalog, not a name invented
         // here. Read out of the sentence rather than as its own node: it is
         // named in a line of prose now, since the notice sends people to the
         // button that signs it in rather than listing places to go and get one.

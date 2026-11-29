@@ -294,7 +294,7 @@ export function CameraDialog({
     }, [form.address, form.username, form.password, form.vendor]);
 
     /**
-     * Settings the make that was just chosen cannot honour.
+     * Settings the make that was just chosen cannot honor.
      *
      * Keyed on the make alone, so this happens when somebody picks one and never
      * again - a later choice of theirs is theirs. Two things move: the camera's

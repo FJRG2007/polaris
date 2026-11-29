@@ -8,7 +8,7 @@
  * confirmed number signs in with the password; the primary is the one codes are
  * sent to. A confirmed number belongs to one account only.
  *
- * Numbers get reassigned: a carrier hands a cancelled line to somebody new, who
+ * Numbers get reassigned: a carrier hands a canceled line to somebody new, who
  * then cannot use it anywhere it is still registered. So, as WhatsApp and
  * Signal do (the number goes to whoever enters the code texted to it; Signal's
  * registration lock is the exception, mirrored here by `mayTakeFrom`), a

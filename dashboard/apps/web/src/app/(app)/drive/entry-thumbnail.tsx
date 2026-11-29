@@ -25,7 +25,7 @@
  * server would have to hold a decoder to open one, and the browser already has
  * one: it is handed the address of the file, asked for the metadata and one
  * frame a moment in, and it fetches only the bytes it needs to answer - the
- * download route honours Range, so a four-gigabyte film costs the first chunk of
+ * download route honors Range, so a four-gigabyte film costs the first chunk of
  * it and nothing else. A tenth of a second in rather than the very first frame,
  * which in most recordings is black.
  */
@@ -159,7 +159,7 @@ export function EntryThumbnail({
         video.addEventListener("error", done, { once: true });
         // A tenth of a second in rather than the very first frame, which in most
         // recordings is black. Seeking is what makes the browser fetch only the
-        // part it needs, since the download route honours Range.
+        // part it needs, since the download route honors Range.
         video.addEventListener(
             "loadedmetadata",
             () => {
@@ -182,7 +182,7 @@ export function EntryThumbnail({
         const node = holder.current;
         if (!node) return;
         // Without the observer - an old browser, a test - the tile simply asks,
-        // which is the behaviour a grid had before any of this and not a
+        // which is the behavior a grid had before any of this and not a
         // failure.
         if (typeof IntersectionObserver !== "function") {
             setAsked(true);

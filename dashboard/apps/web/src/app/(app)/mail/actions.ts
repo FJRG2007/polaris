@@ -127,7 +127,7 @@ async function inputError(message: string | undefined, fallback: MailErrorKey): 
  * counts, which the layout resolves.
  *
  * **For a change to the shape of a mailbox, never for a message moving.** Filing,
- * reading, labelling, snoozing and sending change rows and counts, and nothing
+ * reading, labeling, snoozing and sending change rows and counts, and nothing
  * here draws either of those: the list routes render no conversations at all (see
  * `list-page`), and the rail's three things come from `/api/mail/rail`, which the
  * screen pulls for itself the moment an action answers. So a message action that
@@ -242,7 +242,7 @@ export async function exportSizeAction(input: unknown) {
     }
 }
 
-/** Give a folder a colour, or take one off. Polaris' own: a mail server has no
+/** Give a folder a color, or take one off. Polaris' own: a mail server has no
  *  notion of it, so nothing is told about this but us. */
 export async function setFolderColorAction(folderId: string, color: string) {
     const userId = await actorId();
@@ -556,7 +556,7 @@ export async function trustSenderAction(accountId: string, input: unknown) {
  * Say which of this mailbox's folders is its Trash, Archive or Junk.
  *
  * Asked once, when an action finds the mailbox has none under a name Polaris
- * recognises. The answer sticks through every later sync.
+ * recognizes. The answer sticks through every later sync.
  */
 export async function setFolderRoleAction(folderId: string, role: string) {
     const userId = await actorId();

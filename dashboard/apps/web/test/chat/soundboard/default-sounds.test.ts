@@ -3,7 +3,7 @@
  *
  * Each is a real recording Polaris ships in `public/sounds/soundboard`, so
  * each id needs its file there, a file the same rules as an upload accept, and
- * a line in `sources.json` saying where it came from under a licence that lets
+ * a line in `sources.json` saying where it came from under a license that lets
  * an AGPL project redistribute it without owing anybody anything.
  */
 
@@ -15,7 +15,7 @@ import { DEFAULT_SOUND_IDS, defaultSoundUrl } from "@/lib/chat/soundboard";
 const PUBLIC = new URL("../../../public/", import.meta.url);
 const FOLDER = new URL("sounds/soundboard/", PUBLIC);
 
-/** Licences whose terms ask for nothing: no attribution, no share-alike. */
+/** Licenses whose terms ask for nothing: no attribution, no share-alike. */
 const FREE = new Set(["CC0-1.0", "public-domain"]);
 
 const manifest = JSON.parse(readFileSync(new URL("sources.json", FOLDER), "utf8")) as {
@@ -26,7 +26,7 @@ const fileOf = (id: (typeof DEFAULT_SOUND_IDS)[number]) =>
     new Uint8Array(readFileSync(new URL(defaultSoundUrl(id).slice(1), PUBLIC)));
 
 /** RMS level in dBFS over 50 ms blocks, ignoring blocks 30 dB under the
- *  loudest - how the files were levelled. */
+ *  loudest - how the files were leveled. */
 function gatedLevel(wav: Uint8Array): number {
     const view = new DataView(wav.buffer, wav.byteOffset + 44, wav.byteLength - 44);
     const rate = new DataView(wav.buffer, wav.byteOffset).getUint32(24, true);

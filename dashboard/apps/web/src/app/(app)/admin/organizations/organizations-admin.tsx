@@ -21,7 +21,7 @@
  * gate the next member, never evict the ones already there.
  *
  * A limit of zero is unlimited. The field is a number input, so an empty one has
- * to mean "no cap" rather than "none allowed", and it is labelled that way.
+ * to mean "no cap" rather than "none allowed", and it is labeled that way.
  */
 
 import * as core from "@polaris/core";

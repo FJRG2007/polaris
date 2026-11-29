@@ -101,7 +101,7 @@ describe("Add connection", () => {
         expect(screen.getByText("Access key ID", { exact: false })).toBeTruthy();
     });
 
-    it("paints the plans and clouds before the provider catalogue answers", () => {
+    it("paints the plans and clouds before the provider catalog answers", () => {
         open(() => new Promise(() => undefined));
         fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
         expect(screen.getByRole("button", { name: /Amazon Bedrock/ })).toBeTruthy();
@@ -130,7 +130,7 @@ describe("Add connection", () => {
         }
     });
 
-    it("narrows the catalogue to a category", () => {
+    it("narrows the catalog to a category", () => {
         open(() => new Promise(() => undefined));
         fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
         fireEvent.click(screen.getByRole("radio", { name: "Clouds" }));

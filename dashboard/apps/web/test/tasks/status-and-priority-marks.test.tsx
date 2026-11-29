@@ -6,12 +6,12 @@
  *
  * The first was live: done and closed both drew a tick, because the shape was
  * chosen by asking "has the clock stopped" - which is true of both. So a task
- * somebody cancelled, filed as a duplicate, or decided not to do was shown as a
- * task that had been completed, with the colour as the only thing saying which.
+ * somebody canceled, filed as a duplicate, or decided not to do was shown as a
+ * task that had been completed, with the color as the only thing saying which.
  *
  * The second is the reason the priority mark stopped being a flag. A flag
- * carries its meaning only in its colour: it says nothing to a reader who cannot
- * tell red from amber, nothing in grey, and it made "how urgent" a thing to look
+ * carries its meaning only in its color: it says nothing to a reader who cannot
+ * tell red from amber, nothing in gray, and it made "how urgent" a thing to look
  * up rather than see.
  */
 
@@ -44,13 +44,13 @@ describe("what a status looks like", () => {
 
     it("fills work in progress like a clock face, by how far through it is", () => {
         // A space with three stages of work in progress drew three identical
-        // filled circles, so the only thing telling them apart was a colour
+        // filled circles, so the only thing telling them apart was a color
         // somebody had to have learned.
         const drawn = [0.25, 0.5, 0.75].map((progress) =>
             renderToStaticMarkup(<StatusIcon color="#000000" type="active" progress={progress} />)
         );
         expect(new Set(drawn).size).toBe(3);
-        // A quarter turn ends to the right of centre and three quarters to the
+        // A quarter turn ends to the right of center and three quarters to the
         // left, so the wedge is going the way a clock goes. Read off the path
         // rather than matched against literals, so the mark can be resized
         // without this becoming a test about a radius.
@@ -69,7 +69,7 @@ describe("what a status looks like", () => {
     });
 
     it("draws every kind as its own shape", () => {
-        // Colour is not allowed to be the only difference between any two of
+        // Color is not allowed to be the only difference between any two of
         // them, so the markup has to differ too.
         const drawn = TASK_STATUS_TYPES.map((type) =>
             renderToStaticMarkup(<StatusIcon color="#000000" type={type} />)
@@ -79,9 +79,9 @@ describe("what a status looks like", () => {
 });
 
 describe("what a priority looks like", () => {
-    it("says how urgent in the shape, not only in the colour", () => {
+    it("says how urgent in the shape, not only in the color", () => {
         const drawn = TASK_PRIORITIES.map((priority) =>
-            // One colour for all of them, so anything that still differs is
+            // One color for all of them, so anything that still differs is
             // doing it with shape.
             renderToStaticMarkup(<PriorityMark priority={priority} />).replace(/#[0-9a-f]{6}/gi, "#000")
         );
@@ -97,8 +97,8 @@ describe("what a priority looks like", () => {
         expect(solid("high")).toBe(3);
     });
 
-    it("draws something for a task nobody prioritised", () => {
-        // Blank was the old behaviour, and a gap in a column where every other
+    it("draws something for a task nobody prioritized", () => {
+        // Blank was the old behavior, and a gap in a column where every other
         // row has a mark reads as "not loaded yet" as readily as "nobody said".
         const html = renderToStaticMarkup(withMessages(<PriorityMark priority="none" />));
         expect(html).toContain("<svg");

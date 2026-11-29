@@ -40,7 +40,7 @@ describe("traffic it lets through", () => {
     });
 
     it("passes a filter that compares names rather than constants", () => {
-        // The whole false-positive defence: an injected condition has to be true
+        // The whole false-positive defense: an injected condition has to be true
         // whatever the row holds, so it compares constants. This one does not.
         expect(injectionFailure({ query: "filter=name or type=product" })).toBeNull();
         expect(injectionFailure({ query: "where=owner and status=open" })).toBeNull();

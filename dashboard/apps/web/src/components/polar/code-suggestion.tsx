@@ -2,7 +2,7 @@
 
 /**
  * The suggested next message in a Code thread's composer, the way Chat shows
- * its own (`polar-panel.tsx`) and Claude Code shows prompt suggestions: greyed
+ * its own (`polar-panel.tsx`) and Claude Code shows prompt suggestions: grayed
  * in the empty box once a turn has ended, Tab (or a tap on a touch screen)
  * puts it in the box to edit, typing or Escape dismisses it, and it is never
  * sent by itself. Asked for once per turn, only for an answer that arrived

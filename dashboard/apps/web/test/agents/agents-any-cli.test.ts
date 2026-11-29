@@ -215,7 +215,7 @@ describe("reopening a conversation", () => {
 });
 
 describe("the sign-in command table", () => {
-    it("names a catalogue tool that declares each credential it signs in", () => {
+    it("names a catalog tool that declares each credential it signs in", () => {
         for (const [env, login] of Object.entries(LOGIN_COMMANDS)) {
             const cli = core.AGENT_CLIS.find((one) => one.id === login.cli);
             expect(cli, env).toBeDefined();
@@ -241,7 +241,7 @@ describe("the sign-in command table", () => {
         expect(canAssistSignin("GEMINI_API_KEY")).toBe(false);
     });
 
-    it("installs from the catalogue unless a login says otherwise", () => {
+    it("installs from the catalog unless a login says otherwise", () => {
         expect(signinInstall("GEMINI_GOOGLE_AUTH")).toBe("npm install -g @google/gemini-cli");
         expect(signinInstall("CLAUDE_CODE_OAUTH_TOKEN")).toContain("--allow-scripts");
         expect(signinInstall("NOT_A_LOGIN")).toBe("");

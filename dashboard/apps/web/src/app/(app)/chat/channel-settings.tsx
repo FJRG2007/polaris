@@ -485,7 +485,7 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
     );
 }
 
-/** A labelled field with a hint under it. */
+/** A labeled field with a hint under it. */
 function Field({
     label,
     hint,
@@ -543,7 +543,7 @@ function Overview({
                     // Said whenever what is typed is not what is kept, because a
                     // name is rewritten on the way in: a name with nothing left
                     // after that is refused here rather than by a Save that
-                    // silently stays grey, and one that comes out as the name the
+                    // silently stays gray, and one that comes out as the name the
                     // channel already has is said to be that, not to be saved.
                     !stored ? (
                         <span className="text-danger">{t("channelSettings.nameNeedsLetters")}</span>

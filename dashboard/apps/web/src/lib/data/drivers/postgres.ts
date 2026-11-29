@@ -1,7 +1,7 @@
 /**
  * PostgreSQL, as the browser reads it.
  *
- * The catalogue queries are the ordinary ones (`information_schema` for columns,
+ * The catalog queries are the ordinary ones (`information_schema` for columns,
  * `pg_class` for the row estimate) and they are parameterized, so nothing a
  * browser typed reaches a statement as text. The one thing that cannot be a
  * parameter is a name in the `FROM` of a page of rows, and that goes through two
@@ -58,7 +58,7 @@ const SYSTEM_SCHEMA_PREFIX = "pg\\_%";
  *
  * `live` is `pg_stat_all_tables.n_live_tup`, which the statistics system moves
  * on every insert and delete, so it follows a table that grew since it was last
- * analysed. `planned` is `pg_class.reltuples`, the planner's figure, refreshed
+ * analyzed. `planned` is `pg_class.reltuples`, the planner's figure, refreshed
  * only by ANALYZE and autovacuum - the one this list used to show, which is how
  * a table holding thousands of rows came to read "2". pgAdmin shows both for
  * the same reason.
@@ -66,7 +66,7 @@ const SYSTEM_SCHEMA_PREFIX = "pg\\_%";
  * The live count wins. The planner's is used where the statistics have nothing
  * (no row for the table, a partitioned parent) or say 0 while the planner has a
  * figure - statistics are reset after a crash and by `pg_stat_reset`, and a
- * table really empty is 0 in both. -1 is "never analysed", which is not a count.
+ * table really empty is 0 in both. -1 is "never analyzed", which is not a count.
  */
 export function rowEstimate(live: string | null, planned: string | null): number | null {
     const stats = figure(live);
@@ -144,7 +144,7 @@ export class PostgresDriver implements data.DataDriver {
      * Every database on this server the account could open, the open one first
      * among equals.
      *
-     * `pg_database` is a shared catalogue, so any connection reads the whole
+     * `pg_database` is a shared catalog, so any connection reads the whole
      * server's list. Beekeeper Studio drops the templates (`datistemplate`); this
      * also drops what refuses connections outright (`datallowconn`, which is
      * `template0`'s state and a database being taken offline) and what this
@@ -152,7 +152,7 @@ export class PostgresDriver implements data.DataDriver {
      * "permission denied" is offering nothing. The open database is kept
      * whatever its flags say - it is the one already open.
      *
-     * An account that may not read the catalogue gets the database it is in, the
+     * An account that may not read the catalog gets the database it is in, the
      * way the MongoDB driver falls back when `listDatabases` is refused.
      */
     async databases(): Promise<string[]> {

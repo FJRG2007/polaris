@@ -110,7 +110,7 @@ export type FilterState = (typeof FILTER_STATES)[number];
 
 /** What a unit measures about the room. Each is optional: a humidifier has no
  *  particle sensor, and an old purifier no thermometer. `gas` is the level of
- *  gases and odours (VOCs) the units with a gas sensor report, 1 to 4. */
+ *  gases and odors (VOCs) the units with a gas sensor report, 1 to 4. */
 export const AIR_MEASURES = ["pm25", "allergen", "gas", "humidity", "temperature"] as const;
 export type AirMeasure = (typeof AIR_MEASURES)[number];
 
@@ -282,7 +282,7 @@ const PM25_BANDS: readonly (readonly [number, AirQualityLevel])[] = [
 
 /**
  * Philips' Indoor Allergen Index bands, for a unit that reports the index and
- * no PM2.5: 1-3 Good, 4-6 Fair, 7-9 Poor, 10-12 Very poor - the four colours of
+ * no PM2.5: 1-3 Good, 4-6 Fair, 7-9 Poor, 10-12 Very poor - the four colors of
  * the air-quality light in Philips' own manuals (Series 1000 AC1711: blue,
  * blue-purple, purple-red, red). Its scale has no Moderate and no Extremely
  * poor, so those are never said from it.
@@ -303,8 +303,8 @@ function banded(
 }
 
 /**
- * Philips' gas level, for a unit with a gas (VOC and odour) sensor: L1 Good, L2
- * Fair, L3 Poor, L4 Very poor - the four colours of the air-quality light in
+ * Philips' gas level, for a unit with a gas (VOC and odor) sensor: L1 Good, L2
+ * Fair, L3 Poor, L4 Very poor - the four colors of the air-quality light in
  * the PureProtect Pro 4200 manual (AC4220/AC4221: blue, blue-purple,
  * purple-red, red). Like the allergen index, its scale has no Moderate and no
  * Extremely poor.

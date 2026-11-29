@@ -303,7 +303,7 @@ export function modrinthLoaderOf(type: string | undefined | null): string | null
 }
 
 /**
- * Every loader something in this catalogue is filed under on Modrinth.
+ * Every loader something in this catalog is filed under on Modrinth.
  *
  * What a mods browser may be asked for, derived rather than written out: a list
  * of loaders kept by hand beside a list of software is a server that can be

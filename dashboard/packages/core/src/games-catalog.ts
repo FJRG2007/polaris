@@ -33,7 +33,7 @@ export interface GameDefinition {
     readonly demands: string;
     /**
      * The game's own mark, served from `public/logos`. A name in a list is read;
-     * a logo is recognised.
+     * a logo is recognized.
      *
      * Each is the publisher's own artwork rather than something drawn here:
      * Hytale's is the logo its own site serves at `/images/logo.webp`, kept whole
@@ -41,12 +41,12 @@ export interface GameDefinition {
      * word.
      * Minecraft's is the grass block out of the vendored texture set
      * (`resources/mcicons`), ARK's is the emblem from its Steam store logo with
-     * the wordmark cropped off - the words under it are pale grey and vanish on a
+     * the wordmark cropped off - the words under it are pale gray and vanish on a
      * light background at this size, and FiveM's is its own single-colour mark.
      */
     readonly logo: string;
     /** The per-game manager app this game used to be installed as, before there
-     *  was one app for all of them. Only for recognising the installs that still
+     *  was one app for all of them. Only for recognizing the installs that still
      *  carry it; nothing new is ever created under it. Absent for a game that
      *  arrived after there was one app, which never had a manager of its own. */
     readonly legacyManagerCatalogId?: string;
@@ -155,7 +155,7 @@ export function isGameManagerApp(catalogId: string): boolean {
 const BEDROCK_CATALOG_ID = "minecraft-bedrock";
 
 /**
- * Whether a client of this server tells the server which address it dialled.
+ * Whether a client of this server tells the server which address it dialed.
  *
  * Minecraft: Java puts it in the handshake packet, before login and in the clear,
  * which is what lets one port serve many servers by name and what lets a SRV record

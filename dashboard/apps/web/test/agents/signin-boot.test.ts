@@ -47,7 +47,7 @@ describe("the sign-in boot script", () => {
     });
 
     it("quotes every one of them", () => {
-        // An unquoted expansion is a value from the catalogue being re-split by
+        // An unquoted expansion is a value from the catalog being re-split by
         // the shell, which is how a command with a space in it becomes two.
         for (const name of ["POLARIS_TMUX", "POLARIS_INSTALL", "POLARIS_LOGIN"]) {
             expect(SIGNIN_BOOT).toContain(`"$${name}"`);
@@ -147,7 +147,7 @@ describe("the first-run answers the sign-in container writes", () => {
         // An environment variable belongs to as many tools as declare it -
         // ANTHROPIC_API_KEY to seven of them - so resolving the answers through
         // the credential wrote whichever entry happened to come first in the
-        // catalogue into somebody else's home.
+        // catalog into somebody else's home.
         expect(signinFirstRun("ANTHROPIC_API_KEY")).toEqual([]);
         expect(signinFirstRun("OPENAI_API_KEY")).toEqual([]);
         expect(signinFirstRun("")).toEqual([]);
@@ -155,7 +155,7 @@ describe("the first-run answers the sign-in container writes", () => {
 
     it("reach the container, which is the same home a session prepares", () => {
         // Whichever of the two gets there first has to answer the wizard: a
-        // four-line dialog is a worse place to meet a full-screen colour picker
+        // four-line dialog is a worse place to meet a full-screen color picker
         // than a session's terminal is.
         expect(SIGNIN_BOOT).toContain("$POLARIS_FIRST_RUN");
     });

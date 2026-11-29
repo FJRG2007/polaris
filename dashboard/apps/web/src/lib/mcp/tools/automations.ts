@@ -26,7 +26,7 @@ import type { RunActor } from "@/lib/automations/types";
 import { moreLine, pageFields, pageOf } from "./paging";
 import { McpRefusal, type McpCaller, type McpTool, type McpToolTarget } from "../protocol";
 
-/** The automations services, loaded when a tool runs rather than when the catalogue does. */
+/** The automations services, loaded when a tool runs rather than when the catalog does. */
 async function services() {
     const [service, registry, scope, i18n] = await Promise.all([
         import("@/lib/automations/service"),

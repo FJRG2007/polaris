@@ -14,7 +14,7 @@ import { URI_MATCH_NEVER } from "@polaris/core/vault";
  *
  * The matching itself is `@polaris/core`'s `uriMatches`, the same function the
  * Polaris screens use, so a URI that matches in the dashboard matches here. What
- * is added is only the two rules around it: `never` is honoured, and the closer
+ * is added is only the two rules around it: `never` is honored, and the closer
  * host wins.
  *
  * Deliberately not here: "the one you used last", which is how Bitwarden breaks a
@@ -40,7 +40,7 @@ export interface Matchable {
  * `never` is checked before the match rather than relying on `uriMatches` to
  * refuse it: it is the only escape hatch somebody has for an item they do not
  * want offered anywhere, and it should not depend on how another function reads
- * a strategy it does not recognise.
+ * a strategy it does not recognize.
  */
 export function matchesPage(uris: readonly SavedUri[], url: string): boolean {
     return uris.some(

@@ -41,7 +41,7 @@ export interface TopologySetup {
 /** How long each wait lasts and how it waits - real time in use, a clock a
  *  test turns in its tests. */
 export interface Pace {
-    /** A member starting to answer: a first start that initialises a data
+    /** A member starting to answer: a first start that initializes a data
      *  folder takes a minute. */
     readonly readyMs: number;
     /** A set electing its primary, or a replica catching up. */

@@ -104,7 +104,7 @@ export function agendaDays(
         .map(([day, entries]) => ({ day, entries: entries.sort(order) }));
 }
 
-/** The colours of what a day holds, for the month's dots: at most `limit`,
+/** The colors of what a day holds, for the month's dots: at most `limit`,
  *  one per event, in the schedule's order. */
 export function dayDots(day: AgendaDay | undefined, limit: number): string[] {
     if (!day) return [];

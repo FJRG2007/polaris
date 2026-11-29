@@ -10,7 +10,7 @@
  * Archive, Spam and Trash, each spanning every mailbox that has not been taken
  * out of the merged views.
  *
- * Under that, the mailboxes themselves, each with its own colour and its own
+ * Under that, the mailboxes themselves, each with its own color and its own
  * unread count, and each expanding to the folders that mailbox actually has on
  * its server - which is where somebody goes when they want that mailbox alone,
  * or a folder only it has.
@@ -81,7 +81,7 @@ import {
  *
  * The reading is `core.folderLook`, which takes the server's own answer when it
  * gave one and the folder's name in six languages when it did not - so a mailbox
- * in Spanish gets a bin for Papelera rather than the same grey stack of paper
+ * in Spanish gets a bin for Papelera rather than the same gray stack of paper
  * twenty times. This half is only the picture that goes with each answer.
  */
 const FOLDER_ICONS: Record<core.FolderLook, LucideIcon> = {
@@ -99,7 +99,7 @@ const FOLDER_ICONS: Record<core.FolderLook, LucideIcon> = {
     folder: Layers
 };
 
-/** The colours a folder can be given: the same eight a mailbox can. */
+/** The colors a folder can be given: the same eight a mailbox can. */
 const FOLDER_COLORS = MAIL_PALETTE;
 
 /** The merged views, in the order a mail client is read in. */
@@ -135,8 +135,8 @@ export function MailRail({ onNavigate }: { onNavigate?: () => void }) {
     const accountIds = useMemo(() => accounts.map((account) => account.id), [accounts]);
     const { open: expanded, toggle: toggleAccount } = useMailRailOpen(accountIds);
 
-    /** Give a folder a colour, or take it off. The swatch lands now and the
-     *  write follows it; a refusal puts the old colour back and says why. */
+    /** Give a folder a color, or take it off. The swatch lands now and the
+     *  write follows it; a refusal puts the old color back and says why. */
     const colour = useCallback(
         async (folderId: string, hex: string) => {
             patchFolder(folderId, { color: hex });
@@ -376,7 +376,7 @@ export function MailRail({ onNavigate }: { onNavigate?: () => void }) {
                                                         to rename or throw away
                                                         from a rail, and the
                                                         server would refuse it
-                                                        anyway. The colour above
+                                                        anyway. The color above
                                                         is Polaris' own and
                                                         applies to all of them. */}
                                                     {folder.role === "none" ? (
@@ -602,9 +602,9 @@ function RailLink({
     href: string;
     label: string;
     icon: LucideIcon;
-    /** A folder its owner gave a colour. The icon is tinted rather than replaced
+    /** A folder its owner gave a color. The icon is tinted rather than replaced
      *  by a dot beside it: the row still says what kind of thing it is, and a
-     *  coloured shape is what somebody scans a rail for. */
+     *  colored shape is what somebody scans a rail for. */
     color?: string;
     count: number;
     active: boolean;
@@ -673,7 +673,7 @@ function RailLink({
 /**
  * One mailbox.
  *
- * The dot is the mailbox's colour, and it is the same colour a row in a merged
+ * The dot is the mailbox's color, and it is the same color a row in a merged
  * list carries - that pairing is the whole reason somebody can read a merged
  * inbox without checking every row's account.
  *

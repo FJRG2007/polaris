@@ -1020,7 +1020,7 @@ function lookFrom(key: string): CameraLook {
     };
 }
 
-/** One of the three look settings, as a labelled select. */
+/** One of the three look settings, as a labeled select. */
 function LookSelect<T extends string>({
     label,
     choices,

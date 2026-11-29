@@ -93,7 +93,7 @@ export interface SteamPersona {
  *
  * Null whenever there is no key or Steam does not answer: the link is recorded
  * either way, because who somebody is was already proved - this is only what the
- * row is labelled with.
+ * row is labeled with.
  */
 export async function readSteamPersona(steamId: string): Promise<SteamPersona | null> {
     const key = await getIntegrationSecret(STEAM_PROVIDER).catch(() => null);

@@ -238,7 +238,7 @@ export async function importSkillsAction(
 
 /**
  * Store the caller's Enigma settings on their own general tier. A skill switched
- * off must be one the pinned version ships - or one already off, so a catalogue
+ * off must be one the pinned version ships - or one already off, so a catalog
  * that cannot be read right now never blocks the other settings.
  */
 export async function saveEnigmaAction(input: unknown): Promise<Result<null>> {

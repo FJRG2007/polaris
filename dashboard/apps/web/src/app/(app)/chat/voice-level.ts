@@ -14,7 +14,7 @@
  * root-mean-square over the time domain rather than an FFT: it is the loudness
  * of a voice that is wanted, not what is in it.
  *
- * The analyser is fed by a Web Audio graph with no destination, so nothing is
+ * The analyzer is fed by a Web Audio graph with no destination, so nothing is
  * played back - a microphone routed to the speakers is feedback, and this runs
  * while somebody is holding the microphone up to their mouth.
  */

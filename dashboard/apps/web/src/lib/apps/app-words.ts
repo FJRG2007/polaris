@@ -1,5 +1,5 @@
 /**
- * The app catalogue's words, in the reader's language.
+ * The app catalog's words, in the reader's language.
  *
  * The manifests (`catalog.ts`) are data, in English: the install path reads
  * them, and a manifest is the same whoever opens it. What a screen draws from

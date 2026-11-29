@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The one checkbox: keyboard and form behaviour of the native box it wraps, the
+ * The one checkbox: keyboard and form behavior of the native box it wraps, the
  * partial state, and a tick that follows the input even when nobody controls it.
  */
 

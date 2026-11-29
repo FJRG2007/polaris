@@ -1186,7 +1186,7 @@ function IntelPanel() {
     );
 }
 
-/** A response code, coloured by what it means: refused, missing, or served. */
+/** A response code, colored by what it means: refused, missing, or served. */
 function statusTone(status: number): string {
     if (status === 403 || status === 429) return "text-danger";
     if (status >= 400) return "text-warning";

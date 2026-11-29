@@ -135,7 +135,7 @@ function LinkBadge({ link }: { link: VariableLink }) {
     );
 }
 
-/** The icon buttons of a row, at the size and colour every one of them shares. */
+/** The icon buttons of a row, at the size and color every one of them shares. */
 const ICON_BUTTON =
     "rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50";
 

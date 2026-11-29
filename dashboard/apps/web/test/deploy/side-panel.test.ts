@@ -16,7 +16,7 @@ describe("Deploy side panels on a phone", () => {
         expect(classes).toContain("max-sm:border-0");
     });
 
-    it("is pinned to the edges, not centred", () => {
+    it("is pinned to the edges, not centered", () => {
         for (const name of ["right-0", "left-auto", "top-0", "h-full", "translate-x-0", "translate-y-0"]) {
             expect(classes).toContain(name);
         }

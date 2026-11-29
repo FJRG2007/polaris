@@ -289,7 +289,7 @@ export interface WafBanInput {
 
 /**
  * Record a ban, counting it as a repeat if the address has been here before. The
- * offence count is what makes the next ban longer, so it is kept even after a ban
+ * offense count is what makes the next ban longer, so it is kept even after a ban
  * lapses - the row stays, holding an expiry in the past, until it is pruned.
  */
 export async function recordWafBan(input: WafBanInput): Promise<void> {
@@ -312,8 +312,8 @@ export async function recordWafBan(input: WafBanInput): Promise<void> {
         select: { until: true, offences: true }
     });
     // A ban that is still running is extended, not re-counted: one jail firing twice
-    // inside its own window is one offence, not two. A permanent ban is always still
-    // running - without that, re-detecting it on every pass would count an offence
+    // inside its own window is one offense, not two. A permanent ban is always still
+    // running - without that, re-detecting it on every pass would count an offense
     // every thirty seconds for as long as the evidence stayed in the log window.
     const stillRunning =
         existing !== null && (existing.until === null || existing.until > new Date());
@@ -499,7 +499,7 @@ export async function priorBanCounts(ips: readonly string[]): Promise<Record<str
     return Object.fromEntries(rows.map((row) => [row.ip, row.offences]));
 }
 
-/** Drop rows for bans that lapsed long enough ago that their offence history no
+/** Drop rows for bans that lapsed long enough ago that their offense history no
  *  longer says anything useful. */
 const HISTORY_RETENTION_MS = 30 * 24 * 3600 * 1000;
 

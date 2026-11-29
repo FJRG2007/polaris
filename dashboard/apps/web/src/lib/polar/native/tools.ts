@@ -6,7 +6,7 @@
  * Polaris already reads from hook payloads - `TodoWrite` in session-asks,
  * `AskUserQuestion` and `ExitPlanMode` on the permission route, `Task` in
  * session-subagents - so a native session's events land in the same code as a
- * Claude Code session's. The behaviour each one documents (read-before-edit, a
+ * Claude Code session's. The behavior each one documents (read-before-edit, a
  * unique match, the 2-minute default and 10-minute ceiling on a command,
  * results sorted by modification time and capped at 100) is kept; the wording
  * is Polaris's own.

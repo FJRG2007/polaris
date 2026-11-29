@@ -19,7 +19,7 @@
  * their own (Account's five security screens). A list where nothing names a group
  * is drawn flat, exactly as before.
  *
- * Every label the catalogue declares is drawn in the reader's language
+ * Every label the catalog declares is drawn in the reader's language
  * (`useNavLabel`); a name somebody chose - an organization, an installed app -
  * is drawn as it is.
  *
@@ -148,7 +148,7 @@ export function AppSidebar({
     // handle until then - the rail is drawn from the path, and the path only
     // carries the handle.
     //
-    // Only a subject from the catalogue has a label to translate. An
+    // Only a subject from the catalog has a label to translate. An
     // organization's heading is its name or handle, and an installed app's is
     // the name it was given - data, drawn as it is.
     const heading = subapp
@@ -299,7 +299,7 @@ function appRail(appIds: readonly string[]): nav.AppSection[] {
 /** The Chat entry, by the one thing a rail entry is keyed on. Read off the
  *  app list rather than written again, so a move takes the badge with it. */
 /** Which app a rail entry belongs to, by the address it points at. Built from
- *  the catalogue rather than written out, so an app that starts counting needs
+ *  the catalog rather than written out, so an app that starts counting needs
  *  nothing here. */
 const APP_BY_HREF: Readonly<Record<string, string>> = Object.fromEntries(
     nav.POLARIS_APPS.map((app) => [app.href, app.id])
@@ -362,7 +362,7 @@ function RailLink({
     // app's own "read" decides whether there is anything it can take down.
     const markRead = !inApp && appId && unread > 0 ? (mark?.(appId, label) ?? null) : null;
     const shortMark = markRead && mark ? mark(appId, label, true) : null;
-    // The active row is the one place the rail spends colour: a faint accent fill
+    // The active row is the one place the rail spends color: a faint accent fill
     // and an accent icon. Everything else is a hover away and stays neutral, so
     // where you are is readable at a glance rather than hunted for.
     const link = (
@@ -380,7 +380,7 @@ function RailLink({
             )}
         >
             {/* The list of apps shows each app's own logo, so an app is found by
-                its colour before its name is read; an app's screens stay plain. */}
+                its color before its name is read; an app's screens stay plain. */}
             <AppLogo
                 appId={inApp ? "" : appId}
                 size={sheet ? 20 : 16}

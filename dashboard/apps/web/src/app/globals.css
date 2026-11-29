@@ -206,7 +206,7 @@ body {
 
 /* The same palette for a machine set to light, which is what `system` follows.
    Repeated inside the query rather than added to the selector above: a
-   `:root.system` outside it would paint the light syntax colours on a dark
+   `:root.system` outside it would paint the light syntax colors on a dark
    machine. */
 @media (prefers-color-scheme: light) {
     :root.system {
@@ -524,7 +524,7 @@ body {
  * The PDF viewer renders through pdf.js, whose stylesheet paints a white page
  * against a browser chrome that is not ours. These are the places that have to
  * meet the dashboard: the paper's edge and the dialog printing puts on screen.
- * The page's own colours are left alone - it is somebody's document, not a
+ * The page's own colors are left alone - it is somebody's document, not a
  * surface to theme.
  */
 .pdfViewer {
@@ -555,7 +555,7 @@ dialog.pdfSlick-dialog .dialogButton {
  * Profile decorations.
  *
  * What a chosen appearance does that an inline style cannot say: keyframes. A
- * layer of a decoration that turns, breathes or twinkles, the colours walking
+ * layer of a decoration that turns, breathes or twinkles, the colors walking
  * across somebody's name, and the light crossing a profile card. All of it is
  * ornament by definition, so all of it stops for somebody who asked for less
  * motion - which the rule in tokens.css already does for every animation in the
@@ -571,7 +571,7 @@ dialog.pdfSlick-dialog .dialogButton {
  * Slow on purpose. Something that turns once every nine seconds is noticed once
  * and then forgotten; one that turns every second is a spinner, and a spinner
  * beside somebody's name means their account is loading. A decoration's layers
- * each carry their own pace in the catalogue in @polaris/core, applied over
+ * each carry their own pace in the catalog in @polaris/core, applied over
  * these as an inline duration, so a slower ring does not want a new class.
  */
 @keyframes polaris-ring-turn {
@@ -585,7 +585,7 @@ dialog.pdfSlick-dialog .dialogButton {
  *
  * `transform-box: view-box` is what makes this work on an SVG group: without it
  * the origin is the group's own bounding box, so a layer that does not sit
- * centred - a single bead, a piece of an arc - orbits its own middle instead of
+ * centered - a single bead, a piece of an arc - orbits its own middle instead of
  * the face's, which looks like a glyph vibrating rather than a bead going round.
  */
 .profile-spin {
@@ -770,10 +770,10 @@ dialog.pdfSlick-dialog .dialogButton {
 }
 
 /*
- * Colours walking across a name.
+ * Colors walking across a name.
  *
  * The gradient is tiled at twice the width of the text and moved by exactly one
- * tile, and the catalogue guarantees the last colour is the first - so the end
+ * tile, and the catalog guarantees the last color is the first - so the end
  * of the cycle is indistinguishable from its start. See `nameStyleCss`.
  */
 @keyframes polaris-name-flow {
@@ -821,12 +821,12 @@ dialog.pdfSlick-dialog .dialogButton {
  *
  * A row is a name and, under it, whatever that line says next - a status
  * somebody set, the last message, a role. Those are drawn in the product's own
- * greys, which are chosen against the product's own background and disappear
+ * grays, which are chosen against the product's own background and disappear
  * into a gradient: a mid-grey status on a mid-grey plate is a line nobody can
  * read. The ink is measured against both ends of the gradient where the plate
  * is built (see `nameplateCss`), so following it here is the whole of the fix.
  *
- * `--plate-ink-soft` is that ink at reduced opacity rather than a second colour,
+ * `--plate-ink-soft` is that ink at reduced opacity rather than a second color,
  * which keeps the second line quieter than the first without leaving the
  * contrast the ink was chosen for.
  */
@@ -838,7 +838,7 @@ dialog.pdfSlick-dialog .dialogButton {
 /*
  * A call control under the pointer: its icon gives a small turn and settles,
  * the way a voice client answers a hover - instead of the button changing
- * colour, which on a tinted control (a muted microphone, a camera that is on)
+ * color, which on a tinted control (a muted microphone, a camera that is on)
  * only read as the tint getting louder. A transform on the icon alone, so the
  * button keeps its size and nothing beside it moves.
  */
@@ -874,7 +874,7 @@ dialog.pdfSlick-dialog .dialogButton {
  *
  * The one animation here that is not decoration. A raised hand is somebody
  * asking to speak, and it appears on a screen whose whole job is faces moving -
- * a badge that simply materialised among them is a badge the eye never catches.
+ * a badge that simply materialized among them is a badge the eye never catches.
  * The movement is what makes it a gesture rather than another status light.
  *
  * One pass and done, unlike the ornaments above: it plays when the badge mounts,
@@ -963,7 +963,7 @@ dialog.pdfSlick-dialog .dialogButton {
 /* Nothing moves for somebody who asked their machine for less of it. The plate
    still appears - it is information, not decoration - it simply arrives. The
    hand is the same: it is somebody asking to speak, so it is still drawn, still
-   in its own colour, still numbered. It just does not wave. */
+   in its own color, still numbered. It just does not wave. */
 @media (prefers-reduced-motion: reduce) {
     .plate-on-active {
         transition: none;
@@ -1025,8 +1025,8 @@ dialog.pdfSlick-dialog .dialogButton {
     background-color: hsl(var(--switch-off));
 }
 
-/* The time of year (see `components/seasonal`). Two colours per season, set on
-   the root while one is in force: `--season-a` marks the logo, both colour what
+/* The time of year (see `components/seasonal`). Two colors per season, set on
+   the root while one is in force: `--season-a` marks the logo, both color what
    drifts across the top of the page. Brighter on dark, deeper on light, so the
    mark holds its contrast against the bar either way. */
 :root[data-season="halloween"] {
@@ -1276,7 +1276,7 @@ dialog.pdfSlick-dialog .dialogButton {
 }
 
 /* Each line of an editor's text, marked like a selection that breathes. The
- * colour is a registered property so the keyframes can move it; the highlight
+ * color is a registered property so the keyframes can move it; the highlight
  * reads it from the element its text sits in. */
 @property --ai-rewriting-mark {
     syntax: "<color>";

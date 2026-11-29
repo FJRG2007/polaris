@@ -50,7 +50,7 @@ import { host } from "@polaris/app-host";
 import { LOCALES, findSoftware, type Locale } from "@polaris/core";
 import { mayBeCut } from "../container-files";
 // The server module is loaded when a folder is actually read: it pulls in the
-// router, the catalogue and every host service behind them, and the jar route
+// router, the catalog and every host service behind them, and the jar route
 // that only needs the cache must not carry all of that to start.
 import type { ServerContainer } from "./service";
 
@@ -65,19 +65,19 @@ const MAX_PROJECTS = 24;
  *  pathological one still answers with a bounded list. */
 const MAX_ITEMS = 40000;
 
-/** What one kept catalogue may hold. Rechiseled alone is 3739 items. */
+/** What one kept catalog may hold. Rechiseled alone is 3739 items. */
 const MAX_CATALOG_ITEMS = 12000;
 
 /**
- * What a kept catalogue's shape is. 2 carries the labels in the panel's other
- * languages; a catalogue without it is read again when its jar is at hand, and
+ * What a kept catalog's shape is. 2 carries the labels in the panel's other
+ * languages; a catalog without it is read again when its jar is at hand, and
  * still answered from when it is not. 3 carries the pictures chosen by a tag
  * (a TaCZ gun's `GunId`) and the flat texture of an item drawn in code, so
  * every jar is read once more to pick them up.
  */
 const CATALOG_VERSION = 3;
 
-/** What one kept catalogue may hold of pictures chosen by a tag. */
+/** What one kept catalog may hold of pictures chosen by a tag. */
 const MAX_CATALOG_VARIANTS = 4000;
 
 /** The panel's languages other than English, as the game spells them (`es_es`). */
@@ -155,10 +155,10 @@ export interface ServerModItems {
      */
     readonly complete: boolean;
     /** Mods whose jar could not be read, by the name on the list. The screen says
-     *  so rather than quietly showing a shorter catalogue than the server has. */
+     *  so rather than quietly showing a shorter catalog than the server has. */
     readonly unread: readonly string[];
     /** Mods past `MAX_PROJECTS` on the list, which are not read at all. Named so
-     *  the screen can say the catalogue stops short of the server's. */
+     *  the screen can say the catalog stops short of the server's. */
     readonly skipped: readonly string[];
     /** Pictures chosen by a tag an item carries, with the build each is kept
      *  under. */
@@ -170,7 +170,7 @@ export interface ServerModVariant extends modItems.ModItemVariant {
 }
 
 /**
- * Everything the mods on one server add, labelled in `locale`.
+ * Everything the mods on one server add, labeled in `locale`.
  *
  * Reads what to look at off the install itself rather than taking it from the
  * caller: this reads files and downloads others, and which should be decided by
@@ -233,7 +233,7 @@ export async function serverModItems(
  * Whether a server's software loads jars from a mods folder.
  *
  * The mod loaders and the hybrids do, and so may a modpack or a custom jar. A
- * `TYPE` this catalogue does not know (`AUTO_CURSEFORGE`, say) is looked at too:
+ * `TYPE` this catalog does not know (`AUTO_CURSEFORGE`, say) is looked at too:
  * one listing is cheaper than a picker missing a whole pack. Vanilla, the
  * plugin servers and an unset `TYPE` - which the image runs as vanilla - are
  * left alone, so they do no work at all.
@@ -244,7 +244,7 @@ export function readsModFolder(software: string): boolean {
     return known === null || known.weight === "mods" || known.id === "CUSTOM";
 }
 
-/** The items of every catalogue read, once each, up to `MAX_ITEMS`. */
+/** The items of every catalog read, once each, up to `MAX_ITEMS`. */
 class Gathered {
     readonly items: ServerModItem[] = [];
     readonly unread: string[] = [];
@@ -616,7 +616,7 @@ export interface GunPackFolder {
 /** The most one file of a folder pack may weigh: a JSON or a slot picture. */
 const MAX_PACK_FILE_BYTES = 1024 * 1024;
 
-/** Whether a catalogue read off the mods folder means TaCZ is installed. */
+/** Whether a catalog read off the mods folder means TaCZ is installed. */
 function runsGunPacks(catalogs: readonly BuildCatalog[]): boolean {
     return catalogs.some(
         (catalog) =>
@@ -880,10 +880,10 @@ const catalogSchema = z.object({
     variants: z.array(modItemVariantSchema).max(MAX_CATALOG_VARIANTS).optional()
 });
 
-/** A catalogue as it is kept on disk. */
+/** A catalog as it is kept on disk. */
 type KeptCatalog = z.infer<typeof catalogSchema>;
 
-/** A kept catalogue as one build's answer. One kept before variants existed has
+/** A kept catalog as one build's answer. One kept before variants existed has
  *  none, which is what it had then. */
 function fromKept(build: string, kept: KeptCatalog): BuildCatalog {
     return { build, title: kept.title, items: kept.items, variants: kept.variants ?? [] };
@@ -917,7 +917,7 @@ class OutOfTime extends Error {}
  *
  * Throws `OutOfTime` when the clock ended it and an ordinary error when the entry
  * could not be resolved or read - which is the one the screen reports. A build
- * that resolves and turns out to add no items is an empty catalogue, and that is
+ * that resolves and turns out to add no items is an empty catalog, and that is
  * an ordinary answer: half the mods on a normal server are libraries, data packs,
  * or changes to how the game behaves.
  */
@@ -937,7 +937,7 @@ async function catalogFor(
     }
 
     const read = await sharedRead(build.sha1, build.url, slug, until);
-    // A catalogue kept before the current shape still answers when the jar
+    // A catalog kept before the current shape still answers when the jar
     // cannot be fetched again: English labels beat no items.
     if (read === null && kept !== null) {
         return fromKept(build.sha1, kept);
@@ -970,7 +970,7 @@ async function sharedRead(
     return work;
 }
 
-/** The catalogue kept for one build, or null when there is not one. */
+/** The catalog kept for one build, or null when there is not one. */
 async function readCatalog(build: string): Promise<KeptCatalog | null> {
     try {
         const raw = await readFile(join(buildFolder(build), "catalog.json"), "utf8");
@@ -1053,7 +1053,7 @@ async function catalogFromBytes(
     return catalogFromFiles(sha1, files, title);
 }
 
-/** Read one jar or pack's files into a catalogue and keep it under `sha1`. */
+/** Read one jar or pack's files into a catalog and keep it under `sha1`. */
 async function catalogFromFiles(
     sha1: string,
     files: modItems.JarFiles,
@@ -1064,13 +1064,13 @@ async function catalogFromFiles(
         read = await modItems.readJarItems(files, LANGUAGES);
     } catch {
         // Out of time, or a file this cannot read. Nothing is kept, so the next
-        // open reads it again rather than inheriting half a catalogue.
+        // open reads it again rather than inheriting half a catalog.
         return null;
     }
 
     // Checked against the schema that reads it back, and the items that do not fit
     // dropped rather than kept: one over-long texture or namespace in a file that
-    // is parsed on the way in would make the whole kept catalogue unreadable, and
+    // is parsed on the way in would make the whole kept catalog unreadable, and
     // an unreadable one is the jar downloaded again on every single open.
     const catalog = catalogSchema.safeParse({
         v: CATALOG_VERSION,
@@ -1196,7 +1196,7 @@ function concat(chunks: readonly Uint8Array[], size: number): Uint8Array {
 }
 
 /**
- * Write one build's catalogue out.
+ * Write one build's catalog out.
  *
  * The pictures first and the list last, both moved into place rather than written
  * in place: the list being there is what makes a build count as read, so it is

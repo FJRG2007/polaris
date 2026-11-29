@@ -576,7 +576,7 @@ export async function assignIssuesAction(input: unknown): Promise<{ error?: stri
     }
 }
 
-/** Who an issue can be handed to: anybody the people search finds, greyed out
+/** Who an issue can be handed to: anybody the people search finds, grayed out
  *  with the reason when they could not open the project. */
 export async function searchAssigneesAction(
     projectId: string,

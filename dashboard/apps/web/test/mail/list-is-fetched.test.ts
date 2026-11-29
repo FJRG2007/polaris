@@ -100,7 +100,7 @@ describe("the narrowing survives the trip", () => {
     });
 
     it("reads an address nobody wrote as the whole list rather than refusing", () => {
-        // A query string somebody typed by hand, or one from a build that spelt
+        // A query string somebody typed by hand, or one from a build that spelled
         // it differently. Anything missing falls back to the schema's own answer.
         const read = mailPageSchema.safeParse(readMailPageParams(new URLSearchParams()));
         expect(read.success).toBe(true);

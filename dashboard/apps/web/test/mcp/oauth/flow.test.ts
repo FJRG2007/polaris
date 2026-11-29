@@ -1426,7 +1426,7 @@ describe("the finer scopes, and the grants made before them", () => {
         ]);
     });
 
-    it("keeps an old grant's stored scopes exactly, honouring the ones it knows", async () => {
+    it("keeps an old grant's stored scopes exactly, honoring the ones it knows", async () => {
         state.permissions = new Set(["tasks.read", "calendar.use"]);
         const { tokens } = await connect(["tasks.read"], "tasks.read");
         // As a grant from before the split was stored: the old calendar scope,

@@ -95,7 +95,7 @@ export interface CallState {
     /** Whether a screen is going out. */
     readonly sharing: boolean;
     /** Whether what this browser shares has stopped sending pictures - a
-     *  minimised window. Optional so a hand-made state need not say. */
+     *  minimized window. Optional so a hand-made state need not say. */
     readonly shareStill?: boolean;
     /** Whether everybody else is silenced here. Nobody else is told: it is a
      *  decision about this pair of ears. */
@@ -142,7 +142,7 @@ export interface CallState {
     readonly cleanMic: MicFilter;
     setCleanMic: (level: MicFilter) => void;
     /** Which filter is actually running, or null for none. Not always the one
-     *  asked for: a model can fail to start, and a licence can fail to load. */
+     *  asked for: a model can fail to start, and a license can fail to load. */
     readonly micFilter: FilteredMic["using"] | null;
     /** Whether this instance has a licensed filter connected at all. */
     readonly licensedFilter: boolean;
@@ -163,7 +163,7 @@ export interface CallState {
     readonly backgroundRunning: CameraBackground | null;
     /** Why the background that was asked for is not running. */
     readonly backgroundProblem: CameraProblem | null;
-    /** The camera's light, colour and framing - see `camera-look`. */
+    /** The camera's light, color and framing - see `camera-look`. */
     readonly look: CameraLook;
     setLook: (patch: Partial<CameraLook>) => void;
     /**

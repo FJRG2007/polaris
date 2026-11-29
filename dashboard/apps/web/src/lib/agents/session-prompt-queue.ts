@@ -184,7 +184,7 @@ export async function takeQueuedPrompt(
  * Where a queued message goes when it is moved one place up or down, or sent
  * now (to the front): the `createdAt` it takes, which is the order the queue
  * is read in. Null when it is already there or is not in the list. A move
- * trades places with its neighbour; the front goes a millisecond before the
+ * trades places with its neighbor; the front goes a millisecond before the
  * head. Pure.
  */
 export function reorderedAt(

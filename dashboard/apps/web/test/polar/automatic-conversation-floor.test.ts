@@ -46,7 +46,7 @@ describe("a model that can hold a conversation", () => {
         expect(holdsConversation(option("some-model", { inputs: ["audio"] }))).toBe(false);
     });
 
-    it("keeps chat models, and those the catalogue says nothing about", () => {
+    it("keeps chat models, and those the catalog says nothing about", () => {
         expect(holdsConversation(option("qwen/qwen3.8-27b"))).toBe(true);
         expect(holdsConversation(option("baidu/ernie-5.5-flash-preview:free"))).toBe(true);
         expect(holdsConversation(option("mistral-medium-latest"))).toBe(true);

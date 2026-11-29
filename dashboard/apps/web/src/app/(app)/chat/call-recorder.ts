@@ -8,7 +8,7 @@
  * it that way needs a second service, a queue, a share to write into and an
  * operator to set all three up - and this is a Polaris where **the person
  * running it never opens a terminal**. A recording that only works once
- * somebody has deployed a recorder is a button that is greyed out on every
+ * somebody has deployed a recorder is a button that is grayed out on every
  * installation in the world.
  *
  * So it is done here. The room is already in this browser - every face, every
@@ -139,7 +139,7 @@ export function recordingLayout(
         return { stage: [], faces: recordingTiles(faces, { x: 0, y: 0, width, height }) };
     }
     // A quarter of the height for the faces, which at 720p is a strip of
-    // recognisable heads rather than a row of thumbnails.
+    // recognizable heads rather than a row of thumbnails.
     const strip = faces > 0 ? Math.round(height * 0.25) : 0;
     const stage = recordingTiles(screens, { x: 0, y: 0, width, height: height - strip });
     if (faces === 0) return { stage, faces: [] };

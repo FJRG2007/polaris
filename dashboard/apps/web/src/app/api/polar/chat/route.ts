@@ -12,7 +12,7 @@
  * prompt: the prompt and the tools stay byte-identical across screens, so the
  * provider's prompt cache keeps hitting. The tools are Polaris's own MCP
  * server reached in-process (`tools.ts`) and the person's connectors; the
- * model is sent their discovery tools, not their catalogues
+ * model is sent their discovery tools, not their catalogs
  * (`tool-relevance.ts`), and what discovery loads from the next step on. A chat with a `/goal` has each finished
  * turn judged against it inside this same stream (`goal-service.ts`); the
  * screen sends the next turn only on a not-met verdict, and this route admits
@@ -199,7 +199,7 @@ const bodySchema = z.object({
     refine: z.enum(POLAR_REFINES).nullable().default(null),
     /** Whether the person left their connectors on for this turn. */
     connectors: z.boolean().default(true),
-    /** A skill being tried before it is added: honoured in a temporary chat only. */
+    /** A skill being tried before it is added: honored in a temporary chat only. */
     trialSkill: trialSkillSchema.nullable().default(null),
     /** A Code task answered by Polar itself: the repository it is about. */
     code: polarCodeTaskSchema.nullable().default(null),

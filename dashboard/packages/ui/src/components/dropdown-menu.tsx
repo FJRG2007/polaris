@@ -82,8 +82,8 @@ DropdownMenuContent.displayName = "DropdownMenuContent";
  * `variant="danger"` is how an option that destroys something is drawn, and it
  * is the same red in the context menu, so the item that deletes a thing looks
  * the same whether it was reached by a right-click or by a trigger button. It
- * belongs to the primitive rather than to each caller's `className`: a colour
- * every screen restates is a colour that ends up slightly different on half of
+ * belongs to the primitive rather than to each caller's `className`: a color
+ * every screen restates is a color that ends up slightly different on half of
  * them, and this one is a warning.
  */
 export const DropdownMenuItem = forwardRef<

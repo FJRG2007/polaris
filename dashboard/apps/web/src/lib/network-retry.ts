@@ -7,7 +7,7 @@
  * "Load failed", or Firefox's "NetworkError when attempting to fetch"), and the
  * error boundary used to answer it with "Polaris could not start this page" and
  * the words "network error" - for a failure that a second try a moment later
- * clears on its own. So the boundaries recognise this class, retry by
+ * clears on its own. So the boundaries recognize this class, retry by
  * themselves with a short backoff while the page's skeleton stays up, and show a
  * card only after the retries ran out, in words about the connection rather than
  * the exception.

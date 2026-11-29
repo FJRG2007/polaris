@@ -149,7 +149,7 @@ describe("a sent code", () => {
 });
 
 describe("a sign-in nobody finished", () => {
-    it("expires unread rather than labelling whatever session turns up next", async () => {
+    it("expires unread rather than labeling whatever session turns up next", async () => {
         await noteSignIn(USER, { method: "email-link", secondFactor: null });
         const row = rows[0];
         if (row) row.pendingSignInAt = new Date(Date.now() - 60 * 60 * 1000);

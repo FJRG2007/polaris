@@ -884,7 +884,7 @@ export async function stopSessionAction(sessionId: string): Promise<{ error?: st
     const user = await requirePermission("agents.manage");
     const session = await sessions.getSession(sessionId, user.id);
     if (!session) return { error: (await getTranslations("agents"))("sessions.errors.gone") };
-    // A queued session has no machine to take down: cancelling is the whole
+    // A queued session has no machine to take down: canceling is the whole
     // stop. One that started in the meantime is stopped the ordinary way.
     if (!(await queue.cancelQueued(sessionId))) await runtime.stopSession(sessionId);
     // Whatever this freed goes to whoever is waiting, now rather than on the

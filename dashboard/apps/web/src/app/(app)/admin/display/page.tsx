@@ -19,7 +19,7 @@ export default async function DisplayAdminPage() {
     const [, t] = await Promise.all([requireAdmin(), getTranslations("admin")]);
 
     return (
-        // Narrow page: centre the column in the content area, header included, so
+        // Narrow page: center the column in the content area, header included, so
         // the form does not sit against the rail with the width beside it empty.
         <div className="mx-auto flex w-full max-w-2xl flex-col">
             <PageHeader title={t("display.title")} description={t("display.description")} />

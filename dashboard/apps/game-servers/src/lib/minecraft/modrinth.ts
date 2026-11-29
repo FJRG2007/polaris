@@ -51,7 +51,7 @@ export function isPluginLoader(loader: string): boolean {
  * Whether this server software can load anything from Modrinth at all, and under
  * which loader it is filed there.
  *
- * The answer lives in the software catalogue in core rather than here, because
+ * The answer lives in the software catalog in core rather than here, because
  * the same list is what the create dialog offers and what the app manifest
  * offers. A second copy of it in this file is how a server ends up creatable as
  * something whose mod browser then answers with an empty shelf - which reads as
@@ -101,7 +101,7 @@ const MOD_CATEGORIES: readonly ModrinthCategory[] = [
     { value: "optimization", label: "mods.categories.performance" }
 ];
 
-/** What a server of this flavour can be browsed by. */
+/** What a server of this flavor can be browsed by. */
 export function categoriesForLoader(loader: string): readonly ModrinthCategory[] {
     return isPluginLoader(loader) ? PLUGIN_CATEGORIES : MOD_CATEGORIES;
 }
@@ -971,7 +971,7 @@ export interface ModrinthBuild {
     /** On their CDN, checked before it is returned. */
     readonly url: string;
     /** Lowercase hex. What the file is, rather than where it is - so a build that
-     *  has not changed is recognised as the same one however it is addressed. */
+     *  has not changed is recognized as the same one however it is addressed. */
     readonly sha1: string;
     readonly size: number;
 }

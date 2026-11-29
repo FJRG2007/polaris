@@ -3,7 +3,7 @@
 /**
  * How big each face in a call is, so the grid looks like every voice channel
  * people already know: wide 16:9 tiles, as large as the panel allows, and a short
- * last row centred under the others rather than left hanging on the left.
+ * last row centered under the others rather than left hanging on the left.
  *
  * Measured rather than a column lookup: a fixed number of columns stretches each
  * tile to whatever height the panel happens to have, which turned five faces in a

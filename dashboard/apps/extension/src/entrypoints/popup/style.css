@@ -1,5 +1,5 @@
 /*
- * The popup, in Polaris's own colours.
+ * The popup, in Polaris's own colors.
  *
  * The values are copied from `packages/ui/src/styles/tokens.css` rather than
  * imported, and that is the whole trick here: pulling the design system in would
@@ -11,7 +11,7 @@
  * arrives through `prefers-color-scheme` because a popup has no theme switcher
  * of its own to read.
  *
- * Colours are HSL channels, as in the dashboard, so a fill can be composed with
+ * Colors are HSL channels, as in the dashboard, so a fill can be composed with
  * an alpha - `hsl(var(--danger) / 0.14)` - instead of a second hard-coded value
  * drifting away from the first.
  */
@@ -37,7 +37,7 @@
     --primary: 258 82% 62%;
     --primary-foreground: 0 0% 100%;
 
-    /* A status is four parts, as in the tokens file: the bare colour for an icon
+    /* A status is four parts, as in the tokens file: the bare color for an icon
        or a ring, `ink` for text on the panel, and `solid` with its `foreground`
        for a filled button. Text is never drawn in one of them over another. */
     --danger: 356 68% 57%;
@@ -143,9 +143,9 @@ main {
 }
 
 /*
- * The scrollbar, in the popup's own colours.
+ * The scrollbar, in the popup's own colors.
  *
- * Left to the browser it was the operating system's: a wide grey trough against
+ * Left to the browser it was the operating system's: a wide gray trough against
  * a dark panel, which is the one part of this that looked like it belonged to
  * something else. The thumb is drawn with a border in the panel's own background
  * rather than with padding, which is the only way to inset it in WebKit.
@@ -237,7 +237,7 @@ h2 {
 
 .notice a {
     /* The violet alone is under 4.5:1 on the dark panel, so the words keep the
-       text colour and the brand marks them as a link. */
+       text color and the brand marks them as a link. */
     color: hsl(var(--foreground));
     text-decoration-color: hsl(var(--primary));
     text-underline-offset: 2px;
@@ -649,7 +649,7 @@ button.icon .copy-mark {
     gap: 4px;
 }
 
-/* A kind of character, on or off. On is the brand colour, so the set in use
+/* A kind of character, on or off. On is the brand color, so the set in use
    reads at a glance rather than by checking each box. */
 button.chip {
     padding: 3px 9px;
@@ -756,7 +756,7 @@ button.chip[aria-disabled="true"] {
  *
  * The question somebody has while looking at six digits is whether there is time
  * to type them, which is a shape rather than a number - so the arc is the answer
- * and the digit inside it is for anybody who would rather read one. The colour
+ * and the digit inside it is for anybody who would rather read one. The color
  * walks green to amber to red as that answer changes.
  */
 .ring {
@@ -805,7 +805,7 @@ button.chip[aria-disabled="true"] {
 }
 
 /* A value just copied: the copy mark becomes a check that pops in, the same
-   acknowledgement Polaris's copy buttons give. */
+   acknowledgment Polaris's copy buttons give. */
 .copy-mark.done {
     opacity: 1;
     color: hsl(var(--success));
@@ -1211,7 +1211,7 @@ button.copied {
     padding: 1px 6px;
     border-radius: 999px;
     background: hsl(var(--primary) / 0.16);
-    /* The text colour on the tint, as a pressed chip has it: violet on violet is
+    /* The text color on the tint, as a pressed chip has it: violet on violet is
        under 3:1 on the dark menu. */
     color: hsl(var(--foreground));
     font-size: 11px;

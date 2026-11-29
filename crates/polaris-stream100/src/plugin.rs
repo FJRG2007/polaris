@@ -357,7 +357,7 @@ fn stream_settings() -> Vec<Value> {
     ]
 }
 
-/// Today's colours as `#rrggbb`, shown by the page while nothing is picked.
+/// Today's colors as `#rrggbb`, shown by the page while nothing is picked.
 fn default_color(role: usize) -> String {
     let (red, green, blue) = crate::theme::DEFAULT_COLORS[role];
     format!("#{red:02x}{green:02x}{blue:02x}")

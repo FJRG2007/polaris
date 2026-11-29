@@ -21,8 +21,8 @@
  * it without a key is actually refused - a provider whose model list is public
  * would "verify" every string ever pasted.
  *
- * This table is now the seed of a stored catalogue (`provider-catalog.ts`), not
- * the catalogue itself: it is written into the database on every boot, beside
+ * This table is now the seed of a stored catalog (`provider-catalog.ts`), not
+ * the catalog itself: it is written into the database on every boot, beside
  * the providers the public index adds and the ones an operator adds by hand,
  * and the readers read that store. A row here is the curated description of a
  * provider; the store is how there can be thousands of them.

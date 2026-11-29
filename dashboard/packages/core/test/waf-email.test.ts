@@ -121,7 +121,7 @@ describe("what it leaves alone", () => {
         expect(rewrite(source)).toEqual({ html: source, replaced: 0 });
     });
 
-    it("honours the off markers, and leaves them in the source", () => {
+    it("honors the off markers, and leaves them in the source", () => {
         const source = "<p><!--email_off-->hola@ejemplo.com<!--/email_off--></p>";
         const { html, replaced } = rewrite(source);
 

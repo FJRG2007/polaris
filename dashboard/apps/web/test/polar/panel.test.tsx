@@ -1042,7 +1042,7 @@ describe("suggested next message", () => {
 
     const box = () => document.getElementById("polar-input") as HTMLTextAreaElement;
 
-    it("shows it greyed in the empty composer, and Tab puts it in the box unsent", async () => {
+    it("shows it grayed in the empty composer, and Tab puts it in the box unsent", async () => {
         suggestionReply = "Add a custom domain";
         const view = mount();
         answer(view);

@@ -116,7 +116,7 @@ export function baseExtensions(
         // carries, so a heading is the same size here as it is once saved.
         // Links come from `BoundedLink` instead, and code blocks from
         // `EditorCodeBlock` - which is StarterKit's with a language picker and
-        // colour on it - so StarterKit's own copies are turned off rather than
+        // color on it - so StarterKit's own copies are turned off rather than
         // registered twice.
         StarterKit.configure({
             heading: { levels: [1, 2, 3] },

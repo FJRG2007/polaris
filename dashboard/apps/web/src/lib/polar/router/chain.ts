@@ -2,7 +2,7 @@
  * The router itself: an AI SDK middleware that walks an ordered list of steps
  * - one model on one key each - until one answers.
  *
- * Modelled on free-claude-code's candidate loop (`application/execution.py`)
+ * Modeled on free-claude-code's candidate loop (`application/execution.py`)
  * and its admission controller (`providers/admission.py`), with three things it
  * does not do:
  *
@@ -129,7 +129,7 @@ export const RETRY = {
     /** Attempts after the first. */
     times: 3,
     baseMs: 1_000,
-    /** Longest single wait, and longest a provider's `Retry-After` is honoured
+    /** Longest single wait, and longest a provider's `Retry-After` is honored
      *  for here: a longer one moves on rather than holding a chat open. */
     mostMs: 20_000,
     /** Longest the retries of one call may wait in all. */

@@ -179,7 +179,7 @@ async function anonymousToken(
  *
  * The token is offered up front when one has already been minted for this
  * repository, because the alternative is a guaranteed 401 on the first call of
- * every check. A challenge that arrives anyway is still honoured, and a token
+ * every check. A challenge that arrives anyway is still honored, and a token
  * the registry rejects is dropped so the retry mints a fresh one - an expired
  * token costs a round trip, never the check.
  */

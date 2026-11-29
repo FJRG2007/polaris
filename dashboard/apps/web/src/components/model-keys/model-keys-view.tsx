@@ -260,7 +260,7 @@ export function ModelKeysView({
     /** The providers the table names: the ones its keys belong to, or - with no
      *  `searchProviders` - every one the Add dialog offers. */
     providers: ProviderRow[];
-    /** Pages the Add dialog's provider picker from the server, for a catalogue
+    /** Pages the Add dialog's provider picker from the server, for a catalog
      *  too long to hand the browser. */
     searchProviders?: ProviderReader;
     keys: ModelKeyView[];

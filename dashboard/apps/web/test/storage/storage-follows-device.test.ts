@@ -3,8 +3,8 @@
  * and only when it proves to be the same device.
  *
  * The incident: a NAS was configured at .129; its lease moved it to .134;
- * nothing answered at .129 and Polaris kept dialling it. These run that story
- * against a fake network (a neighbour table and an SMB answer per address), plus
+ * nothing answered at .129 and Polaris kept dialing it. These run that story
+ * against a fake network (a neighbor table and an SMB answer per address), plus
  * the ways it must NOT end: a different SMB server at the new address, one that
  * picked up the old address, and a NAS that is simply off.
  */
@@ -169,7 +169,7 @@ describe("a NAS whose lease moved", () => {
         expect(hostOf()).toBe("10.0.1.134");
     });
 
-    it("is recognised by hardware address after the sweep when its GUID changed on restart", async () => {
+    it("is recognized by hardware address after the sweep when its GUID changed on restart", async () => {
         connection(NAS);
         devices.set("10.0.1.134", { ...NAS, serverGuid: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" });
         learnedBySweep.set("10.0.1.134", NAS.mac!);
@@ -444,7 +444,7 @@ describe("a NAS that renamed itself at the same address (BUG-0083)", () => {
     });
 });
 
-describe("a known NAS while the host's neighbour table cannot be read (BUG-0101)", () => {
+describe("a known NAS while the host's neighbor table cannot be read (BUG-0101)", () => {
     const spelled = (name: string) => Buffer.from(name, "ascii").toString("hex").padEnd(32, "0");
     const unas: DeviceIdentity = {
         mac: "00:00:5e:00:53:21",

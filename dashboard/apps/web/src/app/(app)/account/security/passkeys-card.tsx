@@ -16,7 +16,7 @@
  * says when the address in hand cannot hold a passkey at all.
  *
  * A name is required, and required to be unlike the others. When somebody comes
- * to remove a credential they do not recognise, the name is the only handle they
+ * to remove a credential they do not recognize, the name is the only handle they
  * have on it - three rows reading "Unnamed passkey" is a list nobody can act on.
  * The field says so as it is typed; the server refuses the same thing, because
  * the ceremony is reachable without this screen.
@@ -103,7 +103,7 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
     const noneHere = supported && passkeys.length > 0 && !passkeys.some((key) => key.host === here?.host);
 
     /** Register the credential, once the password has been proved. The prompt is
-     *  raised by the device; a cancelled one is a choice, not a failure. */
+     *  raised by the device; a canceled one is a choice, not a failure. */
     async function register() {
         setBusy(true);
         setError(null);

@@ -93,7 +93,7 @@ describe("asking for a screen", () => {
         await expect(openScreen({})).rejects.toThrow();
         expect(asked).toHaveLength(1);
 
-        // Cancelling the picker says nothing about the sound, so the next press
+        // Canceling the picker says nothing about the sound, so the next press
         // still asks for it.
         answer = async () => screen;
         await openScreen({});

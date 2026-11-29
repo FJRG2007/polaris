@@ -89,7 +89,7 @@ export function AppShell({
                 </header>
             </div>
             {/* Clear of a cutout at either side in landscape and of the home
-                indicator below; the strips they leave are the page's own colour.
+                indicator below; the strips they leave are the page's own color.
                 On a phone with a tab bar at the bottom - the shell's or a
                 screen's own - the bar is what clears the home indicator, so the
                 content stops at the bar instead of doubling the inset. */}
@@ -215,7 +215,7 @@ export const PAGE_BLEED =
 export const PAGE_NOTICES =
     "flex flex-col gap-2 empty:hidden -mx-3 -mt-3 mb-3 px-3 pb-2 pt-3 sm:-mx-4 sm:-mt-4 sm:mb-4 sm:px-4 md:-mx-6 md:-mt-5 md:mb-5 md:px-6";
 
-/** The Polaris star alone. Drawn centred in its 24-unit box (y 4 to 20), so it
+/** The Polaris star alone. Drawn centered in its 24-unit box (y 4 to 20), so it
  *  sits on the middle of a row like any other icon instead of riding high. */
 export function PolarisStar({ className }: { className?: string }) {
     return (
@@ -228,8 +228,8 @@ export function PolarisStar({ className }: { className?: string }) {
 /** The Polaris wordmark: the star glyph plus the name. `nameClassName` lets a
  *  cramped bar drop the name and keep the glyph.
  *
- *  The glyph is drawn in the accent colour rather than set on a gradient tile:
- *  the star IS the mark, and a coloured square behind every logo is the house
+ *  The glyph is drawn in the accent color rather than set on a gradient tile:
+ *  the star IS the mark, and a colored square behind every logo is the house
  *  style of no house in particular.
  *
  *  `className` styles the row, not the star. A size utility on it - `size-6`,

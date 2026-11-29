@@ -5,7 +5,7 @@ import { searchItems, type SearchField } from "@polaris/core/search-text";
  *
  * Pulled out of the worker for the reason the matching was: the module it lived
  * in cannot be imported outside an extension, so the box everybody types into
- * was the one part of the list with nothing pinning its behaviour.
+ * was the one part of the list with nothing pinning its behavior.
  *
  * The matching is the search every Polaris list runs: every word typed has to
  * be in the name or the username, a single letter is every login carrying it,

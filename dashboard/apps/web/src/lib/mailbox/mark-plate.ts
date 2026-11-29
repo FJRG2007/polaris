@@ -8,7 +8,7 @@
  *
  * The answer is the same one this product already uses for a name on somebody's
  * profile plate: measure it. The WCAG relative-luminance formula in
- * `@polaris/core` decides whether a colour can be seen against another, and the
+ * `@polaris/core` decides whether a color can be seen against another, and the
  * mark is put on a plate exactly when it cannot be seen against a surface it will
  * actually land on. One decision has to serve both themes, so both are checked
  * and the plate is whichever of near-white and near-black the mark reads best
@@ -21,7 +21,7 @@
 
 import { INK_DARK, INK_LIGHT, contrastRatio, inkFor, READABLE_CONTRAST_LARGE } from "@polaris/core";
 
-/** How opaque a pixel has to be before it counts towards the mark's colour.
+/** How opaque a pixel has to be before it counts towards the mark's color.
  *  Anti-aliased edges are half a pixel of the logo and half a pixel of nothing,
  *  and letting them in drags every measurement towards the middle. */
 const SOLID_ENOUGH = 128;
@@ -57,9 +57,9 @@ export function coversWhole(pixels: Uint8ClampedArray): boolean {
 }
 
 /**
- * The average colour of what is actually drawn in an image, as hex.
+ * The average color of what is actually drawn in an image, as hex.
  *
- * Transparent pixels are not a colour and are left out entirely - averaging them
+ * Transparent pixels are not a color and are left out entirely - averaging them
  * as black is what makes every mark on a transparent background look dark. Null
  * when there was effectively nothing solid to measure.
  */
@@ -86,7 +86,7 @@ export function markColor(pixels: Uint8ClampedArray): string | null {
 }
 
 /**
- * The colour to put behind a mark, or null to leave it as it is.
+ * The color to put behind a mark, or null to leave it as it is.
  *
  * Non-text contrast is the 3:1 floor rather than the 4.5:1 one for body text:
  * this is a shape being told apart from what is behind it, not a sentence being

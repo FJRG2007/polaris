@@ -3,7 +3,7 @@
 /**
  * A task on the calendar, as Tasks draws one and Google's calendar handles one.
  *
- * The report: a Google task on the calendar was a coloured bar and nothing
+ * The report: a Google task on the calendar was a colored bar and nothing
  * else - no way to tell it apart from an event, tick it off, or do anything
  * with it but open a form. Now it wears Tasks' own round status mark, the mark
  * ticks it off, and pressing it opens a card that edits, copies, downloads or

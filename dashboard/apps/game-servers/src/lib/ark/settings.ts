@@ -14,7 +14,7 @@
  * value on the command line wins over the file and is what the game then saves back
  * into it. One file, plain key and value, read at start and written by nobody else.
  *
- * The catalogue is deliberately only the settings that are command-line options -
+ * The catalog is deliberately only the settings that are command-line options -
  * `[ServerSettings]`, in the game's terms. The ones that live in `Game.ini` (how
  * fast a baby grows, what an engram costs) are not query options, and offering them
  * here would be offering switches that change nothing.
@@ -62,7 +62,7 @@ export interface ArkSetting {
 }
 
 /** What a boolean setting is, as text, when nothing has set it: whatever the game
- *  does by itself. `fallback` describes the behaviour, so an inverted setting's
+ *  does by itself. `fallback` describes the behavior, so an inverted setting's
  *  raw default is the opposite of how it reads. */
 export function defaultRawValue(setting: ArkSetting): string {
     if (setting.type !== "boolean") return "";
@@ -412,7 +412,7 @@ export const ARK_SETTINGS: readonly ArkSetting[] = [
         // appears not to work: the two settings cover different modes and are
         // named with opposite polarity, so a PvE server with only the PvP one set
         // still refuses the command. Shown the right way round - on means allowed -
-        // because a switch labelled with a double negative is how this was got
+        // because a switch labeled with a double negative is how this was got
         // wrong in the first place.
         key: "DisablePvEGamma",
         label: "settings.DisablePvEGamma.label",
@@ -605,7 +605,7 @@ export function normalizeArkValue(setting: ArkSetting, raw: string): string | nu
 /**
  * The overrides Polaris manages, out of the instance config.
  *
- * Only the ones in the catalogue: the same file carries the server's name, its
+ * Only the ones in the catalog: the same file carries the server's name, its
  * ports and its passwords, and none of those belong to this screen.
  */
 export function parseArkOverrides(config: string): Record<string, string> {
@@ -665,7 +665,7 @@ export function writeArkOverrides(config: string, overrides: Readonly<Record<str
  *
  * Enough of an ini parser for what this reads and no more: ARK writes one
  * `Key=Value` per line under a `[Section]` heading, and the only thing wanted here
- * is what the game currently believes about the settings in the catalogue.
+ * is what the game currently believes about the settings in the catalog.
  */
 export function parseIniSection(content: string, section: string): Record<string, string> {
     const values: Record<string, string> = {};

@@ -348,7 +348,7 @@ export function unlockCookieName(scope: string, id: string): string {
     return `polaris_${scope}_${id}`;
 }
 
-/** How long a solved password is honoured - by the server, not only by the
+/** How long a solved password is honored - by the server, not only by the
  *  browser. A cookie's max-age is the browser's promise, and a copied value
  *  keeps none of it, so the expiry travels inside the signed value too. */
 export const UNLOCK_TTL_SECONDS = 60 * 60 * 12;
@@ -383,8 +383,8 @@ export function passwordVersion(passwordHash: string | null): string {
  * bare messages shares, drop points and locks signed before (`unlock:<id>`,
  * `drop-unlock:<id>`, `lock-unlock:<id>`), which were kept verbatim for a while
  * so nobody holding a cookie was asked again. They named nothing but the link:
- * the same value for every visitor, honoured for as long as somebody kept it,
- * and still honoured after the owner changed the password to shut them out.
+ * the same value for every visitor, honored for as long as somebody kept it,
+ * and still honored after the owner changed the password to shut them out.
  * Keeping them was the wrong trade. A cookie in the old shape no longer
  * verifies, so whoever solved a password in the last twelve hours is asked for
  * it once more - the only visible effect, and one their cookie's own max-age was

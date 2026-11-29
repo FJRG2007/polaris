@@ -5,7 +5,7 @@
  *
  * - **The course** is a boat race's loop (`boat-race.laidOut`, the same shapes
  *   and the same gates), lifted into the air: a ring stands at each gate, its
- *   centre a little higher or lower than the last (`SWING`), never steeper
+ *   center a little higher or lower than the last (`SWING`), never steeper
  *   than a quarter of the way between them.
  * - **Boosters**: a smaller ring halfway between each two, on the straight line
  *   from one ring to the next; flying through one is worth two rockets, and
@@ -39,12 +39,12 @@ export const DESIGN = 1;
 
 type Obstacles = EventOptions<"elytra-race">["obstacles"];
 
-/** Half a ring's opening: a ring is open from its centre this far each way. */
+/** Half a ring's opening: a ring is open from its center this far each way. */
 export const RING = 4;
 const FRAME = RING + 1;
 /** Half a booster's opening. */
 export const BOOST = 2;
-/** The most a ring's centre stands over or under the course's height. */
+/** The most a ring's center stands over or under the course's height. */
 export const SWING = 6;
 /** How far a pillar keeps from the line between two rings, block to line. */
 export const CLEARANCE = 3;
@@ -53,7 +53,7 @@ export const CLEARANCE = 3;
 export const SQUARE = 0.5;
 /** Rings are never left out below this many. */
 const RINGS_LEAST = 4;
-/** How far behind the start ring the pad is, and how far over its centre. */
+/** How far behind the start ring the pad is, and how far over its center. */
 const PAD_BACK = 18;
 const PAD_RISE = 10;
 /** Half the pad across, and its length along the course. */
@@ -82,7 +82,7 @@ const LIGHT: Box["block"] = "minecraft:glowstone";
 
 type Point3 = { readonly x: number; readonly y: number; readonly z: number };
 
-/** A ring, or a booster: its centre, the axis the course crosses it along, and
+/** A ring, or a booster: its center, the axis the course crosses it along, and
  *  the box flying through it is looked for in. */
 export interface Hoop {
     readonly center: Point3;
@@ -94,7 +94,7 @@ export interface Hoop {
 export interface Course {
     readonly layout: boatRace.Layout;
     readonly laps: number;
-    /** The course's own height: the start ring's centre. */
+    /** The course's own height: the start ring's center. */
     readonly height: number;
     readonly rings: readonly Hoop[];
     readonly boosters: readonly Hoop[];
@@ -184,7 +184,7 @@ function openingOf(center: Point3, alongX: boolean, half: number): Volume {
 }
 
 /** The course in its own blocks, before it is put over a site: the ring
- *  centres, boosters and pillars round (0, 0), at height 0. */
+ *  centers, boosters and pillars round (0, 0), at height 0. */
 function shape(
     options: Pick<EventOptions<"elytra-race">, "obstacles">,
     seed: string,
@@ -199,7 +199,7 @@ function shape(
     });
     // Never steeper than a quarter of the way between two rings, the last one
     // back to the start too: each ring but the start brought within reach of
-    // both its neighbours, or level with the one before when it cannot be.
+    // both its neighbors, or level with the one before when it cannot be.
     const most = (one: (typeof rings)[number], other: (typeof rings)[number]) =>
         Math.floor(Math.hypot(one.x - other.x, one.z - other.z) / 4);
     for (let pass = 0; pass < 4; pass += 1)
@@ -369,7 +369,7 @@ export function overlaps(one: Volume, other: Volume): boolean {
 }
 
 /** The least distance from any block of a box (its whole cube) to the line
- *  from one ring's centre to the next's, centre to centre. */
+ *  from one ring's center to the next's, center to center. */
 export function nearLine(box: Volume, from: Point3, to: Point3): number {
     const a = { x: from.x + 0.5, y: from.y + 0.5, z: from.z + 0.5 };
     const b = { x: to.x + 0.5, y: to.y + 0.5, z: to.z + 0.5 };
@@ -397,7 +397,7 @@ export function nearLine(box: Volume, from: Point3, to: Point3): number {
 }
 
 /**
- * The course over a site: its middle over the column, the start ring's centre
+ * The course over a site: its middle over the column, the start ring's center
  * at `y`. The same run gives the same course wherever it is put.
  */
 export function course(

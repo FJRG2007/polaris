@@ -277,7 +277,7 @@ describe("the way back to the app that sent somebody to Connected accounts", () 
         expect(location.searchParams.get("return")).toBe("/apps/servers/host-1");
     });
 
-    it("keeps the way back when the trip is cancelled at the provider", async () => {
+    it("keeps the way back when the trip is canceled at the provider", async () => {
         const finished = await finishConnectionCallback(
             callback(
                 "error=access_denied",

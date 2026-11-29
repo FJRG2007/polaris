@@ -588,7 +588,7 @@ export function SaveBar({
  * A form's values: what is stored, what is on screen, and whether they differ -
  * for the whole form, or for the fields one card of it shows. Several cards can
  * share one server write: each saves `next(itsFields)` (its own edits over what
- * is stored for the rest) and `commit`s that, so a neighbour's pending edit is
+ * is stored for the rest) and `commit`s that, so a neighbor's pending edit is
  * neither sent nor lost, and only the card that saved says "Saved".
  */
 export function useCardForm<T extends object>(initial: T) {

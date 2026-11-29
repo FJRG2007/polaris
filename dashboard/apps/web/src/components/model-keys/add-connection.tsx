@@ -2,15 +2,15 @@
 
 /**
  * Add connection: pick what to connect, then how - the "add an integration"
- * flow Places' Connect a device uses, with the same catalogue and the same cards
+ * flow Places' Connect a device uses, with the same catalog and the same cards
  * (`CatalogList`, `ChoiceCard` in @polaris/ui).
  *
  * Anthropic offers a key and an agent account, xAI a key and a SuperGrok sign-in,
- * Bedrock a cloud account, Cursor its own sign-in - one catalogue for all of
+ * Bedrock a cloud account, Cursor its own sign-in - one catalog for all of
  * them, grouped by who makes it and narrowed by what kind of thing it is.
  *
  * It paints at once. The plans, clouds and agents are already on the page, and
- * the providers the table names are too; the rest of the provider catalogue
+ * the providers the table names are too; the rest of the provider catalog
  * (thousands, paged by the server) arrives into its own region under them, and
  * a page already read in this tab is drawn from memory while it is asked again.
  * Typing filters what is on screen through a deferred value, so a keystroke
@@ -59,7 +59,7 @@ export interface ConnectionGroup {
 /** The order ways are offered in: the plan somebody already pays for first. */
 const METHOD_ORDER: readonly ConnectionMethod[] = ["login", "account", "home", "cloud", "key"];
 
-/** The catalogue's filters, as Places and Home Assistant split theirs. */
+/** The catalog's filters, as Places and Home Assistant split theirs. */
 export type ConnectionCategory = "all" | "providers" | "subscriptions" | "clouds" | "agents";
 const CATEGORIES: readonly ConnectionCategory[] = ["all", "providers", "subscriptions", "clouds", "agents"];
 const CATEGORY_OF: Record<ConnectionMethod, ConnectionCategory> = {
@@ -75,7 +75,7 @@ const KINDS: readonly KindFilter[] = ["all", "lab", "host", "gateway", "listed",
 type FreeFilter = "all" | "any";
 
 /**
- * Group the hub's ways and the catalogue's providers by maker. A provider row is
+ * Group the hub's ways and the catalog's providers by maker. A provider row is
  * grouped under its own slug, a sign-in or cloud under the slug it opens, and an
  * agent account under the provider whose name matches its vendor - so a Claude
  * subscription sits beside the Anthropic key. Pure.
@@ -125,7 +125,7 @@ export function groupConnections(options: readonly ConnectionOption[], rows: rea
 }
 
 /** Whether a typed search finds a way: every word somewhere in its names, case
- *  and accents aside, as the Places catalogue matches. Pure. */
+ *  and accents aside, as the Places catalog matches. Pure. */
 export function matchesConnection(option: ConnectionOption, query: string): boolean {
     const words = foldSearch(query).split(/\s+/).filter(Boolean);
     if (words.length === 0) return true;
@@ -138,7 +138,7 @@ export function inCategory(group: ConnectionGroup, category: ConnectionCategory)
     return category === "all" || group.ways.some((way) => CATEGORY_OF[way.option.method] === category);
 }
 
-/** Pages of the provider catalogue read in this tab, by query and filter, so
+/** Pages of the provider catalog read in this tab, by query and filter, so
  *  reopening the dialog or going back to a filter draws at once. */
 const pageCache = new Map<string, { items: ProviderRow[]; next: string | null }>();
 const CACHE_LIMIT = 50;
@@ -159,9 +159,9 @@ export function AddConnectionDialog({
     providers,
     onClose
 }: {
-    /** The key catalogue, paged from the server. */
+    /** The key catalog, paged from the server. */
     searchProviders?: ProviderReader;
-    /** The rows the table already knows, drawn before the catalogue answers. */
+    /** The rows the table already knows, drawn before the catalog answers. */
     providers: readonly ProviderRow[];
     onClose: () => void;
 }) {
@@ -172,7 +172,7 @@ export function AddConnectionDialog({
     const [category, setCategory] = useState<ConnectionCategory>("all");
     const [kind, setKind] = useState<KindFilter>("all");
     const [free, setFree] = useState<FreeFilter>("all");
-    // The kind and cost filters are the provider catalogue's, so only that
+    // The kind and cost filters are the provider catalog's, so only that
     // category applies them.
     const providerKind = category === "providers" ? kind : "all";
     const providerFree = category === "providers" ? free : "all";
@@ -191,7 +191,7 @@ export function AddConnectionDialog({
         setPage(pageCache.get(scope) ?? null);
     }
 
-    // The catalogue, asked once typing settles; whatever this tab already read
+    // The catalog, asked once typing settles; whatever this tab already read
     // for the same search stays on screen meanwhile.
     useEffect(() => {
         if (!searchProviders || !wantsProviders) return;
@@ -242,8 +242,8 @@ export function AddConnectionDialog({
     }
 
     const options = hub?.options;
-    // The rows known before the catalogue answers: the table's own, narrowed
-    // here; the catalogue's narrowing is the server's.
+    // The rows known before the catalog answers: the table's own, narrowed
+    // here; the catalog's narrowing is the server's.
     const rows = useMemo(() => {
         if (!wantsProviders) return [];
         const known = filtered

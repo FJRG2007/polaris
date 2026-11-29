@@ -5,7 +5,7 @@
  * written once (`arena-service.ts`) and every kind only fills in its own part.
  *
  * A kind lives in two files: `<kind>.ts`, pure, with its map, its commands and
- * its maths, and `<kind>-service.ts`, which runs a tick of it against the
+ * its math, and `<kind>-service.ts`, which runs a tick of it against the
  * server and hands the arena an `ArenaGame`. The registry is `arena-games.ts`.
  *
  * The team duel, the build battle and the king of the ring were written before

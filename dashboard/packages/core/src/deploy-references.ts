@@ -9,7 +9,7 @@
  * inside whichever environment the service is in, so the clone's service finds
  * the clone's database with nothing edited.
  *
- * The same syntax the platforms this is modelled on use, so a variable written
+ * The same syntax the platforms this is modeled on use, so a variable written
  * for one of them reads the same here:
  *
  * - `${{shared.KEY}}` - a variable set on the environment rather than a service.

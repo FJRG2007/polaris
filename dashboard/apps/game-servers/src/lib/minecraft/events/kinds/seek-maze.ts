@@ -1,9 +1,9 @@
 /**
  * The mazes in hide and seek's manor (`seek-rooms.ts`): a grid of cells carved
  * by the recursive backtracker - a depth-first walk that knocks through to a
- * random unvisited neighbour and backs up at a dead end, which gives long
+ * random unvisited neighbor and backs up at a dead end, which gives long
  * winding corridors and plenty of dead ends - then braided a little: a few walls
- * between neighbouring cells knocked through at random so it is not a pure tree
+ * between neighboring cells knocked through at random so it is not a pure tree
  * and there is more than one way round (Jamis Buck, "Mazes for Programmers",
  * 2015, chapters 3 and 9).
  *
@@ -62,7 +62,7 @@ export function carve(cells: number, random: () => number, loops = 0.12): Maze {
     return { cells, east, south };
 }
 
-/** Whether a wall stands between a cell and its neighbour. */
+/** Whether a wall stands between a cell and its neighbor. */
 export function open(maze: Maze, x: number, z: number, dx: number, dz: number): boolean {
     const nx = x + dx;
     const nz = z + dz;

@@ -38,7 +38,7 @@
  * `minecraft-polaris-login`. A server still on the Modrinth project is not
  * offered a second choice: Turn on replaces it directly, and says so, because
  * replacing it makes every player register again. Without a public address the
- * card keeps the Modrinth behaviour below instead. While the mod is on, it is
+ * card keeps the Modrinth behavior below instead. While the mod is on, it is
  * the guard this card describes and the one Turn off takes away.
  *
  * Java only, and the card says so on Bedrock rather than going quiet. Bedrock

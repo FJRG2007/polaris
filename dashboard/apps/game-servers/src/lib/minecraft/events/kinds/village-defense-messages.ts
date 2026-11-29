@@ -1,6 +1,6 @@
 /**
  * What the players read in a villager defense, in each reader's language.
- * Written with `&` colour codes in the shared palette, like the rest of the
+ * Written with `&` color codes in the shared palette, like the rest of the
  * events' lines (`../messages.ts`); the waves themselves are told with the
  * horde defense's own lines.
  */

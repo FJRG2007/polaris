@@ -467,7 +467,7 @@ export function MessageList({
     );
     /** Delete, or stop a message still on its way, or nothing for Polar's answer
      *  while it is written - one handler for every row, so a row in flight does
-     *  not hand its neighbours a new one on each render. */
+     *  not hand its neighbors a new one on each render. */
     const remove = useSteady<Parameters<DeleteMessage>, void>((message, immediately) => {
         const going = sendingById.get(message.id);
         if (going) stopOutgoing(going.id);
@@ -2243,7 +2243,7 @@ function Writer({
 /**
  * How far a message got.
  *
- * One tick for sent, two for delivered, two in colour for read - the shape
+ * One tick for sent, two for delivered, two in color for read - the shape
  * everybody already reads without being taught. It only ever appears on your own
  * messages in a one-to-one conversation or a group, and only where the settings
  * allow it, so its absence is not a state to be explained. In a group it is read
@@ -2576,7 +2576,7 @@ function saidWhat(reference: ChatReferenceView): string {
  * Drawn as the message rather than as a link to it, which is the whole point:
  * the address said nothing, and this says what was said. It stays a link, so
  * pressing it lands on the line itself - by scrolling when the line is in the
- * conversation on screen, and by travelling when it is not.
+ * conversation on screen, and by traveling when it is not.
  *
  * What it shows is resolved every time it is read, never stored - so a message
  * edited after somebody pasted it reads as it is now, not as it was when the
@@ -2683,7 +2683,7 @@ function LinkArea({ message }: { message: ChatMessageView }) {
 
         // The card already on screen stays on screen while this runs. A stale
         // one is asked about too - a look that came back with nothing, or one
-        // taken before Polaris knew to read the channel and the colour - and
+        // taken before Polaris knew to read the channel and the color - and
         // blanking it first would make a refresh look like a failure.
         let live = true;
         void polls.linkPreview(message.id, unlockProofFor(message.channelId)).then((result) => {

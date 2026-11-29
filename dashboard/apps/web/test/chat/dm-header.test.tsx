@@ -174,7 +174,7 @@ describe("the row of icons", () => {
 });
 
 describe("the search box", () => {
-    it("is labelled with who the conversation is with", () => {
+    it("is labeled with who the conversation is with", () => {
         header();
         expect(screen.getByPlaceholderText("Search Grace Hopper")).toBeDefined();
     });

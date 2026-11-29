@@ -1,5 +1,5 @@
 /**
- * "Only near the place": the fence maths. The failure that matters is somebody
+ * "Only near the place": the fence math. The failure that matters is somebody
  * let in from the wrong side of town, so most cases are the ones that say no.
  */
 

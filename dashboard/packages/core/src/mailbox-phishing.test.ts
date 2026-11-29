@@ -253,7 +253,7 @@ describe("a domain wearing a name that is not its own", () => {
     });
 
     it("leaves the names that are also ordinary words", () => {
-        // A colour, a document and a fruit. A domain with one of them in it is
+        // A color, a document and a fruit. A domain with one of them in it is
         // usually about none of the three companies.
         expect(lookalikeBrand({ fromDomain: "orange-juice.example", linkHosts: [] })).toBeNull();
         expect(lookalikeBrand({ fromDomain: "visa-help.example", linkHosts: [] })).toBeNull();

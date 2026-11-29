@@ -32,7 +32,7 @@ export type BadgeKey = (typeof BADGE_SCREENS)[BadgeScreen];
  * Kept apart from the visit marks above because it is a different act: a visit
  * clears the badge only for an account that lets it (`badgesClearOnVisit`),
  * while pressing "mark seen" is the account saying so in as many words, and is
- * honoured whichever way that switch is set. The same table and the same kind
+ * honored whichever way that switch is set. The same table and the same kind
  * of mark - the build for the update, a moment for a queue - so a newer build or
  * a newer report counts again exactly as it does after a visit.
  */

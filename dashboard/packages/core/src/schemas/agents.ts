@@ -9,7 +9,7 @@
  *
  * The instructions field is the one worth being careful about. It is operator
  * prose that ends up inside the agent's prompt, so it is bounded but deliberately
- * not sanitised: an operator writing instructions for their own repository is
+ * not sanitized: an operator writing instructions for their own repository is
  * entitled to say anything a prompt can say. What must never join it is text from
  * an issue or a comment, which is a different trust level entirely and is handled
  * where those are read, not here.
@@ -264,7 +264,7 @@ export const modelKeySecretSchema = z
     .max(MODEL_KEY_SECRET_MAX, "That is longer than a key");
 
 /** A gateway needs more than a key: an endpoint, a model, and the two limits an
- *  OpenAI-compatible endpoint publishes no catalogue for. */
+ *  OpenAI-compatible endpoint publishes no catalog for. */
 export const gatewayKeyConfigSchema = z.object({
     // http(s) only, and no user:password in it: the dashboard calls this address
     // with the stored key, so anything else is not an endpoint it should talk to.
@@ -383,9 +383,9 @@ export type AgentRunFilterInput = z.infer<typeof agentRunFilterSchema>;
  * The variable being signed in.
  *
  * Shaped like an environment variable and nothing else, because it is one: it
- * goes on to name a row in a catalogue, and a value shaped like a path or a flag
+ * goes on to name a row in a catalog, and a value shaped like a path or a flag
  * is a value that had no business arriving here. Which variables are real is
- * settled by the catalogue, not by this - it only rules out the shapes that
+ * settled by the catalog, not by this - it only rules out the shapes that
  * never are.
  */
 export const agentSigninEnvSchema = z

@@ -20,7 +20,7 @@ export const frameWeb: ModeFrame = (size, t, o) => {
     const nodeR = o.nodeR ?? 1.4;
     const nodeRDepth = o.nodeRDepth ?? 1.8;
 
-    // nodes: fib lattice + slow noise wander, renormalised to the surface
+    // nodes: fib lattice + slow noise wander, renormalized to the surface
     const nodes: Array<[number, number, number]> = [];
     for (let i = 0; i < nodeN; i++) {
         const d = fibDir(i, nodeN);
@@ -34,7 +34,7 @@ export const frameWeb: ModeFrame = (size, t, o) => {
     const lines: Line[] = [];
     const dots: Dot[] = [];
 
-    // edges between close neighbours, alpha by proximity + depth
+    // edges between close neighbors, alpha by proximity + depth
     for (let i = 0; i < nodeN; i++) {
         for (let j = i + 1; j < nodeN; j++) {
             const dx = nodes[i]![0] - nodes[j]![0];

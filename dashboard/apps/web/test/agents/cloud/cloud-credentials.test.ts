@@ -12,7 +12,7 @@ const bedrockKeys = {
 };
 
 describe("cloud credential schema", () => {
-    it("normalises a Bedrock access key and drops an empty session token", () => {
+    it("normalizes a Bedrock access key and drops an empty session token", () => {
         const parsed = cloud.cloudCredentialSchema.parse(bedrockKeys);
         expect(parsed).toMatchObject({ region: "us-east-1" });
         expect("sessionToken" in parsed && parsed.sessionToken).toBeFalsy();

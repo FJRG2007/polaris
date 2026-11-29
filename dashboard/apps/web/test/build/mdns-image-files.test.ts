@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * The mDNS responder image copies its modules one COPY at a time, and a module
  * the responder imports that the image does not carry is a container that
  * cannot start (BUG-0101): no `polaris.local`, no LAN address for the
- * dashboard, and no neighbour table, so every followed NAS is refused.
+ * dashboard, and no neighbor table, so every followed NAS is refused.
  */
 describe("the mDNS responder image", () => {
     const dir = join(__dirname, "..", "..", "..", "..", "mdns");

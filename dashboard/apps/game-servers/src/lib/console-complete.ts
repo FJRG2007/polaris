@@ -196,7 +196,7 @@ export interface CompletionSources {
     readonly players: readonly string[];
     /** Item ids worth offering, e.g. the ones this server has been handing out. */
     readonly items: readonly string[];
-    /** Rule names, from the catalogue the rules screen already uses. */
+    /** Rule names, from the catalog the rules screen already uses. */
     readonly rules: readonly string[];
 }
 
@@ -217,7 +217,7 @@ const BOOLEANS = ["true", "false"];
  *
  * The token under the caret is what matters, not the whole line: somebody editing
  * the middle of a command is completing the word they are in, and completing the
- * last word instead is the behaviour that makes a suggestion list something people
+ * last word instead is the behavior that makes a suggestion list something people
  * turn off.
  *
  * A caret sitting immediately after a space is a new, empty token - which is when

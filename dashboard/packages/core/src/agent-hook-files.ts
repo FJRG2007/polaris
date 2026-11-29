@@ -130,7 +130,7 @@ const STOP: HookRegistration = { event: "Stop", signal: "stop" };
 const SESSION_END: HookRegistration = { event: "SessionEnd", signal: "session-end" };
 
 /**
- * Every tool whose hook file is written from this table, by catalogue id.
+ * Every tool whose hook file is written from this table, by catalog id.
  *
  * Files, events, matchers and timeouts as Agent Orchestrator registers them for
  * the same tool (`adapters/agent/<name>/hooks.go`), including where the file
@@ -834,7 +834,7 @@ exit 0
 const OPENCODE_EXPORT = "export const PolarisActivity = async () => hooks;";
 
 /**
- * Every tool whose hooks are something other than one JSON file, by catalogue
+ * Every tool whose hooks are something other than one JSON file, by catalog
  * id: relay scripts, a TOML block, a plugin the tool loads. Paths as Agent
  * Orchestrator writes them for the same tool, named for Polaris. The Pi
  * family's extensions sit where the tool does not discover them on its own,

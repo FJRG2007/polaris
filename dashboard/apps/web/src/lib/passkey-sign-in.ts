@@ -86,7 +86,7 @@ export function assertionJson(credential: PublicKeyCredential): Record<string, u
 }
 
 /**
- * Run the ceremony for these credentials. A cancelled prompt answers with an
+ * Run the ceremony for these credentials. A canceled prompt answers with an
  * error like any other failure, so the form is left as it was.
  */
 export async function signInWithPasskeys(

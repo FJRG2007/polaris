@@ -372,7 +372,7 @@ export function TimeSeriesChart({
     );
 }
 
-/** The colours a multi-series chart hands out in order. Four is as many lines as
+/** The colors a multi-series chart hands out in order. Four is as many lines as
  *  one plot stays readable with, which is also the most it is asked to draw. */
 export const SERIES_COLORS = [
     "hsl(var(--primary))",
@@ -386,7 +386,7 @@ export interface ChartSeries {
     key: string;
     label: string;
     points: TimePoint[];
-    /** A colour that means something (blocked in danger, say); the next of
+    /** A color that means something (blocked in danger, say); the next of
      *  SERIES_COLORS otherwise. */
     color?: string;
 }

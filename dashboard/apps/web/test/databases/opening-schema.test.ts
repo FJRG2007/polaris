@@ -36,7 +36,7 @@ describe("choosing a schema to open on", () => {
     });
 
     it("takes the first one rather than nothing when they are all the engine's", () => {
-        // A role that can only see the catalogues still gets a list to look at,
+        // A role that can only see the catalogs still gets a list to look at,
         // which is better than an empty pane with no way to tell why.
         expect(openingNamespace(schemas("information_schema", "pg_catalog"))).toBe(
             "information_schema"

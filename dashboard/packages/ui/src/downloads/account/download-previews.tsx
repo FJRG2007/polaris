@@ -99,7 +99,7 @@ export function ExtensionPreview() {
     );
 }
 
-/** What the deck's keys show, one icon and colour each. */
+/** What the deck's keys show, one icon and color each. */
 const DECK_KEYS = [
     { icon: MessageSquare, tone: "text-sky-400" },
     { icon: Bell, tone: "text-amber-400" },

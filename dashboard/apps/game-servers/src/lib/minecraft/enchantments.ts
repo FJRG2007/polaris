@@ -20,7 +20,7 @@
  * this cannot read back exactly, the edit is refused rather than guessed at.
  *
  * Pure and browser-safe: the dialog validates with the same schema the action
- * does, and offers what the same catalogue says fits.
+ * does, and offers what the same catalog says fits.
  */
 
 import { z } from "zod";
@@ -164,7 +164,7 @@ const BY_ID = new Map<string, EnchantmentInfo>(
     ])
 );
 
-/** The catalogue entry for an id in either spelling, or null for one a mod added. */
+/** The catalog entry for an id in either spelling, or null for one a mod added. */
 export function enchantmentInfo(id: string): EnchantmentInfo | null {
     return BY_ID.get(namespaced(id)) ?? null;
 }
@@ -293,7 +293,7 @@ export function exceedsMax(list: readonly Enchantment[]): boolean {
 
 // ------------------------------------------------------------------ validation
 
-/** One enchantment id, normalised: trimmed, lower case, namespaced. */
+/** One enchantment id, normalized: trimmed, lower case, namespaced. */
 const enchantmentIdSchema = z
     .string()
     .trim()

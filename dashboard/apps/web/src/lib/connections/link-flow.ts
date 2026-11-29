@@ -72,7 +72,7 @@ const CALENDAR_SCREEN = "/calendar/settings/accounts";
 const OFFICE_SCREEN = "/office";
 
 /** The services the Calendar links accounts of. A calendar link is exempt from
- *  the per-person cap, so it is honoured for these and no others. */
+ *  the per-person cap, so it is honored for these and no others. */
 const CALENDAR_PROVIDERS: Record<CalendarLinkProvider, true> = { google: true, microsoft: true };
 
 function linksCalendars(provider: string): boolean {

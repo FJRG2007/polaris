@@ -15,7 +15,7 @@
 //!   is loaded only while the controller is plugged in.
 //! - [`ownership`]: who holds the device on this machine, and what to offer.
 //! - [`settings`]: stored values, defaults, and the declarative settings schema.
-//! - [`theme`]: the screen's colours, label size and pictures, and the
+//! - [`theme`]: the screen's colors, label size and pictures, and the
 //!   palette they are drawn with.
 //! - [`plugin`]: the same settings as the plugin page's flat fields.
 //! - [`sdk`]: the Hercules SDK's input state, as the same reports.

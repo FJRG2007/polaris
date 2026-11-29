@@ -24,7 +24,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 });
 const list = (...rows: Record<string, unknown>[]) => ({ timers: rows, serverNow: NOW });
 
-describe("the catalogue entry", () => {
+describe("the catalog entry", () => {
     it("is a live key bound to the clock tools, under the permission to change timers", () => {
         expect(action).toMatchObject({
             id: "calendar.timer",

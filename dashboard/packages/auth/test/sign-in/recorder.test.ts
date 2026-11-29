@@ -8,7 +8,7 @@
  * session back again when a challenge is due, and this needs to see the session
  * while it is still there.
  *
- * What is pinned here is the behaviour, not the wiring: which paths are watched,
+ * What is pinned here is the behavior, not the wiring: which paths are watched,
  * what each one is recorded as, and - the one that would be silently wrong - that
  * a password sign-in on an account with the factor armed is recorded as having
  * skipped it, since at that point in the request nobody knows yet whether the

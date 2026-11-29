@@ -62,7 +62,7 @@ export async function findSharePeopleAction(
  * The groups this account may share with.
  *
  * Its own, and no others. A group is a list of people, so offering every group
- * on the instance would answer "who is organised into what here" to anybody with
+ * on the instance would answer "who is organized into what here" to anybody with
  * a file - which is the same directory question the people search refuses.
  */
 export async function myShareGroupsAction(): Promise<SharePerson[]> {

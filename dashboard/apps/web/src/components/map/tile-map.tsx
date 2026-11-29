@@ -13,7 +13,7 @@
  *
  * The credit is the way Apple Maps gives it: a small, quiet "Legal" in the
  * bottom-left corner that opens the full lines on a press. It is never removed -
- * the ODbL and the imagery licence require it on the map.
+ * the ODbL and the imagery license require it on the map.
  *
  * With `controls`, the map is a full one: zoom with the buttons, the mouse
  * wheel or a pinch, and drag (or swipe) to move around.
@@ -35,7 +35,7 @@ const MAX_WIDTH = 1024;
 export interface MapPoint {
     readonly latitude: number;
     readonly longitude: number;
-    /** Metres; drawn as a faint circle around the pin. */
+    /** Meters; drawn as a faint circle around the pin. */
     readonly accuracy?: number | null;
     /** A name on the pin; its first letters are drawn. */
     readonly label?: string;
@@ -57,7 +57,7 @@ export function worldPixel(latitude: number, longitude: number, zoom: number): {
     };
 }
 
-/** Metres one pixel covers at a latitude and zoom. Pure; exported for tests. */
+/** Meters one pixel covers at a latitude and zoom. Pure; exported for tests. */
 export function metersPerPixel(latitude: number, zoom: number): number {
     return (156_543.034 * Math.cos(latitude * (Math.PI / 180))) / 2 ** zoom;
 }
@@ -358,7 +358,7 @@ export function TileMap({
                     </button>
                 </div>
             ) : null}
-            {/* The licences ask for the credit on the map; it stays, small and quiet,
+            {/* The licenses ask for the credit on the map; it stays, small and quiet,
                 and opens to the full lines. A span, as the map in a card sits in a button. */}
             <div data-map-credits className={cn("absolute bottom-1 start-1.5 z-10", creditClassName)}>
                 {credit ? (

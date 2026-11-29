@@ -135,7 +135,7 @@ export function SearchPanel({
 
 /**
  * The palette's box where there is no dialog to put it in: the same place on
- * the screen (centred both ways), the same size, border, radius and shadow as
+ * the screen (centered both ways), the same size, border, radius and shadow as
  * `SearchPalette`'s, and the whole screen on a phone. `dim` is the dashboard's
  * shade behind it; a window of its own over other programs leaves it off. A
  * press outside the box, or the phone's close, calls `onClose`.

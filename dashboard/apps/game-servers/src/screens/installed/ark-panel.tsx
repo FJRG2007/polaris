@@ -1632,7 +1632,7 @@ function ArkPlayerRow({
     /** What Polaris calls the account this player follows, when they follow one. */
     linkedName: string | null;
     /** Whether the server has been asked yet who is on it. Before that nobody is
-     *  offline - they are simply not known about, and a grey "Offline" against a
+     *  offline - they are simply not known about, and a gray "Offline" against a
      *  name that is playing is worse than saying nothing. */
     live: boolean;
     canModerate: boolean;
@@ -1876,7 +1876,7 @@ function ArkPlayerRow({
                         {entry.name}
                     </p>
                     {/* The name they gave their survivor, when it is not the Steam name
-                    the list came back with - a moderator recognises one of the two
+                    the list came back with - a moderator recognizes one of the two
                     and it is not always the same one. */}
                     {profile?.characterName && profile.characterName !== entry.name && (
                         <span className="block truncate text-xs text-muted-foreground">

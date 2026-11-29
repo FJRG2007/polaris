@@ -87,7 +87,7 @@ describe("waitForTv", () => {
         expect(await prompt.run()).toEqual({ kind: "timeout", step: "prompt" });
     });
 
-    it("stops when cancelled, without another attempt", async () => {
+    it("stops when canceled, without another attempt", async () => {
         let polls = 0;
         const wait = script(["refused"], {
             cancelled: () => polls >= 2,
@@ -100,7 +100,7 @@ describe("waitForTv", () => {
         expect(polls).toBe(2);
     });
 
-    it("ends as cancelled when a cancel closes the attempt under way, with no step shown for it", async () => {
+    it("ends as canceled when a cancel closes the attempt under way, with no step shown for it", async () => {
         let stopped = false;
         const wait = script(["open"], {
             connect: async () => {

@@ -82,7 +82,7 @@ describe("moving a dependency", () => {
         });
     });
 
-    it("refuses a move that names no list, or a neighbour that is not an id", async () => {
+    it("refuses a move that names no list, or a neighbor that is not an id", async () => {
         for (const move of [
             { beforeId: null, afterId: null },
             { direction: "sideways", beforeId: null, afterId: null },

@@ -2,7 +2,7 @@
 
 /**
  * The picture with its translation painted in: each original line covered
- * with the colour around it and the translation written over it, fitted to
+ * with the color around it and the translation written over it, fitted to
  * the line's box. Painted on a canvas in the browser at the picture's own
  * size; nothing of it is sent or kept anywhere.
  */
@@ -37,7 +37,7 @@ export function paintTranslation(
         context.font = `${size}px ${font}`;
         return context.measureText(text).width;
     };
-    // Every colour first, from the untouched picture, so one cover never tints the next.
+    // Every color first, from the untouched picture, so one cover never tints the next.
     const boxes = lines.map((line): PixelBox | null =>
         line.box
             ? [line.box[0] * width, line.box[1] * height, line.box[2] * width, line.box[3] * height]

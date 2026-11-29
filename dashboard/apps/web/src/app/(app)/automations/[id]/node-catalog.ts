@@ -1,5 +1,5 @@
 /**
- * What the node picker offers, in groups a reader recognises: where a thing
+ * What the node picker offers, in groups a reader recognizes: where a thing
  * comes from (Polaris itself, other automations, Places) for triggers, and
  * what it is for (logic, timing, data, sending) for steps.
  *

@@ -3,7 +3,7 @@
 /**
  * Playing a voice message.
  *
- * A recording arriving as a grey chip saying `voice-message.webm` with a
+ * A recording arriving as a gray chip saying `voice-message.webm` with a
  * download arrow is a file, not a message - somebody has to save it and open it
  * elsewhere to hear seven seconds of speech. So an audio attachment gets a
  * player: press, hear it, drag to the part that mattered.

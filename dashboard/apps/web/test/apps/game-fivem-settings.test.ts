@@ -24,7 +24,7 @@ const setting = (key: string): settings.FivemSetting => {
     return found;
 };
 
-describe("the catalogue", () => {
+describe("the catalog", () => {
     it("puts every setting in a group the screen draws", () => {
         for (const entry of settings.FIVEM_SETTINGS) {
             expect(settings.FIVEM_SETTING_GROUPS, entry.key).toContain(entry.group);

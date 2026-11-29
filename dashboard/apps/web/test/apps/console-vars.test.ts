@@ -185,7 +185,7 @@ describe("a typed value", () => {
 describe("a variable the command declares itself", () => {
     const TP = "tp {who=@p} {x=100} {y=64} {z} {Invulnerable:1b}";
 
-    it("asks for {x} and {x=default}, keeps game data and catalogue names as written", () => {
+    it("asks for {x} and {x=default}, keeps game data and catalog names as written", () => {
         const read = commandVariables(TP, []);
         expect(read.command).toBe("tp {who} {x} {y} {z} {Invulnerable:1b}");
         expect(read.custom).toEqual([

@@ -1,5 +1,5 @@
 /**
- * A chat sent to an endpoint the catalogue store holds - an operator's own
+ * A chat sent to an endpoint the catalog store holds - an operator's own
  * provider, or one the public index added - is made through the guarded fetch,
  * so its name is checked where it resolves on every call. The endpoints written
  * into the code keep the library's own fetch.

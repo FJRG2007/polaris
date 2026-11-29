@@ -78,7 +78,7 @@ export function clearWindowControls(className: string | undefined): string {
  *
  * Moved down, the surface leaves the band showing whatever is behind it - the
  * app's header, undimmed, with its bottom border running across the top of a
- * dark viewer - and the window buttons are painted the colour of that strip.
+ * dark viewer - and the window buttons are painted the color of that strip.
  * Put this first inside the surface with the surface's background class: it is
  * fixed to the top of the window, so the surface's `overflow: hidden` does not
  * clip it, it drags the window the way the header it covers did, and in a

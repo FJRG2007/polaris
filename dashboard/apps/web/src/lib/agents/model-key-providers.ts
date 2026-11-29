@@ -7,7 +7,7 @@
  * the other would be a provider somebody cannot bring a key for depending on who
  * they are.
  *
- * Server-only. The catalogue runs to thousands of providers, so no screen is
+ * Server-only. The catalog runs to thousands of providers, so no screen is
  * handed the whole of it: the picker pages through `searchKeyProvidersAction`
  * and the keys table gets rows only for the providers its keys belong to.
  */
@@ -44,7 +44,7 @@ export interface ProviderRow {
 
 /**
  * One provider as a row: the hand-written registry entry when there is one (it
- * carries the provider's own words for its key), else the stored catalogue's.
+ * carries the provider's own words for its key), else the stored catalog's.
  * `fallback` names a provider the snapshot has not read yet (a hit straight
  * from the store), so a fresh custom provider still shows its name.
  */

@@ -29,7 +29,7 @@
     src: url("fonts/IBMPlexSans-SemiBold.woff2") format("woff2");
 }
 
-/* The face the dashboard loads, and the colour scheme it declares. */
+/* The face the dashboard loads, and the color scheme it declares. */
 :root {
     --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     color-scheme: light dark;

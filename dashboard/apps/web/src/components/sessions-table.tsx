@@ -70,7 +70,7 @@ export function inUseNow(row: { lastSeenAt: string; current?: boolean }, now: nu
 /**
  * The rows in use first, the reader's own at the very top, and otherwise in the
  * order they came - newest first, as the directory reads them. Stable, so a row
- * does not jump past its neighbours when nothing about it changed.
+ * does not jump past its neighbors when nothing about it changed.
  */
 export function inUseFirst<T extends { lastSeenAt: string; current?: boolean }>(
     rows: readonly T[],
@@ -858,7 +858,7 @@ export function MachineBadge({
 }: {
     machine: Machine | undefined;
     current?: boolean;
-    /** The row's own name, so a terminal called DRAGON is not labelled DRAGON again. */
+    /** The row's own name, so a terminal called DRAGON is not labeled DRAGON again. */
     named?: string;
 }) {
     const t = useTranslations("components");
@@ -904,13 +904,13 @@ export function ActivityLink({ href, device }: { href: string; device: string })
  * The address lock on one session: pressed, it locks or unlocks it.
  *
  * Stored as three answers - locked, unlocked, or "follow the account" - but
- * drawn and pressed as the two a person sees: the icon and its colour say
+ * drawn and pressed as the two a person sees: the icon and its color say
  * whether this session is locked right now, and a press turns that over. The
  * row goes back to following the account whenever the answer it wants is the
  * account's own, so the account-wide setting keeps meaning something and no
  * row is left holding an answer nobody can see. The title says which it is.
  *
- * It used to cycle through all three, coloured whenever the row had an answer
+ * It used to cycle through all three, colored whenever the row had an answer
  * of its own - so unlocking a session left a purple lock on it.
  */
 export function PinButton({

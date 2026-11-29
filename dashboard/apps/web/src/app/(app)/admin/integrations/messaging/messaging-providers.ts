@@ -7,7 +7,7 @@
  * it is encrypted with the master key and never sent back to the browser.
  *
  * WhatsApp Web drives an unofficial session that WhatsApp may ban, so it is
- * listed last among the WhatsApp rows, labelled with that risk, and never the
+ * listed last among the WhatsApp rows, labeled with that risk, and never the
  * default; the official Business API backends come first.
  */
 
@@ -132,7 +132,7 @@ export const MESSAGING_PROVIDERS: readonly MessagingProviderRow[] = [
 /** Where the picker starts: the official WhatsApp API, never WhatsApp Web. */
 export const DEFAULT_MESSAGING_PROVIDER = "whatsapp-cloud";
 
-/** The catalogue row a stored channel belongs to. */
+/** The catalog row a stored channel belongs to. */
 export function providerRowFor(platform: string, provider: string | null): MessagingProviderRow | undefined {
     if (platform === "whatsapp") {
         const id = provider ?? "whatsapp-web";

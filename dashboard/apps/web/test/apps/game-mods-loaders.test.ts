@@ -1,11 +1,11 @@
 /**
- * Every server the catalogue can create can open its mods screen.
+ * Every server the catalog can create can open its mods screen.
  *
  * The browser route checked the loader against five literals written out beside
- * it. The day the software catalogue grew it could produce three more - `quilt`,
+ * it. The day the software catalog grew it could produce three more - `quilt`,
  * `folia`, and the `bukkit` the hybrids are filed under - and a server created on
  * any of them opened its Mods tab and got "Could not read this server's list".
- * Creatable and broken, which is the exact failure the catalogue exists to
+ * Creatable and broken, which is the exact failure the catalog exists to
  * remove, reintroduced one file away from it.
  */
 
@@ -22,7 +22,7 @@ import {
 } from "@polaris-app/game-servers/src/lib/minecraft/modrinth";
 
 describe("the loaders the mods browser answers for", () => {
-    it("covers every software the catalogue can create", () => {
+    it("covers every software the catalog can create", () => {
         for (const entry of MINECRAFT_SOFTWARE) {
             if (entry.loader === null) continue;
             expect(isBrowsableLoader(entry.loader)).toBe(true);

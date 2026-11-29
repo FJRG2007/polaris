@@ -179,7 +179,7 @@ export function gateScript(input: GateScriptInput): string | null {
     ];
 
     if (input.mode === "full") {
-        // Initialising is a setup step, not a gate finding: a repository nobody
+        // Initializing is a setup step, not a gate finding: a repository nobody
         // has gated before must not fail its first push over it.
         lines.push(`${enigma} gate init >/dev/null 2>&1 || true`);
         lines.push(

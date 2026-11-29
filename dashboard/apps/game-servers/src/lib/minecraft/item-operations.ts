@@ -158,7 +158,7 @@ export async function takePlayerItems(
     return { queued: false, output: output.trim() };
 }
 
-/** Empty everything a player carries, armour and offhand included. */
+/** Empty everything a player carries, armor and offhand included. */
 export async function emptyPlayerInventory(target: ItemTarget): Promise<ItemOutcome> {
     const { ownerId, installedAppId, player } = target;
     if (!(await isPlayerOnline(ownerId, installedAppId, player))) {

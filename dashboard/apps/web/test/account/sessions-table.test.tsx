@@ -328,7 +328,7 @@ describe("the one-line origin", () => {
 });
 
 describe("the address and domain columns", () => {
-    // A browser's row drew them grey while an extension's and the command line's
+    // A browser's row drew them gray while an extension's and the command line's
     // drew them like every other column: one rule now, for every kind of row.
     it("draw a recorded address and domain like the other columns", () => {
         const markup = render([session()]);

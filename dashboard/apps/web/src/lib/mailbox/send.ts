@@ -219,7 +219,7 @@ export async function composeMime(
             content: file.content,
             ...(file.cid ? { cid: file.cid, contentDisposition: "inline" as const } : {})
         })),
-        // Both headers, because clients are split on which one they honour, and
+        // Both headers, because clients are split on which one they honor, and
         // only when the sender asked on this message.
         ...(message.requestReceipt
             ? {

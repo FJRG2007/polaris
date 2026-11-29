@@ -5,7 +5,7 @@
  * `/api/chat/delivered`: one request per online device per message, the
  * largest share of what one message in a busy room cost. The stream already
  * knows the moment a message is on a device's wire, so it says it here, and
- * every reader's acknowledgement of the same moment is gathered into one pass
+ * every reader's acknowledgment of the same moment is gathered into one pass
  * a little later. `markDelivered` is the same write the route makes, so the
  * rules are unchanged: only the reader's own rows, never their own messages,
  * never a mark moved backwards.
@@ -13,7 +13,7 @@
 
 import { markDelivered } from "./delivered";
 
-/** How long acknowledgements are gathered before they are written. */
+/** How long acknowledgments are gathered before they are written. */
 export const DELIVERED_BATCH_MS = 1_000;
 /** Conversations one account is acknowledged for per pass, most - the route's
  *  own ceiling (`MAX_CHAT_DELIVERED`). The rest wait for the next pass. */
