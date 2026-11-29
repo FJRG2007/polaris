@@ -6,7 +6,10 @@ import {
     backStep,
     failedLoadStep,
     markCertificateFailure,
+    readHandoffTickets,
+    readMoveCheck,
     samePlaceOn,
+    signedInLoad,
     titleWith,
     triggersFailover
 } from "@/main/window-failover";
@@ -192,5 +195,53 @@ describe("a refused certificate from net.fetch", () => {
         const caught = markCertificateFailure(new TypeError("net::ERR_NAME_NOT_RESOLVED")) as { code?: string; };
         expect(caught.code).toBeUndefined();
         expect(markCertificateFailure("ERR_CERT_DATE_INVALID")).toBe("ERR_CERT_DATE_INVALID");
+    });
+});
+
+describe("moving signed in", () => {
+    const lan = "https://192.168.1.2";
+    const stored = JSON.stringify({ at: 1, tickets: { [lan]: { ticket: "t.k", expiresAt: 5_000 }, bad: { ticket: 7 } } });
+
+    it("reads only well-formed tickets out of the page", () => {
+        expect(readHandoffTickets(stored)).toEqual({ [lan]: { ticket: "t.k", expiresAt: 5_000 } });
+        expect(readHandoffTickets(null)).toBeNull();
+        expect(readHandoffTickets("{")).toBeNull();
+    });
+
+    it("posts the ticket for exactly that origin, with the place the window was on", () => {
+        const load = signedInLoad(lan, "https://polaris.example.com/chat/a?b=1#c", readHandoffTickets(stored), 1_000);
+        expect(load?.url).toBe(`${lan}/api/instance/handoff/redeem`);
+        expect(Object.fromEntries(new URLSearchParams(load?.body))).toEqual({ ticket: "t.k", to: "/chat/a?b=1" });
+    });
+
+    it("has nothing for another origin, or once out of date", () => {
+        const tickets = readHandoffTickets(stored);
+        expect(signedInLoad("https://polaris.local", "https://x/", tickets, 1_000)).toBeNull();
+        expect(signedInLoad(lan, "https://x/", tickets, 5_000)).toBeNull();
+    });
+});
+
+describe("moving an open page", () => {
+    const lan = "https://192.168.1.2";
+    const tickets = { [lan]: { ticket: "t.k", expiresAt: 5_000 } };
+
+    it("moves only when the page says nothing would be lost", () => {
+        expect(readMoveCheck(null)).toEqual({ safe: false, carry: "" });
+        expect(readMoveCheck({ safe: false, carry: "#polaris-carry=abc" })).toEqual({ safe: false, carry: "" });
+        expect(readMoveCheck({ safe: "yes" })).toEqual({ safe: false, carry: "" });
+        expect(readMoveCheck({ safe: true, carry: "" })).toEqual({ safe: true, carry: "" });
+    });
+
+    it("keeps a well-formed hand-over and drops anything else", () => {
+        expect(readMoveCheck({ safe: true, carry: "#polaris-carry=eyJhIjoxfQ" }).carry).toBe("#polaris-carry=eyJhIjoxfQ");
+        expect(readMoveCheck({ safe: true, carry: "#polaris-carry=a b" }).carry).toBe("");
+        expect(readMoveCheck({ safe: true, carry: "#other=abc" }).carry).toBe("");
+        expect(readMoveCheck({ safe: true, carry: `#polaris-carry=${"a".repeat(70_000)}` }).carry).toBe("");
+    });
+
+    it("carries the hand-over in the fragment of the redeem address, never in the body", () => {
+        const load = signedInLoad(lan, "https://polaris.example.com/notes/1", tickets, 1_000, "#polaris-carry=eyJhIjoxfQ");
+        expect(load?.url).toBe(`${lan}/api/instance/handoff/redeem#polaris-carry=eyJhIjoxfQ`);
+        expect(load?.body).not.toContain("carry");
     });
 });

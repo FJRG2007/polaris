@@ -68,7 +68,20 @@ import { createReconnector, RECONNECT_PROBE_MS } from "./reconnect";
 import { sameInstanceAs } from "./same-instance";
 import { addressWords, failoverFor, instanceRecordFor } from "./polaris-api";
 import { AUTHORITY_INVALID, USE_CHROMIUM, pinScope, verifyDecision } from "./local-ca-pin";
-import { activeOrigin, backStep, failedLoadStep, samePlaceOn, titleWith } from "./window-failover";
+import {
+    activeOrigin,
+    backStep,
+    failedLoadStep,
+    HANDOFF_STORAGE_KEY,
+    readHandoffTickets,
+    readMoveCheck,
+    MOVE_CHECK_SCRIPT,
+    OPEN_PAGE_CHECK_MS,
+    samePlaceOn,
+    signedInLoad,
+    titleWith,
+    type HandoffTickets
+} from "./window-failover";
 import { openExternal } from "./open-external";
 import { perfEvent, startPerfWatch } from "./perf-watch";
 import { antivirusHelpUrl, antivirusNotice } from "./antivirus-help";
@@ -132,6 +145,13 @@ games.onForeground((busy) => {
  * settings and its place on the list.
  */
 let alternate: string | null = null;
+/** The page's tickets for the other addresses of `current`, read while it is on the
+ *  usual address (`keepHandoffTickets`), so a move can arrive signed in. */
+let handoffTickets: HandoffTickets | null = null;
+let ticketReader: ReturnType<typeof setInterval> | undefined;
+/** Checks an open window on the usual address still answers (`moveOpenPage`). */
+let openPageWatcher: ReturnType<typeof setInterval> | undefined;
+let movingOpenPage = false;
 /** Asks the usual address again while the windows are on the alternate. */
 let recheck: ReturnType<typeof setInterval> | null = null;
 
@@ -298,7 +318,7 @@ async function provenAddress(): Promise<{ readonly origin: string; readonly untr
 
 /** Put the main window on `to` - an alternate the failover proved, or null for
  *  the usual address - at the place it is on now. */
-function moveTo(window: BrowserWindow, to: string | null, from = window.webContents.getURL()): void {
+function moveTo(window: BrowserWindow, to: string | null, from = window.webContents.getURL(), carry = ""): void {
     const primary = current;
     if (!primary) return;
     const origin = to ?? primary;
@@ -307,7 +327,66 @@ function moveTo(window: BrowserWindow, to: string | null, from = window.webConte
         watchForPrimary(window);
     } else dropAlternate();
     window.setTitle(titleWith(window.webContents.getTitle(), to ? addressWords(primary) : null));
+    // To a proven alternate with a ticket the page was given for it: arrive signed
+    // in (`signedInLoad`). The ticket is single-use, so it is dropped here.
+    const signedIn = to ? signedInLoad(to, from, handoffTickets, Date.now(), carry) : null;
+    if (to && signedIn) {
+        const { [to]: _used, ...rest } = handoffTickets ?? {};
+        handoffTickets = rest;
+        void window.loadURL(signedIn.url, {
+            postData: [{ type: "rawData", bytes: Buffer.from(signedIn.body) }],
+            extraHeaders: "Content-Type: application/x-www-form-urlencoded\nX-Polaris-Handoff: 1"
+        });
+        return;
+    }
     void window.loadURL(samePlaceOn(from, origin) ?? `${origin}${START}`);
+}
+
+/**
+ * The window is open on the usual address and its page is still there, but the
+ * usual address stopped answering: move it to the proven local address now,
+ * signed in, instead of waiting for a load to fail. Only with a ticket for exactly
+ * that address, only when the page says nothing would be lost, never during a
+ * call; its screen's hand-over rides along. Otherwise the window stays, and the
+ * next check - or a failed load - tries again.
+ */
+async function moveOpenPage(window: BrowserWindow): Promise<void> {
+    const primary = current;
+    if (movingOpenPage || !primary || alternate || window.isDestroyed()) return;
+    const failover = failoverFor(primary);
+    if (!failover || window.webContents.isLoading()) return;
+    const from = window.webContents.getURL();
+    try {
+        if (new URL(from).origin !== new URL(primary).origin) return;
+    } catch {
+        return;
+    }
+    movingOpenPage = true;
+    try {
+        const resolved = await failover.resolve().catch(() => primary);
+        if (resolved === primary || current !== primary || alternate || window.isDestroyed()) return;
+        if (!signedInLoad(resolved, from, handoffTickets) || holdsCall(window.webContents)) return;
+        const answer: unknown = await window.webContents.executeJavaScript(MOVE_CHECK_SCRIPT, true).catch(() => null);
+        const check = readMoveCheck(answer);
+        if (!check.safe || current !== primary || alternate || window.isDestroyed()) return;
+        if (window.webContents.getURL() !== from) return;
+        showNotice({ title: "Polaris", body: addressWords(primary) ?? undefined, tag: "polaris-address", silent: true, once: true });
+        moveTo(window, resolved, from, check.carry);
+    } finally {
+        movingOpenPage = false;
+    }
+}
+
+/** Read the page's tickets while it is a Polaris page on the usual address. An
+ *  older dashboard keeps none, and the move then lands on its sign-in as before. */
+function keepHandoffTickets(window: BrowserWindow): void {
+    void window.webContents
+        .executeJavaScript(`sessionStorage.getItem(${JSON.stringify(HANDOFF_STORAGE_KEY)})`)
+        .then((raw: unknown) => {
+            const read = readHandoffTickets(raw);
+            if (read) handoffTickets = read;
+        })
+        .catch(() => undefined);
 }
 
 /** Ask the usual address again on the failover's own rhythm while the window is
@@ -480,7 +559,30 @@ function openMain(url: string): void {
             void learnServedIcon((url, init) => window.webContents.session.fetch(url, init), current);
             // Online on the usual address: learn, or refresh, where else it answers,
             // so the next outage - or a start without internet - can use it.
-            if (!alternate) failoverFor(current);
+            if (!alternate) {
+                failoverFor(current);
+                // The page asks for its tickets as it starts; read them once it has.
+                setTimeout(() => {
+                    if (!window.isDestroyed() && !alternate) keepHandoffTickets(window);
+                }, 5_000);
+                // And again as the page renews them, for a window open for hours.
+                if (!ticketReader) {
+                    ticketReader = setInterval(() => {
+                        if (window.isDestroyed()) {
+                            clearInterval(ticketReader);
+                            ticketReader = undefined;
+                        } else if (!alternate && !offline) keepHandoffTickets(window);
+                    }, 10 * 60_000);
+                }
+                if (!openPageWatcher) {
+                    openPageWatcher = setInterval(() => {
+                        if (window.isDestroyed()) {
+                            clearInterval(openPageWatcher);
+                            openPageWatcher = undefined;
+                        } else if (!alternate && !offline && !failingOver) void moveOpenPage(window);
+                    }, OPEN_PAGE_CHECK_MS);
+                }
+            }
             return;
         }
         if (failingOver) return;
@@ -860,6 +962,7 @@ function openServer(origin: string): void {
     stopReconnecting();
     dropAlternate();
     current = origin;
+    handoffTickets = null;
     void runner().use(origin);
     loadError = null;
     refreshMenu();
@@ -946,6 +1049,7 @@ function removeServer(origin: string): Outcome {
         // list comes back in a window of its own to pick another.
         setServerAddress(null);
         current = null;
+        handoffTickets = null;
         void runner().use(null);
         dropAlternate();
         leaveServer();

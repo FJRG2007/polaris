@@ -640,6 +640,17 @@
             "offHint": "Actívalo para entrar en estas direcciones:",
             "noAddress": "Esta máquina aún no ha dicho su dirección en tu red. Sale aquí a los pocos minutos de arrancar."
         },
+        "lanNameCheck": {
+            "title": "Comprobar este equipo",
+            "description": "Si este equipo sigue funcionando en tu red cuando el dominio deja de responder.",
+            "run": "Comprobar",
+            "running": "Comprobando...",
+            "works": "Este equipo llega a {host}. Si el dominio deja de responder, pasa ahí solo y sigue con la sesión iniciada.",
+            "none": "Este Polaris aún no tiene nombre local. Lo tiene en cuanto hay un dominio de despliegue con token de Cloudflare.",
+            "blocked": "Este equipo no llega a {host}. Si está en la misma red que Polaris, tu router rechaza el nombre. En los ajustes DNS del router, haz una de estas cosas y vuelve a comprobar:",
+            "rebind": "Añade {base} como excepción a la protección contra DNS rebinding (también rebind protection o dominios privados).",
+            "record": "O añade un registro DNS local: nombre {host}, dirección {ip}."
+        },
         "owner": {
             "title": "Dominios propios",
             "description": "Una cuenta o una organización puede añadir un dominio suyo, demostrarlo con un registro DNS y hacer que sus servicios respondan en él. Polaris pide certificados para esos nombres, así que esto decide quién puede apuntar un nombre a este servidor.",
