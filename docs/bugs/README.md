@@ -109,3 +109,5 @@ Security findings are not kept here; they live in
 | BUG-0105 | The Devices tab of Hospitality shows no address to open on a device | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/lan-address.tsx | 2026-11-29 |
 | BUG-0106 | A device linked on the Devices tab only shows in the list after a reload | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/devices-screen.tsx | 2026-11-29 |
 | BUG-0107 | A waiter's handheld can open the kitchen screen and every other device screen | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/device-roles.ts | 2026-11-29 |
+| BUG-0109 | A crowded floor plan draws its tables too small to tap on a handheld | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/floor.ts | 2026-11-29 |
+| BUG-0110 | On a handheld the open order leaves no room for the menu | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |

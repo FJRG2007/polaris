@@ -737,7 +737,8 @@
         "seat": "Puesto {seat}",
         "short": "P{seat}",
         "split": "Pagar por puesto",
-        "move": "Puesto de {name}"
+        "move": "Puesto de {name}",
+        "moveTo": "Pasar a {seat}"
     },
     "courses": {
         "held": "espera",

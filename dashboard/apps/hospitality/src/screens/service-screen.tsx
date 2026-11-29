@@ -575,7 +575,7 @@ function OrderPanel(props: {
                     </Button>
                 </div>
             ) : null}
-            <header className="flex min-w-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+            <header className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
                 <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
                     <ArrowLeft aria-hidden />
                 </Button>
@@ -603,20 +603,29 @@ function OrderPanel(props: {
                         <Plus aria-hidden />
                     </Button>
                 </span>
-                <Select
-                    aria-label={t("order.course")}
-                    value={String(course)}
-                    onValueChange={(c) => setCourse(Number(c))}
-                    options={COURSES.map((c) => ({ value: c, label: t(`order.courses.${c}`) }))}
-                />
-                {covers > 1 ? (
-                    <Select
-                        aria-label={t("seats.label")}
-                        value={String(Math.min(seat, covers))}
-                        onValueChange={(s) => setSeat(Number(s))}
-                        options={[{ value: "0", label: t("seats.shared") }, ...Array.from({ length: covers }, (_, i) => ({ value: String(i + 1), label: t("seats.seat", { seat: i + 1 }) }))]}
-                    />
-                ) : null}
+                {/* Course and seat share one row: on a handheld every line of height is menu the waiter does not see. */}
+                <div className="flex w-full min-w-0 gap-2">
+                    <div className="min-w-0 flex-1">
+                        <Select
+                            className="h-11"
+                            aria-label={t("order.course")}
+                            value={String(course)}
+                            onValueChange={(c) => setCourse(Number(c))}
+                            options={COURSES.map((c) => ({ value: c, label: t(`order.courses.${c}`) }))}
+                        />
+                    </div>
+                    {covers > 1 ? (
+                        <div className="min-w-0 flex-1">
+                            <Select
+                                className="h-11"
+                                aria-label={t("seats.label")}
+                                value={String(Math.min(seat, covers))}
+                                onValueChange={(s) => setSeat(Number(s))}
+                                options={[{ value: "0", label: t("seats.shared") }, ...Array.from({ length: covers }, (_, i) => ({ value: String(i + 1), label: t("seats.seat", { seat: i + 1 }) }))]}
+                            />
+                        </div>
+                    ) : null}
+                </div>
             </header>
             {props.order ? (
                 <AllergyBanner allergies={allergies}>
@@ -625,10 +634,10 @@ function OrderPanel(props: {
                     </Button>
                 </AllergyBanner>
             ) : null}
-            <div className="flex min-w-0 gap-2 overflow-x-auto border-b px-3 py-2" role="group" aria-label={t("menu.categories")}>
+            <div className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b px-3 py-2" role="group" aria-label={t("menu.categories")}>
                 {props.menu.categories.map((c) => (
-                    <Button className={TOUCH} key={c.id} size={props.basic ? "lg" : "sm"} variant={c.id === category ? "primary" : "outline"} onClick={() => setCategory(c.id)}>
-                        <span className="max-w-32 truncate" title={c.name}>{c.name}</span>
+                    <Button className={cn("shrink-0", TOUCH)} key={c.id} size={props.basic ? "lg" : "sm"} variant={c.id === category ? "primary" : "outline"} onClick={() => setCategory(c.id)}>
+                        <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
                     </Button>
                 ))}
             </div>
@@ -645,7 +654,7 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             ) : null}
-            <div className={cn("grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto p-3", props.basic ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3", products.length === 0 && "hidden")}>
+            <div className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3", props.basic ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3", products.length === 0 && "hidden")}>
                 {products.map((p) => (
                     <button
                         key={p.id}
@@ -664,15 +673,15 @@ function OrderPanel(props: {
                     </button>
                 ))}
             </div>
-            <div className="max-h-[40%] min-h-0 overflow-y-auto border-t px-3 py-2" aria-label={t("order.lines")} role="list">
+            <div className="max-h-[30%] min-h-16 overflow-y-auto border-t px-3 py-2" aria-label={t("order.lines")} role="list">
                 {sent.length === 0 && drafts.length === 0 ? <p className={cn(settingType.hint, "py-3 text-center")}>{t("order.noLines")}</p> : null}
                 {sent.map((l) => (
                     <div key={l.id} role="listitem" className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm last:border-b-0">
                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
-                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", covers <= 1 && seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...l.modifiers.map((m) => m.name), l.note]} clash={clashOf(l.productId)} />
+                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...l.modifiers.map((m) => m.name), l.note]} clash={clashOf(l.productId)} />
                         {covers > 1 ? (
                             <Select
-                                className="h-11 w-24 shrink-0"
+                                className="hidden h-11 w-24 shrink-0 sm:flex"
                                 aria-label={t("seats.move", { name: l.name })}
                                 value={String(seatOf(l))}
                                 onValueChange={(v) => moveSeat(l, Number(v))}
@@ -690,6 +699,16 @@ function OrderPanel(props: {
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="min-w-52">
+                                {/* A handheld has no room for the seat picker on the line: the seats are here instead. */}
+                                {covers > 1
+                                    ? seatOptions
+                                          .filter((o) => o.value !== String(seatOf(l)))
+                                          .map((o) => (
+                                              <DropdownMenuItem key={o.value} className={cn("sm:hidden", TOUCH)} onSelect={() => moveSeat(l, Number(o.value))}>
+                                                  <User aria-hidden /> {t("seats.moveTo", { seat: o.label })}
+                                              </DropdownMenuItem>
+                                          ))
+                                    : null}
                                 <DropdownMenuItem className={TOUCH} onSelect={() => setDiscounting(l)}>
                                     <Percent aria-hidden /> {t("discount.line", { name: l.name })}
                                 </DropdownMenuItem>
@@ -723,7 +742,7 @@ function OrderPanel(props: {
                     </div>
                 ))}
             </div>
-            <footer className="flex min-w-0 flex-col gap-3 border-t bg-background p-3">
+            <footer className="flex min-w-0 shrink-0 flex-col gap-3 border-t bg-background p-3">
                 <dl className="flex min-w-0 flex-col gap-1">
                     {preview.orderDiscount > 0 ? (
                         <div className="flex min-w-0 items-baseline justify-between gap-3">
@@ -1025,7 +1044,7 @@ function PaidPickupPanel(props: { pickup: PaidPickup; currency: string; onChange
     };
     return (
         <section className="flex min-h-0 w-full min-w-0 flex-col border-s bg-background md:w-[28rem] lg:w-[34rem]" aria-label={t("takeaway.no", { no: props.pickup.pickupNo })}>
-            <header className="flex min-w-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+            <header className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
                 <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
                     <ArrowLeft aria-hidden />
                 </Button>

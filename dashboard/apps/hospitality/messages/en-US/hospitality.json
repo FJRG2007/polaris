@@ -737,7 +737,8 @@
         "seat": "Seat {seat}",
         "short": "S{seat}",
         "split": "Split by seat",
-        "move": "Seat for {name}"
+        "move": "Seat for {name}",
+        "moveTo": "Move to {seat}"
     },
     "courses": {
         "held": "held",

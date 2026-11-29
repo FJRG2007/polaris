@@ -88,6 +88,7 @@ export function KitchenScreen() {
                 </h1>
                 <div className="w-44 shrink-0">
                 <Select
+                    className="h-11"
                     aria-label={t("kitchen.station")}
                     value={station}
                     onValueChange={(s) => {
