@@ -803,34 +803,36 @@ mod tests {
 
     #[test]
     fn the_device_actions_mute_solo_hold_preset_and_turn_the_page() {
-        let mut settings = Settings::default();
-        settings.knobs = [
-            Target::Program {
-                program: "a.exe".into(),
-            },
-            Target::Program {
-                program: "b.exe".into(),
-            },
-            Target::Output,
-            Target::Program {
-                program: "c.exe".into(),
-            },
-        ];
-        settings.buttons = [
-            "device:muteAll",
-            "device:solo2",
-            "device:hold4",
-            "device:page",
-        ]
-        .map(String::from);
-        settings.buttons2 = [
-            "device:preset1",
-            "device:media.next",
-            "device:stream.record",
-            "",
-        ]
-        .map(String::from);
-        settings.preset_volume = 30;
+        let settings = Settings {
+            knobs: [
+                Target::Program {
+                    program: "a.exe".into(),
+                },
+                Target::Program {
+                    program: "b.exe".into(),
+                },
+                Target::Output,
+                Target::Program {
+                    program: "c.exe".into(),
+                },
+            ],
+            buttons: [
+                "device:muteAll",
+                "device:solo2",
+                "device:hold4",
+                "device:page",
+            ]
+            .map(String::from),
+            buttons2: [
+                "device:preset1",
+                "device:media.next",
+                "device:stream.record",
+                "",
+            ]
+            .map(String::from),
+            preset_volume: 30,
+            ..Settings::default()
+        };
         let mut engine = Engine::new(settings, KnobMap::default());
         let sessions = vec![
             session("1", "a.exe", 50, false),
