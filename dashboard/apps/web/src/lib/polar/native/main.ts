@@ -138,7 +138,6 @@ async function main(): Promise<number> {
     });
     // The token is this process's own; nothing the agent runs inherits it.
     delete process.env.POLARIS_SESSION_TOKEN;
-    const ws = nodeWorkspace(config.POLARIS_WORKDIR);
     const log = (line: string) => process.stderr.write(`polaris-agent: ${line}\n`);
     const skill = skillTool(await discoverSkills(ws, skillDirs(os.homedir(), config.POLARIS_WORKDIR)));
     const mcp = await connectMcpServers(mcpConfigPath(config.POLARIS_STATE_DIR, os.homedir()), log);
@@ -167,7 +166,7 @@ async function main(): Promise<number> {
         ws,
         customTools: [...customTools, ...mcpNativeTools(mcp), ...(skill ? [skill] : [])],
         userHooks,
-        onHookNotice: (line) => process.stderr.write(`polaris-agent: ${line}\n`)
+        onHookNotice: log
     });
     if (args.mode) session.setMode(args.mode);
     if (previous) session.restore(replayTranscript(previous));
