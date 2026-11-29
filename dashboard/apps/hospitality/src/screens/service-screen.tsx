@@ -25,6 +25,7 @@ import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { searchProducts } from "../model/product-search";
+import { ORDER_SENT_EVENT } from "../model/staff-mode";
 import { Highlight, NoMatch, ProductSearch } from "./product-search";
 import { COURSE_KEYS, courseKey, firesNow, nextCourse } from "../model/courses";
 import { minutesSince } from "../model/floor";
@@ -448,7 +449,11 @@ function OrderPanel(props: {
             // Refused (an item ran out while it was on the screen): the round stays, to take that one off and send again.
             if (!refusedAny(result, ops.filter((op) => op.kind !== "send").map((op) => op.id))) setDrafts([]);
             if (result.left > 0) toast.show({ title: t("offline.queued") });
-            else if (result.refused.length === 0) toast.show({ title: t("order.sent") });
+            else if (result.refused.length === 0) {
+                toast.show({ title: t("order.sent") });
+                // Everything reached the kitchen: a shared device that asks per order can hand over now.
+                window.dispatchEvent(new Event(ORDER_SENT_EVENT));
+            }
         } catch (caught) {
             // Not even queued (storage full): the drafts stay on screen.
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });

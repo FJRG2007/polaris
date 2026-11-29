@@ -69,7 +69,10 @@ export async function actorFor(permission: HospitalityPermission, capability?: D
         const device = token ? await deviceFromToken(token) : null;
         if (device) {
             if (capability && !roleAllows(device.role, capability)) throw new HospitalityRefusal("devices.notAllowed");
-            return { id: device.id, name: device.name, device: true, venueId: device.venueId, role: device.role };
+            // The person serving on it names the orders; otherwise the device does.
+            return device.staff
+                ? { id: device.id, name: device.staff.name, device: true, venueId: device.venueId, role: device.role, staffId: device.staff.id }
+                : { id: device.id, name: device.name, device: true, venueId: device.venueId, role: device.role };
         }
     }
     const user = await host.session.requirePermission(permission);

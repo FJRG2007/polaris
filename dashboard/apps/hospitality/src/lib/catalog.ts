@@ -6,11 +6,11 @@
  */
 
 import { z } from "zod";
-import type { Actor } from "./audit";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { changedPrice } from "../model/pricing";
 import { readLimits, type DiscountLimits } from "../model/discount-limits";
+import { readStaffMode, type StaffMode } from "../model/staff-mode";
 import { audit, type Actor } from "./audit";
 import { effectiveRate, presetFor, readRates, type TaxClass, type TaxRates } from "../model/tax-presets";
 import * as events from "./events";
@@ -53,6 +53,8 @@ export interface VenueView {
     readonly compReasons: string[];
     /** What each role may discount alone, in basis points. */
     readonly discountLimits: DiscountLimits;
+    /** Who is serving on a shared device (model/staff-mode). */
+    readonly staffMode: StaffMode;
 }
 
 export interface CategoryView {
@@ -134,7 +136,8 @@ const VENUE_SELECT = {
     freeAfterPaying: true,
     voidReasons: true,
     compReasons: true,
-    discountLimits: true
+    discountLimits: true,
+    staffMode: true
 } as const;
 
 /**
@@ -190,7 +193,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
             take: 5000
         })
     ]);
-    const venues: VenueView[] = rows.map((v) => ({ ...v, taxRates: readRates(v.taxRates), discountLimits: readLimits(v.discountLimits) }));
+    const venues: VenueView[] = rows.map((v) => ({ ...v, taxRates: readRates(v.taxRates), discountLimits: readLimits(v.discountLimits), staffMode: readStaffMode(v.staffMode) }));
     const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
     const [overrides, sales] = !venue
         ? [[], new Map<string, number>()]
@@ -591,7 +594,6 @@ export async function exportCatalog(): Promise<string> {
  */
 export async function seedSample(words: { venue: string; room: string; sample: string }, country: string, actor: Actor) {
     if ((await prisma.hospitalityVenue.count()) > 0) return;
-    const actorId = actor.id;
     const preset = presetFor(country);
     const venue = {
         id: await saveVenue(

@@ -9,6 +9,7 @@ import { ROUNDING_RULES } from "./bulk-price";
 import { IMPORT_FIELDS, IMPORT_SOURCES } from "./catalog-import";
 import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
+import { STAFF_MODES } from "./staff-mode";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -42,7 +43,8 @@ export const venueInput = z.object({
     freeAfterPaying: z.boolean().optional(),
     voidReasons: reasonList.optional(),
     compReasons: reasonList.optional(),
-    discountLimits: limitsSchema.optional()
+    discountLimits: limitsSchema.optional(),
+    staffMode: z.enum(STAFF_MODES).optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 

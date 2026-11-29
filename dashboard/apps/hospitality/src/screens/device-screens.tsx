@@ -7,6 +7,7 @@
  * work outside its role. Opened on the internet address it moves to a proven
  * LAN address of this Polaris on its own (`useMoveToLan`).
  */
+import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
 import { useHospitalityT } from "./i18n";
@@ -161,7 +162,9 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                 <DegradedBanner />
                 {/* The screen is the window: the order's total and Send never scroll out of it; other work scrolls inside. */}
                 {work === "service" ? (
-                    <ServiceScreen manager={false} />
+                    <StaffGate>
+                        <ServiceScreen manager={false} />
+                    </StaffGate>
                 ) : (
                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                         {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : <CustomerDisplay />}

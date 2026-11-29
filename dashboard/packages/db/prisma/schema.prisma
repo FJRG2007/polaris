@@ -20363,6 +20363,9 @@ model HospitalityDevice {
     revokedAt   DateTime?
     createdById String?   @db.Uuid
     createdAt   DateTime  @default(now())
+    // The staff profile serving on it now (venue staffMode tap, pin or shift); null: the device itself.
+    staffId     String?   @db.Uuid
+    staffSince  DateTime?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
