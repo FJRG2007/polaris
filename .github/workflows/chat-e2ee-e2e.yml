@@ -139,12 +139,26 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
+      # The Rust core's bindings, as the published image ships them
+      # (dashboard-publish.yml): a sealed chat runs on the MLS WebAssembly
+      # binding, and a build without it is not the build anyone runs.
+      # rust-toolchain.toml at the root picks the toolchain.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: chat-e2ee-node-wasm
+      - uses: ./.github/actions/core-rs-bindings
+        with:
+          node-target: x86_64-unknown-linux-gnu
+          wasm: "true"
+
       # Built once, the way dashboard-ci.yml builds it; that workflow type-checks and lints it.
+      # POLARIS_CORE_RS_REQUIRED makes a missing binding a failed build, not a quiet one.
       - run: npm run build -w @polaris/web
         env:
           NODE_OPTIONS: --max-old-space-size=10240
           POLARIS_BUILD_SKIP_LINT: "1"
           POLARIS_BUILD_SKIP_TYPECHECK: "1"
+          POLARIS_CORE_RS_REQUIRED: "1"
 
       - name: Make this run's secrets
         run: |
