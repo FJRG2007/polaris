@@ -1108,7 +1108,8 @@
             "passkey": "Llave de acceso",
             "emailLink": "Enlace por correo",
             "qrCode": "Código QR",
-            "sso": "Acceso único"
+            "sso": "Acceso único",
+            "addressHandoff": "Traída de otra dirección"
         },
         "secondFactors": {
             "totp": "App de autenticación",
@@ -1135,6 +1136,7 @@
         "unknownLocation": "Lugar desconocido",
         "scannedBy": "Escaneado por",
         "allowedBy": "Permitido por",
+        "movedFrom": "Traída desde",
         "thisDevice": "Este equipo",
         "thisComputer": "Este equipo",
         "machineHint": "El equipo en que se ejecuta",

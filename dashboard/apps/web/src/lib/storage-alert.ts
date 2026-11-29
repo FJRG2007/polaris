@@ -178,8 +178,9 @@ export function storageAnswered(id: string): void {
 // --- a storage that will not sign in --------------------------------------------
 
 /** Why a storage connection would not open: the device at its address is not
- *  the one it remembers, it turned down the saved password, or nothing answered. */
-export type SignInRefusal = "identity" | "auth" | "unreachable";
+ *  the one it remembers, who it is could not be checked, it turned down the
+ *  saved password, or nothing answered. */
+export type SignInRefusal = "identity" | "unverified" | "auth" | "unreachable";
 
 /** The condition a refused storage holds on the bell, one per connection and
  *  administrator. Stored with the notice, so a restart rewrites the same row
@@ -211,7 +212,13 @@ export function refusalOf(error: unknown): {
     if (refusal?.name === "DeviceNotConfirmed") {
         const address = typeof refusal.address === "string" ? refusal.address : null;
         const device = typeof refusal.label === "string" ? refusal.label : null;
-        return { cause: refusal.refusal === "different" ? "identity" : "unreachable", address, device };
+        const cause =
+            refusal.refusal === "different"
+                ? "identity"
+                : refusal.refusal === "unverified"
+                  ? "unverified"
+                  : "unreachable";
+        return { cause, address, device };
     }
     const message = error instanceof Error ? error.message : String(error);
     return { cause: AUTH_FAILURE.test(message) ? "auth" : "unreachable", address: null, device: null };
@@ -251,7 +258,9 @@ export async function reportSignInRefused(
                     body:
                         cause === "identity"
                             ? t("storage.signInIdentityBody", words)
-                            : cause === "auth"
+                            : cause === "unverified"
+                              ? t("storage.signInUnverifiedBody", words)
+                              : cause === "auth"
                               ? t("storage.signInAuthBody", words)
                               : t("storage.signInUnreachableBody", words),
                     audience: "admins",
@@ -329,7 +338,7 @@ export async function openSignInRefusals(
     return states;
 }
 
-const CAUSES: readonly SignInRefusal[] = ["identity", "auth", "unreachable"];
+const CAUSES: readonly SignInRefusal[] = ["identity", "unverified", "auth", "unreachable"];
 
 /** A refusal's stored metadata, read back. Null when it does not say a cause. */
 function signInStateOf(metadata: string | null, at: Date): SignInState | null {

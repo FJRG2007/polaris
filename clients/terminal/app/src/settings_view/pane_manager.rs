@@ -24,12 +24,17 @@ impl SettingsPaneManager {
         Self::default()
     }
 
-    pub fn settings_view(&self, window_id: WindowId) -> ViewHandle<SettingsView> {
+    /// The settings view registered for `window_id`, if that window has one.
+    ///
+    /// Only a window that holds a workspace registers a settings view, so a
+    /// window still showing sign-in or onboarding has none. Callers must
+    /// handle `None` rather than assume every window has a view: this used to
+    /// panic, and the first-frame refresh walking every window killed the app
+    /// on a launch that opened into onboarding.
+    pub fn settings_view(&self, window_id: WindowId) -> Option<ViewHandle<SettingsView>> {
         self.panes
             .get(&window_id)
-            .expect("Window should have corresponding settings view")
-            .settings_view
-            .clone()
+            .map(|data| data.settings_view.clone())
     }
 
     pub fn register_view(&mut self, window_id: WindowId, view: ViewHandle<SettingsView>) {
@@ -92,3 +97,7 @@ impl Entity for SettingsPaneManager {
 
 /// Mark SettingsPaneManager as global application state.
 impl SingletonEntity for SettingsPaneManager {}
+
+#[cfg(test)]
+#[path = "pane_manager_tests.rs"]
+mod tests;

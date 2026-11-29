@@ -165,7 +165,9 @@ function SignInLine({
     const sentence =
         state.cause === "identity"
             ? t("uploads.network.signInIdentity", { device, address: at })
-            : state.cause === "auth"
+            : state.cause === "unverified"
+              ? t("uploads.network.signInUnverified", { device, address: at })
+              : state.cause === "auth"
               ? t("uploads.network.signInAuth")
               : t("uploads.network.signInUnreachable", { address: at });
     return (
@@ -173,7 +175,7 @@ function SignInLine({
             <p className={settingType.error}>
                 {sentence} <RelativeTime iso={state.at} />
             </p>
-            {state.cause === "identity" && offerConfirm ? (
+            {(state.cause === "identity" || state.cause === "unverified") && offerConfirm ? (
                 <Button
                     size="sm"
                     variant="secondary"

@@ -28,7 +28,7 @@ COMMON_SKILLS_TARGET="${POLARIS_TERMINAL_COMMON_SKILLS_INSTALL_TARGET:-}"
 
 # If pterm_channel_config is on PATH, build the Local channel binary; otherwise build the OSS channel.
 if command -v polaris-terminal-channel-config &>/dev/null; then
-    POLARIS_TERMINAL_BIN_NAME="polaris-terminal"
+    POLARIS_TERMINAL_BIN_NAME="polaris-terminal-local"
     POLARIS_TERMINAL_CHANNEL="local"
 else
     POLARIS_TERMINAL_BIN_NAME="polaris-terminal"

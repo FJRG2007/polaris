@@ -55,6 +55,8 @@ export interface BlockContext {
     readonly message?: string;
     /** When a timed ban lifts, epoch ms. */
     readonly until?: number | null;
+    /** Where a refused account picks another one on Polaris, for an account cause. */
+    readonly switchAccount?: string;
 }
 
 /** The most recent blocks, for the Firewall screen to look a reference up in. */
@@ -142,6 +144,7 @@ export function sendBlocked(res: ServerResponse, ctx: BlockContext): void {
                 cause,
                 message: ctx.message,
                 until: statement.until,
+                switchAccount: ctx.switchAccount,
                 locale,
                 dir
             })

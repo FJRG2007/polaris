@@ -1987,12 +1987,18 @@ pub(crate) fn initialize_app(
                 .set_has_lower_power_gpu(ptermui::rendering::is_low_power_gpu_available(), ctx);
         });
 
+        // Only a window holding a workspace has a settings view; one still on
+        // sign-in or onboarding does not, and builds its view later with the
+        // GPU state already set.
         for window_id in ctx.window_ids().collect_vec() {
-            SettingsPaneManager::handle(ctx)
+            let Some(settings_view) = SettingsPaneManager::handle(ctx)
                 .read(ctx, |model, _| model.settings_view(window_id))
-                .update(ctx, |settings, ctx| {
-                    settings.refresh_preferred_graphics_backend_dropdown(ctx);
-                })
+            else {
+                continue;
+            };
+            settings_view.update(ctx, |settings, ctx| {
+                settings.refresh_preferred_graphics_backend_dropdown(ctx);
+            });
         }
 
         if user_is_logged_in {
