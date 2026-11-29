@@ -392,7 +392,7 @@
         "moreActions": "More check actions",
         "showLines": "Order ({count})",
         "showMenu": "Menu",
-        "taxes": "Taxes",
+        "taxes": "Tax amount",
         "check": "Check",
         "due": "Amount due"
     },
@@ -1271,7 +1271,7 @@
         "basic": "Basic",
         "basicHint": "Big buttons and fewer words.",
         "touch": "Touch",
-        "touchAuto": "Auto",
+        "touchAuto": "Automatic",
         "touchOn": "On",
         "touchOff": "Off",
         "touchHint": "Bigger buttons and more room for a finger. Auto turns it on for touch screens.",
