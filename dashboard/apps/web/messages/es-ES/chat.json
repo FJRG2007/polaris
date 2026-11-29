@@ -658,6 +658,7 @@
         "sealingOn": "Los mensajes de este chat ahora tienen cifrado de extremo a extremo",
         "sealingOff": "Los mensajes de este chat ya no tienen cifrado de extremo a extremo",
         "sealedWaiting": "Esperando este mensaje. Puede tardar un poco.",
+        "sealedUnopened": "Este mensaje no se pudo abrir en este dispositivo.",
         "thisMessageWasDeleted": "Este mensaje se borró.",
         "seeWhatItSaidBefore": "Ver lo que decía antes",
         "removeFromSaved": "No destacar",

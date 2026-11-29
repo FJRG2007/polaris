@@ -427,9 +427,14 @@ const askedAt = new Map<string, number>();
 const ASK_AGAIN_MS = 20_000;
 const keyListeners = new Set<(channelId: string) => void>();
 
-/** Whether this version of a sealed row is waiting for its key (see `waitingRows`). */
-export function sealedWaiting(id: string, editedAt?: string): boolean {
-    return waitingRows.has(versionKey(id, editedAt));
+/**
+ * Whether this version of a sealed row has not been read on this device: it is
+ * waiting for its key, has not been opened yet, or did not open. Only a row that
+ * opened to its content was shown, so only that one may be read-marked (BUG-0127).
+ */
+export function sealedUnreadHere(id: string, editedAt?: string): boolean {
+    const key = versionKey(id, editedAt);
+    return waitingRows.has(key) || !opened.get(key);
 }
 
 /** Told when keys may have reached this account in a conversation; answers the unsubscribe. */

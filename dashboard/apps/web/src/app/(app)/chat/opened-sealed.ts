@@ -49,6 +49,12 @@ export function withOpened(
         // A row drawn with an edit still waiting here already carries its words.
         if (!message.sealed || message.changeWaiting) return message;
         const content = opened(message.id, message.sealedEditedAt);
+        // Tried and did not open (null; one waiting for its key is undefined here): said so, never an empty bubble.
+        if (content === null) {
+            if (message.sealedUnopened) return message;
+            changed = true;
+            return { ...message, sealedUnopened: true };
+        }
         if (!content) return message;
         changed = true;
         const poll = message.poll && content.poll ? openedPoll(message.poll, content.poll) : message.poll;

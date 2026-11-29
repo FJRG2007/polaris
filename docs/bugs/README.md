@@ -133,3 +133,6 @@ Security findings are not kept here; they live in
 | BUG-0123 | On a phone the menu was a 144 px strip and jumped when an item was added | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0124 | Every hospitality screen scrolled the whole page, tabs included | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/frame.tsx | 2026-11-29 |
 | BUG-0125 | With the sealed chat pilot on, plain messages stayed on the clock when the MLS binding could not load | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/mls-client.ts | 2026-11-29 |
+| BUG-0126 | Sealed messages drawn as empty rows while they were being opened | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/sealed-receipts.ts | 2026-11-29 |
+| BUG-0127 | "Read" shown for a sealed message the recipient had not opened | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-11-29 |
+| BUG-0128 | Messages "Not sent" right after turning encryption on in a chat | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/outbox.ts | 2026-11-29 |

@@ -19,7 +19,8 @@
  */
 
 import { useOpenedSealed } from "./opened-sealed";
-import { sealedWaiting } from "@/lib/chat/e2ee/sealed-chat";
+import { openedContent, sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
+import { sealedRowShell } from "./sealed-receipts";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
 import { fittedSize, placeholderUrl } from "@/lib/chat/media-shape";
@@ -248,7 +249,7 @@ import {
     Trash2,
     Volume2
 } from "lucide-react";
-import { Clock as WaitingClock } from "lucide-react";
+import { Clock as WaitingClock, LockKeyhole } from "lucide-react";
 import * as polls from "./chat-reads";
 import { unlockProofFor } from "./lock-session";
 
@@ -1084,12 +1085,13 @@ const Message = memo(function Message({
             <WaitingClock className="size-3" />
         </span>
     );
-    // Sealed before this device had its key: never an empty bubble, as WhatsApp's "Waiting for this message" (BUG-0103).
-    const keyWaiting = message.sealed === true && !message.body && sealedWaiting(message.id, message.sealedEditedAt);
-    const bodyText = keyWaiting ? (
+    // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
+    // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
+    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive());
+    const bodyText = sealedShell ? (
         <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
-            <WaitingClock className="size-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0">{t("messageList.sealedWaiting")}</span>
+            {sealedShell === "waiting" ? <WaitingClock className="size-3.5 shrink-0" aria-hidden /> : <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}
+            <span className="min-w-0">{t(sealedShell === "waiting" ? "messageList.sealedWaiting" : "messageList.sealedUnopened")}</span>
         </p>
     ) : (
         <div className={cn("text-sm", captionBelow && "mt-1")}>

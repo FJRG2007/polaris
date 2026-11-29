@@ -129,6 +129,9 @@ export interface ChatMessageView {
     /** When a sealed row was last edited, so a device that opened the earlier
      *  version opens it again. Absent on a plain row, which carries its text. */
     readonly sealedEditedAt?: string;
+    /** A sealed row this device tried and could not open (not one waiting for
+     *  its key): set on the device only (`withOpened`), never by the server. */
+    readonly sealedUnopened?: boolean;
     /** Drawn with a change this device has not sent yet (an edit, a reaction,
      *  a delete): set on the device only (`withChanges`), never by the server. */
     readonly changeWaiting?: boolean;

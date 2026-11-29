@@ -58,8 +58,8 @@ import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
 import { RecoveryKitNotice } from "./recovery-kit-notice";
 import { SealedNotice } from "./sealed-notice";
-import { handSealed, sealedChatActive, sealedWaiting, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
-import { readableUpTo } from "./sealed-receipts";
+import { handSealed, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
 import { useWideScreen } from "./use-wide-screen";
@@ -1830,8 +1830,8 @@ export function ChannelView({
             // A tab opened in the background has not been read either, however
             // it was opened: nobody can be reading a page that is not shown.
             if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-            // Never past a sealed message still waiting for its key: "seen" means it was read (BUG-0102 item 3).
-            const newest = readableUpTo(held.current, sealedWaiting);
+            // Never past a sealed message this device has not shown: "seen" means it was read (BUG-0102, BUG-0127).
+            const newest = readableUpTo(held.current, unreadSealed(viewerId, sealedUnreadHere));
             if (!newest || marked.current === newest.id) return;
             marked.current = newest.id;
             heldBack.current = false;
@@ -1849,7 +1849,7 @@ export function ChannelView({
             // tell "nothing to mark yet" apart from "marked".
             return true;
         },
-        [channelId, dismissToast]
+        [channelId, dismissToast, viewerId]
     );
 
     catchUpMarkRef.current = catchUpMark;
