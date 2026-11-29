@@ -162,7 +162,8 @@
         "till": "Caja",
         "devices": "Equipos",
         "calling": "Recogida",
-        "reservations": "Reservas"
+        "reservations": "Reservas",
+        "display": "Pantalla cliente"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -829,5 +830,19 @@
         "copy": "Copiar",
         "copied": "Enlace copiado",
         "linkFailed": "No se pudo crear el enlace del ticket."
+    },
+    "display": {
+        "screen": "Pantalla {no}",
+        "screenLabel": "Pantalla nº",
+        "welcome": "Bienvenido",
+        "toPay": "A pagar ahora",
+        "total": "Total",
+        "paidSoFar": "Ya pagado",
+        "thanks": "Gracias",
+        "paid": "Pagado {amount}",
+        "change": "Su cambio",
+        "scan": "Escanee su recibo",
+        "tillScreen": "Pantalla cliente",
+        "tillOff": "No"
     }
 }

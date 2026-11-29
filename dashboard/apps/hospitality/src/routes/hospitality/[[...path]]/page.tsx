@@ -1,7 +1,8 @@
 /**
  * Hospitality: `/hospitality` is service (the floor and its orders) and
  * `/hospitality/kitchen` the kitchen display, `/hospitality/calling` the takeaway calling screen,
- * `/hospitality/reservations` the host stand (bookings and waitlist), `/hospitality/till` the till and
+ * `/hospitality/reservations` the host stand (bookings and waitlist), `/hospitality/display` the screen the
+ * customer faces at the till, `/hospitality/till` the till and
  * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices. The server hands over the frame and nothing
  * else; the screens read their data in the browser, so the tabs are on screen
  * before any request has left.
@@ -16,6 +17,7 @@ import { ServiceScreen } from "../../../screens/service-screen";
 import { KitchenScreen } from "../../../screens/kitchen-screen";
 import { CallingScreen } from "../../../screens/calling-screen";
 import { ReservationsScreen } from "../../../screens/reservations-screen";
+import { CustomerDisplay } from "../../../screens/customer-display";
 import { TillScreen } from "../../../screens/till-screen";
 import { DevicesScreen } from "../../../screens/devices-screen";
 import { DegradedBanner } from "../../../screens/connection";
@@ -27,6 +29,7 @@ const TABS = [
     { path: "kitchen", key: "tabs.kitchen" },
     { path: "calling", key: "tabs.calling" },
     { path: "reservations", key: "tabs.reservations" },
+    { path: "display", key: "tabs.display" },
     { path: "till", key: "tabs.till" },
     { path: "menu", key: "tabs.menu" },
     { path: "devices", key: "tabs.devices" }
@@ -74,6 +77,8 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
                 <CallingScreen />
             ) : tab === "reservations" ? (
                 <ReservationsScreen />
+            ) : tab === "display" ? (
+                <CustomerDisplay />
             ) : tab === "till" ? (
                 <TillScreen manager={manager} />
             ) : tab === "devices" ? (

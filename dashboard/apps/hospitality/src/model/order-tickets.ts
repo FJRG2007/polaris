@@ -187,6 +187,11 @@ export function billTicket(input: OrderTicketInput): TicketDocumentInput {
     };
 }
 
+/** The change handed back: what was tendered in cash over what it paid, tip included. */
+export function changeOf(payments: PrintOrder["payments"]): number {
+    return payments.reduce((s, p) => s + (p.method === "cash" && p.tendered !== null ? Math.max(0, p.tendered - p.amount - p.tip) : 0), 0);
+}
+
 /**
  * The receipt (simplified invoice) of a paid check: the lines, the taxes in
  * the total, how it was paid, the tip and the change. A cash payment kicks the
@@ -196,7 +201,7 @@ export function receiptTicket(input: OrderTicketInput & { readonly kickDrawer: b
     const { venue, order, words, locale } = input;
     const { printed } = totalsOf(order, words, locale);
     const tip = order.payments.reduce((s, p) => s + p.tip, 0);
-    const change = order.payments.reduce((s, p) => s + (p.method === "cash" && p.tendered !== null ? Math.max(0, p.tendered - p.amount - p.tip) : 0), 0);
+    const change = changeOf(order.payments);
     const rounding = order.payments.reduce((s, p) => s + p.rounding, 0);
     return {
         version: 1,

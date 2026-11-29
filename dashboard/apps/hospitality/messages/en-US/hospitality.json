@@ -162,7 +162,8 @@
         "till": "Register",
         "devices": "Devices",
         "calling": "Pickup",
-        "reservations": "Bookings"
+        "reservations": "Bookings",
+        "display": "Customer screen"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -829,5 +830,19 @@
         "copy": "Copy",
         "copied": "Link copied",
         "linkFailed": "The receipt link could not be made."
+    },
+    "display": {
+        "screen": "Screen {no}",
+        "screenLabel": "Screen number",
+        "welcome": "Welcome",
+        "toPay": "To pay now",
+        "total": "Total",
+        "paidSoFar": "Paid so far",
+        "thanks": "Thank you",
+        "paid": "Paid {amount}",
+        "change": "Your change",
+        "scan": "Scan for your receipt",
+        "tillScreen": "Customer screen",
+        "tillOff": "Off"
     }
 }

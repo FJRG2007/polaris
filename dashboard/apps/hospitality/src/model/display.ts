@@ -5,6 +5,8 @@
  */
 
 import { z } from "zod";
+import { lineTotal, orderTotals } from "./pricing";
+import { changeOf, type PrintOrder } from "./order-tickets";
 
 const id = z.string().uuid();
 
@@ -68,4 +70,48 @@ export function readScreen(kept: string | null): number | null {
     if (kept === "off") return null;
     const n = Number(kept ?? "1");
     return (DISPLAY_SCREENS as readonly number[]).includes(n) ? n : 1;
+}
+
+export interface DisplayInput {
+    readonly venueName: string;
+    readonly currency: string;
+    /** The check on the screen, as the papers print it, or null when none is. */
+    readonly order: (PrintOrder & { readonly status: string; readonly closedAt: Date | null }) | null;
+    /** What the till asked for last; null falls back to what is left to pay. */
+    readonly amount: number | null;
+    /** The receipt's address, asked only once the check is paid. */
+    readonly link: string | null;
+    readonly now?: number;
+}
+
+/** The screen's view of a check: the same lines and sums the bill and the receipt print. */
+export function displayView(input: DisplayInput): DisplayView {
+    const { venueName, currency, order } = input;
+    const now = input.now ?? Date.now();
+    const state = displayState(order, now);
+    if (!order || state === "idle") return { state: "idle", venueName };
+    const lines = order.lines.filter((l) => l.status !== "void");
+    const { total } = orderTotals(lines, order.discount, order.taxIncluded);
+    if (state === "paying") {
+        const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
+        return {
+            state,
+            venueName,
+            currency,
+            lines: lines.map((l) => ({ quantity: l.quantity, name: l.name, total: lineTotal(l) })),
+            total,
+            paid,
+            amount: input.amount ?? Math.max(0, total - paid)
+        };
+    }
+    const tip = order.payments.reduce((s, p) => s + p.tip, 0);
+    return {
+        state,
+        venueName,
+        currency,
+        total: total + tip,
+        change: changeOf(order.payments),
+        link: input.link,
+        until: new Date((order.closedAt?.getTime() ?? now) + THANKS_MS).toISOString()
+    };
 }

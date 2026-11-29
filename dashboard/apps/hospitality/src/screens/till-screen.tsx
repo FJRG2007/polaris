@@ -31,6 +31,7 @@ import { voidOrderAction } from "../actions/orders";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
+import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
 
@@ -334,6 +335,7 @@ export function PayDialog(props: {
     );
     const tip = tipPercent !== null ? Math.round((due * tipPercent) / 100) : (parsePrice(tipTyped) ?? 0);
     const total = due + tip;
+    const [screen, setScreen] = useCustomerScreen(props.venueId, props.order.id, total);
     // Cash that settles the whole rest of the check rounds to the venue's step; the
     // server works out the same rounding itself and never takes it from here.
     const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
@@ -410,6 +412,7 @@ export function PayDialog(props: {
                 ) : (
                 <div className="flex max-h-[75dvh] flex-col gap-3 overflow-y-auto">
                     <TaxRows totals={props.order.totals} money={money} />
+                    <CustomerScreenPicker screen={screen} onChange={setScreen} />
                     <div className="grid grid-cols-3 gap-1.5">
                         {(["whole", "items", "even"] as const).map((m) => (
                             <Button className={TOUCH} key={m} size="sm" variant={mode === m ? "primary" : "outline"} aria-pressed={mode === m} onClick={() => setMode(m)}>
