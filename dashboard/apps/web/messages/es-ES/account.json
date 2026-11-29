@@ -2792,6 +2792,30 @@
                 "add": "Añadir",
                 "remove": "Quitar {app}",
                 "windowsOnly": "Por ahora solo Polaris para escritorio en Windows lo sabe."
+            },
+            "transfer": {
+                "export": "Exportar",
+                "import": "Importar",
+                "imported": "Perfil importado. Sus acciones propias siguen apagadas hasta que las enciendas abajo.",
+                "not-a-profile": "Ese archivo no es un perfil de Polaris.",
+                "other-plugin": "Ese perfil es de otro dispositivo.",
+                "full": "Un plugin puede tener hasta 16 perfiles además de Principal.",
+                "too-many-actions": "Ese perfil trae más acciones propias de las que caben.",
+                "too-big": "Ese archivo es demasiado grande para un perfil.",
+                "failed": "No se pudo guardar o leer el perfil."
+            },
+            "sync": {
+                "title": "En tu cuenta",
+                "hint": "Tus perfiles son los mismos en cada ordenador donde inicies sesión. Principal se queda en cada uno.",
+                "busy": "Sincronizando...",
+                "done": "Al día a las {time}.",
+                "now": "Sincronizar",
+                "copies": "{count, plural, one {Un perfil cambió aquí y en otro ordenador, así que se guardan ambas versiones.} other {# perfiles cambiaron aquí y en otro ordenador, así que se guardan ambas versiones.}}",
+                "error": {
+                    "offline": "No se pudo contactar con Polaris. Tus perfiles están a salvo aquí y se sincronizan la próxima vez.",
+                    "app": "Esta app no pudo entregar sus perfiles. Inténtalo de nuevo o actualiza Polaris para escritorio.",
+                    "account": "Tu cuenta no respondió. Tus perfiles están a salvo aquí y se sincronizan la próxima vez."
+                }
             }
         },
         "action": {
@@ -2962,7 +2986,10 @@
                 "title": "¿Borrar \"{name}\"?",
                 "hint": "Los botones que la ejecutan no harán nada.",
                 "confirm": "Borrar"
-            }
+            },
+            "importedOff": "Sin activar",
+            "turnOn": "Encender",
+            "disabledRun": "Esta acción llegó con un perfil importado. Enciéndela primero."
         },
         "replica": {
             "library": "Acciones",
@@ -2975,7 +3002,8 @@
             "noMatch": "Ninguna acción coincide.",
             "press": "Pulsar",
             "swap": "Cambiar con",
-            "holds": "{name}: {value}"
+            "holds": "{name}: {value}",
+            "page": "Página {index} de {count}, como en el aparato"
         },
         "look": {
             "choose": "Elegir imagen",

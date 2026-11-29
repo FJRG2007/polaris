@@ -44,6 +44,7 @@ model User {
     translateHistory  TranslateHistory[]
     translateGlossaries TranslateGlossary[]
     translateKeepList TranslateKeepList?
+    devicePluginProfiles DevicePluginProfile[]
     polarToolGrants   PolarToolGrant[]
     polarChatCalls    PolarChatCall[]
     polarCommentCalls PolarCommentCall[]
@@ -18970,6 +18971,26 @@ model TranslateKeepList {
     user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     terms     Json     @default("[]")
     updatedAt DateTime @updatedAt
+}
+
+// A device plugin's profile kept on the account (Polaris for desktop's
+// Stream 100 profiles), so every computer signed in to it has the same ones.
+// `revision` goes up by one on every change and a change made from an older
+// one is refused. A deleted profile keeps its row with no file, so the other
+// computers delete it too; those rows go after 180 days.
+model DevicePluginProfile {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    userId    String    @db.Uuid
+    user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    plugin    String
+    profileId String
+    revision  Int
+    file      Json?
+    deletedAt DateTime?
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+
+    @@unique([userId, plugin, profileId])
 }
 
 // A badge an administrator made for this instance: a name, a sentence and one

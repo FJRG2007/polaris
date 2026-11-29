@@ -8,13 +8,15 @@
  * use, as Stream Deck's editor changes the profile it shows.
  */
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
-import { Copy, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Copy, Download, Pencil, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import type { PluginsBridge } from "@/lib/device-plugins-client";
+import { syncPluginProfiles, type ProfileSyncOutcome } from "@/lib/device-plugin-profile-sync";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useDisplayFormat } from "@/components/display-format";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, settingType, Switch, useToast } from "@polaris/ui";
-import { DEFAULT_PLUGIN_PROFILE, MAX_PLUGIN_PROFILES, pluginProgramKey, type PluginProfileRequest, type PluginProfileRules, type PluginProfilesView } from "@polaris/core/device-plugins";
+import { DEFAULT_PLUGIN_PROFILE, MAX_PLUGIN_PROFILES, pluginProgramKey, type PluginProfileRequest, type PluginProfileRules, type PluginProfileTransfer, type PluginProfilesView } from "@polaris/core/device-plugins";
 
 type Words = ReturnType<typeof useTranslations<"account">>;
 
@@ -191,6 +193,7 @@ function AppsRule({ apps, disabled, onChange }: { apps: readonly string[]; disab
 
 export function PluginProfiles({ bridge, id, profiles }: { bridge: PluginsBridge; id: string; profiles: PluginProfilesView }) {
     const t = useTranslations("account");
+    const format = useDisplayFormat();
     const toast = useToast();
     const [confirm, confirmElement] = useConfirm();
     const [ask, setAsk] = useState<NameAsk | null>(null);
@@ -202,7 +205,7 @@ export function PluginProfiles({ bridge, id, profiles }: { bridge: PluginsBridge
         setOptimistic(null);
     }
 
-    const send = (request: PluginProfileRequest): Promise<{ ok: true; id: string | null } | { ok: false; error: string }> =>
+    const send = (request: PluginProfileRequest | PluginProfileTransfer): Promise<{ ok: true; id: string | null } | { ok: false; error: string }> =>
         (bridge.profile?.(id, request) ?? Promise.resolve(null))
             .then((answer) => {
                 const read = answer as { ok?: unknown; id?: unknown; error?: unknown } | null;
@@ -211,6 +214,49 @@ export function PluginProfiles({ bridge, id, profiles }: { bridge: PluginsBridge
             })
             .catch(() => ({ ok: false as const, error: "failed" }));
     const failure = (error: string) => say(t, error === "name-taken" ? "name.taken" : error === "full" ? "full" : "failed");
+
+    // Kept on the account: a round when the page opens, after each change made here, and on demand.
+    const [syncState, setSyncState] = useState<{ readonly busy: boolean; readonly last: ProfileSyncOutcome | null; readonly at: number | null }>({ busy: false, last: null, at: null });
+    const syncing = useRef(false);
+    const again = useRef(false);
+    const runSync = useCallback(async () => {
+        if (!profiles.sync) return;
+        if (syncing.current) {
+            again.current = true;
+            return;
+        }
+        syncing.current = true;
+        setSyncState((before) => ({ ...before, busy: true }));
+        let outcome: ProfileSyncOutcome;
+        do {
+            again.current = false;
+            outcome = await syncPluginProfiles(bridge, id);
+        } while (again.current);
+        syncing.current = false;
+        setSyncState({ busy: false, last: outcome, at: outcome.ok ? Date.now() : null });
+        if (outcome.ok && outcome.copies > 0) toast.show({ title: say(t, "sync.copies", { count: outcome.copies }) });
+    }, [bridge, id, profiles.sync, t, toast]);
+    useEffect(() => {
+        void runSync();
+        // Only on opening the page (and for another plugin); later rounds follow changes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, profiles.sync]);
+    const changedHere = () => void runSync();
+
+    const transfer = (request: PluginProfileTransfer) =>
+        void send(request).then((answer) => {
+            if (answer.ok) {
+                if (request.op === "import") {
+                    if (answer.id) void send({ op: "pick", profile: answer.id });
+                    toast.show({ title: say(t, "transfer.imported") });
+                    changedHere();
+                }
+                return;
+            }
+            if (answer.error === "cancelled") return;
+            const known = ["not-a-profile", "other-plugin", "full", "too-many-actions", "too-big"];
+            toast.show({ title: say(t, `transfer.${known.includes(answer.error) ? answer.error : "failed"}`) });
+        });
 
     const manual = optimistic && "manual" in optimistic ? (optimistic.manual ?? null) : profiles.manual;
     const activeId = manual ?? profiles.active.id;
@@ -236,7 +282,7 @@ export function PluginProfiles({ bridge, id, profiles }: { bridge: PluginsBridge
         if (!active) return;
         setOptimistic((before) => ({ ...before, rules: next }));
         void send({ op: "rules", profile: active.id, rules: next }).then((answer) => {
-            if (answer.ok) return;
+            if (answer.ok) return changedHere();
             setOptimistic(null);
             toast.show({ title: failure(answer.error) });
         });
@@ -253,6 +299,7 @@ export function PluginProfiles({ bridge, id, profiles }: { bridge: PluginsBridge
                 const answer = await send({ op: "create", name, ...(from === undefined ? {} : { from }) });
                 if (!answer.ok) return failure(answer.error);
                 if (answer.id) void send({ op: "pick", profile: answer.id });
+                changedHere();
                 return null;
             }
         });
@@ -266,7 +313,9 @@ export function PluginProfiles({ bridge, id, profiles }: { bridge: PluginsBridge
             taken: names.filter((name) => name !== active.name),
             run: async (name) => {
                 const answer = await send({ op: "rename", profile: active.id, name });
-                return answer.ok ? null : failure(answer.error);
+                if (!answer.ok) return failure(answer.error);
+                changedHere();
+                return null;
             }
         });
     };
@@ -278,6 +327,7 @@ export function PluginProfiles({ bridge, id, profiles }: { bridge: PluginsBridge
             if (!ok) return;
             const answer = await send({ op: "delete", profile: active.id });
             if (!answer.ok) toast.show({ title: failure(answer.error) });
+            else changedHere();
         })();
     };
 
@@ -317,7 +367,39 @@ export function PluginProfiles({ bridge, id, profiles }: { bridge: PluginsBridge
                     {say(t, "delete")}
                 </Button>
             </div>
+            {profiles.transfer ? (
+                <div className="flex min-w-0 flex-wrap gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => transfer({ op: "export", profile: activeId })}>
+                        <Download className="size-4 shrink-0" aria-hidden="true" />
+                        {say(t, "transfer.export")}
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={full} title={full ? say(t, "full") : undefined} onClick={() => transfer({ op: "import" })}>
+                        <Upload className="size-4 shrink-0" aria-hidden="true" />
+                        {say(t, "transfer.import")}
+                    </Button>
+                </div>
+            ) : null}
             <p className={settingType.hint}>{say(t, "editsInUse", { name: activeName })}</p>
+            {profiles.sync ? (
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                    <div className="min-w-0 flex-1 basis-48">
+                        <p className={cn(settingType.body, "font-medium")}>{say(t, "sync.title")}</p>
+                        <p className={cn(settingType.hint, "break-words")} aria-live="polite">
+                            {syncState.busy
+                                ? say(t, "sync.busy")
+                                : syncState.last && !syncState.last.ok
+                                  ? say(t, `sync.error.${syncState.last.error}`)
+                                  : syncState.at
+                                    ? say(t, "sync.done", { time: format.time(syncState.at) })
+                                    : say(t, "sync.hint")}
+                        </p>
+                    </div>
+                    <Button size="sm" variant="secondary" disabled={syncState.busy} onClick={() => void runSync()}>
+                        <RefreshCw className={cn("size-4 shrink-0", syncState.busy && "animate-spin")} aria-hidden="true" />
+                        {say(t, "sync.now")}
+                    </Button>
+                </div>
+            ) : null}
             {active && rules ? (
                 <div className="flex min-w-0 flex-col border-t border-border pt-2">
                     <p className={cn(settingType.body, "font-medium")}>{say(t, "rules.title", { name: active.name })}</p>

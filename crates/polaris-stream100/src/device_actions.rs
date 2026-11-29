@@ -97,9 +97,12 @@ impl DeviceAction {
     }
 }
 
+/// A name in English and Spanish.
+type Names = (String, String);
+
 /// Every `device:` action with its name on the page and on the screen
 /// (shorter, a column fits about twelve characters), in English and Spanish.
-fn catalog() -> Vec<(String, (String, String), (String, String))> {
+fn catalog() -> Vec<(String, Names, Names)> {
     let fixed = |id: &str, page: (&str, &str), screen: (&str, &str)| {
         (
             format!("{PREFIX}{id}"),
