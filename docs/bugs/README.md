@@ -136,3 +136,6 @@ Security findings are not kept here; they live in
 | BUG-0126 | Sealed messages drawn as empty rows while they were being opened | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/sealed-receipts.ts | 2026-11-29 |
 | BUG-0127 | "Read" shown for a sealed message the recipient had not opened | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-11-29 |
 | BUG-0128 | Messages "Not sent" right after turning encryption on in a chat | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/outbox.ts | 2026-11-29 |
+| BUG-0129 | Restarting into a desktop update closed Polaris and it never came back | Desktop | Fixed, watching | clients/desktop/src/main/updates.ts | 2026-11-30 |
+| BUG-0130 | An update through the release's installer left Polaris closed | Desktop | Fixed, watching | clients/desktop/src/main/updates.ts | 2026-11-30 |
+| BUG-0131 | A failed desktop update said nothing and left no trace | Desktop | Fixed, watching | clients/desktop/src/main/updates.ts, clients/desktop/src/main/index.ts | 2026-11-30 |

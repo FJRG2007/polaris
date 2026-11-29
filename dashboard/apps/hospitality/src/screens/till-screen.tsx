@@ -103,7 +103,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                         <Printer aria-hidden /> {t("till.zPrintAgain")}
                     </Button>
                 </div>
-                <Button className={TOUCH} onClick={() => { setClosed(null); load(); }}>{t("till.next")}</Button>
+                <Button className={TOUCH} data-primary-action onClick={() => { setClosed(null); load(); }}>{t("till.next")}</Button>
             </div>
         );
     }
@@ -115,7 +115,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
             <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.openTitle")}</h2>
                 <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" aria-label={t("till.float")} />
-                <Button className={TOUCH} size="lg" disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
+                <Button className={TOUCH} size="lg" data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
                     {t("till.open")}
                 </Button>
             </div>
@@ -133,7 +133,6 @@ export function TillScreen({ manager }: { manager: boolean }) {
         <div className="mx-auto grid w-full max-w-5xl items-start gap-6 p-4 sm:p-6 lg:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-4" aria-labelledby="hospitality-till-shift">
                 <h2 id="hospitality-till-shift" className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
-                <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
                 <OpenChecks
                     checks={checks}
                     money={money}
@@ -144,6 +143,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             .catch(fail)
                     }
                 />
+                <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
                 <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} tenders={venue.tenders ?? []} />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} country={venue.country ?? ""} />
             </section>
@@ -166,7 +166,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     }}
                 />
             ) : null}
-            <section className="flex min-w-0 flex-col gap-4">
+            {/* Nothing left to collect: on a phone, closing the day is what this screen is for, so it comes first. */}
+            <section className={cn("flex min-w-0 flex-col gap-4", checks.length === 0 && "max-lg:order-first")}>
                 <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
                     <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
                     <div className="flex gap-2">
@@ -203,11 +204,12 @@ export function TillScreen({ manager }: { manager: boolean }) {
                         {t("till.record")}
                     </Button>
                 </div>
-                <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+                <div className={cn("flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4", checks.length === 0 && "max-lg:order-first")}>
                     <h3 className="text-base font-semibold">{t("till.closeTitle")}</h3>
                     <p className="text-sm text-muted-foreground">{t("till.closeHint")}</p>
                     <Input inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} placeholder="0,00" aria-label={t("till.counted")} />
                     <Button className={TOUCH}
+                        data-primary-action={checks.length === 0 || undefined}
                         disabled={countCents === null}
                         onClick={() => (checks.length > 0 ? setConfirmClose(true) : closeNow())}
                     >
@@ -249,7 +251,7 @@ function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; 
         <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
             <h3 className="text-base font-semibold">{t("till.checksTitle")}</h3>
             {props.checks.length === 0 ? <p className="text-sm text-muted-foreground">{t("till.checksEmpty")}</p> : null}
-            {props.checks.map((c) => (
+            {props.checks.map((c, i) => (
                 <div key={c.order.id} className="flex min-h-11 min-w-0 items-center gap-3 border-t border-border/60 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate font-medium" title={c.place}>{c.place || t("till.noPlace")}</span>
@@ -262,7 +264,7 @@ function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; 
                             <X aria-hidden /> {t("void.close")}
                         </Button>
                     ) : (
-                        <Button className={TOUCH} variant="outline" onClick={() => props.onCollect(c.order)}>
+                        <Button className={TOUCH} variant="outline" data-primary-action={i === 0 || undefined} onClick={() => props.onCollect(c.order)}>
                             <Banknote aria-hidden /> {t("till.collect")}
                         </Button>
                     )}
@@ -477,6 +479,11 @@ export function PayDialog(props: {
                 <DialogHeader>
                     <DialogTitle>{t("pay.title", { amount: money(total) })}</DialogTitle>
                 </DialogHeader>
+                {/* The figure the customer is told: read at arm's length, like the pay screen of any till. */}
+                <div className="flex min-w-0 items-baseline justify-between gap-3">
+                    <span className="text-sm text-muted-foreground">{t("order.due")}</span>
+                    <span className="whitespace-nowrap text-4xl font-semibold tabular-nums tracking-tight" data-testid="pay-due">{money(due)}</span>
+                </div>
                 {onAccount ? (
                     <div className="max-h-[75dvh] overflow-y-auto">
                         <AccountPicker venueId={props.venueId} amount={due} money={money} disabled={pending} onPick={(account) => pay("account", 0, account.id)} onBack={() => setOnAccount(false)} />
@@ -493,7 +500,7 @@ export function PayDialog(props: {
                     <CustomerScreenPicker screen={screen} onChange={setScreen} />
                     <div className="grid grid-cols-3 gap-2" role="group" aria-label={t("pay.modeLabel")}>
                         {(["whole", "items", "even"] as const).map((m) => (
-                            <Button className={TOUCH} key={m} size="sm" variant={mode === m ? "primary" : "outline"} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                            <Button className={cn(TOUCH, mode === m && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")} key={m} size="sm" variant="outline" aria-pressed={mode === m} onClick={() => setMode(m)}>
                                 <span className="truncate">{t(`pay.modes.${m}`)}</span>
                             </Button>
                         ))}
@@ -585,7 +592,7 @@ export function PayDialog(props: {
                             ) : null}
                             {typed !== null && typed > cashTotal ? <p className="text-lg font-semibold">{t("pay.change", { amount: money(changeDue(cashTotal, typed)) })}</p> : null}
                             {typed !== null && typed < cashTotal && typed > 0 ? <p className="text-sm text-muted-foreground">{t("pay.short", { amount: money(cashTotal - typed) })}</p> : null}
-                            <Button className={TOUCH} size="lg" disabled={pending} onClick={() => pay("card", 0)}>
+                            <Button className={TOUCH} size="lg" data-primary-action disabled={pending} onClick={() => pay("card", 0)}>
                                 <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
                             </Button>
                             {offersBizum(props.country) ? (

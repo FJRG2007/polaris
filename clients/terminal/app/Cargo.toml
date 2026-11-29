@@ -269,6 +269,7 @@ pterm_ripgrep.workspace = true
 pterm_managed_secrets.workspace = true
 pterm_multi_agent_client.workspace = true
 local_control.workspace = true
+polar_agent.workspace = true
 polaris_relay.workspace = true
 gethostname = "1.1.0"
 hashbrown.workspace = true
@@ -509,6 +510,8 @@ codebase_index_persistence = ["full_source_code_embedding"]
 well_known_mcp_ids = []
 factory_mcp = []
 default = [
+    # The vendor's cloud agents, Oz, handoff, remote control and billing features are
+    # left out: they need the vendor's servers, and this build talks to Polaris.
     "agent_mode",
     "osc_hyperlinks",
     "viewing_shared_sessions",
@@ -592,7 +595,6 @@ default = [
     "integration_command",
     "artifact_command",
     "conversation_api",
-    "cloud_environments",
     "create_environment_slash_command",
     "code_review_find",
     "async_find",
@@ -601,9 +603,6 @@ default = [
     "fork_from_command",
     "context_window_usage_v2",
     "context_window_usage_breakdown",
-    "ambient_agents_command_line",
-    "ambient_agents_image_upload",
-    "scheduled_ambient_agents",
     "pterm_managed_secrets",
     "v4a_file_diffs",
     "classic_completions",
@@ -615,19 +614,11 @@ default = [
     "agent_onboarding",
     "account_first_onboarding",
     "global_search",
-    "cloud_conversations",
     "list_skills",
     "ask_user_question",
     "bundled_skills",
-    "ambient_agents_rtc",
-    "cloud_mode",
-    "cloud_mode_from_local_session",
-    "cloud_mode_image_context",
     "agent_mode_computer_use",
     "background_computer_use",
-    "oz_platform_skills",
-    "oz_identity_federation",
-    "sync_ambient_plans",
     "conversation_artifacts",
     "agent_view",
     "agent_view_block_context",
@@ -636,7 +627,6 @@ default = [
     "inline_history_menu",
     "inline_model_selector",
     "restore_prompt_on_inline_model_selector_search",
-    "oz_launch_modal",
     "open_pterm_launch_modal",
     "orchestration_launch_modal",
     "agent_cli_launch_modal",
@@ -644,7 +634,6 @@ default = [
     "richtext_multiselect",
     "inline_profile_selector",
     "web_fetch_ui",
-    "oz_changelog_updates",
     "skill_arguments",
     "incremental_auto_reload",
     "active_conversation_requires_interaction",
@@ -678,7 +667,6 @@ default = [
     "pinned_tabs",
     "agent_harness",
     "hoa_onboarding_flow",
-    "hoa_remote_control",
     "codex_notifications",
     "codex_plugin",
     "trim_trailing_blank_lines",
@@ -686,25 +674,16 @@ default = [
     "settings_file",
     "directory_tab_colors",
     "git_credential_refresh",
-    "oz_handoff",
-    "handoff_local_cloud",
     "pending_user_query_indicator",
     "queue_slash_command",
     "queued_prompts_v2",
-    "cloud_mode_input_v2",
-    "cloud_mode_setup_v2",
-    "handoff_cloud_cloud",
     "remote_codebase_indexing",
     "solo_user_byok",
     "custom_model_routers",
     "supergrok",
     "gemini_enterprise",
-    "billing_and_usage_page_v2",
-    "remote_code_review",
     "git_operations_in_code_review",
     "terminal_lifecycle_recovery",
-    "cloud_runners",
-    "cloud_agent_runners",
     "file_backed_execution_profiles",
     "well_known_mcp_ids",
     "factory_mcp",

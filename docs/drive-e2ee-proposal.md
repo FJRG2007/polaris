@@ -1,6 +1,8 @@
 # Drive end-to-end encryption: proposal
 
-Status: proposal, 2026-11-29. Nothing here is built.
+Status: in progress since 2026-11-29, off everywhere (`DRIVE_E2EE_DEFAULT_ON`
+in `lib/drive/e2ee/policy.ts`, plus each account's own switch). See
+"Implementation" at the end for what is built.
 
 Owner decisions this starts from: the whole personal Drive becomes zero
 knowledge (the server never sees a file's contents or its name); nothing the
@@ -299,6 +301,33 @@ About 34 agent days, then the audit.
    drives on the instance's own storage? Recommended: accept, with the
    consequence stated when the storage is chosen.
 9. External cryptographic audit before general launch? Recommended: yes.
+
+## Implementation
+
+Owner decisions taken (2026-11-29): the whole personal Drive; zero loss of
+features; on unshare, keys rotate for future writes and a "Re-encrypt now"
+action re-encrypts the past (5); Polar and MCP tools read an item only with a
+grant approved from another of the owner's own devices, per item and time
+limited (6); Google integrations off inside an encrypted Drive (6); recovery
+kit saved before migration (3); 14-day holding area (4); Padme on (7); NAS
+sources allowed (8).
+
+One change from 3.13: the organisation quorum that could rebuild `AK` was
+removed (VULN-0056), so `DK` is sealed under `AK` and inherits exactly the
+person's own locks (password, device, passkey PRF, QR approval, the recovery
+kit). The kit gate checks the chat recovery-code lock for the current `AK`
+version.
+
+| Milestone | State |
+| --- | --- |
+| Crypto core: content format, key commitment, seekable chunks, Padme, key wraps, sealed names and tags, signed records, grant keys (`chat-crypto` `drive-content`, `drive-keys`) | Built, tested |
+| Key management: `DriveE2eeAccount`, the route `/api/drive/e2ee`, the browser half (`lib/drive/e2ee/key-client.ts`), the kit gate, turn on/off | Built, tested; no screen yet |
+| Migration ledger (`DriveE2eeItem`) and purge rules (14 days, never while reverting) | Ledger and rules built; the sweep that seals and purges is not |
+| Agent grants (`DriveE2eeGrant`): request, approve from another session, expiry, key destruction | Built, tested; not wired into Polar or MCP tools yet |
+| Upload, download, listing, thumbnails, Service Worker seeking | Not started |
+| Sharing to people and by link, unshare rotation, "Re-encrypt now" | Not started |
+| Search index and segments, Office, versions | Not started |
+| Settings screen (switch, kit check, grant approvals) | Not started |
 
 ## References
 

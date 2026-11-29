@@ -9,7 +9,7 @@
  * hidden tab keeps the signal and spends it when it is shown again.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 /** Whether a frame names something this screen draws: `only` its topics, or anything but the customer screen and the device list. */
 export function framesFor(data: unknown, only?: readonly string[]): boolean {
@@ -52,32 +52,8 @@ export function useHospitalityLive(venueId: string | null, reload: () => void, o
     }, [venueId, topics]);
 }
 
-export type HospitalityMode = "standard" | "basic";
-
-const MODE_KEY = "hospitality:mode";
-
 /**
  * Standard (the Polaris look) or basic (big targets, few words) - remembered on
- * this device, so a tablet at the bar stays basic for whoever picks it up.
+ * this device, shared by every screen on the page (`view-prefs`).
  */
-export function useHospitalityMode(): [HospitalityMode, (mode: HospitalityMode) => void] {
-    const [mode, setMode] = useState<HospitalityMode>("standard");
-    useEffect(() => {
-        try {
-            if (localStorage.getItem(MODE_KEY) === "basic") setMode("basic");
-        } catch {
-            // Storage blocked: the standard view.
-        }
-    }, []);
-    return [
-        mode,
-        (next) => {
-            setMode(next);
-            try {
-                localStorage.setItem(MODE_KEY, next);
-            } catch {
-                // Storage blocked: the choice lasts this visit.
-            }
-        }
-    ];
-}
+export { useHospitalityMode, type HospitalityMode } from "./view-prefs";

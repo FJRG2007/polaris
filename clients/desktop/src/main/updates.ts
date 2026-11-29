@@ -30,6 +30,7 @@
 
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { perfEvent } from "./perf-watch";
 import { downloadSetup, retryDelay } from "./setup-install";
 import { markRelaunch } from "./relaunch";
 import { replaceAppImage } from "./appimage";
@@ -38,7 +39,7 @@ import { app, autoUpdater, net, powerMonitor } from "electron";
 import { developerSigned } from "./mac-signature";
 import type { UpdateCheck } from "@/shared/update-check";
 import { describeNetError, netErrorCode } from "./reachability";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { appImageAsset, CHECKSUMS, macFeedName, newerRelease, parseChecksums, releaseSource, type Release } from "./releases";
 
 /** Often enough that a release reaches an app left open all day the same
@@ -69,6 +70,36 @@ export interface Update {
 /** How this copy can be replaced: by Squirrel (Windows or macOS), by writing
  *  the AppImage it runs from, or not at all. */
 type Installer = { readonly kind: "squirrel"; } | { readonly kind: "appimage"; readonly path: string; } | { readonly kind: "page"; };
+
+/**
+ * What opens this copy again once it has quit into an update Squirrel.Windows
+ * installed: its `Update.exe`, which waits for this process to end and then
+ * starts the newest version it holds. Electron's `quitAndInstall()` runs the
+ * same command, but through one Update.exe slot it shares with the download:
+ * while a check or a newer download is in flight it refuses ("AutoUpdater
+ * process with arguments ... is already running", thrown inside a promise
+ * nobody reads) and quits anyway, so the app closed and never came back
+ * (docs/bugs/BUG-0129-desktop-update-restart-does-not-reopen.md).
+ */
+export function squirrelRestart(execPath: string): { readonly command: string; readonly args: readonly string[]; } {
+    return { command: resolve(dirname(execPath), "..", "Update.exe"), args: ["--processStartAndWait", basename(execPath)] };
+}
+
+/**
+ * What the release's installer runs with: nothing. Squirrel's Setup.exe opens
+ * the app itself after an install unless it is `--silent` (`invokePostInstall`
+ * in Squirrel.Windows' UpdateManager.ApplyReleases.cs returns before starting
+ * it when `silentInstall`), so a silent install over this copy left it closed
+ * (docs/bugs/BUG-0130-desktop-installer-fallback-does-not-reopen.md).
+ */
+export const SETUP_ARGS: readonly string[] = [];
+
+/** One line in `logs/perf.log` per step of an update, so a failed one can be
+ *  read after the fact: which way it went and where it stopped, never a path
+ *  or a message. */
+function trace(step: string, fields: Readonly<Record<string, string | number | boolean>> = {}): void {
+    perfEvent("app-update", { step, from: app.getVersion(), ...fields });
+}
 
 async function installer(): Promise<Installer> {
     if (!app.isPackaged) return { kind: "page" };
@@ -106,12 +137,16 @@ export interface FirstCheck {
     /** After a check said "downloading": settles once that download is
      *  installed or has failed, with what it came to. Never throws. */
     readonly downloaded: () => Promise<UpdateCheck>;
+    /** Try a failed update again now, without waiting out the pause after a
+     *  failure (`retryDelay`): the "Try again" of the notice that said it
+     *  failed. Never throws. */
+    readonly retry: () => Promise<UpdateCheck>;
 }
 
 /**
  * When Squirrel cannot check for, download or apply an update on Windows, the
  * release's installer is downloaded, checked against its checksums and made
- * the update's restart: it runs silently over this install at the same moment
+ * the update's restart: it runs over this install at the same moment
  * an installed update would restart, so nobody is asked to download anything.
  * `failed` hears only when that did not work either - an antivirus holding the
  * files is the usual cause - with the reason, in place of `found`'s
@@ -125,12 +160,14 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
     let ended: (installed: boolean) => void = () => undefined;
     let checkNow: () => Promise<UpdateCheck> = async () => ({ kind: "unsupported" });
     let downloaded: () => Promise<UpdateCheck> = async () => ({ kind: "unsupported" });
+    let retry: () => Promise<UpdateCheck> = async () => ({ kind: "unsupported" });
     const first: FirstCheck = {
         asked: new Promise((resolve) => (ready = resolve)),
         installing: new Promise((resolve) => (began = resolve)),
         installed: new Promise((resolve) => (ended = resolve)),
         checkNow: () => checkNow(),
-        downloaded: () => downloaded()
+        downloaded: () => downloaded(),
+        retry: () => retry()
     };
     const source = releaseSource(repository);
     if (!source) {
@@ -173,24 +210,31 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
             failures += 1;
             retryAt = Date.now() + retryDelay(failures);
             console.error(`Polaris ${version} did not install through Squirrel (try ${failures}): ${reason || "no reason given"}`);
+            trace("squirrel-failed", { to: version, try: failures });
             void viaSetup(release).then(
-                (setup) => installed(version, setup),
+                (setup) => {
+                    trace("setup-ready", { to: version });
+                    installed(version, setup);
+                },
                 (caught: unknown) => {
                     const why = `${reason || "Squirrel stopped without saying why."} The installer did not either: ${caught instanceof Error ? caught.message : String(caught)}`;
                     console.error(`Polaris ${version}: ${why}`);
+                    trace("setup-failed", { to: version });
                     if (failed) failed(update, { reason: why });
                     else found(update);
                 }
             );
             return;
         }
+        trace("page", { to: version, broke });
         found(update);
     };
 
     /**
      * The release's installer, downloaded and checked; resolves with what runs
-     * it. `--silent` is Squirrel.Windows' Setup.exe flag for an install with no
-     * window; it then starts the new version itself.
+     * it. Run without `--silent` (`SETUP_ARGS`): it shows its own progress and
+     * opens the new version when it is done. A start that fails throws, so the
+     * press that asked for it hears why and this copy stays open.
      */
     const viaSetup = async (release: Release): Promise<() => void> => {
         const path = await downloadSetup({
@@ -202,11 +246,13 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
         });
         return () => {
             try {
-                spawn(path, ["--silent"], { detached: true, stdio: "ignore", windowsHide: false }).unref();
+                spawn(path, [...SETUP_ARGS], { detached: true, stdio: "ignore", windowsHide: false }).unref();
             } catch (caught) {
                 console.error(`Polaris ${release.version}: the installer did not start: ${String(caught)}`);
-                return;
+                trace("restart-failed", { to: release.version, via: "setup" });
+                throw new Error(`The installer of Polaris ${release.version} did not start.`, { cause: caught });
             }
+            trace("restart", { to: release.version, via: "setup" });
             app.quit();
         };
     };
@@ -237,8 +283,35 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
             if (!version) return;
             failures = 0;
             handed = null;
-            installed(version, () => autoUpdater.quitAndInstall());
+            trace("installed", { to: version, via: "squirrel" });
+            installed(version, () => restartSquirrel(version));
         });
+    };
+
+    /**
+     * Into the version Squirrel installed. Squirrel.Mac applies the update as
+     * the app quits and opens it again, which only `quitAndInstall()` asks for.
+     * On Windows the update is in place already and all that is left is to
+     * open it once this process ends: that is asked of `Update.exe` directly
+     * (`squirrelRestart`), since Electron's own call refuses while a newer
+     * download is in flight and quits without it.
+     */
+    const restartSquirrel = (version: string) => {
+        if (process.platform !== "win32") {
+            trace("restart", { to: version, via: "squirrel" });
+            autoUpdater.quitAndInstall();
+            return;
+        }
+        const { command, args } = squirrelRestart(process.execPath);
+        try {
+            spawn(command, [...args], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+        } catch (caught) {
+            console.error(`Polaris ${version}: Update.exe did not start: ${String(caught)}`);
+            trace("restart-failed", { to: version, via: "squirrel" });
+            throw new Error(`Polaris could not restart into ${version}.`, { cause: caught });
+        }
+        trace("restart", { to: version, via: "squirrel" });
+        app.quit();
     };
 
     const viaSquirrel = (release: Release) => {
@@ -257,7 +330,9 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
         await replaceAppImage(path, `${folder}/${encodeURIComponent(asset.name)}`, { size: asset.size, sha256 }, (url, init) =>
             net.fetch(url, { ...init, credentials: "omit", cache: "no-store" })
         );
+        trace("installed", { to: release.version, via: "appimage" });
         installed(release.version, () => {
+            trace("restart", { to: release.version, via: "appimage" });
             app.relaunch({ execPath: path, args: process.argv.slice(1) });
             app.quit();
         });
@@ -299,6 +374,7 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
             let settle: (check: UpdateCheck) => void = () => undefined;
             outcome = { done: new Promise((resolve) => (settle = resolve)), settle: (check) => settle(check) };
             began(release.version);
+            trace("found", { to: release.version, via: mode.kind });
             if (mode.kind === "appimage") {
                 void viaAppImage(release, mode.path).catch(() => fallBack());
                 return { kind: "downloading", version: release.version };
@@ -322,6 +398,11 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
     // Nothing in flight any more: it ended before the page asked, and a check
     // says what it ended as - installed and waiting, or its page.
     downloaded = () => outcome?.done ?? checkNow();
+    retry = () => {
+        retryAt = 0;
+        trace("retry");
+        return checkNow();
+    };
 
     // Nothing began: settled here, and later rounds are nobody's start.
     const settle = () => {

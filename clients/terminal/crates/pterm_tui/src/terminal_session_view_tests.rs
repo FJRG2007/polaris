@@ -314,7 +314,8 @@ fn upgrade_slash_command_is_always_available_and_opens_the_upgrade_page() {
         view.update(&mut app, |view, ctx| {
             view.input_view
                 .update(ctx, |input, ctx| input.set_text("/upgrade", ctx));
-            assert!(matches!(
+            // Not offered in the menu any more; the handler still opens the page when run.
+            assert!(!matches!(
                 view.slash_commands_source
                     .as_ref(ctx)
                     .parse_input("/upgrade", ctx),
@@ -353,7 +354,8 @@ fn manage_billing_slash_command_opens_the_default_team_billing_page_for_admins()
         });
 
         view.update(&mut app, |view, ctx| {
-            assert!(matches!(
+            // Not offered in the menu any more, even to admins.
+            assert!(!matches!(
                 view.slash_commands_source
                     .as_ref(ctx)
                     .parse_input("/manage-billing", ctx),

@@ -12,7 +12,7 @@
  * its own order changes, and one timer per plan moves the clocks.
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, WIDE, WIDE_ICON } from "./touch";
 import { useMoney } from "./menu-screen";
 import { useHospitalityT } from "./i18n";
 import { useHospitalityFormat } from "./format";
@@ -25,16 +25,19 @@ import { FOOTPRINT_GAP, clip, collisions, fitLabel, freeSpot, planLayout, spread
 import { Armchair, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
-    // Light mode first (venues work in daylight): 600/700 strokes on a pale tint, and the
-    // state is always paired with its own icon, so color is never the only cue.
-    free: { table: "fill-background stroke-foreground/50", chair: "fill-muted stroke-foreground/50", icon: Armchair },
-    dirty: { table: "fill-stone-500/20 stroke-stone-600", chair: "fill-stone-500 stroke-stone-700", icon: SprayCan },
-    seated: { table: "fill-sky-500/15 stroke-sky-600", chair: "fill-sky-600 stroke-sky-700", icon: Users },
-    pending: { table: "fill-amber-500/25 stroke-amber-600", chair: "fill-amber-600 stroke-amber-700", icon: Hourglass },
-    kitchen: { table: "fill-orange-500/20 stroke-orange-600", chair: "fill-orange-600 stroke-orange-700", icon: ChefHat },
-    served: { table: "fill-emerald-500/20 stroke-emerald-600", chair: "fill-emerald-600 stroke-emerald-700", icon: UtensilsCrossed },
-    billed: { table: "fill-violet-500/25 stroke-violet-600", chair: "fill-violet-600 stroke-violet-700", icon: Receipt },
-    paying: { table: "fill-fuchsia-500/25 stroke-fuchsia-600", chair: "fill-fuchsia-600 stroke-fuchsia-700", icon: CreditCard }
+    // One hue per step of the service, opaque so it stays clean on both themes:
+    // waiting (amber), with the kitchen (blue), served (green), bill (violet),
+    // paying (fuchsia). Chairs stay neutral - a seat taken is ink, not more
+    // colour - so the state is read from the table alone. The state is always
+    // paired with its own icon too, so colour is never the only cue.
+    free: { table: "fill-background stroke-foreground/40", chair: "fill-foreground/45 stroke-foreground/45", icon: Armchair },
+    dirty: { table: "fill-stone-200 stroke-stone-500 dark:fill-stone-500/30 dark:stroke-stone-400", chair: "fill-foreground/45 stroke-foreground/45", icon: SprayCan },
+    seated: { table: "fill-sky-100 stroke-sky-600 dark:fill-sky-500/25 dark:stroke-sky-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Users },
+    pending: { table: "fill-amber-100 stroke-amber-500 dark:fill-amber-400/25 dark:stroke-amber-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Hourglass },
+    kitchen: { table: "fill-blue-100 stroke-blue-600 dark:fill-blue-500/25 dark:stroke-blue-400", chair: "fill-foreground/45 stroke-foreground/45", icon: ChefHat },
+    served: { table: "fill-emerald-100 stroke-emerald-600 dark:fill-emerald-500/25 dark:stroke-emerald-400", chair: "fill-foreground/45 stroke-foreground/45", icon: UtensilsCrossed },
+    billed: { table: "fill-violet-100 stroke-violet-600 dark:fill-violet-500/30 dark:stroke-violet-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Receipt },
+    paying: { table: "fill-fuchsia-100 stroke-fuchsia-600 dark:fill-fuchsia-500/30 dark:stroke-fuchsia-400", chair: "fill-foreground/45 stroke-foreground/45", icon: CreditCard }
 };
 
 type Box = Pick<TableView, "x" | "y" | "width" | "height" | "shape">;
@@ -126,12 +129,19 @@ const TableMark = memo(function TableMark(props: {
             <title>{label}</title>
             {chairs.map((c, i) => (
                 // Chairs with someone on them (covers) are filled, the rest outlined.
-                <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className={i < covers ? style.chair : "fill-background stroke-foreground/50"} />
+                <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className={i < covers ? style.chair : "fill-background stroke-foreground/30"} />
             ))}
             {props.selected ? (
                 <TableShape table={{ ...table, x: table.x - 0.18, y: table.y - 0.18, width: table.width + 0.36, height: table.height + 0.36 }} className="fill-none stroke-primary" />
             ) : null}
             <TableShape table={table} className={style.table} />
+            {late ? (
+                table.shape === "round" ? (
+                    <ellipse cx={table.x + table.width / 2} cy={table.y + table.height / 2} rx={table.width / 2 - 0.1} ry={table.height / 2 - 0.1} strokeWidth={0.08} className="pointer-events-none fill-none stroke-red-600 dark:stroke-red-400" />
+                ) : (
+                    <rect x={table.x + 0.1} y={table.y + 0.1} width={table.width - 0.2} height={table.height - 0.2} rx={0.18} strokeWidth={0.08} className="pointer-events-none fill-none stroke-red-600 dark:stroke-red-400" />
+                )
+            ) : null}
             {fitted.map((row) => (
                 <g key={row.key} data-label-row={row.key}>
                     {row.iconSize > 0 ? (
@@ -264,13 +274,13 @@ function ZoomBar({ zoom, setZoom, children }: { zoom: number; setZoom: (z: numbe
         <div className="flex min-w-0 flex-wrap items-center gap-2">
             {children}
             <div className="ms-auto flex shrink-0 items-center gap-1">
-                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("floor.zoomOut")} title={t("floor.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom / 1.25))}>
+                <Button className={cn(TOUCH, WIDE_ICON)} variant="outline" size="icon" aria-label={t("floor.zoomOut")} title={t("floor.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom / 1.25))}>
                     <ZoomOut aria-hidden />
                 </Button>
-                <Button className={TOUCH} variant="outline" onClick={() => setZoom(1)}>
+                <Button className={cn(TOUCH, WIDE)} variant="outline" onClick={() => setZoom(1)}>
                     <Maximize aria-hidden /> {t("floor.fit")}
                 </Button>
-                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("floor.zoomIn")} title={t("floor.zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(Math.min(ZOOM_MAX, zoom * 1.25))}>
+                <Button className={cn(TOUCH, WIDE_ICON)} variant="outline" size="icon" aria-label={t("floor.zoomIn")} title={t("floor.zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(Math.min(ZOOM_MAX, zoom * 1.25))}>
                     <ZoomIn aria-hidden />
                 </Button>
             </div>
@@ -401,7 +411,7 @@ export function FloorPlan(props: {
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <ZoomBar zoom={zoom} setZoom={setZoom}>
-                <span className="min-w-0 truncate text-sm text-muted-foreground" title={t("floor.tapHint")}>
+                <span className="min-w-0 truncate text-sm text-muted-foreground 2xl:text-base" title={t("floor.tapHint")}>
                     {/* An empty floor says what to do with it; once checks are open, the count is what is read. */}
                     {props.byTable.size === 0 ? t("floor.tapHint") : t("floor.summary", { free: counts.free, covers: counts.covers })}
                 </span>
@@ -413,7 +423,7 @@ export function FloorPlan(props: {
                         return (
                             <Button
                                 key={q.table.id}
-                                className={`min-h-12 shrink-0 ${TOUCH}`}
+                                className={`min-h-12 shrink-0 ${TOUCH} ${WIDE}`}
                                 variant="outline"
                                 title={label}
                                 onClick={() => (q.order ? props.onCloseEmpty(q.order) : props.onClean(q.table.id))}
@@ -425,7 +435,7 @@ export function FloorPlan(props: {
                     })}
                 </ScrollRow>
             ) : null}
-            <div ref={frame} {...gestures} className="flex min-h-60 min-w-0 flex-1 touch-pan-x touch-pan-y overflow-auto rounded-lg border bg-background">
+            <div ref={frame} {...gestures} data-primary-action className="flex min-h-60 min-w-0 flex-1 touch-pan-x touch-pan-y overflow-auto rounded-lg border bg-background">
                 <svg
                     viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
                     preserveAspectRatio="xMidYMid meet"
@@ -439,15 +449,15 @@ export function FloorPlan(props: {
                     ))}
                 </svg>
             </div>
-            <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-foreground" aria-label={t("floor.legend")}>
+            <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-foreground 2xl:gap-x-5 2xl:text-sm" aria-label={t("floor.legend")}>
                 {(Object.keys(STATE_STYLE) as TableState[]).map((s) => {
                     const Icon = STATE_STYLE[s].icon;
                     return (
                         <li key={s} className="flex items-center gap-1">
-                            <svg viewBox="0 0 1 1" className="size-3 shrink-0" aria-hidden>
+                            <svg viewBox="0 0 1 1" className="size-3 shrink-0 2xl:size-4" aria-hidden>
                                 <rect width={1} height={1} rx={0.2} className={STATE_STYLE[s].table} strokeWidth={0.15} />
                             </svg>
-                            <Icon className="size-3.5 shrink-0" aria-hidden />
+                            <Icon className="size-3.5 shrink-0 2xl:size-5" aria-hidden />
                             {t(`floor.state.${s}`)}
                         </li>
                     );

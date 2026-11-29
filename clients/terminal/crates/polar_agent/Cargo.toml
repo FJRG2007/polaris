@@ -1,0 +1,16 @@
+[package]
+name = "polar_agent"
+edition = "2024"
+description = "Polaris Terminal's agent turn on Polar: one multi-agent request answered by a Polaris instance's OpenAI-compatible endpoint"
+authors.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+futures.workspace = true
+prost-types.workspace = true
+reqwest.workspace = true
+reqwest-eventsource.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+warp_multi_agent_api.workspace = true

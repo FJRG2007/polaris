@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import { PAGE_BLEED } from "@polaris/ui";
 import { TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
+import { PhoneHint, ViewMenu } from "./view-menu";
 
 /** The screens that lay out their own panes; every other one scrolls as a page. */
 const WORKSPACES: ReadonlySet<string> = new Set(["", "service", "kitchen", "calling", "display"]);
@@ -45,6 +46,12 @@ export const DEVICE_FRAME = "flex h-dvh min-w-0 flex-col overflow-hidden bg-back
 /** The strip of tabs above the work area: never shrinks, scrolls sideways on a narrow screen. */
 export const TAB_STRIP = "flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain border-b px-3 py-1.5";
 
+/**
+ * The row the tab strip sits in: tabs scroll sideways on their own, and the
+ * screen's hint and the View button stay put at the end, never scrolled away.
+ */
+export const STRIP_ROW = "flex min-w-0 shrink-0 items-center border-b pe-3";
+
 /** A tab of the dashboard's hospitality page, already translated. */
 export type FrameTab = { readonly href: string; readonly label: string; readonly current: boolean };
 
@@ -53,10 +60,11 @@ export type FrameTab = { readonly href: string; readonly label: string; readonly
  * leaves (PAGE_BLEED also stops the shell's own content area from scrolling),
  * the tabs fixed on top, the screen under them in its WorkArea.
  */
-export function TabFrame(props: { label: string; tab: string; tabs: readonly FrameTab[]; children: ReactNode }) {
+export function TabFrame(props: { label: string; tab: string; tabs: readonly FrameTab[]; hint?: string; children: ReactNode }) {
     return (
         <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`}>
-            <nav className={TAB_STRIP} aria-label={props.label}>
+            <div className={STRIP_ROW}>
+            <nav className={`${TAB_STRIP} flex-1 border-b-0`} aria-label={props.label}>
                 {props.tabs.map((x) => (
                     <Link
                         key={x.href}
@@ -72,6 +80,9 @@ export function TabFrame(props: { label: string; tab: string; tabs: readonly Fra
                     </Link>
                 ))}
             </nav>
+            <ViewMenu hint={props.hint} />
+            </div>
+            <PhoneHint hint={props.hint} />
             <DegradedBanner />
             <WorkArea tab={props.tab}>{props.children}</WorkArea>
         </div>

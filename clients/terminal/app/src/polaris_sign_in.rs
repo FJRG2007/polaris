@@ -288,9 +288,15 @@ impl PolarisSignIn {
     }
 }
 
-/// Reconnects the relay with the account as it now stands. Absent only where the
-/// app was started without it (tests, headless modes).
+/// Reconnects the relay and rereads the model picker with the account as it now
+/// stands. Either is absent only where the app was started without it (tests,
+/// headless modes).
 fn restart_relay(ctx: &mut ModelContext<PolarisSignIn>) {
+    if ctx.has_singleton_model::<crate::ai::llms::LLMPreferences>() {
+        crate::ai::llms::LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
+            preferences.refresh_polar_models(ctx)
+        });
+    }
     if ctx.has_singleton_model::<crate::local_control::PolarisRelay>() {
         crate::local_control::PolarisRelay::handle(ctx)
             .update(ctx, |relay, ctx| relay.restart(ctx));

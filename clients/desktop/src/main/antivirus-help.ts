@@ -49,14 +49,17 @@ export const ANTIVIRUS_TAG = "antivirus-help";
  */
 export function antivirusNotice(
     cause: AntivirusCause,
-    open: { readonly guide: () => void; readonly page?: () => void; },
+    open: { readonly guide: () => void; readonly page?: () => void; readonly retry?: () => void; },
     version?: string
 ) {
-    const page = open.page;
+    const { page, retry } = open;
+    const actions = [...(retry ? [{ id: "retry", text: "Try again" }] : []), ...(page ? [{ id: "page", text: "Download page" }] : [])];
     return {
         ...antivirusNoticeText(cause, version),
         tag: cause === "update" ? "desktop-update" : ANTIVIRUS_TAG,
         onClick: open.guide,
-        ...(page ? { actions: [{ id: "page", text: "Download page" }], onAction: (id: string) => (id === "page" ? page() : open.guide()) } : {})
+        ...(actions.length > 0
+            ? { actions, onAction: (id: string) => (id === "retry" && retry ? retry() : id === "page" && page ? page() : open.guide()) }
+            : {})
     };
 }

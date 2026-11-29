@@ -6,7 +6,7 @@
  * tickets. The server refuses the same work (device-roles-enforced.test.ts).
  */
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({ useHospitalityT: () => (key: string) => key }));
@@ -46,6 +46,9 @@ describe("hospitality device work by role", () => {
     it("opens a kitchen screen on the tickets, with the pickup board beside them", async () => {
         render(<DeviceWork name="Grill" role="kds" />);
         expect(await screen.findByText("kitchen-screen")).toBeTruthy();
-        expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["tabs.kitchen", "tabs.calling"]);
+        const tabs = within(screen.getByRole("navigation", { name: "tabs.label" }));
+        expect(tabs.getAllByRole("button").map((b) => b.textContent)).toEqual(["tabs.kitchen", "tabs.calling"]);
+        // How this screen looks is set from the strip itself, outside the tabs that scroll.
+        expect(screen.getByRole("button", { name: "view.title" }).textContent).toBe("view.button");
     });
 });

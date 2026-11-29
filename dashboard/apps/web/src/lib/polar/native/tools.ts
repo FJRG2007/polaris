@@ -16,15 +16,22 @@
  */
 
 import { z } from "zod";
+import * as os from "node:os";
 import * as path from "node:path";
+import * as fs from "node:fs/promises";
+import { lspTool } from "@/lib/polar/native/lsp-tool";
 import { afterWrite } from "@/lib/polar/native/post-edit";
+import { webFetchTool, webSearchTool, type WebClient } from "@/lib/polar/native/web";
+import { monitorTool, stopMonitor, type MonitorJob } from "@/lib/polar/native/monitor";
+import { notebookEditTool, parseNotebook, renderNotebook } from "@/lib/polar/native/notebook";
+import { TASK_TOOLS, enterPlanModeTool } from "@/lib/polar/native/task-tools";
 import type { BackgroundProcess, Workspace } from "@/lib/polar/native/workspace";
 
 export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "bypassPermissions"] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
 /** What a tool needs a person's yes for, before it runs. */
-export type ToolGate = "none" | "edit" | "shell" | "web" | "ask";
+export type ToolGate = "none" | "edit" | "shell" | "web" | "mcp" | "ask";
 
 export interface TodoItem {
     content: string;
@@ -39,6 +46,19 @@ export interface ShellJob {
     readAt: number;
 }
 
+/** One task of TaskCreate's list (`task-tools.ts`). */
+export interface TaskRecord {
+    readonly id: string;
+    subject: string;
+    description: string;
+    activeForm?: string;
+    status: "pending" | "in_progress" | "completed";
+    owner?: string;
+    blocks: string[];
+    blockedBy: string[];
+    metadata?: Record<string, unknown>;
+}
+
 /** What one session's tools remember between calls. */
 export interface SessionState {
     cwd: string;
@@ -48,10 +68,30 @@ export interface SessionState {
     todos: TodoItem[];
     readonly shells: Map<string, ShellJob>;
     nextShell: number;
+    /** TaskCreate's tasks by id, mirrored into `todos`. */
+    readonly tasks: Map<string, TaskRecord>;
+    nextTask: number;
+    /** Monitor's watches by id (`monitor.ts`). */
+    readonly monitors: Map<string, MonitorJob>;
+    nextMonitor: number;
+    /** WebSearch calls made, against its session ceiling. */
+    webSearches: number;
 }
 
 export function sessionState(root: string, mode: PermissionMode = "default"): SessionState {
-    return { cwd: root, mode, read: new Map(), todos: [], shells: new Map(), nextShell: 1 };
+    return {
+        cwd: root,
+        mode,
+        read: new Map(),
+        todos: [],
+        shells: new Map(),
+        nextShell: 1,
+        tasks: new Map(),
+        nextTask: 1,
+        monitors: new Map(),
+        nextMonitor: 1,
+        webSearches: 0
+    };
 }
 
 export interface ToolContext {
@@ -62,20 +102,38 @@ export interface ToolContext {
     readonly subagent?: (input: TaskInput, signal: AbortSignal) => Promise<string>;
     /** What a person answered, for the ask tools. */
     readonly answer?: Record<string, unknown>;
+    /** Polaris's web route, for WebFetch and WebSearch; absent offline. */
+    readonly web?: WebClient;
+    /** One call of the session's model, outside the conversation: how
+     *  WebFetch reads a page against its prompt. */
+    readonly ask?: (system: string, prompt: string, signal: AbortSignal) => Promise<string>;
+}
+
+/** An image handed to the model beside a tool's text, base64-encoded. */
+export interface ToolMedia {
+    readonly data: string;
+    readonly mediaType: string;
 }
 
 export interface ToolOutput {
     readonly text: string;
     readonly isError?: boolean;
+    /** Images the model sees after the result (Read of an image or a PDF). */
+    readonly media?: readonly ToolMedia[];
 }
 
 export interface NativeTool<T = unknown> {
     readonly name: string;
     readonly description: string;
     readonly schema: z.ZodType<T>;
+    /** The input schema as declared to the model, when `schema` only checks
+     *  it loosely (an MCP server's JSON Schema). */
+    readonly declared?: unknown;
     readonly gate: ToolGate;
     /** Changes the checkout: withheld in plan mode. */
     readonly writes: boolean;
+    /** The one platform the tool is offered on, when it is not every one. */
+    readonly only?: NodeJS.Platform;
     run(input: T, context: ToolContext): Promise<ToolOutput>;
 }
 
@@ -93,6 +151,12 @@ export const BASH_MAX_TIMEOUT_MS = 600_000;
 /** The longest command output handed back to the model. */
 export const BASH_MAX_OUTPUT_CHARS = 30_000;
 export const GREP_DEFAULT_HEAD = 250;
+/** The largest image Read hands over: 5 MB once base64-encoded, the
+ *  ceiling providers take an image at. */
+export const READ_IMAGE_MAX_BYTES = Math.floor((5 * 1024 * 1024 * 3) / 4);
+/** A PDF longer than this is read in page ranges. */
+export const PDF_WHOLE_PAGES = 10;
+export const PDF_RANGE_MAX_PAGES = 20;
 
 const fail = (text: string): ToolOutput => ({ text, isError: true });
 const ok = (text: string): ToolOutput => ({ text });
@@ -124,8 +188,77 @@ function isBinary(buffer: Buffer): boolean {
 const readInput = z.object({
     file_path: z.string().min(1).describe("The absolute path of the file to read."),
     offset: z.number().int().min(1).optional().describe("The line to start at, 1-based. Only for large files."),
-    limit: z.number().int().min(1).optional().describe("How many lines to read. Only for large files.")
+    limit: z.number().int().min(1).optional().describe("How many lines to read. Only for large files."),
+    pages: z
+        .string()
+        .trim()
+        .regex(/^\d+(-\d+)?$/, 'A page or a range, such as "3" or "1-5".')
+        .optional()
+        .describe(`PDF only: the pages to read, such as "1-5", at most ${PDF_RANGE_MAX_PAGES} at a time. Required past ${PDF_WHOLE_PAGES} pages.`)
 });
+
+const IMAGE_TYPES: Readonly<Record<string, string>> = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp"
+};
+
+/** The first and last page a `pages` value names, or a refusal. Pure. */
+export function pageRange(pages: string, count: number | null): { from: number; to: number } | { error: string } {
+    const [first, last] = pages.split("-").map(Number) as [number, number | undefined];
+    const from = first;
+    const to = last ?? first;
+    if (from < 1 || to < from) return { error: `"${pages}" is not a page range; give one such as "1-5".` };
+    if (to - from + 1 > PDF_RANGE_MAX_PAGES) return { error: `Read at most ${PDF_RANGE_MAX_PAGES} pages at a time.` };
+    if (count !== null && from > count) return { error: `The PDF has ${count} pages; page ${from} is past its end.` };
+    return { from, to: count !== null ? Math.min(to, count) : to };
+}
+
+async function readPdf(file: string, pages: string | undefined, ws: Workspace, signal: AbortSignal): Promise<ToolOutput> {
+    const [render, text, info] = await Promise.all([ws.has("pdftoppm"), ws.has("pdftotext"), ws.has("pdfinfo")]);
+    if (!render && !text) {
+        return fail("Reading a PDF needs poppler (pdftoppm or pdftotext), which this machine does not have. Install poppler-utils, or extract the text with a script.");
+    }
+    let count: number | null = null;
+    if (info) {
+        const said = await ws.exec(["pdfinfo", file], { timeoutMs: 30_000, signal });
+        const match = /^Pages:\s+(\d+)/m.exec(said.stdout);
+        if (match) count = Number(match[1]);
+    }
+    if (!pages && (count === null || count > PDF_WHOLE_PAGES)) {
+        const size = count === null ? "an unknown number of" : String(count);
+        if (count !== null || render) {
+            return fail(`${file} has ${size} pages. Read it in ranges with pages, such as "1-5", up to ${PDF_RANGE_MAX_PAGES} at a time.`);
+        }
+    }
+    const range = pageRange(pages ?? `1-${count ?? PDF_WHOLE_PAGES}`, count);
+    if ("error" in range) return fail(range.error);
+    if (render) {
+        const dir = await fs.mkdtemp(path.join(os.tmpdir(), "polaris-pdf-"));
+        try {
+            const done = await ws.exec(
+                ["pdftoppm", "-png", "-r", "100", "-f", String(range.from), "-l", String(range.to), file, path.join(dir, "page")],
+                { timeoutMs: 120_000, signal }
+            );
+            if (done.code !== 0) return fail(`The PDF could not be rendered: ${done.stderr.trim().slice(0, 500) || `exit code ${done.code}`}`);
+            const names = (await fs.readdir(dir)).filter((name) => name.endsWith(".png")).sort();
+            const media: ToolMedia[] = [];
+            for (const name of names) {
+                const bytes = await fs.readFile(path.join(dir, name));
+                if (bytes.length <= READ_IMAGE_MAX_BYTES) media.push({ data: bytes.toString("base64"), mediaType: "image/png" });
+            }
+            if (media.length === 0) return fail("The PDF rendered no pages that could be shown.");
+            return { text: `PDF ${file}: pages ${range.from}-${range.from + media.length - 1}${count !== null ? ` of ${count}` : ""}, shown as images below.`, media };
+        } finally {
+            await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+        }
+    }
+    const extracted = await ws.exec(["pdftotext", "-layout", "-f", String(range.from), "-l", String(range.to), file, "-"], { timeoutMs: 120_000, signal });
+    if (extracted.code !== 0) return fail(`The PDF's text could not be read: ${extracted.stderr.trim().slice(0, 500) || `exit code ${extracted.code}`}`);
+    return ok(clipMiddle(`PDF ${file}, pages ${range.from}-${range.to} (text only):\n\n${extracted.stdout.trim()}`, BASH_MAX_OUTPUT_CHARS * 3));
+}
 
 export const readTool: NativeTool<z.infer<typeof readInput>> = {
     name: "Read",
@@ -133,12 +266,14 @@ export const readTool: NativeTool<z.infer<typeof readInput>> = {
         "Read a file from the workspace. Returns the content with line numbers (cat -n style), starting at line 1.",
         `By default up to ${READ_DEFAULT_LINES} lines are returned; pass offset and limit to page through a longer file.`,
         `Lines longer than ${READ_MAX_LINE_CHARS} characters are cut. A directory path returns its entries.`,
+        "Images (PNG, JPEG, GIF, WebP) come back as images you can see. A PDF of up to 10 pages is read whole; a longer one in ranges with pages.",
+        "A Jupyter notebook (.ipynb) returns its cells with their outputs.",
         "Always read a file before editing or overwriting it. Read several files in parallel when you need them."
     ].join(" "),
     schema: readInput,
     gate: "none",
     writes: false,
-    async run(input, { ws, state }) {
+    async run(input, { ws, state, signal }) {
         const file = resolvePath(state, input.file_path);
         const info = await ws.stat(file);
         if (!info) return fail(`File does not exist: ${file}`);
@@ -149,7 +284,30 @@ export const readTool: NativeTool<z.infer<typeof readInput>> = {
                 .map((entry) => (entry.kind === "directory" ? `${entry.name}/` : entry.name));
             return ok(lines.length ? lines.join("\n") : "The directory is empty.");
         }
+        const extension = path.extname(file).toLowerCase();
+        const imageType = IMAGE_TYPES[extension];
+        if (imageType) {
+            if (info.size > READ_IMAGE_MAX_BYTES) {
+                return fail(`${file} is ${Math.round(info.size / 1024)} KB, too large to read as an image. Make a smaller copy (for example with ImageMagick) and read that.`);
+            }
+            const bytes = await ws.readFile(file);
+            state.read.set(file, info.mtimeMs);
+            return { text: `Image ${file} (${imageType}, ${Math.round(bytes.length / 1024)} KB), shown below.`, media: [{ data: bytes.toString("base64"), mediaType: imageType }] };
+        }
+        if (extension === ".pdf") {
+            const read = await readPdf(file, input.pages, ws, signal);
+            if (!read.isError) state.read.set(file, info.mtimeMs);
+            return read;
+        }
         const buffer = await ws.readFile(file);
+        if (extension === ".ipynb") {
+            const notebook = parseNotebook(buffer.toString("utf8"));
+            if (notebook) {
+                const shown = renderNotebook(file, notebook);
+                if (!shown.isError) state.read.set(file, info.mtimeMs);
+                return shown;
+            }
+        }
         if (isBinary(buffer)) return fail(`${file} is a binary file; inspect it with a shell command instead.`);
         const text = buffer.toString("utf8");
         state.read.set(file, info.mtimeMs);
@@ -639,6 +797,108 @@ export const killShellTool: NativeTool<z.infer<typeof killInput>> = {
     }
 };
 
+// ---------------------------------------------------------------- PowerShell
+
+const PS_CWD_MARK = "__POLARIS_NATIVE_PS_CWD__";
+
+/** PowerShell 7 when it is there, else Windows PowerShell; profiles never load. */
+export function powerShellArgv(program: "pwsh" | "powershell", command: string): string[] {
+    return [program, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command];
+}
+
+/** The command, then its status and the folder it ended in on a marked line. */
+export function wrapPowerShell(command: string): string {
+    return [
+        "$global:LASTEXITCODE = 0",
+        command,
+        "$__polaris_ok = $?",
+        "$__polaris_code = if ($global:LASTEXITCODE) { $global:LASTEXITCODE } elseif ($__polaris_ok) { 0 } else { 1 }",
+        `[Console]::Out.Write("\n${PS_CWD_MARK}" + (Get-Location).ProviderPath)`,
+        "exit $__polaris_code"
+    ].join("\n");
+}
+
+export const powerShellTool: NativeTool<z.infer<typeof bashInput>> = {
+    name: "PowerShell",
+    description: [
+        "Run a PowerShell command in the workspace (Windows). Each command is its own process: variables do not carry over,",
+        "but a Set-Location inside the project does. Profiles are not loaded.",
+        `Default timeout ${BASH_DEFAULT_TIMEOUT_MS / 60_000} minutes, up to ${BASH_MAX_TIMEOUT_MS / 60_000}.`,
+        "Use run_in_background for servers and watchers, then BashOutput to read them. An exit code 1 from a search that matched nothing is not a failure.",
+        "Use Read, Edit, Write, Glob and Grep instead of Get-Content, Set-Content and Select-String."
+    ].join(" "),
+    schema: bashInput,
+    gate: "shell",
+    writes: true,
+    only: "win32",
+    async run(input, { ws, state, signal }) {
+        const program = (await ws.has("pwsh")) ? "pwsh" : "powershell";
+        if (input.run_in_background) {
+            const id = `shell_${state.nextShell++}`;
+            const proc = ws.spawnBackground(powerShellArgv(program, input.command), { cwd: state.cwd });
+            state.shells.set(id, { command: input.command, process: proc, readAt: 0 });
+            return ok(`Started in the background with id ${id}. Read its output with BashOutput.`);
+        }
+        const result = await ws.exec(powerShellArgv(program, wrapPowerShell(input.command)), {
+            cwd: state.cwd,
+            timeoutMs: input.timeout ?? BASH_DEFAULT_TIMEOUT_MS,
+            signal,
+            input: ""
+        });
+        let stdout = result.stdout;
+        const mark = stdout.lastIndexOf(PS_CWD_MARK);
+        let note = "";
+        if (mark >= 0) {
+            const reported = stdout.slice(mark + PS_CWD_MARK.length).trim();
+            stdout = stdout.slice(0, mark).trimEnd();
+            const next = reported ? path.resolve(reported) : state.cwd;
+            if (inside(ws.root, next)) state.cwd = next;
+            else {
+                state.cwd = ws.root;
+                note = `\nShell cwd was reset to ${ws.root}`;
+            }
+        }
+        const body = [stdout, result.stderr].filter((part) => part.trim() !== "").join("\n");
+        const clipped = clipMiddle(body, BASH_MAX_OUTPUT_CHARS);
+        if (result.timedOut) return fail(`${clipped}\nCommand timed out after ${input.timeout ?? BASH_DEFAULT_TIMEOUT_MS} ms.${note}`.trim());
+        if (result.aborted) return fail(`${clipped}\nCommand was interrupted.`.trim());
+        if (result.code !== 0) return fail(`${clipped}\nExit code ${result.code}${note}`.trim());
+        return ok((clipped || "(no output)") + note);
+    }
+};
+
+// ---------------------------------------------------------------- TaskStop
+
+const taskStopInput = z
+    .preprocess((raw) => {
+        if (!raw || typeof raw !== "object") return raw;
+        const record = raw as Record<string, unknown>;
+        return { task_id: record.task_id ?? record.shell_id ?? record.id };
+    }, z.object({ task_id: z.string().trim().min(1).max(100).describe("The id of the background command or watch to stop.") }))
+    .describe("A background task by its id.");
+
+export const taskStopTool: NativeTool<{ task_id: string }> = {
+    name: "TaskStop",
+    description: "Stop a running background task by its id: a command started with run_in_background, or a Monitor watch.",
+    schema: taskStopInput as unknown as z.ZodType<{ task_id: string }>,
+    gate: "none",
+    writes: false,
+    async run(input, { state }) {
+        const job = state.shells.get(input.task_id);
+        if (job) {
+            job.process.kill();
+            state.shells.delete(input.task_id);
+            return ok(`Stopped ${input.task_id}.`);
+        }
+        if (stopMonitor(state, input.task_id, "Stopped with TaskStop.")) {
+            state.monitors.delete(input.task_id);
+            return ok(`Stopped ${input.task_id}.`);
+        }
+        const running = [...state.shells.keys(), ...[...state.monitors].filter(([, watch]) => !watch.ended).map(([id]) => id)];
+        return fail(`No running task with id ${input.task_id}.${running.length ? ` Running: ${running.join(", ")}.` : " Nothing is running."}`);
+    }
+};
+
 // ---------------------------------------------------------------- TodoWrite
 
 const todoInput = z.object({
@@ -742,23 +1002,40 @@ export const NATIVE_TOOLS: readonly NativeTool<never>[] = [
     readTool,
     writeTool,
     editTool,
+    notebookEditTool,
     globTool,
     grepTool,
+    lspTool,
     bashTool,
+    powerShellTool,
     bashOutputTool,
     killShellTool,
+    taskStopTool,
+    monitorTool,
+    webFetchTool,
+    webSearchTool,
     todoWriteTool,
+    ...TASK_TOOLS,
     askUserQuestionTool,
+    enterPlanModeTool,
     exitPlanModeTool,
     taskTool
 ] as unknown as readonly NativeTool<never>[];
 
+/** The tools offered on `platform`: PowerShell only on Windows. */
+export function toolsFor(tools: readonly NativeTool<never>[], platform: NodeJS.Platform): NativeTool<never>[] {
+    return tools.filter((entry) => !entry.only || entry.only === platform);
+}
+
+/** Tools a subagent never gets: the ones that steer the session itself. */
+const PARENT_ONLY = new Set(["Task", "TodoWrite", "EnterPlanMode", "Monitor", "TaskStop", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]);
+
 /** The tools a subagent gets: never the asks, never another Task, and only
  *  the read-only ones for Explore. */
 export function subagentTools(type: TaskInput["subagent_type"]): readonly NativeTool<never>[] {
-    const readOnly = new Set(["Read", "Glob", "Grep", "Bash", "BashOutput"]);
+    const readOnly = new Set(["Read", "Glob", "Grep", "LSP", "Bash", "PowerShell", "BashOutput", "WebFetch", "WebSearch"]);
     return NATIVE_TOOLS.filter((entry) => {
-        if (entry.gate === "ask" || entry.name === "Task" || entry.name === "TodoWrite") return false;
+        if (entry.gate === "ask" || PARENT_ONLY.has(entry.name)) return false;
         return type === "Explore" ? readOnly.has(entry.name) : true;
     });
 }

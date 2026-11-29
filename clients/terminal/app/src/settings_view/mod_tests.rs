@@ -1178,3 +1178,11 @@ fn category_header_with_trailing_element_and_no_subtitle_does_not_panic_flex_lay
         });
     });
 }
+
+#[test]
+fn server_only_sections_are_real_sections_and_not_account() {
+    for section in SERVER_ONLY_SECTIONS {
+        assert!(ALL_SECTIONS.contains(section));
+        assert_ne!(*section, SettingsSection::Account);
+    }
+}
