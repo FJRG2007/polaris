@@ -45,6 +45,7 @@ import {
 import { coolingOf, noteAnswered, noteRefusal, retryAfterMs } from "@/lib/polar/router/health";
 import { reasoningForRoute, type RouteReasoning, type SdkReasoning } from "@/lib/polar/routing";
 import { effortCallOptions, mergeProviderOptions } from "@/lib/polar/effort";
+import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import {
     MAX_CONTINUATIONS,
     continuable,
@@ -721,10 +722,16 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         throw new NoRouteError(lastKind);
     }
 
+    // A tool call stored without its result - a turn stopped mid-tool - is
+    // refused by every provider on every later turn (`tool-pairing.ts`).
+    const paired = (params: CallParams): CallParams => {
+        const prompt = withPairedToolCalls(params.prompt);
+        return prompt === params.prompt ? params : { ...params, prompt };
+    };
     return {
         wrapGenerate: ({ params }) =>
-            call(params, (model, adjusted) => model.doGenerate(adjusted), false),
-        wrapStream: ({ params }) => call(params, (model, adjusted) => model.doStream(adjusted), true)
+            call(paired(params), (model, adjusted) => model.doGenerate(adjusted), false),
+        wrapStream: ({ params }) => call(paired(params), (model, adjusted) => model.doStream(adjusted), true)
     };
 }
 
