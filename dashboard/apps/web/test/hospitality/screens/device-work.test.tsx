@@ -15,6 +15,7 @@ vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({ queuedCount: as
 vi.mock("@polaris-app/hospitality/src/screens/service-screen", () => ({ ServiceScreen: () => <p>service-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/kitchen-screen", () => ({ KitchenScreen: () => <p>kitchen-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/calling-screen", () => ({ CallingScreen: () => <p>calling-screen</p> }));
+vi.mock("@polaris-app/hospitality/src/screens/expo-screen", () => ({ ExpoScreen: () => <p>expo-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/customer-display", () => ({ CustomerDisplay: () => <p>display-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/reservations-screen", () => ({ ReservationsScreen: () => <p>reservations-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/staff-gate", () => ({ StaffGate: ({ children }: { children: unknown }) => children }));
@@ -46,6 +47,6 @@ describe("hospitality device work by role", () => {
     it("opens a kitchen screen on the tickets, with the pickup board beside them", async () => {
         render(<DeviceWork name="Grill" role="kds" />);
         expect(await screen.findByText("kitchen-screen")).toBeTruthy();
-        expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["tabs.kitchen", "tabs.calling"]);
+        expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["tabs.kitchen", "tabs.pass", "tabs.calling"]);
     });
 });

@@ -20087,6 +20087,8 @@ model HospitalityOrderLine {
     byName    String    @default("")
     sentAt    DateTime?
     readyAt   DateTime?
+    // Taken from the pass to the guest (the expo screen's Served).
+    servedAt  DateTime?
     createdAt DateTime  @default(now())
     // What a promotion takes off this line, and its name; recomputed by lib/pricing.
     promoOff  Int       @default(0)
@@ -20553,6 +20555,41 @@ model HospitalityStation {
     createdAt DateTime @default(now())
 
     @@index([venueId, position])
+}
+
+// A short message between the floor and a station ("fire table 5", "out of
+// bread"). The id is the sending device's, so a replay stores it once; read
+// on the screens of the station it names until somebody there acknowledges it.
+model HospitalityStationMessage {
+    id          String    @id @db.Uuid
+    venueId     String    @db.Uuid
+    // kitchen, bar or floor.
+    toStation   String
+    body        String
+    fromName    String    @default("")
+    // Where it was sent from (kitchen, bar, floor), so a reply knows where to go.
+    fromStation String    @default("floor")
+    createdAt   DateTime  @default(now())
+    ackAt       DateTime?
+    ackByName   String    @default("")
+
+    @@index([venueId, createdAt])
+}
+
+// A guest's phone asking to be told when their takeaway is ready: a Web Push
+// subscription made on the receipt page, kept only until the order is collected.
+model HospitalityPickupPush {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    orderId   String   @db.Uuid
+    endpoint  String
+    p256dh    String
+    auth      String
+    // The guest's language when they asked, so the alert reads in it.
+    locale    String   @default("")
+    createdAt DateTime @default(now())
+
+    @@unique([orderId, endpoint])
+    @@index([createdAt])
 }
 
 // A category goes to a station; a rule with an area overrides the venue's.

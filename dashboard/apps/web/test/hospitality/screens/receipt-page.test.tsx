@@ -2,6 +2,8 @@
  * The public receipt page a printed QR opens: the paper's lines for a good
  * token, one plain sentence for a token that opens nothing, and a pause for an
  * address that asks too often - checked before the token is even looked at.
+ * A takeaway's receipt leads with its number and whether it is ready, and
+ * offers the phone alert only while there is something left to tell.
  */
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -10,15 +12,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
     allowed: true,
     rateLimit: vi.fn(),
-    readReceiptLayout: vi.fn()
+    readReceiptLayout: vi.fn(),
+    pickupStatus: vi.fn(async () => null as null | Record<string, unknown>),
+    vapidPublicKey: vi.fn(async () => "BKey")
 }));
 
 vi.mock("@polaris/app-host", () => ({
     host: {
         requestContext: { clientIp: vi.fn(async () => "203.0.113.7") },
-        rateLimitService: { rateLimit: state.rateLimit }
+        rateLimitService: { rateLimit: state.rateLimit },
+        webPush: { vapidPublicKey: state.vapidPublicKey }
     }
 }));
+vi.mock("@polaris-app/hospitality/src/lib/pickup-push", () => ({ pickupStatus: state.pickupStatus }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 vi.mock("@polaris-app/hospitality/src/lib/printing", () => ({ readReceiptLayout: state.readReceiptLayout }));
 
@@ -35,6 +41,9 @@ beforeEach(() => {
     state.rateLimit.mockReset();
     state.rateLimit.mockImplementation(async () => ({ ok: state.allowed }));
     state.readReceiptLayout.mockReset();
+    state.pickupStatus.mockReset();
+    state.pickupStatus.mockResolvedValue(null);
+    state.vapidPublicKey.mockClear();
 });
 
 describe("public receipt page", () => {
@@ -51,6 +60,32 @@ describe("public receipt page", () => {
         expect(html).toContain("receipt.print");
         expect(state.readReceiptLayout).toHaveBeenCalledWith(TOKEN);
         expect(state.rateLimit).toHaveBeenCalledWith("hospitality.receipt:203.0.113.7", expect.any(Number), 60_000);
+    });
+
+    it("shows a table's receipt with no pickup number and asks for no push key", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        const html = await page();
+        expect(html).not.toContain("data-pickup-state");
+        expect(state.vapidPublicKey).not.toHaveBeenCalled();
+    });
+
+    it("leads a takeaway's receipt with its number, still being prepared, and the alert button", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        state.pickupStatus.mockResolvedValue({ no: 12, state: "preparing", readyAt: null });
+        const html = await page();
+        expect(html).toContain('data-pickup-state="preparing"');
+        expect(html).toContain("#12");
+        expect(html).toContain("guestPickup.preparing");
+        expect(html.indexOf("data-pickup-state")).toBeLessThan(html.indexOf("Bar SL"));
+        expect(state.vapidPublicKey).toHaveBeenCalledTimes(1);
+    });
+
+    it("needs no push key once the order was collected", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        state.pickupStatus.mockResolvedValue({ no: 12, state: "collected", readyAt: "2026-11-29T20:00:00.000Z" });
+        const html = await page();
+        expect(html).toContain("guestPickup.collected");
+        expect(state.vapidPublicKey).not.toHaveBeenCalled();
     });
 
     it("says the link opens nothing for an unknown token, and shows no receipt", async () => {
