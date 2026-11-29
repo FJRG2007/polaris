@@ -1,4 +1,4 @@
-# BUG-0121: Pay sat disabled next to Send with no reason given
+# BUG-0122: Pay sat disabled next to Send with no reason given
 
 - Area: Hospitality
 - Status: Fixed, watching

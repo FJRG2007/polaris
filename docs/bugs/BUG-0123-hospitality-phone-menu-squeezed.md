@@ -1,4 +1,4 @@
-# BUG-0122: On a phone the menu was a 144 px strip and jumped when an item was added
+# BUG-0123: On a phone the menu was a 144 px strip and jumped when an item was added
 
 - Area: Hospitality
 - Status: Fixed, watching

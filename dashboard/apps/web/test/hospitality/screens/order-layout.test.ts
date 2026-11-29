@@ -34,7 +34,7 @@ describe("hospitality order screen layout", () => {
         expect(source).toContain('"sm:hidden lg:flex"');
     });
 
-    // BUG-0122: on a 360x740 phone the menu was 144 px tall under the check, and
+    // BUG-0123: on a 360x740 phone the menu was 144 px tall under the check, and
     // a button that appeared or vanished with new items moved it under the finger.
     it("gives a phone the menu or the check at full height, one at a time", () => {
         expect(source).toContain('viewLines && "max-sm:hidden"');
