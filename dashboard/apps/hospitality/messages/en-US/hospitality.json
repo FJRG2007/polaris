@@ -1071,5 +1071,76 @@
         "tableUnknown": "There is no table called {name}",
         "tableFree": "{name} is free",
         "tableOpen": "{name}: {covers} covers, {total} so far, served by {waiter}"
+    },
+    "modifiers": {
+        "title": "Sizes and extras",
+        "empty": "No sizes or extras. Add them for a drink served in several sizes or a dish with toppings.",
+        "addSizes": "Sizes",
+        "addExtras": "Extras",
+        "addOption": "Add option",
+        "groupName": "Group",
+        "required": "Must choose one",
+        "upTo": "Up to",
+        "fewer": "One fewer",
+        "more": "One more",
+        "optionName": "Option",
+        "optionPrice": "Extra price",
+        "priceHint": "The price change is added to the product's price; type a minus for a smaller size.",
+        "removeGroup": "Remove {name}",
+        "removeOption": "Remove {name}",
+        "sizes": {
+            "name": "Size",
+            "small": "Small",
+            "double": "Double",
+            "pitcher": "Pitcher"
+        },
+        "extras": {
+            "name": "Extras"
+        },
+        "problems": {
+            "groupName": "Name the group, like Size or Extras.",
+            "options": "Add at least one option.",
+            "repeated": "This option is already in the group.",
+            "price": "Type a price like 0.50 or -1.00."
+        }
+    },
+    "staff": {
+        "modeTitle": "Shared devices",
+        "mode": "Who is serving",
+        "modes": {
+            "none": "Nobody asked (fastest)",
+            "tap": "Tap your name",
+            "pin": "Tap your name and PIN",
+            "shift": "Sign in for the shift"
+        },
+        "modeHints": {
+            "none": "Orders carry the device's name. Nothing to tap before taking an order.",
+            "tap": "Whoever picks up the device taps their name. After each Send it asks again.",
+            "pin": "Like tapping your name, plus your PIN. After each Send it asks again.",
+            "shift": "Sign in once with your name (and PIN if you have one). The device stays yours until you sign out."
+        },
+        "title": "Staff",
+        "empty": "No staff yet. Add the people who take orders here.",
+        "add": "Add",
+        "remove": "Remove {name}",
+        "pinOptional": "PIN (optional)",
+        "who": "Who is serving?",
+        "serving": "Serving: {name}",
+        "switch": "Switch",
+        "signOut": "Sign out",
+        "back": "Back",
+        "pin": "PIN",
+        "pinFor": "PIN for {name}",
+        "erase": "Erase",
+        "go": "Enter",
+        "none": "No staff to choose from",
+        "noneHint": "A manager adds them on the Menu tab, in Taxes and currency.",
+        "needsPin": "{name} needs a PIN first. A manager sets it in Taxes and currency.",
+        "needsPinShort": "Needs a PIN",
+        "deviceOnly": "Only a shared device picks who is serving.",
+        "off": "This venue does not ask who is serving.",
+        "gone": "That person is no longer on the staff.",
+        "noPin": "{name} has no PIN yet. A manager can add one in Taxes and currency.",
+        "wrongPin": "That PIN is not right. Try again."
     }
 }

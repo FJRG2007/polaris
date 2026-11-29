@@ -44,7 +44,6 @@ import {
 import { PictureField } from "./picture-field";
 import { useDetectedCountry, VenueSettingsDialog } from "./venue-settings";
 import { TAX_CLASSES, type TaxRates } from "../model/tax-presets";
-import { hostUi } from "@polaris/app-host/client";
 import { parsePrice } from "../model/catalog-csv";
 import { csvToXlsx } from "../model/catalog-xlsx";
 import { findDuplicates } from "../model/duplicates";
@@ -58,21 +57,9 @@ import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { TOUCH } from "./touch";
-
-/** Tailwind classes per category colour; listed whole so the build keeps them. */
-const SWATCH: Record<string, string> = {
-    slate: "bg-slate-500",
-    red: "bg-red-500",
-    orange: "bg-orange-500",
-    amber: "bg-amber-500",
-    lime: "bg-lime-500",
-    green: "bg-green-600",
-    teal: "bg-teal-500",
-    sky: "bg-sky-500",
-    blue: "bg-blue-600",
-    violet: "bg-violet-500",
-    pink: "bg-pink-500"
-};
+import { SWATCH } from "./swatch";
+import { ModifierEditor } from "./modifier-editor";
+import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
 
 const TAX_RATES = [0, 400, 1000, 2100];
 
@@ -376,6 +363,7 @@ function CategoryChip(props: {
             <button
                 type="button"
                 onClick={props.onClick}
+                onDoubleClick={props.onEdit}
                 aria-pressed={props.active}
                 className={cn(
                     "flex max-w-56 min-w-0 items-center gap-2 rounded-full border px-3",
@@ -486,6 +474,8 @@ function ProductDialog(props: {
     const [sku, setSku] = useState(p?.sku ?? "");
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
     const [allergens, setAllergens] = useState<Allergen[]>(p?.allergens ?? []);
+    const [groups, setGroups] = useState<GroupDraft[]>(() => toDrafts(p?.modifiers ?? [], format.typed));
+    const groupCheck = useMemo(() => checkDrafts(groups), [groups]);
     const cents = parsePrice(price);
     const [keepBoth, setKeepBoth] = useState(false);
     const existing = useMemo(() => toMenuProducts(props.products), [props.products]);
@@ -494,7 +484,7 @@ function ProductDialog(props: {
         [existing, p?.id, categoryId, name, sku]
     );
     const unresolved = duplicates.length > 0 && !keepBoth;
-    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved;
+    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && groupCheck.ok;
     const categoryName = (id: string) => props.categories.find((c) => c.id === id)?.name ?? "";
     return (
         <FormDialog
@@ -516,7 +506,7 @@ function ProductDialog(props: {
                             sku: sku || null,
                             station: p?.station ?? null,
                             imageUrl: imageUrl || null,
-                            modifiers: p?.modifiers ?? [],
+                            modifiers: toGroups(groups),
                             available: p?.available ?? true,
                             confirmDuplicate: keepBoth
                         }),
@@ -580,6 +570,7 @@ function ProductDialog(props: {
                 <span className="text-sm font-medium">{t("product.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} />
             </div>
+            <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
             <fieldset className="flex flex-col gap-2">
                 <legend className="text-sm font-medium">{t("product.allergens")}</legend>
                 <div className="flex flex-wrap gap-1.5">

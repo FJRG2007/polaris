@@ -1071,5 +1071,76 @@
         "tableUnknown": "No hay ninguna mesa llamada {name}",
         "tableFree": "{name} está libre",
         "tableOpen": "{name}: {covers} comensales, {total} por ahora, la atiende {waiter}"
+    },
+    "modifiers": {
+        "title": "Tamaños y extras",
+        "empty": "Sin tamaños ni extras. Añádelos para una bebida de varios tamaños o un plato con ingredientes extra.",
+        "addSizes": "Tamaños",
+        "addExtras": "Extras",
+        "addOption": "Añadir opción",
+        "groupName": "Grupo",
+        "required": "Hay que elegir uno",
+        "upTo": "Hasta",
+        "fewer": "Uno menos",
+        "more": "Uno más",
+        "optionName": "Opción",
+        "optionPrice": "Suplemento",
+        "priceHint": "El cambio se suma al precio del producto; pon un menos para un tamaño más pequeño.",
+        "removeGroup": "Quitar {name}",
+        "removeOption": "Quitar {name}",
+        "sizes": {
+            "name": "Tamaño",
+            "small": "Caña",
+            "double": "Doble",
+            "pitcher": "Jarra"
+        },
+        "extras": {
+            "name": "Extras"
+        },
+        "problems": {
+            "groupName": "Pon nombre al grupo, como Tamaño o Extras.",
+            "options": "Añade al menos una opción.",
+            "repeated": "Esta opción ya está en el grupo.",
+            "price": "Escribe un precio como 0,50 o -1,00."
+        }
+    },
+    "staff": {
+        "modeTitle": "Uso compartido",
+        "mode": "Quién atiende",
+        "modes": {
+            "none": "No se pregunta (más rápido)",
+            "tap": "Toca tu nombre",
+            "pin": "Toca tu nombre y PIN",
+            "shift": "Entra para el turno"
+        },
+        "modeHints": {
+            "none": "Los pedidos llevan el nombre del dispositivo. Nada que tocar antes de pedir.",
+            "tap": "Quien coge el dispositivo toca su nombre. Tras cada Enviar vuelve a preguntar.",
+            "pin": "Como tocar tu nombre, y además tu PIN. Tras cada Enviar vuelve a preguntar.",
+            "shift": "Entras una vez con tu nombre (y PIN si lo tienes). Es tuyo hasta que salgas."
+        },
+        "title": "Personal",
+        "empty": "Aún no hay personal. Añade a quienes toman pedidos aquí.",
+        "add": "Añadir",
+        "remove": "Quitar a {name}",
+        "pinOptional": "PIN (opcional)",
+        "who": "¿Quién atiende?",
+        "serving": "Atiende: {name}",
+        "switch": "Cambiar",
+        "signOut": "Salir",
+        "back": "Atrás",
+        "pin": "PIN",
+        "pinFor": "PIN de {name}",
+        "erase": "Borrar",
+        "go": "Entrar",
+        "none": "No hay personal para elegir",
+        "noneHint": "Un encargado lo añade en la pestaña Carta, en Impuestos y moneda.",
+        "needsPin": "{name} necesita un PIN antes. Un encargado lo pone en Impuestos y moneda.",
+        "needsPinShort": "Falta el PIN",
+        "deviceOnly": "Solo un dispositivo compartido elige quién atiende.",
+        "off": "Este local no pregunta quién atiende.",
+        "gone": "Esa persona ya no está en el personal.",
+        "noPin": "{name} aún no tiene PIN. Un encargado puede ponerlo en Impuestos y moneda.",
+        "wrongPin": "Ese PIN no es correcto. Prueba otra vez."
     }
 }
