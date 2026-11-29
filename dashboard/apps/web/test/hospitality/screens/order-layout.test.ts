@@ -33,4 +33,24 @@ describe("hospitality order screen layout", () => {
         expect(source).toContain("sm:flex lg:hidden");
         expect(source).toContain('"sm:hidden lg:flex"');
     });
+
+    // BUG-0122: on a 360x740 phone the menu was 144 px tall under the check, and
+    // a button that appeared or vanished with new items moved it under the finger.
+    it("gives a phone the menu or the check at full height, one at a time", () => {
+        expect(source).toContain('viewLines && "max-sm:hidden"');
+        expect(source).toContain('viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden"');
+        expect(source).toContain('t("order.showLines", { count: sent.length + drafts.length })');
+    });
+
+    it("never resizes the menu when an item is added", () => {
+        expect(source).not.toContain("max-h-[30%]");
+        expect(source).toContain("{held !== null ? (");
+        expect(source).toContain("disabled={sending || drafts.length > 0}");
+        expect(source).not.toContain("props.takeaway && drafts.length > 0 ?");
+    });
+
+    it("shows one filled action: Send while there are new items, Pay once there are none", () => {
+        expect(source).toContain("props.order && drafts.length === 0 ? (");
+        expect(source).toContain("props.order && nothingToSend ? null : (");
+    });
 });

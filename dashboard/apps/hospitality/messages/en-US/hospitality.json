@@ -270,7 +270,8 @@
         "discounts": "Discount",
         "total": "Total",
         "moreActions": "More check actions",
-        "sendFirst": "Send the new items first, then charge"
+        "showLines": "Order ({count})",
+        "showMenu": "Menu"
     },
     "orders": {
         "tableGone": "That table is no longer on the floor.",

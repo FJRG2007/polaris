@@ -234,7 +234,7 @@
         },
         "send": "Marchar",
         "repeat": "Otra ronda",
-        "repeatMissing": "{count, plural, one {# producto ya no esta} other {# productos ya no estan}} en la carta",
+        "repeatMissing": "{count, plural, one {# producto ya no está} other {# productos ya no están}} en la carta",
         "sent": "Enviado a cocina y barra",
         "remove": "Quitar",
         "less": "Uno menos",
@@ -270,7 +270,8 @@
         "discounts": "Descuento",
         "total": "Total",
         "moreActions": "Más acciones de cuenta",
-        "sendFirst": "Marcha lo nuevo primero y luego cobra"
+        "showLines": "Pedido ({count})",
+        "showMenu": "Carta"
     },
     "orders": {
         "tableGone": "Esa mesa ya no está en la sala.",

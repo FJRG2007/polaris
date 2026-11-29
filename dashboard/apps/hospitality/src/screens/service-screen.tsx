@@ -37,7 +37,7 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, LayoutGrid, ListOrdered, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
@@ -298,6 +298,8 @@ function OrderPanel(props: {
     // a category that is not on it now falls back to the first one there is.
     const category = props.menu.categories.some((c) => c.id === chosen) ? chosen : (props.menu.categories[0]?.id ?? null);
     const [drafts, setDrafts] = useState<Draft[]>([]);
+    /** On a phone the menu and the check take turns at the full height (Square, Toast Go): this is the check's turn. */
+    const [viewLines, setViewLines] = useState(false);
     const [course, setCourse] = useState(0);
     const [seat, setSeat] = useState(0);
     /** A sent line being made again at no charge: it says why. */
@@ -640,7 +642,7 @@ function OrderPanel(props: {
                 </AllergyBanner>
             ) : null}
             </div>
-            <div className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b px-3 py-2 lg:[grid-area:chips]" role="group" aria-label={t("menu.categories")}>
+            <div className={cn("flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")} role="group" aria-label={t("menu.categories")}>
                 {props.menu.categories.map((c) => (
                     <Button className={cn("shrink-0", TOUCH)} key={c.id} size={props.basic ? "lg" : "sm"} variant={c.id === category ? "primary" : "outline"} onClick={() => setCategory(c.id)}>
                         <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
@@ -648,7 +650,7 @@ function OrderPanel(props: {
                 ))}
             </div>
             {products.length === 0 ? (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]">
+                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", viewLines && "max-sm:hidden")}>
                     <p className="font-medium">{t("menu.empty")}</p>
                     {props.manager ? (
                         <>
@@ -660,7 +662,7 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             ) : null}
-            <div className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden")}>
+            <div className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", viewLines && "max-sm:hidden")}>
                 {products.map((p) => (
                     <button
                         key={p.id}
@@ -679,7 +681,8 @@ function OrderPanel(props: {
                     </button>
                 ))}
             </div>
-            <div className="max-h-[30%] min-h-16 overflow-y-auto border-t px-3 py-2 lg:max-h-none lg:border-s lg:border-t-0 lg:[grid-area:lines]" aria-label={t("order.lines")} role="list">
+            {/* A fixed share of the height: a line added never shrinks the menu under the waiter's finger. */}
+            <div className={cn("min-h-16 overflow-y-auto border-t px-3 py-2 sm:h-[30%] lg:h-auto lg:border-s lg:border-t-0 lg:[grid-area:lines]", viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden")} aria-label={t("order.lines")} role="list">
                 {sent.length === 0 && drafts.length === 0 ? <p className={cn(settingType.hint, "py-3 text-center")}>{t("order.noLines")}</p> : null}
                 {sent.map((l) => (
                     <div key={l.id} role="listitem" className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm last:border-b-0">
@@ -759,7 +762,11 @@ function OrderPanel(props: {
                     ) : null}
                     <div className="flex min-w-0 items-baseline justify-between gap-3">
                         <dt className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm font-medium text-muted-foreground">
-                            <span className="truncate">{t("order.total")}</span>
+                            <span className="truncate max-sm:hidden">{t("order.total")}</span>
+                            <Button className={cn("sm:hidden", TOUCH)} variant="outline" aria-pressed={viewLines} onClick={() => setViewLines(!viewLines)}>
+                                {viewLines ? <LayoutGrid aria-hidden /> : <ListOrdered aria-hidden />}
+                                {viewLines ? t("order.showMenu") : t("order.showLines", { count: sent.length + drafts.length })}
+                            </Button>
                             {queue.waiting > 0 ? (
                                 <Badge className="shrink-0" title={t("offline.waitingHint")}>
                                     {t("offline.waiting", { count: queue.waiting })}
@@ -821,34 +828,30 @@ function OrderPanel(props: {
                             <Receipt aria-hidden /> <span className="max-sm:sr-only">{t("order.bill")}</span>
                         </Button>
                     ) : null}
-                    {held !== null && drafts.length === 0 ? (
-                        <Button className={TOUCH} variant="outline" size="lg" onClick={fireNext} disabled={sending}>
+                    {/* Shown while a course is held even with new items: a button that came and went would move the menu under the finger. */}
+                    {held !== null ? (
+                        <Button className={TOUCH} variant="outline" size="lg" onClick={fireNext} disabled={sending || drafts.length > 0}>
                             <SkipForward aria-hidden /> {t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) })}
                         </Button>
                     ) : null}
-                    {props.takeaway && drafts.length > 0 ? (
-                        <Button className={TOUCH} variant="outline" size="lg" disabled={sending} onClick={() => { setPayNext(true); void send(); }}>
+                    {props.takeaway ? (
+                        <Button className={TOUCH} variant="outline" size="lg" disabled={sending || drafts.length === 0} onClick={() => { setPayNext(true); void send(); }}>
                             <Euro aria-hidden /> {t("takeaway.sendPay")}
                         </Button>
                     ) : null}
                     <div className="ms-auto flex min-w-0 flex-1 basis-40 gap-2">
                         {/* One filled button at a time: Send while there is something to send, Pay once there is not. */}
-                        {props.order ? (
-                            <Button
-                                className={cn("flex-1", TOUCH)}
-                                variant={nothingToSend ? "primary" : "outline"}
-                                size="lg"
-                                data-primary-action
-                                aria-disabled={drafts.length > 0 || undefined}
-                                title={drafts.length > 0 ? t("order.sendFirst") : undefined}
-                                onClick={() => (drafts.length > 0 ? toast.show({ title: t("order.sendFirst") }) : setPaying(true))}
-                            >
+                        {/* New items are sent before the check is paid, so Pay waits until they are: never two filled buttons. */}
+                        {props.order && drafts.length === 0 ? (
+                            <Button className={cn("flex-1", TOUCH)} variant={nothingToSend ? "primary" : "outline"} size="lg" data-primary-action onClick={() => setPaying(true)}>
                                 <Euro aria-hidden /> {t("order.pay")}
                             </Button>
                         ) : null}
-                        <Button className={cn("flex-1", TOUCH)} variant={nothingToSend && props.order ? "outline" : "primary"} size="lg" data-primary-action onClick={send} disabled={sending || nothingToSend}>
-                            <Send aria-hidden /> {t("order.send")}
-                        </Button>
+                        {props.order && nothingToSend ? null : (
+                            <Button className={cn("flex-1", TOUCH)} variant="primary" size="lg" data-primary-action onClick={send} disabled={sending || nothingToSend}>
+                                <Send aria-hidden /> {t("order.send")}
+                            </Button>
+                        )}
                     </div>
                 </div>
             </footer>
