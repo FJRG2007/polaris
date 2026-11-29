@@ -286,7 +286,7 @@ export async function printRefundQuietly(refundId: string, actor: Actor): Promis
         return null;
     }
 }
-function ticketWords(t: HospitalityTranslator): TicketWords {
+export function ticketWords(t: HospitalityTranslator): TicketWords {
     return {
         receiptTitle: t("print.order.receiptTitle"),
         billTitle: t("print.order.billTitle"),
@@ -332,7 +332,7 @@ async function orderForPrint(orderId: string, actor: Actor) {
 }
 
 /** A check as the papers print it, with its venue, whoever asks (the caller decides who may see it). */
-async function printableOrder(orderId: string) {
+export async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {

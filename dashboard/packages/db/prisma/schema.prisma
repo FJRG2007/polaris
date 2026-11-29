@@ -20254,6 +20254,19 @@ model HospitalityReservation {
     @@index([venueId, createdAt])
 }
 
+// What a customer-facing screen shows: the check being paid and the amount asked for now.
+model HospitalityDisplay {
+    venueId   String   @db.Uuid
+    screen    Int
+    orderId   String?  @db.Uuid
+    amount    Int?
+    updatedAt DateTime @updatedAt
+
+    venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+    @@id([venueId, screen])
+}
+
 model HospitalityPrintRoute {
     jobKey    String   @id
     printerId String   @db.Uuid
@@ -20305,6 +20318,7 @@ model HospitalityVenue {
     areas     HospitalityArea[]
     overrides HospitalityPriceOverride[]
     reservations HospitalityReservation[]
+    displays     HospitalityDisplay[]
 }
 
 // A venue's own price or availability for a product of the shared menu.
