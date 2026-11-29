@@ -42,7 +42,7 @@ export const TOOLCHAIN_AGENTS = ["claude", "codex", "opencode"] as const;
 export type ToolchainTool = (typeof TOOLCHAIN_BASE)[number] | (typeof TOOLCHAIN_AGENTS)[number];
 
 /** What the downloaded file is and how it becomes a directory. */
-export type ToolchainArchive = "zip" | "tar.gz" | "npm";
+export type ToolchainArchive = "zip" | "tar.gz" | "npm" | "tar";
 
 /** One file to download for one tool on one platform. */
 export interface ToolchainDownload {
@@ -58,6 +58,9 @@ export interface ToolchainDownload {
     readonly binDirs: readonly string[];
     /** The command the tool answers to, relative to its install directory. */
     readonly command: string;
+    /** More archives unpacked into the same directory after the first (a GPU
+     *  library pack), each pinned the same way. */
+    readonly extras?: readonly { readonly url: string; readonly sha256: string }[];
 }
 
 const NODE_VERSION = "24.22.2";

@@ -11,7 +11,7 @@
  * runtime.
  */
 
-import { ARK_MAPS, DEFAULT_ARK_MAP, MINECRAFT_SOFTWARE, gameOfServer } from "@polaris/core";
+import { ARK_MAPS, DEFAULT_ARK_MAP, MINECRAFT_SOFTWARE, OLLAMA_VERSION, gameOfServer } from "@polaris/core";
 import { DNS_BLOCKER_KEYWORDS, GAME_SERVERS_BASE, INSTALLED_BASE, VPN_KEYWORDS } from "@/lib/apps";
 import { NATIVE_APPS, isNativeApp } from "@/lib/apps/native-apps";
 import {
@@ -162,6 +162,9 @@ export interface AppComposeTemplate {
     env?: TemplateEnvVar[];
     volumes?: TemplateVolume[];
     ports?: TemplatePort[];
+    /** Handed the machine's NVIDIA cards when the server it lands on has any,
+     *  and run on the CPU where it has none. */
+    gpu?: boolean;
 }
 
 export interface AppManifest {
@@ -610,6 +613,32 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
             // The database of users and devices, and the server's noise key: what
             // lets every device sign back in after Turn off and Turn on.
             volumes: [{ name: "data", mountPath: "/var/lib/headscale", label: "Devices" }] // i18n-ignore
+        }
+    },
+    {
+        // The model server behind Polar's server models: Ollama, one per server an
+        // administrator turns it on for under Servers > that server. Never offered
+        // on its own. Its port is published on a private address only - the
+        // Docker gateway on this machine, loopback on another server, reached over
+        // SSH - because Ollama answers anybody who can reach it.
+        id: "polar-models-engine",
+        name: "Polar model server",
+        internal: true,
+        category: "AI",
+        icon: Bot,
+        summary: "Runs open models on one of your servers for Polar.",
+        description:
+            "Ollama, run on a server of yours so Polar can answer with the models downloaded to it. Nothing leaves that server.", // i18n-ignore
+        docsUrl: "https://github.com/ollama/ollama",
+        installMethod: "compose-template",
+        capabilities: ["ai-assistant"],
+        dashboard: "generic",
+        template: {
+            // The same release the desktop installs (`toolchain/ollama.ts`).
+            image: `ollama/ollama:${OLLAMA_VERSION}`,
+            ports: [{ container: 11434, protocol: "http", label: "Models API" }], // i18n-ignore
+            volumes: [{ name: "models", mountPath: "/root/.ollama", label: "Models" }], // i18n-ignore
+            gpu: true
         }
     },
     {

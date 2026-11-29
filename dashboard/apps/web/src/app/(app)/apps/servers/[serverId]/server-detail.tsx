@@ -20,6 +20,8 @@ import { useState } from "react";
 import { EdgePanel } from "../edge-panel";
 import { SharedHostPanel } from "../shared-host-panel";
 import { ServerGpu } from "../server-gpu";
+import { ServerModels } from "../server-models";
+import { LOCAL_SERVER_ID } from "@polaris/core";
 import { ServerUsage } from "../server-usage";
 import { ServerStorage } from "../server-storage";
 import { ServerWorkload } from "./server-workload";
@@ -290,6 +292,12 @@ export function ServerDetail({
                     {/* Its NVIDIA cards, read by the collector beside its load.
                         One line where it has none. */}
                     <ServerGpu metricsId={metricsId} />
+
+                    {/* The models Polar answers with on this machine, and the
+                        model server that runs them. */}
+                    {server.kind === "local" || server.hostId ? (
+                        <ServerModels serverId={server.kind === "local" ? LOCAL_SERVER_ID : server.hostId!} />
+                    ) : null}
 
                     <section className="flex flex-col gap-1">
                         <h2 className="text-sm font-medium">{t("detail.load")}</h2>
