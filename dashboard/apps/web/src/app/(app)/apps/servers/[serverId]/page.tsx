@@ -1,4 +1,5 @@
 import { ServerDetail } from "./server-detail";
+import { Messages } from "@/components/i18n/messages";
 import { localMachineNameNow } from "@/lib/local-server";
 import { findServerRow } from "../server-rows";
 import { requirePermission } from "@/lib/session";
@@ -56,21 +57,24 @@ export default async function ServerPage({ params }: { params: Promise<{ serverI
     // link back from the machine to whatever keeps it powered.
     const protectedBy = await upsProtecting(hostSubject(server.id));
 
+    // The local models panel shares its words with the Computers page.
     return (
-        <ServerDetail
-            machineName={localMachineNameNow()}
-            server={server}
-            initialUsage={cached ? { at: cached.at, value: cached.metrics } : undefined}
-            protectedBy={protectedBy}
-            connectionId={
-                server.kind === "local"
-                    ? LOCAL_DOCKER_CONNECTION_ID
-                    : `${HOST_DOCKER_PREFIX}${server.id}`
-            }
-            // A registered server that turned out to be this machine is folded into
-            // the local row upstream, so a host row here is always a remote one and
-            // its series is its own.
-            metricsId={server.kind === "local" ? hostRouteId(LOCAL_HOST_SUBJECT) : server.id}
-        />
+        <Messages namespaces={["account"]}>
+            <ServerDetail
+                machineName={localMachineNameNow()}
+                server={server}
+                initialUsage={cached ? { at: cached.at, value: cached.metrics } : undefined}
+                protectedBy={protectedBy}
+                connectionId={
+                    server.kind === "local"
+                        ? LOCAL_DOCKER_CONNECTION_ID
+                        : `${HOST_DOCKER_PREFIX}${server.id}`
+                }
+                // A registered server that turned out to be this machine is folded into
+                // the local row upstream, so a host row here is always a remote one and
+                // its series is its own.
+                metricsId={server.kind === "local" ? hostRouteId(LOCAL_HOST_SUBJECT) : server.id}
+            />
+        </Messages>
     );
 }
