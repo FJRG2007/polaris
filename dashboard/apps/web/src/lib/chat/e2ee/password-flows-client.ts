@@ -145,15 +145,17 @@ export function resealAfterNewPassword(password: string): void {
 }
 
 /** What a form sends where it used to send the account password: a proof when
- *  the account can give one, the password itself otherwise and on every
- *  fallback. `onStretching` fires when the key stretching is about to run. */
+ *  the account can give one, the password itself only for an account that is
+ *  not on OPAQUE. Once it is, a proof that fails sends an empty password - the
+ *  attempt is refused as a wrong one, and the password never leaves the tab
+ *  (VULN-0057). `onStretching` fires when the key stretching is about to run. */
 export async function sentPassword(password: string, onStretching?: () => void): Promise<string | OpaqueFinish> {
     if (!password || !(await opaquePasswordReady())) return password;
     try {
         onStretching?.();
         return await provePassword(password);
     } catch {
-        return password;
+        return "";
     }
 }
 
@@ -165,8 +167,10 @@ export async function sentGatePassword(password: string, onStretching?: () => vo
     if (!password) return password;
     try {
         return await provePassword(password, onStretching);
-    } catch {
-        return password;
+    } catch (caught) {
+        // Only a route that would not run OPAQUE for this account (not moved yet)
+        // gets the typed password; a refused or broken proof sends nothing.
+        return caught instanceof PasswordFlowUnavailable ? password : "";
     }
 }
 
@@ -182,6 +186,7 @@ export async function sentStepUpProof(
         onStretching?.();
         return { proof: "opaque-password", ...(await provePassword(proof.password)) };
     } catch {
-        return proof;
+        // On OPAQUE the password itself is never the fallback (VULN-0057).
+        return { ...proof, password: "" };
     }
 }

@@ -26,8 +26,6 @@ import { sealedChatServed } from "./flag";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { channelAccess } from "@/lib/chat/access";
-import { recoveryPeers } from "./recovery-service";
-import { conversationRecoveryKeys } from "./recovery-keys";
 import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -123,15 +121,10 @@ async function answer(userId: string, body: KeyLogBody): Promise<keyLog.LogAnswe
     if (body.op === "own") return keyLog.ownEntries(userId, seen);
     const distinct = [...new Set(body.userIds)];
     const { channelId } = body;
-    if (body.recovery) {
-        const peers = await recoveryPeers(userId);
-        return keyLog.keyProofs(distinct.filter((id) => peers.has(id)), seen);
-    }
+    // Organisation recovery is gone: no account vouches for another's custodians.
+    if (body.recovery) return keyLog.keyProofs([], seen);
     if (!channelId) return keyLog.keyProofs(distinct.filter((id) => id === userId), seen);
     const callerReaches = await channelAccess({ id: userId }, channelId);
     const reach = callerReaches ? await Promise.all(distinct.map((id) => channelAccess({ id }, channelId))) : [];
-    // The creators of the conversation's signed recovery keys too: the committer checks each statement's signer.
-    const missing = callerReaches ? distinct.filter((_, i) => !reach[i]) : [];
-    const signers = missing.length ? new Set((await conversationRecoveryKeys(userId, channelId)).map((key) => key.signer.userId)) : new Set<string>();
-    return keyLog.keyProofs(distinct.filter((id, i) => reach[i] || signers.has(id)), seen);
+    return keyLog.keyProofs(distinct.filter((_, i) => reach[i]), seen);
 }

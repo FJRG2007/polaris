@@ -3231,5 +3231,10 @@
             "failed": "That did not save. Try again.",
             "notAllowed": "Only an instance admin can change this."
         }
+    },
+    "recoveryKitNotice": {
+        "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
+        "action": "Save it now",
+        "later": "Later"
     }
 }

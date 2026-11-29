@@ -1275,7 +1275,7 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await daveFirst.historyKey(CHANNEL, 1n)).toEqual(epochOne);
     });
 
-    it("seals each epoch's history key to the scope's recovery key only under its creator's valid statement, from a key the log vouches for", async () => {
+    it("never seals a history key to an organisation recovery key, even one its creator signed, and drops an `ork:` envelope an older tab sends", async () => {
         // What the key log holds for each account (the device's `vouch` compares the served keys with it).
         const logged = new Map<string, { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }>();
         const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
@@ -1324,33 +1324,25 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await aliceDevice.ensureGroup(CHANNEL);
         expect(orkEpochs()).toEqual([]);
 
-        // Signed by an account key the log does not hold (the server's own): nothing sealed to it.
-        const forger = await accountOf(EVE, false);
-        Object.assign(row, { signature: Buffer.from(await statement(forger.signing)), createdById: EVE });
-        await aliceDevice.addAccounts(CHANNEL, [BOB]);
+        // Alice's own valid statement, as the escrow used to require: still nothing (VULN-0056).
+        Object.assign(row, { signature: Buffer.from(await statement(alice.signing)), createdById: ALICE });
+        await aliceDevice.addAccounts(CHANNEL, [BOB, CAROL, DAVE]);
         expect(orkEpochs()).toEqual([]);
+        expect((await call({ op: "recovery-keys", channelId: CHANNEL })).body).toEqual({ recoveryKeys: [] });
 
-        // Alice's statement, but the threshold served is not the one she signed.
-        Object.assign(row, { signature: Buffer.from(await statement(alice.signing)), createdById: ALICE, threshold: 1 });
-        await aliceDevice.addAccounts(CHANNEL, [CAROL]);
+        // An older tab's `ork:` envelope is dropped; the members' copies beside it are kept.
+        const put = await call({
+            op: "put-history-keys",
+            channelId: CHANNEL,
+            epoch: "9",
+            envelopes: [
+                { recipient, envelope: blob(5, 64) },
+                { recipient: ALICE, envelope: blob(6, 64) }
+            ]
+        });
+        expect(put.status).toBe(200);
         expect(orkEpochs()).toEqual([]);
-
-        // Her statement as signed: the epoch is sealed to the key, and its private half opens it.
-        row.threshold = 2;
-        await aliceDevice.addAccounts(CHANNEL, [DAVE]);
-        expect(orkEpochs()).toEqual([3n]);
-        const envelope = (state.tables.chatHistoryKey ?? []).find((r) => r.recipient === recipient)!.envelope as Uint8Array;
-        const opened = await content.openHistoryKey(ork.privateKey, new Uint8Array(envelope), { recipient, conversationId: CHANNEL, epoch: 3n });
-        expect(opened).toEqual(await aliceDevice.historyKey(CHANNEL, 3n));
-
-        // The route takes an `ork:` envelope only for a live signed key of the conversation's scopes.
-        const put = (to: string) => call({ op: "put-history-keys", channelId: CHANNEL, epoch: "3", envelopes: [{ recipient: to, envelope: blob(5, 64) }] });
-        expect((await put("ork:88888888-8888-4888-8888-888888888888")).status).toBe(403);
-        row.retiredAt = new Date();
-        expect((await put(recipient)).status).toBe(403);
-        row.retiredAt = null;
-        row.signature = null;
-        expect((await put(recipient)).status).toBe(403);
+        expect((state.tables.chatHistoryKey ?? []).some((r) => r.recipient === ALICE && r.epoch === 9n)).toBe(true);
     });
 
     it("names who is missing each key the server sealed and forgot, to a holder only, a page of epochs at a time", async () => {

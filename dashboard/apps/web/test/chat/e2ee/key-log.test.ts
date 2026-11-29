@@ -17,9 +17,6 @@ const state = vi.hoisted(() => ({
     accountKeys: [] as Row[],
     handovers: [] as Row[],
     reach: new Map<string, Set<string>>(),
-    peers: new Set<string>(),
-    // Creators of the conversation's signed recovery keys (`conversationRecoveryKeys`).
-    keySigners: [] as string[],
     user: { id: "" } as { id: string } | null,
     busy: 0,
     rollout: "on" as "off" | "pilot" | "held" | "on"
@@ -134,8 +131,6 @@ vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true 
 vi.mock("@/lib/chat/access", () => ({
     channelAccess: async (user: { id: string }, channelId: string) => state.reach.get(channelId)?.has(user.id) ?? false
 }));
-vi.mock("@/lib/chat/e2ee/recovery-service", () => ({ recoveryPeers: async () => new Set(state.peers) }));
-vi.mock("@/lib/chat/e2ee/recovery-keys", () => ({ conversationRecoveryKeys: async () => state.keySigners.map((userId) => ({ signer: { userId } })) }));
 
 import * as keyLog from "@/lib/chat/e2ee/key-log";
 import * as log from "@polaris/chat-crypto/key-log";
@@ -170,13 +165,11 @@ function request(body: unknown): Request {
 }
 
 beforeEach(() => {
-    state.keySigners = [];
     state.entries.length = 0;
     state.nodes.length = 0;
     state.accountKeys.length = 0;
     state.handovers = [];
     state.reach.clear();
-    state.peers.clear();
     state.busy = 0;
     state.rollout = "on";
     state.user = { id: ALICE };
@@ -321,34 +314,15 @@ describe("key log route", () => {
         expect(outside.entries).toEqual([]);
     });
 
-    it("answers the creator of a conversation's signed recovery key to a member, never to somebody outside it", async () => {
+    it("answers nobody outside a conversation, and nothing for the retired recovery scope", async () => {
         await keyLog.appendEntry(entry(BOB, 2));
         await keyLog.appendEntry(entry(CAROL, 3));
         state.reach.set(CHANNEL, new Set([ALICE, BOB]));
-        state.keySigners = [CAROL];
         const inside = (await (await handleKeyLog(request({ op: "proofs", channelId: CHANNEL, userIds: [BOB, CAROL] }))).json()) as { entries: { userId: string }[] };
-        expect(inside.entries.map((e) => e.userId).sort()).toEqual([BOB, CAROL].sort());
-        state.user = { id: CAROL };
-        state.reach.set(CHANNEL, new Set([ALICE]));
-        const outside = (await (await handleKeyLog(request({ op: "proofs", channelId: CHANNEL, userIds: [CAROL] }))).json()) as { entries: unknown[] };
-        expect(outside.entries).toEqual([]);
-    });
-
-    it("answers the recovery scope only for the caller's recovery peers, with proofs under the signed head", async () => {
-        await keyLog.appendEntry(entry(BOB, 2));
-        await keyLog.appendEntry(entry(CAROL, 3));
-        state.peers.add(BOB);
-        const response = await handleKeyLog(request({ op: "proofs", recovery: true, userIds: [BOB, CAROL] }));
-        expect(response.status).toBe(200);
-        const body = (await response.json()) as {
-            entries: { userId: string; index: number; proof: string[] }[];
-            head: { treeSize: number };
-        };
-        expect(body.entries.map((e) => e.userId)).toEqual([BOB]);
-        expect(body.head.treeSize).toBe(2);
-        state.peers.clear();
-        const none = (await (await handleKeyLog(request({ op: "proofs", recovery: true, userIds: [BOB] }))).json()) as { entries: unknown[] };
-        expect(none.entries).toEqual([]);
+        expect(inside.entries.map((e) => e.userId)).toEqual([BOB]);
+        // Organisation recovery is gone: no custodian is vouched for anybody (VULN-0056).
+        const recovery = (await (await handleKeyLog(request({ op: "proofs", recovery: true, userIds: [BOB, CAROL] }))).json()) as { entries: unknown[] };
+        expect(recovery.entries).toEqual([]);
     });
 
     it("refuses a malformed body and a missing session", async () => {

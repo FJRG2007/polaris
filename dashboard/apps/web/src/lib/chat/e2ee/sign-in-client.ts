@@ -52,6 +52,47 @@ interface ReleasedLock {
 }
 
 /** The background work after a sign-in, one job after another. */
+/** Accounts this browser has seen sign in over OPAQUE, by a hash of the address. */
+const ON_OPAQUE_KEY = "polaris.e2ee.on-opaque";
+const MAX_REMEMBERED = 20;
+
+async function addressTag(email: string): Promise<string> {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email.trim().toLowerCase()));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function remembered(): string[] {
+    try {
+        const parsed: unknown = JSON.parse(window.localStorage.getItem(ON_OPAQUE_KEY) ?? "[]");
+        return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+    } catch {
+        return [];
+    }
+}
+
+async function rememberOnOpaque(email: string): Promise<void> {
+    try {
+        const tag = await addressTag(email);
+        const kept = [tag, ...remembered().filter((entry) => entry !== tag)].slice(0, MAX_REMEMBERED);
+        window.localStorage.setItem(ON_OPAQUE_KEY, JSON.stringify(kept));
+    } catch {
+        // Storage off: the server still refuses a clear password for such an account.
+    }
+}
+
+/**
+ * Whether this browser has seen the account sign in over OPAQUE. The sign-in
+ * form then never falls back to sending the password itself (VULN-0057): a
+ * server that pretended not to know the account would otherwise be handed it.
+ */
+export async function knownOnOpaque(email: string): Promise<boolean> {
+    try {
+        return remembered().includes(await addressTag(email));
+    } catch {
+        return false;
+    }
+}
+
 let queue: Promise<unknown> = Promise.resolve();
 
 function inBackground(job: () => Promise<unknown>): Promise<void> {
@@ -100,6 +141,7 @@ export async function signInWithOpaque(
             finishLoginRequest: finished.finishLoginRequest
         });
         if (!done) return null;
+        void rememberOnOpaque(email);
         // The released envelope opens with this login's own lock key, so the
         // usual case needs no second login at all.
         if (done.challenged !== true)
@@ -124,6 +166,7 @@ export async function signInWithOpaque(
  */
 export async function adoptOpaque(email: string, password: string, fullSession = false): Promise<boolean> {
     const adopted = await adopt(email, password);
+    if (adopted) void rememberOnOpaque(email);
     if (adopted && fullSession) await settleAfterPassword(password, null);
     return adopted;
 }
