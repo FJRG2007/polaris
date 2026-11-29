@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
+import { viewOnceChoicesSchema } from "@/lib/chat/view-once-choice";
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
@@ -262,6 +263,9 @@ export const mlsBody = z.discriminatedUnion("op", [
         replyToId: z.string().uuid().nullable().optional(),
         // Files sealed in this browser and staged with `?sealed=1`, named (with their keys) inside the seal.
         uploads: z.array(z.string().uuid()).min(1).max(25).optional(),
+        // Which of those uploads are to be seen once, by position, with the timer each was given
+        // (metadata the server needs to refuse a second opening and purge; the file's key stays in the seal).
+        viewOnce: viewOnceChoicesSchema.optional(),
         // A poll whose question and answers are in the seal: only how many answers, and its rules.
         poll: z
             .object({

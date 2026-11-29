@@ -24,6 +24,7 @@ import { chatE2eeState, sealedChatServed, sealingAllowed } from "./flag";
 import { NextResponse } from "next/server";
 import * as delivery from "./mls-delivery";
 import * as sealed from "./sealed-messages";
+import { fromPhoneApp } from "@/lib/mobile/device-proof";
 import * as segments from "./search-segments-service";
 import { conversationSealed } from "./sealed-conversation";
 import { SEALED_MEMBER_CAP } from "./encryption-mode";
@@ -99,7 +100,7 @@ export async function handleMls(request: Request): Promise<Response> {
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`e2ee-mls:${user.id}`, PER_ACCOUNT, WINDOW_MS);
     if (!limit.ok) return json({ error: "tooMany", retryAfterMs: limit.retryAfterMs }, 429);
-    return answerMls(user.id, parsed.data);
+    return answerMls(user.id, parsed.data, { phone: fromPhoneApp(request.headers.get("user-agent")) });
 }
 
 /**
@@ -108,10 +109,10 @@ export async function handleMls(request: Request): Promise<Response> {
  * (`service-device.ts`), which have no session. Every per-account check the
  * route makes still holds - `channelAccess` answers a service account too.
  */
-export async function answerMls(userId: string, body: MlsBody): Promise<Response> {
+export async function answerMls(userId: string, body: MlsBody, from: SentFrom = { phone: false }): Promise<Response> {
     if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     try {
-        return await run(userId, body);
+        return await run(userId, body, from);
     } catch (caught) {
         if (caught instanceof delivery.MlsDeliveryRefusal || caught instanceof sealed.SealedRefusal || caught instanceof segments.SearchSegmentRefusal)
             return json({ error: caught.reason }, 409);
@@ -129,7 +130,12 @@ async function readerText(refusal: ChatAccessError): Promise<string> {
     return locale ? refusal.textIn(locale) : refusal.message;
 }
 
-async function run(userId: string, body: MlsBody): Promise<Response> {
+/** Where a request came from, as far as a send needs to know: the phone app's own picker is believed about a camera. */
+interface SentFrom {
+    readonly phone: boolean;
+}
+
+async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Response> {
     if (body.op === "register-device") {
         await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion);
         return json({ ok: true, heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite) });
@@ -351,6 +357,7 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
                 parentId: body.parentId,
                 replyToId: body.replyToId,
                 ...(body.uploads ? { uploads: body.uploads } : {}),
+                ...(body.viewOnce?.length ? { viewOnce: body.viewOnce, fromPhone: from.phone } : {}),
                 ...(body.poll ? { poll: body.poll } : {}),
                 ...(body.forum ? { forum: body.forum } : {}),
                 epoch: BigInt(body.epoch),

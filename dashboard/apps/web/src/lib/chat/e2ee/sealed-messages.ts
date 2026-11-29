@@ -38,6 +38,8 @@ import { prisma, Prisma } from "@polaris/db";
 import { can } from "@polaris/auth";
 import { claimUploads, UploadRefused } from "@/lib/chat/uploads";
 import { removeStoredFiles, type StoredAttachment } from "@/lib/chat/attachments";
+import { senderWatermark } from "@/lib/chat/view-once";
+import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { publishChatChange } from "@/lib/chat/live";
 import { expiryForChannel } from "@/lib/chat/vanish";
 import { unhideOnMessage } from "@/lib/chat/chat-lock";
@@ -59,6 +61,15 @@ export interface SealedSend {
     replyToId?: string | null;
     /** Sealed files staged for this message (`claimUploads(..., sealed)`); their keys are inside the seal. */
     uploads?: readonly string[];
+    /**
+     * Which of `uploads` are to be seen once, by position (`view-once-choice.ts`).
+     * The server keeps only that, the timer and where the sender's phone said it
+     * came from: the file's key and type stay in the seal, so what is refused
+     * after one opening and purged is a blob nobody here can read.
+     */
+    viewOnce?: readonly ViewOnceChoice[];
+    /** Whether the send came from the phone app, the only picker believed about a camera. */
+    fromPhone?: boolean;
     /** A poll: its question and answers are inside the seal; the server keeps one empty answer row per answer, the rules and the votes. */
     poll?: { options: number; multiple: boolean; hideResults: boolean; anonymous: boolean; hours: number };
     /** A new forum post: its title is inside the seal; the server keeps the post row with no title, and its tags. */
@@ -124,7 +135,13 @@ export async function sendSealed(userId: string, input: SealedSend, preclaimed?:
         const already = await prisma.chatMessage.findFirst({ where: { authorId: userId, clientKey: input.clientKey }, select: { id: true } });
         if (already) return already.id;
     }
-    const files = preclaimed ?? (input.uploads?.length ? await sealedFiles(userId, input.channelId, input.uploads) : []);
+    // To be seen once: never scheduled (the plain scheduler refuses it too), never on a poll, and only over files it names.
+    if (input.viewOnce?.length && (preclaimed || !viewOnceFits(input.viewOnce, input.uploads?.length ?? 0))) throw new SealedRefusal("filesRefused");
+    const claimed = preclaimed ?? (input.uploads?.length ? await sealedFiles(userId, input.channelId, input.uploads) : []);
+    // The sender's watermark setting as it stands now, kept with each file, as a plain send does.
+    const files = input.viewOnce?.length
+        ? sealedViewOnce(claimed, input.viewOnce, { watermark: await senderWatermark(userId), fromPhone: input.fromPhone === true })
+        : claimed;
     const id = await sendClaimed(preclaimed ? [] : files, () => messages.send(
         { id: userId },
         { channelId: input.channelId, body: "", clientKey: input.clientKey, parentId: input.parentId ?? null },
@@ -170,6 +187,42 @@ export async function sealedFiles(userId: string, channelId: string, uploads: re
         if (caught instanceof UploadRefused) throw new SealedRefusal("filesRefused");
         throw caught;
     }
+}
+
+/** Whether these view-once choices each name a different one of `uploads` files. */
+export function viewOnceFits(choices: readonly ViewOnceChoice[], uploads: number): boolean {
+    const seen = new Set<number>();
+    for (const choice of choices) {
+        if (choice.index >= uploads || seen.has(choice.index)) return false;
+        seen.add(choice.index);
+    }
+    return true;
+}
+
+/**
+ * Sealed files marked to be seen once, the way the plain send marks its own:
+ * the timer, the watermark kept with the file, never covered, and the camera
+ * or gallery only when the phone app said so. Its type is in the seal, so the
+ * server cannot tell a text from a photo here; a text is sent with no source.
+ */
+export function sealedViewOnce(
+    files: readonly StoredAttachment[],
+    choices: readonly ViewOnceChoice[],
+    sender: { readonly watermark: boolean; readonly fromPhone: boolean }
+): StoredAttachment[] {
+    const once = new Map(choices.map((choice) => [choice.index, choice]));
+    return files.map((file, at) => {
+        const choice = once.get(at);
+        if (!choice) return file;
+        return {
+            ...file,
+            spoiler: false,
+            viewOnce: true,
+            viewSeconds: choice.seconds,
+            captured: sender.fromPhone ? (choice.captured ?? null) : null,
+            watermark: sender.watermark
+        };
+    });
 }
 
 /** Send with claimed files; a send that fails takes their bytes off the storage rather than leaving them to nobody. */

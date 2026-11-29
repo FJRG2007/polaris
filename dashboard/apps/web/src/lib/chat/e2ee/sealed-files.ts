@@ -133,3 +133,22 @@ export function openSealedFile(ref: SealedFileRef): Promise<string | null> {
     opening.set(ref.id, work);
     return work;
 }
+
+/**
+ * The seal's reference of each sealed file sent to be seen once, as this page
+ * opened its message. Never fetched or drawn here: the phone app's own screen
+ * is handed the key, digest and type to open the one blob the server lets it
+ * have (`mobile-bridge.ts` `openViewOnceSealed`), so the key never leaves this
+ * device and the server never holds it.
+ */
+const onceRefs = new Map<string, SealedFileRef>();
+
+/** Remember a view-once file's reference from its opened message. */
+export function noteViewOnceRef(ref: SealedFileRef): void {
+    onceRefs.set(ref.id, ref);
+}
+
+/** The opened reference of a sealed view-once file, or undefined while its message has not opened here. */
+export function viewOnceRef(id: string): SealedFileRef | undefined {
+    return onceRefs.get(id);
+}
