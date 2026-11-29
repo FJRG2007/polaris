@@ -233,7 +233,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 />
             ) : (
                 <>
-                    <div className="mb-6 flex min-w-0 gap-2 overflow-x-auto pb-1" role="group" aria-label={t("menu.categories")}>
+                    {/* Pinned while the products scroll under it: with 200 products the way to another category is never a long swipe back up. */}
+                    <div className="sticky top-0 z-10 -mx-4 mb-4 flex min-w-0 gap-2 overflow-x-auto bg-background px-4 py-2 sm:-mx-6 sm:px-6" role="group" aria-label={t("menu.categories")}>
                         <CategoryChip label={t("menu.all")} active={category === null} basic={basic} onClick={() => setCategory(null)} />
                         {menu.categories.map((c) => (
                             <CategoryChip

@@ -153,7 +153,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     if (!venueId || !room) return <NoVenue manager={manager} />;
 
     return (
-        <div className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col md:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
             <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden" : "flex")}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1" role="group" aria-label={t("floor.rooms")}>
@@ -545,6 +545,7 @@ function OrderPanel(props: {
             toast.show({ title: t("errors.saveFailed"), body: caught.message });
         });
 
+    const nothingToSend = drafts.length === 0 && !firesSomething;
     return (
         // An open table takes the whole screen, as on Toast and Lightspeed: on a tablet the menu fills the
         // left and the check the right; on a handheld they stack. "Back to the floor" returns to the plan.
@@ -831,12 +832,21 @@ function OrderPanel(props: {
                         </Button>
                     ) : null}
                     <div className="ms-auto flex min-w-0 flex-1 basis-40 gap-2">
+                        {/* One filled button at a time: Send while there is something to send, Pay once there is not. */}
                         {props.order ? (
-                            <Button className={cn("flex-1", TOUCH)} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setPaying(true)}>
+                            <Button
+                                className={cn("flex-1", TOUCH)}
+                                variant={nothingToSend ? "primary" : "outline"}
+                                size="lg"
+                                data-primary-action
+                                aria-disabled={drafts.length > 0 || undefined}
+                                title={drafts.length > 0 ? t("order.sendFirst") : undefined}
+                                onClick={() => (drafts.length > 0 ? toast.show({ title: t("order.sendFirst") }) : setPaying(true))}
+                            >
                                 <Euro aria-hidden /> {t("order.pay")}
                             </Button>
                         ) : null}
-                        <Button className={cn("flex-1", TOUCH)} size="lg" onClick={send} disabled={sending || (drafts.length === 0 && !firesSomething)}>
+                        <Button className={cn("flex-1", TOUCH)} variant={nothingToSend && props.order ? "outline" : "primary"} size="lg" data-primary-action onClick={send} disabled={sending || nothingToSend}>
                             <Send aria-hidden /> {t("order.send")}
                         </Button>
                     </div>

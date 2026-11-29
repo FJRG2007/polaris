@@ -9,6 +9,7 @@
  */
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
+import { DEVICE_FRAME, TAB_STRIP, WorkArea } from "./frame";
 import { useHospitalityT } from "./i18n";
 import { ServiceScreen } from "./service-screen";
 import { KitchenScreen } from "./kitchen-screen";
@@ -147,8 +148,8 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
     return (
         <ToastProvider>
             <DeviceGrants role={props.role}>
-            <div className={`flex min-h-dvh min-w-0 flex-col bg-background ${TOUCH_PAGE}`}>
-                <nav className="flex min-w-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label={t("tabs.label")}>
+            <div className={`${DEVICE_FRAME} ${TOUCH_PAGE}`}>
+                <nav className={TAB_STRIP} aria-label={t("tabs.label")}>
                     {works.length > 1 ? works.map((x) => (
                         <Button key={x} className={TOUCH} variant={x === work ? "secondary" : "ghost"} aria-pressed={x === work} onClick={() => choose(x)}>
                             {t(`tabs.${x}`)}
@@ -159,7 +160,9 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                     </span>
                 </nav>
                 <DegradedBanner />
-                {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : work === "display" ? <CustomerDisplay /> : <ServiceScreen manager={false} />}
+                <WorkArea tab={work}>
+                    {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : work === "display" ? <CustomerDisplay /> : <ServiceScreen manager={false} />}
+                </WorkArea>
             </div>
             </DeviceGrants>
         </ToastProvider>

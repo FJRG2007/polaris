@@ -267,7 +267,8 @@
         "lineActions": "Acciones de {name}",
         "discounts": "Descuento",
         "total": "Total",
-        "moreActions": "Más acciones de cuenta"
+        "moreActions": "Más acciones de cuenta",
+        "sendFirst": "Marcha lo nuevo primero y luego cobra"
     },
     "orders": {
         "tableGone": "Esa mesa ya no está en la sala.",

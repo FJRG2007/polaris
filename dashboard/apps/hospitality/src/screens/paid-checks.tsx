@@ -81,7 +81,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
             ) : shown.length === 0 ? (
                 <p className={cn(settingType.body, "py-4 text-center text-muted-foreground")}>{found ? t("refund.notFound") : t("refund.paidEmpty")}</p>
             ) : (
-                <ul className="flex max-h-96 min-w-0 flex-col divide-y divide-border/60 overflow-y-auto">
+                <ul className="flex min-w-0 flex-col divide-y divide-border/60">
                     {shown.map((c) => {
                         const left = c.refundable.reduce((s, r) => s + r.amount, 0);
                         return (

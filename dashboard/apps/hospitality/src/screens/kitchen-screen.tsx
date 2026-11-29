@@ -89,8 +89,9 @@ export function KitchenScreen() {
     };
 
     return (
-        <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
+        // The heading and station picker stay put; only the tickets scroll, so a cook never loses the station.
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
                 <h1 className="min-w-0 flex-1 truncate text-lg font-semibold 2xl:text-2xl">
                     {t("tabs.kitchen")}
                     {tickets && tickets.length > 0 ? <span className={cn(settingType.small, "ms-2 font-normal text-muted-foreground tabular-nums 2xl:text-lg")}>{t("kitchen.count", { count: tickets.length })}</span> : null}
@@ -117,6 +118,7 @@ export function KitchenScreen() {
                     </Button>
                 ) : null}
             </div>
+            <div data-kitchen-tickets className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
             {failed && tickets === null ? (
                 <LoadFailed message={failed} onRetry={load} />
             ) : tickets === null ? (
@@ -190,6 +192,7 @@ export function KitchenScreen() {
                     })}
                 </div>
             )}
+            </div>
         </div>
     );
 }
