@@ -164,7 +164,7 @@ export function readModifiers(raw: unknown): PricedModifier[] {
 export async function readService(venueId: string): Promise<ServiceView> {
     const now = Date.now();
     const since = new Date(now - 12 * 3_600_000);
-    const [rooms, orders, paid, pickups, bookings] = await Promise.all([
+    const [rooms, orders, paid, pickups, bookings, areas, manualOffers] = await Promise.all([
         prisma.hospitalityRoom.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -200,16 +200,13 @@ export async function readService(venueId: string): Promise<ServiceView> {
             orderBy: { at: "asc" },
             select: { id: true, status: true, name: true, partySize: true, at: true, tableId: true },
             take: 200
-        })
-    ]);
-    const areaIds = [...new Set(rooms.flatMap((r) => (r.areaId ? [r.areaId] : [])))];
-    const [areas, manualOffers] = await Promise.all([
-        areaIds.length
-            ? prisma.hospitalityArea.findMany({
-                  where: { id: { in: areaIds } },
-                  select: { id: true, surchargeKind: true, surchargeValue: true, minimumSpend: true, overrides: { where: { price: { not: null } }, select: { productId: true, price: true }, take: 5000 } }
-              })
-            : Promise.resolve([]),
+        }),
+        // Read with the floor, not after it: a venue with no areas answers none.
+        prisma.hospitalityArea.findMany({
+            where: { venueId },
+            select: { id: true, surchargeKind: true, surchargeValue: true, minimumSpend: true, overrides: { where: { price: { not: null } }, select: { productId: true, price: true }, take: 5000 } },
+            take: 100
+        }),
         prisma.hospitalityPromotion.findMany({ where: { venueId, manual: true, active: true }, select: { id: true, name: true, roles: true }, orderBy: { position: "asc" }, take: 50 })
     ]);
     const spendOfArea = new Map(areas.map((a) => [a.id, a.minimumSpend]));
