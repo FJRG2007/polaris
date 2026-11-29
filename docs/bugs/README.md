@@ -101,4 +101,5 @@ Security findings are not kept here; they live in
 | BUG-0091 | A second Polaris on the same network can take the name, DNS records, DHCP and sessions of the first | Network | Partly fixed, watching | dashboard/mdns/naming.mjs | 2026-11-29 |
 | BUG-0092 | Polar answers as if it read a file it was never given | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/attachments.ts | 2026-11-29 |
 | BUG-0093 | Trying a failed Polar answer again forgets what it asked, and offers the model that failed | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx | 2026-11-29 |
+| BUG-0094 | A message in an end-to-end encrypted chat takes longer to send than in a normal one | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/mls-client.ts | 2026-11-29 |
 | BUG-0094 | A one-to-one chat's safety number is never worked out, and Try again changes nothing | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/account-key-client.ts | 2026-11-29 |

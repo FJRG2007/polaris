@@ -1378,4 +1378,90 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect((await call({ op: "legacy-key-gaps", channelId: CHANNEL }, EVE)).body).toEqual({ accountKeys: [], epochs: [], next: null });
         expect((await call({ op: "legacy-key-gaps", channelId: CHANNEL, upTo: "x" })).status).toBe(400);
     });
+    /**
+     * A transport that notes, for every request, its op and its round: one
+     * more than the latest round finished when it started. Requests in flight
+     * together share a round, so the last round is how many round trips in a
+     * row the caller waited on.
+     */
+    const rounds = (inner: MlsTransport) => {
+        const seen: { op: string; round: number; }[] = [];
+        let finished = 0;
+        const transport: MlsTransport = async (body) => {
+            const round = finished + 1;
+            seen.push({ op: body.op, round });
+            // A real network: every answer takes a turn of the event loop or more.
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            try {
+                return await inner(body);
+            } finally {
+                finished = Math.max(finished, round);
+            }
+        };
+        const reset = () => {
+            seen.length = 0;
+            finished = 0;
+        };
+        return { seen, transport, reset, depth: () => Math.max(0, ...seen.map((entry) => entry.round)) };
+    };
+
+    it("sends a sealed message in two round trips: the log and the roster together, then the message", async () => {
+        const measured = rounds(through(ALICE));
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await bob.sync(CHANNEL);
+
+        // The first send of a run also passes the migrated history on, beside the message, never ahead of it.
+        measured.reset();
+        const first = await alice.sendSealed(CHANNEL, new TextEncoder().encode("first"));
+        const firstOps = measured.seen.filter((entry) => entry.op !== "legacy-key-gaps");
+        expect(firstOps.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
+        expect(measured.seen.find((entry) => entry.op === "legacy-key-gaps")?.round).toBe(2);
+
+        // Every later one: the same two round trips, and nothing else.
+        measured.reset();
+        const second = await alice.sendSealed(CHANNEL, new TextEncoder().encode("second"), { clientKey: crypto.randomUUID() });
+        expect(measured.seen.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
+        expect(measured.depth()).toBe(2);
+
+        // The content may still be on its way (a link card): sealed once the group is current.
+        measured.reset();
+        let hand: (bytes: Uint8Array) => void = () => undefined;
+        const later = new Promise<Uint8Array>((resolve) => (hand = resolve));
+        const sending = alice.sendSealed(CHANNEL, later);
+        setTimeout(() => hand(new TextEncoder().encode("with its card")), 20);
+        const third = await sending;
+        expect(measured.depth()).toBe(2);
+
+        const read = await bob.readSealed(CHANNEL, [first, second, third]);
+        expect(read.map((entry) => new TextDecoder().decode(entry.opened!))).toEqual(["first", "second", "with its card"]);
+    });
+
+    it("asks the roster again when the catch-up moved the group, so a newcomer reads what is sealed next", async () => {
+        const measured = rounds(through(ALICE));
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await bob.sync(CHANNEL);
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("warm up"));
+        // Carol's device comes after Alice last looked: her next catch-up finds Bob's commit adding it.
+        const carol = await open(CAROL, "carol-desk");
+        await carol.register();
+
+        // Bob moves the group on (he adds Carol) while Alice is not looking.
+        await bob.addAccounts(CHANNEL, [CAROL]);
+        await carol.sync(CHANNEL);
+        measured.reset();
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("after carol came"));
+        const rosters = measured.seen.filter((entry) => entry.op === "roster");
+        // One asked beside the log over the old epoch, one over the epoch the log moved it to.
+        expect(rosters.map((entry) => entry.round)).toEqual([1, 2]);
+        const [read] = await carol.readSealed(CHANNEL, [id]);
+        expect(new TextDecoder().decode(read!.opened!)).toBe("after carol came");
+    });
 });
