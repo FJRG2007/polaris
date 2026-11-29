@@ -1024,4 +1024,5 @@ export function calculationCopy(result: Calculation, locale?: string): string {
 }
 
 export type { CurrencyRates } from "./calculator-rates.js";
-export { parseCurrencyRates, parseRateFeed, RATE_FEED_URL } from "./calculator-rates.js";
+export type { FeedFetch, RateSource } from "./calculator-rates.js";
+export { parseCurrencyRates, parseRateFeed, RATE_FEED_URL, RATES_FRESH_MS, rateSource } from "./calculator-rates.js";

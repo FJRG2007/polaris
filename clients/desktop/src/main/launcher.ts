@@ -41,7 +41,8 @@ import * as settings from "./settings";
 import { openExternal } from "./open-external";
 import { holdGlobalKey } from "./call-hotkeys";
 import { runningPrograms } from "./game-detect";
-import { quickAnswer } from "@/shared/quick-answer";
+import { answerWithRates } from "./currency-rates";
+import type { QuickAnswer } from "@/shared/quick-answer";
 import type { LauncherStatus } from "@/shared/bridge";
 import { takeFocus } from "./window-front";
 import { installedApps, installedAppsRead, listedApps, openListedApp, type InstalledApp } from "./launcher-apps";
@@ -245,7 +246,7 @@ export function followClipboardKeep(): void {
  * The rows for `text`. `hostOnly` is the dashboard's palette asking: it has
  * Polaris's own rows already, so only what it cannot find is listed.
  */
-function rowsFor(text: string, hostOnly = false): LauncherAnswer {
+function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): LauncherAnswer {
     const query = text.trim();
     const next = new Map<string, () => void>();
     const paths = new Map<string, InstalledApp>();
@@ -280,8 +281,9 @@ function rowsFor(text: string, hostOnly = false): LauncherAnswer {
     // works the sum out itself (the same `@polaris/core` calculator), so a sum is
     // never listed twice, and a palette from an older Polaris that cannot work
     // out "539€ + 21%" or a conversion still shows the answer from here.
-    const answer = quickAnswer(query);
-    if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it` }, () => void clipboard.writeText(answer.copy ?? answer.value));
+    // An answer waiting on a rate says so, and has nothing to copy.
+    if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label }, () => undefined);
+    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it` }, () => void clipboard.writeText(answer.copy ?? answer.value));
 
     if (/^clip(\s|$)/i.test(query) && settings.toggle("launcherClipboard")) {
         const rest = query.slice(4).trim();
@@ -906,10 +908,11 @@ export function startLauncher(given: LauncherHost): void {
     ipcMain.handle(LAUNCHER_CHANNELS.query, async (event, raw: unknown, rawMode: unknown) => {
         const text = z.string().max(500).safeParse(raw);
         if (!fromLauncher(event) || !text.success) return { rows: [], notice: null };
-        if (rawMode === "host-only") return withIcons(rowsFor(text.data, true));
+        const answer = await answerWithRates(text.data);
+        if (rawMode === "host-only") return withIcons(rowsFor(text.data, answer, true));
         // The first keystrokes after opening wait for the index once, briefly.
         if (indexing) await Promise.race([indexing, new Promise((resolve) => setTimeout(resolve, 1500))]);
-        return withIcons(rowsFor(text.data));
+        return withIcons(rowsFor(text.data, answer));
     });
     ipcMain.handle(LAUNCHER_CHANNELS.open, (event, raw: unknown) => {
         // A path of the instance, from its own palette; never another address.
