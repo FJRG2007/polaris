@@ -54,7 +54,7 @@ vi.mock("@polaris-app/hospitality/src/actions/pricing", () => ({
 const { PricingDialog } = await import("@polaris-app/hospitality/src/screens/pricing-panel");
 const { ToastProvider } = await import("@polaris/ui");
 
-const empty = { venueId: VENUE, areas: [], rooms: [], promotions: [], serviceBp: 0, promoStacking: "best", timeZone: "", zoneInUse: "Europe/Madrid" };
+const empty = { venueId: VENUE, areas: [], rooms: [], promotions: [], serviceBp: 0, promoStacking: "best", timeZone: "", dayEndsAt: 360, zoneInUse: "Europe/Madrid" };
 const product = (id: string, name: string, price: number) => ({ id, name, price, categoryId: "c", available: true }) as never;
 
 function open() {
@@ -124,6 +124,22 @@ describe("hospitality prices and offers", () => {
         fireEvent.change(screen.getByLabelText("charges.service %"), { target: { value: "10" } });
         expect(save.getAttribute("aria-disabled")).toBe("false");
         fireEvent.click(save);
-        await waitFor(() => expect(state.saveCharges).toHaveBeenCalledWith({ venueId: VENUE, serviceBp: 1000, promoStacking: "best", timeZone: "" }));
+        await waitFor(() => expect(state.saveCharges).toHaveBeenCalledWith({ venueId: VENUE, serviceBp: 1000, promoStacking: "best", timeZone: "", dayEndsAt: 360 }));
+    });
+
+    it("the business day's end is a time of day, 06:00 unless changed", async () => {
+        open();
+        await screen.findByText("areas.empty");
+        fireEvent.click(screen.getByRole("radio", { name: "pricing.charges" }));
+        const save = await screen.findByRole("button", { name: "actions.save" });
+        const ends = screen.getByLabelText("charges.dayEnds") as HTMLInputElement;
+        expect(ends.value).toBe("06:00");
+        fireEvent.change(ends, { target: { value: "25:00" } });
+        expect(ends.getAttribute("aria-invalid")).toBe("true");
+        expect(save.getAttribute("aria-disabled")).toBe("true");
+        fireEvent.change(ends, { target: { value: "4:30" } });
+        expect(save.getAttribute("aria-disabled")).toBe("false");
+        fireEvent.click(save);
+        await waitFor(() => expect(state.saveCharges).toHaveBeenCalledWith({ venueId: VENUE, serviceBp: 0, promoStacking: "best", timeZone: "", dayEndsAt: 270 }));
     });
 });

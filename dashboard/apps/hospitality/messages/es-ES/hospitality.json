@@ -1048,7 +1048,9 @@
         "service": "Servicio",
         "serviceHint": "Porcentaje añadido a las cuentas de mesa. 0 si no hay.",
         "zone": "Zona horaria",
-        "zoneHint": "Las horas felices usan {zone}."
+        "zoneHint": "Horas felices e informes usan {zone}.",
+        "dayEnds": "El día acaba a las",
+        "dayEndsHint": "Las ventas hasta las {time} cuentan para el día anterior."
     },
     "schedule": {
         "title": "Cuándo se vende",

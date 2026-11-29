@@ -1048,7 +1048,9 @@
         "service": "Service charge",
         "serviceHint": "Percent added to table checks. 0 for none.",
         "zone": "Time zone",
-        "zoneHint": "Happy hours use {zone}."
+        "zoneHint": "Happy hours and reports use {zone}.",
+        "dayEnds": "Day ends at",
+        "dayEndsHint": "Sales until {time} count for the day before."
     },
     "schedule": {
         "title": "When it is sold",

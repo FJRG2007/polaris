@@ -746,15 +746,17 @@ function ChargesForm(props: { view: PricingView; onSaved: () => void; onFail: (c
     const [service, setService] = useState(props.view.serviceBp ? String(props.view.serviceBp / 100) : "");
     const [stacking, setStacking] = useState(props.view.promoStacking);
     const [zone, setZone] = useState(props.view.timeZone);
+    const [endsText, setEndsText] = useState(minuteText(props.view.dayEndsAt));
+    const dayEndsAt = parseMinute(endsText);
     const [pending, setPending] = useState(false);
     const serviceBp = service.trim() === "" ? 0 : Math.round(Number(service.replace(",", ".")) * 100);
-    const valid = Number.isFinite(serviceBp) && serviceBp >= 0 && serviceBp <= 3000 && STACKING.includes(stacking as (typeof STACKING)[number]);
-    const changed = serviceBp !== props.view.serviceBp || stacking !== props.view.promoStacking || zone.trim() !== props.view.timeZone;
+    const valid = Number.isFinite(serviceBp) && serviceBp >= 0 && serviceBp <= 3000 && STACKING.includes(stacking as (typeof STACKING)[number]) && dayEndsAt !== null;
+    const changed = serviceBp !== props.view.serviceBp || stacking !== props.view.promoStacking || zone.trim() !== props.view.timeZone || dayEndsAt !== props.view.dayEndsAt;
     const ready = valid && changed;
     const save = () => {
-        if (!ready || pending) return;
+        if (!ready || pending || dayEndsAt === null) return;
         setPending(true);
-        unwrap(() => saveChargesAction({ venueId: props.view.venueId, serviceBp, promoStacking: stacking, timeZone: zone }), t("errors.saveFailed"))
+        unwrap(() => saveChargesAction({ venueId: props.view.venueId, serviceBp, promoStacking: stacking, timeZone: zone, dayEndsAt }), t("errors.saveFailed"))
             .then(() => {
                 toast.show({ title: t("pricing.saved") });
                 props.onSaved();
@@ -782,6 +784,10 @@ function ChargesForm(props: { view: PricingView; onSaved: () => void; onFail: (c
                 <Input value={zone} onChange={(e) => setZone(e.target.value)} maxLength={60} placeholder={props.view.zoneInUse} />
             </Field>
             <p className="-mt-2 text-sm text-muted-foreground">{t("charges.zoneHint", { zone: props.view.zoneInUse })}</p>
+            <Field label={t("charges.dayEnds")}>
+                <Input value={endsText} onChange={(e) => setEndsText(e.target.value)} inputMode="numeric" maxLength={5} placeholder="06:00" aria-invalid={dayEndsAt === null} />
+            </Field>
+            <p className="-mt-2 text-sm text-muted-foreground">{t("charges.dayEndsHint", { time: minuteText(dayEndsAt ?? props.view.dayEndsAt) })}</p>
             <Button className={cn("self-end", TOUCH, !ready && "opacity-60")} aria-disabled={!ready || pending} onClick={save}>{t("actions.save")}</Button>
         </div>
     );

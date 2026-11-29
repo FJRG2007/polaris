@@ -36,7 +36,9 @@ export const chargesInput = z.object({
     venueId: id,
     serviceBp: z.number().int().min(0).max(3_000),
     promoStacking: z.enum(STACKING),
-    timeZone: z.string().trim().max(60).default("")
+    timeZone: z.string().trim().max(60).default(""),
+    /** Minutes after midnight the business day ends (06:00 by default). */
+    dayEndsAt: z.number().int().min(0).max(1439).default(360)
 });
 export type ChargesInput = z.infer<typeof chargesInput>;
 

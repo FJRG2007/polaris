@@ -36,13 +36,15 @@ export interface PricingView {
     readonly serviceBp: number;
     readonly promoStacking: string;
     readonly timeZone: string;
+    /** Minutes after midnight the business day ends. */
+    readonly dayEndsAt: number;
     /** The zone happy hours actually use (the venue's, else its country's). */
     readonly zoneInUse: string;
 }
 
 export async function readPricing(venueId: string): Promise<PricingView> {
     const [venue, areas, rooms, promotions] = await Promise.all([
-        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { serviceBp: true, promoStacking: true, timeZone: true, country: true } }),
+        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { serviceBp: true, promoStacking: true, timeZone: true, dayEndsAt: true, country: true } }),
         prisma.hospitalityArea.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -65,6 +67,7 @@ export async function readPricing(venueId: string): Promise<PricingView> {
         serviceBp: venue.serviceBp,
         promoStacking: venue.promoStacking,
         timeZone: venue.timeZone,
+        dayEndsAt: venue.dayEndsAt,
         zoneInUse: venueZone(venue)
     };
 }

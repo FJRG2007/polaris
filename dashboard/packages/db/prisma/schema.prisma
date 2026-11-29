@@ -20330,6 +20330,9 @@ model HospitalityVenue {
     promoStacking     String  @default("best")
     // IANA zone for happy hours; empty follows the country.
     timeZone          String  @default("")
+    // Minutes after midnight the business day ends: a sale at 02:00 counts for
+    // the day before until then (reports, "today", the day comparisons).
+    dayEndsAt         Int     @default(360)
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
