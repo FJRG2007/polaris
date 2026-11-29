@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const sql = readFileSync(
-    join(process.cwd(), "../../packages/db/prisma/migrations/20290120000000_polar_workflow_size/migration.sql"),
+    join(process.cwd(), "../../packages/db/prisma/migrations/20290122000000_polar_workflow_size/migration.sql"),
     "utf8"
 );
 const schema = readFileSync(join(process.cwd(), "../../packages/db/prisma/schema.prisma"), "utf8");
