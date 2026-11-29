@@ -20,7 +20,7 @@ export function memoryPrisma(state: MemoryTablesState) {
         Object.entries(where).every(([key, want]) => {
             if (key === "OR") return (want as Row[]).some((w) => matches(row, w));
             if (key === "AND") return (want as Row[]).every((w) => matches(row, w));
-            if (key === "userId_device" || key === "channelId_service" || key === "channelId_epoch_sender_part") return matches(row, want as Row);
+            if (key === "userId_device" || key === "channelId_service" || key === "channelId_epoch_sender_part" || key === "channelId_epoch_recipient") return matches(row, want as Row);
             if (want && typeof want === "object" && !(want instanceof Uint8Array)) {
                 const cond = want as { in?: unknown[]; gt?: bigint; gte?: bigint; lt?: bigint; lte?: bigint; not?: unknown; isEmpty?: boolean; equals?: unknown };
                 if (cond.in) return cond.in.some((value) => same(row[key], value));
@@ -70,6 +70,16 @@ export function memoryPrisma(state: MemoryTablesState) {
                     .slice(0, take ?? Infinity)
                     .map((r) => ({ ...r })),
             count: async ({ where }: { where: Row }) => rows().filter((r) => matches(r, where)).length,
+            // One column, with the newest `createdAt` of each group: what `epochKeyGaps` asks.
+            groupBy: async ({ by, where }: { by: string[]; where: Row }) => {
+                const groups = new Map<unknown, Date>();
+                for (const r of rows().filter((row) => matches(row, where))) {
+                    const at = r.createdAt as Date;
+                    const seen = groups.get(r[by[0]!]);
+                    if (!seen || at > seen) groups.set(r[by[0]!], at);
+                }
+                return [...groups].map(([value, at]) => ({ [by[0]!]: value, _max: { createdAt: at } }));
+            },
             create: async ({ data }: { data: Row }) => {
                 unique(data);
                 const row = fill(data);

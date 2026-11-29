@@ -25,7 +25,9 @@ const state = vi.hoisted(() => ({
     seq: 0n,
     keepEditHistory: true,
     editWindowMinutes: null as number | null,
-    deviceNotices: [] as string[]
+    deviceNotices: [] as string[],
+    limited: false,
+    published: [] as { channelId: string; kind: string; actorId: string; audience?: readonly string[]; wanted?: boolean }[]
 }));
 
 // Each call's own session, as a real request has: two calls in flight at once
@@ -35,7 +37,12 @@ const requestSession = await vi.hoisted(async () => {
     return new AsyncLocalStorage<{ user: { id: string } | null }>();
 });
 vi.mock("@/lib/session", () => ({ backgroundUser: async () => (requestSession.getStore() ?? state).user }));
-vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
+vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: !state.limited, retryAfterMs: 1000 }) }));
+// What the live channel is told, kept to be read (the "keys" frame of BUG-0103).
+vi.mock("@/lib/chat/live", async (original) => ({
+    ...(await original<typeof import("@/lib/chat/live")>()),
+    publishChatChange: (change: (typeof state.published)[number]) => void state.published.push(change)
+}));
 vi.mock("@/lib/notifications/security-events", () => ({
     notifySealedDeviceAdded: async (userId: string) => void state.deviceNotices.push(userId)
 }));
@@ -117,6 +124,8 @@ beforeEach(() => {
     state.keepEditHistory = true;
     state.editWindowMinutes = null;
     state.deviceNotices = [];
+    state.limited = false;
+    state.published = [];
 });
 
 describe("/api/e2ee/mls", () => {
@@ -576,6 +585,55 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await laptop.historyKey(CHANNEL, 0n)).toEqual(await alice.historyKey(CHANNEL, 0n));
         const stranger = await open(BOB, "bob-tablet", new MemoryStore(), new Map(), through(BOB), await unlocked(EVE));
         await expect(stranger.historyKey(CHANNEL, 1n)).rejects.toThrow();
+    });
+    it("passes an epoch's key to a member whose account key came after it was sealed, and to nobody let in later (BUG-0103)", async () => {
+        const unlocked = async (userId: string): Promise<Account> => {
+            const ak = accountKeys.generateAccountKey();
+            const { signPublicKey, hpkePublicKey } = await accountKeys.accountPublicKeys(ak);
+            (state.tables.chatAccountKey ??= []).push({ userId, akVersion: 1, signPublicKey: Buffer.from(signPublicKey), hpkePublicKey: Buffer.from(hpkePublicKey) });
+            return { hpkePublicKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(ak)).privateKey };
+        };
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), through(ALICE), await unlocked(ALICE));
+        const carol = await open(CAROL, "carol-desk-1");
+        for (const device of [alice, carol]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [CAROL]);
+        await carol.sync(CHANNEL);
+        const epochOne = await alice.historyKey(CHANNEL, 1n);
+        // Carol was in the conversation when the message was sealed; Dave was let in after it.
+        (state.tables.chatChannelMember ??= []).push(
+            { channelId: CHANNEL, userId: CAROL, createdAt: new Date(Date.now() - 60_000) },
+            { channelId: CHANNEL, userId: DAVE, createdAt: new Date(Date.now() + 60_000) }
+        );
+        (state.tables.chatMessage ??= []).push({ id: crypto.randomUUID(), channelId: CHANNEL, authorId: ALICE, e2eeEpoch: 1n, deletedAt: null, createdAt: new Date() });
+        // Their account keys only now: nothing was sealed to either of them.
+        const carolKey = await unlocked(CAROL);
+        await unlocked(DAVE);
+        const recipients = (epoch: bigint) => (state.tables.chatHistoryKey ?? []).filter((r) => r.epoch === epoch).map((r) => r.recipient);
+        expect(recipients(1n)).not.toContain(CAROL);
+
+        // The holder is named who lacks it; somebody holding nothing, or outside the conversation, is named nobody.
+        const gaps = await call({ op: "history-key-gaps", channelId: CHANNEL });
+        expect(gaps).toEqual({ status: 200, body: { epochs: [{ epoch: "1", accountKeys: [{ userId: CAROL, hpkePublicKey: Buffer.from(carolKey.hpkePublicKey).toString("base64url") }] }] } });
+        expect((await call({ op: "history-key-gaps", channelId: CHANNEL }, CAROL)).body).toEqual({ epochs: [] });
+        expect((await call({ op: "history-key-gaps", channelId: CHANNEL }, EVE)).body).toEqual({ epochs: [] });
+
+        // Carol's device asks: the people holding it are told live. An outsider asking tells nobody.
+        expect((await call({ op: "request-history-keys", channelId: CHANNEL, epochs: ["1"] }, CAROL)).body).toEqual({ ok: true });
+        expect(state.published).toContainEqual(expect.objectContaining({ kind: "keys", actorId: CAROL, wanted: true, audience: expect.arrayContaining([ALICE]) }));
+        state.published = [];
+        await call({ op: "request-history-keys", channelId: CHANNEL, epochs: ["1"] }, EVE);
+        expect(state.published).toEqual([]);
+
+        // Alice's device seals it over, once; Carol's screens are told; Dave never gets it.
+        expect(await alice.shareEpochKeys(CHANNEL, true)).toBe(1);
+        expect(recipients(1n)).toContain(CAROL);
+        expect(recipients(1n)).not.toContain(DAVE);
+        expect(state.published).toContainEqual(expect.objectContaining({ kind: "keys", actorId: ALICE, audience: [CAROL] }));
+        expect(await alice.shareEpochKeys(CHANNEL, true)).toBe(0);
+        // Carol's next device opens the earlier messages with it.
+        const laptop = await open(CAROL, "carol-laptop", new MemoryStore(), new Map(), through(CAROL), carolKey);
+        expect(await laptop.historyKey(CHANNEL, 1n)).toEqual(epochOne);
     });
 
     it("keeps the history keys it read across a restart, with its account key locked", async () => {
@@ -1463,5 +1521,59 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(rosters.map((entry) => entry.round)).toEqual([1, 2]);
         const [read] = await carol.readSealed(CHANNEL, [id]);
         expect(new TextDecoder().decode(read!.opened!)).toBe("after carol came");
+    });
+});
+
+describe("keys for a member whose account key came late (BUG-0103)", () => {
+    const hpke = (fill: number) => Buffer.alloc(32, fill);
+
+    beforeEach(() => {
+        for (const user of [CAROL, DAVE]) state.members.add(`${user}:${CHANNEL}`);
+        // Alice holds epoch 1's key and epoch 2's; a sealed message was said in epoch 1 only.
+        state.tables.chatHistoryKey = [1n, 2n].map((epoch) => ({ channelId: CHANNEL, epoch, recipient: ALICE, envelope: Buffer.alloc(8, 1) }));
+        state.tables.chatMessage = [{ id: crypto.randomUUID(), channelId: CHANNEL, authorId: ALICE, e2eeEpoch: 1n, deletedAt: null, createdAt: new Date() }];
+        // Carol was here before it, Dave was let in after it, Bob has no account key.
+        state.tables.chatChannelMember = [
+            { channelId: CHANNEL, userId: BOB, createdAt: new Date(Date.now() - 60_000) },
+            { channelId: CHANNEL, userId: CAROL, createdAt: new Date(Date.now() - 60_000) },
+            { channelId: CHANNEL, userId: DAVE, createdAt: new Date(Date.now() + 60_000) }
+        ];
+        state.tables.chatAccountKey = [CAROL, DAVE].map((userId, at) => ({ userId, akVersion: 1, signPublicKey: hpke(9), hpkePublicKey: hpke(at + 1) }));
+    });
+
+    it("names to the holder only who lacks a key to messages said while they were here", async () => {
+        const gaps = await call({ op: "history-key-gaps", channelId: CHANNEL });
+        expect(gaps).toEqual({ status: 200, body: { epochs: [{ epoch: "1", accountKeys: [{ userId: CAROL, hpkePublicKey: hpke(1).toString("base64url") }] }] } });
+        // Once she holds it she is not named again.
+        state.tables.chatHistoryKey!.push({ channelId: CHANNEL, epoch: 1n, recipient: CAROL, envelope: Buffer.alloc(8, 2) });
+        expect((await call({ op: "history-key-gaps", channelId: CHANNEL })).body).toEqual({ epochs: [] });
+        // Somebody holding nothing is named nobody; somebody outside the conversation is refused.
+        expect((await call({ op: "history-key-gaps", channelId: CHANNEL }, BOB)).body).toEqual({ epochs: [] });
+        expect(await call({ op: "history-key-gaps", channelId: CHANNEL }, EVE)).toEqual({ status: 403, body: { error: "refused" } });
+    });
+
+    it("tells the people holding a key that somebody waits for it, and nothing for one already held", async () => {
+        expect((await call({ op: "request-history-keys", channelId: CHANNEL, epochs: ["1"] }, CAROL)).body).toEqual({ ok: true });
+        expect(state.published).toEqual([expect.objectContaining({ channelId: CHANNEL, kind: "keys", actorId: CAROL, wanted: true, audience: expect.arrayContaining([ALICE, BOB, DAVE]) })]);
+        expect(state.published[0]!.audience).not.toContain(CAROL);
+        state.published = [];
+        // Alice holds epoch 1: asking says nothing. An outsider asking tells nobody.
+        await call({ op: "request-history-keys", channelId: CHANNEL, epochs: ["1"] }, ALICE);
+        await call({ op: "request-history-keys", channelId: CHANNEL, epochs: ["1"] }, EVE);
+        expect(state.published).toEqual([]);
+    });
+
+    it("validates both new ops, needs a session, and holds back past the rate limit", async () => {
+        const ask = (body: Record<string, unknown>, as: string | null = CAROL) => call({ channelId: CHANNEL, ...body }, as).then((answer) => answer.status);
+        expect(await ask({ op: "request-history-keys", epochs: [] })).toBe(400);
+        expect(await ask({ op: "request-history-keys", epochs: Array.from({ length: 21 }, (_, at) => String(at)) })).toBe(400);
+        expect(await ask({ op: "request-history-keys", epochs: ["not-a-number"] })).toBe(400);
+        expect(await ask({ op: "history-key-gaps", channelId: "not-a-uuid" })).toBe(400);
+        expect(await ask({ op: "history-key-gaps" }, null)).toBe(401);
+        expect(await ask({ op: "request-history-keys", epochs: ["1"] }, null)).toBe(401);
+        state.limited = true;
+        expect(await ask({ op: "history-key-gaps" })).toBe(429);
+        expect(await ask({ op: "request-history-keys", epochs: ["1"] })).toBe(429);
+        expect(state.published).toEqual([]);
     });
 });
