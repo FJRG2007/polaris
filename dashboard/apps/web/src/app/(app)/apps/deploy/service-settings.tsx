@@ -1452,6 +1452,7 @@ function SourceCards({
  */
 function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
     const t = useTranslations("deployService");
+    const [confirmTunnel, tunnelDialog] = useConfirm();
     const can = useProjectCan();
     const isOwner = useProjectIsOwner();
     // Each tunnel's live hostname, by kind. A domain row for the same name - one
@@ -1714,6 +1715,28 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                     cert: "none"
                 });
             } else if (exposure === "cf-named") {
+                // A pasted token may run a tunnel another machine already serves;
+                // Cloudflare would then split visitors between the two.
+                const elsewhere = cfConnected
+                    ? null
+                    : await deployActions.namedTunnelElsewhereAction({
+                          applicationId: app.id,
+                          token: connectorToken
+                      });
+                if (
+                    elsewhere &&
+                    !(await confirmTunnel({
+                        title: t("tunnels.elsewhereTitle"),
+                        description: t("tunnels.elsewhereBody", {
+                            count: elsewhere.connectors,
+                            origins:
+                                elsewhere.origins.join(", ") || t("tunnels.elsewhereUnknownOrigin")
+                        }),
+                        confirmLabel: t("tunnels.elsewhereConfirm"),
+                        danger: true
+                    }))
+                )
+                    return;
                 result = cfConnected
                     ? await deployActions.provisionNamedTunnelAction({
                           applicationId: app.id,
@@ -1807,6 +1830,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
 
     return (
         <>
+            {tunnelDialog}
             <SettingsCard
                 entry="publicDomains"
                 title={t("publicNet.title")}

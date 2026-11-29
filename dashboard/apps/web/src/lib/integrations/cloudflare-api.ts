@@ -9,6 +9,8 @@
  * state.
  */
 
+import { z } from "zod";
+
 const API_BASE = "https://api.cloudflare.com/client/v4";
 
 interface CfEnvelope<T> {
@@ -221,6 +223,56 @@ export async function getTunnelToken(
     if (typeof result !== "string" || !result)
         throw new Error("Cloudflare did not return a connector token");
     return result;
+}
+
+const TunnelConnections = z.array(
+    z.object({
+        id: z.string(),
+        run_at: z.string().nullish(),
+        conns: z
+            .array(z.object({ origin_ip: z.string().nullish(), colo_name: z.string().nullish() }))
+            .nullish()
+    })
+);
+
+/** One cloudflared process connected to a tunnel. */
+export interface CfTunnelConnector {
+    readonly id: string;
+    /** The public address of the machine running it, as Cloudflare saw it. */
+    readonly originIps: readonly string[];
+    readonly runAt: string | null;
+}
+
+/**
+ * The connectors currently serving a tunnel. A connector with no open connection
+ * is dropped. Endpoint: `GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/connections`
+ * (https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/subresources/connections/methods/get/).
+ */
+export async function listTunnelConnectors(
+    token: string,
+    accountId: string,
+    tunnelId: string
+): Promise<CfTunnelConnector[]> {
+    const result = await cf<unknown>(
+        token,
+        "GET",
+        `/accounts/${encodeURIComponent(accountId)}/cfd_tunnel/${encodeURIComponent(tunnelId)}/connections`
+    );
+    const parsed = TunnelConnections.safeParse(result);
+    if (!parsed.success) throw new CloudflareApiError("Cloudflare returned an unexpected connector list");
+    return parsed.data
+        .filter((connector) => (connector.conns ?? []).length > 0)
+        .map((connector) => ({
+            id: connector.id,
+            originIps: [
+                ...new Set(
+                    (connector.conns ?? [])
+                        .map((conn) => conn.origin_ip ?? "")
+                        .filter((ip) => ip.length > 0)
+                )
+            ],
+            runAt: connector.run_at ?? null
+        }));
 }
 
 /** Replace a tunnel's ingress so `hostname` routes to `originUrl`, everything else 404s. */
