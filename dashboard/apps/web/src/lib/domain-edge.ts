@@ -275,6 +275,11 @@ export async function syncDashboardRoute(): Promise<boolean> {
         await import("./lan-hostname")
             .then((module) => module.syncLanHostname(dashboardOrigin()))
             .catch(() => undefined);
+        // The `.local` name the responder won, when it is not the one the compose
+        // labels carry (a second Polaris on the network takes `polaris-2.local`).
+        await import("./local-name")
+            .then((module) => module.syncLocalNameRoute(dashboardOrigin()))
+            .catch(() => undefined);
         // Its answer is this function's answer: a dashboard route written beside a
         // missing call route is an edge that serves every page and no call.
         return await syncCallServerRoute();

@@ -83,7 +83,7 @@ const PARTS: Record<string, { label: string; summary: string }> = {
     // i18n-ignore said in the reader's words by the footprint panel (footprint.parts)
     livekit: { label: "Call server", summary: "Carries the sound and the video in a call." },
     // i18n-ignore said in the reader's words by the footprint panel (footprint.parts)
-    mdns: { label: "Local discovery", summary: "Answers to polaris.local on the network." },
+    mdns: { label: "Local discovery", summary: "Gives this machine its .local name on the network." },
     // i18n-ignore said in the reader's words by the footprint panel (footprint.parts)
     "mc-router": { label: "Minecraft router", summary: "One port for every Java server." },
     // i18n-ignore said in the reader's words by the footprint panel (footprint.parts)

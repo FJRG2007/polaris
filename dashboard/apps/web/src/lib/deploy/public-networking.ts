@@ -451,7 +451,7 @@ export async function domainReadings(
     const own = app.domains
         .filter((domain) => domain.kind === "auto" || domain.kind === "random")
         .map((domain) => domain.hostname)
-        .filter((hostname) => !hostname.endsWith(".plr.local"));
+        .filter((hostname) => !/\.plr(?:-\d+)?\.local$/.test(hostname));
     const managed = await prisma.managedCertificate.findMany({
         where: {
             domain: {
