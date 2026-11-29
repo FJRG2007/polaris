@@ -214,7 +214,41 @@ describe("evaluate - who the login admits", () => {
             { wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie },
             cfg
         );
-        expect(decision).toEqual({ status: 403, reason: "not admitted by this scope" });
+        expect(decision).toEqual({
+            status: 403,
+            reason: "not admitted by this scope",
+            cause: "account_not_admitted",
+            // Another account on the same browser may be let in: Polaris's own page.
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(`https://${HOST}/`)}`
+        });
+    });
+
+    it("offers no switch while the Polaris that would do it is down", () => {
+        const cookie = memberCookie("user-1", ["user:user-1", "group:sales"]);
+        const decision = evaluate(
+            { wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie },
+            { ...cfg, controlPlane: () => false }
+        );
+        expect(decision).toMatchObject({ status: 403, cause: "account_not_admitted" });
+        expect(decision).not.toHaveProperty("switchAccount");
+    });
+
+    it("returns the switch to the address the visitor asked for, encoded", () => {
+        const cookie = memberCookie("user-1", ["user:user-1", "group:sales"]);
+        const decision = evaluate(
+            {
+                wafHeader: narrowed(["group:ops"]),
+                forwardedHost: HOST,
+                forwardedUri: "/orders?id=7&x=1",
+                cookie
+            },
+            cfg
+        );
+        expect(decision).toMatchObject({
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(
+                `https://${HOST}/orders?id=7&x=1`
+            )}`
+        });
     });
 
     it("requires every scope's list, so a narrower scope only restricts", () => {
@@ -254,7 +288,12 @@ describe("evaluate - who the login admits", () => {
             { wafHeader: refusing({ ref: "group:contractors" }), forwardedHost: HOST, cookie },
             cfg
         );
-        expect(decision).toEqual({ status: 403, reason: "refused by this scope" });
+        expect(decision).toEqual({
+            status: 403,
+            reason: "refused by this scope",
+            cause: "account_refused",
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(`https://${HOST}/`)}`
+        });
         // Everybody else on the same route is unaffected.
         const other = memberCookie("user-2", ["user:user-2"]);
         expect(
