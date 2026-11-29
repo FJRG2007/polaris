@@ -272,7 +272,15 @@
             "back": "Go back",
             "details": "Technical details",
             "openServer": "Open server",
-            "noRoot": "This server was added without root access, so Drive reads it as its sign-in account. Add it again from its server page with root access to open every folder."
+            "noRoot": "This server was added without root access, so Drive reads it as its sign-in account. Add it again from its server page with root access to open every folder.",
+            "notConfirmed": "This storage was not opened: a different device answers at its address.",
+            "notConfirmedAdmin": "{device} answers at {address}, and it is not the device Polaris knows, so the password was not sent. If it is yours with a new name or after a reset, confirm it.",
+            "notConfirmedAsk": "An administrator has to check it. Ask {names}.",
+            "notConfirmedAskAnyone": "An administrator of this Polaris has to check it.",
+            "notConfirmedDevice": "the device",
+            "notConfirmedStill": "Confirmed, but it still does not sign in. Check it in storage settings.",
+            "thisIsMine": "This is my {device}",
+            "storageSettings": "Storage settings"
         }
     },
     "page": {

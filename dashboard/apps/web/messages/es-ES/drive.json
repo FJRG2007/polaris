@@ -272,7 +272,15 @@
             "back": "Volver",
             "details": "Detalles técnicos",
             "openServer": "Abrir servidor",
-            "noRoot": "Este servidor se añadió sin acceso root, así que Drive lo lee con su cuenta. Añádelo de nuevo con acceso root desde su página para abrir todo."
+            "noRoot": "Este servidor se añadió sin acceso root, así que Drive lo lee con su cuenta. Añádelo de nuevo con acceso root desde su página para abrir todo.",
+            "notConfirmed": "No se abrió este almacenamiento: otro dispositivo responde en su dirección.",
+            "notConfirmedAdmin": "{device} responde en {address} y no es el dispositivo que Polaris conoce, así que no se envió la contraseña. Si es el tuyo con otro nombre o tras un reinicio, confírmalo.",
+            "notConfirmedAsk": "Tiene que revisarlo un administrador. Pídeselo a {names}.",
+            "notConfirmedAskAnyone": "Tiene que revisarlo un administrador de este Polaris.",
+            "notConfirmedDevice": "el equipo",
+            "notConfirmedStill": "Confirmado, pero sigue sin iniciar sesión. Revísalo en los ajustes de almacenamiento.",
+            "thisIsMine": "Es mi {device}",
+            "storageSettings": "Almacenamiento"
         }
     },
     "page": {
