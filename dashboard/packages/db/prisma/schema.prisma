@@ -20371,6 +20371,9 @@ model HospitalityDevice {
     revokedAt   DateTime?
     createdById String?   @db.Uuid
     createdAt   DateTime  @default(now())
+    // The staff profile serving on it now (venue staffMode tap, pin or shift); null: the device itself.
+    staffId     String?   @db.Uuid
+    staffSince  DateTime?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
@@ -20491,6 +20494,32 @@ model HospitalityStaff {
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
     @@index([venueId, active])
+}
+
+// The menu's own trail: every bulk price change and import, who made it and what
+// it changed, so a change can be undone once. Append-only (a trigger refuses
+// updates and deletes); an undo is a row of its own pointing at what it reverts.
+model HospitalityCatalogChange {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    // prices, prices.undo, import.
+    kind      String
+    actorId   String?  @db.Uuid
+    actorName String   @default("")
+    // prices: { change, steps: [{ id, from, to }] }; import: the report.
+    payload   Json     @default("{}")
+    // Set on an undo; unique, so a change is undone once even when two people press Undo together.
+    revertsId String?  @unique @db.Uuid
+    at        DateTime @default(now())
+
+    @@index([at])
+}
+
+// The column match last used for a spreadsheet with these headers, from this program.
+model HospitalityImportMapping {
+    // "<source>:<hash of the folded header row>".
+    key       String   @id
+    columns   Json
+    updatedAt DateTime @updatedAt
 }
 
 // A receipt or kitchen printer the dashboard prints to (lib/receipt-print).

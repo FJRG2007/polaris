@@ -4,7 +4,7 @@
  * the till and their dialogs is at least 44 px each way with any pointer, and
  * 56 px on a touch screen. One class, so no screen can forget it.
  */
-export const TOUCH = "min-h-11 min-w-11 [@media(pointer:coarse)]:min-h-14 [@media(pointer:coarse)]:min-w-14";
+export const TOUCH = "min-h-11 min-w-11 [@media(any-pointer:coarse)]:min-h-14 [@media(any-pointer:coarse)]:min-w-14";
 
 /**
  * The same floor for what TOUCH cannot reach: the design system's fields

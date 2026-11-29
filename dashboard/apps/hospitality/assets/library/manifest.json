@@ -1,0 +1,229 @@
+{
+    "about": "Product photos the hospitality app ships, served by Polaris itself so they load on an install with no internet. Every one is from Wikimedia Commons under the licence recorded beside it, which allows redistribution; CC BY and CC BY-SA ones are credited here and in the image picker. Each was cropped to a square, resized to 512 px and re-encoded as WebP (under 60 KB); a CC BY-SA original stays under CC BY-SA in this form.",
+    "images": {
+        "cana": {
+            "file": "cana.webp",
+            "title": "Von Trapp beer glass with beer 2021 001.jpg",
+            "author": "Adam S. Keck",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Von_Trapp_beer_glass_with_beer_2021_001.jpg"
+        },
+        "tinto-de-verano": {
+            "file": "tinto-de-verano.webp",
+            "title": "Tinto de verano - Madrid.jpg",
+            "author": "Tamorlan",
+            "license": "CC BY-SA 3.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Tinto_de_verano_-_Madrid.jpg"
+        },
+        "red-wine": {
+            "file": "red-wine.webp",
+            "title": "020260524 140002 Red wine in glass.jpg",
+            "author": "Auctor quaerendae",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:020260524_140002_Red_wine_in_glass.jpg"
+        },
+        "vermouth": {
+            "file": "vermouth.webp",
+            "title": "Vermut rojo.jpg",
+            "author": "ProtoplasmaKid",
+            "license": "CC BY 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Vermut_rojo.jpg"
+        },
+        "cafe-con-leche": {
+            "file": "cafe-con-leche.webp",
+            "title": "Café con leche - Perch on the Pier 2026-05-07.jpg",
+            "author": "Andy Li",
+            "license": "CC0",
+            "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+            "source": "https://commons.wikimedia.org/wiki/File:Caf%C3%A9_con_leche_-_Perch_on_the_Pier_2026-05-07.jpg"
+        },
+        "espresso": {
+            "file": "espresso.webp",
+            "title": "Espresso Coffee 01.jpg",
+            "author": "Jubair1985",
+            "license": "CC0",
+            "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+            "source": "https://commons.wikimedia.org/wiki/File:Espresso_Coffee_01.jpg"
+        },
+        "cortado": {
+            "file": "cortado.webp",
+            "title": "Cortado - LOAM 2023-08-22.jpg",
+            "author": "Andy Li",
+            "license": "CC0",
+            "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+            "source": "https://commons.wikimedia.org/wiki/File:Cortado_-_LOAM_2023-08-22.jpg"
+        },
+        "orange-juice": {
+            "file": "orange-juice.webp",
+            "title": "Orange juice 1 edit1.jpg",
+            "author": "Agency of the United States Department of Agriculture Edited Version by: Arad",
+            "license": "Public domain",
+            "licenseUrl": "",
+            "source": "https://commons.wikimedia.org/wiki/File:Orange_juice_1_edit1.jpg"
+        },
+        "water": {
+            "file": "water.webp",
+            "title": "Glass of water ouside.jpg",
+            "author": "Kurt Kaiser",
+            "license": "CC0",
+            "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+            "source": "https://commons.wikimedia.org/wiki/File:Glass_of_water_ouside.jpg"
+        },
+        "cola": {
+            "file": "cola.webp",
+            "title": "Glass cola.jpg",
+            "author": "pic_p_ter",
+            "license": "Public domain",
+            "licenseUrl": "",
+            "source": "https://commons.wikimedia.org/wiki/File:Glass_cola.jpg"
+        },
+        "pan-con-tomate": {
+            "file": "pan-con-tomate.webp",
+            "title": "Pa amb tomàquet - 001.jpg",
+            "author": "Mutari",
+            "license": "Public domain",
+            "licenseUrl": "",
+            "source": "https://commons.wikimedia.org/wiki/File:Pa_amb_tom%C3%A0quet_-_001.jpg"
+        },
+        "croissant": {
+            "file": "croissant.webp",
+            "title": "Croissant 3.jpg",
+            "author": "Maffeth.opiana",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Croissant_3.jpg"
+        },
+        "churros": {
+            "file": "churros.webp",
+            "title": "Chocolate con churros de lazo.jpg",
+            "author": "LWY from Pasadena, USA",
+            "license": "CC BY 2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Chocolate_con_churros_de_lazo.jpg"
+        },
+        "tortilla": {
+            "file": "tortilla.webp",
+            "title": "Tortilla de patata - San Sebastián.jpg",
+            "author": "Kent Wang",
+            "license": "CC BY-SA 2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Tortilla_de_patata_-_San_Sebasti%C3%A1n.jpg"
+        },
+        "croquetas": {
+            "file": "croquetas.webp",
+            "title": "Croquetas Caseras (7068664101).jpg",
+            "author": "Jonathan Pincas from Leon, Spain",
+            "license": "CC BY 2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Croquetas_Caseras_(7068664101).jpg"
+        },
+        "patatas-bravas": {
+            "file": "patatas-bravas.webp",
+            "title": "Patatas bravas madrid (cropped).jpg",
+            "author": "Krista",
+            "license": "CC BY 2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Patatas_bravas_madrid_(cropped).jpg"
+        },
+        "jamon": {
+            "file": "jamon.webp",
+            "title": "Jamon Iberico de Bellota served.jpg",
+            "author": "austinevan (Evan Bench) from Paris, France",
+            "license": "CC BY 2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Jamon_Iberico_de_Bellota_served.jpg"
+        },
+        "calamares": {
+            "file": "calamares.webp",
+            "title": "Ració de Calamars.jpg",
+            "author": "Francesc Fort",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Raci%C3%B3_de_Calamars.jpg"
+        },
+        "pulpo": {
+            "file": "pulpo.webp",
+            "title": "Pulpo a la gallega con patata.jpg",
+            "author": "Pmazzoleni",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Pulpo_a_la_gallega_con_patata.jpg"
+        },
+        "gambas-al-ajillo": {
+            "file": "gambas-al-ajillo.webp",
+            "title": "Gambas al ajillo.jpg",
+            "author": "Javier Lastras from España/Spain",
+            "license": "CC BY 2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Gambas_al_ajillo.jpg"
+        },
+        "pimientos-de-padron": {
+            "file": "pimientos-de-padron.webp",
+            "title": "Gebratene Pimientos de Padrón.jpg",
+            "author": "Gordito1869",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Gebratene_Pimientos_de_Padr%C3%B3n.jpg"
+        },
+        "aceitunas": {
+            "file": "aceitunas.webp",
+            "title": "Olives in bowl.jpg",
+            "author": "Gphoto",
+            "license": "CC BY-SA 3.0",
+            "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+            "source": "https://commons.wikimedia.org/wiki/File:Olives_in_bowl.jpg"
+        },
+        "ensaladilla-rusa": {
+            "file": "ensaladilla-rusa.webp",
+            "title": "2023 Sałatka jarzynowa (1).jpg",
+            "author": "Jacek Halicki",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:2023_Sa%C5%82atka_jarzynowa_(1).jpg"
+        },
+        "bocadillo": {
+            "file": "bocadillo.webp",
+            "title": "Bocadillo Chorizo - Madrid.JPG",
+            "author": "Tamorlan",
+            "license": "CC BY-SA 3.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Bocadillo_Chorizo_-_Madrid.JPG"
+        },
+        "paella": {
+            "file": "paella.webp",
+            "title": "Paella kamilo.jpg",
+            "author": "2020 kamilo",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Paella_kamilo.jpg"
+        },
+        "gazpacho": {
+            "file": "gazpacho.webp",
+            "title": "Gazpacho con su guarnición - jlastras.jpg",
+            "author": "Javier Lastras from España/Spain",
+            "license": "CC BY 2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Gazpacho_con_su_guarnici%C3%B3n_-_jlastras.jpg"
+        },
+        "flan": {
+            "file": "flan.webp",
+            "title": "Caramel custard PK020.jpg",
+            "author": "PallaviKhale",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "source": "https://commons.wikimedia.org/wiki/File:Caramel_custard_PK020.jpg"
+        },
+        "manchego": {
+            "file": "manchego.webp",
+            "title": "Manchego.jpg",
+            "author": "Zerohund",
+            "license": "CC BY-SA 3.0",
+            "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+            "source": "https://commons.wikimedia.org/wiki/File:Manchego.jpg"
+        }
+    }
+}

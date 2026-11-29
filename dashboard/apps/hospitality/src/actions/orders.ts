@@ -17,7 +17,8 @@ import type { CallingBoard } from "../model/pickup";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, allergiesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, allergiesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
+import { takeOverInput } from "../model/staff-mode";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
@@ -190,6 +191,40 @@ export async function removeManagerAction(raw: unknown): Promise<Outcome<object>
     const input = managerOnly.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => (await staff.removeManager(input.data.venueId, input.data.id, user), {}));
+}
+
+/** The people who serve, for the venue settings: with or without a PIN. */
+export async function readServersAction(raw: unknown): Promise<Outcome<{ staff: staff.ServerView[] }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ staff: await staff.readServers(input.data.venueId) }));
+}
+
+export async function addServerAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = staffInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ id: await staff.addServer(input.data, user) }));
+}
+
+export async function removeServerAction(raw: unknown): Promise<Outcome<object>> {
+    const input = managerOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await staff.removeServer(input.data.venueId, input.data.id, user), {}));
+}
+
+/** On a shared device: whether it asks who is serving, the people to pick from, and who is on it. */
+export async function readOnDutyAction(): Promise<Outcome<{ duty: staff.OnDutyView }>> {
+    return outcome("hospitality.use", async (user) => ({ duty: await staff.readOnDuty(user) }), "service");
+}
+
+export async function takeOverAction(raw: unknown): Promise<Outcome<{ name: string }>> {
+    const input = takeOverInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => staff.takeOver(input.data, user), "service");
+}
+
+export async function goOffDutyAction(): Promise<Outcome<object>> {
+    return outcome("hospitality.use", async (user) => (await staff.goOffDuty(user), {}), "service");
 }
 
 /** The calling screen's load in one request: which venue, and its numbers. */

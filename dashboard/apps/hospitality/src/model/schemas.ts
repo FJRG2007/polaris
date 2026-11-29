@@ -5,9 +5,12 @@
 
 import { z } from "zod";
 import { ALLERGEN_KEYS } from "./allergens";
+import { ROUNDING_RULES } from "./bulk-price";
+import { IMPORT_FIELDS, IMPORT_SOURCES } from "./catalog-import";
 import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
 import { tenderList, tipPercentList } from "./tenders";
+import { STAFF_MODES } from "./staff-mode";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -42,6 +45,7 @@ export const venueInput = z.object({
     voidReasons: reasonList.optional(),
     compReasons: reasonList.optional(),
     discountLimits: limitsSchema.optional(),
+    staffMode: z.enum(STAFF_MODES).optional(),
     // Left out by an older screen: the venue keeps its tenders and tip settings.
     tenders: tenderList.optional(),
     tipsEnabled: z.boolean().optional(),
@@ -100,3 +104,51 @@ export type BulkPriceInput = z.infer<typeof bulkPriceInput>;
 export const importInput = z.object({ csv: z.string().min(1).max(5_000_000), replacePrices: z.boolean().default(true) });
 
 export const idInput = z.object({ id });
+
+/** Duplicates the person has seen and chose to keep: the server refuses an unseen one. */
+export const productSaveInput = productInput.extend({ confirmDuplicate: z.boolean().default(false) });
+
+/** A bulk price change exactly as previewed: each product with the price the person saw. */
+export const bulkPriceApplyInput = z.object({
+    kind: z.enum(["percent", "amount"]),
+    /** Basis points for percent, cents for amount. */
+    value: z.number().int().min(-100_000).max(100_000).refine((v) => v !== 0),
+    rule: z.enum(ROUNDING_RULES),
+    seen: z.array(z.object({ id, price: cents })).min(1).max(5000)
+});
+export type BulkPriceApplyInput = z.infer<typeof bulkPriceApplyInput>;
+
+export const undoChangeInput = z.object({ changeId: id });
+
+const importRow = z.object({
+    row: z.number().int().min(1).max(1_000_000),
+    category: name(80),
+    name: name(120),
+    price: cents,
+    taxRateBp: z.number().int().min(0).max(10_000),
+    allergens: z.array(z.enum(ALLERGEN_KEYS)).max(14),
+    sku: z.string().trim().max(64).nullable().transform((v) => v || null),
+    description: z.string().trim().max(500),
+    available: z.boolean(),
+    station: z.string().trim().max(40).nullable().transform((v) => v || null),
+    imageUrl: z.string().trim().max(500).nullable().transform((v) => v || null).refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v)),
+    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000) })).max(400)
+});
+
+const reviewChoice = z.discriminatedUnion("action", [
+    z.object({ action: z.literal("merge"), productId: id }),
+    z.object({ action: z.literal("keep") }),
+    z.object({ action: z.literal("skip") })
+]);
+
+export const importApplyInput = z.object({
+    source: z.enum(IMPORT_SOURCES),
+    rows: z.array(importRow).min(1).max(5000),
+    /** Keyed by file row number. */
+    choices: z.array(z.object({ row: z.number().int().min(1), choice: reviewChoice })).max(5000).default([]),
+    /** The column match used, kept for the next file with the same headers. */
+    mapping: z.object({ key: z.string().trim().min(1).max(80), columns: z.record(z.enum(IMPORT_FIELDS), z.number().int().min(0).max(500).nullable()) }).nullable().default(null)
+});
+export type ImportApplyInput = z.infer<typeof importApplyInput>;
+
+export const mappingQuery = z.object({ key: z.string().trim().min(1).max(80) });

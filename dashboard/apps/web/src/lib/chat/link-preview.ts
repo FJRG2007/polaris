@@ -17,7 +17,7 @@ import { prisma } from "@polaris/db";
 import { tiktokVideoOf } from "./tiktok-page";
 import { embedFor, isShareLink, landingOf, oembedFor } from "./embeds";
 import * as core from "@polaris/core";
-import { follow, readAtMost, readCapped, safeUrl, whereLeads } from "@/lib/safe-fetch";
+import { follow, IMAGE_ACCEPT, readAtMost, readCapped, safeUrl, whereLeads } from "@/lib/safe-fetch";
 import {
     readSteamAnswer,
     steamAppOf,
@@ -294,7 +294,7 @@ async function fetchPicture(
 ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
     const url = safeUrl(address);
     if (!url) return null;
-    const response = await follow(url, "image/*");
+    const response = await follow(url, IMAGE_ACCEPT);
     const contentType = (response?.headers.get("content-type") ?? "").split(";")[0]!.trim();
     const bytes =
         response?.ok && contentType.startsWith("image/")
