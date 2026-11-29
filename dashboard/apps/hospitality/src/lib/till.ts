@@ -387,6 +387,8 @@ async function reportOf(shift: { id: string; float: number }): Promise<ShiftRepo
                 paid: o.payments.reduce((s, p) => s + p.amount + p.rounding, 0),
                 covers: o.covers,
                 discounts: totals.discounts,
+                promotions: totals.promotions,
+                service: totals.service,
                 taxes: totals.taxes,
                 lines: lines.filter((l) => l.status !== "void").map((l) => ({ name: l.name, quantity: l.quantity, total: lineTotal(l), taxRateBp: l.taxRateBp }))
             };

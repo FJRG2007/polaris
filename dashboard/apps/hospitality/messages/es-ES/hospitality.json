@@ -333,6 +333,8 @@
         "orders": "Pedidos",
         "sales": "Ventas",
         "discounts": "Descuentos",
+        "offers": "Ofertas",
+        "service": "Servicio",
         "tips": "Propinas",
         "tax": "IVA {rate}",
         "noShift": "Abre antes la caja.",

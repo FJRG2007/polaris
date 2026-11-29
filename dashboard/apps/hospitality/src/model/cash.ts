@@ -76,6 +76,10 @@ export function countValue(pieces: Readonly<Record<string, number>>): number {
 export interface ReportOrder {
     readonly total: number;
     readonly discounts: number;
+    /** What offers took off (part of `discounts`). */
+    readonly promotions?: number;
+    /** The service charge on the check (part of `total`). */
+    readonly service?: number;
     readonly covers: number;
     readonly status: string;
     /** What was paid on it (a walk-out: the part collected before they left). */
@@ -91,6 +95,10 @@ export interface ShiftReport {
     readonly covers: number;
     readonly sales: number;
     readonly discounts: number;
+    /** What offers took off: part of `discounts`, shown on its own line. */
+    readonly promotions: number;
+    /** The service charge collected: part of `sales`. */
+    readonly service: number;
     readonly tips: number;
     /** The tips per person, largest first (a tip with nobody named is under ""). */
     readonly tipsBy: ReadonlyArray<{ name: string; amount: number; count: number }>;
@@ -204,6 +212,8 @@ export function shiftReport(input: {
         covers: paid.reduce((s, o) => s + o.covers, 0),
         sales,
         discounts: paid.reduce((s, o) => s + o.discounts, 0),
+        promotions: paid.reduce((s, o) => s + (o.promotions ?? 0), 0),
+        service: paid.reduce((s, o) => s + (o.service ?? 0), 0),
         tips: input.payments.reduce((s, p) => s + p.tip, 0),
         tipsBy: [...tipped.entries()].map(([name, row]) => ({ name, ...row })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
         rounding: input.payments.reduce((s, p) => s + (p.rounding ?? 0), 0),

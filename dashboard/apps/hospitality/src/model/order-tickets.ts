@@ -352,6 +352,8 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         ...(report.unconfirmed.count ? [{ label: say("till.unconfirmed", { count: report.unconfirmed.count }), amount: -report.unconfirmed.amount, bold: true }] : []),
         ...(report.offlineRefused ? [{ label: say("till.offlineRefused", { count: report.offlineRefused }), bold: true }] : []),
         { label: say("till.discounts"), amount: report.discounts },
+        ...(report.promotions ? [{ label: `- ${say("till.offers")}`, amount: report.promotions }] : []),
+        ...(report.service ? [{ label: say("till.service"), amount: report.service }] : []),
         { label: say("till.tips"), amount: report.tips },
         ...report.tipsBy.map((x) => ({ label: `- ${x.name || say("till.tipsNobody")}`, amount: x.amount })),
         ...(report.rounding ? [{ label: say("till.rounding"), amount: report.rounding }] : []),

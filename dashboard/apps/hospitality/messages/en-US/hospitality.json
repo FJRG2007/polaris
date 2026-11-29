@@ -333,6 +333,8 @@
         "orders": "Orders",
         "sales": "Sales",
         "discounts": "Discounts",
+        "offers": "Offers",
+        "service": "Service charge",
         "tips": "Tips taken",
         "tax": "VAT {rate}",
         "noShift": "Open the register first.",
