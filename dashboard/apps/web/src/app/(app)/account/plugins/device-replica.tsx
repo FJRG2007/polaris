@@ -197,7 +197,8 @@ export function DeviceReplica({ manifest, layout, values, live = null, levels = 
     const shelves: { key: string; title: string; kind: "choice" | "action"; items: Option[] }[] = [
         { key: "volume", title: say(t, "replica.volume"), kind: "choice" as const, items: turnOptions.map((option) => ({ value: option.value, label: pluginText(option.label, locale) })) },
         { key: "call", title: say(t, "replica.call"), kind: "action" as const, items: actionOptions(t, [], null).filter((option) => option.value === NONE || (PICKABLE_ACTIONS as readonly string[]).includes(option.value)) },
-        { key: "more", title: say(t, "replica.more"), kind: "action" as const, items: extra }
+        { key: "device", title: say(t, "replica.device"), kind: "action" as const, items: extra.filter((option) => option.source === "device") },
+        { key: "more", title: say(t, "replica.more"), kind: "action" as const, items: extra.filter((option) => option.source !== "device") }
     ]
         .map((shelf) => ({ ...shelf, items: shelf.items.filter((item) => matches(item.label)) }))
         .filter((shelf) => shelf.items.length > 0);
@@ -358,8 +359,8 @@ export function DeviceReplica({ manifest, layout, values, live = null, levels = 
                     <div className="flex max-h-96 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain">
                         {shelves.length === 0 ? <p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "replica.noMatch")}</p> : null}
                         {shelves.map((shelf) => (
-                            <div key={shelf.key} className="flex min-w-0 flex-col gap-1">
-                                <p className={cn(settingType.small, "text-foreground-subtle")}>{shelf.title}</p>
+                            <div key={shelf.key} role="group" aria-label={shelf.title} className="flex min-w-0 flex-col gap-1">
+                                <p aria-hidden className={cn(settingType.small, "text-foreground-subtle")}>{shelf.title}</p>
                                 <ul className="flex min-w-0 flex-col gap-1">
                                     {shelf.items.map((item) => {
                                         const usable = libraryTarget !== null && fits(libraryTarget, shelf.kind, item.value);

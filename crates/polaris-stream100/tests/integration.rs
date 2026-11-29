@@ -163,7 +163,7 @@ fn the_manifest_claims_only_the_stream_100() {
     assert_eq!(manifest["claims"][0]["productId"], 0xe053);
     assert_eq!(
         manifest["permissions"],
-        serde_json::json!(["usb", "audio-sessions", "polaris-actions"])
+        serde_json::json!(["usb", "audio-sessions", "polaris-actions", "network"])
     );
 }
 

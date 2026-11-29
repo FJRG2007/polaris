@@ -272,6 +272,13 @@ impl Controller {
                     actions.push(id);
                     Ok(())
                 }
+                Command::Media { key } => {
+                    // Off the report thread: the media session can take a moment to answer.
+                    std::thread::spawn(move || {
+                        let _ = std::panic::catch_unwind(|| native::media::control(key));
+                    });
+                    Ok(())
+                }
             };
         }
         Ok(actions)

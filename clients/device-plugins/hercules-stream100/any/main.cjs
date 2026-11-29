@@ -25,6 +25,8 @@
 
 "use strict";
 
+const { createStreamControl, PREFIX: STREAM_PREFIX } = require("./stream-control.cjs");
+
 /** Deck ids the engine emits that an app knows by another name. */
 const RENAMED = { "call.hangup": "call.leave" };
 
@@ -271,7 +273,7 @@ function systemStats() {
  * Runs the plugin against `port` (the utility process's parentPort) and the
  * native module. Everything it touches is passed in, so it is tested with fakes.
  */
-function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), exit = (code) => process.exit(code), every = (tick, ms) => setInterval(tick, ms), stopEvery = (timer) => clearInterval(timer), stats = null, clock = () => new Date() }) {
+function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), exit = (code) => process.exit(code), every = (tick, ms) => setInterval(tick, ms), stopEvery = (timer) => clearInterval(timer), stats = null, clock = () => new Date(), streamControl = null }) {
     let values = {};
     let controller = null;
     let reader = null;
@@ -364,7 +366,24 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         return controller;
     }
 
+    /** The streaming app's connection; its status line rides on the live values, for the stream group. */
+    let streamNote = null;
+    let pushLive = () => undefined;
+    const stream =
+        streamControl ??
+        createStreamControl({
+            onNote: (next) => {
+                streamNote = next;
+                pushLive();
+            },
+            log
+        });
+
     async function act(id) {
+        if (id.startsWith(STREAM_PREFIX)) {
+            await stream.run(id);
+            return;
+        }
         const action = RENAMED[id] ?? id;
         const reply = await call("polaris.action", { action });
         if (!reply.ok) log("warn", `the app did not run ${action}: ${reply.error}`);
@@ -492,6 +511,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
 
     function stop() {
         running = false;
+        stream.close();
         if (watcher !== null) stopEvery(watcher);
         watcher = null;
         if (levelsTimer !== null) stopEvery(levelsTimer);
@@ -525,24 +545,35 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             // A host that follows live values says so; an older one would only log each as the wrong shape.
             if (message.live === true && typeof native.latestScreenJson === "function") {
                 let lastLive = "";
-                const follower = every(() => {
-                    if (!running) return stopEvery(follower);
-                    let read = "null";
+                let lastRead = "null";
+                pushLive = () => {
+                    if (!running) return;
+                    let read = lastRead;
                     try {
                         read = native.latestScreenJson();
                     } catch {
                         return;
                     }
-                    if (read === lastLive || read === "null") return;
-                    lastLive = read;
+                    if (read === "null") return;
+                    lastRead = read;
+                    // An app older than `notes` drops the field; the knobs still go.
+                    const notes = streamNote ? [{ group: "stream", ...streamNote }] : [];
+                    const next = `${read}|${JSON.stringify(notes)}`;
+                    if (next === lastLive) return;
+                    lastLive = next;
                     try {
-                        send({ type: "state", ...JSON.parse(read) });
+                        send({ type: "state", ...JSON.parse(read), notes });
                     } catch {
                         // A page that does not parse is skipped; the next one goes.
                     }
+                };
+                const follower = every(() => {
+                    if (!running) return stopEvery(follower);
+                    pushLive();
                 }, LIVE_MS);
                 follower?.unref?.();
             }
+            stream.configure(values, locale);
         } else if (message.type === "watch") {
             // The page is open and seen: meter each channel until it is not. Nobody watching, nothing is read.
             if (levelsTimer !== null) stopEvery(levelsTimer);
@@ -595,6 +626,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         } else if (message.type === "settings") {
             values = message.settings ?? {};
             controller?.setSettings(settingsJson());
+            stream.configure(values, locale);
             // A button just given one of the app's actions shows its name now, not in ten seconds.
             namesAt = -Infinity;
             // A changed setting is somebody at the page: the chosen page comes back, and the wait starts again.

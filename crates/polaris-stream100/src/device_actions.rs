@@ -1,0 +1,303 @@
+//! The Stream 100's own actions: what Stream Control's knobs and buttons do
+//! beyond a Polaris call action, run by the plugin itself rather than the
+//! app. Each is an `action` setting value with the `device:` prefix, listed
+//! in the manifest's `actions` so the page offers it beside the app's own.
+//!
+//! - Mute all, mute the selected knobs, solo a knob, push-to-mute (held),
+//!   set a knob to the preset volume: volume and mute commands the engine
+//!   answers itself.
+//! - The second page: the buttons and knob presses switch to page 2's.
+//! - Media play/pause, next, previous: the system's media session, run by
+//!   the native side (`native::media::control`).
+//! - Streaming (OBS Studio through obs-websocket 5, Streamlabs Desktop
+//!   through its remote control API): handed to the plugin's JavaScript,
+//!   which holds the connection (`any/main.cjs`).
+
+use crate::plugin::label;
+use crate::screen::Glyph;
+use serde_json::{json, Value};
+
+pub const PREFIX: &str = "device:";
+
+/// A media key the system's media session is asked to press.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaKey {
+    PlayPause,
+    Next,
+    Previous,
+}
+
+/// What a `device:` action does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceAction {
+    MuteAll,
+    MuteSelected,
+    /// Knob index 0-3.
+    Solo(usize),
+    /// Muted while held, unmuted on release.
+    HoldToMute(usize),
+    Preset(usize),
+    Page,
+    Media(MediaKey),
+    /// A streaming app action, run by the plugin's JavaScript.
+    Stream(&'static str),
+}
+
+/// The streaming actions, by the name after `device:stream.`.
+pub const STREAM_ACTIONS: &[&str] = &[
+    "record",
+    "stream",
+    "scene1",
+    "scene2",
+    "nextScene",
+    "previousScene",
+    "muteSource",
+];
+
+fn knob_of(rest: &str) -> Option<usize> {
+    match rest {
+        "1" => Some(0),
+        "2" => Some(1),
+        "3" => Some(2),
+        "4" => Some(3),
+        _ => None,
+    }
+}
+
+impl DeviceAction {
+    pub fn parse(id: &str) -> Option<Self> {
+        let rest = id.trim().strip_prefix(PREFIX)?;
+        Some(match rest {
+            "muteAll" => DeviceAction::MuteAll,
+            "muteSelected" => DeviceAction::MuteSelected,
+            "page" => DeviceAction::Page,
+            "media.playPause" => DeviceAction::Media(MediaKey::PlayPause),
+            "media.next" => DeviceAction::Media(MediaKey::Next),
+            "media.previous" => DeviceAction::Media(MediaKey::Previous),
+            _ => {
+                if let Some(name) = rest.strip_prefix("stream.") {
+                    return STREAM_ACTIONS
+                        .iter()
+                        .find(|known| **known == name)
+                        .map(|known| DeviceAction::Stream(known));
+                }
+                if let Some(knob) = rest.strip_prefix("solo") {
+                    return knob_of(knob).map(DeviceAction::Solo);
+                }
+                if let Some(knob) = rest.strip_prefix("hold") {
+                    return knob_of(knob).map(DeviceAction::HoldToMute);
+                }
+                if let Some(knob) = rest.strip_prefix("preset") {
+                    return knob_of(knob).map(DeviceAction::Preset);
+                }
+                return None;
+            }
+        })
+    }
+}
+
+/// Every `device:` action with its name on the page and on the screen
+/// (shorter, a column fits about twelve characters), in English and Spanish.
+fn catalog() -> Vec<(String, (String, String), (String, String))> {
+    let fixed = |id: &str, page: (&str, &str), screen: (&str, &str)| {
+        (
+            format!("{PREFIX}{id}"),
+            (page.0.to_owned(), page.1.to_owned()),
+            (screen.0.to_owned(), screen.1.to_owned()),
+        )
+    };
+    let mut list = vec![
+        fixed(
+            "muteAll",
+            ("Mute all knobs", "Silenciar todas las ruedas"),
+            ("Mute all", "Silenciar"),
+        ),
+        fixed(
+            "muteSelected",
+            ("Mute the selected knobs", "Silenciar las ruedas elegidas"),
+            ("Mute some", "Silenciar"),
+        ),
+    ];
+    for knob in 1..=4 {
+        list.push(fixed(
+            &format!("solo{knob}"),
+            (
+                &format!("Solo knob {knob}"),
+                &format!("Solo la rueda {knob}"),
+            ),
+            (&format!("Solo {knob}"), &format!("Solo {knob}")),
+        ));
+    }
+    for knob in 1..=4 {
+        list.push(fixed(
+            &format!("hold{knob}"),
+            (
+                &format!("Hold to mute knob {knob}"),
+                &format!("Mantener para silenciar la rueda {knob}"),
+            ),
+            (&format!("Hold {knob}"), &format!("Mantén {knob}")),
+        ));
+    }
+    for knob in 1..=4 {
+        list.push(fixed(
+            &format!("preset{knob}"),
+            (
+                &format!("Knob {knob} to the preset volume"),
+                &format!("Rueda {knob} al volumen fijado"),
+            ),
+            (&format!("Preset {knob}"), &format!("Fijar {knob}")),
+        ));
+    }
+    list.push(fixed(
+        "page",
+        ("Switch to the other page", "Cambiar a la otra página"),
+        ("Page", "Página"),
+    ));
+    list.push(fixed(
+        "media.playPause",
+        ("Play or pause", "Reproducir o pausar"),
+        ("Play/pause", "Play/pausa"),
+    ));
+    list.push(fixed(
+        "media.next",
+        ("Next track", "Pista siguiente"),
+        ("Next", "Siguiente"),
+    ));
+    list.push(fixed(
+        "media.previous",
+        ("Previous track", "Pista anterior"),
+        ("Previous", "Anterior"),
+    ));
+    list.push(fixed(
+        "stream.record",
+        ("Start or stop recording", "Grabar o parar"),
+        ("Record", "Grabar"),
+    ));
+    list.push(fixed(
+        "stream.stream",
+        ("Go live or stop", "Emitir o parar"),
+        ("Live", "Emitir"),
+    ));
+    list.push(fixed(
+        "stream.scene1",
+        ("Show scene 1", "Mostrar la escena 1"),
+        ("Scene 1", "Escena 1"),
+    ));
+    list.push(fixed(
+        "stream.scene2",
+        ("Show scene 2", "Mostrar la escena 2"),
+        ("Scene 2", "Escena 2"),
+    ));
+    list.push(fixed(
+        "stream.nextScene",
+        ("Next scene", "Escena siguiente"),
+        ("Next scene", "Sig. escena"),
+    ));
+    list.push(fixed(
+        "stream.previousScene",
+        ("Previous scene", "Escena anterior"),
+        ("Prev. scene", "Esc. anterior"),
+    ));
+    list.push(fixed(
+        "stream.muteSource",
+        (
+            "Mute or unmute the stream source",
+            "Silenciar la fuente de la emisión",
+        ),
+        ("Source", "Fuente"),
+    ));
+    list
+}
+
+/// The manifest's `actions`: what an `action` setting may pick beyond the app's.
+pub fn manifest_actions() -> Value {
+    Value::Array(
+        catalog()
+            .into_iter()
+            .map(|(id, (en, es), _)| {
+                let group = if id.contains(":stream.") {
+                    "stream"
+                } else if id.contains(":media.") {
+                    "media"
+                } else {
+                    "device"
+                };
+                json!({ "value": id, "label": label(&en, &es), "group": group })
+            })
+            .collect(),
+    )
+}
+
+/// A `device:` action's name on the screen, in English and Spanish.
+pub fn screen_name(id: &str) -> Option<(String, String)> {
+    let id = id.trim();
+    catalog()
+        .into_iter()
+        .find(|(known, _, _)| known == id)
+        .map(|(_, _, screen)| screen)
+}
+
+/// The icon a `device:` action is drawn with.
+pub fn glyph(action: DeviceAction) -> Glyph {
+    match action {
+        DeviceAction::MuteAll | DeviceAction::MuteSelected | DeviceAction::HoldToMute(_) => {
+            Glyph::SpeakerOff
+        }
+        DeviceAction::Solo(_) => Glyph::Solo,
+        DeviceAction::Preset(_) => Glyph::Slider,
+        DeviceAction::Page => Glyph::Pages,
+        DeviceAction::Media(MediaKey::PlayPause) => Glyph::Play,
+        DeviceAction::Media(MediaKey::Next) => Glyph::Next,
+        DeviceAction::Media(MediaKey::Previous) => Glyph::Previous,
+        DeviceAction::Stream("record") => Glyph::Record,
+        DeviceAction::Stream("stream") => Glyph::Live,
+        DeviceAction::Stream("muteSource") => Glyph::SpeakerOff,
+        DeviceAction::Stream(_) => Glyph::Scene,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_listed_action_parses_and_nothing_else_does() {
+        for (id, _, (en, es)) in catalog() {
+            assert!(DeviceAction::parse(&id).is_some(), "{id}");
+            assert!(id.len() <= 64, "{id}");
+            assert!(
+                en.chars().count() <= 13 && es.chars().count() <= 13,
+                "{id}: {en} / {es}"
+            );
+        }
+        for id in [
+            "device:solo5",
+            "device:stream.delete",
+            "device:",
+            "call.mic",
+            "solo1",
+            "device:hold0",
+        ] {
+            assert_eq!(DeviceAction::parse(id), None, "{id}");
+        }
+        assert_eq!(
+            DeviceAction::parse("device:hold3"),
+            Some(DeviceAction::HoldToMute(2))
+        );
+    }
+
+    #[test]
+    fn the_manifest_lists_every_action_once() {
+        let list = manifest_actions();
+        let ids: Vec<&str> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["value"].as_str().unwrap())
+            .collect();
+        let unique: std::collections::HashSet<&&str> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len());
+        assert!(ids.len() <= 48);
+    }
+}
