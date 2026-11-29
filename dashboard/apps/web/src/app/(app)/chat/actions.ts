@@ -407,7 +407,7 @@ const sealedSearchIds = z.array(z.string().uuid()).max(SEARCH_CANDIDATES);
  */
 export async function searchSealedAction(input: unknown, ids: unknown, proof?: string | null): Promise<SealedSearchAnswer> {
     const me = await actor();
-    if (!sealedChatServed()) return { hits: [], gone: [] };
+    if (!(await sealedChatServed())) return { hits: [], gone: [] };
     const parsed = core.chatSearchSchema.safeParse(input);
     const named = sealedSearchIds.safeParse(ids);
     if (!parsed.success || !named.success || !parsed.data.term) return { hits: [], gone: [] };
@@ -2489,7 +2489,7 @@ const polarMemberSchema = z.object({ channelId: z.string().uuid(), on: z.boolean
 export async function polarMembershipAction(channelId: unknown): Promise<{ membership: polarMember.PolarMembership | null; error?: string }> {
     const me = await actor();
     const parsed = z.string().uuid().safeParse(channelId);
-    if (!parsed.success || !sealedChatServed()) return { membership: null };
+    if (!parsed.success || !(await sealedChatServed())) return { membership: null };
     const result = await guard(() => polarMember.polarMembership(me, parsed.data));
     return result.error ? { membership: null, error: result.error } : { membership: result.value ?? null };
 }
@@ -2498,7 +2498,7 @@ export async function polarMembershipAction(channelId: unknown): Promise<{ membe
 export async function setPolarMemberAction(input: unknown): Promise<{ error?: string }> {
     const me = await actor();
     const parsed = polarMemberSchema.safeParse(input);
-    if (!parsed.success || !sealedChatServed()) return { error: (await getTranslations("chat"))("info.notSaved") };
+    if (!parsed.success || !(await sealedChatServed())) return { error: (await getTranslations("chat"))("info.notSaved") };
     const result = await guard(() => polarMember.setPolarMember(me, parsed.data.channelId, parsed.data.on));
     return result.error ? { error: result.error } : {};
 }

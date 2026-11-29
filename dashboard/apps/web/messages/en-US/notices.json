@@ -373,6 +373,10 @@
         "unreachableAnswering": "Polaris could not use the storage {name}. It answers at {address}, but would not take the file: check its sign-in and share in the storage settings. New uploads are kept on this server meanwhile and move to it once it takes them.",
         "unreachableImpostor": "Polaris could not reach the storage {name}. A different device answers at {address} ({device}), so the password of {name} is not sent there, and {name} was not found anywhere else on the network. Check the address on the uploads screen. New uploads are kept on this server meanwhile.",
         "unreachableCandidates": "Polaris could not reach the storage {name}. {count, plural, one {An SMB server answers} other {# SMB servers answer}} on the network, the first at {address} ({device}), but Polaris has no record of who {name} is, so it cannot tell whether that is it. If it is, choose it on the uploads screen. New uploads are kept on this server meanwhile.",
+        "signInRefusedTitle": "Polaris cannot sign in to {name}",
+        "signInIdentityBody": "{name} answers at {address}, but now calls itself {device}, so Polaris does not send it the password. If it is your device, open Uploads and press This is my {device}.",
+        "signInAuthBody": "{name} answers, but turns down the user name and password Polaris has for it. Enter its current password in the storage's Drive settings.",
+        "signInUnreachableBody": "{name} does not answer at {address}, so Polaris cannot sign in. Check that the device is on and connected: Polaris signs in again on its own once it answers.",
         "movedTitle": "{name} moved to a new address",
         "movedBody": "{name} moved from {from} to {to} on your network, and Polaris follows it there now. So it does not move again, reserve {to} for the device {mac} in your router's DHCP settings.",
         "movedBodyNoMac": "{name} moved from {from} to {to} on your network, and Polaris follows it there now. So it does not move again, reserve {to} for it in your router's DHCP settings."
@@ -396,6 +400,7 @@
         "unreachableBody": "Polaris cannot reach {storage}, where the volumes of {service} live ({volumes}). The service is still running, but cannot read or write those files. Check that the device is on and connected: Polaris reconnects it on its own as soon as it answers.",
         "unreachableSharingOffBody": "{storage} answers, but its file sharing refuses the connection, so {service} cannot read or write its volumes ({volumes}). File sharing is off on the NAS or it is restarting: turn SMB back on in its settings, or wait for it to finish. Polaris reconnects on its own.",
         "unreachableHostDownBody": "Nothing answers at the address of {storage}, where the volumes of {service} live ({volumes}). The NAS is off, unplugged or on another network. Turn it on or reconnect it: Polaris reconnects on its own as soon as it answers.",
+        "unreachableNotConfirmedBody": "{storage} answers at its address, but now calls itself {device}, so Polaris does not send it the password and {service} cannot use its volumes ({volumes}). If it is your device, an administrator can confirm it under Uploads.",
         "detachedBody": "The volumes of {service} ({volumes}) do not answer inside the service, although {storage} does, and restarting the service did not bring them back. Redeploy the service; if that fails too, its deploy log says why.",
         "backTitle": "{service} can read its NAS volumes again",
         "backBody": "The volumes of {service} ({volumes}) on {storage} answer again.",

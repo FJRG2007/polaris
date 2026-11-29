@@ -33,7 +33,8 @@ import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, PackageCheck, ShoppingBag, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
@@ -96,6 +97,26 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const paidPickups = service?.pickups ?? [];
     const [paidId, setPaidId] = useState<string | null>(null);
     const paidPickup = paidPickups.find((p) => p.id === paidId) ?? null;
+
+    // `?table=4`, as the launcher's "table 4" opens it: that table picked once the floor is read.
+    const askedTable = useSearchParams()?.get("table")?.trim().slice(0, 60) ?? "";
+    const pickedAsked = useRef("");
+    useEffect(() => {
+        if (!service || !askedTable || pickedAsked.current === askedTable) return;
+        pickedAsked.current = askedTable;
+        const wanted = askedTable.toLowerCase();
+        for (const r of service.rooms) {
+            const found = r.tables.find((x) => x.name.trim().toLowerCase() === wanted);
+            if (!found) continue;
+            setRoomId(r.id);
+            setTableId(found.id);
+            setTakeawayId(null);
+            setPaidId(null);
+            return;
+        }
+        toast.show({ title: t("chat.tableUnknown", { name: askedTable }) });
+    }, [service, askedTable, t, toast]);
+
     const pick = (next: { table?: string | null; takeaway?: string | null; paid?: string | null }) => {
         setTableId(next.table ?? null);
         setTakeawayId(next.takeaway ?? null);

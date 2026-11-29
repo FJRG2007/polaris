@@ -27,10 +27,13 @@ import type { SearchOutcome, WhereaboutsView } from "@/lib/storage-whereabouts/f
 function Outcome({
     outcome,
     onUse,
+    onConfirm,
     busy
 }: {
     outcome: SearchOutcome;
     onUse: (address: string) => void;
+    /** "This is my device": remember who answers at the storage's own address. */
+    onConfirm: (address: string) => void;
     busy: boolean;
 }) {
     const t = useTranslations("admin");
@@ -57,13 +60,30 @@ function Outcome({
                 </p>
             );
         case "impostor":
+            // A NAS that renamed itself or was reset reads as somebody else; the
+            // person who knows the box is the one who can say it is theirs.
             return (
-                <p className={settingType.error}>
-                    {t("uploads.network.impostor", {
-                        address: outcome.address,
-                        device: outcome.label ?? outcome.address
-                    })}
-                </p>
+                <div className="flex flex-col items-start gap-2">
+                    <p className={settingType.error}>
+                        {t("uploads.network.impostor", {
+                            address: outcome.address,
+                            device: outcome.label ?? outcome.address
+                        })}
+                    </p>
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        className="max-w-full"
+                        onClick={() => onConfirm(outcome.address)}
+                    >
+                        <span className="truncate">
+                            {t("uploads.network.thisIsMine", {
+                                device: outcome.label ?? outcome.address
+                            })}
+                        </span>
+                    </Button>
+                </div>
             );
         case "gone":
             return (
@@ -236,6 +256,7 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
                     outcome={view.last.outcome}
                     busy={busy}
                     onUse={(next) => void save(next, false)}
+                    onConfirm={(at) => void save(at, true)}
                 />
             ) : null}
 

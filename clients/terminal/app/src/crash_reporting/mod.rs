@@ -21,7 +21,7 @@ use ptermui::windowing::state::ApplicationStage;
 use ptermui::windowing::{self, StateEvent, WindowManager};
 use ptermui::{AppContext, SingletonEntity};
 use regex::Regex;
-use sentry::{ClientInitGuard, IntoDsn, SessionMode};
+use sentry::{ClientInitGuard, SessionMode};
 #[cfg(linux_or_windows)]
 pub use sentry_minidump::run_server as run_minidump_server;
 
@@ -183,6 +183,10 @@ impl ToSentryTags for CrashRecoveryMetadata {
 pub(crate) fn init(ctx: &mut AppContext) -> bool {
     if !FeatureFlag::CrashReporting.is_enabled() {
         log::info!("Crash reporting FeatureFlag is disabled; not initializing sentry.");
+        return false;
+    }
+    if !ChannelState::is_crash_reporting_available() {
+        log::info!("No crash-report destination in this build; not initializing sentry.");
         return false;
     }
 
@@ -398,9 +402,9 @@ fn init_sentry(user_id: Option<UserUid>, email: Option<String>, ctx: &mut AppCon
 /// Baseline Sentry client options.
 fn sentry_client_options() -> sentry::ClientOptions {
     sentry::ClientOptions {
-        dsn: ChannelState::sentry_url()
-            .into_dsn()
-            .expect("Invalid Sentry DSN"),
+        // No DSN: Polaris Terminal sends crash reports to nobody, and a Sentry
+        // client without one is disabled.
+        dsn: None,
 
         release: Some(release_version().into()),
         environment: Some(get_environment()),

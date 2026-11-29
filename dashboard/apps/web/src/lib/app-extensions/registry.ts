@@ -13,7 +13,7 @@ import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
 import { installedExtensions } from "./installed";
-import type { BusyEvent, Locale } from "@polaris/core";
+import { appMayProvide, type BusyEvent, type Locale } from "@polaris/core";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -94,8 +94,14 @@ export function whileInstalled(
 export async function appAutomationNodes(): Promise<AutomationServerNode[]> {
     const lists = await Promise.all(
         extensions().map(async (extension) => {
-            if (!extension.automationNodes || !(await isAppInstalled(extension.id))) return [];
-            return extension.automationNodes().catch(() => []);
+            if (!extension.automationNodes && !extension.automationSteps) return [];
+            if (!(await isAppInstalled(extension.id))) return [];
+            const own = (extension.automationNodes ? await extension.automationNodes().catch(() => []) : []).filter((node) =>
+                appMayProvide(extension.id, "automationNodes", node.type)
+            );
+            // The steps its manifest declares, checked and run through the host.
+            const { manifestStepNodes } = await import("@/lib/automations/app-steps");
+            return [...own, ...manifestStepNodes(extension.id, extension.automationSteps)];
         })
     );
     return lists.flat();
@@ -163,7 +169,7 @@ export function appJobs(): AppJob[] {
 export function appBackupSource(kind: BackupSource["kind"]): BackupSource | null {
     for (const extension of extensions()) {
         const source = extension.backupSources?.()[kind];
-        if (source) return source;
+        if (source && appMayProvide(extension.id, "backupSources", kind)) return source;
     }
     return null;
 }
@@ -171,8 +177,9 @@ export function appBackupSource(kind: BackupSource["kind"]): BackupSource | null
 /** Every backup source the apps provide. */
 export function appBackupSources(): BackupSource[] {
     return extensions().flatMap((extension) =>
-        Object.values(extension.backupSources?.() ?? {}).filter((source): source is BackupSource =>
-            Boolean(source)
+        Object.values(extension.backupSources?.() ?? {}).filter(
+            (source): source is BackupSource =>
+                Boolean(source) && appMayProvide(extension.id, "backupSources", source!.kind)
         )
     );
 }
@@ -330,7 +337,7 @@ export async function presenceCalendarsFor(
  *  fails to say leaves the rail without them, never broken. */
 export async function appFavorites(appId: string, userId: string): Promise<AppFavorite[]> {
     const extension = (await installedWith("favorites")).find((one) => one.id === appId);
-    if (!extension) return [];
+    if (!extension || !appMayProvide(appId, "favorites")) return [];
     try {
         return [...(await extension.favorites!(userId))];
     } catch (caught) {
@@ -347,7 +354,7 @@ export async function appRecordHits(
     limit: number
 ): Promise<AppRecordHit[]> {
     const lists = await Promise.all(
-        (await installedWith("searchRecords")).map(async (extension) => {
+        (await installedWith("searchRecords")).filter((extension) => appMayProvide(extension.id, "searchRecords")).map(async (extension) => {
             try {
                 return [...(await extension.searchRecords!(userId, query, limit))];
             } catch (caught) {
@@ -398,7 +405,7 @@ export async function appWidgetDefinitions(): Promise<
     { readonly app: string; readonly definition: AppWidgetDefinition }[]
 > {
     return (await installedWith("overviewWidgets")).flatMap((extension) =>
-        (extension.overviewWidgets?.() ?? []).map((definition) => ({
+        (extension.overviewWidgets?.() ?? []).filter((definition) => appMayProvide(extension.id, "overviewCards", definition.kind)).map((definition) => ({
             app: extension.id,
             definition
         }))
@@ -568,6 +575,22 @@ async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> 
 }
 
 /**
+ * The apps whose host surfaces come only from their manifest: every app the
+ * published catalogue delivers, and any app that declares MCP tools or search
+ * in one. Their shape and gate are checked before the bundle loads, so what a
+ * bundle builds without declaring it is dropped (docs/addons-delivery.md).
+ * Apps built into this image keep building theirs in code.
+ */
+async function deliveredAppIds(): Promise<ReadonlySet<string>> {
+    const [core, { runnableIds }] = await Promise.all([import("@polaris/core"), import("@/lib/apps/runtime-catalog")]);
+    return new Set([
+        ...runnableIds(),
+        ...core.appMcpToolDefinitions().map((tool) => tool.app),
+        ...core.appMcpSearchDefinitions().map((provider) => provider.app)
+    ]);
+}
+
+/**
  * The MCP tools the installed apps offer, each with the app it came from.
  *
  * Asked on every call rather than kept: an app uninstalled a moment ago must
@@ -576,11 +599,19 @@ async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> 
  * never anybody else's.
  */
 export async function appMcpTools(): Promise<{ app: string; tool: AppMcpTool }[]> {
+    const [withTools, withHandlers, { manifestMcpTools }, delivered] = await Promise.all([
+        installedWith("mcpTools"),
+        installedWith("mcpToolHandlers"),
+        import("@/lib/mcp/app-manifest-tools"),
+        deliveredAppIds()
+    ]);
+    const extensionsOf = new Map([...withTools, ...withHandlers].map((extension) => [extension.id, extension]));
     const lists = await Promise.all(
-        (await installedWith("mcpTools")).map(async (extension) => {
+        [...extensionsOf.values()].map(async (extension) => {
             try {
-                const tools = (await extension.mcpTools?.()) ?? [];
-                return tools.map((tool) => ({ app: extension.id, tool }));
+                const coded = delivered.has(extension.id) ? [] : ((await extension.mcpTools?.()) ?? []);
+                const declared = manifestMcpTools(extension.id, extension.mcpToolHandlers);
+                return [...coded, ...declared].map((tool) => ({ app: extension.id, tool }));
             } catch (caught) {
                 console.error(`polaris: ${extension.id} could not list its MCP tools:`, caught);
                 return [];
@@ -599,7 +630,7 @@ export async function appDeckActions(): Promise<AppDeckAction[]> {
     const lists = await Promise.all(
         (await installedWith("deckActions")).map(async (extension) => {
             try {
-                return [...((await extension.deckActions?.()) ?? [])];
+                return ((await extension.deckActions?.()) ?? []).filter((action) => appMayProvide(extension.id, "deckActions", action.id));
             } catch (caught) {
                 console.error(`polaris: ${extension.id} could not list its deck actions:`, caught);
                 return [];
@@ -656,11 +687,20 @@ export async function appMcpToolLabels(locale: Locale): Promise<Map<string, stri
 export async function appMcpSearchProviders(): Promise<
     { app: string; provider: AppMcpSearchProvider }[]
 > {
+    const [withSearch, withHandlers, { manifestMcpSearchProviders }, delivered] = await Promise.all([
+        installedWith("mcpSearch"),
+        installedWith("mcpSearchHandlers"),
+        import("@/lib/mcp/app-manifest-search"),
+        deliveredAppIds()
+    ]);
+    const extensionsOf = new Map([...withSearch, ...withHandlers].map((extension) => [extension.id, extension]));
     const lists = await Promise.all(
-        (await installedWith("mcpSearch")).map(async (extension) => {
+        [...extensionsOf.values()].map(async (extension) => {
             try {
-                const providers = (await extension.mcpSearch?.()) ?? [];
-                return providers.map((provider) => ({ app: extension.id, provider }));
+                // A delivered app is searched only through what its manifest declares.
+                const coded = delivered.has(extension.id) ? [] : ((await extension.mcpSearch?.()) ?? []);
+                const declared = manifestMcpSearchProviders(extension.id, extension.mcpSearchHandlers);
+                return [...coded, ...declared].map((provider) => ({ app: extension.id, provider }));
             } catch (caught) {
                 console.error(`polaris: ${extension.id} could not list its search:`, caught);
                 return [];
@@ -668,6 +708,35 @@ export async function appMcpSearchProviders(): Promise<
         })
     );
     return lists.flat();
+}
+
+/**
+ * The MCP resources and prompts the installed apps declare in their manifests.
+ * Asked on every request, like the tools; a prompt is the manifest's words, so
+ * it needs only the app installed, a resource also its bundle's handlers.
+ */
+export async function appMcpServerFeatures(): Promise<import("@/lib/mcp/resources").McpServerFeatures> {
+    const [core, { manifestMcpResources, manifestMcpPrompts }] = await Promise.all([
+        import("@polaris/core"),
+        import("@/lib/mcp/app-manifest-resources")
+    ]);
+    const apps = [
+        ...new Set([
+            ...core.appMcpResourceDefinitions().map((resource) => resource.app),
+            ...core.appMcpPromptDefinitions().map((prompt) => prompt.app)
+        ])
+    ];
+    if (apps.length === 0) return { resources: [], prompts: [] };
+    const installed = new Set(
+        (await Promise.all(apps.map(async (app) => ((await isAppInstalled(app).catch(() => false)) ? app : null)))).filter(
+            (app): app is string => app !== null
+        )
+    );
+    const handlersOf = new Map(extensions().map((extension) => [extension.id, extension.mcpResourceHandlers]));
+    return {
+        resources: [...installed].flatMap((app) => manifestMcpResources(app, handlersOf.get(app))),
+        prompts: [...installed].flatMap((app) => manifestMcpPrompts(app))
+    };
 }
 
 /** What the installed apps have linked to these Chat conversations. One app
@@ -688,6 +757,19 @@ export async function chatGameLinks(channelIds: readonly string[]): Promise<Chat
 }
 
 /** Every installed app's answers to a command written in a conversation. */
+/** What answers an app's declared Chat command, while the app is installed; null otherwise. */
+export async function appChatCommandHandler(
+    app: string,
+    name: string
+): Promise<import("./types").AppChatCommandHandler | null> {
+    const extension = (await installedWith("chatCommandHandlers")).find((one) => one.id === app);
+    const handlers = await extension?.chatCommandHandlers?.().catch((caught: unknown) => {
+        console.error(`polaris: ${app} could not load its Chat commands:`, caught);
+        return null;
+    });
+    return handlers?.[name] ?? null;
+}
+
 export async function answerChatCommand(input: {
     readonly channelId: string;
     readonly command: string;

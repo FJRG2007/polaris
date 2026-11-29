@@ -1,0 +1,573 @@
+/**
+ * The published app catalogue: apps an existing install can discover, install
+ * and update without a new dashboard image, the way a phone's store lists an
+ * app published after the phone was bought.
+ *
+ * Each entry carries everything the host needs to show the app with no code of
+ * its own for it: its names and descriptions in every locale, its logo, its nav
+ * entry, the permissions it uses, the host API it needs, and the digest of its
+ * bundle. The catalogue is signed (see `runtime-catalog.ts`); this module only
+ * reads it, so it is pure and client-safe.
+ *
+ * An entry this dashboard cannot read - a field from a newer catalogue, a
+ * permission it does not know - is dropped on its own or offered as "needs a
+ * newer Polaris"; it never takes the rest of the catalogue down with it.
+ */
+
+import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField } from "@polaris/core";
+import { z } from "zod";
+import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
+import { Package } from "lucide-react";
+import type { AppCategory, AppManifest } from "./catalog";
+import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
+
+/** Where the signed catalogue is published: the same repository releases the device plugin catalog lives on. */
+export const APP_CATALOG_URL = "https://github.com/FJRG2007/polaris/releases/download/app-catalog/catalog.json";
+
+/** The largest catalogue read. */
+export const APP_CATALOG_MAX_BYTES = 1024 * 1024;
+
+/** Where a runtime app's screens are served: one route in every image, so no new route is needed per app. */
+export const RUNTIME_APP_BASE = "/x";
+
+/** Logos and screenshots come from the catalogue's own release, never from an arbitrary host. */
+const ASSET_PREFIX = "https://github.com/FJRG2007/polaris/releases/download/app-catalog/";
+
+const APP_ID = /^[a-z][a-z0-9-]{1,47}$/;
+const PERMISSION = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9.-]{0,47}$/;
+
+const CATEGORIES: readonly AppCategory[] = ["Messaging", "Productivity", "AI", "Games", "Game servers", "Home", "Tools"];
+
+const localized = (max: number) =>
+    z.object({ "en-US": z.string().trim().min(1).max(max) }).catchall(z.string().trim().min(1).max(max));
+
+/** Typed settings or input an app declares: drawn and checked by the host, never by its bundle. */
+const declaredFields = z
+    .array(
+        z.object({
+            key: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+            kind: z.enum(["string", "text", "number", "boolean", "id", "choice"]),
+            label: localized(60),
+            hint: localized(160).optional(),
+            required: z.boolean().default(false),
+            min: z.number().finite().optional(),
+            max: z.number().finite().optional(),
+            options: z
+                .array(z.object({ value: z.string().min(1).max(64), label: localized(60) }))
+                .max(50)
+                .optional()
+        })
+    )
+    .max(16)
+    .default([]);
+/** A typed answer an app declares: plain fields, checked before anybody reads it. */
+const declaredOutput = z.record(z.enum(["string", "number", "boolean", "id"])).default({});
+
+/** Ids a manifest names a bundle surface by. */
+const KEYS = z.array(z.string().regex(/^[a-z][a-zA-Z0-9._:-]{0,95}$/)).max(32).default([]);
+
+export const runtimeAppEntrySchema = z.object({
+    id: z.string().regex(APP_ID),
+    version: z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,6}$/),
+    /** The host API the bundle needs (`@polaris/app-host/version`): the real gate. */
+    hostApi: z.string().regex(/^\d{1,4}\.\d{1,4}$/),
+    /** The first Polaris release that provides it, for the "needs Polaris X" sentence. */
+    /**
+     * Shown only: "Needs Polaris X". What decides is `hostApi`, the host contract
+     * version that moves whenever the contract does; the dashboard's package
+     * version does not move with releases, so it never gates anything.
+     */
+    minPolaris: z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,6}$/).optional(),
+    name: localized(60),
+    summary: localized(140),
+    description: localized(1_000),
+    category: z.string().max(40),
+    keywords: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+    logo: z.string().url().startsWith(ASSET_PREFIX).max(300).optional(),
+    nav: z
+        .object({
+            /** The rail group it sits in (`AppEntry.category`). */
+            category: z.string().regex(/^[a-z][a-z-]{0,31}$/),
+            /** What a person needs to see it: one of the permissions the app declares. */
+            permission: z.string().regex(PERMISSION)
+        })
+        .optional(),
+    permissions: z.array(z.string().regex(PERMISSION)).max(32).default([]),
+    /**
+     * The permissions the app brings, under its own id (`<id>.<action>`). They
+     * join the roles editor and the server's checks when the app is registered
+     * (`registerAppPermissions` in `@polaris/core`): an app never edits core.
+     */
+    permissionDefs: z
+        .array(
+            z.object({
+                key: z.string().regex(PERMISSION),
+                label: localized(80),
+                implies: z.array(z.string().regex(PERMISSION)).max(8).default([]),
+                /** It changes something: the read-only policy template denies it. */
+                writes: z.boolean().default(false)
+            })
+        )
+        .max(16)
+        .default([]),
+    /** The automation trigger events it emits, each `<id>.<event>` with typed payload fields. */
+    events: z
+        .array(
+            z.object({
+                name: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/),
+                label: localized(80),
+                fields: z.record(z.enum(["string", "number", "boolean", "id"])).default({}),
+                /** What a person needs to pick it as a trigger: one of the app's own permissions. */
+                permission: z.string().regex(PERMISSION).optional()
+            })
+        )
+        .max(32)
+        .default([]),
+    /** The automation steps it does, each `<id>.action.<name>`, with typed settings and answer. */
+    automationSteps: z
+        .array(
+            z.object({
+                type: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.action\.[a-z][a-zA-Z0-9-]{0,47}$/),
+                label: localized(80),
+                description: localized(200),
+                permission: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/),
+                fields: declaredFields,
+                output: declaredOutput
+            })
+        )
+        .max(32)
+        .default([]),
+    /**
+     * The MCP tools it offers assistants, each `<id, "-" as "_">_<name>`, behind
+     * one of its own permissions (the scope a key needs), with typed input and
+     * answer; the bundle's `AppExtension.mcpToolHandlers` only does the work.
+     */
+    mcpTools: z
+        .array(
+            z.object({
+                name: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
+                title: localized(80),
+                description: localized(500),
+                permission: z.string().regex(PERMISSION),
+                readOnly: z.boolean(),
+                destructive: z.boolean().optional(),
+                fields: declaredFields,
+                output: declaredOutput,
+                items: declaredOutput.optional()
+            })
+        )
+        .max(32)
+        .default([]),
+    /**
+     * What `polaris_search` finds in it: each provider `<id>.<what>`, the word
+     * for its hits and one of its own permissions (the scope a key needs); the
+     * bundle's `AppExtension.mcpSearchHandlers` answers, every hit checked.
+     */
+    mcpSearch: z
+        .array(
+            z.object({
+                id: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9-]{0,47}$/),
+                kind: localized(40),
+                permission: z.string().regex(PERMISSION)
+            })
+        )
+        .max(8)
+        .default([]),
+    /**
+     * The MCP resources it offers assistants: `<id, "-" as "_">_<name>`, an address
+     * of its own (`polaris-app://<id>/...`, `{part}`s for a template), a type and one
+     * of its own permissions; the bundle's `AppExtension.mcpResourceHandlers` reads it.
+     */
+    mcpResources: z
+        .array(
+            z.object({
+                name: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
+                uri: z.string().min(16).max(300),
+                title: localized(80),
+                description: localized(500),
+                mimeType: z.enum(APP_MCP_RESOURCE_TYPES),
+                permission: z.string().regex(PERMISSION)
+            })
+        )
+        .max(32)
+        .default([]),
+    /** The MCP prompts it offers: words with `{{argument}}` holes, behind one of its own permissions. */
+    mcpPrompts: z
+        .array(
+            z.object({
+                name: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
+                title: localized(80),
+                description: localized(500),
+                permission: z.string().regex(PERMISSION),
+                arguments: z
+                    .array(
+                        z.object({
+                            name: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/),
+                            description: localized(200),
+                            required: z.boolean().default(false)
+                        })
+                    )
+                    .max(8)
+                    .default([]),
+                text: localized(8000)
+            })
+        )
+        .max(32)
+        .default([]),
+    /**
+     * Its screens, for its rail and for search and the launcher: each one of its
+     * own pages (`/x/<id>/...`), behind one of its own permissions when it needs
+     * more than the app does. A page outside its own is left out.
+     */
+    sections: z
+        .array(
+            z.object({
+                label: localized(40),
+                path: z.string().regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,48}){0,4}$/),
+                permission: z.string().regex(PERMISSION).optional(),
+                keywords: z.array(localized(40)).max(8).default([]),
+                hidden: z.boolean().default(false)
+            })
+        )
+        .max(16)
+        .default([]),
+    /**
+     * What its bundle adds to the surfaces that are still code: each Overview
+     * card kind, Stream Deck action id, automation node type and backed-up
+     * resource kind, and whether it has favorites and record search. Whatever
+     * its bundle adds without being named here is dropped.
+     */
+    provides: z
+        .object({
+            overviewCards: KEYS,
+            deckActions: KEYS,
+            automationNodes: KEYS,
+            backupSources: KEYS,
+            favorites: z.boolean().default(false),
+            searchRecords: z.boolean().default(false)
+        })
+        .default({}),
+    /**
+     * Its launcher commands that take a value ("table 4"): the words that start
+     * one, the row with `{value}`, and one of its own pages with `{value}` once.
+     * Offered only where that page is.
+     */
+    launcherCommands: z
+        .array(
+            z.object({
+                words: z.array(localized(24).refine((all) => Object.values(all).every((one) => /^\S+$/.test(one)))).min(1).max(4),
+                label: localized(60).refine((all) => Object.values(all).every((one) => one.includes("{value}"))),
+                path: z
+                    .string()
+                    .max(200)
+                    .regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,48}|\/\{value\})*(\?[a-z][a-zA-Z0-9]{0,31}=\{value\})?$/)
+                    .refine((path) => path.split("{value}").length === 2)
+            })
+        )
+        .max(8)
+        .default([]),
+    /** Its Chat slash commands (`/<name>`), behind one of its own permissions; its bundle answers them. */
+    chatCommands: z
+        .array(
+            z.object({
+                name: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
+                description: localized(200),
+                hint: localized(40).optional(),
+                permission: z.string().regex(PERMISSION)
+            })
+        )
+        .max(16)
+        .default([]),
+    /** The kinds of alert it raises, each `<id>.<kind>`, opening one of its own pages. */
+    notificationKinds: z
+        .array(
+            z.object({
+                id: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/),
+                label: localized(80),
+                description: localized(200),
+                level: z.enum(["info", "success", "warning", "danger"]).default("info"),
+                target: z.string().regex(/^\/[a-z0-9/[\]_-]{1,200}$/),
+                defaults: z.object({ inapp: z.boolean(), email: z.boolean() }).optional()
+            })
+        )
+        .max(32)
+        .default([]),
+    /** Its settings page among its own screens (`/x/<id>/...`), drawn at Admin > Apps > <app> > Settings. */
+    settingsAt: z.string().regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,40}){0,4}$/).optional(),
+    /** The bundle, pinned by digest: fetched from the dashboard's own registry and refused unless it hashes to this. */
+    bundle: z.object({
+        file: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,95}\.zip$/),
+        digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+        size: z.number().int().positive().max(200 * 1024 * 1024)
+    }),
+    /**
+     * Tables the app keeps in the core schema. An app with core tables needs the
+     * dashboard release that carries their migration, so a host without it is
+     * told to update (phase 2 moves app tables to an app-owned schema).
+     */
+    coreTables: z.boolean().default(false),
+    published: z.string().datetime()
+});
+
+export type RuntimeAppEntry = z.infer<typeof runtimeAppEntrySchema>;
+
+/** `needsPolaris` for an entry that names no release: the card says "a newer Polaris". */
+export const NEWER_POLARIS = "newer";
+
+const envelopeSchema = z.object({
+    schema: z.literal(1),
+    kind: z.literal("apps"),
+    /** When it was signed: a held catalogue is never traded for an older one. */
+    issued: z.string().datetime(),
+    apps: z.array(z.unknown()).max(500)
+});
+
+export interface RuntimeAppCatalog {
+    readonly issued: string;
+    readonly apps: readonly RuntimeAppEntry[];
+}
+
+/** The catalogue in `value`, keeping every entry that reads and the first of any repeated id; null when the envelope does not read. */
+export function readAppCatalog(value: unknown): RuntimeAppCatalog | null {
+    const envelope = envelopeSchema.safeParse(value);
+    if (!envelope.success) return null;
+    const seen = new Set<string>();
+    const apps: RuntimeAppEntry[] = [];
+    for (const raw of envelope.data.apps) {
+        const entry = runtimeAppEntrySchema.safeParse(raw);
+        if (!entry.success || seen.has(entry.data.id)) continue;
+        seen.add(entry.data.id);
+        apps.push(entry.data);
+    }
+    return { issued: envelope.data.issued, apps };
+}
+
+export type RuntimeAppFit =
+    | { readonly ok: true }
+    /** This dashboard is older than the app needs: offered with "needs Polaris X - Update". */
+    | { readonly ok: false; readonly needs: "polaris"; readonly version: string }
+    /** Written for a host API this dashboard has moved past: not offered at all. */
+    | { readonly ok: false; readonly needs: "app" };
+
+/** Whether this dashboard can run an entry: its host API, the permissions it uses, and where its tables live. */
+export function appEntryFit(
+    entry: RuntimeAppEntry,
+    known: ReadonlySet<string>,
+    hostApi: string = HOST_API
+): RuntimeAppFit {
+    const verdict = hostApiVerdict(entry.hostApi, hostApi);
+    if (!verdict.ok && verdict.update === "app") return { ok: false, needs: "app" };
+    const newer = { ok: false, needs: "polaris", version: entry.minPolaris ?? NEWER_POLARIS } as const;
+    if (!verdict.ok || entry.coreTables) return newer;
+    const uses = entry.nav ? [...entry.permissions, entry.nav.permission] : entry.permissions;
+    // Its own permissions it brings with it; any other must be one this dashboard has.
+    const own = new Set(
+        entry.permissionDefs.map((definition) => definition.key).filter((key) => key.startsWith(`${entry.id}.`) && !known.has(key))
+    );
+    if (uses.some((permission) => !known.has(permission) && !own.has(permission))) return newer;
+    if (entry.nav && !entry.permissions.includes(entry.nav.permission)) return newer;
+    return { ok: true };
+}
+
+/** The text of `words` for `locale`, its language's, or the English every entry has. */
+export function entryText(words: Readonly<Record<string, string>>, locale: string): string {
+    const language = locale.split("-")[0];
+    const near = Object.keys(words).find((key) => key.split("-")[0] === language);
+    return words[locale] ?? (near ? words[near] : undefined) ?? (words["en-US"] as string);
+}
+
+/** A runtime entry as the screens read a manifest, in one locale. Serializable apart from the icon. */
+export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, locale: string): AppManifest {
+    return {
+        id: entry.id,
+        name: entryText(entry.name, locale),
+        summary: entryText(entry.summary, locale),
+        description: entryText(entry.description, locale),
+        category: (CATEGORIES as readonly string[]).includes(entry.category) ? (entry.category as AppCategory) : "Tools",
+        icon: Package,
+        keywords: entry.keywords,
+        installMethod: "builtin",
+        capabilities: ["tool"],
+        dashboard: "builtin",
+        singleton: true,
+        instanceWide: true,
+        opensAt: `${RUNTIME_APP_BASE}/${entry.id}`,
+        ...(entry.logo ? { logo: entry.logo } : {}),
+        // Only a page among its own screens: an entry cannot point Settings at another app's.
+        ...(entry.settingsAt?.startsWith(`${RUNTIME_APP_BASE}/${entry.id}/`) ? { settingsAt: entry.settingsAt } : {}),
+        ...(fit.ok ? {} : { needsPolaris: entry.minPolaris ?? NEWER_POLARIS }),
+        runtime: { version: entry.version }
+    };
+}
+
+/** What the browser is handed to register: plain data, the icon added back on its side. */
+export type RuntimeAppView = Omit<AppManifest, "icon"> & {
+    readonly nav?: RuntimeAppEntry["nav"];
+    /** Its own permissions, labelled in the reader's language, for a runnable entry. */
+    readonly permissionDefs?: readonly { key: string; label: string; implies: readonly string[]; writes: boolean }[];
+    /** Its automation trigger events, labelled in the reader's language. */
+    readonly events?: readonly {
+        name: string;
+        label: string;
+        fields: Readonly<Record<string, "string" | "number" | "boolean" | "id">>;
+        permission?: string;
+    }[];
+    /** Its automation steps, labelled in the reader's language. */
+    readonly automationSteps?: readonly AppStepDefinition[];
+    /** Its screens, worded in the reader's language; only its own pages. */
+    readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean }[];
+    /** What its bundle may add to the surfaces that are still code; set on every runnable entry. */
+    readonly provides?: AppProvides;
+    /** Its launcher commands that take a value, worded in the reader's language (and English). */
+    readonly launcherCommands?: readonly { words: readonly string[]; label: string; path: string }[];
+    /** Its Chat slash commands, worded in the reader's language. */
+    readonly chatCommands?: readonly AppChatCommandDefinition[];
+    /** Its MCP tools, worded in the reader's language. */
+    readonly mcpTools?: readonly AppMcpToolDefinition[];
+    /** Its `polaris_search` providers, worded in the reader's language. */
+    readonly mcpSearch?: readonly AppMcpSearchDefinition[];
+    /** Its MCP resources, worded in the reader's language. */
+    readonly mcpResources?: readonly AppMcpResourceDefinition[];
+    /** Its MCP prompts, worded in the reader's language. */
+    readonly mcpPrompts?: readonly AppMcpPromptDefinition[];
+    /** Its kinds of alert, labelled in the reader's language. */
+    readonly notificationKinds?: readonly {
+        id: string;
+        label: string;
+        description: string;
+        level: "info" | "success" | "warning" | "danger";
+        target: string;
+        defaults?: { inapp: boolean; email: boolean };
+    }[];
+};
+
+/** Declared fields worded in the reader's language. */
+function fieldsIn(fields: z.infer<typeof declaredFields>, locale: string): AppStepField[] {
+    return fields.map((field) => ({
+        key: field.key,
+        kind: field.kind,
+        label: entryText(field.label, locale),
+        ...(field.hint ? { hint: entryText(field.hint, locale) } : {}),
+        required: field.required,
+        ...(field.min !== undefined ? { min: field.min } : {}),
+        ...(field.max !== undefined ? { max: field.max } : {}),
+        ...(field.options
+            ? { options: field.options.map((option) => ({ value: option.value, label: entryText(option.label, locale) })) }
+            : {})
+    }));
+}
+
+/** The entries a dashboard lists, with the ones written for a host API it has moved past left out. */
+export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlySet<string>, locale: string): RuntimeAppView[] {
+    const views: RuntimeAppView[] = [];
+    for (const entry of catalog?.apps ?? []) {
+        const fit = appEntryFit(entry, known);
+        if (!fit.ok && fit.needs === "app") continue;
+        const { icon: _icon, ...view } = runtimeManifest(entry, fit, locale);
+        if (!fit.ok) {
+            views.push(view);
+            continue;
+        }
+        const permissionDefs = entry.permissionDefs.map((definition) => ({
+            key: definition.key,
+            label: entryText(definition.label, locale),
+            implies: definition.implies,
+            writes: definition.writes
+        }));
+        // An event without a permission of its own is gated like the app's place on the rail.
+        const events = entry.events.map((event) => {
+            const permission = event.permission ?? entry.nav?.permission;
+            return {
+                name: event.name,
+                label: entryText(event.label, locale),
+                fields: event.fields,
+                ...(permission ? { permission } : {})
+            };
+        });
+        const notificationKinds = entry.notificationKinds.map((kind) => ({
+            ...kind,
+            label: entryText(kind.label, locale),
+            description: entryText(kind.description, locale)
+        }));
+        const automationSteps: AppStepDefinition[] = entry.automationSteps.map((step) => ({
+            type: step.type,
+            label: entryText(step.label, locale),
+            description: entryText(step.description, locale),
+            permission: step.permission,
+            output: step.output,
+            fields: fieldsIn(step.fields, locale)
+        }));
+        // Only its own pages, and only behind its own permissions.
+        const own = `${RUNTIME_APP_BASE}/${entry.id}`;
+        const sections = entry.sections
+            .filter((section) => section.path === own || section.path.startsWith(`${own}/`))
+            .filter((section) => !section.permission || section.permission.startsWith(`${entry.id}.`))
+            .map((section) => ({
+                label: entryText(section.label, locale),
+                href: section.path,
+                ...(section.permission ? { permission: section.permission } : {}),
+                keywords: section.keywords.map((keyword) => entryText(keyword, locale)),
+                hidden: section.hidden
+            }));
+        const chatCommands: AppChatCommandDefinition[] = entry.chatCommands.map((command) => ({
+            name: command.name,
+            description: entryText(command.description, locale),
+            ...(command.hint ? { hint: entryText(command.hint, locale) } : {}),
+            permission: command.permission
+        }));
+        const mcpTools: AppMcpToolDefinition[] = entry.mcpTools.map((tool) => ({
+            name: tool.name,
+            title: entryText(tool.title, locale),
+            description: entryText(tool.description, locale),
+            permission: tool.permission,
+            readOnly: tool.readOnly,
+            ...(tool.destructive !== undefined ? { destructive: tool.destructive } : {}),
+            fields: fieldsIn(tool.fields, locale),
+            output: tool.output,
+            ...(tool.items ? { items: tool.items } : {})
+        }));
+        const mcpSearch: AppMcpSearchDefinition[] = entry.mcpSearch.map((provider) => ({
+            id: provider.id,
+            kind: entryText(provider.kind, locale),
+            permission: provider.permission
+        }));
+        const mcpResources: AppMcpResourceDefinition[] = entry.mcpResources.map((resource) => ({
+            ...resource,
+            title: entryText(resource.title, locale),
+            description: entryText(resource.description, locale)
+        }));
+        const mcpPrompts: AppMcpPromptDefinition[] = entry.mcpPrompts.map((prompt) => ({
+            name: prompt.name,
+            title: entryText(prompt.title, locale),
+            description: entryText(prompt.description, locale),
+            permission: prompt.permission,
+            arguments: prompt.arguments.map((argument) => ({ ...argument, description: entryText(argument.description, locale) })),
+            text: entryText(prompt.text, locale)
+        }));
+        // Only its own pages; a command starts with its words in the reader's language or in English.
+        const launcherCommands = entry.launcherCommands
+            .filter((command) => command.path.startsWith(`${own}/`) || command.path.startsWith(`${own}?`))
+            .map((command) => ({
+                words: [...new Set(command.words.flatMap((word) => [entryText(word, locale), word["en-US"]]))],
+                label: entryText(command.label, locale),
+                path: command.path
+            }));
+        views.push({
+            ...view,
+            ...(launcherCommands.length ? { launcherCommands } : {}),
+            provides: entry.provides,
+            ...(mcpSearch.length ? { mcpSearch } : {}),
+            ...(mcpResources.length ? { mcpResources } : {}),
+            ...(mcpPrompts.length ? { mcpPrompts } : {}),
+            ...(notificationKinds.length ? { notificationKinds } : {}),
+            ...(automationSteps.length ? { automationSteps } : {}),
+            ...(mcpTools.length ? { mcpTools } : {}),
+            ...(sections.length ? { sections } : {}),
+            ...(chatCommands.length ? { chatCommands } : {}),
+            ...(entry.nav ? { nav: entry.nav } : {}),
+            ...(permissionDefs.length ? { permissionDefs } : {}),
+            ...(events.length ? { events } : {})
+        });
+    }
+    return views;
+}

@@ -11,8 +11,10 @@
  */
 
 import { useState } from "react";
-import { ImagePlus, RotateCcw, Trash2 } from "lucide-react";
+import { IconGallery } from "./plugin-icons";
+import { ImagePlus, LayoutGrid, RotateCcw, Trash2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { PluginLevels, PluginLive } from "@/lib/device-plugins-client";
 import { CROP_ACCEPTED, ImageCropDialog } from "@/components/image-cropper";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { Button, cn, ColorPicker, Popover, PopoverContent, PopoverTrigger, settingType, useToast } from "@polaris/ui";
@@ -94,16 +96,38 @@ export function ImageSettingControl({ setting, value, label, onChange, width }: 
     const [busy, setBusy] = useState(false);
     const current = isPluginImageValue(value) ? value : null;
     const ratio = setting.width / setting.height;
+    // A small square is an icon: the gallery offers ready ones, as Stream Control's icon library does.
+    const icon = setting.width === setting.height && setting.width <= 128;
+    const [gallery, setGallery] = useState(false);
     return (
         <div className={cn("flex min-w-0 items-center gap-2", width)}>
             {current ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a data: URL kept on this computer, not an optimisable asset
                 <img src={current} alt="" className={cn("h-9 shrink-0 rounded-sm border border-border object-cover", ratio > 1.2 ? "w-16" : "w-9")} />
             ) : null}
-            <Button type="button" variant="outline" className="min-w-0 flex-1 gap-2" onClick={() => void chooseFiles({ accept: CROP_ACCEPTED, title: label, onFailed: (message) => toast.show({ title: message }) }).then((files) => files[0] && setFile(files[0]))}>
+            <Button type="button" variant="outline" className="min-w-0 flex-1 gap-2" onClick={() => void chooseFiles({ accept: CROP_ACCEPTED, title: label, local: true, onFailed: (message) => toast.show({ title: message }) }).then((files) => files[0] && setFile(files[0]))}>
                 <ImagePlus className="size-4 shrink-0" />
                 <span className="min-w-0 truncate">{say(t, current ? "replace" : "choose")}</span>
             </Button>
+            {icon ? (
+                <Popover open={gallery} onOpenChange={setGallery}>
+                    <PopoverTrigger asChild>
+                        <Button type="button" variant="outline" className="shrink-0 gap-2" aria-label={say(t, "icons")}>
+                            <LayoutGrid className="size-4 shrink-0" />
+                            <span className="hidden sm:inline">{say(t, "icons")}</span>
+                        </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-3">
+                        <IconGallery
+                            size={setting.width}
+                            onPick={(url) => {
+                                setGallery(false);
+                                onChange(url);
+                            }}
+                        />
+                    </PopoverContent>
+                </Popover>
+            ) : null}
             {current ? (
                 <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={say(t, "remove")} title={say(t, "remove")} onClick={() => onChange("")}>
                     <Trash2 className="size-4 shrink-0" />
@@ -133,6 +157,9 @@ export function ImageSettingControl({ setting, value, label, onChange, width }: 
     );
 }
 
+/** The device's colour for a muted knob (its theme's `MUTED`). */
+const MUTED = "#eb5050";
+
 /** The well-known keys a screen preview reads; a plugin that declares none of them keeps the plain screen. */
 const LOOK_KEYS = ["backgroundColor", "backgroundImage", "textColor", "accentColor"] as const;
 
@@ -143,9 +170,25 @@ export function declaresLook(manifest: Pick<PluginManifest, "settings">): boolea
 /**
  * The device's screen as its look draws it: the background colour or picture,
  * and under each knob its icon, its name and a volume bar in the accent
- * colour. The names are what each knob follows; the volumes are a sample.
+ * colour. The names are what each knob follows; the volumes are the
+ * device's own, live, while it runs (a sample before it shows anything).
  */
-export function ScreenPreview({ manifest, values, names }: { manifest: Pick<PluginManifest, "settings">; values: Values; names: readonly string[] }) {
+export function ScreenPreview({
+    manifest,
+    values,
+    names,
+    actions = [],
+    live = null,
+    levels = null
+}: {
+    manifest: Pick<PluginManifest, "settings">;
+    values: Values;
+    names: readonly string[];
+    /** What each button does, under its knob, as the device's action zone shows it; empty for one with nothing. */
+    actions?: readonly string[];
+    live?: PluginLive | null;
+    levels?: PluginLevels | null;
+}) {
     const t = useTranslations("account");
     const color = (key: string) => lookColor(manifest.settings.find((setting): setting is ColorSetting => setting.key === key && setting.kind === "color"), values[key] ?? "");
     const background = color("backgroundColor") ?? "#101216";
@@ -156,6 +199,8 @@ export function ScreenPreview({ manifest, values, names }: { manifest: Pick<Plug
     // A drawing of the device's screen, scaled with it: its letters follow the device's sizes, not the page's type scale.
     const nameSize = values.labelSize === "small" ? "0.5rem" : values.labelSize === "large" ? "0.75rem" : "0.625rem";
     const sample = [72, 45, 88, 30];
+    // The device gives the bottom of its screen to the buttons' names only when one has a name.
+    const zone = actions.some((action) => action.trim() !== "");
     return (
         <div
             role="img"
@@ -169,8 +214,12 @@ export function ScreenPreview({ manifest, values, names }: { manifest: Pick<Plug
             ) : null}
             {names.slice(0, 4).map((name, index) => {
                 const icon = values[`knob${index + 1}Image`];
+                const knob = live?.knobs[index];
+                const volume = knob ? knob.volume : sample[index]!;
+                const muted = knob?.muted === true;
+                const level = levels?.[index] ?? null;
                 return (
-                    <div key={index} className={cn("relative flex min-w-0 flex-col items-center gap-0.5 px-1 py-1.5", index > 0 && "border-s")} style={{ borderColor: `${text}22` }}>
+                    <div key={index} className="relative flex min-w-0 flex-col items-center gap-0.5 px-1 py-1.5">
                         {isPluginImageValue(icon) ? (
                             // eslint-disable-next-line @next/next/no-img-element -- a data: URL kept on this computer
                             <img src={icon} alt="" className={cn("size-[15%] min-h-3 min-w-3 shrink-0", fit("knobImageFit", "contain") === "contain" ? "object-contain" : "object-cover")} />
@@ -178,12 +227,28 @@ export function ScreenPreview({ manifest, values, names }: { manifest: Pick<Plug
                         <span className="w-full truncate text-center font-medium leading-tight" style={{ fontSize: nameSize }} title={name}>
                             {name}
                         </span>
-                        <span className="font-semibold leading-tight" style={{ fontSize: "0.625rem" }}>
-                            {sample[index]}%
+                        <span className="font-semibold leading-tight tabular-nums" style={{ fontSize: "0.625rem", color: muted ? MUTED : undefined }}>
+                            {volume === null ? "-" : `${volume}%`}
                         </span>
-                        <span className="relative mt-auto h-1/2 w-1/4 min-w-2 rounded-[1px]" style={{ backgroundColor: `${text}26` }}>
-                            <span className="absolute inset-x-0 bottom-0 rounded-[1px]" style={{ height: `${sample[index]}%`, backgroundColor: accent }} />
+                        <span className={cn("mt-auto flex w-2/5 min-w-3 items-end justify-center gap-[8%]", zone ? "h-2/5" : "h-1/2")}>
+                            <span className="relative h-full w-3/5 rounded-[1px]" style={{ backgroundColor: `${text}26` }}>
+                                <span className="absolute inset-x-0 bottom-0 rounded-[1px]" style={{ height: `${volume ?? 0}%`, backgroundColor: muted ? MUTED : accent }} />
+                            </span>
+                            {levels ? (
+                                // What the channel plays now, beside what it is set to, like Stream Control's meters; it falls back smoothly, as a meter does.
+                                <span className="relative h-full w-1/5 rounded-[1px]" style={{ backgroundColor: `${text}14` }} data-meter={index}>
+                                    <span
+                                        className="absolute inset-x-0 bottom-0 rounded-[1px] transition-[height] duration-150 ease-out motion-reduce:transition-none"
+                                        style={{ height: `${muted ? 0 : (level ?? 0)}%`, backgroundColor: muted ? `${text}40` : `${text}b3` }}
+                                    />
+                                </span>
+                            ) : null}
                         </span>
+                        {zone ? (
+                            <span className="w-full truncate text-center font-medium uppercase leading-tight" style={{ fontSize: "0.5rem" }} title={actions[index]} data-action={index}>
+                                {actions[index]?.trim() || "\u00a0"}
+                            </span>
+                        ) : null}
                     </div>
                 );
             })}

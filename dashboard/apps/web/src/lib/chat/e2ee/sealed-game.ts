@@ -28,7 +28,7 @@ import { forgetServiceDevice, withServiceDevice } from "./service-device";
  * open (sealed before it joined, or not signed by its sender's device).
  */
 export async function openForGame(channelId: string, messageId: string): Promise<SealedContent | null> {
-    if (!sealedChatServed() || !(await serviceReaches("game", channelId))) return null;
+    if (!(await sealedChatServed()) || !(await serviceReaches("game", channelId))) return null;
     const rows = await withServiceDevice("game", channelId, async (device) => {
         // Joins on first use, by its own external commit: what was sealed before stays closed to it.
         await device.ensureGroup(channelId);
@@ -46,7 +46,7 @@ export async function openForGame(channelId: string, messageId: string): Promise
  * link is saved either way, and the next message shown joins it.
  */
 export async function syncGameBridge(channelId: string): Promise<void> {
-    if (!sealedChatServed()) return;
+    if (!(await sealedChatServed())) return;
     try {
         if (await serviceReaches("game", channelId)) {
             if (!(await conversationSealed(channelId))) return;

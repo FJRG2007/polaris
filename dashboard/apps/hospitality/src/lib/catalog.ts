@@ -12,6 +12,7 @@ import { changedPrice } from "../model/pricing";
 import { readLimits, type DiscountLimits } from "../model/discount-limits";
 import { audit, type Actor } from "./audit";
 import { effectiveRate, presetFor, readRates, type TaxClass, type TaxRates } from "../model/tax-presets";
+import * as events from "./events";
 import { publishHospitalityChange } from "./live";
 import type { Allergen } from "../model/allergens";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
@@ -291,6 +292,7 @@ export async function setAvailability(productId: string, venueId: string | null,
         await prisma.hospitalityProduct.update({ where: { id: productId }, data: { available } });
     }
     publishHospitalityChange({ venueId, actorId, topic: "menu" });
+    events.productAvailability(productId, venueId, available, new Date());
 }
 
 /** One price change over a category (or the whole menu), in one transaction. */

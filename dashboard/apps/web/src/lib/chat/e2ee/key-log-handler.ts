@@ -20,7 +20,7 @@
 
 import { z } from "zod";
 import * as keyLog from "./key-log";
-import { chatE2eeEnabled } from "./flag";
+import { chatE2eeAccounts } from "./flag";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { channelAccess } from "@/lib/chat/access";
@@ -96,7 +96,7 @@ export function encodeAnswer(answer: keyLog.LogAnswer) {
 }
 
 export async function handleKeyLog(request: Request): Promise<Response> {
-    if (!chatE2eeEnabled()) return json({ error: "Not found" }, 404);
+    if (!(await chatE2eeAccounts())) return json({ error: "Not found" }, 404);
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);

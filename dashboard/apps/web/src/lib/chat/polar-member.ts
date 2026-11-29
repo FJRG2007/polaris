@@ -51,7 +51,7 @@ export async function setPolarMember(actor: ChatActor, channelId: string, on: bo
         await joinSealedGroup(channelId);
     } else {
         await removePolar(channelId);
-        if (sealedChatServed()) {
+        if (await sealedChatServed()) {
             const { forgetServiceDevice } = await import("./e2ee/service-device");
             await forgetServiceDevice("polar", channelId);
         }

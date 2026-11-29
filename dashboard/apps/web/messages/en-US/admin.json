@@ -3360,6 +3360,41 @@
                 "no-manifest": "No signed record exists for this version, or GitHub could not be reached. Versions from before records were published cannot be checked.",
                 "nothing-loaded": "No files of code were found to check."
             }
+        },
+        "chatE2ee": {
+            "title": "End-to-end encrypted chat",
+            "hint": "Try it in a few chats before it reaches everyone. Every other chat stays exactly as it is.",
+            "off": "Off",
+            "pilot": "Test in chosen chats",
+            "pilotTitle": "Test end-to-end encrypted chat?",
+            "pilotBody": "Nothing changes in any chat yet. Open a chat, then its details, and choose Encrypt this chat end-to-end (test). People's devices get ready for encryption the next time they open chat.",
+            "pilotConfirm": "Start testing",
+            "offTitle": "Stop testing end-to-end encrypted chat?",
+            "offBody": "No new chat is encrypted. Chats already encrypted stay encrypted and keep working, since their messages have no plain copy to go back to.",
+            "offConfirm": "Stop testing",
+            "heldNote": "Paused. Chats already encrypted keep working; nothing new is encrypted.",
+            "fixedOn": "On for every chat on this install.",
+            "fixedHeld": "Paused for every chat on this install. Chats already encrypted keep working.",
+            "howToChoose": "To add a chat, open it, then its details, and choose Encrypt this chat end-to-end (test).",
+            "waitingOnBackup": "Earlier messages in these chats are encrypted once a backup of Polaris's database from the last day exists. Until then only new messages are.",
+            "empty": "No chat is being tested yet.",
+            "direct": "Direct or group message",
+            "stateSealed": "Encrypted",
+            "stateWaiting": "Chosen, not encrypted yet",
+            "stateFailed": "Earlier messages could not be encrypted and stay as they were; tried again on the next pass",
+            "stateRolledBack": "Earlier messages put back as they were",
+            "remove": "Remove",
+            "rollBackTitle": "Put this chat's earlier messages back?",
+            "rollBackBody": "Messages encrypted when the chat joined the test get their plain text back from the copy kept for 30 days. Messages written encrypted since then stay encrypted, and new ones keep being encrypted.",
+            "errors": {
+                "notPilot": "Turn on Test in chosen chats first.",
+                "notFound": "That chat no longer exists.",
+                "openChannel": "Public channels are not end-to-end encrypted.",
+                "full": "Up to 50 chats can be tested at once.",
+                "sealedAlready": "This chat is already encrypted, so it stays in the test. Its earlier messages can still be put back from Security in Admin.",
+                "envSet": "Encryption on this install is fixed by an internal flag, so it cannot be changed here.",
+                "failed": "That did not save. Try again."
+            }
         }
     },
     "uploads": {
@@ -3459,6 +3494,7 @@
             "followedNoMac": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for it in your router so it stays there.",
             "gone": "Not at {address} and not anywhere else on the network: it is off or disconnected.",
             "impostor": "A different device answers at {address} ({device}), so its password is not sent there, and it was not found anywhere else on the network.",
+            "thisIsMine": "This is my {device}",
             "unsupported": "It could not be looked for just now. Try again in a moment.",
             "candidates": "Polaris has no record of who this device is, so it cannot tell which of these it is. These SMB servers answer on the network:",
             "unnamed": "No name given",

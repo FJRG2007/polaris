@@ -21,6 +21,7 @@ import type { Approver, ApproveDiscount } from "./approval";
 import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
 import { audit, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
+import * as events from "./events";
 import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
@@ -102,6 +103,31 @@ export async function readKitchen(venueId: string, station: string | null): Prom
     return [...tickets.values()];
 }
 
+interface MovingLine {
+    readonly orderId: string;
+    readonly order: { readonly venueId: string; readonly label: string; readonly waiterId: string | null; readonly tableId: string | null };
+}
+
+/** One "table waiting" per order whose lines just went ready, named by its table or its label. */
+async function tellTablesWaiting(lines: readonly MovingLine[], actorId: string, at: Date): Promise<void> {
+    const byOrder = new Map<string, { order: MovingLine["order"]; count: number }>();
+    for (const line of lines) {
+        const entry = byOrder.get(line.orderId) ?? { order: line.order, count: 0 };
+        entry.count += 1;
+        byOrder.set(line.orderId, entry);
+    }
+    if (byOrder.size === 0) return;
+    const tableIds = [...new Set([...byOrder.values()].flatMap(({ order }) => (order.tableId ? [order.tableId] : [])))];
+    const tables = tableIds.length
+        ? await prisma.hospitalityTable.findMany({ where: { id: { in: tableIds } }, select: { id: true, name: true } }).catch(() => [])
+        : [];
+    const names = new Map(tables.map((table) => [table.id, table.name]));
+    for (const [id, { order, count }] of byOrder) {
+        const name = (order.tableId && names.get(order.tableId)) || order.label;
+        events.tableWaiting({ id, venueId: order.venueId, name, waiterId: order.waiterId }, count, actorId, at);
+    }
+}
+
 /** Bump (ready) or recall (back to sent) lines on the kitchen display. */
 export async function markLines(lineIds: readonly string[], ready: boolean, actor: Actor): Promise<void> {
     const lines = await prisma.hospitalityOrderLine.findMany({
@@ -110,20 +136,30 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
     });
     const venueId = lines[0]?.order.venueId ?? null;
     for (const line of lines) ownVenue(actor, line.order.venueId);
-    const called = await prisma.$transaction(async (tx) => {
+    const readyAt = new Date();
+    const { called, moving } = await prisma.$transaction(async (tx) => {
+        // Only the lines this press moves: one already ready, pressed again, tells nobody.
+        const moving = ready
+            ? await tx.hospitalityOrderLine.findMany({
+                  where: { id: { in: [...lineIds] }, status: "sent" },
+                  select: { orderId: true, order: { select: { venueId: true, label: true, waiterId: true, tableId: true } } },
+                  take: 500
+              })
+            : [];
         const done = await tx.hospitalityOrderLine.updateMany({
             where: { id: { in: [...lineIds] }, status: ready ? "sent" : "ready" },
-            data: ready ? { status: "ready", readyAt: new Date() } : { status: "sent", readyAt: null }
+            data: ready ? { status: "ready", readyAt } : { status: "sent", readyAt: null }
         });
         if (done.count > 0 && venueId) {
             await audit(tx, actor, { venueId, orderId: lines[0]?.orderId ?? null, kind: "kitchen.mark", payload: { lineIds, ready } });
-            return callWhenReady(tx, [...new Set(lines.map((l) => l.orderId))], actor, venueId);
+            return { called: await callWhenReady(tx, [...new Set(lines.map((l) => l.orderId))], actor, venueId), moving };
         }
-        return false;
+        return { called: false, moving: [] };
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "kitchen" });
     // A takeaway called (or recalled) by this bump changes the calling screen too.
     if (called) publishHospitalityChange({ venueId, actorId: actor.id, topic: "orders" });
+    if (ready) await tellTablesWaiting(moving, actor.id, readyAt);
 }
 
 /**
@@ -253,11 +289,13 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
             // unless the venue frees a paid table at once (a bar).
             if (order.tableId && !venue?.freeAfterPaying) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
         }
-        return { closed: closes, ticketNo, due: Math.max(0, totals.total - paidBefore - paidNow) };
+        return { closed: closes, ticketNo, due: Math.max(0, totals.total - paidBefore - paidNow), paymentIds: fresh.map((p) => p.id) };
     });
     if (result) {
         publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
-        return result;
+        const { paymentIds, ...answer } = result;
+        events.billPaid(input.orderId, head.venueId, answer.due, answer.closed, paymentIds);
+        return answer;
     }
     // Nothing new: answer the order as it stands.
     const now = await prisma.hospitalityOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: { lines: true, payments: { select: { amount: true, rounding: true } } } });
@@ -381,5 +419,6 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
         return n;
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "cash" });
+    events.shiftClosed(shift.id, venueId, zNumber, counted, expected);
     return { zNumber, counted, expected, difference: counted - expected, report };
 }

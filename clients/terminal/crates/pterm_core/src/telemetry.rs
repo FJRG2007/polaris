@@ -138,8 +138,9 @@ pub fn all_events() -> impl Iterator<Item = Box<dyn TelemetryEventDesc>> {
     inventory::iter::<&'static dyn AnyTelemetryEventRegistration>().flat_map(|meta| meta.events())
 }
 
-// Sends a telemetry `track` event to Rudderstack asynchronously. It adds events to the static
-// telemetry queue that is periodically flushed to the Rudderstack API.
+// Records a telemetry `track` event asynchronously. It adds events to the static
+// telemetry queue, which is periodically flushed (to the local log file at most;
+// Polaris Terminal sends events to no analytics service).
 // This is the recommended way of recording telemetry events.
 // You should almost always use this, unless the recording is time-sensitive and cannot be lost.
 // To send a telemetry event synchronously, use [`send_telemetry_sync_from_ctx`].
@@ -167,7 +168,7 @@ macro_rules! send_telemetry_from_ctx {
     };
 }
 
-/// Sends telemetry `track` event to Rudderstack API asynchronously. This is the same as the
+/// Records a telemetry `track` event asynchronously. This is the same as the
 /// [`send_telemetry_from_ctx`], except it can be called in instances where you only have
 /// a `AppContext` rather than a `ViewContext`/`ModelContext`.
 ///

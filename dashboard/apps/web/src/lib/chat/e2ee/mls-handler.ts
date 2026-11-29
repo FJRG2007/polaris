@@ -20,7 +20,7 @@
  * its member list - and who is in it with a device but holds no leaf.
  */
 
-import { chatE2eeEnabled, sealedChatServed } from "./flag";
+import { chatE2eeState, sealedChatServed, sealingAllowed } from "./flag";
 import { NextResponse } from "next/server";
 import * as delivery from "./mls-delivery";
 import * as sealed from "./sealed-messages";
@@ -85,7 +85,7 @@ async function fitsCap(channelId: string): Promise<boolean> {
 }
 
 export async function handleMls(request: Request): Promise<Response> {
-    if (!sealedChatServed()) return json({ error: "Not found" }, 404);
+    if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);
@@ -107,7 +107,7 @@ export async function handleMls(request: Request): Promise<Response> {
  * route makes still holds - `channelAccess` answers a service account too.
  */
 export async function answerMls(userId: string, body: MlsBody): Promise<Response> {
-    if (!sealedChatServed()) return json({ error: "Not found" }, 404);
+    if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     try {
         return await run(userId, body);
     } catch (caught) {
@@ -234,16 +234,19 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
         }
         case "group": {
             const [group, mode] = await Promise.all([delivery.groupState(body.channelId), channelEncryptionMode(body.channelId)]);
+            const sealedNow = mode === "open" ? false : group ? true : await conversationSealed(body.channelId);
             return json({
                 // Sealed with no group yet (the migration cut it): a send into it is sealed, also while held.
                 // A public channel keeps its group for what it sealed before, but seals nothing new.
-                sealed: mode === "open" ? false : group ? true : await conversationSealed(body.channelId),
+                sealed: sealedNow,
                 // The join rule's answer (`encryption-policy.ts`): an open channel is labelled and sends in the clear.
                 open: mode === "open",
                 // Whether a new send is sealed while sealed chat is on: never in a public channel, and a
                 // conversation with no group yet only while it fits the cap - one too large stays as it was,
                 // never sealed and then frozen (a newcomer past the tree would be left out of the group).
-                seals: mode === "open" ? false : group ? true : await fitsCap(body.channelId),
+                // In a pilot, a conversation nobody chose is not sealed and does not start to; held keeps the
+                // answer it always gave, since nothing new is started there anyway (`create-group` answers held).
+                seals: mode === "open" ? false : group ? true : (sealedNow || (await chatE2eeState()) !== "pilot") && (await fitsCap(body.channelId)),
                 group: group && {
                     groupId: text(group.groupId),
                     ciphersuite: group.ciphersuite,
@@ -272,7 +275,8 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
         }
         case "create-group":
             // Held (the kill switch): nothing new becomes sealed - only a conversation sealed already gets its group.
-            if (!chatE2eeEnabled() && !(await conversationSealed(body.channelId))) return json({ error: "held" }, 409);
+            // In a pilot, only a chosen conversation does (`sealingAllowed`).
+            if (!(await sealingAllowed(body.channelId)) && !(await conversationSealed(body.channelId))) return json({ error: "held" }, 409);
             // A public channel is not end-to-end encrypted (`encryption-policy.ts`): nobody makes it a group.
             if ((await channelEncryptionMode(body.channelId)) === "open") return json({ error: "openChannel" }, 409);
             if (!(await fitsCap(body.channelId))) return json({ error: "sealedGroupFull", cap: SEALED_MEMBER_CAP }, 409);

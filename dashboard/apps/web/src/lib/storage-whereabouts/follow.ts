@@ -72,6 +72,7 @@ export function useNetwork(next?: Network): void {
     verified.clear();
     searches.clear();
     lastRemembered.clear();
+    outdated.clear();
 }
 
 /** The address a followed connection dials, or null for one with none. */
@@ -135,7 +136,15 @@ async function judge(
  *  message reads as a storage that is not there, which is what it is to every
  *  caller: an upload falls back, a read fails, and nothing is signed in to. */
 export class DeviceNotConfirmed extends Error {
-    constructor(message: string) {
+    constructor(
+        message: string,
+        /** "silent": nothing answered at the address. "different": something
+         *  answers there, and it is not the device that was remembered. */
+        public readonly refusal: "silent" | "different" = "silent",
+        public readonly address: string | null = null,
+        /** What the device that answers calls itself, for "different". */
+        public readonly label: string | null = null
+    ) {
         super(message);
         this.name = "DeviceNotConfirmed";
     }
@@ -172,7 +181,7 @@ export async function confirmBeforeCredentials(row: FollowedRow): Promise<void> 
     const seen = await observe(address);
     if (!seen.answered) {
         void searchFor(row.id).catch(() => undefined);
-        throw new DeviceNotConfirmed(`${row.name} did not answer at ${address}`);
+        throw new DeviceNotConfirmed(`${row.name} did not answer at ${address}`, "silent", address);
     }
     const { verdict, identity } = await judge(remembered, address, seen.identity);
     if (verdict !== "same") {
@@ -184,10 +193,26 @@ export async function confirmBeforeCredentials(row: FollowedRow): Promise<void> 
             `storage: ${row.name} - the device at ${address} is not the one this connection remembers (${label ?? "unnamed"}); not signing in`
         );
         throw new DeviceNotConfirmed(
-            `${row.name} did not answer at ${address}: a different device is there now`
+            `${row.name} did not answer at ${address}: a different device is there now`,
+            "different",
+            address,
+            label
         );
     }
+    // The same device, saying something about itself that is not what was kept
+    // (it renamed itself, and a GUID spelled from its name changed with it):
+    // the next successful sign-in keeps the new words instead of waiting hours.
+    if (changed(remembered, identity)) outdated.add(row.id);
     verified.set(key, Date.now());
+}
+
+/** Whether a confirmed device now says something different about itself. */
+function changed(remembered: who.DeviceIdentity, observed: who.DeviceIdentity): boolean {
+    const was = who.normalizeIdentity(remembered);
+    const now = who.normalizeIdentity(observed);
+    return (["mac", "serverGuid", "netbiosName", "dnsName"] as const).some(
+        (key) => now[key] !== undefined && now[key] !== was[key]
+    );
 }
 
 // --- after credentials -------------------------------------------------------
@@ -197,6 +222,10 @@ export async function confirmBeforeCredentials(row: FollowedRow): Promise<void> 
 const REMEMBER_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const lastRemembered = new Map<string, number>();
+
+/** Connections whose device was confirmed while saying something new about
+ *  itself, to be remembered again on the next success. In this process only. */
+const outdated = new Set<string>();
 
 /**
  * Keep who answered, now that the credentials have proved it is the right device.
@@ -209,13 +238,15 @@ export async function rememberAfterSuccess(row: FollowedRow): Promise<void> {
     const address = addressOf(row)!;
     const remembered = who.readRemembered(row.deviceIdentity);
     const fresh =
+        !outdated.has(row.id) &&
         remembered &&
         who.canConfirm(remembered) &&
         remembered.address === address &&
         Date.now() - Date.parse(remembered.seenAt) < REMEMBER_EVERY_MS;
     if (fresh) return;
     const last = lastRemembered.get(row.id);
-    if (last !== undefined && Date.now() - last < 60_000) return;
+    if (last !== undefined && Date.now() - last < 60_000 && !outdated.has(row.id)) return;
+    outdated.delete(row.id);
     lastRemembered.set(row.id, Date.now());
 
     const seen = await observe(address, { withMac: true });
@@ -519,8 +550,13 @@ export type AddressCheck =
           readonly identity: who.DeviceIdentity;
           readonly label: string | null;
       }
-    /** A different device answers there. */
-    | { readonly kind: "different"; readonly label: string | null }
+    /** A different device answers there. Its identity is what a person
+     *  confirming "this is my device" makes the storage remember. */
+    | {
+          readonly kind: "different";
+          readonly identity: who.DeviceIdentity;
+          readonly label: string | null;
+      }
     /** Nothing answers there on 445, or what does is not an SMB server. */
     | { readonly kind: "silent"; readonly reason: "closed" | "refused" };
 
@@ -535,7 +571,7 @@ export async function checkAddress(row: FollowedRow, address: string): Promise<A
     const { verdict, identity } = await judge(remembered, address, seen.identity);
     return verdict === "same"
         ? { kind: "same", identity }
-        : { kind: "different", label: who.deviceLabel(identity) };
+        : { kind: "different", identity, label: who.deviceLabel(identity) };
 }
 
 /** An address edit refused because the device there is not the one the
@@ -559,10 +595,12 @@ export class AddressRefused extends Error {
 /**
  * What an edited connection should remember, when its address changes.
  *
- * - `undefined`: leave it as it is (the address did not change).
+ * - `undefined`: leave it as it is (the address and the password did not change).
  * - `null`: forget it, to be learned again the next time the credentials work.
- *   For new credentials (whoever typed them is describing the device anew) and
- *   for a connection that had nothing to compare with.
+ *   For new credentials, at the same address or a new one (whoever typed them is
+ *   describing the device anew - and re-entering a working password is how a
+ *   device that is refused as "somebody else" after renaming itself is learned
+ *   again from the screen), and for a connection that had nothing to compare with.
  * - an identity: the same device, at its new address.
  *
  * Throws `AddressRefused` when the connection keeps its stored password and the
@@ -577,8 +615,9 @@ export async function identityForEdit(
     if (!isFollowedKind(row.kind)) return undefined;
     const before = addressOf(row);
     const after = typeof next.host === "string" ? next.host.trim() : null;
-    if (!after || after === before) return undefined;
+    if (!after) return undefined;
     if (newCredentials) return null;
+    if (after === before) return undefined;
     const remembered = who.readRemembered(row.deviceIdentity);
     if (!remembered || !who.canConfirm(remembered) || !isLocalAddress(after)) return null;
     const check = await checkAddress(row, after);

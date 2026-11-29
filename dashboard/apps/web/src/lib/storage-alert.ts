@@ -19,6 +19,7 @@
 
 import { prisma, VISIBLE_USER } from "@polaris/db";
 import { notify } from "@/lib/notifications/dispatch";
+import { resolveCondition } from "@/lib/notification-service";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { withTimeout } from "@polaris/core";
 
@@ -172,4 +173,112 @@ async function toAdmins(
 /** The storage answered again, so the next time it goes away is news. */
 export function storageAnswered(id: string): void {
     announced.delete(id);
+}
+
+// --- a storage that will not sign in --------------------------------------------
+
+/** Why a storage connection would not open: the device at its address is not
+ *  the one it remembers, it turned down the saved password, or nothing answered. */
+export type SignInRefusal = "identity" | "auth" | "unreachable";
+
+/** The condition a refused storage holds on the bell, one per connection and
+ *  administrator. Stored with the notice, so a restart rewrites the same row
+ *  instead of announcing the same refusal again. */
+export function signInCondition(id: string): string {
+    return `storage.signin:${id}`;
+}
+
+/** How often the same refusal is written again. Every failed browse would
+ *  otherwise be a database write. In this process only: the condition in the
+ *  database is what keeps a restart from saying it twice. */
+const REFUSAL_EVERY_MS = 10 * 60 * 1000;
+
+const refused = new Map<string, { cause: SignInRefusal; at: number }>();
+/** Connections whose condition is known closed in this process. */
+const closed = new Set<string>();
+
+const AUTH_FAILURE =
+    /logon|log on|auth|password|credential|access denied|permission denied|unauthori[sz]ed|forbidden|\b40[13]\b/i;
+
+/** What a refusal was, from the error the sign-in threw. Read by shape rather
+ *  than by class: the whereabouts module imports this one. */
+export function refusalOf(error: unknown): {
+    cause: SignInRefusal;
+    address: string | null;
+    device: string | null;
+} {
+    const refusal = error as { name?: unknown; refusal?: unknown; address?: unknown; label?: unknown };
+    if (refusal?.name === "DeviceNotConfirmed") {
+        const address = typeof refusal.address === "string" ? refusal.address : null;
+        const device = typeof refusal.label === "string" ? refusal.label : null;
+        return { cause: refusal.refusal === "different" ? "identity" : "unreachable", address, device };
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return { cause: AUTH_FAILURE.test(message) ? "auth" : "unreachable", address: null, device: null };
+}
+
+/**
+ * Tell the administrators a storage connection would not sign in, and why - the
+ * storage named, the real cause, and the screen with the button that fixes it.
+ * Raised as a condition, so it is one notice for as long as it lasts, across
+ * restarts, and `storageSignedIn` closes it.
+ *
+ * Never throws: it runs on the path of a browse that already failed.
+ */
+export async function reportSignInRefused(
+    storage: { id: string; name: string; followed: boolean },
+    error: unknown
+): Promise<void> {
+    const { cause, address, device } = refusalOf(error);
+    const last = refused.get(storage.id);
+    if (last && last.cause === cause && Date.now() - last.at < REFUSAL_EVERY_MS) return;
+    refused.set(storage.id, { cause, at: Date.now() });
+    closed.delete(storage.id);
+    const where = address ?? storage.name;
+    try {
+        const admins = await prisma.user.findMany({
+            where: { isAdmin: true, ...VISIBLE_USER },
+            select: { id: true }
+        });
+        await Promise.allSettled(
+            admins.map(async (admin) => {
+                const t = await wordsFor(admin.id, "notices");
+                const words = { name: storage.name, address: where, device: device ?? where };
+                return notify({
+                    userId: admin.id,
+                    event: "storage.unreachable",
+                    title: t("storage.signInRefusedTitle", words),
+                    body:
+                        cause === "identity"
+                            ? t("storage.signInIdentityBody", words)
+                            : cause === "auth"
+                              ? t("storage.signInAuthBody", words)
+                              : t("storage.signInUnreachableBody", words),
+                    audience: "admins",
+                    level: "warning",
+                    actionRequired: true,
+                    // The uploads screen is where a followed NAS is confirmed or
+                    // re-pointed; anything else is fixed in its Drive settings.
+                    href: storage.followed ? UPLOADS_HREF : "/drive",
+                    condition: signInCondition(storage.id),
+                    // A different cause than before is news, not the same notice.
+                    resurface: last !== undefined && last.cause !== cause,
+                    metadata: { connectionId: storage.id, cause, address, device }
+                });
+            })
+        );
+    } catch (failure) {
+        refused.delete(storage.id);
+        console.error("storage: could not tell the administrators a storage refused:", failure);
+    }
+}
+
+/** The storage signed in: whatever refusal was on the bell for it is over. One
+ *  write per connection per process, which also closes one raised before a
+ *  restart. */
+export async function storageSignedIn(id: string): Promise<void> {
+    if (closed.has(id)) return;
+    closed.add(id);
+    refused.delete(id);
+    await resolveCondition(signInCondition(id));
 }

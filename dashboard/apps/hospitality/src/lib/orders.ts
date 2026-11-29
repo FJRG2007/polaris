@@ -24,6 +24,7 @@ import { pickupKey, pickupLabel } from "../model/pickup";
 import { heldTables, HOLD_AFTER_MS, HOLD_BEFORE_MS, type TableBooking } from "../model/reservations";
 import { publishHospitalityChange } from "./live";
 import type { Approve } from "./approval";
+import * as events from "./events";
 import type { AddLinesInput, AllergiesInput, FloorInput, HandoverInput, LineSeatInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
 import { orderTotals, type Discount, type OrderTotals, type PricedModifier } from "../model/pricing";
 
@@ -406,17 +407,19 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
  */
 export async function fireLines(orderId: string, course: number | null, actor: Actor, hold = false): Promise<string[]> {
     const order = await liveOrder(orderId, actor);
+    const sentAt = new Date();
     const fired = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor);
         // Read under the order's lock, so a second till firing at once finds them sent.
         const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId, status: { not: "void" } }, select: { id: true, course: true, status: true } });
         const ids = lines.filter((l) => (course === null ? firesNow(l, lines, hold) : l.status === "pending" && l.course === course)).map((l) => l.id);
         if (ids.length === 0) return ids;
-        await tx.hospitalityOrderLine.updateMany({ where: { id: { in: ids }, status: "pending" }, data: { status: "sent", sentAt: new Date() } });
+        await tx.hospitalityOrderLine.updateMany({ where: { id: { in: ids }, status: "pending" }, data: { status: "sent", sentAt } });
         await audit(tx, actor, { venueId: order.venueId, orderId, kind: "lines.send", payload: { course, hold, count: ids.length } });
         return ids;
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+    events.orderSent(orderId, order.venueId, fired.length, sentAt);
     return fired;
 }
 

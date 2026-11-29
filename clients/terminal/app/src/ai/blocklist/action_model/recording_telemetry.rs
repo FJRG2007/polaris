@@ -7,7 +7,7 @@ use crate::features::FeatureFlag;
 
 /// Telemetry events for the computer-use video recording lifecycle.
 ///
-/// Emitted through the same client-side RudderStack pipeline as
+/// Emitted through the same client-side telemetry queue as
 /// [`SkillTelemetryEvent`](crate::ai::skills::SkillTelemetryEvent) via
 /// `send_telemetry_from_ctx!`. These are infrastructure signals for tracking
 /// recording start/stop outcomes and upload success; they carry a

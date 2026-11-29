@@ -474,18 +474,52 @@ async function buildDriver(row: ConnectionRow): Promise<StorageDriver> {
     // for when it stops answering - a DHCP lease that moved should cost a
     // minute, not a day of uploads on the wrong disk. See lib/storage-whereabouts.
     if (whereabouts.isFollowedKind(row.kind)) {
-        await whereabouts.confirmBeforeCredentials(row);
+        try {
+            await whereabouts.confirmBeforeCredentials(row);
+        } catch (error) {
+            signInOutcome(row, error);
+            throw error;
+        }
         try {
             const driver = await signIn(row, config);
             void whereabouts.rememberAfterSuccess(row).catch(() => undefined);
+            signInOutcome(row, null);
             return driver;
         } catch (error) {
-            if (!(error instanceof SmbShareRequiredError))
+            if (!(error instanceof SmbShareRequiredError)) {
                 void whereabouts.searchFor(row.id).catch(() => undefined);
+                signInOutcome(row, error);
+            }
             throw error;
         }
     }
-    return signIn(row, config);
+    try {
+        const driver = await signIn(row, config);
+        signInOutcome(row, null);
+        return driver;
+    } catch (error) {
+        signInOutcome(row, error);
+        throw error;
+    }
+}
+
+/**
+ * Tell the administrators a storage would not sign in, or that it did again.
+ * Polaris' own notice about its own connection: without it, a refused NAS was
+ * only ever heard of through a deployed service losing its volumes. Background
+ * and best-effort; loaded when needed, as the alert module reaches back here.
+ */
+function signInOutcome(row: ConnectionRow, error: unknown): void {
+    void import("@/lib/storage-alert")
+        .then((alert) =>
+            error === null
+                ? alert.storageSignedIn(row.id)
+                : alert.reportSignInRefused(
+                      { id: row.id, name: row.name, followed: whereabouts.isFollowable(row) },
+                      error
+                  )
+        )
+        .catch(() => undefined);
 }
 
 /** Decrypt a row's credentials and open a driver with them. */

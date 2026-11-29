@@ -844,5 +844,25 @@
         "scan": "Escanee su recibo",
         "tillScreen": "Pantalla cliente",
         "tillOff": "No"
+    },
+    "overview": {
+        "label": "Servicio",
+        "hint": "Mesas abiertas, comensales y lo que espera en el pase.",
+        "busy": "En servicio",
+        "quiet": "Calma",
+        "open": "Mesas abiertas",
+        "covers": "Cubiertos",
+        "waiting": "En el pase"
+    },
+    "automation": {
+        "productGone": "Ese producto o local ya no está en la carta",
+        "notAnOrder": "Eso no es un id de comanda",
+        "orderGone": "No hay ninguna comanda con ese id"
+    },
+    "chat": {
+        "tableWhich": "Di qué mesa: /table 4",
+        "tableUnknown": "No hay ninguna mesa llamada {name}",
+        "tableFree": "{name} está libre",
+        "tableOpen": "{name}: {covers} comensales, {total} por ahora, la atiende {waiter}"
     }
 }
