@@ -207,7 +207,7 @@ const sealsBy = (answer: Sealing | undefined): answer is Sealing => (answer ? (h
 function sealingIn(channelId: string): Promise<Sealing> {
     const kept = sealing.get(channelId);
     if (kept && Date.now() - kept.at < SEALING_TTL_MS) return sealsBy(kept.settled) ? Promise.resolve(kept.settled) : kept.answer;
-    const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: device().then((mls) => mls.sealingOf(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
+    const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: import("./mls-client").then((client) => client.askSealing(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
     sealing.set(channelId, entry);
     entry.answer.then(
         (answer) => void (sealing.get(channelId) === entry && (entry.settled = answer)),
@@ -592,6 +592,8 @@ export function sealedSendFailure(caught: unknown): "refused" | "unreachable" {
     // By name and status rather than class, so this module does not load the MLS client.
     const failure = caught as { name?: unknown; status?: unknown } | null;
     const status = typeof failure?.status === "number" ? failure.status : 0;
+    // A build without the MLS binding (`mls-browser.ts`, MLS_UNAVAILABLE): waiting never brings it.
+    if (failure?.name === "MlsUnavailable") return "refused";
     return failure?.name === "MlsRequestError" && status >= 400 && status < 500 && status !== 429 ? "refused" : "unreachable";
 }
 

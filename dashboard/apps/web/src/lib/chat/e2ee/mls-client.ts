@@ -218,6 +218,30 @@ export function fetchTransport(endpoint = "/api/e2ee/mls"): MlsTransport {
     };
 }
 
+/** What the server says of a conversation's sealing (see `MlsDevice.sealingOf`). */
+export interface Sealing {
+    sealed: boolean;
+    seals: boolean;
+    open: boolean;
+}
+
+/** The server's `group` answer as a `Sealing`; `inGroup` when this device already knows the conversation's group. */
+export function sealingFrom(answer: Record<string, unknown>, inGroup: boolean): Sealing {
+    const open = answer.open === true;
+    const sealed = open ? false : Boolean(answer.group) || answer.sealed === true || (inGroup && answer.sealed !== false);
+    return { sealed, seals: typeof answer.seals === "boolean" ? answer.seals : !open, open };
+}
+
+/**
+ * The server's answer on a conversation's sealing, asked without a device: it
+ * is the server's to say, so it never waits on the MLS WebAssembly binding to
+ * load, and a page where that binding cannot load still sends plain messages
+ * into a conversation that is not sealed.
+ */
+export async function askSealing(channelId: string, transport: MlsTransport = fetchTransport()): Promise<Sealing> {
+    return sealingFrom(await transport({ op: "group", channelId }), false);
+}
+
 /** A refused answer as the error a caller reads its reason and its reader's sentence from. */
 export function requestError(status: number, answer: Record<string, unknown>): MlsRequestError {
     return new MlsRequestError(status, typeof answer.error === "string" ? answer.error : "unknown", typeof answer.text === "string" ? answer.text : undefined);
@@ -441,11 +465,8 @@ export class MlsDevice {
      * sealed chat is on (not in a public channel, nor in one too large to seal);
      * `open`, whether it is a public channel, labelled as not end-to-end encrypted.
      */
-    async sealingOf(channelId: string): Promise<{ sealed: boolean; seals: boolean; open: boolean }> {
-        const answer = await this.send({ op: "group", channelId });
-        const open = answer.open === true;
-        const sealed = open ? false : Boolean(answer.group) || answer.sealed === true || (this.groupOf(channelId) !== null && answer.sealed !== false);
-        return { sealed, seals: typeof answer.seals === "boolean" ? answer.seals : !open, open };
+    async sealingOf(channelId: string): Promise<Sealing> {
+        return sealingFrom(await this.send({ op: "group", channelId }), this.groupOf(channelId) !== null);
     }
 
     /** Whether this device is in the conversation's group (as far as it has read). */
