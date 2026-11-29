@@ -25,7 +25,7 @@ import { prisma } from "@polaris/db";
 import type { Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { lineTotal } from "../model/pricing";
 import { allergenList } from "../model/allergens";
@@ -325,6 +325,13 @@ const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: tru
 
 /** A check as the papers print it, with its venue. Another venue's device is answered as if it did not exist. */
 async function orderForPrint(orderId: string, actor: Actor) {
+    const found = await printableOrder(orderId);
+    if (!found || (actor.device && actor.venueId !== found.order.venueId)) throw new HospitalityRefusal("orders.gone");
+    return found;
+}
+
+/** A check as the papers print it, with its venue, whoever asks (the caller decides who may see it). */
+async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
@@ -333,7 +340,7 @@ async function orderForPrint(orderId: string, actor: Actor) {
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
     });
-    if (!order || (actor.device && actor.venueId !== order.venueId)) throw new HospitalityRefusal("orders.gone");
+    if (!order) return null;
     const [venue, table] = await Promise.all([
         prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: order.venueId }, select: VENUE_HEADER }),
         order.tableId ? prisma.hospitalityTable.findUnique({ where: { id: order.tableId }, select: { name: true } }) : null
@@ -372,9 +379,45 @@ export async function printReceipt(orderId: string, actor: Actor, again: boolean
     if (order.status !== "paid") throw new HospitalityRefusal("print.notPaid");
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
-    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const [t, locale, link] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale(), quietly("receipt link", () => receiptLink(orderId))]);
     const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t), kickDrawer: !again });
-    return send(venue.printers, till, document, t, again ? `receipt:${orderId}:${randomUUID()}` : `receipt:${orderId}`);
+    // The QR opens the same receipt on the customer's phone; a link that could not be made prints without it.
+    const scannable = link ? { ...document, qr: link, footer: [...(document.footer ?? []), { text: t("receipt.scan"), align: "center" as const }] } : document;
+    return send(venue.printers, till, scannable, t, again ? `receipt:${orderId}:${randomUUID()}` : `receipt:${orderId}`);
+}
+
+const RECEIPT_TOKEN = /^[A-Za-z0-9_-]{32}$/;
+
+/** The receipt's token of a paid check, made the first time (two tills asking at once share one). */
+export async function receiptToken(orderId: string): Promise<string> {
+    await prisma.hospitalityOrder.updateMany({ where: { id: orderId, status: "paid", receiptToken: null }, data: { receiptToken: randomBytes(24).toString("base64url") } });
+    const row = await prisma.hospitalityOrder.findUnique({ where: { id: orderId }, select: { status: true, receiptToken: true } });
+    if (!row || row.status !== "paid" || !row.receiptToken) throw new HospitalityRefusal("print.notPaid");
+    return row.receiptToken;
+}
+
+/** The address a customer opens the receipt at: on the Polaris domain, never the till's own address. */
+export async function receiptLink(orderId: string): Promise<string> {
+    const [token, base] = await Promise.all([receiptToken(orderId), host.domainService.appBaseUrl()]);
+    return `${base.replace(/\/+$/, "")}/hospitality-link/r/${token}`;
+}
+
+/** The receipt link of a check, asked from a till or a handheld of the check's venue. */
+export async function receiptLinkFor(orderId: string, actor: Actor): Promise<string> {
+    const row = await prisma.hospitalityOrder.findUnique({ where: { id: orderId }, select: { venueId: true } });
+    if (!row || (actor.device && actor.venueId !== row.venueId)) throw new HospitalityRefusal("orders.gone");
+    return receiptLink(orderId);
+}
+
+/** The receipt behind a link, as its paper reads, in the reader's language; null for a token that names nothing paid. */
+export async function readReceipt(token: string): Promise<TicketDocumentInput | null> {
+    if (!RECEIPT_TOKEN.test(token)) return null;
+    const row = await prisma.hospitalityOrder.findUnique({ where: { receiptToken: token }, select: { id: true, status: true } });
+    if (!row || row.status !== "paid") return null;
+    const found = await printableOrder(row.id);
+    if (!found) return null;
+    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    return receiptTicket({ venue: found.venue, order: found.print, locale, at: found.order.closedAt ?? new Date(), words: ticketWords(t), kickDrawer: false });
 }
 
 /**

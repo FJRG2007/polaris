@@ -19992,6 +19992,8 @@ model HospitalityOrder {
     collectedAt   DateTime?
     // What the guests said they cannot eat (allergen keys), shown on the check and to the kitchen.
     allergies     String[]  @default([])
+    // The paid check's receipt link (the QR on the paper and the customer screen), made on first use.
+    receiptToken  String?   @unique
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]

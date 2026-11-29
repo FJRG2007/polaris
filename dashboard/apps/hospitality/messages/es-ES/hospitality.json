@@ -813,5 +813,8 @@
         "change": "Cambiar",
         "save": "Guardar",
         "cancel": "Cancelar"
+    },
+    "receipt": {
+        "scan": "Escanea para tu ticket"
     }
 }

@@ -234,6 +234,13 @@ export async function printReceiptAction(raw: unknown): Promise<Outcome<{ printe
     return outcome("hospitality.use", async (user) => ({ printed: await printing.printReceipt(input.data.orderId, user, true) }));
 }
 
+/** The address of a paid check's receipt, for the QR the customer scans. */
+export async function receiptLinkAction(raw: unknown): Promise<Outcome<{ link: string }>> {
+    const input = orderOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ link: await printing.receiptLinkFor(input.data.orderId, user) }));
+}
+
 /** Another copy of an open check's bill. */
 export async function printBillAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
     const input = orderOnly.safeParse(raw);

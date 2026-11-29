@@ -813,5 +813,8 @@
         "change": "Change",
         "save": "Save",
         "cancel": "Cancel"
+    },
+    "receipt": {
+        "scan": "Scan for your receipt"
     }
 }
