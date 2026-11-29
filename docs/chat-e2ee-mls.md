@@ -77,6 +77,10 @@ and resends whatever an earlier run committed and never sent. Then:
   send (never sent in the clear instead); a failed add is logged and
   tried again on the next send, and the newcomer still joins by its own
   external commit when it opens the conversation.
+  A send asks the roster beside reading the log (used only when the log
+  left the group at the same epoch, else asked again), passes the migrated
+  history on beside the message, and asks a link card beside both: two round
+  trips in a row per send (BUG-0094).
 - A rejoin (external commit) first drops the device's own copy of the group
   (`forgetGroup`): a forked copy, one too far behind, or the previous attempt's
   join the server refused for a lost epoch race. A device that kept its key has

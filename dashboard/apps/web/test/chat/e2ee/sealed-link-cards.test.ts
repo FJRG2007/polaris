@@ -25,7 +25,7 @@ const spies = vi.hoisted(() => ({
     knownPreviews: vi.fn(async (links: readonly string[]) => new Map(links.map((link) => [link, { view: { url: link } }]))),
     rateLimit: vi.fn(async () => ({ ok: !state.limited })),
     sealedLinkCardAction: vi.fn(async (): Promise<{ preview: LinkPreviewView | null }> => ({ preview: null })),
-    sendSealed: vi.fn(async (_channelId: string, _bytes: Uint8Array) => "stored-1")
+    sendSealed: vi.fn(async (_channelId: string, _bytes: Uint8Array | PromiseLike<Uint8Array>) => "stored-1")
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -172,8 +172,9 @@ describe("sending a sealed message with a link", () => {
         spies.sealedLinkCardAction.mockResolvedValueOnce({ preview: view });
         await sealedChat.sendSealedMessage({ channelId: CHANNEL, body: `read ${URL_}`, clientKey: crypto.randomUUID() });
         expect(spies.sendSealed).toHaveBeenCalledTimes(1);
-        const [, bytes, meta] = spies.sendSealed.mock.calls[0] as unknown as [string, Uint8Array, Record<string, unknown>];
-        const opened = sealedChat.decodeSealedContent(bytes);
+        const [, sealed, meta] = spies.sendSealed.mock.calls[0] as unknown as [string, PromiseLike<Uint8Array>, Record<string, unknown>];
+        // The content is handed over as a promise, so the card is asked beside the catch-up.
+        const opened = sealedChat.decodeSealedContent(await sealed);
         expect(opened?.link).toEqual({ url: URL_, target: null, title: "An article", description: "What it says", author: "", siteName: "Example", accent: "#112233" });
         expect(JSON.stringify(meta)).not.toContain("An article");
         expect(JSON.stringify(meta)).not.toContain(URL_);
@@ -182,8 +183,8 @@ describe("sending a sealed message with a link", () => {
     it("sends without a card when none can be made", async () => {
         sealedChat.configureSealedChat("viewer-1");
         await sealedChat.sendSealedMessage({ channelId: CHANNEL, body: `read ${URL_}`, clientKey: crypto.randomUUID() });
-        const bytes = (spies.sendSealed.mock.calls[0] as unknown as [string, Uint8Array])[1];
-        expect(sealedChat.decodeSealedContent(bytes)?.link).toBeUndefined();
+        const sealed = (spies.sendSealed.mock.calls[0] as unknown as [string, PromiseLike<Uint8Array>])[1];
+        expect(sealedChat.decodeSealedContent(await sealed)?.link).toBeUndefined();
     });
 });
 
