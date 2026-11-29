@@ -14,7 +14,7 @@ pub use convert_from::{
     MessageToAIAgentOutputMessageError, user_inputs_from_messages,
 };
 use futures_lite::Stream;
-pub use r#impl::generate_multi_agent_output;
+pub use r#impl::{generate_multi_agent_output, polar_endpoint};
 use mcp::TemplatableMCPServerInfo;
 use pterm_core::channel::{Channel, ChannelState};
 use pterm_core::execution_mode::AppExecutionMode;
