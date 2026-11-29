@@ -659,6 +659,10 @@ export interface WhereaboutsView {
         readonly seenAt: string;
     } | null;
     readonly last: SearchRecord | null;
+    /** The sign-in refusal still open for it, or null when its last sign-in
+     *  worked. Read from the notice the refusal raised, so it survives a restart
+     *  where `last` does not. */
+    readonly signIn: import("@/lib/storage-alert").SignInState | null;
 }
 
 /** Every storage this follows, for the uploads screen. */
@@ -668,7 +672,11 @@ export async function listWhereabouts(): Promise<WhereaboutsView[]> {
         orderBy: { createdAt: "asc" },
         select: { id: true, name: true, kind: true, config: true, deviceIdentity: true }
     });
-    return rows.filter(isFollowable).map((row) => {
+    const followed = rows.filter(isFollowable);
+    // Loaded when needed: the alert module reaches back into this one.
+    const { openSignInRefusals } = await import("@/lib/storage-alert");
+    const refusals = await openSignInRefusals(followed.map((row) => row.id));
+    return followed.map((row) => {
         const remembered = who.readRemembered(row.deviceIdentity);
         return {
             id: row.id,
@@ -682,7 +690,8 @@ export async function listWhereabouts(): Promise<WhereaboutsView[]> {
                           seenAt: remembered.seenAt
                       }
                     : null,
-            last: lastSearch(row.id)
+            last: lastSearch(row.id),
+            signIn: refusals.get(row.id) ?? null
         };
     });
 }

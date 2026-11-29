@@ -44,7 +44,8 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    settingType
+    settingType,
+    useResetOnOpen
 } from "@polaris/ui";
 
 export interface SuccessorPerson {
@@ -154,6 +155,11 @@ function SuccessorDialog({
     const [protecting, setProtecting] = useState(false);
 
     const open = mode !== null;
+    useResetOnOpen(open, () => {
+        setIdentifier("");
+        setProof(null);
+        setError("");
+    });
     const clearing = mode === "clear";
     // Naming waits for somebody else to be picked from the lookup; removing
     // has nobody to pick.

@@ -82,6 +82,18 @@ until the identity was reset by hand at 2026-11-29 00:11 UTC.
   device at the same address; and entering the password again in the
   connection's Drive settings at the same address forgets the identity so it is
   learned again once the password works.
+- Drive says it in words: a listing refused because a different device answers
+  at the storage's address no longer shows the connection's raw sentence. An
+  administrator (the same check the confirm action makes) is told which device
+  answers where and gets "This is my <device>", which runs the Uploads confirm
+  action, signs in once and reads the folder again - or says it still will not
+  sign in. Anybody else is told which administrators to ask, and nothing about
+  the device.
+- Uploads shows each followed storage's sign-in state (no problems / refused:
+  different device / password rejected / not answering) right after a restart,
+  read from the open `storage.signin:<id>` condition in one bounded read on the
+  condition key index, instead of only after a search has run. Confirming the
+  device there signs in at once, so the state shown is the new one.
 
 ## How it is kept from coming back
 
@@ -95,7 +107,14 @@ until the identity was reset by hand at 2026-11-29 00:11 UTC.
   with a dead one it says `not-confirmed` with the device name; an outage open
   on the bell before a restart is not announced again, and its end still is.
 - sign-in-refused-notice.test.ts: the connection's own notice, its cause, its
-  language, one condition while it lasts, closed by a sign-in.
+  language, one condition while it lasts, closed by a sign-in; the open
+  condition read back per connection, newest first, empty on a failed read.
+- listing-error.test.tsx: the Drive panel's confirm for an administrator (no raw
+  text, the action called at the storage's address, the folder read again), the
+  "still does not sign in" answer, the names to ask for anybody else, Spanish.
+- network-storage-card.test.tsx: a refusal on screen with no search run, the
+  confirm from it, one confirm when the last search also offers it, the
+  password and not-answering states.
 
 ## Not exercised
 

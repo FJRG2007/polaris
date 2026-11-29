@@ -130,6 +130,8 @@ export interface AccessFacts {
 export interface PolarGrants {
     use: AuthzDecision;
     spend: AuthzDecision;
+    /** `polar.servers`: the models on this deployment's own servers. */
+    servers: AuthzDecision;
 }
 
 /**
@@ -153,12 +155,14 @@ export function polarGrantsOf(statements: readonly PolicyStatement[]): PolarGran
         const decision = evaluateStatements(statements, action, "*");
         return decision === "allow" ? evaluateStatements(naming, action, "*") : decision;
     };
-    return { use: decide("polar.use"), spend: decide("polar.spend") };
+    return { use: decide("polar.use"), spend: decide("polar.spend"), servers: decide("polar.servers") };
 }
 
 export interface PolarAccess {
     use: boolean;
     spend: boolean;
+    /** Whether the picker offers the models on this deployment's servers. */
+    servers: boolean;
     /** Whether this account's turns may search and read the web. */
     web: boolean;
     /** Whether this account may connect and use its own MCP servers. */
@@ -177,6 +181,8 @@ export function decidePolarAccess(policy: PolarPolicy, facts: AccessFacts): Pola
     return {
         use,
         spend,
+        // Like the keys: those machines are the administrator's, shared by all.
+        servers: use && (facts.isAdmin || facts.grants?.servers === "allow"),
         web: use && policy.web,
         connectors:
             use && (connectors.who === "everyone" || (connectors.who === "admins" && facts.isAdmin)),
@@ -187,6 +193,7 @@ export function decidePolarAccess(policy: PolarPolicy, facts: AccessFacts): Pola
 const NOBODY: PolarAccess = {
     use: false,
     spend: false,
+    servers: false,
     web: false,
     connectors: false,
     zenStandInEveryone: false

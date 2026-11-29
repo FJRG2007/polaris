@@ -25,8 +25,9 @@ export async function GET(): Promise<Response> {
             withSubscription(user.id, listed, {
                 name: t("claudeSubscription.label"),
                 note: t("claudeSubscription.note"),
-                local: t("localModels.label")
-            })
+                local: t("localModels.label"),
+                servers: t("serverModels.label")
+            }, access)
         ),
         polarTools(user),
         polarConnectorTools(user, access),

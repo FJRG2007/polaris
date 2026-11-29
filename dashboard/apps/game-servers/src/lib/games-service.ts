@@ -45,7 +45,6 @@ import {
     type MinecraftInstall
 } from "./minecraft/service";
 import {
-    gamePorts,
     probeListening,
     probeReach,
     portsFromSourceConfig,
@@ -971,32 +970,29 @@ export async function listGamePorts(): Promise<GamePortRow[]> {
         select: { id: true, name: true, catalogId: true, applicationId: true, config: true }
     });
     const games = installs.filter((install) => isGameServerApp(install.catalogId));
-    // Which of them are meant to be up, in one query rather than one per row: it
-    // decides which ports are worth knocking on at all.
-    const running = new Set(
+    // Their applications in one query rather than one per row: whether each is
+    // meant to be up decides which ports are worth knocking on at all, and the
+    // stored source config holds the ports themselves.
+    const apps = new Map(
         (
             await prisma.application.findMany({
-                where: {
-                    id: { in: presentIds(games.map((game) => game.applicationId)) },
-                    desiredState: "running"
-                },
-                select: { id: true }
+                where: { id: { in: presentIds(games.map((game) => game.applicationId)) } },
+                select: { id: true, desiredState: true, sourceConfig: true }
             })
-        ).map((app) => app.id)
+        ).map((app) => [app.id, app])
     );
-    const rows = await Promise.all(
-        games.map(async (install) => {
-            const confirmedAt = reachConfirmedAt(install.config);
-            return {
-                installedAppId: install.id,
-                name: install.name,
-                ports: await gamePorts(install.applicationId),
-                confirmed: confirmedAt !== null,
-                confirmedAt,
-                running: install.applicationId !== null && running.has(install.applicationId)
-            };
-        })
-    );
+    const rows = games.map((install) => {
+        const confirmedAt = reachConfirmedAt(install.config);
+        const app = install.applicationId === null ? undefined : apps.get(install.applicationId);
+        return {
+            installedAppId: install.id,
+            name: install.name,
+            ports: app ? portsFromSourceConfig(app.sourceConfig) : [],
+            confirmed: confirmedAt !== null,
+            confirmedAt,
+            running: app?.desiredState === "running"
+        };
+    });
     return rows.filter((row) => row.ports.length > 0);
 }
 

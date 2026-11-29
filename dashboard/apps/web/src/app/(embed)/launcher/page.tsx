@@ -47,7 +47,7 @@ export default async function LauncherPage() {
         space: tk("keys.space")
     };
     return (
-        <Messages namespaces={["nav", "chat", "shortcuts", "tours"]}>
+        <Messages namespaces={["nav", "chat", "shortcuts", "tours", "polar"]}>
             {/* The window is transparent: only the palette shows. */}
             <style>{"html,body{background:transparent!important}"}</style>
             <DisplayFormatProvider preferences={display}>

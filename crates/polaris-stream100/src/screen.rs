@@ -154,6 +154,8 @@ pub struct Screen {
     /// knobs (Stream Control's); empty for a button with nothing or with an
     /// action nobody has named. All empty: no action zone.
     pub buttons: [String; 4],
+    /// The icon beside each button's name, for the actions that have one.
+    pub button_icons: [Option<Glyph>; 4],
     /// The language its words are drawn in.
     pub locale: Locale,
     /// The call `Call` mode shows; with none it shows the knobs.
@@ -173,11 +175,135 @@ impl Screen {
 }
 
 static LATEST: Mutex<Option<Screen>> = Mutex::new(None);
+/// Counts the pages posted that differ from the one before.
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Hands the newest page to whichever session draws it.
 pub fn post(screen: Screen) {
     if let Ok(mut latest) = LATEST.lock() {
+        if latest.as_ref() != Some(&screen) {
+            GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         *latest = Some(screen);
+    }
+}
+
+/// Changes each time a different page is posted: a follower redraws only then.
+pub fn generation() -> u64 {
+    GENERATION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The newest page exactly as the panel shows it, as a `data:image/png`
+/// URL: drawn by [`render`] and put through the panel's palette, so the
+/// plugin's page shows what the device shows. `None` before the first page
+/// and while the screen is off.
+pub fn latest_png() -> Option<String> {
+    use base64::Engine as _;
+    let frame = render(&latest()?)?;
+    Some(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(frame.png()?)
+    ))
+}
+
+/// A small icon drawn beside an action's name in the action zone, stroked
+/// from lines and arcs on a 24-unit grid (the shape of the page's own
+/// icons), so it stays sharp at any size the screen asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glyph {
+    Mic,
+    Deafen,
+    Camera,
+    Share,
+    Hangup,
+}
+
+/// One stroke of a [`Glyph`], in grid units.
+enum Stroke {
+    /// From, to, width.
+    Line(f32, f32, f32, f32, f32),
+    /// Centre, radius, from and to angle (radians, clockwise from +x as the
+    /// screen's y grows down), width.
+    Arc(f32, f32, f32, f32, f32, f32),
+}
+
+impl Glyph {
+    fn strokes(self) -> Vec<Stroke> {
+        use std::f32::consts::PI;
+        use Stroke::{Arc, Line};
+        match self {
+            Glyph::Mic => vec![
+                Line(12.0, 5.5, 12.0, 11.0, 6.0),
+                Arc(12.0, 11.0, 6.5, 0.0, PI, 2.0),
+                Line(12.0, 17.5, 12.0, 21.0, 2.0),
+                Line(8.5, 21.0, 15.5, 21.0, 2.0),
+            ],
+            Glyph::Deafen => vec![
+                Arc(12.0, 13.0, 8.0, PI, 2.0 * PI, 2.0),
+                Line(5.0, 14.5, 5.0, 19.0, 4.0),
+                Line(19.0, 14.5, 19.0, 19.0, 4.0),
+            ],
+            Glyph::Camera => vec![
+                Line(3.0, 7.0, 15.0, 7.0, 2.0),
+                Line(15.0, 7.0, 15.0, 17.0, 2.0),
+                Line(15.0, 17.0, 3.0, 17.0, 2.0),
+                Line(3.0, 17.0, 3.0, 7.0, 2.0),
+                Line(15.0, 11.0, 21.0, 8.0, 2.0),
+                Line(21.0, 8.0, 21.0, 16.0, 2.0),
+                Line(21.0, 16.0, 15.0, 13.0, 2.0),
+            ],
+            Glyph::Share => vec![
+                Line(3.0, 4.0, 21.0, 4.0, 2.0),
+                Line(21.0, 4.0, 21.0, 16.0, 2.0),
+                Line(21.0, 16.0, 3.0, 16.0, 2.0),
+                Line(3.0, 16.0, 3.0, 4.0, 2.0),
+                Line(12.0, 16.0, 12.0, 20.0, 2.0),
+                Line(8.0, 20.0, 16.0, 20.0, 2.0),
+                Line(12.0, 13.0, 12.0, 7.5, 2.0),
+                Line(9.0, 10.0, 12.0, 7.0, 2.0),
+                Line(15.0, 10.0, 12.0, 7.0, 2.0),
+            ],
+            Glyph::Hangup => vec![
+                Arc(12.0, 17.0, 9.0, 1.15 * PI, 1.85 * PI, 3.0),
+                Line(4.0, 13.5, 5.5, 17.0, 4.0),
+                Line(20.0, 13.5, 18.5, 17.0, 4.0),
+            ],
+        }
+    }
+}
+
+/// How far `(x, y)` is from the stroke's centre line, and the stroke's width, in grid units.
+fn stroke_distance(stroke: &Stroke, x: f32, y: f32) -> (f32, f32) {
+    match *stroke {
+        Stroke::Line(x1, y1, x2, y2, width) => {
+            let (dx, dy) = (x2 - x1, y2 - y1);
+            let length = dx * dx + dy * dy;
+            let t = if length == 0.0 {
+                0.0
+            } else {
+                (((x - x1) * dx + (y - y1) * dy) / length).clamp(0.0, 1.0)
+            };
+            let (px, py) = (x1 + t * dx - x, y1 + t * dy - y);
+            ((px * px + py * py).sqrt(), width)
+        }
+        Stroke::Arc(cx, cy, radius, from, to, width) => {
+            let mut angle = (y - cy).atan2(x - cx);
+            if angle < from {
+                angle += 2.0 * std::f32::consts::PI;
+            }
+            if angle >= from && angle <= to {
+                (
+                    (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - radius).abs(),
+                    width,
+                )
+            } else {
+                let end = |a: f32| {
+                    let (ex, ey) = (cx + radius * a.cos(), cy + radius * a.sin());
+                    ((ex - x).powi(2) + (ey - y).powi(2)).sqrt()
+                };
+                (end(from).min(end(to)), width)
+            }
+        }
     }
 }
 
@@ -365,6 +491,59 @@ impl<'a> Canvas<'a> {
     }
 
     /// Text centred on `center`, capitals `cap` pixels tall.
+    /// `glyph` in a `size`-pixel square from `(left, top)`, with smooth edges.
+    fn glyph(&mut self, glyph: Glyph, left: usize, top: usize, size: usize, role: u8) {
+        let color = self.color(role);
+        let strokes = glyph.strokes();
+        let unit = 24.0 / size as f32;
+        for row in 0..size.min(HEIGHT.saturating_sub(top)) {
+            for column in 0..size.min(WIDTH.saturating_sub(left)) {
+                let (x, y) = ((column as f32 + 0.5) * unit, (row as f32 + 0.5) * unit);
+                let coverage = strokes
+                    .iter()
+                    .map(|stroke| {
+                        let (distance, width) = stroke_distance(stroke, x, y);
+                        ((width / 2.0 - distance) / unit + 0.5).clamp(0.0, 1.0)
+                    })
+                    .fold(0.0f32, f32::max);
+                if coverage > 0.0 {
+                    let at = (top + row) * WIDTH + left + column;
+                    let amount = (coverage * 255.0).round() as u8;
+                    self.pixels[at] = theme::mix(self.pixels[at], color, amount);
+                }
+            }
+        }
+    }
+
+    /// An action's name centred on `center`, after its icon when it has one.
+    fn action(
+        &mut self,
+        name: &str,
+        icon: Option<Glyph>,
+        center: usize,
+        y: usize,
+        cap: usize,
+        max: usize,
+    ) {
+        let Some(icon) = icon else {
+            self.text_cap(name, center, y, cap, max, TEXT);
+            return;
+        };
+        let side = cap + 6;
+        let gap = 4;
+        let text = if name.is_empty() {
+            0
+        } else {
+            Self::layout(&Self::fit(name, max), cap).1.ceil() as usize
+        };
+        let whole = side + if text == 0 { 0 } else { gap + text };
+        let left = center.saturating_sub(whole / 2);
+        self.glyph(icon, left, y.saturating_sub(3), side, TEXT);
+        if text > 0 {
+            self.draw_text(name, left + side + gap, y, cap, max, TEXT);
+        }
+    }
+
     fn text_cap(&mut self, text: &str, center: usize, y: usize, cap: usize, max: usize, role: u8) {
         let width = Self::layout(&Self::fit(text, max), cap).1.ceil() as usize;
         self.draw_text(text, center.saturating_sub(width / 2), y, cap, max, role);
@@ -415,7 +594,12 @@ pub fn render(screen: &Screen) -> Option<IndexedFrame> {
         (DisplayMode::NowPlaying, _, Some(playing)) => {
             playing_page(&mut canvas, playing, screen.locale)
         }
-        _ => mixer_page(&mut canvas, &screen.knobs, &screen.buttons),
+        _ => mixer_page(
+            &mut canvas,
+            &screen.knobs,
+            &screen.buttons,
+            &screen.button_icons,
+        ),
     }
     Some(canvas.finish())
 }
@@ -425,10 +609,16 @@ const ACTION_ZONE: usize = 34;
 /// The action names' cap height: small, as under Stream Control's knobs.
 const ACTION_CAP: usize = 10;
 
-fn mixer_page(canvas: &mut Canvas<'_>, knobs: &[Knob; 4], buttons: &[String; 4]) {
+fn mixer_page(
+    canvas: &mut Canvas<'_>,
+    knobs: &[Knob; 4],
+    buttons: &[String; 4],
+    icons: &[Option<Glyph>; 4],
+) {
     // The bars give up the bottom of the screen to the four buttons' names
-    // only when one of them has a name to show.
-    let zone = buttons.iter().any(|name| !name.trim().is_empty());
+    // only when one of them has a name or an icon to show.
+    let zone =
+        buttons.iter().any(|name| !name.trim().is_empty()) || icons.iter().any(Option::is_some);
     let bar_height = if zone {
         BAR_HEIGHT - ACTION_ZONE
     } else {
@@ -469,8 +659,20 @@ fn mixer_page(canvas: &mut Canvas<'_>, knobs: &[Knob; 4], buttons: &[String; 4])
             );
         }
         if zone {
-            let top = BAR_TOP + bar_height + (ACTION_ZONE - ACTION_CAP) / 2;
-            canvas.text_cap(buttons[index].trim(), center, top, ACTION_CAP, 12, TEXT);
+            let zone_top = BAR_TOP + bar_height + 4;
+            let name = buttons[index].trim();
+            let lit = !name.is_empty() || icons[index].is_some();
+            match canvas.theme.look().action_zone {
+                theme::ActionZone::Boxed if lit => {
+                    canvas.rect(left + 6, zone_top, COLUMN - 12, ACTION_ZONE - 6, TRACK)
+                }
+                theme::ActionZone::Bar if lit => {
+                    canvas.rect(left + 10, zone_top, COLUMN - 20, 2, FILL)
+                }
+                _ => {}
+            }
+            let top = BAR_TOP + bar_height + (ACTION_ZONE - ACTION_CAP) / 2 + 2;
+            canvas.action(name, icons[index], center, top, ACTION_CAP, 12);
         }
     }
 }

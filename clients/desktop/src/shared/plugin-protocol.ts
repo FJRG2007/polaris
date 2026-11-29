@@ -49,6 +49,8 @@ export const pluginMessageSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("state"), knobs: z.array(z.object({ label: z.string().max(80), volume: z.number().int().min(0).max(100).nullable(), muted: z.boolean() })).max(8) }),
     /** What each channel plays now, 0-100 or null, sent only while a page watches (`watch`). */
     z.object({ type: z.literal("levels"), levels: z.array(z.number().int().min(0).max(100).nullable()).max(8) }),
+    /** Its device's screen as the device shows it, a PNG data URL (null with the screen off), sent only while a page watches (`watch` with `frames`). */
+    z.object({ type: z.literal("frame"), png: z.string().max(4_000_000).startsWith("data:image/png;base64,").nullable() }),
     callSchema
 ]);
 
@@ -71,7 +73,7 @@ export type AppMessage =
     | { readonly type: "settings"; readonly settings: Record<string, PluginSettingValue>; }
     | { readonly type: "reply"; readonly id: number; readonly ok: true; readonly value: unknown; }
     | { readonly type: "reply"; readonly id: number; readonly ok: false; readonly error: "permission" | "unknown-method" | "bad-params" | "failed"; }
-    | { readonly type: "watch"; readonly on: boolean; }
+    | { readonly type: "watch"; readonly on: boolean; readonly frames?: boolean; }
     | { readonly type: "stop"; };
 
 export type CallVerdict =

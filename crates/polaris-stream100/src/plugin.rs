@@ -67,6 +67,20 @@ pub fn action_name(id: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// The icon drawn beside a call action's name in the action zone; the app's
+/// own actions have none the plugin could draw.
+pub fn action_glyph(id: &str) -> Option<crate::screen::Glyph> {
+    use crate::screen::Glyph;
+    Some(match id {
+        "call.mic" => Glyph::Mic,
+        "call.deafen" => Glyph::Deafen,
+        "call.camera" => Glyph::Camera,
+        "call.share" => Glyph::Share,
+        "call.hangup" | "call.leave" => Glyph::Hangup,
+        _ => return None,
+    })
+}
+
 /// A knob choice's name on the controller's screen, where a column fits nine
 /// characters: the page's own label where it fits, a shorter word where not.
 pub fn screen_name(value: &str) -> (&'static str, &'static str) {
@@ -257,6 +271,17 @@ fn look_settings() -> Vec<Value> {
         "Ajuste de los iconos",
         "contain",
     ));
+    list.push(json!({ "kind": "choice", "key": "actionZoneStyle", "group": "look", "label": label("Button names", "Nombres de los botones"), "options": [
+        { "value": "plain", "label": label("Plain", "Sencillos") },
+        { "value": "boxed", "label": label("On tiles", "En recuadros") },
+        { "value": "bar", "label": label("Under a line", "Bajo una línea") }
+    ], "default": "plain" }));
+    list.push(json!({ "kind": "choice", "key": "meterStyle", "group": "look", "label": label("Level meters", "Medidores de nivel"), "hint": label("What each channel plays now, beside its volume.", "Lo que suena en cada canal, junto a su volumen."), "options": [
+        { "value": "bar", "label": label("Bar", "Barra") },
+        { "value": "segments", "label": label("Segments", "Segmentos") },
+        { "value": "peak", "label": label("Bar with peak", "Barra con pico") },
+        { "value": "off", "label": label("None", "Ninguno") }
+    ], "default": "bar" }));
     list
 }
 
@@ -340,7 +365,7 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
 /// `knob1Image`..`knob4Image`, `knobImageFit`); anything missing or that
 /// does not read keeps today's look.
 pub fn look_from_plugin(values: &Map<String, Value>) -> crate::theme::Look {
-    use crate::theme::{Fit, LabelSize, Look};
+    use crate::theme::{ActionZone, Fit, LabelSize, Look, MeterStyle};
     let text = |key: &str| {
         values
             .get(key)
@@ -358,6 +383,9 @@ pub fn look_from_plugin(values: &Map<String, Value>) -> crate::theme::Look {
         background_fit: Fit::from_value(&text("backgroundFit")).unwrap_or(defaults.background_fit),
         knob_images: std::array::from_fn(|knob| text(&format!("knob{}Image", knob + 1))),
         knob_image_fit: Fit::from_value(&text("knobImageFit")).unwrap_or(defaults.knob_image_fit),
+        action_zone: ActionZone::from_value(&text("actionZoneStyle"))
+            .unwrap_or(defaults.action_zone),
+        meter_style: MeterStyle::from_value(&text("meterStyle")).unwrap_or(defaults.meter_style),
     }
     .clamped()
 }

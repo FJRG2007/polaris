@@ -225,6 +225,35 @@
                     link.href = proven ? origin + location.pathname + location.search : origin;
                     link.textContent = isLocal(origin) ? words.local : words.other;
                     document.getElementById("local").hidden = false;
+                    // A proven address this tab holds a ticket for is gone to by
+                    // itself, signed in: the same move lib/local-address.ts makes.
+                    var ticket = proven ? heldTicket(proven) : null;
+                    if (ticket) moveSignedIn(proven, ticket);
+                }
+
+                function heldTicket(origin) {
+                    try {
+                        var one = JSON.parse(sessionStorage.getItem("polaris.handoff")).tickets[origin];
+                        return one && typeof one.ticket === "string" && one.expiresAt > Date.now() ? one.ticket : null;
+                    } catch (error) {
+                        return null;
+                    }
+                }
+
+                function moveSignedIn(origin, ticket) {
+                    var form = document.createElement("form");
+                    form.method = "POST";
+                    form.action = origin + "/api/instance/handoff/redeem";
+                    form.style.display = "none";
+                    [["ticket", ticket], ["to", location.pathname + location.search]].forEach(function (pair) {
+                        var field = document.createElement("input");
+                        field.type = "hidden";
+                        field.name = pair[0];
+                        field.value = pair[1];
+                        form.appendChild(field);
+                    });
+                    document.body.appendChild(form);
+                    form.submit();
                 }
 
                 // Nothing remembered: the page stands as it is.

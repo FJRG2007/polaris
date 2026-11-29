@@ -298,6 +298,43 @@ pub struct IndexedFrame {
 }
 
 impl IndexedFrame {
+    /// The RGB the panel shows for each pixel (RGB565 widened back to 8 bits).
+    pub fn rgb(&self) -> Vec<u8> {
+        self.pixels
+            .iter()
+            .flat_map(|index| {
+                let color = self.palette[usize::from(*index)];
+                let red = ((color >> 11) & 0x1f) as u8;
+                let green = ((color >> 5) & 0x3f) as u8;
+                let blue = (color & 0x1f) as u8;
+                [
+                    (red << 3) | (red >> 2),
+                    (green << 2) | (green >> 4),
+                    (blue << 3) | (blue >> 2),
+                ]
+            })
+            .collect()
+    }
+
+    /// The frame as a PNG, as the panel shows it.
+    pub fn png(&self) -> Option<Vec<u8>> {
+        use image::ImageEncoder as _;
+        let mut out = Vec::new();
+        image::codecs::png::PngEncoder::new_with_quality(
+            &mut out,
+            image::codecs::png::CompressionType::Fast,
+            image::codecs::png::FilterType::Sub,
+        )
+        .write_image(
+            &self.rgb(),
+            WIDTH as u32,
+            HEIGHT as u32,
+            image::ExtendedColorType::Rgb8,
+        )
+        .ok()?;
+        Some(out)
+    }
+
     /// Converts RGB pixels (row-major, 3 bytes each, `WIDTH x HEIGHT`).
     ///
     /// An image of at most 256 distinct colours (the usual case for a mixer

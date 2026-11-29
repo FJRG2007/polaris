@@ -220,6 +220,18 @@ export async function resolveDriveDecision(
     path: string,
     action: DriveAction
 ): Promise<AuthzDecision> {
+    return (await driveDecider(userId, connectionId))(path, action);
+}
+
+/**
+ * `resolveDriveDecision` for many paths: the reader, the connection and the
+ * statements that apply are read once, and each path is then decided without
+ * another query. A list of a hundred files is four reads, not four hundred.
+ */
+export async function driveDecider(
+    userId: string,
+    connectionId: string
+): Promise<(path: string, action: DriveAction) => Promise<AuthzDecision>> {
     const [user, connection] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }),
         prisma.storageConnection.findUnique({
@@ -227,18 +239,16 @@ export async function resolveDriveDecision(
             select: { ownerId: true }
         })
     ]);
-    if (!connection) return "implicit-deny";
-    if (user?.isAdmin || connection.ownerId === userId) return "allow";
+    if (!connection) return async () => "implicit-deny";
+    if (user?.isAdmin || connection.ownerId === userId) return async () => "allow";
 
     const [acls, policies] = await Promise.all([
         aclStatements(userId, connectionId),
         resolvePrincipalPolicyStatements(userId)
     ]);
-    return evaluateStatements(
-        [...acls, ...policies],
-        `drive.${action}`,
-        driveResource(connectionId, normalizeRelPath(path))
-    );
+    const statements = [...acls, ...policies];
+    return async (path, action) =>
+        evaluateStatements(statements, `drive.${action}`, driveResource(connectionId, normalizeRelPath(path)));
 }
 
 /** True if the user may perform the verb (convenience over resolveDriveDecision). */

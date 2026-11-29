@@ -355,6 +355,9 @@ impl Engine {
             brightness: self.settings.brightness,
             knobs,
             buttons: self.button_names(),
+            button_icons: std::array::from_fn(|index| {
+                crate::plugin::action_glyph(self.settings.buttons[index].trim())
+            }),
             locale: self.locale,
             call: self.call.clone(),
             playing: self.playing.clone(),

@@ -371,6 +371,7 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
             broadcast(CHANNELS.pluginsLive, id, live);
         },
         onLevels: (id, levels) => broadcast(CHANNELS.pluginsLevels, id, levels),
+        onFrame: (id, png) => broadcast(CHANNELS.pluginsFrame, id, png),
         call: async (id, method, params) => {
             if (method === "settings.get") return manager?.settings(id) ?? null;
             if (method === "polaris.state") return polarisState(id);

@@ -1553,6 +1553,29 @@ async function threadFor(accountId: string, envelope: core.MailEnvelope): Promis
     return created.id;
 }
 
+/** The largest number the size column holds. Nothing real reaches it; a
+ *  conversation that did would otherwise fail the whole recount. */
+const MAX_THREAD_SIZE = 2_147_483_647;
+
+/** How many conversations one recount reads in each of its two halves. */
+const REFRESH_BATCH = 500;
+
+/** What a recount reads of a conversation and may rewrite. */
+const THREAD_SUMMARY = {
+    id: true,
+    subject: true,
+    participants: true,
+    messageCount: true,
+    unreadCount: true,
+    starred: true,
+    important: true,
+    hasAttachments: true,
+    size: true,
+    snippet: true,
+    firstMessageAt: true,
+    lastMessageAt: true
+} as const;
+
 /**
  * Bring every conversation's summary back in line with the messages in it.
  *
@@ -1561,36 +1584,43 @@ async function threadFor(accountId: string, envelope: core.MailEnvelope): Promis
  * and a list of fifty conversations would otherwise be fifty aggregate queries.
  * Run once at the end of a page rather than per message, so a page of thirty
  * replies to one conversation costs one recount.
+ *
+ * Two halves: the newest conversations by what they hold, and every other one
+ * whose counts or newest date no longer match its messages (`driftedThreadIds`).
+ * The first half alone missed the case that matters most - a reply arriving in a
+ * conversation older than the newest five hundred. Its row still held the old
+ * date, so it was never among the newest, so it was never recounted: the inbox
+ * counted the unread message while the list drew the conversation as read, weeks
+ * down the page, and Mail said "Inbox 1" over a list with nothing new in it.
  */
-/** The largest number the size column holds. Nothing real reaches it; a
- *  conversation that did would otherwise fail the whole recount. */
-const MAX_THREAD_SIZE = 2_147_483_647;
-
 export async function refreshThreads(accountId: string): Promise<void> {
-    // Three reads and the writes that change something, rather than a read and a
-    // write per conversation: this runs after every page a sync stores, and one
-    // at a time it was a thousand round trips for a mailbox of five hundred
-    // conversations, nearly all of them rewriting a row with what it held.
-    const threads = await prisma.mailThread.findMany({
+    // A handful of reads and the writes that change something, rather than a
+    // read and a write per conversation: this runs after every page a sync
+    // stores, and one at a time it was a thousand round trips for a mailbox of
+    // five hundred conversations, nearly all of them rewriting what they held.
+    const newest = await prisma.mailThread.findMany({
         where: { accountId },
-        select: {
-            id: true,
-            subject: true,
-            participants: true,
-            messageCount: true,
-            unreadCount: true,
-            starred: true,
-            important: true,
-            hasAttachments: true,
-            size: true,
-            snippet: true,
-            firstMessageAt: true,
-            lastMessageAt: true
-        },
+        select: THREAD_SUMMARY,
         orderBy: { lastMessageAt: "desc" },
-        take: 500
+        take: REFRESH_BATCH
     });
-    if (threads.length === 0) return;
+    if (newest.length === 0) return;
+    // Fewer than a batch is every conversation the mailbox has: nothing is left
+    // outside the first half to drift.
+    const drifted =
+        newest.length < REFRESH_BATCH
+            ? []
+            : await driftedThreadIds(accountId, new Set(newest.map((thread) => thread.id)));
+    const threads =
+        drifted.length === 0
+            ? newest
+            : [
+                  ...newest,
+                  ...(await prisma.mailThread.findMany({
+                      where: { id: { in: drifted } },
+                      select: THREAD_SUMMARY
+                  }))
+              ];
     const rows = await prisma.mailMessage.findMany({
         where: { threadId: { in: threads.map((thread) => thread.id) } },
         select: {
@@ -1666,6 +1696,56 @@ export async function refreshThreads(accountId: string): Promise<void> {
     }
     if (empty.length > 0)
         await prisma.mailThread.deleteMany({ where: { id: { in: empty } } }).catch(() => undefined);
+}
+
+/**
+ * The conversations outside `skip` whose held counts or newest date disagree
+ * with the messages actually in them, newest first and at most one batch, so a
+ * mailbox with a long backlog of them converges over a few passes instead of
+ * reading every message it holds in one.
+ *
+ * Three aggregate reads, each one row per conversation: what the row says, how
+ * many messages and the newest of them, and how many are unread. A conversation
+ * no message points at any more is drifted too, and the recount deletes it.
+ */
+async function driftedThreadIds(accountId: string, skip: ReadonlySet<string>): Promise<string[]> {
+    const held = await prisma.mailThread.findMany({
+        where: { accountId },
+        select: { id: true, messageCount: true, unreadCount: true, lastMessageAt: true }
+    });
+    const others = held.filter((thread) => !skip.has(thread.id));
+    if (others.length === 0) return [];
+    const totals = await prisma.mailMessage.groupBy({
+        by: ["threadId"],
+        where: { accountId },
+        _count: { _all: true },
+        _max: { sentAt: true }
+    });
+    const unread = await prisma.mailMessage.groupBy({
+        by: ["threadId"],
+        where: { accountId, seen: false },
+        _count: { _all: true }
+    });
+    const totalOf = new Map(totals.map((row) => [row.threadId, row]));
+    const unreadOf = new Map(unread.map((row) => [row.threadId, row._count._all]));
+
+    const drifted: { id: string; at: number }[] = [];
+    for (const thread of others) {
+        const total = totalOf.get(thread.id);
+        const at = total?._max.sentAt?.getTime() ?? 0;
+        if (
+            !total ||
+            total._count._all !== thread.messageCount ||
+            (unreadOf.get(thread.id) ?? 0) !== thread.unreadCount ||
+            at !== thread.lastMessageAt.getTime()
+        ) {
+            drifted.push({ id: thread.id, at });
+        }
+    }
+    return drifted
+        .sort((left, right) => right.at - left.at)
+        .slice(0, REFRESH_BATCH)
+        .map((thread) => thread.id);
 }
 
 /* -------------------------------------------------------------------------- */

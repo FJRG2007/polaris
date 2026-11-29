@@ -47,6 +47,8 @@ export interface SupervisorOptions {
     readonly onLive?: (id: string, live: PluginLive) => void;
     /** A running plugin's channel levels, while a page watches it ([`watch`]). */
     readonly onLevels?: (id: string, levels: readonly (number | null)[]) => void;
+    /** A running plugin's device screen as it shows it (a PNG data URL, or null with the screen off), while a page watches it. */
+    readonly onFrame?: (id: string, png: string | null) => void;
     readonly log?: (id: string, level: "info" | "warn" | "error", text: string) => void;
     readonly now?: () => number;
     readonly setTimer?: (run: () => void, ms: number) => unknown;
@@ -112,6 +114,7 @@ export function createSupervisor(options: SupervisorOptions) {
             } else if (message.type === "log") options.log?.(manifest.id, message.level, message.text);
             else if (message.type === "state") options.onLive?.(manifest.id, { knobs: message.knobs });
             else if (message.type === "levels") options.onLevels?.(manifest.id, message.levels);
+            else if (message.type === "frame") options.onFrame?.(manifest.id, message.png);
             else if (message.type === "status") {
                 slot.status = { state: message.state, ...(message.detail === undefined ? {} : { detail: message.detail }), ...(message.code === undefined ? {} : { code: message.code }) };
                 changed();
@@ -129,7 +132,7 @@ export function createSupervisor(options: SupervisorOptions) {
         });
         child.onExit(() => crashed(slot, generation));
         child.postMessage({ type: "start", id: manifest.id, version: manifest.version, permissions: slot.wanted.granted, devices, settings: slot.wanted.settings, live: true, ...(options.locale ? { locale: options.locale() } : {}) });
-        if (watched.has(manifest.id)) child.postMessage({ type: "watch", on: true });
+        if (watched.has(manifest.id)) child.postMessage({ type: "watch", on: true, frames: true });
         changed();
     }
 
@@ -199,7 +202,7 @@ export function createSupervisor(options: SupervisorOptions) {
             if (on === watched.has(id)) return;
             if (on) watched.add(id);
             else watched.delete(id);
-            slots.get(id)?.child?.postMessage({ type: "watch", on });
+            slots.get(id)?.child?.postMessage({ type: "watch", on, frames: true });
         },
         running(): string[] {
             return [...slots.keys()];

@@ -884,6 +884,83 @@
                     "value": "contain"
                 }
             ]
+        },
+        {
+            "default": "plain",
+            "group": "look",
+            "key": "actionZoneStyle",
+            "kind": "choice",
+            "label": {
+                "en-US": "Button names",
+                "es-ES": "Nombres de los botones"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Plain",
+                        "es-ES": "Sencillos"
+                    },
+                    "value": "plain"
+                },
+                {
+                    "label": {
+                        "en-US": "On tiles",
+                        "es-ES": "En recuadros"
+                    },
+                    "value": "boxed"
+                },
+                {
+                    "label": {
+                        "en-US": "Under a line",
+                        "es-ES": "Bajo una línea"
+                    },
+                    "value": "bar"
+                }
+            ]
+        },
+        {
+            "default": "bar",
+            "group": "look",
+            "hint": {
+                "en-US": "What each channel plays now, beside its volume.",
+                "es-ES": "Lo que suena en cada canal, junto a su volumen."
+            },
+            "key": "meterStyle",
+            "kind": "choice",
+            "label": {
+                "en-US": "Level meters",
+                "es-ES": "Medidores de nivel"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Bar",
+                        "es-ES": "Barra"
+                    },
+                    "value": "bar"
+                },
+                {
+                    "label": {
+                        "en-US": "Segments",
+                        "es-ES": "Segmentos"
+                    },
+                    "value": "segments"
+                },
+                {
+                    "label": {
+                        "en-US": "Bar with peak",
+                        "es-ES": "Barra con pico"
+                    },
+                    "value": "peak"
+                },
+                {
+                    "label": {
+                        "en-US": "None",
+                        "es-ES": "Ninguno"
+                    },
+                    "value": "off"
+                }
+            ]
         }
     ],
     "statusTexts": {
@@ -905,6 +982,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.26",
+    "version": "0.1.27",
     "view": "view/index.html"
 }

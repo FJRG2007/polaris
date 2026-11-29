@@ -293,6 +293,21 @@ pub fn latest_screen_json() -> String {
     serde_json::json!({ "knobs": knobs }).to_string()
 }
 
+/// Changes each time the device is handed a different page: the plugin
+/// draws its preview again only then.
+#[napi(catch_unwind)]
+pub fn screen_generation() -> f64 {
+    screen::generation() as f64
+}
+
+/// The device's page as its screen shows it, drawn by the device's own
+/// renderer, as a `data:image/png;base64,...` URL; "" before the first page
+/// and while the screen is off.
+#[napi(catch_unwind)]
+pub fn latest_screen_png() -> String {
+    screen::latest_png().unwrap_or_default()
+}
+
 /// One read of the system's media session, on a worker thread: the
 /// Windows one waits on its own asynchronous calls.
 pub struct ReadNowPlaying;

@@ -68,6 +68,68 @@ impl LabelSize {
     }
 }
 
+/// How the action zone under the knobs draws the buttons' names, as Stream
+/// Control's three action-zone styles do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActionZone {
+    /// The name alone, over the background.
+    #[default]
+    Plain,
+    /// Each name on a tile of the bar's track colour.
+    Boxed,
+    /// A line in the accent colour over each name.
+    Bar,
+}
+
+impl ActionZone {
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "plain" => Some(ActionZone::Plain),
+            "boxed" => Some(ActionZone::Boxed),
+            "bar" => Some(ActionZone::Bar),
+            _ => None,
+        }
+    }
+
+    /// The firmware's own action-zone style number (`0x38`), for when it draws the zone.
+    pub fn firmware_style(self) -> u8 {
+        match self {
+            ActionZone::Plain => 0,
+            ActionZone::Boxed => 1,
+            ActionZone::Bar => 2,
+        }
+    }
+}
+
+/// How a channel's live level is drawn: Stream Control's four meter styles,
+/// and none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MeterStyle {
+    /// A thin solid bar beside the volume.
+    #[default]
+    Bar,
+    /// Lit segments, green to red.
+    Segments,
+    /// A bar with its recent peak held as a line.
+    Peak,
+    /// No meter.
+    Off,
+}
+
+impl MeterStyle {
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "bar" => Some(MeterStyle::Bar),
+            "segments" => Some(MeterStyle::Segments),
+            "peak" => Some(MeterStyle::Peak),
+            "off" => Some(MeterStyle::Off),
+            _ => None,
+        }
+    }
+}
+
 /// The longest picture value read, as a `data:` URL (a few megabytes of
 /// base64): anything larger is ignored, not decoded.
 pub const MAX_PICTURE_TEXT: usize = 8 * 1024 * 1024;
@@ -90,6 +152,8 @@ pub struct Look {
     /// A picture above each knob's column, as `background_image`.
     pub knob_images: [String; 4],
     pub knob_image_fit: Fit,
+    pub action_zone: ActionZone,
+    pub meter_style: MeterStyle,
 }
 
 impl Default for Look {
@@ -104,6 +168,8 @@ impl Default for Look {
             knob_images: Default::default(),
             // An icon is shown whole; a photo for the screen fills it.
             knob_image_fit: Fit::Contain,
+            action_zone: ActionZone::Plain,
+            meter_style: MeterStyle::Bar,
         }
     }
 }
