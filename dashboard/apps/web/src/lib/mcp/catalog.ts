@@ -18,6 +18,7 @@
 
 import { MCP_SEARCH_PROVIDERS, MCP_TOOLS } from "./tools";
 import type { McpSearchProvider } from "./search";
+import type { McpServerFeatures } from "./resources";
 import { toolScopes, type McpTool } from "./protocol";
 import { isLegacyScope, isMcpScope, orderScopes, type McpScope } from "./scope-table";
 
@@ -47,6 +48,23 @@ export async function mcpTools(): Promise<McpTool<never>[]> {
         tools.push(tool);
     }
     return tools;
+}
+
+/**
+ * The resources and prompts this server offers besides its tools: the
+ * installed apps' declared ones, each behind a scope from the table. One whose
+ * scope is not offered is left out, as a tool would be.
+ */
+export async function mcpServerFeatures(): Promise<McpServerFeatures> {
+    const { appMcpServerFeatures } = await import("@/lib/app-extensions/registry");
+    const features = await appMcpServerFeatures().catch((caught: unknown) => {
+        console.error("polaris: the apps' MCP resources and prompts could not be listed:", caught);
+        return { resources: [], prompts: [] } satisfies McpServerFeatures;
+    });
+    return {
+        resources: features.resources.filter((resource) => isMcpScope(resource.scope)),
+        prompts: features.prompts.filter((prompt) => isMcpScope(prompt.scope))
+    };
 }
 
 /**
