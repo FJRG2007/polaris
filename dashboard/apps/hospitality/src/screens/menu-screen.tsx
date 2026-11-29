@@ -287,7 +287,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                 <div className={cn("h-1.5", SWATCH[colorOf.get(p.categoryId) ?? "slate"])} />
                                                 {p.imageUrl ? (
                                                     // eslint-disable-next-line @next/next/no-img-element
-                                                    <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+                                                    <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
                                                 ) : null}
                                                 <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
                                                     <span className={cn("line-clamp-2 break-words font-medium leading-snug", basic && "text-lg")} title={p.name}>
@@ -568,7 +568,7 @@ function ProductDialog(props: {
             </div>
             <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium">{t("product.image")}</span>
-                <PictureField value={imageUrl} onChange={setImageUrl} />
+                <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
             </div>
             <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
             <fieldset className="flex flex-col gap-2">

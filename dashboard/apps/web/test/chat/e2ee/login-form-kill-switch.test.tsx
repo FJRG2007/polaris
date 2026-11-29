@@ -38,6 +38,7 @@ vi.mock("@/app/device-account-actions", () => ({ prepareAddAccountAction: vi.fn(
 const opaque = vi.hoisted(() => ({
     signInWithOpaque: vi.fn(),
     knownOnOpaque: vi.fn(async (_email: string) => false as boolean),
+    refusedByCheck: vi.fn(() => false as boolean),
     adoptInBackground: vi.fn(async () => undefined),
     settleInBackground: vi.fn(async () => undefined)
 }));
@@ -133,5 +134,15 @@ describe("signing in with the password lock on", () => {
         expect(opaque.knownOnOpaque).toHaveBeenCalledWith(EMAIL);
         expect(signIn.email).not.toHaveBeenCalled();
         expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("says the sign-in check refused an OPAQUE-only account, not that its password was wrong", async () => {
+        opaque.signInWithOpaque.mockResolvedValue(null);
+        opaque.knownOnOpaque.mockResolvedValue(true);
+        opaque.refusedByCheck.mockReturnValue(true);
+        await submit(true);
+        await waitFor(() => expect(document.body.textContent).toMatch(/couldn't confirm this sign-in|No pudimos confirmar este acceso/));
+        expect(signIn.email).not.toHaveBeenCalled();
+        opaque.refusedByCheck.mockReturnValue(false);
     });
 });

@@ -539,7 +539,20 @@
         "choose": "Choose image",
         "remove": "Remove",
         "hint": "Or drop or paste one here",
-        "failed": "The image could not be saved."
+        "failed": "The image could not be saved.",
+        "title": "Choose an image",
+        "search": "Search products or images",
+        "device": "Upload or take photo",
+        "library": "Polaris photos",
+        "libraryNone": "No photo matches. Try the web results below.",
+        "web": "From the web",
+        "webHint": "Type at least two letters to search the web too.",
+        "webNone": "Nothing found on the web for that.",
+        "webFailed": "Web search is not responding right now.",
+        "retry": "Try again",
+        "untitled": "Untitled image",
+        "fetchFailed": "That image could not be loaded. Choose another one.",
+        "credit": "Photo: {author}, {license}"
     },
     "devices": {
         "badCode": "That code is wrong or has expired. Ask the device for a new one.",
@@ -1142,5 +1155,45 @@
         "gone": "That person is no longer on the staff.",
         "noPin": "{name} has no PIN yet. A manager can add one in Taxes and currency.",
         "wrongPin": "That PIN is not right. Try again."
+    },
+    "library": {
+        "categories": {
+            "drinks": "Drinks",
+            "coffee": "Coffee",
+            "breakfast": "Breakfast",
+            "tapas": "Tapas",
+            "mains": "Mains",
+            "desserts": "Desserts"
+        },
+        "items": {
+            "cana": "Draft beer",
+            "tinto-de-verano": "Tinto de verano",
+            "red-wine": "Red wine",
+            "vermouth": "Vermouth",
+            "water": "Water",
+            "cola": "Cola",
+            "orange-juice": "Orange juice",
+            "cafe-con-leche": "Café con leche",
+            "espresso": "Espresso",
+            "cortado": "Cortado",
+            "pan-con-tomate": "Toast with tomato",
+            "croissant": "Croissant",
+            "churros": "Churros",
+            "tortilla": "Spanish omelette",
+            "croquetas": "Croquettes",
+            "patatas-bravas": "Patatas bravas",
+            "jamon": "Ibérico ham",
+            "calamares": "Fried squid",
+            "pulpo": "Galician octopus",
+            "gambas-al-ajillo": "Garlic prawns",
+            "pimientos-de-padron": "Fried Padrón peppers",
+            "aceitunas": "Olives",
+            "ensaladilla-rusa": "Russian salad",
+            "manchego": "Manchego cheese",
+            "bocadillo": "Sandwich",
+            "paella": "Paella",
+            "gazpacho": "Gazpacho",
+            "flan": "Flan"
+        }
     }
 }
