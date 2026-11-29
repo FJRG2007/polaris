@@ -52,6 +52,19 @@ type GuardedResponse = Awaited<ReturnType<typeof guardedFetch>>;
 /** How long Polaris waits for an answer before giving up. */
 export const FETCH_TIMEOUT_MS = 5000;
 
+/** Who a page fetch says it is: see where it is sent, in `walk`. */
+const PAGE_AGENT = "Mozilla/5.0 (compatible; PolarisBot/1.0; +link preview)";
+/** Who an image fetch says it is. Not the crawler name: Flickr's image host
+ *  answers 403 to anything calling itself a bot, which was every chosen web
+ *  image in the picker (BUG-0120). An image has no cut-down version to be
+ *  served, so the reason the page fetch uses the crawler form does not apply. */
+const IMAGE_AGENT = "Polaris/1.0 (+image fetch)";
+/** What an image fetch accepts. `image/*` alone is answered 406 by servers that
+ *  negotiate strictly - Openverse's thumbnail endpoint among them, which left
+ *  most of the picker's web results blank (BUG-0120) - so anything is taken and
+ *  the response's own type decides, as it always did. */
+export const IMAGE_ACCEPT = "image/*,*/*;q=0.8";
+
 /** How many redirects are followed. Enough for the ordinary http-to-https and a
  *  canonical host, and not enough to be walked around a network. */
 const MAX_HOPS = 3;
@@ -292,7 +305,7 @@ async function walk(
                     // but a bare product name gets served a cut-down page by the
                     // large sites, which is how a YouTube link ended up with no
                     // thumbnail and no channel on the card.
-                    "user-agent": "Mozilla/5.0 (compatible; PolarisBot/1.0; +link preview)",
+                    "user-agent": accept.startsWith("image/") ? IMAGE_AGENT : PAGE_AGENT,
                     accept,
                     ...(posting && sent ? { "content-type": sent.contentType } : {})
                 },
@@ -455,12 +468,14 @@ export async function readAtMost(
  *  nothing there, it is not a picture, or it is bigger than allowed. */
 export async function fetchImage(
     address: string,
-    maxBytes: number
+    maxBytes: number,
+    /** The whole answer has this long: a full-size image needs longer than a page. */
+    timeoutMs: number = FETCH_TIMEOUT_MS
 ): Promise<{ name: string; contentType: string; bytes: Uint8Array } | null> {
     const url = safeUrl(address);
     if (!url) return null;
 
-    const response = await follow(url, "image/*");
+    const response = await follow(url, IMAGE_ACCEPT, undefined, timeoutMs);
     if (!response?.ok) return null;
 
     const contentType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim();
