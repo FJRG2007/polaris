@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use futures_util::StreamExt;
 use pterm_core::features::FeatureFlag;
@@ -8,14 +7,13 @@ use warp_multi_agent_api as api;
 use super::convert_to::convert_input;
 use super::{ConvertToAPITypeError, RequestParams, ResponseStream};
 use crate::ai::agent::redaction;
-use crate::server::server_api::{AIApiError, ServerApi};
 use crate::server::team_scope::RequestTeamScope;
 use crate::terminal::model::session::SessionType;
 
 pub async fn generate_multi_agent_output(
-    server_api: Arc<ServerApi>,
+    target: Option<PolarTarget>,
     mut params: RequestParams,
-    team_scope: RequestTeamScope,
+    _team_scope: RequestTeamScope,
     cancellation_rx: futures::channel::oneshot::Receiver<()>,
 ) -> Result<ResponseStream, ConvertToAPITypeError> {
     let supported_tools = params
@@ -142,51 +140,107 @@ pub async fn generate_multi_agent_output(
         mcp_context: params.mcp_context.map(Into::into),
     };
 
-    let response_stream = pterm_multi_agent_client::generate_multi_agent_output(
-        server_api.as_ref(),
-        &request,
-        team_scope.team_uid().map(|uid| uid.uid()),
-    )
-    .await;
-    match response_stream {
-        Ok(stream) => {
-            let output_stream = stream
-                .then(|result| async {
-                    match result {
-                        Ok(event) => Ok(event),
-                        Err(error) => Err(convert_multi_agent_client_error(error).await),
-                    }
-                })
-                .take_until(cancellation_rx);
-            Ok(Box::pin(output_stream))
+    // The turn is answered by the signed-in Polaris (`polar_agent`); the
+    // terminal runs the tool calls and sends their results as the next turn.
+    let (client, endpoint) = match target {
+        Some(target) => (target.client, Some(target.endpoint)),
+        None => (polar_http_client(), None),
+    };
+    let output_stream = polar_agent::run(client, endpoint, request)
+        .map(Ok)
+        .take_until(cancellation_rx);
+    Ok(Box::pin(output_stream))
+}
+
+/// One HTTP client for every turn, so connections to the instance are reused.
+fn polar_http_client() -> reqwest::Client {
+    static CLIENT: std::sync::LazyLock<reqwest::Client> =
+        std::sync::LazyLock::new(reqwest::Client::new);
+    CLIENT.clone()
+}
+
+/// Where the assistant's requests go and the client that reaches it.
+pub struct PolarTarget {
+    pub endpoint: polar_agent::Endpoint,
+    pub client: reqwest::Client,
+}
+
+/// The instance and key the assistant's turns go to: the terminal's Polaris
+/// sign-in (Settings > Account). `None` signed out, and the turn says so.
+///
+/// While the usual address does not answer and the relay is on another address
+/// of the same instance (`local_control::relay`, which sends the key there only
+/// after it signs a fresh challenge), the requests follow it, with a client
+/// that trusts the instance's own local CA. The relay goes back to the usual
+/// address after its hold, and the requests with it.
+pub fn polar_endpoint(ctx: &ptermui::AppContext) -> Option<PolarTarget> {
+    #[cfg(feature = "local_fs")]
+    {
+        use ptermui::SingletonEntity as _;
+
+        let account = crate::polaris_sign_in::PolarisSignIn::account(ctx)?;
+        let alternate = ctx
+            .has_singleton_model::<crate::local_control::PolarisRelay>()
+            .then(|| {
+                crate::local_control::PolarisRelay::as_ref(ctx)
+                    .address()
+                    .local
+                    .clone()
+            })
+            .flatten();
+        let pins = account
+            .instance
+            .as_ref()
+            .map(|record| record.local_ca_sha256.clone());
+        if let (Some(origin), Some(pins)) = (alternate, pins) {
+            match local_ca_client(&pins) {
+                Ok(client) => {
+                    return Some(PolarTarget {
+                        endpoint: polar_agent::Endpoint {
+                            origin,
+                            key: account.key,
+                        },
+                        client,
+                    });
+                }
+                Err(error) => log::warn!("Polar: no client for the local address: {error}"),
+            }
         }
-        Err(e) => {
-            let (tx, rx) = async_channel::unbounded();
-            let _ = tx
-                .send(Err(convert_multi_agent_client_error(e).await))
-                .await;
-            Ok(Box::pin(rx))
-        }
+        Some(PolarTarget {
+            endpoint: polar_agent::Endpoint {
+                origin: account.origin,
+                key: account.key,
+            },
+            client: polar_http_client(),
+        })
+    }
+    #[cfg(not(feature = "local_fs"))]
+    {
+        let _ = ctx;
+        None
     }
 }
 
-async fn convert_multi_agent_client_error(
-    error: pterm_multi_agent_client::Error,
-) -> Arc<AIApiError> {
-    let error = match error {
-        pterm_multi_agent_client::Error::Authentication(error)
-        | pterm_multi_agent_client::Error::AmbientHeaders(error) => AIApiError::Other(error),
-        pterm_multi_agent_client::Error::Base64Decode(error) => {
-            AIApiError::Other(anyhow::Error::from(error))
-        }
-        pterm_multi_agent_client::Error::ProtobufDecode(error) => {
-            AIApiError::Other(anyhow::Error::from(error))
-        }
-        pterm_multi_agent_client::Error::EventSource(error) => {
-            AIApiError::from_stream_error("GenerateMultiAgentOutput", *error).await
-        }
-    };
-    Arc::new(error)
+/// A client for the instance's other addresses, built once per set of pins.
+#[cfg(feature = "local_fs")]
+fn local_ca_client(pins: &[String]) -> anyhow::Result<reqwest::Client> {
+    static CLIENT: std::sync::Mutex<Option<(Vec<String>, reqwest::Client)>> =
+        std::sync::Mutex::new(None);
+    let mut cached = CLIENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((known, client)) = cached.as_ref()
+        && known.as_slice() == pins
+    {
+        return Ok(client.clone());
+    }
+    let config = polaris_instance::local_ca_client_config(pins)?;
+    let client = reqwest::Client::builder()
+        .tls_backend_preconfigured(config)
+        .no_proxy()
+        .build()?;
+    *cached = Some((pins.to_vec(), client.clone()));
+    Ok(client)
 }
 
 fn api_keys_with_pterm_credit_fallback_setting(

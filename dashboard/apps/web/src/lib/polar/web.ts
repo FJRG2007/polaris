@@ -271,11 +271,12 @@ export function refusesAi(robotsHeader: string | null, html: string): boolean {
 }
 
 export type PageResult =
-    | { ok: true; url: string; title: string; text: string; truncated: boolean }
+    | { ok: true; url: string; title: string; text: string; truncated: boolean; next: number | null }
     | { ok: false; url: string; text: string };
 
-/** One page, read through the guarded fetch. */
-export async function readPage(address: string): Promise<PageResult> {
+/** One page, read through the guarded fetch: its text from `offset` on, at
+ *  most `PAGE_CHARS` of it, and where the next part starts when it goes on. */
+export async function readPage(address: string, options: { offset?: number } = {}): Promise<PageResult> {
     const url = safeUrl(address);
     if (!url)
         return {
@@ -314,13 +315,16 @@ export async function readPage(address: string): Promise<PageResult> {
         };
     }
     const page = type === "text/plain" ? { title: "", text: raw.trim() } : readableText(raw);
-    const truncated = page.text.length > PAGE_CHARS;
+    const from = Math.max(0, Math.min(options.offset ?? 0, page.text.length));
+    const end = from + PAGE_CHARS;
+    const truncated = page.text.length > end;
     return {
         ok: true,
         url: url.href,
         title: page.title || (hostOf(url.href) ?? url.href),
-        text: truncated ? page.text.slice(0, PAGE_CHARS) : page.text,
-        truncated
+        text: page.text.slice(from, end),
+        truncated,
+        next: truncated ? end : null
     };
 }
 
