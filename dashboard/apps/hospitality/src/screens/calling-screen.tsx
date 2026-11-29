@@ -102,8 +102,8 @@ export function CallingScreen() {
 
     if (failed && board === null) return <LoadFailed message={failed} onRetry={load} />;
     return (
-        <div className="grid min-h-0 min-w-0 flex-1 gap-3 p-3 md:grid-cols-2">
-            <section className="flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-3" aria-labelledby="calling-preparing">
+        <div className="grid min-h-0 min-w-0 flex-1 gap-4 p-4 sm:p-6 md:grid-cols-2">
+            <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4 sm:p-6" aria-labelledby="calling-preparing">
                 <h2 id="calling-preparing" className="flex min-w-0 items-center gap-2 text-xl font-semibold">
                     <ChefHat className="size-6 shrink-0" aria-hidden />
                     <span className="truncate">{t("calling.preparing")}</span>
@@ -115,12 +115,12 @@ export function CallingScreen() {
                 ) : (
                     <ul className="flex flex-wrap gap-3">
                         {board.preparing.map((n) => (
-                            <li key={n.orderId} className="min-w-20 rounded-lg border px-4 py-2 text-center text-4xl font-bold tabular-nums">{n.no}</li>
+                            <li key={n.orderId} className="min-w-20 rounded-lg border border-border bg-surface px-4 py-2 text-center text-4xl font-bold tabular-nums">{n.no}</li>
                         ))}
                     </ul>
                 )}
             </section>
-            <section className="flex min-w-0 flex-col gap-3 rounded-lg border-2 border-green-600 bg-green-50 p-3 dark:bg-green-950/30" aria-labelledby="calling-ready" aria-live="polite">
+            <section className="flex min-w-0 flex-col gap-3 rounded-lg border-2 border-green-600 bg-green-50 p-4 sm:p-6 dark:bg-green-950/30" aria-labelledby="calling-ready" aria-live="polite">
                 <h2 id="calling-ready" className="flex min-w-0 items-center gap-2 text-xl font-semibold text-green-900 dark:text-green-200">
                     <BellRing className="size-6 shrink-0" aria-hidden />
                     <span className="truncate">{t("calling.ready")}</span>

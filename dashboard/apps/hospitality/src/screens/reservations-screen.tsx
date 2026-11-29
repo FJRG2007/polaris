@@ -18,7 +18,7 @@ import type { ReservationsAnswer } from "../actions/reservations";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Hourglass, Phone, Plus, UserX, Users, X } from "lucide-react";
-import { Button, DateInput, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { Badge, Button, DateInput, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
 type View = rules.ReservationView;
 
@@ -121,7 +121,7 @@ export function ReservationsScreen() {
         const table = tableName(r.tableId);
         const open = rules.isOpenReservation(r.status);
         return (
-            <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-background p-3">
+            <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
                     <div className="flex min-w-0 items-center gap-2">
                         <span className="min-w-0 truncate font-semibold" title={r.name}>{r.name}</span>
@@ -130,7 +130,7 @@ export function ReservationsScreen() {
                             {t("reservations.guests", { count: r.partySize })}
                         </span>
                         {late ? <span className="shrink-0 rounded bg-red-100 px-1.5 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">{t("reservations.late")}</span> : null}
-                        {!open ? <span className="shrink-0 rounded bg-muted px-1.5 text-xs">{t(`reservations.status.${r.status}`)}</span> : null}
+                        {!open ? <Badge className="shrink-0">{t(`reservations.status.${r.status}`)}</Badge> : null}
                     </div>
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
                         {r.at ? <span className="tabular-nums">{sameDay(r.at, now) ? format.time(r.at) : format.dateTime(r.at)}</span> : null}
@@ -168,17 +168,25 @@ export function ReservationsScreen() {
         );
     };
     const section = (id: string, title: string, list: View[], empty: string) => (
-        <section className="flex min-w-0 flex-col gap-2" aria-labelledby={id}>
-            <h2 id={id} className="text-base font-semibold">
-                {title} {data ? <span className="tabular-nums text-muted-foreground">({list.length})</span> : null}
-            </h2>
-            {data === null ? <Skeleton className="h-20" /> : list.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : <ul className="flex min-w-0 flex-col gap-2">{list.map(row)}</ul>}
+        <section className="flex min-w-0 flex-col gap-3" aria-labelledby={id}>
+            <div className="flex min-w-0 items-baseline justify-between gap-3">
+                <h2 id={id} className="min-w-0 truncate text-base font-semibold">{title}</h2>
+                {data ? <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>{list.length}</span> : null}
+            </div>
+            {data === null ? (
+                <Skeleton className="h-20" />
+            ) : list.length === 0 ? (
+                <p className={cn(settingType.body, "rounded-lg border border-dashed border-border px-4 py-6 text-center text-muted-foreground")}>{empty}</p>
+            ) : (
+                <ul className="flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">{list.map(row)}</ul>
+            )}
         </section>
     );
 
     return (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-3">
-            <div className="flex min-w-0 flex-wrap gap-2">
+        <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-5xl flex-1 flex-col gap-6 p-4 sm:p-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+                <h1 className="min-w-0 flex-1 basis-48 truncate text-lg font-semibold">{t("tabs.reservations")}</h1>
                 <Button className={TOUCH} disabled={!data?.venueId} onClick={() => setEditing({ kind: "waitlist", party: null })}>
                     <Hourglass aria-hidden />
                     {t("reservations.addWaiting")}

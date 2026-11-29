@@ -83,7 +83,7 @@ export function CustomerDisplay() {
     const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
     if (failed && view === null) return <LoadFailed message={failed} onRetry={load} />;
     return (
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col p-4">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-8">
             <div className="absolute end-3 top-3 w-36">
                 <Select
                     className={TOUCH}
@@ -102,9 +102,9 @@ export function CustomerDisplay() {
                 </div>
             ) : view.state === "paying" ? (
                 <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 pt-12">
-                    <ul className="min-h-0 flex-1 divide-y overflow-y-auto rounded-lg border text-xl" aria-label={view.venueName}>
+                    <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-background text-xl" aria-label={view.venueName}>
                         {view.lines.map((line, i) => (
-                            <li key={i} className="flex min-w-0 items-baseline gap-3 px-4 py-2">
+                            <li key={i} className="flex min-w-0 items-baseline gap-4 px-5 py-3">
                                 <span className="shrink-0 tabular-nums text-muted-foreground">{line.quantity}x</span>
                                 <span className="min-w-0 flex-1 truncate" title={line.name}>{line.name}</span>
                                 <span className="shrink-0 tabular-nums">{format.money(line.total, view.currency)}</span>
@@ -113,7 +113,7 @@ export function CustomerDisplay() {
                     </ul>
                     <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xl">
                         <dt>{t("display.total")}</dt>
-                        <dd className="text-end tabular-nums">{format.money(view.total, view.currency)}</dd>
+                        <dd className="text-end font-semibold tabular-nums">{format.money(view.total, view.currency)}</dd>
                         {view.paid > 0 ? (
                             <>
                                 <dt className="text-muted-foreground">{t("display.paidSoFar")}</dt>
@@ -123,7 +123,7 @@ export function CustomerDisplay() {
                     </dl>
                     <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-3 rounded-lg bg-primary px-5 py-4 text-primary-foreground" aria-live="polite">
                         <span className="text-2xl font-semibold">{t("display.toPay")}</span>
-                        <span className="text-6xl font-bold tabular-nums">{format.money(view.amount, view.currency)}</span>
+                        <span className="min-w-0 break-all text-5xl font-bold tabular-nums sm:text-6xl">{format.money(view.amount, view.currency)}</span>
                     </div>
                 </div>
             ) : (
@@ -133,7 +133,7 @@ export function CustomerDisplay() {
                     {view.change > 0 ? (
                         <p className="flex flex-col items-center gap-1">
                             <span className="text-xl">{t("display.change")}</span>
-                            <span className="text-6xl font-bold tabular-nums">{format.money(view.change, view.currency)}</span>
+                            <span className="min-w-0 break-all text-5xl font-bold tabular-nums sm:text-6xl">{format.money(view.change, view.currency)}</span>
                         </p>
                     ) : null}
                     {view.link && QRCodeSVG ? (

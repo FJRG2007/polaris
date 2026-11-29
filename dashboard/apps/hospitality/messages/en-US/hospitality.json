@@ -83,7 +83,9 @@
         "exportFile": "menu.csv",
         "categoryNotEmpty": "Move or delete its products first.",
         "exportXlsx": "menu.xlsx",
-        "exportCsv": "CSV"
+        "exportCsv": "CSV",
+        "moreActions": "More menu actions",
+        "categories": "Categories"
     },
     "setup": {
         "title": "Set up your venue",
@@ -214,7 +216,8 @@
         "cleanTable": "Clean {name}",
         "closeTable": "Close {name}",
         "mine": "My tables",
-        "booked": "Booked {time} for {name}, {count, plural, one {# guest} other {# guests}}"
+        "booked": "Booked {time} for {name}, {count, plural, one {# guest} other {# guests}}",
+        "rooms": "Rooms"
     },
     "order": {
         "back": "Back to the floor",
@@ -248,7 +251,13 @@
         "change": "Change {name}",
         "move": "Move",
         "fewerGuests": "Fewer guests",
-        "moreGuests": "More guests"
+        "moreGuests": "More guests",
+        "lines": "Items on the check",
+        "noLines": "Tap a product to add it.",
+        "lineActions": "Actions for {name}",
+        "discounts": "Discount",
+        "total": "Total",
+        "moreActions": "More check actions"
     },
     "orders": {
         "tableGone": "That table is no longer on the floor.",
@@ -275,7 +284,9 @@
         "undo": "Undo bump",
         "empty": "Nothing waiting",
         "minutes": "{count} min",
-        "allReady": "All ready"
+        "allReady": "All ready",
+        "count": "{count, plural, one {# ticket} other {# tickets}}",
+        "emptyHint": "New orders show up here as they are sent."
     },
     "till": {
         "openTitle": "Open the register",
@@ -350,7 +361,8 @@
         "taxIn": "Tax {rate} on {base}",
         "taxOn": "Tax {rate} on {base}",
         "cashRounded": "Cash {amount} (rounded {rounding})",
-        "onAccount": "On account {amount}"
+        "onAccount": "On account {amount}",
+        "modeLabel": "How to split"
     },
     "discount": {
         "title": "Discount",

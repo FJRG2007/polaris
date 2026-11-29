@@ -12,7 +12,7 @@ import { Plus, Printer, Trash2 } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { VenuePrinting } from "../lib/printing";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
+import { Button, Input, Select, Skeleton, settingType, useToast } from "@polaris/ui";
 import { addressProblem, normalizeAddress } from "../model/print-schemas";
 import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinterAction, setBackupPrinterAction, setStationPrinterAction, setTillPrinterAction } from "../actions/till";
 
@@ -121,13 +121,13 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
     };
     const problemText = (code: string) => (PROBLEMS.includes(code as never) ? t(`print.problems.${code as (typeof PROBLEMS)[number]}`) : code);
     return (
-        <fieldset className="flex min-w-0 flex-col gap-2">
-            <legend className="text-sm font-medium">{t("print.printers.title")}</legend>
-            <p className="text-xs text-muted-foreground">{t("print.printers.hint")}</p>
+        <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+            <legend className="mb-1 text-sm font-semibold">{t("print.printers.title")}</legend>
+            <p className={settingType.hint}>{t("print.printers.hint")}</p>
             {state === null ? <Skeleton className="h-10" /> : null}
             {state?.printers.length === 0 ? <p className="text-sm text-muted-foreground">{t("print.printers.empty")}</p> : null}
             {state?.printers.map((p) => (
-                <div key={p.id} className="flex min-w-0 items-center gap-2">
+                <div key={p.id} className="flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5">
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm" title={p.name}>{p.name}</span>
                         <span className="truncate text-xs text-muted-foreground" title={p.address}>
@@ -216,7 +216,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                     <Plus aria-hidden /> {t("print.printers.add")}
                 </Button>
             </div>
-            {problem === "invalid" ? <span id="printer-address-hint" className="text-xs text-destructive">{t("print.printers.addressInvalid")}</span> : null}
+            {problem === "invalid" ? <span id="printer-address-hint" className="text-xs text-danger">{t("print.printers.addressInvalid")}</span> : null}
         </fieldset>
     );
 }
