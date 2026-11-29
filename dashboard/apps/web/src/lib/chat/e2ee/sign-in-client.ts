@@ -18,24 +18,43 @@
  */
 
 import type { SignInBody } from "@/lib/chat/e2ee/schemas";
+import { captchaProof } from "@/lib/captcha/client";
+import { CAPTCHA_HEADER } from "@/lib/captcha/shared";
 import type { PasswordKsfVersion } from "@polaris/chat-crypto/password-lock";
 import { settleAfterPassword } from "@/lib/chat/e2ee/account-key-client";
 import * as passwordLock from "@/lib/chat/e2ee/password-worker-client";
 
 const ROUTE = "/api/e2ee/sign-in";
+const PROVEN_OPS: ReadonlySet<SignInBody["op"]> = new Set(["sign-in-start", "verify-start", "adopt-finish"]);
 
 async function post<T>(body: SignInBody): Promise<T | null> {
     try {
+        // The steps the server holds to the sign-in check (handlers.ts `captchaRefused`).
+        const proof = PROVEN_OPS.has(body.op) && "email" in body ? await captchaProof(body.email) : null;
         const response = await fetch(ROUTE, {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", ...(proof ? { [CAPTCHA_HEADER]: proof } : {}) },
             credentials: "same-origin",
             body: JSON.stringify(body)
         });
+        if (response.status === 403 && PROVEN_OPS.has(body.op)) {
+            const answer = (await response.json().catch(() => null)) as { error?: unknown } | null;
+            if (answer?.error === "captcha") checkRefusedAt = Date.now();
+        }
         return response.ok ? ((await response.json()) as T) : null;
     } catch {
         return null;
     }
+}
+
+let checkRefusedAt = 0;
+
+/**
+ * Whether the sign-in check refused the last OPAQUE sign-in this tab tried,
+ * rather than the password: the form then says so instead of "wrong password".
+ */
+export function refusedByCheck(): boolean {
+    return Date.now() - checkRefusedAt < 60_000;
 }
 
 interface Started {
@@ -119,6 +138,7 @@ export async function signInWithOpaque(
     password: string,
     onStretching?: () => void
 ): Promise<{ challenged: boolean } | null> {
+    checkRefusedAt = 0;
     try {
         const started = await passwordLock.startPasswordLogin(password);
         const step = await post<Started>({

@@ -7,7 +7,7 @@ Type=Application
 Name=PolarisTerminal
 GenericName=TerminalEmulator
 
-Exec=polaris-terminal-terminal-oss %U
+Exec=polaris-terminal-stable %U
 StartupWMClass=dev.polaris.PolarisTerminal
 
 Keywords=shell;prompt;command;commandline;cmd;

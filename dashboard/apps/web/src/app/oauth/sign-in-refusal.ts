@@ -9,26 +9,31 @@
  * keeps the one "wrong email or password" sentence, so the screen tells nobody
  * which accounts exist.
  */
-export type SignInRefusal = "credentials" | "address" | "throttled" | "failed";
+
+import { CAPTCHA_REFUSED } from "@/lib/captcha/shared";
+export type SignInRefusal = "credentials" | "address" | "throttled" | "failed" | "captcha";
 
 export function signInRefusal(
     error: { code?: string; status?: number } | null | undefined
 ): SignInRefusal | null {
     if (!error) return null;
     if (error.code === "INVALID_ORIGIN") return "address";
+    // The sign-in check refused the request before the password was looked at.
+    if (error.code === CAPTCHA_REFUSED) return "captcha";
     if (error.status === 429) return "throttled";
     if ((error.status ?? 0) >= 500) return "failed";
     return "credentials";
 }
 
 type AuthWords = (
-    key: "login.invalid" | "login.wrongAddress" | "login.throttled" | "login.failed",
+    key: "login.invalid" | "login.wrongAddress" | "login.throttled" | "login.failed" | "captcha.refused",
     values?: { address: string }
 ) => string;
 
 /** The sentence for a refusal. The address one names where sign-in does work. */
 export async function refusalMessage(refusal: SignInRefusal, t: AuthWords): Promise<string> {
     if (refusal === "credentials") return t("login.invalid");
+    if (refusal === "captcha") return t("captcha.refused");
     if (refusal === "throttled") return t("login.throttled");
     if (refusal === "failed") return t("login.failed");
     const { signInAddressAction } = await import("./sign-in-address");

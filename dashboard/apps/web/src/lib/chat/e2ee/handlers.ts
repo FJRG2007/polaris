@@ -97,6 +97,20 @@ async function releasedEnvelope(userId: string): Promise<{ akVersion: number; en
     return found ? { akVersion: found.akVersion, envelope: text(found.envelope) } : null;
 }
 
+/**
+ * The sign-in check (docs/auth-captcha.md) on every step that tests a password
+ * before there is a session: the sign-in and verify starts (each guess needs
+ * one) and the adopt finish (it compares the typed password). Lazily imported:
+ * it reaches the database.
+ */
+async function captchaRefused(request: Request, address: string, email: string): Promise<NextResponse | null> {
+    const { checkCaptcha } = await import("@/lib/captcha/guard");
+    const { CAPTCHA_HEADER, decodeProof } = await import("@/lib/captcha/shared");
+    const proof = decodeProof(request.headers.get(CAPTCHA_HEADER));
+    const verdict = await checkCaptcha({ proof, ip: address === "unknown" ? null : address, identifier: email });
+    return verdict.ok ? null : json({ error: "captcha", reason: verdict.reason }, 403);
+}
+
 export async function handleSignIn(request: Request): Promise<Response> {
     const parsed = signInBody.safeParse(await readBody(request));
     // With the kill switch the sign-in itself stays, for the accounts already on
@@ -112,6 +126,8 @@ export async function handleSignIn(request: Request): Promise<Response> {
         switch (body.op) {
             case "sign-in-start":
             case "verify-start": {
+                const unproven = await captchaRefused(request, address, body.email);
+                if (unproven) return unproven;
                 const refusal = await limited([
                     [`e2ee-sign-in-address:${address}`, PER_ADDRESS],
                     [`e2ee-sign-in:${body.email}`, PER_ACCOUNT]
@@ -156,6 +172,10 @@ export async function handleSignIn(request: Request): Promise<Response> {
                 });
             }
             case "adopt-finish": {
+                // It checks the typed password against the stored one, so it
+                // is held to the same sign-in check as a sign-in.
+                const unproven = await captchaRefused(request, address, body.email);
+                if (unproven) return unproven;
                 const refusal = await limited([
                     [`e2ee-sign-in-address:${address}`, PER_ADDRESS],
                     [`e2ee-adopt:${body.email}`, PER_ACCOUNT]

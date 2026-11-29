@@ -7,6 +7,7 @@
  */
 
 import { useState, type FormEvent } from "react";
+import { captchaProof } from "@/lib/captcha/client";
 import { formatInviteCode, INVITE_CODE_LENGTH, normalizeInviteCode } from "@polaris/core";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
 import { AcceptInviteForm } from "./accept-invite-form";
@@ -26,7 +27,7 @@ export function InviteCodeForm() {
         event.preventDefault();
         setPending(true);
         setError(null);
-        const result = await lookupInviteCodeAction(normalized);
+        const result = await lookupInviteCodeAction(normalized, await captchaProof());
         setPending(false);
         if (result.error || !result.invite) {
             setError(result.error ?? t("invite.codeNoMatch"));
