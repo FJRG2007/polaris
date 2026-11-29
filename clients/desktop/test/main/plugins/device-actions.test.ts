@@ -69,12 +69,37 @@ describe("device actions", () => {
         expect(await actions.save({ ...action, steps: [{ kind: "run", file: "relative.exe", args: [] }] })).toBe(false);
     });
 
+    it("adds an imported profile's actions turned off: a press runs nothing until it is turned on, then asks first", async () => {
+        const { log, runner, sleep } = fakes();
+        let asked = 0;
+        let stored: ActionStore | null = null;
+        const actions = new DeviceActions({ read: async () => null, write: async (store) => void (stored = store), confirm: async () => (asked++, true), runner, sleep });
+        const imported = { id: "imp1", name: "From a file", steps: [{ kind: "website", url: "https://example.com/" }] };
+        expect(await actions.addImported([imported])).toBe(true);
+        expect((await actions.list())[0]).toMatchObject({ id: "imp1", disabled: true, confirmed: false });
+        expect(await actions.run("imp1")).toBe("disabled");
+        expect(asked).toBe(0);
+        expect(log).toEqual([]);
+        expect(await actions.enable("imp1")).toBe(true);
+        expect(stored!.disabled).toEqual({});
+        expect(await actions.run("imp1")).toBe("ran");
+        expect(asked).toBe(1);
+        expect(log).toEqual(["0 web https://example.com/"]);
+        expect(await actions.enable("gone")).toBe(false);
+        // A clash or a step that does not fit adds none of them.
+        expect(await actions.addImported([{ ...imported, id: "imp2" }, imported])).toBe(false);
+        expect(await actions.addImported([{ ...imported, id: "imp3", steps: [{ kind: "run", file: "cmd.exe", args: [] }] }])).toBe(false);
+        expect((await actions.all()).map((item) => item.id)).toEqual(["imp1"]);
+        expect(await actions.room()).toBe(199);
+        expect(readActionStore({ actions: [imported], disabled: { imp1: true, gone: true } }).disabled).toEqual({ imp1: true });
+    });
+
     it("drops stored entries that no longer fit and the answers of actions that are gone", () => {
         const store = readActionStore({ actions: [action, { id: "x", name: "bad", steps: [{ kind: "run", file: "obs" }] }, action], confirmed: { rec: "a", gone: "b" }, on: { gone: true } });
         expect(store.actions.map((item) => item.id)).toEqual(["rec"]);
         expect(store.confirmed).toEqual({ rec: "a" });
         expect(store.on).toEqual({});
-        expect(readActionStore("garbage")).toEqual({ actions: [], confirmed: {}, on: {} });
+        expect(readActionStore("garbage")).toEqual({ actions: [], confirmed: {}, on: {}, disabled: {} });
     });
 
     it("maps hotkeys to Windows key codes and says each step plainly", () => {

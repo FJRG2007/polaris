@@ -22,13 +22,19 @@ import {
     comparePluginVersions,
     readPluginSettingChange,
     applyPluginProfileRequest,
+    exportPluginProfile,
+    importPluginProfile,
+    pluginProfileTransferSchema,
+    MAX_PLUGIN_PROFILE_FILE_BYTES,
     choosePluginProfile,
     holdPluginProfile,
     pluginProfileRequestSchema,
     pluginProfileValues,
     DEFAULT_PLUGIN_PROFILE,
     NO_PLUGIN_PROFILE_HOLD,
+    type DeviceAction,
     type PluginProfileError,
+    type PluginProfileImportError,
     type PluginProfileHold,
     type PluginProfiles,
     type PluginProfileSignals,
@@ -117,10 +123,38 @@ export interface ManagerOptions {
     readonly profileReads?: PluginProfilesView["reads"];
     /** A created profile's id. */
     readonly profileId?: () => string;
+    /**
+     * Saving a profile to a file and reading one back, through the system's
+     * dialogs; profiles are not moved by file when left out.
+     */
+    readonly profileFiles?: ProfileFiles;
+}
+
+/** A profile's name as a file name on any system: no separators, reserved or control characters. */
+export function profileFileName(name: string): string {
+    const cleaned = name.replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, "-").replace(/^[\s.-]+|[\s.]+$/g, "");
+    return cleaned.slice(0, 60) || "profile";
+}
+
+/** The system's save and open dialogs and the custom actions, as a profile file needs them. */
+export interface ProfileFiles {
+    /** Ask where to save `text`, suggesting `name`: false when the person cancelled. */
+    save(name: string, text: string): Promise<boolean>;
+    /** Ask for a file and read it, at most `limit` bytes: null when the person cancelled, "too-big" over the limit. */
+    open(limit: number): Promise<string | null | "too-big">;
+    /** A new custom action's id. */
+    actionId(): string;
+    readonly actions: {
+        all(): Promise<DeviceAction[]>;
+        room(): Promise<number>;
+        addImported(actions: readonly DeviceAction[]): Promise<boolean>;
+    };
 }
 
 /** What a profile request answers: done (and the profile it was about), or why not. */
-export type ProfileResult = { readonly ok: true; readonly id: string | null } | { readonly ok: false; readonly error: PluginProfileError | "bad-request" | "unknown" };
+export type ProfileResult =
+    | { readonly ok: true; readonly id: string | null }
+    | { readonly ok: false; readonly error: PluginProfileError | PluginProfileImportError | "bad-request" | "unknown" | "cancelled" | "too-big" | "failed" };
 
 /** What no app has told yet: nothing is running and no call is on. */
 export const NO_PROFILE_SIGNALS: PluginProfileSignals = { call: false, meeting: null, games: [], front: null };
@@ -425,8 +459,54 @@ export function createPluginManager(options: ManagerOptions) {
             list: profiles.list.map(({ id, name, rules }) => ({ id, name, rules })),
             manual: profiles.manual,
             active: hold.active ?? { id: DEFAULT_PLUGIN_PROFILE, reason: "default", subject: null },
-            reads: options.profileReads ?? { meeting: false, front: false }
+            reads: options.profileReads ?? { meeting: false, front: false },
+            transfer: options.profileFiles !== undefined
         };
+    }
+
+    /**
+     * One profile saved to a file, or a file read back as a new profile. The
+     * dialogs wait for the person, so only the read and the write are queued
+     * with the other changes; an import's actions arrive turned off.
+     */
+    async function transferProfile(id: string, request: { op: "export"; profile: string } | { op: "import" }): Promise<ProfileResult> {
+        const files = options.profileFiles;
+        if (!files) return { ok: false, error: "unknown" };
+        const plugin = (await readInstalled(options.dir)).plugins[id];
+        const manifest = plugin ? await manifestOf(id, plugin.version) : null;
+        if (!manifest?.profiles) return { ok: false, error: "unknown" };
+        try {
+            if (request.op === "export") {
+                const file = await serial(async () =>
+                    exportPluginProfile(id, manifest.settings, await readPluginSettings(options.dir, manifest), (await profileState(manifest)).profiles, request.profile, await files.actions.all())
+                );
+                if (!file) return { ok: false, error: "not-found" };
+                return (await files.save(profileFileName(file.name), `${JSON.stringify(file, null, 2)}\n`)) ? { ok: true, id: request.profile } : { ok: false, error: "cancelled" };
+            }
+            const text = await files.open(MAX_PLUGIN_PROFILE_FILE_BYTES);
+            if (text === null) return { ok: false, error: "cancelled" };
+            if (text === "too-big") return { ok: false, error: "too-big" };
+            let raw: unknown;
+            try {
+                raw = JSON.parse(text);
+            } catch {
+                return { ok: false, error: "not-a-profile" };
+            }
+            return await serial(async (): Promise<ProfileResult> => {
+                const state = await profileState(manifest);
+                const outcome = importPluginProfile(id, manifest.settings, state.profiles, raw, { actions: await files.actions.room() }, profileId, files.actionId);
+                if (!outcome.ok) return outcome;
+                if (outcome.actions.length > 0 && !(await files.actions.addImported(outcome.actions))) return { ok: false, error: "failed" };
+                await writePluginProfilesFile(options.dir, id, outcome.profiles);
+                state.profiles = outcome.profiles;
+                state.hold = NO_PLUGIN_PROFILE_HOLD;
+                supervisor.settings(id, await runningSettings(manifest));
+                changed();
+                return { ok: true, id: outcome.id };
+            });
+        } catch {
+            return { ok: false, error: "failed" };
+        }
     }
 
     async function reconcile(): Promise<void> {
@@ -667,6 +747,8 @@ export function createPluginManager(options: ManagerOptions) {
 
         /** Create, rename, delete, set the rules of, or pick one of a plugin's profiles (`pluginProfileRequestSchema`). */
         profile(id: string, raw: unknown): Promise<ProfileResult> {
+            const transfer = pluginProfileTransferSchema.safeParse(raw);
+            if (transfer.success) return transferProfile(id, transfer.data);
             const parsed = pluginProfileRequestSchema.safeParse(raw);
             if (!parsed.success) return Promise.resolve({ ok: false, error: "bad-request" });
             return serial(async (): Promise<ProfileResult> => {

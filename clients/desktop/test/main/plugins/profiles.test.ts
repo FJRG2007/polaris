@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PluginChild } from "@/main/plugins/supervisor";
 import { GLANCE_SOURCE, parseGlance } from "@/main/game-detect";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createPluginManager, NO_PROFILE_SIGNALS } from "@/main/plugins/manager";
+import { createPluginManager, NO_PROFILE_SIGNALS, profileFileName, type ProfileFiles } from "@/main/plugins/manager";
 import type { PluginProfileSignals, UsbDevice } from "@polaris/core/device-plugins";
 import { meetingProgram, watchProfileSignals, PROFILE_GLANCE_MS } from "@/main/plugins/profile-signals";
 import { catalogOf, entryFor, fakeFetch, fixturePackage, manifest, PACKAGE_URL, sign, TEST_KEYS } from "./fixtures";
@@ -22,7 +22,7 @@ afterEach(async () => {
     for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-async function setup() {
+async function setup(profileFiles?: ProfileFiles) {
     const dir = await mkdtemp(join(tmpdir(), "plugins-profiles-"));
     dirs.push(dir);
     const bytes = fixturePackage(PROFILED);
@@ -40,6 +40,7 @@ async function setup() {
         now: () => clock,
         profileId: () => `p${++ids}`,
         profileReads: { meeting: true, front: true },
+        ...(profileFiles ? { profileFiles } : {}),
         fork: (): PluginChild => ({ postMessage: (message) => sent.push(message), kill: () => undefined, onMessage: () => undefined, onExit: () => undefined }),
         call: async () => null,
         devices: () => [DEVICE]
@@ -52,7 +53,64 @@ async function setup() {
 
 const view = async (manager: Awaited<ReturnType<typeof setup>>["manager"]) => (await manager.snapshot()).installed[0]?.profiles;
 
+function fakeFiles() {
+    const saved: { name: string; text: string }[] = [];
+    const added: unknown[][] = [];
+    let next: string | null | "too-big" = null;
+    let ids = 0;
+    const files: ProfileFiles = {
+        save: async (name, text) => (saved.push({ name, text }), true),
+        open: async () => next,
+        actionId: () => `imported-${++ids}`,
+        actions: {
+            all: async () => [{ id: "mine", name: "Mine", steps: [{ kind: "website", url: "https://example.com/" }] }],
+            room: async () => 10,
+            addImported: async (actions) => (added.push([...actions]), true)
+        }
+    };
+    return { files, saved, added, choose: (text: string | null | "too-big") => (next = text) };
+}
+
 describe("device plugin profiles in the app", () => {
+    it("saves a profile to a file and reads one back as a new profile, its actions handed over to arrive turned off", async () => {
+        const fake = fakeFiles();
+        const { manager } = await setup(fake.files);
+        expect(await view(manager)).toMatchObject({ transfer: true });
+        await manager.profile("fixture-mixer", { op: "create", name: "Gaming: night/1" });
+        await manager.profile("fixture-mixer", { op: "pick", profile: "p1" });
+        await manager.setSetting("fixture-mixer", "knob1", "games");
+
+        expect(await manager.profile("fixture-mixer", { op: "export", profile: "p1" })).toEqual({ ok: true, id: "p1" });
+        expect(fake.saved[0]?.name).toBe("Gaming- night-1");
+        const file = JSON.parse(fake.saved[0]!.text);
+        expect(file).toMatchObject({ format: "polaris-device-profile", plugin: "fixture-mixer", name: "Gaming: night/1", values: { knob1: "games" }, actions: [] });
+        expect(file.values).not.toHaveProperty("lights");
+
+        fake.choose(JSON.stringify({ ...file, actions: [{ id: "x", name: "X", steps: [{ kind: "website", url: "https://example.com/x" }] }] }));
+        expect(await manager.profile("fixture-mixer", { op: "import" })).toEqual({ ok: true, id: "p2" });
+        expect((await view(manager))?.list.map((item) => item.name)).toEqual(["Gaming: night/1", "Gaming: night/1 (2)"]);
+        // The file's action runs on no control of it, so it is not added.
+        expect(fake.added).toEqual([]);
+
+        fake.choose(null);
+        expect(await manager.profile("fixture-mixer", { op: "import" })).toEqual({ ok: false, error: "cancelled" });
+        fake.choose("too-big");
+        expect(await manager.profile("fixture-mixer", { op: "import" })).toEqual({ ok: false, error: "too-big" });
+        fake.choose("{not json");
+        expect(await manager.profile("fixture-mixer", { op: "import" })).toEqual({ ok: false, error: "not-a-profile" });
+        fake.choose(JSON.stringify({ ...file, plugin: "other-plugin" }));
+        expect(await manager.profile("fixture-mixer", { op: "import" })).toEqual({ ok: false, error: "other-plugin" });
+        expect(await manager.profile("fixture-mixer", { op: "export", profile: "gone" })).toEqual({ ok: false, error: "not-found" });
+    });
+
+    it("moves no profile by file in an app without the dialogs, and names any profile as a file", async () => {
+        const { manager } = await setup();
+        expect(await view(manager)).toMatchObject({ transfer: false });
+        expect(await manager.profile("fixture-mixer", { op: "import" })).toEqual({ ok: false, error: "unknown" });
+        expect(profileFileName(" ..CON?<>|\\\u0007. ")).toBe("CON-");
+        expect(profileFileName("...")).toBe("profile");
+    });
+
     it("keeps the settings as they were as Default, and a new profile's changes in its own file", async () => {
         const { manager, dir, lastSettings } = await setup();
         expect(await manager.setSetting("fixture-mixer", "knob1", "music")).toEqual({ lights: true, knob1: "music" });
