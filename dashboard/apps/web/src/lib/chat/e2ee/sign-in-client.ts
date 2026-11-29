@@ -37,10 +37,24 @@ async function post<T>(body: SignInBody): Promise<T | null> {
             credentials: "same-origin",
             body: JSON.stringify(body)
         });
+        if (response.status === 403 && PROVEN_OPS.has(body.op)) {
+            const answer = (await response.json().catch(() => null)) as { error?: unknown } | null;
+            if (answer?.error === "captcha") checkRefusedAt = Date.now();
+        }
         return response.ok ? ((await response.json()) as T) : null;
     } catch {
         return null;
     }
+}
+
+let checkRefusedAt = 0;
+
+/**
+ * Whether the sign-in check refused the last OPAQUE sign-in this tab tried,
+ * rather than the password: the form then says so instead of "wrong password".
+ */
+export function refusedByCheck(): boolean {
+    return Date.now() - checkRefusedAt < 60_000;
 }
 
 interface Started {
@@ -124,6 +138,7 @@ export async function signInWithOpaque(
     password: string,
     onStretching?: () => void
 ): Promise<{ challenged: boolean } | null> {
+    checkRefusedAt = 0;
     try {
         const started = await passwordLock.startPasswordLogin(password);
         const step = await post<Started>({
