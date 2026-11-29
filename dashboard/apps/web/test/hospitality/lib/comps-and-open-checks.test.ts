@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
     audit: vi.fn(async () => undefined),
     service: { rooms: [] as unknown[], orders: [] as unknown[] },
-    tx: { hospitalityOrderLine: { updateMany: vi.fn(async () => ({ count: 1 })) }, hospitalityOrder: { update: vi.fn(async () => ({})) } }
+    tx: { hospitalityOrderLine: { updateMany: vi.fn(async () => ({ count: 1 })) }, hospitalityOrder: { update: vi.fn(async () => ({})), findUnique: vi.fn(async () => null) } }
 }));
 
 vi.mock("@polaris/db", () => ({

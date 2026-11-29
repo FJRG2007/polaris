@@ -1,0 +1,170 @@
+/**
+ * The one place a check's prices come from on the server: the price of a
+ * product in an area (catalogue -> venue -> area), the area's surcharge, the
+ * promotions on the check, and what moving a check to another area changes.
+ * Every write that changes what a check holds calls `repriceOrder` inside its
+ * own transaction, so the promotion on each line is always the one the
+ * stored lines earn.
+ */
+
+import { z } from "zod";
+import { readModifiers } from "./orders";
+import { Prisma, prisma } from "@polaris/db";
+import { areaItem, type AreaItem } from "../model/area-menu";
+import { venueZone } from "../model/availability";
+import { lineTotal, unitWithModifiers, type PricedModifier } from "../model/pricing";
+import { applyPromotions, surchargeOf, type Promotion, type PromoLine } from "../model/promotions";
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+export const AREA_SELECT = { id: true, menuMode: true, surchargeKind: true, surchargeValue: true, minimumSpend: true } as const;
+export type AreaPricing = { id: string; menuMode: string; surchargeKind: string; surchargeValue: number; minimumSpend: number };
+
+/** The area a table belongs to (through its room), or null for none / a takeaway. */
+export async function areaOfTable(db: Db, tableId: string | null): Promise<AreaPricing | null> {
+    if (!tableId) return null;
+    const table = await db.hospitalityTable.findUnique({ where: { id: tableId }, select: { room: { select: { areaId: true } } } });
+    const areaId = table?.room.areaId;
+    if (!areaId) return null;
+    return db.hospitalityArea.findUnique({ where: { id: areaId }, select: AREA_SELECT });
+}
+
+export interface ProductRow {
+    readonly id: string;
+    readonly price: number;
+    readonly available: boolean;
+    readonly areaId: string | null;
+    readonly schedule?: unknown;
+}
+
+/** Every product of `ids` as `area` sells it: one query per layer, never one per product. */
+export async function itemsInArea(db: Db, venueId: string, area: AreaPricing | null, products: readonly ProductRow[]): Promise<Map<string, AreaItem>> {
+    const ids = products.map((p) => p.id);
+    const [venue, own] = await Promise.all([
+        db.hospitalityPriceOverride.findMany({ where: { venueId, productId: { in: ids } }, select: { productId: true, price: true, available: true } }),
+        area ? db.hospitalityAreaOverride.findMany({ where: { areaId: area.id, productId: { in: ids } }, select: { productId: true, price: true, available: true, listed: true } }) : Promise.resolve([])
+    ]);
+    const venueBy = new Map(venue.map((o) => [o.productId, o]));
+    const ownBy = new Map(own.map((o) => [o.productId, o]));
+    return new Map(products.map((p) => [p.id, areaItem(p, area, venueBy.get(p.id) ?? null, ownBy.get(p.id) ?? null)]));
+}
+
+const slotsSchema = z.array(z.object({ productIds: z.array(z.string()).default([]), categoryIds: z.array(z.string()).default([]) })).catch([]);
+
+/** A stored promotion row as the model reads it; unreadable slots read as none. */
+export function readPromotion(row: Omit<Promotion, "slots"> & { slots: unknown }): Promotion {
+    return { ...row, slots: slotsSchema.parse(row.slots ?? []) };
+}
+
+export const PROMOTION_SELECT = {
+    id: true, name: true, kind: true, value: true, buy: true, pay: true, productIds: true, categoryIds: true, slots: true, days: true,
+    fromMinute: true, toMinute: true, startsOn: true, endsOn: true, channels: true, code: true, manual: true, active: true, position: true
+} as const;
+
+/**
+ * Works the promotions on an open check out again and stores what changed.
+ * Once any payment is taken the promotions stay as they were: a payment is
+ * never left owing more, or less, than the check it paid.
+ */
+export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+    const order = await tx.hospitalityOrder.findUnique({
+        where: { id: orderId },
+        select: {
+            venueId: true, tableId: true, promoCode: true, promoIds: true, status: true,
+            payments: { select: { id: true }, take: 1 },
+            lines: { select: { id: true, productId: true, unitPrice: true, quantity: true, modifiers: true, discount: true, status: true, createdAt: true, promoOff: true, promoName: true } }
+        }
+    });
+    if (!order || order.payments.length > 0 || order.status === "paid" || order.status === "void") return;
+    const [promotions, venue, products] = await Promise.all([
+        tx.hospitalityPromotion.findMany({ where: { venueId: order.venueId, active: true }, select: PROMOTION_SELECT, orderBy: { position: "asc" }, take: 200 }),
+        tx.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { promoStacking: true, timeZone: true, country: true } }),
+        tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } })
+    ]);
+    const category = new Map(products.map((p) => [p.id, p.categoryId]));
+    const lines: PromoLine[] = order.lines.map((l) => ({
+        id: l.id,
+        productId: l.productId,
+        categoryId: l.productId ? (category.get(l.productId) ?? null) : null,
+        unitPrice: l.unitPrice,
+        quantity: l.quantity,
+        modifiers: readModifiers(l.modifiers),
+        discount: l.discount,
+        status: l.status,
+        orderedAt: l.createdAt.getTime()
+    }));
+    const result = applyPromotions(lines, promotions.map(readPromotion), {
+        channel: order.tableId ? "dineIn" : "takeaway",
+        zone: venueZone(venue ?? {}),
+        code: order.promoCode,
+        manualIds: order.promoIds,
+        stacking: venue?.promoStacking
+    });
+    for (const line of order.lines) {
+        const next = result.lines.get(line.id) ?? { off: 0, name: "" };
+        if (next.off === line.promoOff && next.name === line.promoName) continue;
+        await tx.hospitalityOrderLine.update({ where: { id: line.id }, data: { promoOff: next.off, promoName: next.name } });
+    }
+}
+
+export interface RepriceChange {
+    readonly lineId: string;
+    readonly name: string;
+    readonly quantity: number;
+    readonly before: number;
+    readonly after: number;
+    readonly unitPrice: number;
+    readonly surcharge: number;
+}
+
+export interface MovePreview {
+    /** Lines not yet sent whose price changes in the new area. */
+    readonly changes: readonly RepriceChange[];
+    /** after - before over those lines (cents, may be negative). */
+    readonly difference: number;
+    /** Lines already sent: they keep their price. */
+    readonly keptSent: number;
+}
+
+/**
+ * What moving the lines of a check from its area to `to` would change: only
+ * lines still unsent are repriced, at the new area's price and surcharge.
+ * A product the new area does not sell keeps its price.
+ */
+export async function previewReprice(
+    db: Db,
+    venueId: string,
+    lines: ReadonlyArray<{ id: string; productId: string | null; name: string; unitPrice: number; quantity: number; modifiers: unknown; discount: unknown; status: string; sentAt: Date | null; surcharge: number; remakeOf: string | null }>,
+    to: AreaPricing | null
+): Promise<MovePreview> {
+    const open = lines.filter((l) => l.status === "pending" && l.sentAt === null && l.productId !== null && l.remakeOf === null);
+    const sent = lines.filter((l) => l.status !== "void" && !open.includes(l)).length;
+    if (open.length === 0) return { changes: [], difference: 0, keptSent: sent };
+    const products = await db.hospitalityProduct.findMany({
+        where: { id: { in: [...new Set(open.map((l) => l.productId as string))] } },
+        select: { id: true, price: true, available: true, areaId: true }
+    });
+    const items = await itemsInArea(db, venueId, to, products);
+    const changes: RepriceChange[] = [];
+    for (const line of open) {
+        const item = items.get(line.productId as string);
+        if (!item) continue;
+        const modifiers: PricedModifier[] = readModifiers(line.modifiers);
+        const priced = { unitPrice: item.price, quantity: line.quantity, taxRateBp: 0, modifiers };
+        const surcharge = surchargeOf(unitWithModifiers(priced), line.quantity, to);
+        if (item.price === line.unitPrice && surcharge === line.surcharge) continue;
+        const was = { ...priced, unitPrice: line.unitPrice, surcharge: line.surcharge, discount: null };
+        const now = { ...priced, surcharge, discount: null };
+        changes.push({ lineId: line.id, name: line.name, quantity: line.quantity, before: lineTotal(was), after: lineTotal(now), unitPrice: item.price, surcharge });
+    }
+    return { changes, difference: changes.reduce((s, c) => s + c.after - c.before, 0), keptSent: sent };
+}
+
+/** Applies a preview's new prices inside the move's transaction. */
+export async function applyReprice(tx: Prisma.TransactionClient, preview: MovePreview): Promise<void> {
+    for (const c of preview.changes) {
+        // Only while still unsent: a line fired between the preview and now keeps its price.
+        await tx.hospitalityOrderLine.updateMany({ where: { id: c.lineId, status: "pending", sentAt: null }, data: { unitPrice: c.unitPrice, surcharge: c.surcharge } });
+    }
+}
+

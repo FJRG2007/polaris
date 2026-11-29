@@ -98,7 +98,7 @@ export type HandoverTarget = z.infer<typeof handoverTarget>;
 export const handoverInput = z.object({ venueId: id, orderIds: z.array(id).min(1).max(500), to: handoverTarget });
 export type HandoverInput = z.infer<typeof handoverInput>;
 
-export const moveInput = z.object({ orderId: id, tableId: id, version });
+export const moveInput = z.object({ orderId: id, tableId: id, version, confirmed: z.boolean().optional() });
 
 export const splitInput = z.object({
     orderId: id,

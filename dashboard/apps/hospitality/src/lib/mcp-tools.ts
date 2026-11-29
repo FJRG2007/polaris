@@ -9,6 +9,9 @@
 
 import { prisma } from "@polaris/db";
 import { hospitalityT } from "./i18n";
+import { readReport } from "./reports";
+import { changeBp } from "../model/report-shape";
+import { reportInput } from "../model/report-ranges";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppMcpToolHandler = AppHostTypes["AppMcpToolHandler"];
@@ -65,7 +68,55 @@ const availability: AppMcpToolHandler = async (input) => {
     return { output: { productId: product.id, name: product.name, available: override?.available ?? product.available } };
 };
 
+/** The most products one sales answer lists, best sellers first. */
+const MAX_PRODUCTS = 50;
+
+/**
+ * Sales over a period at one venue (or the first): the totals, what the same
+ * stretch before made, and the best sellers. Amounts in cents.
+ */
+const sales: AppMcpToolHandler = async (input) => {
+    const parsed = reportInput.safeParse({
+        venueId: str(input.venueId),
+        preset: str(input.period) ?? (str(input.from) ? "custom" : "today"),
+        from: str(input.from) ?? undefined,
+        to: str(input.to) ?? str(input.from) ?? undefined
+    });
+    if (!parsed.success) return { refused: (await hospitalityT())("errors.checkInput") };
+    const report = await readReport(parsed.data);
+    if (!report) return { refused: (await hospitalityT())("service.noFloor") };
+    const totals = report.totals;
+    const change = changeBp(totals.sales, report.previous.sales);
+    return {
+        output: {
+            venueId: report.venue.id,
+            venue: report.venue.name,
+            currency: report.venue.currency,
+            from: report.range.from,
+            to: report.range.to,
+            timeZone: report.range.zone,
+            sales: totals.sales,
+            net: totals.net,
+            checks: totals.orders,
+            covers: totals.covers,
+            averageCheck: totals.averageCheck,
+            tips: totals.tips,
+            discounts: totals.discounts,
+            comps: totals.comps,
+            promotions: totals.promotions,
+            serviceCharge: totals.service,
+            voids: totals.voids.amount,
+            refunds: totals.refunded,
+            previousSales: report.previous.sales,
+            changePercent: change === null ? 0 : change / 100,
+            count: Math.min(report.products.length, MAX_PRODUCTS),
+            items: report.products.slice(0, MAX_PRODUCTS).map((p) => ({ name: p.name, category: p.category ?? "", quantity: p.quantity, gross: p.gross }))
+        }
+    };
+};
+
 export const hospitalityMcpTools: Readonly<Record<string, AppMcpToolHandler>> = {
     hospitality_open_orders: openOrders,
-    hospitality_product_availability: availability
+    hospitality_product_availability: availability,
+    hospitality_sales: sales
 };
