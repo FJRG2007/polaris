@@ -128,8 +128,8 @@ const VENUE_SELECT = {
  * The venue a screen works on: the one asked for when it exists, else the
  * first. One indexed row, for screens that need the venue and not its menu.
  */
-export async function resolveVenue(venueId: string | null): Promise<{ id: string; currency: string; cashRoundingCents: number } | null> {
-    const select = { id: true, currency: true, cashRoundingCents: true } as const;
+export async function resolveVenue(venueId: string | null): Promise<{ id: string; currency: string; cashRoundingCents: number; country: string } | null> {
+    const select = { id: true, currency: true, cashRoundingCents: true, country: true } as const;
     const own = venueId ? await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select }) : null;
     return own ?? prisma.hospitalityVenue.findFirst({ select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
 }

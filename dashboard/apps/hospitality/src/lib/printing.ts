@@ -29,6 +29,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { ticketDocumentSchema, ticketToPrint, type PrintBlock } from "@polaris/core/receipt-print";
 import { lineTotal } from "../model/pricing";
+import { methodKey } from "../model/till-schemas";
 import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
@@ -263,7 +264,7 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
             unconfirmed: t("print.refund.unconfirmed"),
             reason: t("print.refund.reason"),
             amountLine: t("print.refund.amountLine"),
-            method: t(`pay.methods.${refund.method}` as never)
+            method: t(`pay.methods.${methodKey(refund.method)}`)
         }
     });
     const labels = {
@@ -303,7 +304,7 @@ export function ticketWords(t: HospitalityTranslator): TicketWords {
         rounding: t("print.order.rounding"),
         allergy: (list) => t("allergy.ticket", { list }),
         tax: (rate) => t("print.order.tax", { rate }),
-        method: (method) => (["cash", "card", "other", "account"].includes(method) ? t(`pay.methods.${method}` as never) : method),
+        method: (method) => t(`pay.methods.${methodKey(method)}`),
         course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course)),
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),

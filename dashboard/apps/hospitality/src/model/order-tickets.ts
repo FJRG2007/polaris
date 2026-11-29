@@ -14,6 +14,7 @@ import type { ShiftReport } from "./cash";
 import type { Discount, PricedModifier } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
 import { discountOf, lineGross, lineTotal, orderTotals } from "./pricing";
+import { methodKey } from "./till-schemas";
 
 export interface VenueHeader {
     readonly name: string;
@@ -325,12 +326,12 @@ export interface ShiftTicketInput {
  */
 export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
     const { report, shift, say, locale } = input;
-    const method = (m: string) => say(`pay.methods.${m === "card" || m === "cash" || m === "account" ? m : "other"}`);
+    const method = (m: string) => say(`pay.methods.${methodKey(m)}`);
     const rows: NonNullable<TicketDocumentInput["rows"]> = [
         { label: `${say("till.orders")}: ${report.orders}` },
         { label: say("till.sales"), amount: report.sales, bold: true },
         ...report.byMethod.map((m) => ({ label: method(m.method), amount: m.amount })),
-        ...report.settled.map((s) => ({ label: say("till.settled", { method: method(s.method === "card" ? "card" : "cash") }), amount: s.amount })),
+        ...report.settled.map((s) => ({ label: say("till.settled", { method: method(s.method) }), amount: s.amount })),
         ...report.refunds.map((r) => ({ label: say("till.refunds", { method: method(r.method) }), amount: -r.amount })),
         ...(report.refunded ? [{ label: say("till.net"), amount: report.net, bold: true }] : []),
         ...(report.walkouts.count ? [{ label: say("till.walkouts", { count: report.walkouts.count }), amount: report.walkouts.lost }] : []),

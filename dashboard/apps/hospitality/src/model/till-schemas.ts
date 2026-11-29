@@ -37,7 +37,19 @@ export const discountInput = z.object({
 });
 export type DiscountInput = z.infer<typeof discountInput>;
 
-export const PAYMENT_METHODS = ["cash", "card", "other", "account"] as const;
+export const PAYMENT_METHODS = ["cash", "card", "bizum", "other", "account"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** The message key a stored method is shown with; anything unknown reads as "other". */
+export function methodKey(method: string): PaymentMethod {
+    return (PAYMENT_METHODS as readonly string[]).includes(method) ? (method as PaymentMethod) : "other";
+}
+
+/** Bizum is a Spanish service: offered on a venue in Spain, or one whose country was never set. */
+export function offersBizum(country: string | undefined): boolean {
+    if (!country) return true;
+    return country.toUpperCase().startsWith("ES");
+}
 
 export const payInput = z.object({
     orderId: id,
@@ -87,7 +99,7 @@ export type AccountInput = z.infer<typeof accountInput>;
 export const settleInput = z.object({
     id,
     accountId: id,
-    method: z.enum(["cash", "card"]),
+    method: z.enum(["cash", "card", "bizum"]),
     amount: cents.min(1)
 });
 export type SettleInput = z.infer<typeof settleInput>;
@@ -116,7 +128,7 @@ export const refundInput = z
     .object({
         id,
         orderId: id,
-        method: z.enum(["cash", "card", "other", "account"]),
+        method: z.enum(PAYMENT_METHODS),
         /** The tab it comes off: set exactly when the method is "account". */
         accountId: id.nullable().default(null),
         amount: cents.min(1),

@@ -352,10 +352,12 @@
         "change": "Change: {amount}",
         "partial": "{amount} left to pay",
         "card": "Card {amount}",
+        "bizum": "Bizum {amount}",
         "done": "Paid. Ticket {ticket}",
         "methods": {
             "cash": "In cash",
             "card": "Card",
+            "bizum": "Bizum",
             "other": "Other",
             "account": "On account"
         },

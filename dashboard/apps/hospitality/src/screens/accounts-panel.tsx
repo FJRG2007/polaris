@@ -10,10 +10,11 @@ import { TOUCH as COARSE_TOUCH } from "./touch";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { parsePrice } from "../model/catalog-csv";
+import { offersBizum } from "../model/till-schemas";
 import type { AccountView } from "../lib/accounts";
 import { useHospitalityLive } from "./live-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Banknote, CreditCard, Pencil, Plus, Search } from "lucide-react";
+import { Banknote, CreditCard, Pencil, Plus, Search, Smartphone } from "lucide-react";
 import { readAccountsAction, saveAccountAction, settleAccountAction } from "../actions/till";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, useToast } from "@polaris/ui";
 
@@ -84,7 +85,7 @@ function AccountList(props: { accounts: AccountView[] | null; failed: string | n
 }
 
 /** The till's tabs panel: open, edit and pay off accounts. */
-export function AccountsPanel(props: { venueId: string; money: (c: number) => string; currency: string }) {
+export function AccountsPanel(props: { venueId: string; money: (c: number) => string; currency: string; country: string }) {
     const t = useHospitalityT();
     const { accounts, failed, load } = useAccounts(props.venueId);
     const [editing, setEditing] = useState<AccountView | "new" | null>(null);
@@ -114,7 +115,7 @@ export function AccountsPanel(props: { venueId: string; money: (c: number) => st
                 )}
             />
             {editing ? <AccountDialog venueId={props.venueId} account={editing === "new" ? null : editing} money={props.money} onClose={() => setEditing(null)} onSaved={load} /> : null}
-            {settling ? <SettleDialog account={settling} money={props.money} onClose={() => setSettling(null)} onSaved={load} /> : null}
+            {settling ? <SettleDialog account={settling} money={props.money} bizum={offersBizum(props.country)} onClose={() => setSettling(null)} onSaved={load} /> : null}
         </div>
     );
 }
@@ -181,7 +182,7 @@ function AccountDialog(props: { venueId: string; account: AccountView | null; mo
     );
 }
 
-function SettleDialog(props: { account: AccountView; money: (c: number) => string; onClose: () => void; onSaved: () => void }) {
+function SettleDialog(props: { account: AccountView; money: (c: number) => string; bizum: boolean; onClose: () => void; onSaved: () => void }) {
     const t = useHospitalityT();
     const toast = useToast();
     const format = useHospitalityFormat();
@@ -191,7 +192,7 @@ function SettleDialog(props: { account: AccountView; money: (c: number) => strin
     const ids = useRef(new Map<string, string>());
     const cents = parsePrice(amount);
     const ok = cents !== null && cents > 0 && cents <= props.account.owed;
-    const settle = (method: "cash" | "card") => {
+    const settle = (method: "cash" | "card" | "bizum") => {
         if (!ok || pending || cents === null) return;
         const key = `${method}:${cents}`;
         const id = ids.current.get(key) ?? crypto.randomUUID();
@@ -223,6 +224,11 @@ function SettleDialog(props: { account: AccountView; money: (c: number) => strin
                         <Button className={TOUCH} variant="outline" disabled={!ok || pending} onClick={() => settle("card")}>
                             <CreditCard aria-hidden /> {t("pay.methods.card")}
                         </Button>
+                        {props.bizum ? (
+                            <Button className={`${TOUCH} col-span-2`} variant="outline" disabled={!ok || pending} onClick={() => settle("bizum")}>
+                                <Smartphone aria-hidden /> {t("pay.methods.bizum")}
+                            </Button>
+                        ) : null}
                     </div>
                 </div>
             </DialogContent>

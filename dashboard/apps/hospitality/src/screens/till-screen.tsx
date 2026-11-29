@@ -22,13 +22,14 @@ import { AccountPicker, AccountsPanel } from "./accounts-panel";
 import { PaidChecks } from "./paid-checks";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
+import { methodKey, offersBizum } from "../model/till-schemas";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
 import { ReasonPicker } from "./reason-picker";
 import { seatChosen, seatsOn, toggleSeat } from "../model/seats";
 import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
 import { voidOrderAction } from "../actions/orders";
-import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, X } from "lucide-react";
+import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
@@ -42,7 +43,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const notice = usePrintNotice();
-    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number } | null>(null);
+    // `country` is missing from a venue cached before it was read.
+    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string } | null>(null);
     const [till, setTill] = useState<Till | undefined>(undefined);
     const [float, setFloat] = useState("");
     const [move, setMove] = useState({ kind: "out", amount: "", reason: "" });
@@ -141,7 +143,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     }
                 />
                 <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} />
-                <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} />
+                <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} country={venue.country ?? ""} />
             </section>
             {collecting && venue ? (
                 <PayDialog
@@ -150,6 +152,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     currency={venue.currency}
                     venueId={venue.id}
                     cashRounding={venue.cashRoundingCents}
+                    country={venue.country ?? ""}
                     onClose={() => { setCollecting(null); load(); }}
                     onPaid={(ticketNo, printed) => {
                         const orderId = collecting.id;
@@ -273,13 +276,13 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
             <Row label={t("till.orders")} value={String(report.orders)} />
             <Row label={t("till.sales")} value={money(report.sales)} strong />
             {report.byMethod.map((m) => (
-                <Row key={m.method} label={t(`pay.methods.${m.method === "card" || m.method === "cash" || m.method === "account" ? m.method : "other"}`)} value={money(m.amount)} />
+                <Row key={m.method} label={t(`pay.methods.${methodKey(m.method)}`)} value={money(m.amount)} />
             ))}
             {report.settled.map((s) => (
-                <Row key={`settled-${s.method}`} label={t("till.settled", { method: t(`pay.methods.${s.method === "card" ? "card" : "cash"}`) })} value={money(s.amount)} />
+                <Row key={`settled-${s.method}`} label={t("till.settled", { method: t(`pay.methods.${methodKey(s.method)}`) })} value={money(s.amount)} />
             ))}
             {report.refunds.map((r) => (
-                <Row key={`refund-${r.method}`} label={t("till.refunds", { method: t(`pay.methods.${r.method as "cash" | "card" | "other" | "account"}`) })} value={money(-r.amount)} />
+                <Row key={`refund-${r.method}`} label={t("till.refunds", { method: t(`pay.methods.${methodKey(r.method)}`) })} value={money(-r.amount)} />
             ))}
             {report.refunded ? <Row label={t("till.net")} value={money(report.net)} strong /> : null}
             {report.walkouts.count ? <Row label={t("till.walkouts", { count: report.walkouts.count })} value={money(report.walkouts.lost)} /> : null}
@@ -336,6 +339,8 @@ export function PayDialog(props: {
     venueId: string;
     /** The venue's cash rounding step in cents (0: none). */
     cashRounding: number;
+    /** The venue's country ("" never set): Bizum is offered in Spain. */
+    country: string;
     queue: OfflineQueue;
     onClose: () => void;
     onPaid: (ticketNo: string | null, printed: PrintOutcome | null) => void;
@@ -373,7 +378,7 @@ export function PayDialog(props: {
     const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
     const cashTotal = settle.amount + tip;
     const typed = parsePrice(tendered);
-    const pay = (method: "cash" | "card" | "account", handed: number, accountId: string | null = null) => {
+    const pay = (method: "cash" | "card" | "bizum" | "account", handed: number, accountId: string | null = null) => {
         if (busy.current || due <= 0) return;
         busy.current = true;
         setPending(true);
@@ -540,6 +545,11 @@ export function PayDialog(props: {
                             <Button className={TOUCH} size="lg" disabled={pending} onClick={() => pay("card", 0)}>
                                 <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
                             </Button>
+                            {offersBizum(props.country) ? (
+                                <Button className={TOUCH} size="lg" variant="outline" disabled={pending} onClick={() => pay("bizum", 0)}>
+                                    <Smartphone aria-hidden /> {t("pay.bizum", { amount: money(total) })}
+                                </Button>
+                            ) : null}
                             <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => setOnAccount(true)}>
                                 <NotebookPen aria-hidden /> {t("pay.onAccount", { amount: money(due) })}
                             </Button>

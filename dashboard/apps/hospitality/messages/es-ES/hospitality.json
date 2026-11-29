@@ -352,10 +352,12 @@
         "change": "Cambio: {amount}",
         "partial": "Quedan {amount}",
         "card": "Tarjeta {amount}",
+        "bizum": "Bizum {amount}",
         "done": "Cobrado. Ticket {ticket}",
         "methods": {
             "cash": "Efectivo",
             "card": "Tarjeta",
+            "bizum": "Bizum",
             "other": "Otro",
             "account": "A cuenta"
         },

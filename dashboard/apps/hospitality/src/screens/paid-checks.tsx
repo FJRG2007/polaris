@@ -22,8 +22,7 @@ import { Button, Input, Select, Skeleton, cn, settingType, useToast } from "@pol
 import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
 import { ReceiptQrButton } from "./receipt-qr";
-
-type Method = "cash" | "card" | "other" | "account";
+import { methodKey } from "../model/till-schemas";
 
 export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void; queue: OfflineQueue }) {
     const t = useHospitalityT();
@@ -204,7 +203,7 @@ function RefundDialog(props: {
     const itemsWorth = items.filter((l) => chosen.has(l.id)).reduce((s, l) => s + l.total, 0);
     const amount = byItem ? Math.min(itemsWorth, left) : parsePrice(typed);
     const ready = amount !== null && amount > 0 && amount <= left && (!byItem || chosen.size > 0);
-    const method = ways[way]?.method as Method | undefined;
+    const method = ways[way]?.method;
     return (
         <ApprovalDialog
             title={t("refund.title")}
@@ -221,11 +220,11 @@ function RefundDialog(props: {
                             <Select
                                 value={String(way)}
                                 onValueChange={(v) => { setWay(Number(v)); setTyped(format.typed(ways[Number(v)]?.amount ?? 0)); }}
-                                options={ways.map((w, i) => ({ value: String(i), label: `${t(`pay.methods.${w.method as Method}`)} - ${props.money(w.amount)}` }))}
+                                options={ways.map((w, i) => ({ value: String(i), label: `${t(`pay.methods.${methodKey(w.method)}`)} - ${props.money(w.amount)}` }))}
                             />
                         </label>
                     ) : (
-                        <p className="truncate text-sm">{method ? `${t(`pay.methods.${method}`)} - ${t("refund.left", { amount: props.money(left) })}` : t("refund.nothingLeft")}</p>
+                        <p className="truncate text-sm">{method ? `${t(`pay.methods.${methodKey(method)}`)} - ${t("refund.left", { amount: props.money(left) })}` : t("refund.nothingLeft")}</p>
                     )}
                     <div className="grid grid-cols-2 gap-2" role="group">
                         <Button type="button" className={TOUCH} variant={byItem ? "outline" : "primary"} aria-pressed={!byItem} onClick={() => setByItem(false)}>

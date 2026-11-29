@@ -81,7 +81,7 @@ export async function readTillAction(raw: unknown): Promise<Outcome<{ till: Awai
 
 /** The till screen's load in one request: which venue (and its currency), and its X report. */
 export async function readTillScreenAction(raw: unknown): Promise<
-    Outcome<{ venue: { id: string; currency: string; cashRoundingCents: number } | null; till: Awaited<ReturnType<typeof till.xReport>> | null; checks: OpenCheck[] }>
+    Outcome<{ venue: { id: string; currency: string; cashRoundingCents: number; country: string } | null; till: Awaited<ReturnType<typeof till.xReport>> | null; checks: OpenCheck[] }>
 > {
     const input = tillScreenInput.safeParse(raw);
     if (!input.success) return invalid();
