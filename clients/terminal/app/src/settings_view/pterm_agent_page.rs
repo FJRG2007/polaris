@@ -2993,9 +2993,7 @@ fn render_global_ai_toggle(
     let is_ai_disabled_due_to_remote_session_org_policy =
         AISettings::as_ref(app).is_ai_disabled_due_to_remote_session_org_policy(app);
 
-    let auth_state = AuthStateProvider::as_ref(app).get();
-    let is_anonymous = auth_state.is_anonymous_or_logged_out();
-    let offer_sign_up = auth_state.should_offer_sign_up();
+    let offer_sign_up = AuthStateProvider::as_ref(app).get().should_offer_sign_up();
 
     let mut row = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
 
@@ -3020,29 +3018,8 @@ fn render_global_ai_toggle(
         );
     }
 
-    // Signed in to Polaris: the vendor's AI needs its own account, which this
-    // build cannot have, so say so rather than offer to sign up.
-    if is_anonymous && !offer_sign_up {
-        row.add_child(
-            Container::new(
-                Text::new_inline(
-                    "AI is not available in this version of Polaris Terminal.",
-                    appearance.ui_font_family(),
-                    14.,
-                )
-                .with_color(
-                    appearance
-                        .theme()
-                        .sub_text_color(appearance.theme().surface_2())
-                        .into_solid(),
-                )
-                .finish(),
-            )
-            .with_padding_right(TOGGLE_BUTTON_RIGHT_PADDING)
-            .finish(),
-        );
-    } else if is_anonymous {
-        // Show the sign-in button to people with no account, the toggle to the rest.
+    // Show the sign-in button to people with no account, the toggle to the rest.
+    if offer_sign_up {
         row.add_child(
             Flex::row()
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)

@@ -118,13 +118,6 @@ impl ToolPanelView {
                     ToolPanelAvailability::RequiresAccount
                 } else if AISettings::as_ref(app).is_conversation_history_available(app) {
                     ToolPanelAvailability::Available
-                } else if AuthStateProvider::as_ref(app)
-                    .get()
-                    .is_anonymous_or_logged_out()
-                {
-                    // Signed in to Polaris: the vendor's AI stays off without
-                    // its own account, so "turn on AI" would lead nowhere.
-                    ToolPanelAvailability::NotInThisBuild
                 } else {
                     ToolPanelAvailability::RequiresAi
                 }
@@ -275,10 +268,6 @@ impl LeftPanelView {
                 "Polaris Terminal Drive is not available",
                 "Saving and sharing workflows, notebooks and prompts in the cloud is not part of Polaris Terminal.",
             ),
-            (ToolPanelView::ConversationListView, ToolPanelAvailability::NotInThisBuild) => (
-                "Agent conversations are not available",
-                "Conversation history comes with the agent, which this version of Polaris Terminal does not include.",
-            ),
             (ToolPanelView::ConversationListView, ToolPanelAvailability::RequiresAi) => (
                 "Turn on AI to access Agent conversations",
                 "Enable Polaris Terminal AI to access your conversation history.",
@@ -290,7 +279,9 @@ impl LeftPanelView {
                 ToolPanelAvailability::RequiresAi,
             )
             | (
-                ToolPanelView::ProjectExplorer | ToolPanelView::GlobalSearch { .. },
+                ToolPanelView::ProjectExplorer
+                | ToolPanelView::GlobalSearch { .. }
+                | ToolPanelView::ConversationListView,
                 ToolPanelAvailability::NotInThisBuild,
             )
             | (

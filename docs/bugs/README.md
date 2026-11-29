@@ -128,3 +128,4 @@ Security findings are not kept here; they live in
 | BUG-0122 | Pay sat disabled next to Send with no reason given | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0123 | On a phone the menu was a 144 px strip and jumped when an item was added | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0124 | Every hospitality screen scrolled the whole page, tabs included | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/frame.tsx | 2026-11-29 |
+| BUG-0125 | Polaris Terminal still offered Sign up, plans and upgrades after a Polaris sign-in | Terminal | Fixed, watching | clients/terminal/crates/pterm_server_auth/src/auth_state.rs | 2026-11-29 |
