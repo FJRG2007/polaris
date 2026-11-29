@@ -80,7 +80,11 @@ export function PolarFailureNotice({
                   period: t(`usage.periods.${stored.period}`)
               })
             : stored?.code === "file_unreadable"
-              ? t("errors.fileUnreadable", { name: stored.name })
+              ? stored.reason === "missing"
+                  ? t("errors.fileMissing", { name: stored.name })
+                  : stored.reason === "budget"
+                    ? t("errors.fileOverTurn", { name: stored.name })
+                    : t("errors.fileUnreadable", { name: stored.name })
               : stored?.code === "too_many_runs"
                 ? t("errors.tooManyRuns", { max: stored.max })
                 : stored?.code === "running"
@@ -96,9 +100,13 @@ export function PolarFailureNotice({
                     : failure
                       ? t(`errors.provider.${failure.kind}`, { provider: failure.provider })
                       : t("errors.failed");
-    // A limit or a file is not fixed by asking again.
+    // A limit or a file is not fixed by asking again; storage that was away may
+    // be back.
     const retry =
-        stored?.code === "usage_limit" || stored?.code === "file_unreadable" ? undefined : onRetry;
+        stored?.code === "usage_limit" ||
+        (stored?.code === "file_unreadable" && stored.reason !== "missing")
+            ? undefined
+            : onRetry;
 
     return (
         <div
