@@ -12,6 +12,7 @@ import type { KeysBody } from "./schemas";
 import * as policy from "./recovery-policy";
 import * as keyLog from "./key-log-client";
 import * as recovery from "@polaris/chat-crypto/recovery";
+import { accountSigningKeyPair } from "@polaris/chat-crypto/account-key";
 import * as content from "@polaris/chat-crypto/message-content";
 import { fromText, toText } from "./base64url";
 
@@ -90,7 +91,7 @@ export async function refreshShares(ownerId: string, accountKey: Uint8Array, akV
     try {
         if (Date.now() - lastRefresh < REFRESH_MS) return;
         lastRefresh = Date.now();
-        await ensureRecoveryKeys(ownerId);
+        await ensureRecoveryKeys(ownerId, accountKey);
         const state = await recoveryState();
         if (!state || !policy.needsSplit(akVersion, state, state.shares) || state.custodians.length === 0) return;
         const custodians = state.custodians.map((c) => ({
@@ -177,7 +178,7 @@ export async function recoveryKeyState(): Promise<RecoveryKeyScope[] | null> {
  * first, exactly as an account's own shares are. Then finish any opening this
  * browser raised that the quorum released (`finishOpening`). Never throws.
  */
-export async function ensureRecoveryKeys(userId: string): Promise<void> {
+export async function ensureRecoveryKeys(userId: string, accountKey?: Uint8Array): Promise<void> {
     try {
         const scopes = (await recoveryKeyState()) ?? [];
         for (const entry of scopes) {
@@ -188,12 +189,18 @@ export async function ensureRecoveryKeys(userId: string): Promise<void> {
             if (!(await keyLog.vouchedCustodians(userId, custodians))) continue;
             const id = crypto.randomUUID();
             const created = await recovery.createRecoveryKey(id, custodians, entry.threshold);
+            // The statement devices check before sealing history to it (`verifyRecoveryKey`); without the
+            // account key at hand the key is still made, and devices simply seal no history to it.
+            const signature = accountKey
+                ? await recovery.signRecoveryKey((await accountSigningKeyPair(accountKey)).privateKey, id, entry.scope, created.publicKey, entry.threshold)
+                : null;
             await post({
                 op: "put-recovery-key",
                 id,
                 scope: entry.scope,
                 hpkePublicKey: toText(created.publicKey),
                 threshold: entry.threshold,
+                ...(signature ? { signature: toText(signature) } : {}),
                 shares: created.shares.map((share) => ({ ...share, envelope: toText(share.envelope) }))
             });
         }

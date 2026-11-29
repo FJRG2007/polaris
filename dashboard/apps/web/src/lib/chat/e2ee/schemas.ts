@@ -116,6 +116,8 @@ export const keysBody = z.discriminatedUnion("op", [
         scope: z.string().regex(/^(instance|org:[0-9a-f-]{36})$/),
         hpkePublicKey: z.string().length(1622).regex(BASE64URL),
         threshold: z.number().int().min(1).max(3),
+        // The creator's Ed25519 signature over the key's statement (64 bytes); older browsers send none.
+        signature: z.string().length(86).regex(BASE64URL).optional(),
         shares: z
             .array(z.object({ custodianId: z.string().uuid(), custodianAkVersion: akVersion, envelope: recoveryEnvelope }))
             .min(1)
@@ -197,6 +199,9 @@ export const mlsBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("account-keys"), channelId, userIds: z.array(z.string().uuid()).min(1).max(100) }),
     // Every member's public account key, a page at a time: the committer seals each epoch's history key to all of them.
     z.object({ op: z.literal("member-account-keys"), channelId, after: z.string().uuid().optional() }),
+    // The signed organisation recovery keys of the scopes the conversation's members belong to: the committer
+    // seals each epoch's history key to them too (`ork:<id>`), after checking each statement and its signer.
+    z.object({ op: z.literal("recovery-keys"), channelId }),
     // Members whose account key has no envelope of a key the server sealed and forgot (the migrated history's, a
     // sweep's) yet, asked by one who holds it. `upTo`: the `next` of the previous page (older callers sent none).
     z.object({ op: z.literal("legacy-key-gaps"), channelId, upTo: epoch.optional() }),
@@ -244,7 +249,7 @@ export const mlsBody = z.discriminatedUnion("op", [
         op: z.literal("put-history-keys"),
         channelId,
         epoch,
-        envelopes: z.array(z.object({ recipient: z.string().min(1).max(64), envelope: base64Url(64, 4096) })).min(1).max(1000)
+        envelopes: z.array(z.object({ recipient: z.string().regex(/^(ork:)?[0-9a-f-]{36}$/), envelope: base64Url(64, 4096) })).min(1).max(1000)
     }),
     z.object({ op: z.literal("history-keys"), channelId, from: epoch.default("0") }),
     // A chat message sealed under the epoch's history key, signed by the device.

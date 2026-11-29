@@ -180,3 +180,23 @@ describe("organisation recovery key", () => {
         await expect(recovery.openRecoveryKey(opener.privateKey, released, opening, other.publicKey)).rejects.toThrow(RangeError);
     });
 });
+
+describe("recovery key statement", () => {
+    it("verifies under the creator's signing key only, and only for the key, scope and threshold signed", async () => {
+        const { accountSigningKeyPair, generateAccountKey } = await import("../src/account-key");
+        const rec = await import("../src/recovery");
+        const signer = await accountSigningKeyPair(generateAccountKey());
+        const other = await accountSigningKeyPair(generateAccountKey());
+        const pub = new Uint8Array(1216).fill(3);
+        const id = "0190a000-0000-7000-8000-000000000001";
+        const sig = await rec.signRecoveryKey(signer.privateKey, id, "org:0190a000-0000-7000-8000-0000000000aa", pub, 2);
+        expect(await rec.verifyRecoveryKey(signer.publicKey, sig, id, "org:0190a000-0000-7000-8000-0000000000aa", pub, 2)).toBe(true);
+        expect(await rec.verifyRecoveryKey(other.publicKey, sig, id, "org:0190a000-0000-7000-8000-0000000000aa", pub, 2)).toBe(false);
+        expect(await rec.verifyRecoveryKey(signer.publicKey, sig, id, "instance", pub, 2)).toBe(false);
+        expect(await rec.verifyRecoveryKey(signer.publicKey, sig, id, "org:0190a000-0000-7000-8000-0000000000aa", pub, 1)).toBe(false);
+        const swapped = pub.slice();
+        swapped[0] = 4;
+        expect(await rec.verifyRecoveryKey(signer.publicKey, sig, id, "org:0190a000-0000-7000-8000-0000000000aa", swapped, 2)).toBe(false);
+        expect(await rec.verifyRecoveryKey(signer.publicKey, new Uint8Array(3), id, "instance", pub, 2)).toBe(false);
+    });
+});

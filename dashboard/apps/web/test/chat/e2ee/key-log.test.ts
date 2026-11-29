@@ -127,6 +127,7 @@ vi.mock("@/lib/chat/access", () => ({
     channelAccess: async (user: { id: string }, channelId: string) => state.reach.get(channelId)?.has(user.id) ?? false
 }));
 vi.mock("@/lib/chat/e2ee/recovery-service", () => ({ recoveryPeers: async () => new Set(state.peers) }));
+vi.mock("@/lib/chat/e2ee/recovery-keys", () => ({ conversationRecoveryKeys: async () => [] }));
 
 import * as keyLog from "@/lib/chat/e2ee/key-log";
 import * as log from "@polaris/chat-crypto/key-log";

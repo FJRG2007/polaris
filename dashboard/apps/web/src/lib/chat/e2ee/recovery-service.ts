@@ -558,6 +558,7 @@ export async function putRecoveryKey(
         scope: string;
         hpkePublicKey: Uint8Array;
         threshold: number;
+        signature?: Uint8Array | undefined;
         shares: ReadonlyArray<{ custodianId: string; custodianAkVersion: number; envelope: Uint8Array }>;
     },
     now = new Date()
@@ -593,7 +594,8 @@ export async function putRecoveryKey(
                 scope: input.scope,
                 hpkePublicKey: Buffer.from(input.hpkePublicKey),
                 threshold: input.threshold,
-                createdById: userId
+                createdById: userId,
+                ...(input.signature ? { signature: Buffer.from(input.signature) } : {})
             }
         }),
         prisma.chatRecoveryKeyShare.createMany({
