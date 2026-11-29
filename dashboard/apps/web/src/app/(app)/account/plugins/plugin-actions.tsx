@@ -60,11 +60,23 @@ async function reload(bridge: PluginsBridge): Promise<void> {
     if (answer.ok && answer.value) publish(answer.value as DeviceActionsView);
 }
 
-/** The custom actions and launcher entries an `action` setting can pick, as select options. */
 /** The plugin's own actions (its manifest's `actions`), named in the reader's language, for the pickers under it. */
 export const PluginOwnActionsContext = createContext<readonly { value: string; label: string }[]>([]);
 
-export function useDeviceActionOptions(): { value: string; label: string }[] {
+/** Where a pickable action comes from: the device itself, the person's custom actions, or the launcher. */
+export type DeviceActionSource = "device" | "custom" | "launcher";
+
+/** One pickable action; `hint` names its source in the picker's list, so the device's own read apart from the custom ones. */
+export interface DeviceActionOption {
+    readonly value: string;
+    readonly label: string;
+    readonly source: DeviceActionSource;
+    readonly hint: string;
+}
+
+/** The plugin's own actions, then the custom actions and launcher entries an `action` setting can pick, as select options. */
+export function useDeviceActionOptions(): DeviceActionOption[] {
+    const t = useTranslations("account");
     const own = useContext(PluginOwnActionsContext);
     const current = useSyncExternalStore(
         (listener) => {
@@ -74,11 +86,13 @@ export function useDeviceActionOptions(): { value: string; label: string }[] {
         () => view,
         () => null
     );
-    if (!current) return [...own];
+    const source = (key: DeviceActionSource) => (t as unknown as (key: string) => string)(`plugins.action.source.${key}`);
+    const device = own.map((action) => ({ ...action, source: "device" as const, hint: source("device") }));
+    if (!current) return device;
     return [
-        ...own,
-        ...current.actions.map((action) => ({ value: `${CUSTOM_ACTION_PREFIX}${action.id}`, label: action.name })),
-        ...current.launcher.map((item) => ({ value: `${LAUNCHER_ACTION_PREFIX}${item.entry}`, label: item.label }))
+        ...device,
+        ...current.actions.map((action) => ({ value: `${CUSTOM_ACTION_PREFIX}${action.id}`, label: action.name, source: "custom" as const, hint: source("custom") })),
+        ...current.launcher.map((item) => ({ value: `${LAUNCHER_ACTION_PREFIX}${item.entry}`, label: item.label, source: "launcher" as const, hint: source("launcher") }))
     ];
 }
 

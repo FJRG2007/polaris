@@ -2783,7 +2783,12 @@
             "share": "Share your screen",
             "hangup": "Hang up",
             "leave": "Hang up",
-            "missing": "Action not found"
+            "missing": "Action not found",
+            "source": {
+                "device": "On the device",
+                "custom": "Custom",
+                "launcher": "Launcher"
+            }
         },
         "update": {
             "title": "Update {name} to {version}?",
@@ -2946,6 +2951,7 @@
             "find": "Find an action",
             "volume": "Volume",
             "call": "In a call",
+            "device": "On the device",
             "more": "More actions",
             "noMatch": "No action matches.",
             "press": "Press",

@@ -24,6 +24,7 @@ import {
     Button,
     cn,
     ControlSlider,
+    Input,
     SegmentedControl,
     Select,
     settingType,

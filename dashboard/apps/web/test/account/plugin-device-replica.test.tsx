@@ -157,6 +157,17 @@ describe("the device replica", () => {
         expect(setSetting).toHaveBeenCalledTimes(1);
     });
 
+    it("shelves the device's own actions apart from the custom ones", async () => {
+        open(app());
+        await screen.findByRole("region", { name: "Ruedas" });
+        const library = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        const own = (manifest.actions ?? []).map((action) => action.label["es-ES"] ?? action.label["en-US"]);
+        expect(own.length).toBeGreaterThan(0);
+        const shelf = within(library).getByRole("group", { name: "plugins.replica.device" });
+        expect(within(shelf).getAllByRole("button").map((button) => button.textContent)).toEqual(own);
+        expect(within(library).queryByRole("group", { name: "plugins.replica.more" })).toBeNull();
+    });
+
     it("narrows the list to what is typed", async () => {
         open(app());
         await screen.findByRole("region", { name: "Ruedas" });

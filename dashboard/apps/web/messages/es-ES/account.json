@@ -2783,7 +2783,12 @@
             "share": "Compartir pantalla",
             "hangup": "Colgar",
             "leave": "Colgar",
-            "missing": "Acción no encontrada"
+            "missing": "Acción no encontrada",
+            "source": {
+                "device": "En el aparato",
+                "custom": "Propia",
+                "launcher": "Lanzador"
+            }
         },
         "update": {
             "title": "¿Actualizar {name} a {version}?",
@@ -2946,6 +2951,7 @@
             "find": "Buscar una acción",
             "volume": "Volumen",
             "call": "En llamada",
+            "device": "En el aparato",
             "more": "Más acciones",
             "noMatch": "Ninguna acción coincide.",
             "press": "Pulsar",

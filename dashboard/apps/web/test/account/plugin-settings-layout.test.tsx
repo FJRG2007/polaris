@@ -71,7 +71,7 @@ afterEach(() => {
 describe("a plugin's settings", () => {
     it("are sectioned in the declared order, loose ones first", () => {
         const sections = pluginSettingSections(manifest);
-        expect(sections.map((section) => section.group?.key ?? null)).toEqual([null, "knobs", "buttons", "turning", "screen", "look"]);
+        expect(sections.map((section) => section.group?.key ?? null)).toEqual([null, "knobs", "buttons", "turning", "screen", "look", "page2", "deviceActions", "stream"]);
         expect(sections[0]!.settings.map((setting) => setting.key)).toEqual(["enabled"]);
         expect(pluginSettingSections({ settings: manifest.settings, groups: [] })).toEqual([{ group: null, settings: manifest.settings }]);
     });
@@ -120,7 +120,9 @@ describe("a plugin's settings", () => {
     it("read as one list from an app that does not know groups", async () => {
         const { groups: _groups, ...old } = raw;
         const view = open({ ...old, settings: (old.settings as Record<string, unknown>[]).map(({ group: _group, ...setting }) => setting) });
-        await waitFor(() => expect(view.container.querySelectorAll("[role=combobox]").length).toBe(16));
+        // Every choice and every action picker, as plain rows: a picker with the device's own actions is long enough to search.
+        const pickers = manifest.settings.filter((setting) => setting.kind === "action" || setting.kind === "choice").map((setting) => setting.label["es-ES"]!);
+        await waitFor(() => expect(pickers.filter((name) => screen.queryAllByLabelText(name).length === 0)).toEqual([]));
         expect(screen.queryByRole("region", { name: "Ruedas" })).toBeNull();
     });
 
