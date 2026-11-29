@@ -88,8 +88,42 @@ export function normalizeIdentity(identity: DeviceIdentity): DeviceIdentity {
  *  called the same thing until somebody renames one. */
 export function canConfirm(identity: DeviceIdentity | null | undefined): boolean {
     if (!identity) return false;
-    const normal = normalizeIdentity(identity);
+    const normal = hardFacts(normalizeIdentity(identity));
     return Boolean(normal.mac || normal.serverGuid);
+}
+
+/**
+ * Whether a server GUID is only the device's name spelled as bytes.
+ *
+ * Some servers (a UniFi UNAS among them) fill their GUID with the ASCII of their
+ * own name, zero-padded: "unas-pro" is `756e61732d70726f0000...`. That GUID
+ * changes whenever the name does - a factory reset or a firmware update that
+ * puts the factory name back - so it proves exactly as much as the name: nothing.
+ * A name longer than the GUID's 16 bytes is cut there, so a full-length GUID that
+ * is the start of the name counts too.
+ */
+export function guidIsName(identity: DeviceIdentity): boolean {
+    const guid = identity.serverGuid;
+    if (!guid || !GUID.test(guid)) return false;
+    const bytes = guid.match(/../g)!.map((pair) => Number.parseInt(pair, 16));
+    let end = bytes.length;
+    while (end > 0 && bytes[end - 1] === 0) end -= 1;
+    if (end === 0) return false;
+    const text = bytes.slice(0, end);
+    if (!text.every((byte) => byte >= 0x20 && byte <= 0x7e)) return false;
+    const spelled = String.fromCharCode(...text).toLowerCase();
+    const names = [identity.netbiosName, identity.dnsName, identity.dnsName?.split(".")[0]]
+        .filter((name): name is string => Boolean(name))
+        .map((name) => name.trim().toLowerCase());
+    return names.some(
+        (name) => name === spelled || (end === bytes.length && name.startsWith(spelled))
+    );
+}
+
+/** An identity with a GUID that is only its name taken out: what is left is
+ *  what can actually tell one device from another. */
+function hardFacts(identity: DeviceIdentity): DeviceIdentity {
+    return guidIsName(identity) ? { ...identity, serverGuid: undefined } : identity;
 }
 
 export type Verdict =
@@ -116,6 +150,9 @@ export type Verdict =
  * - one fact agreeing and one disagreeing under a different name is refused. A
  *   device that renamed itself AND changed its GUID is rare, and the cost of
  *   being wrong is a password handed to a stranger.
+ * - a GUID that is only the device's name in bytes (`guidIsName`) is not a hard
+ *   fact. A UNAS that went back to its factory name changed its GUID with it,
+ *   and the hardware address that still agrees is what decides.
  */
 export function compareIdentity(
     remembered: DeviceIdentity | null | undefined,
@@ -124,12 +161,15 @@ export function compareIdentity(
     if (!remembered || !observed) return "unknown";
     const was = normalizeIdentity(remembered);
     const now = normalizeIdentity(observed);
+    // A GUID that only spells the device's name is a name, and is weighed as one.
+    const wasHard = hardFacts(was);
+    const nowHard = hardFacts(now);
 
     let agree = 0;
     let conflict = 0;
     for (const key of ["mac", "serverGuid"] as const) {
-        const a = was[key];
-        const b = now[key];
+        const a = wasHard[key];
+        const b = nowHard[key];
         if (!a || !b) continue;
         if (a === b) agree += 1;
         else conflict += 1;

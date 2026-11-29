@@ -85,3 +85,4 @@ Security findings are not kept here; they live in
 | BUG-0076 | The "Polaris for phones" card on Downloads takes seconds to show its files | Downloads | Fixed, watching | dashboard/packages/ui/src/downloads/account/app-releases.ts | 2026-11-28 |
 | BUG-0076 | The Stream 100's screen turns blocky whenever it redraws, and its page does not follow the device | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-11-28 |
 | BUG-0077 | Add a successor accepts your own additional address, says nobody matches, and still sends a code | Account | Fixed, watching | dashboard/apps/web/src/lib/successor-service.ts | 2026-11-28 |
+| BUG-0083 | A NAS that renamed itself was refused as a stranger, and reported as unreachable | Storage | Fixed, watching | dashboard/apps/web/src/lib/storage-whereabouts/identity.ts | 2026-11-29 |

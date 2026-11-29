@@ -28,7 +28,13 @@ import type { RuntimePorts } from "@polaris/deploy";
 import { getPorts, type TargetRow } from "./runtime";
 import { resolveMountTarget } from "@/lib/storage-service";
 import { nasBinding } from "./nas-binding";
-import { notifyVolumeHealth, type VolumeHealth } from "@/lib/notifications/volume-events";
+import {
+    notifyVolumeHealth,
+    openVolumeOutage,
+    type VolumeCause,
+    type VolumeHealth
+} from "@/lib/notifications/volume-events";
+import { DeviceNotConfirmed } from "@/lib/storage-whereabouts/follow";
 import { diagnoseShare, mountSourceHost, sharingPort, type ShareCause } from "@/lib/storage/share-reach";
 
 const FIRST_PASS_MS = 90_000;
@@ -47,8 +53,11 @@ interface Watched {
 }
 
 /** Services told their volumes are down, with what was said, so the outage is one
- *  notice and its end is another. In this process only. */
+ *  notice and its end is another. Seeded from the bell the first time a service
+ *  is judged in this process (`recall`), so a restart does not say it again. */
 const told = new Map<string, Exclude<VolumeHealth, "back" | "reconnected">>();
+/** Services whose open outage has been read back from the bell in this process. */
+const recalled = new Set<string>();
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inFlight: Promise<void> | null = null;
@@ -114,6 +123,7 @@ async function pass(): Promise<void> {
     // watched, and whatever was said about it is over.
     const ids = new Set(watched.map((app) => app.id));
     for (const id of told.keys()) if (!ids.has(id)) told.delete(id);
+    for (const id of recalled) if (!ids.has(id)) recalled.delete(id);
 }
 
 async function watchedServices(): Promise<Watched[]> {
@@ -159,6 +169,10 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
     // them is not mounted, and mounting it again restarts everybody bound to it.
     /** Shares that did not answer, with why when that could be told. */
     const unreachable = new Map<string, ShareCause | null>();
+    /** Shares whose device answers but is not the one their password belongs to,
+     *  with what it calls itself. Not "unreachable": the mount already made can
+     *  still be reading, and the device is right there. */
+    const unconfirmed = new Map<string, string>();
     /** Services the share step restarted, each already told it was reconnected. */
     const restarted = new Set<string>();
     const shares = new Set(apps.flatMap((app) => app.volumes.map((volume) => volume.connectionId)));
@@ -182,7 +196,11 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
                 const { restartAppsOnShare } = await import("@/lib/deploy-service");
                 for (const id of await restartAppsOnShare(connectionId, machine)) restarted.add(id);
             }
-        } catch {
+        } catch (error) {
+            if (error instanceof DeviceNotConfirmed && error.refusal === "different") {
+                unconfirmed.set(connectionId, error.label ?? error.address ?? "");
+                continue;
+            }
             unreachable.set(connectionId, mount ? await causeOf(mount, machine) : null);
         }
     }
@@ -197,6 +215,18 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
             continue;
         }
         const container = deployReleases.serviceRef(app.projectSlug, app.slug, app.id).name;
+        const refused = app.volumes.filter((volume) => unconfirmed.has(volume.connectionId));
+        if (refused.length > 0) {
+            // The mount made before is still the device's: while it reads, the
+            // service has its files and nothing is down. Once it does not, the
+            // reason is the device that will not be signed in to, said as that.
+            if (await answers(ports, container, app)) await settle(app);
+            else {
+                const device = unconfirmed.get(refused[0]!.connectionId) || null;
+                await say(app, "unreachable", refused, "not-confirmed", device);
+            }
+            continue;
+        }
         if (await answers(ports, container, app)) {
             // Restarted onto the share a moment ago, which said so already.
             if (restarted.has(app.id)) told.delete(app.id);
@@ -261,15 +291,28 @@ async function say(
     app: Watched,
     health: "unreachable" | "detached",
     volumes: Watched["volumes"],
-    cause: ShareCause | null = null
+    cause: VolumeCause | null = null,
+    device: string | null = null
 ): Promise<void> {
+    await recall(app.id);
     if (told.get(app.id) === health) return;
     told.set(app.id, health);
-    await notifyVolumeHealth({ ...subjectOf(app, volumes), cause }, health);
+    await notifyVolumeHealth({ ...subjectOf(app, volumes), cause, device }, health);
+}
+
+/** Read back, once per service per process, an outage the bell still holds
+ *  open: one said before a restart is not said again, and its end still is. */
+async function recall(applicationId: string): Promise<void> {
+    if (recalled.has(applicationId)) return;
+    recalled.add(applicationId);
+    if (told.has(applicationId)) return;
+    const open = await openVolumeOutage(applicationId);
+    if (open) told.set(applicationId, open);
 }
 
 /** The volumes answer: if they had been said to be down, say they are back. */
 async function settle(app: Watched): Promise<void> {
+    await recall(app.id);
     if (!told.has(app.id)) return;
     told.delete(app.id);
     await notifyVolumeHealth(subjectOf(app, app.volumes), "back");
