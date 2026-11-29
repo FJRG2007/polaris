@@ -24,6 +24,7 @@ import { allergenClash, type Allergen } from "../model/allergens";
 import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
+import { offeredTips } from "../model/tenders";
 import { searchProducts } from "../model/product-search";
 import { ORDER_SENT_EVENT } from "../model/staff-mode";
 import { Highlight, NoMatch, ProductSearch } from "./product-search";
@@ -892,6 +893,8 @@ function OrderPanel(props: {
                     tillOpen={props.tillOpen}
                     manager={props.manager}
                     onTillOpened={props.onChanged}
+                    tenders={venue?.tenders ?? []}
+                    tipPercents={offeredTips(venue)}
                     onClose={() => { setPaying(false); props.onChanged(); }}
                     onPaid={(ticketNo, printed) => {
                         const orderId = props.order!.id;

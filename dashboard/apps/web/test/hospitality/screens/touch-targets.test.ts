@@ -58,10 +58,23 @@ describe("hospitality touch targets", () => {
     it("toggles a venue setting from its whole row, not only the 36x20 switch", () => {
         // The switch sits inside a full-width <label> at least 56 px tall: a tap on
         // the text flips it (rendered and tapped in headless Chromium).
-        const venue = fs.readFileSync(path.join(app, "src/screens/venue-settings.tsx"), "utf8");
-        const rows = venue.match(/<label className="flex min-h-14 items-center justify-between gap-3 text-sm">[\s\S]*?<\/label>/g) ?? [];
-        expect(rows.length).toBe((venue.match(/<Switch /g) ?? []).length);
-        for (const row of rows) expect(row).toContain("<Switch ");
+        for (const file of ["src/screens/venue-settings.tsx", "src/screens/payment-settings.tsx"]) {
+            const venue = fs.readFileSync(path.join(app, file), "utf8");
+            const rows = venue.match(/<label className="flex min-h-14 items-center justify-between gap-3 text-sm">[\s\S]*?<\/label>/g) ?? [];
+            expect(rows.length).toBe((venue.match(/<Switch /g) ?? []).length);
+            for (const row of rows) expect(row).toContain("<Switch ");
+        }
+    });
+
+    it("gives every button of the tenders editor the touch size, and the refund tip switch a full row", () => {
+        const editor = fs.readFileSync(path.join(app, "src/screens/payment-settings.tsx"), "utf8");
+        // Up to the className: every button here names it before any arrow function.
+        const buttons = editor.match(/<Button\b[^>]*?className=\{[^}]*\}/g) ?? [];
+        expect(buttons.length).toBe((editor.match(/<Button\b/g) ?? []).length);
+        expect(buttons.length).toBeGreaterThanOrEqual(4);
+        for (const button of buttons) expect(button).toMatch(/className=\{cn\([^)]*TOUCH\)\}/);
+        const refund = fs.readFileSync(path.join(app, "src/screens/paid-checks.tsx"), "utf8");
+        expect(refund).toMatch(/<label className="flex min-h-11 min-w-0 items-center justify-between gap-3 text-sm">\s*<span className="min-w-0 truncate">\{t\("refund\.tipBack"/);
     });
 
     it("BUG-0118: a long dialog title stops before the close button", () => {

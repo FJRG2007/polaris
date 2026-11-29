@@ -6,7 +6,8 @@
 
 import { z } from "zod";
 import { join } from "node:path";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { packageDir, pluginsFolder } from "./packages";
 import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, VIEW_CSP, VIEW_SCHEMES } from "./view";
 import { CHANNELS } from "@/shared/bridge";
@@ -412,7 +413,36 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
         // Kept on disk (`logs/perf.log`): the console above is gone once the app closes.
         record: perfEvent,
         // The microphone and the app in front are read through the game watcher's shell, which only Windows has.
-        profileReads: { meeting: process.platform === "win32", front: process.platform === "win32" }
+        profileReads: { meeting: process.platform === "win32", front: process.platform === "win32" },
+        profileFiles: {
+            save: async (name, text) => {
+                const picked = await dialog.showSaveDialog({
+                    title: "Export profile",
+                    defaultPath: join(app.getPath("documents"), `${name}.polaris-profile.json`),
+                    filters: [{ name: "Polaris profile", extensions: ["json"] }]
+                });
+                if (picked.canceled || !picked.filePath) return false;
+                await writeFile(picked.filePath, text, "utf8");
+                return true;
+            },
+            open: async (limit) => {
+                const picked = await dialog.showOpenDialog({
+                    title: "Import profile",
+                    properties: ["openFile"],
+                    filters: [{ name: "Polaris profile", extensions: ["json"] }, { name: "All files", extensions: ["*"] }]
+                });
+                const path = picked.canceled ? undefined : picked.filePaths[0];
+                if (!path) return null;
+                if ((await stat(path)).size > limit) return "too-big";
+                return readFile(path, "utf8");
+            },
+            actionId: () => `imported-${randomUUID().slice(0, 8)}`,
+            actions: {
+                all: () => actionsNow().all(),
+                room: () => actionsNow().room(),
+                addImported: (actions) => actionsNow().addImported(actions)
+            }
+        }
     });
     manager = created;
     watchProfileSignals(
@@ -648,6 +678,8 @@ export function registerPluginIpc(
                 return { ok: await actions.remove(parsed.data.id) };
             case "run":
                 return { ok: true, value: await actions.run(parsed.data.id) };
+            case "enable":
+                return { ok: await actions.enable(parsed.data.id) };
             case "pick": {
                 const what = parsed.data.what;
                 const picked = await dialog.showOpenDialog({
