@@ -40,11 +40,24 @@ the account to reach it, and so does every account the op names.
 | `commit` | accepted only for the epoch the group is at, as one compare-and-set; the loser gets `staleEpoch` |
 | `application` | an MLS application message for the whole group |
 | `events` | the log after a sequence number: group-wide rows and this device's own Welcomes |
-| `put-history-keys` / `history-keys` | store envelopes (first write wins); read the ones sealed to the caller |
+| `put-history-keys` / `history-keys` | store envelopes (first write wins); read the ones sealed to the caller. An envelope written for somebody who lacked it publishes a `keys` frame to them |
+| `history-key-gaps` | to a member holding the history key of a recent epoch (the newest 16 it holds), the members who lack it: in the conversation, with an account key, no envelope of that epoch, and a member already when that epoch's newest sealed message was sent - nobody is given a key to what was said before they were let in. An epoch with no sealed message is left out. A member holding nothing is answered `{ epochs: [] }`; somebody outside the conversation is refused (BUG-0103) |
+| `request-history-keys` | the caller waits for the keys of these epochs (1 to 20): when it holds no envelope of one, the other members are told at once with a `keys` frame (`wanted: true`) and their devices answer with `history-key-gaps` + `put-history-keys`. Answers `{ ok: true }` either way (BUG-0103) |
 | `edit-sealed` | a new version of one of the caller's own sealed messages: every plain-edit check, then the device, epoch and signature checks of a send, and exactly the next revision; answers the edit time |
 | `schedule-sealed` | write one of the caller's messages down for later, sealed by the device at the group's current epoch (any other epoch gets `olderEpoch`), with its sealed uploads claimed at once; a repeat with the same `clientKey` answers the row already written. See "Sealed scheduled messages" |
 | `reseal-scheduled` | a new seal for one of the caller's sealed scheduled messages at the group's current epoch, bound to the same message id, written only over the seal it was read at; clears a failure the rekey caused |
 | `account-keys` | the public account keys (signing, HPKE) of up to 100 named accounts that reach the conversation; an account outside it is left out exactly like one with no key, never refused, so the answer says nothing about accounts the caller shares no conversation with |
+
+Both new ops are rate limited with every other op (`e2ee-mls:<account>`), validated by
+`mlsBody`, and tested in `test/chat/e2ee/mls-delivery.test.ts` ("keys for a member
+whose account key came late").
+
+**The `keys` live frame** (`live.ts`, carried by `/api/chat/stream`): `{ kind: "keys",
+channelId, wanted? }` to the named accounts only. Without `wanted` it means "keys you
+lacked reached you": `onKeysArrived` reopens every row drawn as "Waiting for this
+message" in that conversation (`keysArrived`). With `wanted` it means "somebody here waits for a key":
+the device runs `answerKeyRequest`, which seals (`shareEpochKeys`) what it holds to the
+members `history-key-gaps` names.
 
 Retention: the log keeps the last 256 epochs, pruned every 32 inside the commit
 transaction. A device further behind rejoins from the group's latest GroupInfo
@@ -241,6 +254,35 @@ device or its WebAssembly, and every send and read is the plain one. On:
   opened to. Opened bodies stay in memory for the page (5,000 at most), and a
   sender's own text is kept the moment the server takes it, so a row never
   blinks empty after its draft. A row that does not open keeps its empty body.
+- **Receive speed.** The page read a live message triggers (`readSinceAction`)
+  brings the sealed rows with it (`sealed`, the `read-sealed` shape), handed to
+  the device with `handSealed`, so a new message opens without a second round
+  trip; the history key of a new epoch is looked up while the signature is
+  checked, and a page of rows is checked and opened at once. Measured with fakes
+  (`test/chat/e2ee/sealed-receive-timing.test.ts`, round trip 50 ms, check 3 ms,
+  open 1 ms): plain 50 ms; sealed 104 ms before, 54 ms after; 40 rows 54 ms
+  before, 4 ms after; first message of a new epoch 104 ms before, 51 ms after.
+  Not measured between two real browsers.
+- **Waiting for a key.** A row whose epoch key this account does not hold yet
+  is drawn as "Waiting for this message", never as an empty bubble; the device
+  asks for it (`request-history-keys`, at most every 20 s per conversation) and
+  opens it again when the `keys` frame arrives (BUG-0103).
+- **The second tick.** A sealed message is delivered only once a device opened
+  it, as in WhatsApp and Signal (the device ack "highlights that the recipient
+  has received and successfully decrypted the message", "Careless Whisper",
+  arXiv:2411.11194, section II). The stream, the page read and loading Polaris
+  stop the mark a millisecond before the first sealed message past it
+  (`markDelivered`); `openSealed` queues every id it decrypted and says them in
+  one request a burst (`sealed-delivered.ts`, `POST /api/chat/delivered` with
+  `{ opened: [{ channelId, messageIds }] }`), and `markDecrypted` moves the mark
+  over them oldest first, stopping at the first one not named. Read marks stop
+  the same way (`readableUpTo`). A device that is not on a chat screen opens
+  nothing, so outside Chat a sealed message keeps one tick until Chat is open
+  (the sidebar opens each conversation's last message).
+- **The encryption line.** When a conversation starts or stops being sealed
+  (create-group, the migration cut, a rollback), one notice is written in it
+  (`announceSealing`, `sealing-notice.ts`), drawn in the reader's language
+  (`NoticeText`).
 
 ### Other places a message is shown
 
