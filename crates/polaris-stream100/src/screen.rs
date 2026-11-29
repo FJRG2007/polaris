@@ -216,6 +216,27 @@ pub enum Glyph {
     Camera,
     Share,
     Hangup,
+    /// A speaker with a cross: mute all, mute some, hold to mute.
+    SpeakerOff,
+    /// Headphones: solo.
+    Solo,
+    /// A slider: a preset volume.
+    Slider,
+    /// Two sheets: the other page.
+    Pages,
+    Play,
+    Next,
+    Previous,
+    /// A filled dot: recording.
+    Record,
+    /// A dot with waves: going live.
+    Live,
+    /// A frame: a scene.
+    Scene,
+    /// A bolt: one of the app's custom actions.
+    Custom,
+    /// An arrow out of a box: a launcher entry.
+    Launch,
 }
 
 /// One stroke of a [`Glyph`], in grid units.
@@ -267,6 +288,88 @@ impl Glyph {
                 Arc(12.0, 17.0, 9.0, 1.15 * PI, 1.85 * PI, 3.0),
                 Line(4.0, 13.5, 5.5, 17.0, 4.0),
                 Line(20.0, 13.5, 18.5, 17.0, 4.0),
+            ],
+            Glyph::SpeakerOff => vec![
+                Line(3.0, 9.0, 7.0, 9.0, 2.0),
+                Line(3.0, 9.0, 3.0, 15.0, 2.0),
+                Line(3.0, 15.0, 7.0, 15.0, 2.0),
+                Line(7.0, 9.0, 12.0, 4.0, 2.0),
+                Line(12.0, 4.0, 12.0, 20.0, 2.0),
+                Line(7.0, 15.0, 12.0, 20.0, 2.0),
+                Line(15.0, 9.0, 21.0, 15.0, 2.0),
+                Line(21.0, 9.0, 15.0, 15.0, 2.0),
+            ],
+            Glyph::Solo => vec![
+                Arc(12.0, 13.0, 8.0, PI, 2.0 * PI, 2.0),
+                Line(4.0, 13.0, 4.0, 19.0, 2.0),
+                Line(20.0, 13.0, 20.0, 19.0, 2.0),
+                Line(5.5, 15.0, 5.5, 19.5, 3.0),
+                Line(18.5, 15.0, 18.5, 19.5, 3.0),
+            ],
+            Glyph::Slider => vec![
+                Line(4.0, 12.0, 20.0, 12.0, 2.0),
+                Line(14.0, 7.0, 14.0, 17.0, 4.0),
+            ],
+            Glyph::Pages => vec![
+                Line(7.0, 3.0, 19.0, 3.0, 2.0),
+                Line(19.0, 3.0, 19.0, 17.0, 2.0),
+                Line(4.0, 7.0, 15.0, 7.0, 2.0),
+                Line(15.0, 7.0, 15.0, 21.0, 2.0),
+                Line(15.0, 21.0, 4.0, 21.0, 2.0),
+                Line(4.0, 21.0, 4.0, 7.0, 2.0),
+            ],
+            Glyph::Play => vec![
+                Line(7.0, 5.0, 7.0, 19.0, 2.0),
+                Line(7.0, 5.0, 19.0, 12.0, 2.0),
+                Line(7.0, 19.0, 19.0, 12.0, 2.0),
+                Line(9.0, 9.0, 9.0, 15.0, 3.0),
+            ],
+            Glyph::Next => vec![
+                Line(5.0, 5.0, 15.0, 12.0, 2.0),
+                Line(5.0, 19.0, 15.0, 12.0, 2.0),
+                Line(5.0, 5.0, 5.0, 19.0, 2.0),
+                Line(19.0, 5.0, 19.0, 19.0, 2.0),
+            ],
+            Glyph::Previous => vec![
+                Line(19.0, 5.0, 9.0, 12.0, 2.0),
+                Line(19.0, 19.0, 9.0, 12.0, 2.0),
+                Line(19.0, 5.0, 19.0, 19.0, 2.0),
+                Line(5.0, 5.0, 5.0, 19.0, 2.0),
+            ],
+            Glyph::Record => vec![Arc(12.0, 12.0, 3.5, 0.0, 2.0 * PI, 7.0)],
+            Glyph::Live => vec![
+                Arc(12.0, 12.0, 1.5, 0.0, 2.0 * PI, 3.0),
+                Arc(12.0, 12.0, 5.5, 0.75 * PI, 1.25 * PI, 2.0),
+                Arc(12.0, 12.0, 5.5, -0.25 * PI, 0.25 * PI, 2.0),
+                Arc(12.0, 12.0, 9.5, 0.75 * PI, 1.25 * PI, 2.0),
+                Arc(12.0, 12.0, 9.5, -0.25 * PI, 0.25 * PI, 2.0),
+            ],
+            Glyph::Scene => vec![
+                Line(3.0, 5.0, 21.0, 5.0, 2.0),
+                Line(21.0, 5.0, 21.0, 19.0, 2.0),
+                Line(21.0, 19.0, 3.0, 19.0, 2.0),
+                Line(3.0, 19.0, 3.0, 5.0, 2.0),
+                Line(6.0, 16.0, 10.0, 11.0, 2.0),
+                Line(10.0, 11.0, 13.0, 14.0, 2.0),
+                Line(13.0, 14.0, 16.0, 10.0, 2.0),
+                Line(16.0, 10.0, 18.0, 16.0, 2.0),
+            ],
+            Glyph::Custom => vec![
+                Line(14.0, 2.5, 6.0, 13.5, 2.0),
+                Line(6.0, 13.5, 13.0, 13.5, 2.0),
+                Line(13.0, 13.5, 10.0, 21.5, 2.0),
+                Line(10.0, 21.5, 18.0, 10.5, 2.0),
+                Line(18.0, 10.5, 11.0, 10.5, 2.0),
+                Line(11.0, 10.5, 14.0, 2.5, 2.0),
+            ],
+            Glyph::Launch => vec![
+                Line(10.0, 5.0, 4.0, 5.0, 2.0),
+                Line(4.0, 5.0, 4.0, 20.0, 2.0),
+                Line(4.0, 20.0, 19.0, 20.0, 2.0),
+                Line(19.0, 20.0, 19.0, 14.0, 2.0),
+                Line(11.0, 13.0, 20.0, 4.0, 2.0),
+                Line(14.0, 4.0, 20.0, 4.0, 2.0),
+                Line(20.0, 4.0, 20.0, 10.0, 2.0),
             ],
         }
     }
@@ -397,6 +500,13 @@ impl<'a> Canvas<'a> {
 
     fn rect(&mut self, x: usize, y: usize, width: usize, height: usize, role: u8) {
         let color = self.color(role);
+        for row in y.min(HEIGHT)..(y + height).min(HEIGHT) {
+            let start = row * WIDTH;
+            self.pixels[start + x.min(WIDTH)..start + (x + width).min(WIDTH)].fill(color);
+        }
+    }
+
+    fn rgb_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: (u8, u8, u8)) {
         for row in y.min(HEIGHT)..(y + height).min(HEIGHT) {
             let start = row * WIDTH;
             self.pixels[start + x.min(WIDTH)..start + (x + width).min(WIDTH)].fill(color);
@@ -631,7 +741,14 @@ fn mixer_page(
         // under the value, into the room above the bar.
         let theme = canvas.theme;
         let cap = theme.label_size.cap_height();
-        let label_top = match &theme.knob_images[index] {
+        let picture = if knob.muted {
+            theme.knob_off_images[index]
+                .as_ref()
+                .or(theme.knob_images[index].as_ref())
+        } else {
+            theme.knob_images[index].as_ref()
+        };
+        let label_top = match picture {
             Some(picture) => {
                 canvas.picture(picture, center - theme::KNOB_IMAGE_SIDE / 2, 6);
                 VALUE_Y + 34
@@ -649,14 +766,30 @@ fn mixer_page(
         canvas.rect(bar_left, BAR_TOP, BAR_WIDTH, bar_height, TRACK);
         if let Some(volume) = knob.volume {
             let filled = bar_height * usize::from(volume.min(100)) / 100;
-            let fill = if knob.muted { MUTED } else { FILL };
-            canvas.rect(
-                bar_left,
-                BAR_TOP + bar_height - filled,
-                BAR_WIDTH,
-                filled,
-                fill,
-            );
+            if knob.muted || theme.gradient.is_empty() {
+                let fill = if knob.muted { MUTED } else { FILL };
+                canvas.rect(
+                    bar_left,
+                    BAR_TOP + bar_height - filled,
+                    BAR_WIDTH,
+                    filled,
+                    fill,
+                );
+            } else {
+                // Each row takes the color of its height on the whole bar, so a
+                // low volume stays the bar color and only a high one turns red.
+                for row in 0..filled {
+                    let step = row * theme.gradient.len() / bar_height.max(1);
+                    let color = theme.gradient[step.min(theme.gradient.len() - 1)];
+                    canvas.rgb_rect(
+                        bar_left,
+                        BAR_TOP + bar_height - 1 - row,
+                        BAR_WIDTH,
+                        1,
+                        color,
+                    );
+                }
+            }
         }
         if zone {
             let zone_top = BAR_TOP + bar_height + 4;

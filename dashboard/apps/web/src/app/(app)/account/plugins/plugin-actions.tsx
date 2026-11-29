@@ -12,7 +12,7 @@
 
 import { useConfirm } from "@/components/confirm-dialog";
 import type { PluginsBridge } from "@/lib/device-plugins-client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ArrowDown, ArrowUp, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { CodeEditor } from "@/components/json-view";
@@ -61,7 +61,11 @@ async function reload(bridge: PluginsBridge): Promise<void> {
 }
 
 /** The custom actions and launcher entries an `action` setting can pick, as select options. */
+/** The plugin's own actions (its manifest's `actions`), named in the reader's language, for the pickers under it. */
+export const PluginOwnActionsContext = createContext<readonly { value: string; label: string }[]>([]);
+
 export function useDeviceActionOptions(): { value: string; label: string }[] {
+    const own = useContext(PluginOwnActionsContext);
     const current = useSyncExternalStore(
         (listener) => {
             listeners.add(listener);
@@ -70,8 +74,9 @@ export function useDeviceActionOptions(): { value: string; label: string }[] {
         () => view,
         () => null
     );
-    if (!current) return [];
+    if (!current) return [...own];
     return [
+        ...own,
         ...current.actions.map((action) => ({ value: `${CUSTOM_ACTION_PREFIX}${action.id}`, label: action.name })),
         ...current.launcher.map((item) => ({ value: `${LAUNCHER_ACTION_PREFIX}${item.entry}`, label: item.label }))
     ];

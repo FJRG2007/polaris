@@ -55,6 +55,7 @@ pub fn manifest() -> Value {
         "permissions": ["usb", "audio-sessions", "polaris-actions"],
         "settings": crate::plugin::plugin_settings(),
         "groups": crate::plugin::plugin_groups(),
+        "actions": crate::device_actions::manifest_actions(),
         // The desktop keeps several sets of the grouped settings (`docs/device-plugins.md`, profiles).
         "profiles": true,
         // On Windows the desktop app puts Polaris' own WinUSB driver on the

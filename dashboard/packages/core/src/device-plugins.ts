@@ -102,6 +102,10 @@ const pluginSentenceSchema = z.object({ "en-US": z.string().trim().min(1).max(20
  * One setting a plugin declares. Polaris draws it with its own controls on the
  * plugin's page in Settings, so an ordinary setting needs no plugin HTML.
  */
+/** The longest `text` setting a plugin may declare. */
+export const PLUGIN_TEXT_MAX_LENGTH = 200;
+const PLUGIN_TEXT_CONTROL = /[\u0000-\u001f\u007f]/;
+
 export const pluginSettingSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("toggle"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.boolean() }),
     z.object({
@@ -153,6 +157,21 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         width: z.number().int().min(1).max(PLUGIN_IMAGE_MAX_SIDE),
         height: z.number().int().min(1).max(PLUGIN_IMAGE_MAX_SIDE),
         default: z.literal("")
+    }),
+    /**
+     * A line of text typed on the page (a knob's name, an address), at most
+     * `maxLength` characters, no control characters. `secret` draws it as a
+     * password field. It stays in the plugin's settings on this computer.
+     */
+    z.object({
+        kind: z.literal("text"),
+        key: settingKeySchema,
+        label: pluginTextSchema,
+        hint: pluginTextSchema.optional(),
+        group: settingKeySchema.optional(),
+        maxLength: z.number().int().min(1).max(PLUGIN_TEXT_MAX_LENGTH),
+        secret: z.boolean().optional(),
+        default: z.string().max(PLUGIN_TEXT_MAX_LENGTH)
     })
 ]);
 
@@ -164,7 +183,7 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
  * costs nothing.
  */
 export const PLUGIN_SETTING_KINDS_BEFORE_LOOK = ["toggle", "choice", "range", "action"] as const;
-const PLUGIN_SETTING_KINDS: readonly string[] = [...PLUGIN_SETTING_KINDS_BEFORE_LOOK, "color", "image"];
+const PLUGIN_SETTING_KINDS: readonly string[] = [...PLUGIN_SETTING_KINDS_BEFORE_LOOK, "color", "image", "text"];
 const knownSettingKinds = (value: unknown): unknown =>
     Array.isArray(value) ? value.filter((item) => !(item && typeof item === "object" && "kind" in item && typeof item.kind === "string" && !PLUGIN_SETTING_KINDS.includes(item.kind))) : value;
 
@@ -272,7 +291,17 @@ export const pluginManifestSchema = z.object({
      * by hand, like Stream Deck's. Settings that name no group stay one for all
      * profiles. An app older than profiles ignores it and keeps one set.
      */
-    profiles: z.boolean().optional()
+    profiles: z.boolean().optional(),
+    /**
+     * The plugin's own actions an `action` setting may pick beside the app's
+     * (`device:` ids it runs itself: mute all, a media key, a streaming app's
+     * record), each with its name and the section of the list it sits in.
+     * An app older than this ignores it and lists only its own.
+     */
+    actions: z
+        .array(z.object({ value: z.string().regex(/^device:[A-Za-z0-9.]{1,57}$/), label: pluginTextSchema, group: settingKeySchema.optional() }))
+        .max(48)
+        .optional()
 });
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
@@ -485,6 +514,7 @@ export function pluginsClaiming(catalog: PluginCatalog, devices: readonly UsbDev
 function settingDefaultFits(setting: PluginSetting): boolean {
     if (setting.kind === "choice") return setting.options.some((option) => option.value === setting.default);
     if (setting.kind === "range") return setting.min < setting.max && setting.default >= setting.min && setting.default <= setting.max;
+    if (setting.kind === "text") return setting.default.length <= setting.maxLength && !PLUGIN_TEXT_CONTROL.test(setting.default);
     return true;
 }
 
@@ -502,6 +532,8 @@ function settingValue(setting: PluginSetting, value: unknown): PluginSettingValu
             return value === "" || (typeof value === "string" && PLUGIN_COLOR.test(value)) ? value : undefined;
         case "image":
             return value === "" || isPluginImageValue(value) ? value : undefined;
+        case "text":
+            return typeof value === "string" && value.length <= setting.maxLength && !PLUGIN_TEXT_CONTROL.test(value) ? value : undefined;
     }
 }
 

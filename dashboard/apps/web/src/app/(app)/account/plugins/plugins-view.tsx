@@ -71,7 +71,7 @@ import {
 import { pageIsDark } from "@/lib/page-theme";
 import { OfficialSoftware } from "./official-software";
 import { PluginProfiles } from "./plugin-profiles";
-import { PluginActions, useDeviceActionOptions } from "./plugin-actions";
+import { PluginActions, PluginOwnActionsContext, useDeviceActionOptions } from "./plugin-actions";
 import { actionOptions, actionPickValue, actionStoreValue, DeviceReplica, replicaLayout } from "./device-replica";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { ScreenshotGallery } from "@/app/(app)/apps/marketplace/[appId]/screenshot-gallery";
@@ -681,8 +681,40 @@ function SettingControl({ setting, value, locale, onChange, width }: SettingProp
         case "image":
             control = <ImageSettingControl setting={setting} value={value} label={label} onChange={onChange} width={width} />;
             break;
+        case "text":
+            control = <TextSettingControl setting={setting} value={value} label={label} onChange={onChange} width={width} />;
+            break;
     }
     return control;
+}
+
+/** A typed line, kept on leaving the field or Enter rather than on every key, so one name is one write. */
+function TextSettingControl({ setting, value, label, onChange, width }: { setting: Extract<PluginSetting, { kind: "text" }>; value: PluginSettingValue; label: string; onChange: (value: PluginSettingValue) => void; width: string }) {
+    const stored = typeof value === "string" ? value : setting.default;
+    const [draft, setDraft] = useState(stored);
+    useEffect(() => setDraft(stored), [stored]);
+    const commit = () => {
+        // The same rule the stored value is read with: no control characters, trimmed, at most maxLength.
+        const next = draft.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, setting.maxLength);
+        setDraft(next);
+        if (next !== stored) onChange(next);
+    };
+    return (
+        <Input
+            type={setting.secret ? "password" : "text"}
+            value={draft}
+            maxLength={setting.maxLength}
+            aria-label={label}
+            autoComplete="off"
+            spellCheck={false}
+            className={width}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+                if (event.key === "Enter") commit();
+            }}
+        />
+    );
 }
 
 /** One declared setting as a row: its name and hint, then its control. */
@@ -728,6 +760,7 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
     const levels = usePluginLevels(bridge, manifest.id);
     const frame = usePluginFrame(bridge, manifest.id);
     const setValues = (next: Record<string, PluginSettingValue>) => changePluginSettings(manifest.id, manifest.version, next);
+    const ownActions = useMemo(() => (manifest.actions ?? []).map((action) => ({ value: action.value, label: pluginText(action.label, locale) })), [manifest.actions, locale]);
 
     // A search result names one setting or group (`#setting-<key>`, `#group-<key>`); they are drawn only once the values arrive.
     const loaded = values !== null;
@@ -775,6 +808,7 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
     let replicaDrawn = false;
 
     return (
+        <PluginOwnActionsContext.Provider value={ownActions}>
         <div className="flex min-w-0 flex-col gap-5">
             {pluginSettingSections(manifest).map(({ group, settings }) => {
                 if (onDevice(group)) {
@@ -807,6 +841,7 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
                 );
             })}
         </div>
+        </PluginOwnActionsContext.Provider>
     );
 }
 

@@ -30,6 +30,7 @@
 //! behind `native` ([`native`]).
 
 pub mod audio;
+pub mod device_actions;
 pub mod display;
 pub mod encoder;
 pub mod engine;
