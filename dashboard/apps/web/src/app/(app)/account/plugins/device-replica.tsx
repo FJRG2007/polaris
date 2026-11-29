@@ -197,7 +197,7 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
     const [moved, setMoved] = useState<Readonly<Record<string, string>>>({});
     if (page?.slots && Object.keys(page.slots).length > 0 && page.slots !== moved) setMoved(page.slots);
     const sameControl = (key: string) => {
-        if (Object.hasOwn(moved, key)) return moved[key];
+        if (Object.hasOwn(moved, key)) return moved[key] ?? key;
         return Object.keys(moved).find((from) => moved[from] === key) ?? key;
     };
     const current = selected ? (slots.get(selected) ?? slots.get(sameControl(selected)) ?? null) : null;
