@@ -108,4 +108,27 @@ export interface CaptchaChallengeResponse {
     readonly pow: PowChallenge;
 }
 
-export const challengeRequestSchema = z.object({ identifier: z.string().trim().toLowerCase().max(320).optional() }).strict();
+/**
+ * `withoutToken`: the third-party widget gave no token (blocked, offline), so the
+ * proof of work alone must carry the request and is handed out that much harder.
+ */
+export const challengeRequestSchema = z
+    .object({ identifier: z.string().trim().toLowerCase().max(320).optional(), withoutToken: z.boolean().optional() })
+    .strict();
+
+/** Keys typed in the admin screen: trimmed, bounded, and only characters keys use. */
+const keyText = z.string().trim().min(1).max(512).regex(/^[A-Za-z0-9_\-.:]+$/);
+
+/**
+ * What the admin screen saves. A secret left out keeps the one already stored
+ * for the same provider; switching provider needs a new one (actions enforce it).
+ */
+export const captchaConfigInput = z.discriminatedUnion("provider", [
+    z.object({ provider: z.literal("pow") }).strict(),
+    z.object({ provider: z.literal("hcaptcha"), siteKey: keyText, secret: keyText.optional() }).strict(),
+    z.object({ provider: z.literal("turnstile"), siteKey: keyText, secret: keyText.optional() }).strict(),
+    z
+        .object({ provider: z.literal("recaptcha-enterprise"), siteKey: keyText, projectId: keyText, secret: keyText.optional() })
+        .strict()
+]);
+export type CaptchaConfigInput = z.infer<typeof captchaConfigInput>;

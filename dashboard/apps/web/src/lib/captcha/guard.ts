@@ -13,13 +13,13 @@ import { originIp } from "@polaris/core";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { clampLevel, MAX_LEVEL, verifyPow } from "./pow";
 import { getCaptchaConfig, verifyToken } from "./providers";
-import { CAPTCHA_HEADER, CAPTCHA_REFUSED, decodeProof, type CaptchaProof } from "./shared";
+import { authPath, CAPTCHA_HEADER, CAPTCHA_REFUSED, decodeProof, GUARDED_AUTH_PATHS, PASSWORD_AUTH_PATHS, type CaptchaProof } from "./shared";
 
 const FAILURE_WINDOW_MS = 60 * 60 * 1000;
 /** Failures before the work starts to grow. */
 const FREE_FAILURES = 3;
 /** Extra levels asked of a proof that comes without the third-party token it should carry. */
-const MISSING_TOKEN_PENALTY = 2;
+export const MISSING_TOKEN_PENALTY = 2;
 
 function failureKeys(ip: string | null, identifier: string | null): string[] {
     return [ip ? `captcha-fail:ip:${ip}` : null, identifier ? `captcha-fail:acct:${identifier.trim().toLowerCase()}` : null].filter(
@@ -114,4 +114,15 @@ export async function guardAuthRequest(
     const response = await run(request);
     if (countsFailures && (response.status === 401 || response.status === 403)) await noteCredentialFailure(ip, identifier);
     return response;
+}
+
+/**
+ * better-auth's `credentialGuard`: POSTs to a guarded path need a proof, and a
+ * refused password counts toward the next one; every other request (passkeys,
+ * QR approval, SSO, magic-link verify, the second-factor step) passes untouched.
+ */
+export async function guardCredentialRequest(request: Request, run: (request: Request) => Promise<Response>): Promise<Response> {
+    const path = authPath(request.url);
+    if (request.method !== "POST" || !GUARDED_AUTH_PATHS.has(path)) return run(request);
+    return guardAuthRequest(request, PASSWORD_AUTH_PATHS.has(path), run);
 }

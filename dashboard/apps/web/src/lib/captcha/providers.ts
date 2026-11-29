@@ -45,18 +45,7 @@ const stored = z.object({
     secret: z.unknown().nullable()
 });
 
-/** Keys typed in the admin screen: trimmed, bounded, and only characters keys use. */
-const keyText = z.string().trim().min(1).max(512).regex(/^[A-Za-z0-9_\-.:]+$/);
-
-export const captchaConfigInput = z.discriminatedUnion("provider", [
-    z.object({ provider: z.literal("pow") }).strict(),
-    z.object({ provider: z.literal("hcaptcha"), siteKey: keyText, secret: keyText.optional() }).strict(),
-    z.object({ provider: z.literal("turnstile"), siteKey: keyText, secret: keyText.optional() }).strict(),
-    z
-        .object({ provider: z.literal("recaptcha-enterprise"), siteKey: keyText, projectId: keyText, secret: keyText.optional() })
-        .strict()
-]);
-export type CaptchaConfigInput = z.infer<typeof captchaConfigInput>;
+export { captchaConfigInput, type CaptchaConfigInput } from "./shared";
 
 let cached: { at: number; value: CaptchaConfig } | null = null;
 
@@ -110,7 +99,13 @@ const assessmentAnswer = z
     .passthrough();
 
 /** Error codes that mean our configuration is wrong, not the visitor's token. */
-const CONFIG_ERRORS = new Set(["missing-input-secret", "invalid-input-secret", "sitekey-secret-mismatch", "invalid-or-already-seen-sitekey"]);
+const CONFIG_ERRORS = new Set([
+    "missing-input-secret",
+    "invalid-input-secret",
+    "sitekey-secret-mismatch",
+    "not-using-dummy-passcode",
+    "invalid-or-already-seen-sitekey"
+]);
 
 type Fetcher = typeof fetch;
 

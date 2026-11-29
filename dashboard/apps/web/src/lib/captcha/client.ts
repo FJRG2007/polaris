@@ -10,35 +10,47 @@
 
 import { solveChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
-import { encodeProof, type CaptchaChallengeResponse, type CaptchaProof, type CaptchaProvider } from "./shared";
+import { encodeProof, type CaptchaChallengeResponse, type CaptchaProvider } from "./shared";
 
 const WIDGET_TIMEOUT_MS = 15_000;
 const SOLVE_TIMEOUT_MS = 60_000;
 
 /** A proof for the next guarded request, encoded for its header or field; null when none could be made. */
 export async function captchaProof(identifier?: string): Promise<string | null> {
-    const challenge = await fetch("/api/captcha/challenge", {
+    const challenge = await fetchChallenge(identifier, false);
+    if (!challenge) return null;
+    const [solution, token] = await Promise.all([
+        solve(challenge),
+        challenge.provider === "pow" || !challenge.siteKey
+            ? Promise.resolve(null)
+            : widgetToken(challenge.provider, challenge.siteKey).catch(() => null)
+    ]);
+    if (token) return encodeProof({ token, ...(solution ? { pow: { challenge: challenge.pow, solution } } : {}) });
+    if (challenge.provider === "pow") return solution ? encodeProof({ pow: { challenge: challenge.pow, solution } }) : null;
+    // The widget gave nothing: the server holds the proof of work alone to a
+    // harder level, so solve one handed out at that level.
+    const harder = await fetchChallenge(identifier, true);
+    const fallback = harder ? await solve(harder) : null;
+    return harder && fallback ? encodeProof({ pow: { challenge: harder.pow, solution: fallback } }) : null;
+}
+
+async function fetchChallenge(identifier: string | undefined, withoutToken: boolean): Promise<CaptchaChallengeResponse | null> {
+    return fetch("/api/captcha/challenge", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(identifier ? { identifier } : {}),
+        body: JSON.stringify({ ...(identifier ? { identifier } : {}), ...(withoutToken ? { withoutToken } : {}) }),
         cache: "no-store"
     })
         .then((response) => (response.ok ? (response.json() as Promise<CaptchaChallengeResponse>) : null))
         .catch(() => null);
-    if (!challenge) return null;
+}
+
+async function solve(challenge: CaptchaChallengeResponse) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), SOLVE_TIMEOUT_MS);
-    const [solution, token] = await Promise.all([
-        solveChallenge({ challenge: challenge.pow, deriveKey, controller }).catch(() => null),
-        challenge.provider === "pow" || !challenge.siteKey
-            ? Promise.resolve(null)
-            : widgetToken(challenge.provider, challenge.siteKey).catch(() => null)
-    ]).finally(() => clearTimeout(timer));
-    const proof: CaptchaProof = {
-        ...(solution ? { pow: { challenge: challenge.pow, solution } } : {}),
-        ...(token ? { token } : {})
-    };
-    return proof.pow || proof.token ? encodeProof(proof) : null;
+    return solveChallenge({ challenge: challenge.pow, deriveKey, controller })
+        .catch(() => null)
+        .finally(() => clearTimeout(timer));
 }
 
 const SCRIPTS: Record<Exclude<CaptchaProvider, "pow">, (siteKey: string) => string> = {

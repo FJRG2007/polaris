@@ -175,6 +175,15 @@ vi.mock("@polaris/auth", () => ({
 }));
 
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.9" }));
+// The sign-in check (test/auth/captcha) is its own suite: here the browser
+// always earns a proof, and the server only asks that one came.
+vi.mock("@/lib/captcha/client", async () => {
+    const { encodeProof } = await import("@/lib/captcha/shared");
+    return { captchaProof: async () => encodeProof({ token: "fixture-proof" }) };
+});
+vi.mock("@/lib/captcha/guard", () => ({
+    checkCaptcha: async ({ proof }: { proof: unknown }) => (proof ? { ok: true } : { ok: false, reason: "missing" })
+}));
 vi.mock("@/lib/session", () => ({
     backgroundUser: async () => state.sessionUser,
     passwordGateSession: async () => state.gateSession

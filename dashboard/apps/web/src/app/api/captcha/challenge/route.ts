@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/request-context";
-import { requiredLevel } from "@/lib/captcha/guard";
+import { MISSING_TOKEN_PENALTY, requiredLevel } from "@/lib/captcha/guard";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { createPowChallenge } from "@/lib/captcha/pow";
 import { getCaptchaConfig } from "@/lib/captcha/providers";
@@ -30,10 +30,13 @@ export async function POST(request: Request): Promise<Response> {
         );
     }
     const [config, level] = await Promise.all([getCaptchaConfig(), requiredLevel(ip, parsed.data.identifier ?? null)]);
+    // Without the widget's token the server asks for more work (guard.ts), so
+    // the challenge for that case is handed out at the level it will be held to.
+    const penalty = parsed.data.withoutToken && config.provider !== "pow" ? MISSING_TOKEN_PENALTY : 0;
     const body: CaptchaChallengeResponse = {
         provider: config.provider,
         siteKey: config.siteKey,
-        pow: await createPowChallenge(level)
+        pow: await createPowChallenge(level + penalty)
     };
     return NextResponse.json(body, { headers: { "cache-control": "no-store" } });
 }
