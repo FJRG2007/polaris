@@ -149,6 +149,27 @@ function planFit(tables: readonly TableBox[], margin: number): { x: number; y: n
     return { x: minX - margin, y: minY - margin, width: maxX - minX + margin * 2, height: maxY - minY + margin * 2 };
 }
 
+/** The smallest a table is drawn on the live plan, in CSS pixels: a thumb's target. */
+export const TABLE_MIN_PX = 48;
+
+/**
+ * Pixels per grid unit for the live plan: the room fitted to the space it has,
+ * but never so small that a table falls under a thumb - a terrace of sixty
+ * tables on a handheld scrolls instead of shrinking to dots. `zoom` multiplies it.
+ */
+export function planScale(
+    box: { readonly width: number; readonly height: number },
+    tables: readonly TableBox[],
+    space: { readonly width: number; readonly height: number },
+    zoom = 1
+): number {
+    const fit = Math.min(space.width / box.width, space.height / box.height);
+    let smallest = Infinity;
+    for (const t of tables) smallest = Math.min(smallest, t.width, t.height);
+    const least = Number.isFinite(smallest) && smallest > 0 ? TABLE_MIN_PX / smallest : 0;
+    return Math.max(fit > 0 ? fit : 0, least) * zoom;
+}
+
 /**
  * "My tables": a table someone else is serving steps back, so a waiter sees
  * their own at a glance. Free and dirty tables stay as they are - anyone may

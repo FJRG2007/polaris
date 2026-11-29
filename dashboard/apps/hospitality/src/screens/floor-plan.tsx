@@ -20,7 +20,7 @@ import { TABLE_SHAPES } from "../model/order-schemas";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { PLAN_MIN, chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
+import { PLAN_MIN, chairsOf, lastActivity, minutesSince, planBounds, planScale, servedByOthers, snap, tableState, type TableState } from "../model/floor";
 import { Armchair, SprayCan, ChefHat, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
@@ -221,6 +221,17 @@ export function FloorPlan(props: {
         return () => clearInterval(timer);
     }, []);
     const box = useMemo(() => planBounds(props.room.tables, 1, PLAN_MIN), [props.room.tables]);
+    // The space the plan has, so a crowded room scrolls at a tappable size instead of shrinking.
+    const frame = useRef<HTMLDivElement>(null);
+    const [space, setSpace] = useState<{ width: number; height: number } | null>(null);
+    useEffect(() => {
+        const node = frame.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(() => setSpace({ width: node.clientWidth, height: node.clientHeight }));
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
+    const scale = space && space.width > 0 && space.height > 0 ? planScale(box, props.room.tables, space, zoom) : null;
     const counts = useMemo(() => {
         let free = 0;
         let covers = 0;
@@ -263,12 +274,12 @@ export function FloorPlan(props: {
                     })}
                 </div>
             ) : null}
-            <div className="min-h-60 min-w-0 flex-1 overflow-auto rounded-lg border bg-background">
+            <div ref={frame} className="flex min-h-60 min-w-0 flex-1 overflow-auto rounded-lg border bg-background">
                 <svg
                     viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
                     preserveAspectRatio="xMidYMid meet"
-                    className="block h-full w-full touch-manipulation select-none"
-                    style={zoom > 1 ? { width: `${zoom * 100}%`, height: `${zoom * 100}%` } : undefined}
+                    className={cn("m-auto block shrink-0 touch-manipulation select-none", !scale && "h-full w-full")}
+                    style={scale ? { width: box.width * scale, height: box.height * scale } : undefined}
                     role="group"
                     aria-label={props.room.name}
                 >
