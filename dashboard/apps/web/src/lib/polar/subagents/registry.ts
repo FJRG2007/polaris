@@ -16,7 +16,8 @@ interface LiveSubagent {
 }
 
 const store = globalThis as typeof globalThis & { __polarSubagents?: Map<string, LiveSubagent> };
-// enigma: one process holds them, as `runs.ts` does - Polaris runs one web container.
+// The abort handles and steers live in the process that runs each subagent;
+// its row carries the rest across processes (`store.ts`).
 const live: Map<string, LiveSubagent> = (store.__polarSubagents ??= new Map());
 
 /** Most steering messages held for one subagent between two steps. */
@@ -72,6 +73,12 @@ export function stopSubagent(userId: string, id: string): boolean {
     if (!entry || entry.userId !== userId) return false;
     entry.controller.abort();
     return true;
+}
+
+/** Stops a run this process holds, for a stop asked of it in the database
+ *  (owner-checked there, `store.ts` `requestStop`). */
+export function abortHeld(id: string): void {
+    live.get(id)?.controller.abort();
 }
 
 /** Stops every subagent the person has running in a chat. */

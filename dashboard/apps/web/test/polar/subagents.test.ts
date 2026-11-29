@@ -16,7 +16,9 @@ vi.mock("@/lib/polar/subagents/store", () => ({
     admissionOf: vi.fn(async () => null),
     dropRefusedRun: vi.fn(async () => undefined),
     touchRuns: vi.fn(async () => undefined),
-    HEARTBEAT_MS: 30_000
+    stopsRequested: vi.fn(async () => []),
+    HEARTBEAT_MS: 30_000,
+    STOP_POLL_MS: 5_000
 }));
 vi.mock("@/lib/polar/credit", () => ({ polarOutputTokens: () => 1000 }));
 

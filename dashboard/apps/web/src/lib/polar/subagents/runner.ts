@@ -21,7 +21,7 @@ import type { ResolvedModel } from "@/lib/polar/models";
 import { agentPrompt } from "@/lib/polar/agents/shared";
 import { foundInSteps } from "@/lib/polar/tool-relevance";
 import { classifyProviderFailure, failureLogLine } from "@/lib/polar/provider-failure";
-import { admitSubagent, liveIds, releaseSubagent, takeSteers } from "@/lib/polar/subagents/registry";
+import { abortHeld, admitSubagent, liveIds, releaseSubagent, takeSteers } from "@/lib/polar/subagents/registry";
 import {
     admissionOf,
     createSubagentRun,
@@ -30,6 +30,8 @@ import {
     HEARTBEAT_MS,
     resumableRun,
     saveSubagentProgress,
+    STOP_POLL_MS,
+    stopsRequested,
     touchRuns
 } from "@/lib/polar/subagents/store";
 import type { AgentBudget } from "@/lib/polar/subagents/sizing";
@@ -73,19 +75,35 @@ const heartbeat = globalThis as typeof globalThis & {
     __polarSubagentHeartbeat?: ReturnType<typeof setInterval> | null;
 };
 
-/** Touches the rows of every run this process holds until it holds none, so
- *  another process counts them as live (`store.ts`, `heldSomewhere`). */
+/**
+ * One look at the runs this process holds: stops the ones a stop was asked of
+ * in another process (`store.ts`, `requestStop`) and, with `touch`, marks them
+ * all as held so another process counts them as live (`heldSomewhere`).
+ */
+export async function checkHeldRuns(touch: boolean): Promise<void> {
+    const ids = liveIds();
+    if (ids.length === 0) return;
+    const [stops] = await Promise.all([stopsRequested(ids), touch ? touchRuns(ids) : undefined]);
+    for (const id of stops) abortHeld(id);
+}
+
+/** Looks at the runs this process holds every `STOP_POLL_MS`, touching their
+ *  rows every `HEARTBEAT_MS`, until it holds none. */
 function keepHeartbeat(): void {
     if (heartbeat.__polarSubagentHeartbeat) return;
+    let touched = Date.now();
     const timer = setInterval(() => {
-        const ids = liveIds();
-        if (ids.length === 0) {
+        if (liveIds().length === 0) {
             clearInterval(timer);
             heartbeat.__polarSubagentHeartbeat = null;
             return;
         }
-        void touchRuns(ids).catch((error: unknown) => console.error("polar: could not touch running subagents", error));
-    }, HEARTBEAT_MS);
+        const touch = Date.now() - touched >= HEARTBEAT_MS;
+        if (touch) touched = Date.now();
+        void checkHeldRuns(touch).catch((error: unknown) =>
+            console.error("polar: could not check running subagents", error)
+        );
+    }, STOP_POLL_MS);
     (timer as { unref?: () => void }).unref?.();
     heartbeat.__polarSubagentHeartbeat = timer;
 }

@@ -18301,6 +18301,9 @@ model PolarSubagentRun {
     // live run from one left by a process that is gone. Null on rows written
     // before it existed, which read by startedAt.
     heartbeatAt  DateTime?
+    // Set when the person stops it from a process that does not hold it; the
+    // one that does reads it with its heartbeat and stops the run.
+    stopRequestedAt DateTime?
 
     @@index([threadId, startedAt])
     @@index([userId, status])

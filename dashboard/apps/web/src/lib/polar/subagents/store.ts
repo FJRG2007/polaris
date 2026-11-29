@@ -47,6 +47,8 @@ const SELECT = {
 
 /** How often a process touches the runs it holds. */
 export const HEARTBEAT_MS = 30_000;
+/** How often a process looks for a stop asked of its runs elsewhere. */
+export const STOP_POLL_MS = 5_000;
 /** A run untouched for this long is held by no process. */
 export const HEARTBEAT_STALE_MS = 3 * HEARTBEAT_MS;
 
@@ -159,6 +161,34 @@ export async function touchRuns(ids: readonly string[]): Promise<void> {
         where: { id: { in: [...ids] }, status: "running" },
         data: { heartbeatAt: new Date() }
     });
+}
+
+/**
+ * Asks whichever process holds them to stop the person's live runs: one run,
+ * or every run of a chat. The holder reads it on its next poll (`runner.ts`,
+ * `checkHeldRuns`), so a stop sent to any process reaches every process.
+ * Counts the live runs it reached; never another person's.
+ */
+export async function requestStop(
+    userId: string,
+    which: { id: string } | { threadId: string },
+    now: number = Date.now()
+): Promise<number> {
+    const result = await prisma.polarSubagentRun.updateMany({
+        where: { AND: [{ userId, ...which }, liveWhere(now)] },
+        data: { stopRequestedAt: new Date(now) }
+    });
+    return result.count;
+}
+
+/** Which of the runs this process holds were asked to stop. */
+export async function stopsRequested(ids: readonly string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await prisma.polarSubagentRun.findMany({
+        where: { id: { in: [...ids] }, status: "running", stopRequestedAt: { not: null } },
+        select: { id: true }
+    });
+    return rows.map((row) => row.id);
 }
 
 /** Model messages small enough to keep: a long tool result is cut first. */

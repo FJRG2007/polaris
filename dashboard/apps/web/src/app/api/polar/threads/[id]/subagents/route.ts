@@ -4,13 +4,14 @@
  * a chat that is not the caller's.
  *
  * POST { action: "stop" } - stops every subagent of the chat that is running,
- * the counter's "Stop all" under a Large workflow warning. Only the caller's.
+ * the counter's "Stop all" under a Large workflow warning, in whichever process
+ * runs each one. Only the caller's.
  */
 
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
-import { listSubagentRuns, settleInterrupted } from "@/lib/polar/subagents/store";
+import { listSubagentRuns, requestStop, settleInterrupted } from "@/lib/polar/subagents/store";
 import { stopThreadSubagents } from "@/lib/polar/subagents/registry";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,13 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     const id = idSchema.safeParse((await params).id);
     const body = actionSchema.safeParse(await request.json().catch(() => null));
     if (!id.success || !body.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-    // Owner-scoped in the registry: another person's runs are never touched.
-    return NextResponse.json({ stopped: stopThreadSubagents(user.id, id.data) });
+    // Owner-scoped in both: another person's runs are never touched. The ones
+    // here stop now; the request on the rows stops the ones another process
+    // holds on its next poll.
+    const here = stopThreadSubagents(user.id, id.data);
+    const asked = await requestStop(user.id, { threadId: id.data }).catch((error: unknown) => {
+        console.error("polar: could not ask other processes to stop subagents", error);
+        return 0;
+    });
+    return NextResponse.json({ stopped: Math.max(here, asked) });
 }
