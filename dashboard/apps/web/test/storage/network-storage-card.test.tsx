@@ -40,7 +40,8 @@ const unknown: WhereaboutsView = {
             kind: "candidates",
             candidates: [{ address: "10.0.1.134", label: "OFFICE-NAS", mac: "00:00:5e:00:53:50" }]
         }
-    }
+    },
+    signIn: null
 };
 
 afterEach(cleanup);
@@ -172,5 +173,72 @@ describe("storage on the network", () => {
         expect(screen.getByRole("button", { name: "Buscarlo" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Usar este" })).toBeTruthy();
         expect(screen.queryByText("Storage on the network")).toBeNull();
+    });
+
+    // BUG-0083: after a restart the screen knew nothing until a search ran, so a
+    // NAS refused for answering under a new name looked fine here.
+    const refusedAfterRestart: WhereaboutsView = {
+        ...unknown,
+        last: null,
+        signIn: {
+            cause: "identity",
+            address: "10.0.1.129",
+            device: "UNAS-63F86E5350",
+            at: "2026-10-01T12:00:00.000Z"
+        }
+    };
+
+    it("shows a refused sign-in with no search run, and confirms the device there", async () => {
+        setStorageAddressAction.mockResolvedValueOnce({
+            view: { ...refusedAfterRestart, signIn: null }
+        });
+        render(withMessages(<NetworkStorageCard storages={[refusedAfterRestart]} />));
+        expect(
+            screen.getByText(/Sign-in refused: UNAS-63F86E5350 answers at 10.0.1.129/)
+        ).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "This is my UNAS-63F86E5350" }));
+        expect(await screen.findByText("No sign-in problems.")).toBeTruthy();
+        expect(setStorageAddressAction).toHaveBeenLastCalledWith({
+            id: ID,
+            address: "10.0.1.129",
+            accept: true
+        });
+    });
+
+    it("offers the confirm once when the last search already found the device there", () => {
+        const both: WhereaboutsView = {
+            ...refusedAfterRestart,
+            last: {
+                at: "2026-10-01T12:08:00.000Z",
+                outcome: { kind: "impostor", address: "10.0.1.129", label: "UNAS-63F86E5350" }
+            }
+        };
+        render(withMessages(<NetworkStorageCard storages={[both]} />));
+        expect(screen.getAllByRole("button", { name: "This is my UNAS-63F86E5350" })).toHaveLength(
+            1
+        );
+    });
+
+    it("names a refused password and a device that did not answer", () => {
+        render(
+            withMessages(
+                <NetworkStorageCard
+                    storages={[
+                        {
+                            ...refusedAfterRestart,
+                            signIn: { ...refusedAfterRestart.signIn!, cause: "auth" }
+                        },
+                        {
+                            ...refusedAfterRestart,
+                            id: `${ID.slice(0, -1)}7`,
+                            signIn: { ...refusedAfterRestart.signIn!, cause: "unreachable" }
+                        }
+                    ]}
+                />
+            )
+        );
+        expect(screen.getByText(/turned down the saved password/)).toBeTruthy();
+        expect(screen.getByText(/nothing answered at 10.0.1.129/)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /This is my/ })).toBeNull();
     });
 });
