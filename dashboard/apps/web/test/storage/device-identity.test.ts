@@ -13,6 +13,7 @@ import { parseNeighbourTable } from "@/lib/storage-whereabouts/neighbours";
 import {
     canConfirm,
     compareIdentity,
+    guidIsName,
     mergeIdentity,
     neighbourhoodOf,
     normalizeMac,
@@ -145,5 +146,61 @@ describe("the pieces", () => {
             ["10.0.1.134", "00:00:5e:00:53:50"],
             ["10.0.1.200", "aa:bb:cc:dd:ee:02"]
         ]);
+    });
+});
+
+/** A UniFi UNAS spells its own name into its GUID, zero-padded to 16 bytes. */
+function spelled(name: string): string {
+    return Buffer.from(name, "ascii").toString("hex").padEnd(32, "0");
+}
+
+const MAC = "6c:63:f8:6e:53:50";
+
+describe("a GUID that is only the device's name", () => {
+    const before = { mac: MAC, serverGuid: spelled("unas-pro"), netbiosName: "UNAS-PRO" };
+    const after = {
+        mac: MAC,
+        serverGuid: spelled("unas-63f86e5350"),
+        netbiosName: "UNAS-63F86E5350"
+    };
+
+    it("is recognised as a name, on either the NetBIOS or the DNS name", () => {
+        expect(guidIsName(before)).toBe(true);
+        expect(guidIsName({ serverGuid: spelled("unas-pro"), dnsName: "unas-pro.local" })).toBe(true);
+        expect(guidIsName(NAS)).toBe(false);
+        expect(guidIsName({ serverGuid: spelled("unas-pro"), netbiosName: "OTHER" })).toBe(false);
+    });
+
+    it("counts a name cut at 16 bytes", () => {
+        const long = "a-very-long-nas-name";
+        expect(guidIsName({ serverGuid: spelled(long.slice(0, 16)), netbiosName: long })).toBe(true);
+    });
+
+    it("does not stop a renamed device with the same hardware address being the same", () => {
+        expect(compareIdentity(before, after)).toBe("same");
+    });
+
+    it("is not enough to confirm anything on its own", () => {
+        expect(canConfirm({ serverGuid: before.serverGuid, netbiosName: "UNAS-PRO" })).toBe(false);
+        expect(canConfirm(before)).toBe(true);
+    });
+
+    it("still refuses a different device with a real GUID and another hardware address", () => {
+        expect(
+            compareIdentity(before, {
+                mac: "aa:bb:cc:dd:ee:ff",
+                serverGuid: "0123456789abcdef0123456789abcdef",
+                netbiosName: "UNAS-63F86E5350"
+            })
+        ).toBe("different");
+    });
+
+    it("still refuses another hardware address that copied the name GUID", () => {
+        expect(compareIdentity(before, { ...after, mac: "aa:bb:cc:dd:ee:ff" })).toBe("different");
+    });
+
+    it("leaves a renamed device without its hardware address unconfirmed", () => {
+        const probeOnly = { serverGuid: after.serverGuid, netbiosName: after.netbiosName };
+        expect(compareIdentity(before, probeOnly)).toBe("different");
     });
 });

@@ -64,6 +64,7 @@ const ports = {
     dispose: vi.fn(async () => undefined)
 };
 const notifyVolumeHealth = vi.fn(async () => undefined);
+const openVolumeOutage = vi.fn(async (): Promise<"unreachable" | "detached" | null> => null);
 const restartAppsOnShare = vi.fn(async () => restartedByShare);
 
 vi.mock("@polaris/db", () => ({ prisma: { application: { findMany: vi.fn(async () => [row]) } } }));
@@ -71,10 +72,15 @@ let nativeMounts = true;
 vi.mock("@polaris/config", () => ({ getCapabilities: () => ({ nativeMounts }) }));
 vi.mock("@/lib/deploy/runtime", () => ({ getPorts: vi.fn(async () => ports) }));
 vi.mock("@/lib/storage-service", () => ({
-    resolveMountTarget: vi.fn(async (id: string) => ({ id, kind: "smb", source: "//nas/share" }))
+    resolveMountTarget: (id: string) => resolveMountTarget(id)
 }));
 vi.mock("@/lib/deploy-service", () => ({ restartAppsOnShare }));
-vi.mock("@/lib/notifications/volume-events", () => ({ notifyVolumeHealth }));
+vi.mock("@/lib/notifications/volume-events", () => ({ notifyVolumeHealth, openVolumeOutage }));
+const resolveMountTarget = vi.fn(async (id: string): Promise<unknown> => ({
+    id,
+    kind: "smb",
+    source: "//nas/share"
+}));
 const diagnoseShare = vi.fn(async (_host: string, _port: number): Promise<string | null> => null);
 vi.mock("@/lib/storage/share-reach", async (original) => ({
     ...(await original<typeof import("@/lib/storage/share-reach")>()),
@@ -89,6 +95,12 @@ async function watcher() {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    openVolumeOutage.mockResolvedValue(null);
+    resolveMountTarget.mockImplementation(async (id: string) => ({
+        id,
+        kind: "smb",
+        source: "//nas/share"
+    }));
     looks = [FINE];
     table = ON_SHARE;
     mount = async () => false;
@@ -238,5 +250,60 @@ describe("what does not count against a service", () => {
         await checkNasVolumes();
         await checkNasVolumes();
         expect(notifyVolumeHealth).not.toHaveBeenCalled();
+    });
+});
+
+describe("a NAS that answers, but is not the device its password belongs to", () => {
+    /** What the whereabouts check throws when the device at the address renamed
+     *  itself or was swapped: it answers, and it is refused the password. Taken
+     *  from the module the fresh watcher loaded, so `instanceof` holds. */
+    async function refuse() {
+        const { DeviceNotConfirmed } = await import("@/lib/storage-whereabouts/follow");
+        resolveMountTarget.mockRejectedValue(
+            new DeviceNotConfirmed("refused", "different", "192.0.2.21", "UNAS-63F86E5350")
+        );
+    }
+
+    it("is not said to be unreachable while the mount already made still reads", async () => {
+        const { checkNasVolumes } = await watcher();
+        await refuse();
+        await checkNasVolumes();
+        expect(diagnoseShare).not.toHaveBeenCalled();
+        expect(notifyVolumeHealth).not.toHaveBeenCalled();
+    });
+
+    it("says the device now calls itself something else once the volumes stop reading", async () => {
+        looks = [DEAD];
+        const { checkNasVolumes } = await watcher();
+        await refuse();
+        await checkNasVolumes();
+        await checkNasVolumes();
+        expect(notifyVolumeHealth).toHaveBeenCalledOnce();
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(
+            expect.objectContaining({ cause: "not-confirmed", device: "UNAS-63F86E5350" }),
+            "unreachable"
+        );
+        // Nothing is restarted onto a share Polaris would not sign in to.
+        expect(ports.container).not.toHaveBeenCalled();
+    });
+});
+
+describe("a restart of the dashboard during an outage", () => {
+    it("does not announce again what the bell already holds open, and still says its end", async () => {
+        openVolumeOutage.mockResolvedValue("unreachable");
+        mount = async () => {
+            throw new Error("mounting //nas/share failed: Host is down");
+        };
+        const { checkNasVolumes } = await watcher();
+        await checkNasVolumes();
+        expect(openVolumeOutage).toHaveBeenCalledWith("app-1");
+        expect(notifyVolumeHealth).not.toHaveBeenCalled();
+
+        mount = async () => false;
+        await checkNasVolumes();
+        expect(notifyVolumeHealth).toHaveBeenCalledOnce();
+        expect(notifyVolumeHealth).toHaveBeenLastCalledWith(expect.anything(), "back");
+        // Read back once per service, not once per pass.
+        expect(openVolumeOutage).toHaveBeenCalledOnce();
     });
 });
