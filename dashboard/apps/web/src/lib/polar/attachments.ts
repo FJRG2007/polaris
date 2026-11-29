@@ -227,6 +227,14 @@ async function documentText(mediaType: string, bytes: Uint8Array): Promise<strin
 export type UnreadableReason = "type" | "missing" | "budget";
 export type UnreadableFile = { name: string; reason: UnreadableReason };
 
+/**
+ * A document's text with every closing tag of the fence it sits in broken, so
+ * nothing inside the file can end it early and speak outside it.
+ */
+function fenced(text: string): string {
+    return text.replace(/<\/(file)/gi, "<\\/$1");
+}
+
 /** Everything the model may read: pictures only, as before this was known. */
 const READS_PICTURES: ModelReads = { inputs: [], attachment: true };
 
@@ -304,7 +312,7 @@ export async function inlinePolarFiles(
             parts.push({
                 type: "text",
                 text: `<file name=${JSON.stringify(name)} type=${JSON.stringify(row.mediaType)}>
-${text}
+${fenced(text)}
 </file>`
             });
         }
