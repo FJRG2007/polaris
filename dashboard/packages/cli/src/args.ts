@@ -39,6 +39,11 @@ export interface Flags {
     readonly continue?: string;
     /** `plr run`: "json" prints every frame as a line of JSON. */
     readonly format?: "default" | "json";
+    /** `plr run`: Claude Code's headless output - the answer as text, one
+     *  result object (json), or a message per line (stream-json). */
+    readonly outputFormat?: OutputFormat;
+    /** `plr run`: the same as --continue, under Claude Code's name for it. */
+    readonly resume?: string;
     /** `plr run`: end the session once the run is over. */
     readonly stop: boolean;
     /** `plr terminal`: which terminal - a local instance id or a Polaris one. */
@@ -51,6 +56,10 @@ export interface Flags {
     /** `plr terminal run`: the action's parameters, as a JSON object. */
     readonly params?: string;
 }
+
+/** `--output-format`, as `claude -p` takes it (https://code.claude.com/docs/en/headless). */
+export const OUTPUT_FORMATS = ["text", "json", "stream-json"] as const;
+export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
 export interface Parsed {
     /** The command and its arguments, e.g. ["logs", "shop/web"]. */
@@ -77,6 +86,8 @@ const OPTIONS = {
     model: { type: "string", short: "m" },
     continue: { type: "string", short: "c" },
     format: { type: "string" },
+    "output-format": { type: "string" },
+    resume: { type: "string", short: "r" },
     stop: { type: "boolean" },
     instance: { type: "string" },
     window: { type: "string" },
@@ -113,7 +124,14 @@ export function parse(argv: readonly string[]): Parsed {
     }
     if (values.format !== undefined && values.format !== "default" && values.format !== "json")
         throw usage("--format takes default or json.");
-    for (const name of ["url", "profile", "from-file", "repo", "agent", "title", "model", "continue", "instance", "window", "tab", "pane", "params"] as const) {
+    const outputFormat = values["output-format"];
+    if (outputFormat !== undefined && !(OUTPUT_FORMATS as readonly unknown[]).includes(outputFormat))
+        throw usage(`--output-format takes ${OUTPUT_FORMATS.join(", ")}.`);
+    if (outputFormat !== undefined && values.format !== undefined)
+        throw usage("Use --output-format or --format, not both.");
+    if (values.resume !== undefined && values.continue !== undefined)
+        throw usage("--resume and --continue are the same option: give one.");
+    for (const name of ["url", "profile", "from-file", "repo", "agent", "title", "model", "continue", "resume", "instance", "window", "tab", "pane", "params"] as const) {
         if (values[name] === "") throw usage(`--${name} needs a value.`);
     }
 
@@ -138,6 +156,8 @@ export function parse(argv: readonly string[]): Parsed {
             model: typeof values.model === "string" ? values.model : undefined,
             continue: typeof values.continue === "string" ? values.continue : undefined,
             format: values.format === "json" || values.format === "default" ? values.format : undefined,
+            outputFormat: typeof outputFormat === "string" ? (outputFormat as OutputFormat) : undefined,
+            resume: typeof values.resume === "string" ? values.resume : undefined,
             stop: values.stop === true,
             instance: typeof values.instance === "string" ? values.instance : undefined,
             window: typeof values.window === "string" ? values.window : undefined,

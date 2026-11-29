@@ -284,7 +284,7 @@ export async function streamAfter(
             where: { sessionId, ...afterPart(cursor.message) },
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             take: STREAM_PAGE,
-            select: { id: true, role: true, kind: true, subject: true, body: true, createdAt: true }
+            select: { id: true, role: true, kind: true, subject: true, ref: true, body: true, createdAt: true }
         })
     ]);
     // A full page of one kind ends where it ends: the other kind is only
@@ -304,6 +304,7 @@ export async function streamAfter(
                 role: (["user", "agent", "system"] as const).find((role) => role === row.role) ?? "system",
                 kind: row.kind,
                 subject: row.subject,
+                ref: row.ref,
                 body: row.body,
                 at: row.createdAt.toISOString()
             }
