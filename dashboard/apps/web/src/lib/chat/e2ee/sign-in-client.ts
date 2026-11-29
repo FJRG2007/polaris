@@ -25,10 +25,12 @@ import { settleAfterPassword } from "@/lib/chat/e2ee/account-key-client";
 import * as passwordLock from "@/lib/chat/e2ee/password-worker-client";
 
 const ROUTE = "/api/e2ee/sign-in";
+const PROVEN_OPS: ReadonlySet<SignInBody["op"]> = new Set(["sign-in-start", "verify-start", "adopt-finish"]);
 
 async function post<T>(body: SignInBody): Promise<T | null> {
     try {
-        const proof = body.op === "sign-in-start" ? await captchaProof(body.email) : null;
+        // The steps the server holds to the sign-in check (handlers.ts `captchaRefused`).
+        const proof = PROVEN_OPS.has(body.op) && "email" in body ? await captchaProof(body.email) : null;
         const response = await fetch(ROUTE, {
             method: "POST",
             headers: { "content-type": "application/json", ...(proof ? { [CAPTCHA_HEADER]: proof } : {}) },

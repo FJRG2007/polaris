@@ -175,15 +175,9 @@ vi.mock("@polaris/auth", () => ({
 }));
 
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.9" }));
-// The sign-in check (test/auth/captcha) is its own suite: here the browser
-// always earns a proof, and the server only asks that one came.
-vi.mock("@/lib/captcha/client", async () => {
-    const { encodeProof } = await import("@/lib/captcha/shared");
-    return { captchaProof: async () => encodeProof({ token: "fixture-proof" }) };
-});
-vi.mock("@/lib/captcha/guard", () => ({
-    checkCaptcha: async ({ proof }: { proof: unknown }) => (proof ? { ok: true } : { ok: false, reason: "missing" })
-}));
+// The sign-in check: see fixtures/captcha.ts.
+vi.mock("@/lib/captcha/client", async () => (await import("./fixtures/captcha")).captchaClientMock);
+vi.mock("@/lib/captcha/guard", async () => (await import("./fixtures/captcha")).captchaGuardMock);
 vi.mock("@/lib/session", () => ({
     backgroundUser: async () => state.sessionUser,
     passwordGateSession: async () => state.gateSession
@@ -218,6 +212,7 @@ vi.mock("@/lib/chat/e2ee/password-worker-client", async () => {
     };
 });
 
+const { PROOF_HEADERS } = await import("./fixtures/captcha");
 const handlers = await import("@/lib/chat/e2ee/handlers");
 const service = await import("@/lib/chat/e2ee/opaque-service");
 const client = await import("@/lib/chat/e2ee/sign-in-client");
@@ -248,13 +243,18 @@ function account(email: string, password: string | null): UserRow {
     return user;
 }
 
-function post(path: string, body: unknown, type = "application/json"): Promise<Response> {
+function send(path: string, body: unknown, headers: Record<string, string>): Promise<Response> {
     const route = path.endsWith("/keys") ? handlers.handleKeys : handlers.handleSignIn;
     return route(new Request(`https://polaris.example.com${path}`, {
         method: "POST",
-        headers: { "content-type": type },
+        headers,
         body: typeof body === "string" ? body : JSON.stringify(body)
     }));
+}
+
+/** A caller posting by hand, with a proof earned (`proven: false` leaves it out). */
+function post(path: string, body: unknown, type = "application/json", proven = true): Promise<Response> {
+    return send(path, body, { "content-type": type, ...(proven ? PROOF_HEADERS : {}) });
 }
 
 beforeEach(() => {
@@ -277,7 +277,7 @@ beforeEach(() => {
         // The breach check's own range route is not under test: it fails open.
         if (url.startsWith("/api/polaris/pwned/")) return new Response("", { status: 404 });
         state.bodies.push(String(init.body));
-        return post(url, init.body as string, (init.headers as Record<string, string>)["content-type"]);
+        return send(url, init.body as string, (init.headers ?? {}) as Record<string, string>);
     });
 });
 
