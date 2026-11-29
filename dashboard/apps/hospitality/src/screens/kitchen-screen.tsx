@@ -9,11 +9,13 @@
 
 import { Check, Undo2 } from "lucide-react";
 import type { KitchenTicket } from "../lib/till";
-import { readMenuAction } from "../actions/catalog";
-import { useCallback, useEffect, useState } from "react";
-import { markLinesAction, readKitchenAction } from "../actions/till";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { readKitchenScreenAction } from "../actions/till";
+import { useOfflineQueue } from "./offline";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { LoadFailed } from "./states";
+import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { Button, EmptyState, Select, Skeleton, cn, useToast } from "@polaris/ui";
 
 function minutesSince(iso: string, now: number): number {
@@ -26,24 +28,31 @@ export function KitchenScreen() {
     const [mode] = useHospitalityMode();
     const [venueId, setVenueId] = useState<string | null>(null);
     const [station, setStation] = useState<string>(() => readCache<string>("station") ?? "all");
-    const [tickets, setTickets] = useState<KitchenTicket[] | null>(null);
+    // What the screen last showed, kept across a reload: the kitchen keeps cooking while the server is away.
+    const [tickets, setTickets] = useState<KitchenTicket[] | null>(() => readCache<KitchenTicket[]>(`kitchen:${station}`));
     const [undo, setUndo] = useState<string[] | null>(null);
     const [now, setNow] = useState(() => Date.now());
+    const [failed, setFailed] = useState<string | null>(null);
+    const shown = useRef(tickets);
+    shown.current = tickets;
 
     const load = useCallback(() => {
-        unwrap(() => readMenuAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(
+            () => readKitchenScreenAction({ venueId: readCache<string>("venue"), station: station === "all" ? null : station }),
+            t("errors.loadFailed")
+        )
             .then((answer) => {
-                setVenueId(answer.menu.venueId);
-                if (!answer.menu.venueId) return setTickets([]);
-                return unwrap(
-                    () => readKitchenAction({ venueId: answer.menu.venueId, station: station === "all" ? null : station }),
-                    t("errors.loadFailed")
-                ).then((k) => setTickets(k.tickets));
+                setVenueId(answer.venueId);
+                setFailed(null);
+                setTickets(answer.tickets);
+                writeCache(`kitchen:${station}`, answer.tickets);
             })
-            .catch((caught: Error) => toast.show({ title: t("errors.loadFailed"), body: caught.message }));
+            // With nothing on screen yet the failure takes the screen; with tickets showing, they stay and a toast says it.
+            .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : toast.show({ title: t("errors.loadFailed"), body: caught.message })));
     }, [station, t, toast]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
+    const queue = useOfflineQueue(load, () => undefined);
     useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 30_000);
         return () => clearInterval(timer);
@@ -54,8 +63,15 @@ export function KitchenScreen() {
         const before = tickets;
         if (ready) setTickets((all) => all && all.map((x) => ({ ...x, lines: x.lines.filter((l) => !lineIds.includes(l.id)) })).filter((x) => x.lines.length));
         setUndo(ready ? lineIds : null);
-        unwrap(() => markLinesAction({ lineIds, ready }), t("errors.saveFailed"))
-            .then(() => !ready && load())
+        // Through the device's queue: with the server away the mark waits here and goes out once it is back.
+        queue
+            .submit([{ id: `mark:${ready ? "ready" : "back"}:${crypto.randomUUID()}`, kind: "mark", payload: { lineIds, ready } }])
+            .then((result) => {
+                if (result.refused.length > 0) {
+                    setTickets(before);
+                    toast.show({ title: t("errors.saveFailed"), body: result.refused[0] });
+                } else if (result.left === 0 && !ready) load();
+            })
             .catch((caught: Error) => {
                 setTickets(before);
                 toast.show({ title: t("errors.saveFailed"), body: caught.message });
@@ -84,7 +100,9 @@ export function KitchenScreen() {
                     </Button>
                 ) : null}
             </div>
-            {tickets === null ? (
+            {failed && tickets === null ? (
+                <LoadFailed message={failed} onRetry={load} />
+            ) : tickets === null ? (
                 <div className="grid gap-3 sm:grid-cols-3" aria-busy>
                     {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
                 </div>
@@ -108,6 +126,7 @@ export function KitchenScreen() {
                                     </span>
                                     <span className="shrink-0 tabular-nums">{t("kitchen.minutes", { count: waited })}</span>
                                 </header>
+                                <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg" : undefined} />
                                 <ul className="flex flex-col">
                                     {ticket.lines.map((line) => (
                                         <li key={line.id}>
@@ -118,7 +137,12 @@ export function KitchenScreen() {
                                             >
                                                 <span className="w-7 shrink-0 text-end font-bold tabular-nums">{line.quantity}</span>
                                                 <span className="flex min-w-0 flex-1 flex-col">
-                                                    <span className="truncate font-medium" title={line.name}>{line.name}</span>
+                                                    <span className="flex min-w-0 items-center gap-1.5">
+                                                        <span className="min-w-0 truncate font-medium" title={line.name}>{line.name}</span>
+                                                        {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums">{t("seats.short", { seat: line.seat })}</span> : null}
+                                                        {line.remake ? <span className="shrink-0 rounded bg-amber-100 px-1 text-xs font-bold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">{t("remake.badge")}</span> : null}
+                                                    </span>
+                                                    <ClashMark clash={line.clash ?? []} />
                                                     {line.modifiers.length ? <span className="text-sm text-muted-foreground">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm text-amber-700 dark:text-amber-400">{line.note}</span> : null}
                                                 </span>

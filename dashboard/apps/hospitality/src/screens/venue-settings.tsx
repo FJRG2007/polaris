@@ -1,0 +1,241 @@
+"use client";
+
+/**
+ * A venue's money settings: country, currency, tax classes and their rates,
+ * whether menu prices include the tax, and cash rounding. Picking a country
+ * fills everything from its preset; every field stays editable after.
+ */
+
+import { useState } from "react";
+import type { VenueView } from "../lib/catalog";
+import { useHospitalityFormat } from "./format";
+import { unwrap, useHospitalityT } from "./i18n";
+import { FormDialog, Field } from "./menu-screen";
+import { TOUCH } from "./touch";
+import { Plus, X } from "lucide-react";
+import { Button, Input, Select, Switch } from "@polaris/ui";
+import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
+import { saveVenueAction } from "../actions/catalog";
+import { ManagersPanel } from "./managers-panel";
+import { PrintersPanel } from "./printers-panel";
+import { PRESET_COUNTRIES, TAX_CLASSES, detectCountry, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
+
+const ROUNDING = [0, 5, 10, 50, 100] as const;
+
+/** The country this device suggests: the Polaris time zone preference, else the browser's, else the language. */
+export function useDetectedCountry(): string {
+    const format = useHospitalityFormat();
+    const preferred = format.preferences.timeZone;
+    const zone = preferred && preferred !== "auto" ? preferred : Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const locales = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? []), navigator.language];
+    return detectCountry({ timeZone: zone, locales });
+}
+
+/** "21" or "5,5" typed -> basis points; null when it is not a rate. */
+export function typedRate(text: string): number | null {
+    const clean = text.trim().replace(",", ".");
+    if (clean === "") return null;
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(clean)) return null;
+    const bp = Math.round(Number(clean) * 100);
+    return bp <= 10_000 ? bp : null;
+}
+
+function rateText(bp: number | undefined): string {
+    return bp === undefined ? "" : String(bp / 100);
+}
+
+export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => void; onSaved: () => void }) {
+    const t = useHospitalityT();
+    const format = useHospitalityFormat();
+    const v = props.venue;
+    const detected = useDetectedCountry();
+    const [country, setCountry] = useState(v.country || detected);
+    const [currency, setCurrency] = useState(v.currency);
+    const [included, setIncluded] = useState(v.pricesIncludeTax);
+    const [rounding, setRounding] = useState(v.cashRoundingCents);
+    const [freeAfterPaying, setFreeAfterPaying] = useState(v.freeAfterPaying);
+    const [voidReasons, setVoidReasons] = useState<string[]>(v.voidReasons);
+    const [compReasons, setCompReasons] = useState<string[]>(v.compReasons);
+    const [caps, setCaps] = useState<Record<LimitRole, string>>(
+        () => Object.fromEntries(LIMIT_ROLES.map((r) => [r, v.discountLimits[r] ? rateText(v.discountLimits[r]) : ""])) as Record<LimitRole, string>
+    );
+    const start: TaxRates = v.taxRates ?? (v.country ? {} : presetFor(v.country || detected).rates);
+    const [rates, setRates] = useState<Record<TaxClass, string>>(
+        () => Object.fromEntries(TAX_CLASSES.map((c) => [c, rateText(start[c])])) as Record<TaxClass, string>
+    );
+
+    const pickCountry = (code: string) => {
+        setCountry(code);
+        const preset = presetFor(code);
+        if (preset.currency) setCurrency(preset.currency);
+        setIncluded(preset.pricesIncludeTax);
+        setRounding(preset.cashRoundingCents);
+        setRates(Object.fromEntries(TAX_CLASSES.map((c) => [c, rateText(preset.rates[c])])) as Record<TaxClass, string>);
+    };
+
+    const parsed = TAX_CLASSES.map((c) => [c, rates[c], typedRate(rates[c])] as const);
+    const badRate = parsed.some(([, text, bp]) => text.trim() !== "" && bp === null);
+    const capped = LIMIT_ROLES.map((r) => [r, caps[r], caps[r].trim() === "" ? 0 : typedRate(caps[r])] as const);
+    const badCap = capped.some(([, , bp]) => bp === null);
+    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap;
+    const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
+    const options = [
+        ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
+        ...(country && !known ? [{ value: country, label: country }] : []),
+        { value: "", label: t("venue.otherCountry") }
+    ];
+
+    return (
+        <FormDialog
+            title={t("venue.settings")}
+            ready={ready}
+            onClose={props.onClose}
+            submit={() =>
+                unwrap(
+                    () =>
+                        saveVenueAction({
+                            id: v.id,
+                            name: v.name,
+                            businessName: v.businessName,
+                            taxId: v.taxId,
+                            address: v.address,
+                            footer: v.footer,
+                            ticketPrefix: v.ticketPrefix,
+                            currency: currency.trim().toUpperCase(),
+                            country,
+                            pricesIncludeTax: included,
+                            cashRoundingCents: rounding,
+                            freeAfterPaying,
+                            voidReasons,
+                            compReasons,
+                            discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
+                            taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
+                        }),
+                    t("errors.saveFailed")
+                ).then(props.onSaved)
+            }
+        >
+            <div className="grid grid-cols-2 gap-3">
+                <Field label={t("venue.country")}>
+                    <Select value={country} onValueChange={pickCountry} options={options} />
+                </Field>
+                <Field label={`${t("venue.currency")} *`}>
+                    <Input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} autoCapitalize="characters" />
+                </Field>
+            </div>
+            {!known ? <p className="text-sm text-muted-foreground">{t("venue.noPreset")}</p> : null}
+            <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium">{t("venue.rates")}</legend>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {parsed.map(([c, text, bp]) => (
+                        <Field key={c} label={t(`venue.classes.${c}`)}>
+                            <Input
+                                value={text}
+                                onChange={(e) => setRates({ ...rates, [c]: e.target.value })}
+                                inputMode="decimal"
+                                placeholder="-"
+                                aria-invalid={text.trim() !== "" && bp === null}
+                                aria-describedby={`rate-${c}`}
+                            />
+                            <span id={`rate-${c}`} className="truncate text-xs text-muted-foreground">
+                                {bp === null ? (text.trim() === "" ? t("venue.unused") : t("venue.badRate")) : format.rate(bp)}
+                            </span>
+                        </Field>
+                    ))}
+                </div>
+            </fieldset>
+            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+                <span className="min-w-0">
+                    <span className="block font-medium">{t("venue.included")}</span>
+                    <span className="block text-muted-foreground">{included ? t("venue.includedOn") : t("venue.includedOff")}</span>
+                </span>
+                <Switch checked={included} onChange={setIncluded} aria-label={t("venue.included")} />
+            </label>
+            <Field label={t("venue.rounding")}>
+                <Select
+                    value={String(rounding)}
+                    onValueChange={(value) => setRounding(Number(value))}
+                    options={ROUNDING.map((step) => ({
+                        value: String(step),
+                        label: step === 0 ? t("venue.roundNone") : t("venue.roundTo", { amount: format.money(step, currency.length === 3 ? currency : "EUR") })
+                    }))}
+                />
+            </Field>
+            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+                <span className="min-w-0">
+                    <span className="block font-medium">{t("venue.freeAfterPaying")}</span>
+                    <span className="block text-muted-foreground">{freeAfterPaying ? t("venue.freeOn") : t("venue.freeOff")}</span>
+                </span>
+                <Switch checked={freeAfterPaying} onChange={setFreeAfterPaying} aria-label={t("venue.freeAfterPaying")} />
+            </label>
+            <ReasonsEditor label={t("reasons.voidList")} value={voidReasons} onChange={setVoidReasons} />
+            <ReasonsEditor label={t("reasons.compList")} value={compReasons} onChange={setCompReasons} />
+            <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium">{t("limits.title")}</legend>
+                <p className="text-xs text-muted-foreground">{t("limits.hint")}</p>
+                <div className="grid grid-cols-3 gap-3">
+                    {capped.map(([r, text, bp]) => (
+                        <Field key={r} label={t(`limits.roles.${r}`)}>
+                            <Input
+                                value={text}
+                                onChange={(e) => setCaps({ ...caps, [r]: e.target.value })}
+                                inputMode="decimal"
+                                placeholder="0"
+                                aria-invalid={bp === null}
+                                aria-describedby={`cap-${r}`}
+                            />
+                            <span id={`cap-${r}`} className="truncate text-xs text-muted-foreground">{bp === null ? t("venue.badRate") : bp === 0 ? t("limits.none") : format.rate(bp)}</span>
+                        </Field>
+                    ))}
+                </div>
+            </fieldset>
+            <ManagersPanel venueId={v.id} />
+            <PrintersPanel venueId={v.id} />
+        </FormDialog>
+    );
+}
+
+/**
+ * The venue's own reasons to void or to comp, one tap each on those dialogs.
+ * Empty: the built-in ones are offered.
+ */
+function ReasonsEditor(props: { label: string; value: string[]; onChange: (value: string[]) => void }) {
+    const t = useHospitalityT();
+    const [draft, setDraft] = useState("");
+    const text = draft.trim();
+    const canAdd = text !== "" && props.value.length < 12 && !props.value.some((r) => r.toLowerCase() === text.toLowerCase());
+    const add = () => {
+        if (!canAdd) return;
+        props.onChange([...props.value, text]);
+        setDraft("");
+    };
+    return (
+        <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className="text-sm font-medium">{props.label}</legend>
+            {props.value.length === 0 ? <p className="text-xs text-muted-foreground">{t("reasons.builtIn")}</p> : null}
+            <div className="flex min-w-0 flex-wrap gap-2">
+                {props.value.map((r) => (
+                    <span key={r} className="flex min-w-0 max-w-full items-center gap-1 rounded-full border ps-3 text-sm">
+                        <span className="min-w-0 truncate" title={r}>{r}</span>
+                        <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("reasons.remove", { reason: r })} onClick={() => props.onChange(props.value.filter((x) => x !== r))}>
+                            <X aria-hidden />
+                        </Button>
+                    </span>
+                ))}
+            </div>
+            <div className="flex min-w-0 gap-2">
+                <Input
+                    value={draft}
+                    maxLength={60}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+                    placeholder={t("reasons.new")}
+                    aria-label={t("reasons.new")}
+                />
+                <Button type="button" className={TOUCH} variant="outline" disabled={!canAdd} aria-disabled={!canAdd} onClick={add}>
+                    <Plus aria-hidden /> {t("managers.add")}
+                </Button>
+            </div>
+        </fieldset>
+    );
+}

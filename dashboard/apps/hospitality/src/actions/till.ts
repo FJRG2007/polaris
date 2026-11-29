@@ -3,49 +3,94 @@
 /**
  * The kitchen display, the bill, payments and the till. A waiter
  * (`hospitality.use`) sees the kitchen, asks for the bill and takes payment;
- * discounts, opening and closing the till and moving cash need
- * `hospitality.manage`. Every input is validated first.
+ * opening and closing the till and moving cash need
+ * `hospitality.manage`. A discount anyone asks for; above the waiters' cap a
+ * senior PIN approves it. Every input is validated first.
  */
 
 import * as till from "../lib/till";
+import * as accounts from "../lib/accounts";
+import * as refunds from "../lib/refunds";
+import * as printing from "../lib/printing";
+import { z } from "zod";
+import { approver, discountApprover } from "../lib/approval";
+import { resolveVenue } from "../lib/catalog";
+import { readOpenChecks, type OpenCheck } from "../lib/service-load";
+import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
+import { backupPrinterInput, printerInput, printerOnly, printRefundInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { cashMoveInput, discountInput, kitchenInput, markInput, orderOnly, payInput, shiftCloseInput, shiftOpenInput } from "../model/till-schemas";
+import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async () => ({ tickets: await till.readKitchen(input.data.venueId, input.data.station) }));
+    return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { tickets: await till.readKitchen(input.data.venueId, input.data.station) }));
+}
+
+/** The kitchen screen's load in one request: which venue, and its tickets. */
+export async function readKitchenScreenAction(raw: unknown): Promise<Outcome<{ venueId: string | null; tickets: till.KitchenTicket[] }>> {
+    const input = kitchenScreenInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
+        if (!venue) return { venueId: null, tickets: [] };
+        ownVenue(user, venue.id);
+        return { venueId: venue.id, tickets: await till.readKitchen(venue.id, input.data.station) };
+    });
 }
 
 export async function markLinesAction(raw: unknown): Promise<Outcome<object>> {
     const input = markInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await till.markLines(input.data.lineIds, input.data.ready, user.id), {}));
+    return outcome("hospitality.use", async (user) => (await till.markLines(input.data.lineIds, input.data.ready, user), {}));
 }
 
 export async function setDiscountAction(raw: unknown): Promise<Outcome<object>> {
     const input = discountInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await till.setDiscount(input.data, user.id), {}));
+    // Anyone on the floor asks; above the waiters' cap a senior PIN approves it.
+    return outcome("hospitality.use", async (user) => (await till.setDiscount(input.data, user, discountApprover(user, input.data.pin)), {}));
 }
 
-export async function markBilledAction(raw: unknown): Promise<Outcome<object>> {
+export async function markBilledAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome | null }>> {
     const input = orderOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await till.markBilled(input.data.orderId, user.id), {}));
+    return outcome("hospitality.use", async (user) => {
+        await till.markBilled(input.data.orderId, user);
+        return { printed: await printing.quietly("bill", () => printing.printBill(input.data.orderId, user, false)) };
+    });
 }
 
-export async function payAction(raw: unknown): Promise<Outcome<{ closed: boolean; ticketNo: string | null; due: number }>> {
+export async function payAction(raw: unknown): Promise<Outcome<{ closed: boolean; ticketNo: string | null; due: number; printed: printing.PrintOutcome | null }>> {
     const input = payInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", (user) => till.pay(input.data, user));
+    return outcome("hospitality.use", async (user) => {
+        const paid = await till.pay(input.data, user);
+        // The receipt prints once per check (keyed by it), so a retried payment never prints a second.
+        const printed = paid.closed ? await printing.quietly("receipt", () => printing.printReceipt(input.data.orderId, user, false)) : null;
+        return { ...paid, printed };
+    });
 }
 
 export async function readTillAction(raw: unknown): Promise<Outcome<{ till: Awaited<ReturnType<typeof till.xReport>> }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async () => ({ till: await till.xReport(input.data.venueId) }));
+}
+
+/** The till screen's load in one request: which venue (and its currency), and its X report. */
+export async function readTillScreenAction(raw: unknown): Promise<
+    Outcome<{ venue: { id: string; currency: string; cashRoundingCents: number } | null; till: Awaited<ReturnType<typeof till.xReport>> | null; checks: OpenCheck[] }>
+> {
+    const input = tillScreenInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => {
+        const venue = await resolveVenue(input.data.venueId);
+        if (!venue) return { venue, till: null, checks: [] };
+        const [report, checks] = await Promise.all([till.xReport(venue.id), readOpenChecks(venue.id)]);
+        return { venue, till: report, checks };
+    });
 }
 
 export async function openShiftAction(raw: unknown): Promise<Outcome<{ id: string }>> {
@@ -66,4 +111,139 @@ export async function closeShiftAction(
     const input = shiftCloseInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ closed: await till.closeShift(input.data.venueId, input.data.counted, user) }));
+}
+
+/** A venue's open tabs with what each owes: a waiter picks one to charge a check to. */
+export async function readAccountsAction(raw: unknown): Promise<Outcome<{ accounts: accounts.AccountView[] }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        ownVenue(user, input.data.venueId);
+        return { accounts: await accounts.readAccounts(input.data.venueId) };
+    });
+}
+
+export async function saveAccountAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = accountInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ id: await accounts.saveAccount(input.data, user) }));
+}
+
+export async function settleAccountAction(raw: unknown): Promise<Outcome<{ owed: number }>> {
+    const input = settleInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ owed: await accounts.settleAccount(input.data, user) }));
+}
+
+const paidChecksQuery = z.object({ venueId: z.string().uuid(), ticketNo: z.string().trim().toUpperCase().min(1).max(40).optional() });
+
+/** The checks closed in the open shift, or one check by its ticket number (a correction after the Z). */
+export async function readPaidChecksAction(raw: unknown): Promise<Outcome<{ checks: refunds.PaidCheck[] }>> {
+    const input = paidChecksQuery.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        ownVenue(user, input.data.venueId);
+        return { checks: await refunds.readPaidChecks(input.data.venueId, input.data.ticketNo) };
+    });
+}
+
+/** Money given back on a paid check: always a reason and a manager. */
+export async function refundAction(raw: unknown): Promise<Outcome<refunds.RefundDone>> {
+    const input = refundInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", (user) => refunds.refund(input.data, user, approver(user, input.data.pin)));
+}
+
+/** A paid check opened again to change it: its money given back, its lines on a new check. */
+export async function reopenOrderAction(raw: unknown): Promise<Outcome<{ orderId: string }>> {
+    const input = reopenInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", (user) => refunds.reopenOrder(input.data, user, approver(user, input.data.pin)));
+}
+
+/** A table that left without paying. */
+export async function walkOutAction(raw: unknown): Promise<Outcome<{ lost: number }>> {
+    const input = walkOutInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", (user) => refunds.walkOut(input.data, user, approver(user, input.data.pin)));
+}
+
+/** The printers Polaris knows and which one is this venue's till's. */
+export async function readPrintingAction(raw: unknown): Promise<Outcome<printing.VenuePrinting>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", () => printing.readVenuePrinting(input.data.venueId));
+}
+
+export async function addPrinterAction(raw: unknown): Promise<Outcome<{ printer: printing.PrinterView }>> {
+    const input = printerInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ printer: await printing.addPrinter(input.data) }));
+}
+
+export async function removePrinterAction(raw: unknown): Promise<Outcome<{ removed: true }>> {
+    const input = printerOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => (await printing.removePrinter(input.data.printerId), { removed: true as const }));
+}
+
+export async function setTillPrinterAction(raw: unknown): Promise<Outcome<{ till: string | null }>> {
+    const input = tillPrinterInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => (await printing.setTillPrinter(input.data.venueId, input.data.printerId), { till: input.data.printerId }));
+}
+
+/** Another copy of a refund's slip on the till printer. */
+export async function printRefundAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = printRefundInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ printed: await printing.printRefund(input.data.refundId, user, true) }));
+}
+
+/** The printer a station's orders print on ("kitchen", "bar"), or none. */
+export async function setStationPrinterAction(raw: unknown): Promise<Outcome<{ station: string; printerId: string | null }>> {
+    const input = stationPrinterInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => {
+        await printing.setStationPrinter(input.data.venueId, input.data.station, input.data.printerId);
+        return { station: input.data.station, printerId: input.data.printerId };
+    });
+}
+
+/** The printer that takes another's papers when that one cannot print, or none. */
+export async function setBackupPrinterAction(raw: unknown): Promise<Outcome<{ printerId: string; backupId: string | null }>> {
+    const input = backupPrinterInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => {
+        await printing.setBackupPrinter(input.data.venueId, input.data.printerId, input.data.backupId);
+        return { printerId: input.data.printerId, backupId: input.data.backupId };
+    });
+}
+
+/** A test page naming the printer, to see the right one answers. */
+export async function printTestPageAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = printerOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ printed: await printing.printTestPage(input.data.printerId) }));
+}
+
+/** Another copy of a paid check's receipt (never opens the drawer). */
+export async function printReceiptAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = orderOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ printed: await printing.printReceipt(input.data.orderId, user, true) }));
+}
+
+/** The address of a paid check's receipt, for the QR the customer scans. */
+export async function receiptLinkAction(raw: unknown): Promise<Outcome<{ link: string }>> {
+    const input = orderOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ link: await printing.receiptLinkFor(input.data.orderId, user) }));
+}
+
+/** Another copy of an open check's bill. */
+export async function printBillAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = orderOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => ({ printed: await printing.printBill(input.data.orderId, user, true) }));
 }
