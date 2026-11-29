@@ -9,8 +9,9 @@
  * switched off, the account has not moved yet, the host predates these routes,
  * or the network failed - the form uses its old action, which still takes the
  * password. Every Argon2id runs in the password worker; a worker that does not
- * start throws `PasswordFlowUnavailable` before anything was sent, and the form
- * falls back the same way.
+ * start throws `PasswordFlowUnavailable` before anything was sent. Once the
+ * account is on OPAQUE, a failed proof sends an empty password instead of the
+ * typed one (VULN-0057), so it is refused as a wrong password.
  */
 
 import type { StepUpProofInput } from "@polaris/core";
@@ -162,15 +163,19 @@ export async function sentPassword(password: string, onStretching?: () => void):
 /** `sentPassword` for a screen that clears a gate (the idle lock, an owed
  *  second factor or security key). Such a session has no state to ask first, so
  *  the proof is tried straight away; the route answers it only for an account on
- *  OPAQUE, and every refusal or failure sends the typed password as before. */
+ *  OPAQUE. A start it refuses sends the typed password (an account not moved
+ *  yet); once it answered, the account is on OPAQUE and a proof that fails
+ *  sends nothing (VULN-0057). */
 export async function sentGatePassword(password: string, onStretching?: () => void): Promise<string | OpaqueFinish> {
     if (!password) return password;
+    let answered = false;
     try {
-        return await provePassword(password, onStretching);
+        return await provePassword(password, () => {
+            answered = true;
+            onStretching?.();
+        });
     } catch (caught) {
-        // Only a route that would not run OPAQUE for this account (not moved yet)
-        // gets the typed password; a refused or broken proof sends nothing.
-        return caught instanceof PasswordFlowUnavailable ? password : "";
+        return caught instanceof PasswordFlowUnavailable && !answered ? password : "";
     }
 }
 

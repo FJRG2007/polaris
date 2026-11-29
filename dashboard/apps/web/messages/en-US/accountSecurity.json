@@ -642,12 +642,12 @@
         "failed": "Could not start linking. Try again."
     },
     "recoveryKit": {
-        "title": "Recovery kit",
+        "title": "Chat recovery kit",
         "saved": "Saved. With your recovery code you can open your encrypted chats on a new device, even if you lose every one you have.",
         "missing": "Not saved yet. If you lose every signed-in device, this code is the only way back into your encrypted chats. Nobody else, not even an administrator, can recover them.",
         "restoreHint": "This device does not have your chat key. Enter your recovery code to open your encrypted chats here.",
         "statusSaved": "Saved",
-        "create": "Create recovery kit",
+        "create": "Create a recovery kit",
         "regenerate": "Create a new one",
         "restore": "Enter recovery code",
         "regenerateTitle": "Create a new recovery kit?",
@@ -672,7 +672,7 @@
         "wrong": "That code does not match. Check it against your kit and try again.",
         "noKit": "No recovery kit was saved for this account. Sign in on a device that still has your chats and create one there.",
         "restoreFailed": "The code could not be checked right now. Try again.",
-        "kitHeading": "Polaris recovery kit",
+        "kitHeading": "Your Polaris recovery kit",
         "kitAccount": "Account: {account}",
         "kitCreated": "Created: {date}",
         "kitInstructions": "Keep this page somewhere safe. On a new device, sign in, open Account > Security and enter this code to get your encrypted chats back. Anyone with this code and your sign-in can read them.",

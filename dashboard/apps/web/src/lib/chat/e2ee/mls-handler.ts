@@ -37,8 +37,7 @@ import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const PER_ACCOUNT = 1_200;
-/** The organisation recovery key's envelope recipient (proposal 3.5). */
-/** How an organisation recovery key is named as a history-key recipient (`recoveryRecipient`). */
+/** How a (retired, VULN-0056) organisation recovery key was named as a history-key recipient (`recoveryRecipient`). */
 const ORK_PREFIX = "ork:";
 /** Members per `member-account-keys` page. */
 const MEMBER_PAGE = 100;
@@ -180,7 +179,7 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
             });
         }
         case "recovery-keys":
-            // Organisation recovery is gone (VULN for escrow): an older tab asking gets none to seal to.
+            // Organisation recovery is gone (VULN-0056): an older tab asking gets none to seal to.
             return json({ recoveryKeys: [] });
         case "member-account-keys": {
             // The people in the conversation (the same list @ offers), by id, after the cursor.

@@ -14,7 +14,7 @@ import { SettingCard, Feedback } from "./setting-card";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
@@ -59,6 +59,12 @@ export function ChatRecoveryCard() {
         setShown(code);
         if (status && status.kind !== "none") kit.markPrompted(status.userId);
         await load();
+    };
+
+    const openRestore = () => {
+        setTyped("");
+        setMessage(null);
+        setRestoring(true);
     };
 
     const restore = async () => {
@@ -135,7 +141,7 @@ export function ChatRecoveryCard() {
                     statusTone="on"
                 >
                     {status.kind === "missing" ? (
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => setRestoring(true)}>
+                        <Button size="sm" variant="outline" disabled={busy} onClick={openRestore}>
                             {t("recoveryKit.restore")}
                         </Button>
                     ) : (
@@ -209,7 +215,7 @@ export function ChatRecoveryCard() {
                             <DialogDescription>{t("recoveryKit.restoreBody")}</DialogDescription>
                         </DialogHeader>
                         <div className="flex flex-col gap-1.5">
-                            <label htmlFor={inputId} className="text-sm font-medium">
+                            <label htmlFor={inputId} className={`${settingType.body} font-medium`}>
                                 {t("recoveryKit.codeLabel")}
                             </label>
                             <Input

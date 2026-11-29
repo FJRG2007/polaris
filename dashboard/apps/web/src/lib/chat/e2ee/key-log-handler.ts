@@ -8,10 +8,9 @@
  *   With a `channelId`, only accounts that reach a conversation the caller
  *   reaches are answered - anybody else is left out, exactly as one without a
  *   key, the rule `account-keys` follows - so it tells nobody who exists or who
- *   set up encryption. With `recovery: true` instead, only the caller's
- *   recovery custodians and the accounts whose shares the caller holds
- *   (`recoveryPeers`): what the caller's browser checks before it seals a
- *   share to anybody. Without either, only the caller's own account.
+ *   set up encryption. `recovery: true` (organisation recovery, removed in
+ *   VULN-0056) answers no accounts at all. Without either, only the caller's
+ *   own account.
  * - `own`: every entry of the caller's own account, for its browsers to
  *   monitor.
  *

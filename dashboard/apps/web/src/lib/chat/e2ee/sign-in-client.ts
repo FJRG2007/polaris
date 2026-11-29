@@ -51,7 +51,6 @@ interface ReleasedLock {
     readonly envelope: string;
 }
 
-/** The background work after a sign-in, one job after another. */
 /** Accounts this browser has seen sign in over OPAQUE, by a hash of the address. */
 const ON_OPAQUE_KEY = "polaris.e2ee.on-opaque";
 const MAX_REMEMBERED = 20;
@@ -93,6 +92,7 @@ export async function knownOnOpaque(email: string): Promise<boolean> {
     }
 }
 
+/** The background work after a sign-in, one job after another. */
 let queue: Promise<unknown> = Promise.resolve();
 
 function inBackground(job: () => Promise<unknown>): Promise<void> {

@@ -656,7 +656,7 @@
         "cancel": "Cancelar",
         "shownTitle": "Tu kit de recuperación",
         "shownBody": "Apunta este código o guárdalo en un gestor de contraseñas. Solo se muestra una vez y nadie puede volver a mostrártelo.",
-        "copy": "Copiar código",
+        "copy": "Copiar",
         "copied": "Copiado",
         "download": "Descargar",
         "print": "Imprimir",
@@ -664,7 +664,7 @@
         "createFailed": "No se pudo crear el kit en este dispositivo. Inténtalo de nuevo.",
         "restoreTitle": "Abre tus chats con tu código de recuperación",
         "restoreBody": "Escribe o pega el código de 32 caracteres de tu kit de recuperación.",
-        "codeLabel": "Código de recuperación",
+        "codeLabel": "Código del kit",
         "restoreConfirm": "Recuperar",
         "restoring": "Comprobando el código...",
         "restored": "Tus chats cifrados están abiertos en este dispositivo.",
@@ -676,6 +676,6 @@
         "kitAccount": "Cuenta: {account}",
         "kitCreated": "Creado: {date}",
         "kitInstructions": "Guarda esta hoja en un lugar seguro. En un dispositivo nuevo, inicia sesión, abre Cuenta > Seguridad y escribe este código para recuperar tus chats cifrados. Quien tenga este código y tu acceso puede leerlos.",
-        "qrLabel": "Código de recuperación como código QR"
+        "qrLabel": "Código de recuperación en QR"
     }
 }
