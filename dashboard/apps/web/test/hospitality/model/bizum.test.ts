@@ -50,7 +50,7 @@ describe("Bizum tender", () => {
 
     it("is given back only by Bizum, never from the cash or the card", () => {
         const left = refundable([{ method: "bizum", amount: 2000 }, { method: "cash", amount: 500 }], [{ method: "bizum", amount: 750 }]);
-        expect(left).toEqual(expect.arrayContaining([{ method: "bizum", accountId: null, amount: 1250 }, { method: "cash", accountId: null, amount: 500 }]));
+        expect(left).toEqual(expect.arrayContaining([{ method: "bizum", accountId: null, amount: 1250, tip: 0 }, { method: "cash", accountId: null, amount: 500, tip: 0 }]));
         expect(left.find((r) => r.method === "card")).toBeUndefined();
     });
 

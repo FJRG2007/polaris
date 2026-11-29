@@ -352,7 +352,17 @@
         "openWarnTitle": "Checks still open",
         "openWarnBody": "{count} open checks ({due}) pass to the next shift. They are not in this Z.",
         "closeAnyway": "Close anyway",
-        "goBack": "Go back"
+        "goBack": "Go back",
+        "tenderGone": "That way to pay is no longer offered.",
+        "noChange": "That way to pay gives no change.",
+        "tipsByMethod": "Tips, {method}",
+        "tipsRefunded": "Tips given back",
+        "tipSplit": "Tips to share ({count})",
+        "tipSplitEqual": "Shared equally",
+        "tipSplitHours": "Shared by hours worked",
+        "covers": "Guests",
+        "averageCheck": "Average check",
+        "averageCover": "Average per guest"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -386,7 +396,13 @@
         "taxOn": "Tax {rate} on {base}",
         "cashRounded": "Cash {amount} (rounded {rounding})",
         "onAccount": "On account {amount}",
-        "modeLabel": "How to split"
+        "modeLabel": "How to split",
+        "tipLine": "Tip {rate}",
+        "tipSuggested": "Suggested tip",
+        "otherWays": "Other ways to pay",
+        "tender": "{name} {amount}",
+        "tenderHanded": "{name} handed",
+        "tenderExact": "Exact {amount}"
     },
     "discount": {
         "title": "Discount",
@@ -576,7 +592,9 @@
         "nothingLeft": "Everything was given back.",
         "reopenedBadge": "Reopened",
         "lastPaid": "Paid earlier: {ticket}, {amount}",
-        "walkoutBadge": "Walked out"
+        "walkoutBadge": "Walked out",
+        "tipBack": "Give back the tip too ({amount})",
+        "tipOnly": "Only the tip"
     },
     "managerAlert": {
         "refund": {
@@ -929,5 +947,36 @@
         "tableUnknown": "There is no table called {name}",
         "tableFree": "{name} is free",
         "tableOpen": "{name}: {covers} covers, {total} so far, served by {waiter}"
+    },
+    "tenders": {
+        "title": "Ways to pay",
+        "hint": "Meal vouchers, gift cards, a house account: any other way your guests pay.",
+        "empty": "Only the built-in ways for now.",
+        "name": "Name",
+        "new": "New way to pay",
+        "add": "Add",
+        "giftCard": "Gift card",
+        "houseAccount": "House account",
+        "inDrawer": "Kept in the drawer",
+        "inDrawerHint": "Counted with the cash at close.",
+        "change": "Gives change",
+        "changeHint": "Worth more than the bill: the rest goes back in cash.",
+        "refundSameWay": "Refunds go back this way",
+        "refundCash": "Refunds are given in cash.",
+        "refundSame": "Refunds go back the way it was paid.",
+        "archive": "Stop offering {name}",
+        "restore": "Offer {name} again",
+        "archived": "No longer offered",
+        "duplicate": "There is one with that name already.",
+        "full": "Up to 20 ways to pay."
+    },
+    "tips": {
+        "title": "Tipping",
+        "enabled": "Offer tips",
+        "on": "Suggested on the bill and offered when paying.",
+        "off": "Never asked for.",
+        "percents": "Suggested percentages",
+        "percentsHint": "Up to 4, separated by commas.",
+        "badPercents": "Whole numbers from 1 to 50, up to 4."
     }
 }

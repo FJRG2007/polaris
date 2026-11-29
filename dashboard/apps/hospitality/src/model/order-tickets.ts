@@ -15,6 +15,7 @@ import type { Discount, PricedModifier } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
 import { discountOf, lineGross, lineTotal, orderTotals } from "./pricing";
 import { methodKey } from "./till-schemas";
+import { tipFor } from "./tenders";
 
 export interface VenueHeader {
     readonly name: string;
@@ -78,6 +79,9 @@ export interface TicketWords {
     /** "IVA 10 %": the rate is passed already formatted. */
     readonly tax: (rate: string) => string;
     readonly method: (method: string) => string;
+    /** "Tip 10 %": one suggested tip on the bill. */
+    readonly tipLine?: (rate: string) => string;
+    readonly tipSuggested?: string;
     readonly course: (course: number) => string;
     /** "Seat 2", on a station order; left out, no seat is printed. */
     readonly seat?: (seat: number) => string;
@@ -167,6 +171,21 @@ export interface OrderTicketInput {
     readonly locale: string;
     readonly at: Date;
     readonly words: TicketWords;
+    /** Suggested tip percentages printed under the bill (empty: the venue takes none). */
+    readonly tips?: readonly number[];
+    /** Which methods put money in the drawer (cash alone when not said). */
+    readonly drawer?: (method: string) => boolean;
+}
+
+/** The suggested tips under a bill, on what is left to pay, when the venue offers them. */
+function tipRows(input: OrderTicketInput, due: number): NonNullable<TicketDocumentInput["rows"]> {
+    const { words, locale } = input;
+    const percents = input.tips ?? [];
+    if (percents.length === 0 || due <= 0 || !words.tipLine) return [];
+    return [
+        ...(words.tipSuggested ? [{ label: words.tipSuggested }] : []),
+        ...percents.map((p) => ({ label: words.tipLine!(percent(locale, p * 100)), amount: tipFor(due, p) }))
+    ];
 }
 
 /** The bill ("la cuenta"): what is owed, and what part of it is already paid. */
@@ -174,6 +193,7 @@ export function billTicket(input: OrderTicketInput): TicketDocumentInput {
     const { venue, order, words, locale } = input;
     const { totals, printed } = totalsOf(order, words, locale);
     const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
+    const tips = tipRows(input, Math.max(0, totals.total - paid));
     return {
         version: 1,
         kind: "bill",
@@ -183,16 +203,17 @@ export function billTicket(input: OrderTicketInput): TicketDocumentInput {
         meta: [{ label: words.date, value: when(locale, input.at) }, ...placeMeta(order, words)],
         lines: pricedLines(billed(order)),
         totals: printed,
-        rows: paid > 0
-            ? [{ label: words.paidSoFar, amount: -paid }, { label: words.due, amount: Math.max(0, totals.total - paid), bold: true }]
-            : [],
+        rows: [
+            ...(paid > 0 ? [{ label: words.paidSoFar, amount: -paid }, { label: words.due, amount: Math.max(0, totals.total - paid), bold: true }] : []),
+            ...tips
+        ],
         footer: footer(venue)
     };
 }
 
-/** The change handed back: what was tendered in cash over what it paid, tip included. */
+/** The change handed back in cash: what was tendered (cash, or a tender that gives change) over what it paid, tip included. */
 export function changeOf(payments: PrintOrder["payments"]): number {
-    return payments.reduce((s, p) => s + (p.method === "cash" && p.tendered !== null ? Math.max(0, p.tendered - p.amount - p.tip) : 0), 0);
+    return payments.reduce((s, p) => s + (p.tendered ? Math.max(0, p.tendered - p.amount - p.tip) : 0), 0);
 }
 
 /**
@@ -222,7 +243,7 @@ export function receiptTicket(input: OrderTicketInput & { readonly kickDrawer: b
         payments: order.payments.map((p) => ({ method: paymentMethod(p.method), label: words.method(p.method), amount: p.amount + p.tip })),
         rows: rounding !== 0 ? [{ label: words.rounding, amount: rounding }] : [],
         footer: footer(venue),
-        openDrawer: input.kickDrawer && order.payments.some((p) => p.method === "cash")
+        openDrawer: input.kickDrawer && (change > 0 || order.payments.some((p) => (input.drawer ?? ((m: string) => m === "cash"))(p.method)))
     };
 }
 
@@ -318,6 +339,8 @@ export interface ShiftTicketInput {
     readonly carried: { readonly count: number; readonly due: number };
     readonly copy: boolean;
     readonly say: ShiftSay;
+    /** A stored method's name (a venue tender by its own); the built-in names when not given. */
+    readonly method?: (method: string) => string;
 }
 
 /**
@@ -326,10 +349,14 @@ export interface ShiftTicketInput {
  */
 export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
     const { report, shift, say, locale } = input;
-    const method = (m: string) => say(`pay.methods.${methodKey(m)}`);
+    const method = input.method ?? ((m: string) => say(`pay.methods.${methodKey(m)}`));
+    const tipSplit = report.tipSplit;
     const rows: NonNullable<TicketDocumentInput["rows"]> = [
         { label: `${say("till.orders")}: ${report.orders}` },
+        ...(report.covers ? [{ label: `${say("till.covers")}: ${report.covers}` }] : []),
         { label: say("till.sales"), amount: report.sales, bold: true },
+        ...(report.orders ? [{ label: say("till.averageCheck"), amount: report.averageCheck }] : []),
+        ...(report.covers ? [{ label: say("till.averageCover"), amount: report.averageCover }] : []),
         ...report.byMethod.map((m) => ({ label: method(m.method), amount: m.amount })),
         ...report.settled.map((s) => ({ label: say("till.settled", { method: method(s.method) }), amount: s.amount })),
         ...report.refunds.map((r) => ({ label: say("till.refunds", { method: method(r.method) }), amount: -r.amount })),
@@ -340,6 +367,14 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         { label: say("till.discounts"), amount: report.discounts },
         { label: say("till.tips"), amount: report.tips },
         ...report.tipsBy.map((x) => ({ label: `- ${x.name || say("till.tipsNobody")}`, amount: x.amount })),
+        ...(report.tipsByMethod ?? []).map((x) => ({ label: say("till.tipsByMethod", { method: method(x.method) }), amount: x.amount })),
+        ...(report.tipsRefunded ? [{ label: say("till.tipsRefunded"), amount: -report.tipsRefunded }] : []),
+        ...(tipSplit && tipSplit.shares.length > 0
+            ? [
+                  { label: `${say("till.tipSplit", { count: tipSplit.shares.length })} - ${say(tipSplit.mode === "hours" ? "till.tipSplitHours" : "till.tipSplitEqual")}`, amount: tipSplit.amount, bold: true },
+                  ...tipSplit.shares.map((x) => ({ label: `- ${x.name}`, amount: x.amount }))
+              ]
+            : []),
         ...(report.rounding ? [{ label: say("till.rounding"), amount: report.rounding }] : []),
         { label: say("till.in"), amount: report.cashIn },
         { label: say("till.out"), amount: report.cashOut },

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ALLERGEN_KEYS } from "./allergens";
 import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
+import { tenderList, tipPercentList } from "./tenders";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -40,7 +41,11 @@ export const venueInput = z.object({
     freeAfterPaying: z.boolean().optional(),
     voidReasons: reasonList.optional(),
     compReasons: reasonList.optional(),
-    discountLimits: limitsSchema.optional()
+    discountLimits: limitsSchema.optional(),
+    // Left out by an older screen: the venue keeps its tenders and tip settings.
+    tenders: tenderList.optional(),
+    tipsEnabled: z.boolean().optional(),
+    tipPercents: tipPercentList.optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 

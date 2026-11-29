@@ -22,14 +22,15 @@ import { AccountPicker, AccountsPanel } from "./accounts-panel";
 import { PaidChecks } from "./paid-checks";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
-import { methodKey, offersBizum } from "../model/till-schemas";
+import { offersBizum } from "../model/till-schemas";
+import { givesChange, methodLabel, tenderMethod, tipFor, type Tender } from "../model/tenders";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
 import { ReasonPicker } from "./reason-picker";
 import { seatChosen, seatsOn, toggleSeat } from "../model/seats";
 import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
 import { voidOrderAction } from "../actions/orders";
-import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, X } from "lucide-react";
+import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, Wallet, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
@@ -43,8 +44,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const notice = usePrintNotice();
-    // `country` is missing from a venue cached before it was read.
-    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string } | null>(null);
+    // `country`, the tenders and the tip settings are missing from a venue cached before they were read.
+    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string; tenders?: Tender[]; tipsEnabled?: boolean; tipPercents?: number[] } | null>(null);
     const [till, setTill] = useState<Till | undefined>(undefined);
     const [float, setFloat] = useState("");
     const [move, setMove] = useState({ kind: "out", amount: "", reason: "" });
@@ -87,7 +88,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 <Row label={t("till.expected")} value={money(closed.expected)} />
                 <Row label={closed.difference < 0 ? t("till.short") : t("till.over")} value={money(Math.abs(closed.difference))} strong />
                 {closed.carried.count ? <Row label={t("till.carried", { count: closed.carried.count })} value={money(closed.carried.due)} /> : null}
-                <Report report={closed.report} money={money} />
+                <Report report={closed.report} money={money} tenders={venue.tenders ?? []} />
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <p role="status" className={cn(settingType.small, "min-w-0 flex-1", closed.printed === "printed" || closed.printed === "backup" ? "text-muted-foreground" : "text-destructive")}>
                         {closed.printed === "printed" || closed.printed === "backup" ? t("till.zPrinted") : `${t("till.zNotPrinted")} ${t(`print.slip.${closed.printed ?? "failed"}`)}`}
@@ -131,7 +132,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
         <div className="mx-auto grid w-full max-w-5xl items-start gap-6 p-4 sm:p-6 lg:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-4" aria-labelledby="hospitality-till-shift">
                 <h2 id="hospitality-till-shift" className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
-                <Report report={till.report} money={money} hideExpected />
+                <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
                 <OpenChecks
                     checks={checks}
                     money={money}
@@ -153,6 +154,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     venueId={venue.id}
                     cashRounding={venue.cashRoundingCents}
                     country={venue.country ?? ""}
+                    tenders={venue.tenders ?? []}
+                    tipPercents={venue.tipsEnabled ? (venue.tipPercents ?? []) : []}
                     onClose={() => { setCollecting(null); load(); }}
                     onPaid={(ticketNo, printed) => {
                         const orderId = collecting.id;
@@ -268,21 +271,26 @@ function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; 
     );
 }
 
-function Report({ report, money, hideExpected }: { report: NonNullable<Till>["report"]; money: (c: number) => string; hideExpected?: boolean }) {
+function Report({ report, money, hideExpected, tenders }: { report: NonNullable<Till>["report"]; money: (c: number) => string; hideExpected?: boolean; tenders: readonly Tender[] }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
+    const method = (m: string) => methodLabel(m, tenders, t);
+    const split = report.tipSplit;
     return (
         <div className={cn(settingType.body, "flex flex-col gap-1.5 rounded-lg border border-border bg-background p-4")}>
             <Row label={t("till.orders")} value={String(report.orders)} />
+            {report.covers ? <Row label={t("till.covers")} value={String(report.covers)} /> : null}
             <Row label={t("till.sales")} value={money(report.sales)} strong />
+            {report.orders ? <Row label={t("till.averageCheck")} value={money(report.averageCheck ?? 0)} /> : null}
+            {report.covers ? <Row label={t("till.averageCover")} value={money(report.averageCover ?? 0)} /> : null}
             {report.byMethod.map((m) => (
-                <Row key={m.method} label={t(`pay.methods.${methodKey(m.method)}`)} value={money(m.amount)} />
+                <Row key={m.method} label={method(m.method)} value={money(m.amount)} />
             ))}
             {report.settled.map((s) => (
-                <Row key={`settled-${s.method}`} label={t("till.settled", { method: t(`pay.methods.${methodKey(s.method)}`) })} value={money(s.amount)} />
+                <Row key={`settled-${s.method}`} label={t("till.settled", { method: method(s.method) })} value={money(s.amount)} />
             ))}
             {report.refunds.map((r) => (
-                <Row key={`refund-${r.method}`} label={t("till.refunds", { method: t(`pay.methods.${methodKey(r.method)}`) })} value={money(-r.amount)} />
+                <Row key={`refund-${r.method}`} label={t("till.refunds", { method: method(r.method) })} value={money(-r.amount)} />
             ))}
             {report.refunded ? <Row label={t("till.net")} value={money(report.net)} strong /> : null}
             {report.walkouts.count ? <Row label={t("till.walkouts", { count: report.walkouts.count })} value={money(report.walkouts.lost)} /> : null}
@@ -293,6 +301,18 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
             {(report.tipsBy ?? []).map((x) => (
                 <Row key={`tip:${x.name}`} label={`- ${x.name || t("till.tipsNobody")}`} value={money(x.amount)} />
             ))}
+            {(report.tipsByMethod ?? []).map((x) => (
+                <Row key={`tip-method:${x.method}`} label={t("till.tipsByMethod", { method: method(x.method) })} value={money(x.amount)} />
+            ))}
+            {report.tipsRefunded ? <Row label={t("till.tipsRefunded")} value={money(-report.tipsRefunded)} /> : null}
+            {split && split.shares.length > 0 ? (
+                <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2">
+                    <Row label={`${t("till.tipSplit", { count: split.shares.length })} - ${t(split.mode === "hours" ? "till.tipSplitHours" : "till.tipSplitEqual")}`} value={money(split.amount)} strong />
+                    {split.shares.map((x) => (
+                        <Row key={`share:${x.name}`} label={`- ${x.name}`} value={money(x.amount)} />
+                    ))}
+                </div>
+            ) : null}
             {report.rounding ? <Row label={t("till.rounding")} value={money(report.rounding)} /> : null}
             <Row label={t("till.in")} value={money(report.cashIn)} />
             <Row label={t("till.out")} value={money(report.cashOut)} />
@@ -305,8 +325,6 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
     );
 }
 
-/** Suggested tips, as percentages of what is being paid. */
-const TIP_PERCENTS = [5, 10] as const;
 
 type PayMode = "whole" | "items" | "even";
 
@@ -341,6 +359,10 @@ export function PayDialog(props: {
     cashRounding: number;
     /** The venue's country ("" never set): Bizum is offered in Spain. */
     country: string;
+    /** The venue's own ways to pay; archived ones are not offered. */
+    tenders?: readonly Tender[];
+    /** Suggested tips in percent; empty: the venue takes no tips and none is asked. */
+    tipPercents?: readonly number[];
     queue: OfflineQueue;
     onClose: () => void;
     onPaid: (ticketNo: string | null, printed: PrintOutcome | null) => void;
@@ -370,7 +392,10 @@ export function PayDialog(props: {
         left,
         mode === "items" ? itemsDue(live, props.order.totals.total, chosen) : mode === "even" ? (splitEvenly(left, parts)[0] ?? 0) : left
     );
-    const tip = tipPercent !== null ? Math.round((due * tipPercent) / 100) : (parsePrice(tipTyped) ?? 0);
+    const tipPercents = props.tipPercents ?? [];
+    const tipsOn = tipPercents.length > 0;
+    const offered = (props.tenders ?? []).filter((x) => !x.archived);
+    const tip = !tipsOn ? 0 : tipPercent !== null ? tipFor(due, tipPercent) : (parsePrice(tipTyped) ?? 0);
     const total = due + tip;
     const [screen, setScreen] = useCustomerScreen(props.venueId, props.order.id, total);
     // Cash that settles the whole rest of the check rounds to the venue's step; the
@@ -378,7 +403,7 @@ export function PayDialog(props: {
     const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
     const cashTotal = settle.amount + tip;
     const typed = parsePrice(tendered);
-    const pay = (method: "cash" | "card" | "bizum" | "account", handed: number, accountId: string | null = null) => {
+    const pay = (method: string, handed: number, accountId: string | null = null) => {
         if (busy.current || due <= 0) return;
         busy.current = true;
         setPending(true);
@@ -388,7 +413,8 @@ export function PayDialog(props: {
         const tipped = method === "account" ? 0 : tip;
         const id = paymentId(`${method}:${amount}:${tipped}:${lineIds.join(",")}:${accountId ?? ""}`);
         const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip: tipped, tendered: handed, lineIds, accountId }] };
-        const change = () => method === "cash" && handed > cashTotal && toast.show({ title: t("pay.change", { amount: money(changeDue(cashTotal, handed)) }) });
+        const paidWith = method === "cash" ? cashTotal : total;
+        const change = () => handed > paidWith && toast.show({ title: t("pay.change", { amount: money(changeDue(paidWith, handed)) }) });
         // A payment is shown as done only once the server took it, or once it is in this
         // device's queue that replays it (same id, so it is stored once) when the server is back.
         // Anything already queued goes first, so the payment never overtakes the lines it pays.
@@ -503,12 +529,13 @@ export function PayDialog(props: {
                             </Button>
                         </div>
                     ) : null}
+                    {tipsOn ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span className="me-1 text-sm text-muted-foreground">{t("pay.tip")}</span>
                         <Button className={TOUCH} size="sm" variant={tipPercent === null && !tipTyped ? "primary" : "outline"} onClick={() => { setTipPercent(null); setTipTyped(""); }}>
                             {t("pay.noTip")}
                         </Button>
-                        {TIP_PERCENTS.map((p) => (
+                        {tipPercents.map((p) => (
                             <Button className={TOUCH} key={p} size="sm" variant={tipPercent === p ? "primary" : "outline"} onClick={() => { setTipPercent(p); setTipTyped(""); }}>
                                 {format.rate(p * 100)}
                             </Button>
@@ -522,6 +549,7 @@ export function PayDialog(props: {
                             aria-label={t("pay.tip")}
                         />
                     </div>
+                    ) : null}
                     {due > 0 ? (
                         <>
                             <div className="grid grid-cols-2 gap-2">
@@ -549,6 +577,23 @@ export function PayDialog(props: {
                                 <Button className={TOUCH} size="lg" variant="outline" disabled={pending} onClick={() => pay("bizum", 0)}>
                                     <Smartphone aria-hidden /> {t("pay.bizum", { amount: money(total) })}
                                 </Button>
+                            ) : null}
+                            {offered.length > 0 ? (
+                                <div className="flex min-w-0 flex-col gap-2" role="group" aria-label={t("pay.otherWays")}>
+                                    <span className="text-sm text-muted-foreground">{t("pay.otherWays")}</span>
+                                    <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                                        {offered.map((x) => {
+                                            const method = tenderMethod(x.id);
+                                            // A tender that gives change takes what was typed as handed over, when it is more than the bill.
+                                            const handed = givesChange(method, props.tenders ?? []) && typed !== null && typed > total ? typed : 0;
+                                            return (
+                                                <Button className={cn(TOUCH, "min-w-0")} key={x.id} size="lg" variant="outline" disabled={pending} onClick={() => pay(method, handed)}>
+                                                    <Wallet aria-hidden /> <span className="min-w-0 truncate" title={x.name}>{t("pay.tender", { name: x.name, amount: money(handed || total) })}</span>
+                                                </Button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             ) : null}
                             <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => setOnAccount(true)}>
                                 <NotebookPen aria-hidden /> {t("pay.onAccount", { amount: money(due) })}

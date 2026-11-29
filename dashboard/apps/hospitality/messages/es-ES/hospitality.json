@@ -352,7 +352,17 @@
         "openWarnTitle": "Cuentas abiertas",
         "openWarnBody": "{count} cuentas abiertas ({due}) pasan al siguiente turno. No entran en esta Z.",
         "closeAnyway": "Cerrar igual",
-        "goBack": "Volver"
+        "goBack": "Volver",
+        "tenderGone": "Esa forma de pago ya no se ofrece.",
+        "noChange": "Esa forma de pago no da cambio.",
+        "tipsByMethod": "Propinas, {method}",
+        "tipsRefunded": "Propinas devueltas",
+        "tipSplit": "Propinas a repartir ({count})",
+        "tipSplitEqual": "A partes iguales",
+        "tipSplitHours": "Por horas trabajadas",
+        "covers": "Personas",
+        "averageCheck": "Ticket medio",
+        "averageCover": "Media por comensal"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -386,7 +396,13 @@
         "taxOn": "Impuesto {rate} s/ {base}",
         "cashRounded": "Efectivo {amount} (redondeo {rounding})",
         "onAccount": "A cuenta {amount}",
-        "modeLabel": "Cómo dividir"
+        "modeLabel": "Cómo dividir",
+        "tipLine": "Propina {rate}",
+        "tipSuggested": "Propina sugerida",
+        "otherWays": "Otras formas de pago",
+        "tender": "{name} {amount}",
+        "tenderHanded": "{name} entregado",
+        "tenderExact": "Justo {amount}"
     },
     "discount": {
         "title": "Descuento",
@@ -576,7 +592,9 @@
         "nothingLeft": "Ya se devolvió todo.",
         "reopenedBadge": "Reabierta",
         "lastPaid": "Cobrada antes: {ticket}, {amount}",
-        "walkoutBadge": "Sin pagar"
+        "walkoutBadge": "Sin pagar",
+        "tipBack": "Devolver también la propina ({amount})",
+        "tipOnly": "Solo la propina"
     },
     "managerAlert": {
         "refund": {
@@ -929,5 +947,36 @@
         "tableUnknown": "No hay ninguna mesa llamada {name}",
         "tableFree": "{name} está libre",
         "tableOpen": "{name}: {covers} comensales, {total} por ahora, la atiende {waiter}"
+    },
+    "tenders": {
+        "title": "Formas de pago",
+        "hint": "Vales de comida, tarjetas regalo, cuenta de la casa: cualquier otra forma de pago.",
+        "empty": "Por ahora, solo las formas incluidas.",
+        "name": "Nombre",
+        "new": "Otra forma de pago",
+        "add": "Añadir",
+        "giftCard": "Bono regalo",
+        "houseAccount": "Cuenta de la casa",
+        "inDrawer": "Se guarda en el cajón",
+        "inDrawerHint": "Se cuenta con el efectivo al cerrar.",
+        "change": "Da cambio",
+        "changeHint": "Si vale más que la cuenta, el resto se da en efectivo.",
+        "refundSameWay": "Se devuelve por esta vía",
+        "refundCash": "Las devoluciones se dan en efectivo.",
+        "refundSame": "Se devuelve por la misma vía del pago.",
+        "archive": "Dejar de ofrecer {name}",
+        "restore": "Volver a ofrecer {name}",
+        "archived": "Ya no se ofrece",
+        "duplicate": "Ya hay una con ese nombre.",
+        "full": "Hasta 20 formas de pago."
+    },
+    "tips": {
+        "title": "Propinas",
+        "enabled": "Pedir propina",
+        "on": "Se sugiere en la cuenta y se ofrece al cobrar.",
+        "off": "Nunca se pide.",
+        "percents": "Porcentajes sugeridos",
+        "percentsHint": "Hasta 4, separados por comas.",
+        "badPercents": "Números enteros del 1 al 50, hasta 4."
     }
 }

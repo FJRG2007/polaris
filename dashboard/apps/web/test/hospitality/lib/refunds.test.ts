@@ -95,8 +95,8 @@ describe("hospitality refunds - rules", () => {
     const payments = [{ method: "cash", amount: 1000 }, { method: "card", amount: 2000 }];
     it("gives back per method what was paid less what was given back", () => {
         expect(refundable(payments, [{ method: "card", amount: 500 }])).toEqual([
-            { method: "cash", accountId: null, amount: 1000 },
-            { method: "card", accountId: null, amount: 1500 }
+            { method: "cash", accountId: null, amount: 1000, tip: 0 },
+            { method: "card", accountId: null, amount: 1500, tip: 0 }
         ]);
         expect(refundable(payments, [{ method: "cash", amount: 1000 }]).map((r) => r.method)).toEqual(["card"]);
     });

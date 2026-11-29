@@ -20101,6 +20101,8 @@ model HospitalityRefund {
     method         String
     accountId      String?  @db.Uuid
     amount         Int
+    // The tip given back with it (never part of the sale it refunds).
+    tip            Int      @default(0)
     // The lines given back, when it is by item.
     lineIds        String[] @default([]) @db.Uuid
     reason         String
@@ -20313,6 +20315,12 @@ model HospitalityVenue {
     // How much each role may discount alone, in basis points: { waiter, bar, cashier }.
     // Null: nothing, every discount needs a manager.
     discountLimits    Json?
+    // The venue's own ways to pay (meal vouchers, gift cards...): [{ id, name, inDrawer,
+    // change, refundSameWay, archived }]. A payment with one is stored as "tender:<id>".
+    tenders           Json?
+    // Tips offered at payment and suggested on the bill; off until the venue turns them on.
+    tipsEnabled       Boolean @default(false)
+    tipPercents       Int[]   @default([5, 10, 15])
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
