@@ -137,6 +137,16 @@ export interface LiveLedger {
 
 export const EMPTY_LEDGER: LiveLedger = { heard: [], said: null, skipNext: false };
 
+/** A side of an exchange within what the turn route accepts: a long monologue
+ *  is kept from its start instead of failing the whole save. Pure. */
+function fitLine(text: string): string {
+    return text.length <= LIVE_LINE_MAX ? text : `${text.slice(0, LIVE_LINE_MAX - 3).trimEnd()}...`;
+}
+
+function exchangeOf(user: string, assistant: string): { user: string; assistant: string } {
+    return { user: fitLine(user), assistant: fitLine(assistant) };
+}
+
 /**
  * Pairs what you said with what the model answered, so each exchange is saved
  * as a question and its reply. The transcript of what you said can land after
@@ -153,7 +163,7 @@ export function ledgerStep(
         if (!text) return { ledger, exchange: null };
         if (ledger.skipNext) return { ledger: { ...ledger, skipNext: false }, exchange: null };
         if (ledger.said !== null) {
-            return { ledger: { heard: [], said: null, skipNext: false }, exchange: { user: text, assistant: ledger.said } };
+            return { ledger: { heard: [], said: null, skipNext: false }, exchange: exchangeOf(text, ledger.said) };
         }
         return { ledger: { ...ledger, heard: [...ledger.heard, text] }, exchange: null };
     }
@@ -164,7 +174,7 @@ export function ledgerStep(
     }
     if (!text) return { ledger, exchange: null };
     if (ledger.heard.length > 0) {
-        return { ledger: { heard: [], said: null, skipNext: false }, exchange: { user: ledger.heard.join(" "), assistant: text } };
+        return { ledger: { heard: [], said: null, skipNext: false }, exchange: exchangeOf(ledger.heard.join(" "), text) };
     }
     // Said before anything was heard: kept for the transcript on its way, or
     // joined to the reply before it when the model spoke twice.

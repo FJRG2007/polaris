@@ -93,3 +93,4 @@ Security findings are not kept here; they live in
 | BUG-0083 | A NAS that renamed itself was refused as a stranger, and reported as unreachable | Storage | Fixed, watching | dashboard/apps/web/src/lib/storage-whereabouts/identity.ts | 2026-11-29 |
 | BUG-0084 | Authorizing the vault from the extension opens the desktop app and the browser's approval never completes | Vault / extension | Fixed, watching | dashboard/apps/web/src/lib/open-in-app.ts | 2026-11-29 |
 | BUG-0085 | Every model on a computer vanishes from Polar's picker when one entry it announces cannot be read | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/local-models/catalogue.ts | 2026-11-29 |
+| BUG-0086 | A long exchange in a live voice call is not saved to the chat | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/live-voice.ts | 2026-11-29 |
