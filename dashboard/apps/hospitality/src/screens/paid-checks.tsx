@@ -18,7 +18,7 @@ import { ApprovalDialog } from "./approval-dialog";
 import { useHospitalityFormat } from "./format";
 import { Printer, RotateCcw, Search, Undo2 } from "lucide-react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
-import { Button, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
 import { ReceiptQrButton } from "./receipt-qr";
@@ -66,8 +66,8 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
         props.onChanged();
     };
     return (
-        <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-            <h3 className="font-medium">{t("refund.paidTitle")}</h3>
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+            <h3 className="text-base font-semibold">{t("refund.paidTitle")}</h3>
             <form className="flex min-w-0 gap-2" onSubmit={(e) => { e.preventDefault(); find(); }}>
                 <Input className="min-w-0 flex-1" value={ticket} maxLength={40} onChange={(e) => { setTicket(e.target.value); if (!e.target.value.trim()) setFound(null); }} placeholder={t("refund.find")} aria-label={t("refund.find")} />
                 <Button type="submit" className={TOUCH} variant="outline" disabled={!ticket.trim()}>
@@ -80,23 +80,26 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                     <Skeleton className="h-14 w-full" />
                 </div>
             ) : shown.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{found ? t("refund.notFound") : t("refund.paidEmpty")}</p>
+                <p className={cn(settingType.body, "py-4 text-center text-muted-foreground")}>{found ? t("refund.notFound") : t("refund.paidEmpty")}</p>
             ) : (
-                <ul className="flex max-h-96 min-w-0 flex-col gap-2 overflow-y-auto">
+                <ul className="flex max-h-96 min-w-0 flex-col divide-y divide-border/60 overflow-y-auto">
                     {shown.map((c) => {
                         const left = c.refundable.reduce((s, r) => s + r.amount, 0);
                         return (
-                            <li key={c.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border p-2">
+                            <li key={c.id} className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0">
+                                <div className="flex min-w-0 items-start gap-3">
                                 <div className="flex min-w-0 flex-1 flex-col">
                                     <span className="truncate font-medium" title={c.place}>{c.place || t("till.noPlace")}</span>
-                                    <span className="truncate text-xs text-muted-foreground" title={c.ticketNo ?? ""}>
+                                    <span className={cn(settingType.small, "truncate text-muted-foreground tabular-nums")} title={c.ticketNo ?? ""}>
                                         {[c.ticketNo, c.refunded ? t("refund.refunded", { amount: props.money(c.refunded) }) : null].filter(Boolean).join(" - ")}
                                     </span>
                                 </div>
                                 {c.status === "walkout" ? <Badge>{t("refund.walkoutBadge")}</Badge> : null}
                                 {c.reopenedTo ? <Badge>{t("refund.reopenedBadge")}</Badge> : null}
                                 {unconfirmed.has(c.id) && props.queue.waiting > 0 ? <Badge>{t("offline.pendingBadge")}</Badge> : null}
-                                <span className="shrink-0 tabular-nums">{props.money(c.total)}</span>
+                                <span className="shrink-0 font-semibold tabular-nums">{props.money(c.total)}</span>
+                                </div>
+                                <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
                                 <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || left === 0} onClick={() => setRefunding(c)}>
                                     <Undo2 aria-hidden /> {t("refund.title")}
                                 </Button>
@@ -119,6 +122,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                     <Printer aria-hidden />
                                 </Button>
                                 <ReceiptQrButton orderId={c.id} ticketNo={c.ticketNo} disabled={c.status !== "paid"} />
+                                </div>
                             </li>
                         );
                     })}

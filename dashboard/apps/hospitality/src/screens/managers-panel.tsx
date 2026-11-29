@@ -18,7 +18,7 @@ import type { ManagerView } from "../lib/staff";
 import { weakPin } from "../model/order-schemas";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
+import { Button, Input, Select, Skeleton, settingType, useToast } from "@polaris/ui";
 import { PIN_ROLES, type PinRole } from "../model/discount-limits";
 import { addManagerAction, readManagersAction, removeManagerAction } from "../actions/orders";
 
@@ -55,13 +55,13 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
         unwrap(() => removeManagerAction({ venueId, id: m.id }), t("errors.saveFailed")).catch((caught: Error) => { load(); fail(caught); });
     };
     return (
-        <fieldset className="flex min-w-0 flex-col gap-2">
-            <legend className="text-sm font-medium">{t("managers.title")}</legend>
-            <p className="text-xs text-muted-foreground">{t("managers.hint")}</p>
+        <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+            <legend className="mb-1 text-sm font-semibold">{t("managers.title")}</legend>
+            <p className={settingType.hint}>{t("managers.hint")}</p>
             {managers === null ? <Skeleton className="h-10" /> : null}
             {managers?.length === 0 ? <p className="text-sm text-muted-foreground">{t("managers.empty")}</p> : null}
             {managers?.map((m) => (
-                <div key={m.id} className="flex min-w-0 items-center gap-2">
+                <div key={m.id} className="flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5">
                     <span className="min-w-0 flex-1 truncate text-sm" title={m.name}>{m.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{t(`managers.roles.${m.role}`)}</span>
                     <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("managers.remove", { name: m.name })} onClick={() => remove(m)}>

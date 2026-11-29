@@ -33,7 +33,7 @@ import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readT
 import { usePrintNotice } from "./print-notice";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
 type Till = Awaited<ReturnType<typeof xReport>>;
 type Closed = Awaited<ReturnType<typeof closeShift>>;
@@ -76,7 +76,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
 
     if (closed) {
         return (
-            <div className="mx-auto flex w-full max-w-md flex-col gap-3 p-4">
+            <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.zTitle", { number: closed.zNumber })}</h2>
                 <Row label={t("till.counted")} value={money(closed.counted)} />
                 <Row label={t("till.expected")} value={money(closed.expected)} />
@@ -90,7 +90,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
     if (!till) {
         const cents = parsePrice(float);
         return (
-            <div className="mx-auto flex w-full max-w-md flex-col gap-3 p-4">
+            <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.openTitle")}</h2>
                 <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" aria-label={t("till.float")} />
                 <Button className={TOUCH} size="lg" disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
@@ -103,9 +103,9 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const moveCents = parsePrice(move.amount);
     const countCents = parsePrice(count);
     return (
-        <div className="mx-auto grid w-full max-w-4xl gap-6 p-4 md:grid-cols-2">
-            <section className="flex min-w-0 flex-col gap-2">
-                <h2 className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
+        <div className="mx-auto grid w-full max-w-5xl items-start gap-6 p-4 sm:p-6 lg:grid-cols-2">
+            <section className="flex min-w-0 flex-col gap-4" aria-labelledby="hospitality-till-shift">
+                <h2 id="hospitality-till-shift" className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
                 <Report report={till.report} money={money} hideExpected />
                 <OpenChecks
                     checks={checks}
@@ -137,8 +137,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 />
             ) : null}
             <section className="flex min-w-0 flex-col gap-4">
-                <div className="flex flex-col gap-2 rounded-lg border p-3">
-                    <h3 className="font-medium">{t("till.moveTitle")}</h3>
+                <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+                    <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
                     <div className="flex gap-2">
                         <Select
                             value={move.kind}
@@ -173,8 +173,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
                         {t("till.record")}
                     </Button>
                 </div>
-                <div className="flex flex-col gap-2 rounded-lg border p-3">
-                    <h3 className="font-medium">{t("till.closeTitle")}</h3>
+                <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+                    <h3 className="text-base font-semibold">{t("till.closeTitle")}</h3>
                     <p className="text-sm text-muted-foreground">{t("till.closeHint")}</p>
                     <Input inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} placeholder="0,00" aria-label={t("till.counted")} />
                     <Button className={TOUCH}
@@ -196,9 +196,9 @@ export function TillScreen({ manager }: { manager: boolean }) {
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
     return (
-        <div className={cn("flex min-w-0 justify-between gap-3", strong && "font-semibold")}>
+        <div className={cn("flex min-w-0 items-baseline justify-between gap-3", strong ? "font-semibold text-foreground" : "text-muted-foreground")}>
             <span className="min-w-0 truncate" title={label}>{label}</span>
-            <span className="shrink-0 tabular-nums">{value}</span>
+            <span className="shrink-0 tabular-nums text-foreground">{value}</span>
         </div>
     );
 }
@@ -207,14 +207,14 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; onCollect: (order: OrderView) => void; onCloseEmpty: (order: OrderView) => void }) {
     const t = useHospitalityT();
     return (
-        <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-            <h3 className="font-medium">{t("till.checksTitle")}</h3>
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+            <h3 className="text-base font-semibold">{t("till.checksTitle")}</h3>
             {props.checks.length === 0 ? <p className="text-sm text-muted-foreground">{t("till.checksEmpty")}</p> : null}
             {props.checks.map((c) => (
-                <div key={c.order.id} className="flex min-w-0 items-center gap-2">
+                <div key={c.order.id} className="flex min-h-11 min-w-0 items-center gap-3 border-t border-border/60 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate font-medium" title={c.place}>{c.place || t("till.noPlace")}</span>
-                        {c.order.paid > 0 ? <span className="truncate text-xs">{t("till.checkPaid", { paid: props.money(c.order.paid) })}</span> : null}
+                        {c.order.paid > 0 ? <span className={cn(settingType.small, "truncate text-muted-foreground tabular-nums")}>{t("till.checkPaid", { paid: props.money(c.order.paid) })}</span> : null}
                     </span>
                     <span className="shrink-0 font-semibold tabular-nums">{props.money(c.left)}</span>
                     {c.left === 0 ? (
@@ -237,7 +237,7 @@ function Report({ report, money, hideExpected }: { report: NonNullable<Till>["re
     const t = useHospitalityT();
     const format = useHospitalityFormat();
     return (
-        <div className="flex flex-col gap-1 text-sm">
+        <div className={cn(settingType.body, "flex flex-col gap-1.5 rounded-lg border border-border bg-background p-4")}>
             <Row label={t("till.orders")} value={String(report.orders)} />
             <Row label={t("till.sales")} value={money(report.sales)} strong />
             {report.byMethod.map((m) => (
@@ -410,10 +410,10 @@ export function PayDialog(props: {
                         <AccountPicker venueId={props.venueId} amount={due} money={money} disabled={pending} onPick={(account) => pay("account", 0, account.id)} onBack={() => setOnAccount(false)} />
                     </div>
                 ) : (
-                <div className="flex max-h-[75dvh] flex-col gap-3 overflow-y-auto">
+                <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
                     <TaxRows totals={props.order.totals} money={money} />
                     <CustomerScreenPicker screen={screen} onChange={setScreen} />
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-3 gap-2" role="group" aria-label={t("pay.modeLabel")}>
                         {(["whole", "items", "even"] as const).map((m) => (
                             <Button className={TOUCH} key={m} size="sm" variant={mode === m ? "primary" : "outline"} aria-pressed={mode === m} onClick={() => setMode(m)}>
                                 <span className="truncate">{t(`pay.modes.${m}`)}</span>
@@ -444,7 +444,7 @@ export function PayDialog(props: {
                                         type="button"
                                         aria-pressed={chosen.has(l.id)}
                                         onClick={() => toggle(l.id)}
-                                        className={cn("flex w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-start text-sm", chosen.has(l.id) && "border-primary bg-primary/10")}
+                                        className={cn("flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-start text-sm", chosen.has(l.id) && "border-primary bg-primary/10")}
                                     >
                                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
                                         <span className="min-w-0 flex-1 truncate" title={l.name}>{l.name}</span>

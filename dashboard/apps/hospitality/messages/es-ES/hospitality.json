@@ -83,7 +83,9 @@
         "exportFile": "carta.csv",
         "categoryNotEmpty": "Mueve o borra antes sus productos.",
         "exportXlsx": "carta.xlsx",
-        "exportCsv": "CSV"
+        "exportCsv": "CSV",
+        "moreActions": "Más acciones de carta",
+        "categories": "Categorías"
     },
     "setup": {
         "title": "Prepara tu local",
@@ -214,7 +216,8 @@
         "cleanTable": "Limpiar {name}",
         "closeTable": "Cerrar {name}",
         "mine": "Mis mesas",
-        "booked": "Reservada {time} a {name}, {count, plural, one {# comensal} other {# comensales}}"
+        "booked": "Reservada {time} a {name}, {count, plural, one {# comensal} other {# comensales}}",
+        "rooms": "Salas"
     },
     "order": {
         "back": "Volver a sala",
@@ -248,7 +251,13 @@
         "change": "Cambiar {name}",
         "move": "Mover",
         "fewerGuests": "Menos personas",
-        "moreGuests": "Más personas"
+        "moreGuests": "Más personas",
+        "lines": "Platos de la cuenta",
+        "noLines": "Toca un producto para añadirlo.",
+        "lineActions": "Acciones de {name}",
+        "discounts": "Descuento",
+        "total": "Total",
+        "moreActions": "Más acciones de cuenta"
     },
     "orders": {
         "tableGone": "Esa mesa ya no está en la sala.",
@@ -275,7 +284,9 @@
         "undo": "Deshacer",
         "empty": "Nada pendiente",
         "minutes": "{count} min",
-        "allReady": "Todo listo"
+        "allReady": "Todo listo",
+        "count": "{count, plural, one {# comanda} other {# comandas}}",
+        "emptyHint": "Los pedidos nuevos aparecen aquí al enviarse."
     },
     "till": {
         "openTitle": "Abrir la caja",
@@ -350,7 +361,8 @@
         "taxIn": "Impuesto {rate} de {base}",
         "taxOn": "Impuesto {rate} s/ {base}",
         "cashRounded": "Efectivo {amount} (redondeo {rounding})",
-        "onAccount": "A cuenta {amount}"
+        "onAccount": "A cuenta {amount}",
+        "modeLabel": "Cómo dividir"
     },
     "discount": {
         "title": "Descuento",

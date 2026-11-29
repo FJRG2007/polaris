@@ -11,7 +11,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Ban, Check, Download, Landmark, Pencil, Percent, Plus, Upload } from "lucide-react";
+import { TOUCH } from "./touch";
+import { Ban, Check, Download, Landmark, LayoutGrid, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
 import {
     Button,
     Dialog,
@@ -19,6 +20,10 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
     EmptyState,
     Input,
     PageHeader,
@@ -167,34 +172,45 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 options={menu.venues.map((v) => ({ value: v.id, label: v.name }))}
                             />
                         ) : null}
-                        <Button variant="outline" onClick={() => setMode(basic ? "standard" : "basic")}>
-                            {basic ? t("mode.standard") : t("mode.basic")}
-                        </Button>
                         {manager && menu && menu.venues.length > 0 ? (
-                            <>
-                                {venue ? (
-                                    <Button variant="outline" onClick={() => setVenueSettings(true)}>
-                                        <Landmark aria-hidden /> {t("venue.settings")}
-                                    </Button>
-                                ) : null}
-                                {venueSettings && venue ? <VenueSettingsDialog venue={venue} onClose={() => setVenueSettings(false)} onSaved={load} /> : null}
-                                <Button variant="outline" onClick={() => setImporting(true)}>
-                                    <Upload aria-hidden /> {t("menu.import")}
-                                </Button>
-                                <Button variant="outline" onClick={() => exportCatalog("xlsx")}>
-                                    <Download aria-hidden /> {t("menu.export")}
-                                </Button>
-                                <Button variant="ghost" onClick={() => exportCatalog("csv")}>
-                                    {t("menu.exportCsv")}
-                                </Button>
-                                <Button variant="outline" onClick={() => setPricing(true)}>
-                                    <Percent aria-hidden /> {t("menu.prices")}
-                                </Button>
-                                <Button onClick={() => setEditing("new")} disabled={!menu.categories.length}>
-                                    <Plus aria-hidden /> {t("menu.newProduct")}
-                                </Button>
-                            </>
+                            <Button className={TOUCH} onClick={() => setEditing("new")} disabled={!menu.categories.length}>
+                                <Plus aria-hidden /> {t("menu.newProduct")}
+                            </Button>
                         ) : null}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("menu.moreActions")}>
+                                    <MoreHorizontal aria-hidden />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-56">
+                                <DropdownMenuItem onSelect={() => setMode(basic ? "standard" : "basic")}>
+                                    <LayoutGrid aria-hidden /> {basic ? t("mode.standard") : t("mode.basic")}
+                                </DropdownMenuItem>
+                                {manager && menu && menu.venues.length > 0 ? (
+                                    <>
+                                        {venue ? (
+                                            <DropdownMenuItem onSelect={() => setVenueSettings(true)}>
+                                                <Landmark aria-hidden /> {t("venue.settings")}
+                                            </DropdownMenuItem>
+                                        ) : null}
+                                        <DropdownMenuItem onSelect={() => setPricing(true)}>
+                                            <Percent aria-hidden /> {t("menu.prices")}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => setImporting(true)}>
+                                            <Upload aria-hidden /> {t("menu.import")}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => exportCatalog("xlsx")}>
+                                            <Download aria-hidden /> {t("menu.export")}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => exportCatalog("csv")}>
+                                            <Download aria-hidden /> {t("menu.exportCsv")}
+                                        </DropdownMenuItem>
+                                    </>
+                                ) : null}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                        {manager && venueSettings && venue ? <VenueSettingsDialog venue={venue} onClose={() => setVenueSettings(false)} onSaved={load} /> : null}
                     </div>
                 }
             />
@@ -217,7 +233,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 />
             ) : (
                 <>
-                    <div className="mb-4 flex min-w-0 gap-2 overflow-x-auto pb-1">
+                    <div className="mb-6 flex min-w-0 gap-2 overflow-x-auto pb-1" role="group" aria-label={t("menu.categories")}>
                         <CategoryChip label={t("menu.all")} active={category === null} basic={basic} onClick={() => setCategory(null)} />
                         {menu.categories.map((c) => (
                             <CategoryChip
@@ -244,7 +260,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 <div
                                     key={p.id}
                                     className={cn(
-                                        "flex min-w-0 flex-col overflow-hidden rounded-lg border bg-background",
+                                        "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-sm",
                                         !p.available && "opacity-60"
                                     )}
                                 >
@@ -254,7 +270,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                         <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" />
                                     ) : null}
                                     <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
-                                        <span className={cn("truncate font-medium", basic && "text-lg")} title={p.name}>{p.name}</span>
+                                        <span className={cn("line-clamp-2 break-words font-medium leading-snug", basic && "text-lg")} title={p.name}>{p.name}</span>
                                         <span className={cn("tabular-nums text-muted-foreground", basic && "text-lg")}>{money(p.price)}</span>
                                         {p.allergens.length ? (
                                             <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>

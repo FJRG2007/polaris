@@ -7,7 +7,8 @@
  * the last bump can be undone for a few seconds instead of asking first.
  */
 
-import { Check, Undo2 } from "lucide-react";
+import { TOUCH } from "./touch";
+import { Check, Clock, Undo2 } from "lucide-react";
 import type { KitchenTicket } from "../lib/till";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readKitchenScreenAction } from "../actions/till";
@@ -16,7 +17,7 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { LoadFailed } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
-import { Button, EmptyState, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
 function minutesSince(iso: string, now: number): number {
     return Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
@@ -79,8 +80,13 @@ export function KitchenScreen() {
     };
 
     return (
-        <div className="flex min-w-0 flex-col gap-3 p-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
+                    {t("tabs.kitchen")}
+                    {tickets && tickets.length > 0 ? <span className={cn(settingType.small, "ms-2 font-normal text-muted-foreground tabular-nums")}>{t("kitchen.count", { count: tickets.length })}</span> : null}
+                </h1>
+                <div className="w-44 shrink-0">
                 <Select
                     aria-label={t("kitchen.station")}
                     value={station}
@@ -94,8 +100,9 @@ export function KitchenScreen() {
                         { value: "bar", label: t("stations.bar") }
                     ]}
                 />
+                </div>
                 {undo ? (
-                    <Button variant="outline" onClick={() => { bump(undo, false); setUndo(null); }}>
+                    <Button className={TOUCH} variant="outline" onClick={() => { bump(undo, false); setUndo(null); }}>
                         <Undo2 aria-hidden /> {t("kitchen.undo")}
                     </Button>
                 ) : null}
@@ -103,28 +110,34 @@ export function KitchenScreen() {
             {failed && tickets === null ? (
                 <LoadFailed message={failed} onRetry={load} />
             ) : tickets === null ? (
-                <div className="grid gap-3 sm:grid-cols-3" aria-busy>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy>
                     {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
                 </div>
             ) : tickets.length === 0 ? (
-                <EmptyState title={t("kitchen.empty")} />
+                <EmptyState title={t("kitchen.empty")} description={t("kitchen.emptyHint")} />
             ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {tickets.map((ticket) => {
                         const waited = minutesSince(ticket.lines[0]?.sentAt ?? new Date(now).toISOString(), now);
                         return (
                             <article
                                 key={ticket.orderId}
                                 className={cn(
-                                    "flex min-w-0 flex-col rounded-lg border-2 bg-background",
-                                    waited >= 20 ? "border-red-600" : waited >= 10 ? "border-amber-500" : "border-green-600"
+                                    "flex min-w-0 flex-col overflow-hidden rounded-lg border bg-background shadow-sm",
+                                    waited >= 20 ? "border-red-600" : waited >= 10 ? "border-amber-500" : "border-border"
                                 )}
+                                aria-label={ticket.table}
                             >
-                                <header className="flex min-w-0 items-center gap-2 border-b p-2">
+                                <header
+                                    className={cn(
+                                        "flex min-w-0 items-center gap-3 border-b px-3 py-2",
+                                        waited >= 20 ? "bg-red-600 text-white" : waited >= 10 ? "bg-amber-400 text-amber-950" : "bg-green-600/10 text-foreground"
+                                    )}
+                                >
                                     <span className={cn("min-w-0 flex-1 truncate font-bold", mode === "basic" ? "text-2xl" : "text-lg")} title={ticket.table}>
                                         {ticket.table}
                                     </span>
-                                    <span className="shrink-0 tabular-nums">{t("kitchen.minutes", { count: waited })}</span>
+                                    <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums"><Clock className="size-4" aria-hidden /> {t("kitchen.minutes", { count: waited })}</span>
                                 </header>
                                 <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg" : undefined} />
                                 <ul className="flex flex-col">
@@ -133,7 +146,7 @@ export function KitchenScreen() {
                                             <button
                                                 type="button"
                                                 onClick={() => bump([line.id], true)}
-                                                className={cn("flex w-full min-w-0 items-start gap-2 border-b px-2 text-start", mode === "basic" ? "py-3 text-lg" : "py-2")}
+                                                className={cn("flex w-full min-w-0 items-start gap-3 border-b border-border/60 px-3 text-start transition-colors hover:bg-muted/40", mode === "basic" ? "min-h-14 py-3 text-lg" : "min-h-11 py-2")}
                                             >
                                                 <span className="w-7 shrink-0 text-end font-bold tabular-nums">{line.quantity}</span>
                                                 <span className="flex min-w-0 flex-1 flex-col">
@@ -150,7 +163,7 @@ export function KitchenScreen() {
                                         </li>
                                     ))}
                                 </ul>
-                                <Button className="m-2" size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
+                                <Button className={cn("m-3", TOUCH)} size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
                                     <Check aria-hidden /> {t("kitchen.allReady")}
                                 </Button>
                             </article>
