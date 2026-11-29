@@ -1004,6 +1004,12 @@ export function PolarChat({
     const turnChoice = useRef<ModelChoice | null>(null);
     /** How the next answer asked again from its row should change; read once. */
     const refine = useRef<PolarRefine | null>(null);
+    /** What the last request actually asked for, so a retry asks the same and a
+     *  failure is described against the model that really failed. */
+    const sentTurn = useRef<{ refine: PolarRefine | null; model: string | null }>({
+        refine: null,
+        model: null
+    });
     /** This person's marks on the answers of the open chat, by message id. */
     /** The answer a share is being made from. */
     const [sharingFrom, setSharingFrom] = useState<string | null>(null);
@@ -1082,6 +1088,7 @@ export function PolarChat({
         temporary,
         turnChoice,
         refine,
+        sentTurn,
         web,
         toolsOff,
         serversOff,
@@ -1100,6 +1107,7 @@ export function PolarChat({
         temporary,
         turnChoice,
         refine,
+        sentTurn,
         web,
         toolsOff,
         serversOff,
@@ -1124,6 +1132,11 @@ export function PolarChat({
                     // Asked for one answer: the turns after it are plain.
                     const refining = live.current.refine.current;
                     live.current.refine.current = null;
+                    const sending = live.current.turnChoice.current ?? live.current.choice;
+                    live.current.sentTurn.current = {
+                        refine: refining,
+                        model: sending?.model ?? null
+                    };
                     const context = live.current.pageOn ? live.current.context : pageTurn.current;
                     pageTurn.current = null;
                     return {
@@ -1132,7 +1145,7 @@ export function PolarChat({
                             messages: sendableMessages(messages),
                             // A command's model answers its own turn only; the
                             // thread stays on the chosen one.
-                            choice: live.current.turnChoice.current ?? live.current.choice,
+                            choice: sending,
                             remember: live.current.turnChoice.current === null,
                             context,
                             projectId: live.current.newProject,
@@ -1886,6 +1899,15 @@ export function PolarChat({
         }
     };
 
+    // The failed turn again, as it was asked: a longer or shorter answer stays one.
+    const retryTurn = () => {
+        refine.current = sentTurn.current.refine;
+        void chat.regenerate();
+    };
+    /** The model the newest failure happened on, when this tab sent it. */
+    const failedOn = (newest: boolean) =>
+        (newest ? sentTurn.current.model : null) ?? choice?.model ?? null;
+
     // Asks again on another model, from a failure's "try with" offer.
     const tryWith = (model: { provider: string; model: string }) => {
         if (!choice) return;
@@ -2178,11 +2200,19 @@ export function PolarChat({
                     : {})
             }))
         };
+        const editAt = editing ? chat.messages.findIndex((entry) => entry.id === editing) : -1;
+        const route = chatSendRoute({ busy, waitingApproval: !!waitingApproval, queued: queue.length });
+        if (route === "full") {
+            // Nothing is dropped without a word: the box keeps what was typed,
+            // its quote and its files.
+            toast.show({ title: t("queue.full", { count: queue.length }) });
+            return;
+        }
         setInput("");
         setQuote(null);
         clearFiles();
         if (editing) {
-            const index = chat.messages.findIndex((entry) => entry.id === editing);
+            const index = editAt;
             setEditing(null);
             if (index >= 0 && !busy) {
                 // The edited message stays in the tree as the earlier version.
@@ -2190,13 +2220,6 @@ export function PolarChat({
                 chat.setMessages(chat.messages.slice(0, index));
                 return void chat.sendMessage(withScreen(message));
             }
-        }
-        const route = chatSendRoute({ busy, waitingApproval: !!waitingApproval, queued: queue.length });
-        if (route === "full") {
-            // Nothing is dropped without a word: the box keeps what was typed.
-            setInput(raw);
-            toast.show({ title: t("queue.full", { count: queue.length }) });
-            return;
         }
         if (route === "queue") {
             // The row shows what was typed; what went in front of it (a quote,
@@ -3304,13 +3327,15 @@ export function PolarChat({
                                                 failure={failure}
                                                 isAdmin={isAdmin}
                                                 providers={providers ?? []}
-                                                failedModel={choice?.model ?? null}
+                                                failedModel={failedOn(
+                                                    index === chat.messages.length - 1
+                                                )}
                                                 // Only the newest answer offers to
                                                 // try again; older ones say what
                                                 // happened.
                                                 onRetry={
                                                     index === chat.messages.length - 1
-                                                        ? () => void chat.regenerate()
+                                                        ? retryTurn
                                                         : undefined
                                                 }
                                                 onTryWith={
@@ -3349,8 +3374,8 @@ export function PolarChat({
                                     failure={polarFailure.decodeLooseFailure(looseError.message)}
                                     isAdmin={isAdmin}
                                     providers={providers ?? []}
-                                    failedModel={choice?.model ?? null}
-                                    onRetry={() => void chat.regenerate()}
+                                    failedModel={failedOn(true)}
+                                    onRetry={retryTurn}
                                     onTryWith={tryWith}
                                 />
                             ) : null}

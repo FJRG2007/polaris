@@ -75,6 +75,7 @@
         "prices": "Prices",
         "newProduct": "Product",
         "newCategory": "Category",
+        "editCategory": "Edit {name}",
         "edit": "Edit",
         "soldOut": "Sold out",
         "backOn": "Back on",
@@ -83,7 +84,9 @@
         "exportFile": "menu.csv",
         "categoryNotEmpty": "Move or delete its products first.",
         "exportXlsx": "menu.xlsx",
-        "exportCsv": "CSV"
+        "exportCsv": "CSV",
+        "moreActions": "More menu actions",
+        "categories": "Categories"
     },
     "setup": {
         "title": "Set up your venue",
@@ -211,10 +214,12 @@
         "dirtyFor": "Needs cleaning, {count} min",
         "markClean": "Mark clean",
         "quick": "Quick actions",
+        "moreQuick": "Show more",
         "cleanTable": "Clean {name}",
         "closeTable": "Close {name}",
         "mine": "My tables",
-        "booked": "Booked {time} for {name}, {count, plural, one {# guest} other {# guests}}"
+        "booked": "Booked {time} for {name}, {count, plural, one {# guest} other {# guests}}",
+        "rooms": "Rooms"
     },
     "order": {
         "back": "Back to the floor",
@@ -243,12 +248,26 @@
         "pick": "Pick {count}",
         "upTo": "Up to {count}",
         "note": "Note for the kitchen",
+        "quickNotes": "One-tap notes",
+        "quickNote": {
+            "share": "To share",
+            "aside": "On the side",
+            "noSalt": "No salt",
+            "noOnion": "No onion",
+            "noIce": "No ice"
+        },
         "add": "Add",
         "more": "One more",
         "change": "Change {name}",
         "move": "Move",
         "fewerGuests": "Fewer guests",
-        "moreGuests": "More guests"
+        "moreGuests": "More guests",
+        "lines": "Items on the check",
+        "noLines": "Tap a product to add it.",
+        "lineActions": "Actions for {name}",
+        "discounts": "Discount",
+        "total": "Total",
+        "moreActions": "More check actions"
     },
     "orders": {
         "tableGone": "That table is no longer on the floor.",
@@ -267,7 +286,8 @@
         "voidReason": "Say why: the kitchen already has part of this order.",
         "lineReason": "Say why: the kitchen already has this item.",
         "removeSent": "Remove {name}",
-        "removeSentHint": "The kitchen already has it. A manager approves taking it off."
+        "removeSentHint": "The kitchen already has it. A manager approves taking it off.",
+        "soldOutNamed": "{name} is sold out. Take it off and send again."
     },
     "kitchen": {
         "station": "Station",
@@ -275,7 +295,9 @@
         "undo": "Undo bump",
         "empty": "Nothing waiting",
         "minutes": "{count} min",
-        "allReady": "All ready"
+        "allReady": "All ready",
+        "count": "{count, plural, one {# ticket} other {# tickets}}",
+        "emptyHint": "New orders show up here as they are sent."
     },
     "till": {
         "openTitle": "Open the register",
@@ -319,7 +341,18 @@
         "offlineRefused": "Refused when back online ({count})",
         "drop": "Drop to safe",
         "drops": "Drops to safe ({count})",
-        "tipsNobody": "Not named"
+        "tipsNobody": "Not named",
+        "carried": "Open checks passed on ({count})",
+        "zCopy": "Copy",
+        "zOpened": "Opened",
+        "zClosed": "Closed",
+        "zPrinted": "Z report printed.",
+        "zNotPrinted": "Z report not printed.",
+        "zPrintAgain": "Print again",
+        "openWarnTitle": "Checks still open",
+        "openWarnBody": "{count} open checks ({due}) pass to the next shift. They are not in this Z.",
+        "closeAnyway": "Close anyway",
+        "goBack": "Go back"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -327,10 +360,12 @@
         "change": "Change: {amount}",
         "partial": "{amount} left to pay",
         "card": "Card {amount}",
+        "bizum": "Bizum {amount}",
         "done": "Paid. Ticket {ticket}",
         "methods": {
             "cash": "In cash",
             "card": "Card",
+            "bizum": "Bizum",
             "other": "Other",
             "account": "On account"
         },
@@ -350,7 +385,8 @@
         "taxIn": "Tax {rate} on {base}",
         "taxOn": "Tax {rate} on {base}",
         "cashRounded": "Cash {amount} (rounded {rounding})",
-        "onAccount": "On account {amount}"
+        "onAccount": "On account {amount}",
+        "modeLabel": "How to split"
     },
     "discount": {
         "title": "Discount",
@@ -406,14 +442,42 @@
         "unlink": "Unlink device",
         "unlinkTitle": "Unlink {name}?",
         "unlinkHint": "It stops working at once and needs a new code to be linked again.",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "notAllowed": "This device's role does not include that. A manager can change it on the Devices tab.",
+        "role": "Role",
+        "roleOf": "Role of {name}",
+        "listTitle": "Linked devices",
+        "count": "{count, plural, one {# device} other {# devices}}",
+        "actionsFor": "Actions for {name}",
+        "columns": {
+            "device": "Device",
+            "role": "Role",
+            "lastSeen": "Last seen",
+            "linked": "Linked",
+            "actions": "Actions"
+        },
+        "roles": {
+            "handheld": "Waiter handheld",
+            "pos": "POS terminal",
+            "kds": "Kitchen screen",
+            "customer": "Customer screen"
+        },
+        "roleHints": {
+            "handheld": "Takes orders at the table and the payment. No kitchen, paid checks or bookings.",
+            "pos": "The bar or front desk: orders, payments, paid checks, pickup and bookings.",
+            "kds": "A kitchen or bar station: its tickets and the pickup call. Takes no orders or payments.",
+            "customer": "Faces the guest: shows the bill and the pickup numbers, nothing else."
+        }
     },
     "link": {
         "title": "Link this device",
         "hint": "On the Devices tab of Hospitality, type this code. This screen opens the work as soon as it is linked.",
         "code": "Link code",
         "failed": "Could not get a code from the server.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "moving": "Moving to the local address",
+        "movingHint": "This device keeps its link and works without internet from here.",
+        "expires": "The code changes every 10 minutes until it is used."
     },
     "degraded": {
         "offline": "No connection to the server: {count, plural, =0 {nothing waiting} one {# waiting} other {# waiting}}",
@@ -697,7 +761,8 @@
         "seat": "Seat {seat}",
         "short": "S{seat}",
         "split": "Split by seat",
-        "move": "Seat for {name}"
+        "move": "Seat for {name}",
+        "moveTo": "Move to {seat}"
     },
     "courses": {
         "held": "held",
@@ -715,8 +780,8 @@
         "notSent": "Only a line already sent can be remade."
     },
     "lan": {
-        "title": "Address without internet",
-        "hint": "Link tills and tablets on this address so service goes on when the internet is down.",
+        "title": "Addresses",
+        "hint": "Open this address on the device. On the venue network it moves to the local one by itself, so service goes on without internet.",
         "copy": "Copy",
         "copied": "Address copied",
         "reach": {
@@ -726,8 +791,8 @@
         },
         "certHint": "Each device has to trust the venue certificate once: download it on the device and open it.",
         "cert": "Venue certificate",
-        "moveHint": "This server is on your network. Link here so it keeps working without internet.",
-        "move": "Use local address"
+        "internet": "Internet",
+        "local": "Local network"
     },
     "calling": {
         "preparing": "Preparing",

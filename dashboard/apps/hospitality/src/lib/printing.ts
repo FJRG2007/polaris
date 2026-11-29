@@ -29,12 +29,14 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { ticketDocumentSchema, ticketToPrint, type PrintBlock } from "@polaris/core/receipt-print";
 import { lineTotal } from "../model/pricing";
+import { methodKey } from "../model/till-schemas";
 import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
 import type { PrintLine, PrintOrder, TicketWords } from "../model/order-tickets";
-import { billTicket, kitchenTicket, receiptTicket, testPage } from "../model/order-tickets";
+import { billTicket, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
+import type { ShiftReport } from "../model/cash";
 
 export interface PrinterView {
     readonly id: string;
@@ -262,7 +264,7 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
             unconfirmed: t("print.refund.unconfirmed"),
             reason: t("print.refund.reason"),
             amountLine: t("print.refund.amountLine"),
-            method: t(`pay.methods.${refund.method}` as never)
+            method: t(`pay.methods.${methodKey(refund.method)}`)
         }
     });
     const labels = {
@@ -302,7 +304,7 @@ export function ticketWords(t: HospitalityTranslator): TicketWords {
         rounding: t("print.order.rounding"),
         allergy: (list) => t("allergy.ticket", { list }),
         tax: (rate) => t("print.order.tax", { rate }),
-        method: (method) => (["cash", "card", "other", "account"].includes(method) ? t(`pay.methods.${method}` as never) : method),
+        method: (method) => t(`pay.methods.${methodKey(method)}`),
         course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course)),
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),
@@ -449,6 +451,22 @@ export async function printBill(orderId: string, actor: Actor, again: boolean): 
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t) });
     return send(venue.printers, till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
+}
+
+/**
+ * A closed shift's Z on the till printer. Printed once per shift however often
+ * it is asked (the key is the shift); `again` prints a copy, marked as one.
+ */
+export async function printShift(
+    input: { venueId: string; shiftId: string; report: ShiftReport; carried: { count: number; due: number }; shift: Parameters<typeof shiftTicket>[0]["shift"] },
+    again: boolean
+): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: input.venueId }, select: VENUE_HEADER });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const document = shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values) });
+    return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
 }
 
 /** What a firing printed, per station; empty when no station that got lines has a printer. */

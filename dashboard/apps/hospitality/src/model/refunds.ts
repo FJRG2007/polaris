@@ -8,7 +8,7 @@
  * Pure, in cents.
  */
 
-export const REFUND_METHODS = ["cash", "card", "other", "account"] as const;
+export const REFUND_METHODS = ["cash", "card", "bizum", "other", "account"] as const;
 export type RefundMethod = (typeof REFUND_METHODS)[number];
 
 export interface PaidPart {

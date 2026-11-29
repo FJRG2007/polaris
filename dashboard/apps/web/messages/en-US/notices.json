@@ -84,23 +84,7 @@
         "account_oauth_ip_rule_changed": "Where a connected AI assistant may connect from was changed",
         "account_oauth_network_exception_changed": "An exception to your account's network rules was changed on a connected AI assistant",
         "account_oauth_replay_detected": "A connected assistant was disconnected because its token was used twice",
-        "advice": "If this was not you, change your password and sign out every other device.",
-        "chat_recovery_requested": "Someone asked to recover your encrypted chats",
-        "chat_recovery_requested_body": "Your administrators must approve it. If it was not you, tell them and change your password.",
-        "chat_recovery_waiting": "An account recovery waits for your approval",
-        "chat_recovery_waiting_body": "Compare the code with the person before you approve it on the security page.",
-        "chat_recovery_approved": "An administrator approved recovering your encrypted chats",
-        "chat_recovery_approved_body": "If you did not ask for this, tell your administrators now.",
-        "chat_recovery_completed": "Your encrypted chats were recovered on a new device",
-        "chat_recovery_completed_body": "Your administrators approved it. If it was not you, end every session on the sessions page.",
-        "chat_recovery_declined": "Your encrypted chat recovery was declined",
-        "chat_recovery_declined_body": "Too few administrators approved it. Ask them to confirm it is you, then request again.",
-        "chat_recovery_key_waiting": "An administrator asks to open a recovery key",
-        "chat_recovery_key_waiting_body": "Compare the code with them before you approve it on the security page.",
-        "chat_recovery_key_released": "The recovery key can be opened",
-        "chat_recovery_key_released_body": "Enough administrators approved. Open the security page on the device you asked from.",
-        "chat_recovery_key_declined": "Opening the recovery key was declined",
-        "chat_recovery_key_declined_body": "Too few administrators approved it. Talk to them, then ask again."
+        "advice": "If this was not you, change your password and sign out every other device."
     },
     "friends": {
         "somebody": "Somebody",
@@ -375,6 +359,7 @@
         "unreachableCandidates": "Polaris could not reach the storage {name}. {count, plural, one {An SMB server answers} other {# SMB servers answer}} on the network, the first at {address} ({device}), but Polaris has no record of who {name} is, so it cannot tell whether that is it. If it is, choose it on the uploads screen. New uploads are kept on this server meanwhile.",
         "signInRefusedTitle": "Polaris cannot sign in to {name}",
         "signInIdentityBody": "{name} answers at {address}, but now calls itself {device}, so Polaris does not send it the password. If it is your device, open Uploads and press This is my {device}.",
+        "signInUnverifiedBody": "{device} answers at {address}, but Polaris could not check that it is {name}, so it does not send the password. If it is yours, open Uploads and press This is my {device}.",
         "signInAuthBody": "{name} answers, but turns down the user name and password Polaris has for it. Enter its current password in the storage's Drive settings.",
         "signInUnreachableBody": "{name} does not answer at {address}, so Polaris cannot sign in. Check that the device is on and connected: Polaris signs in again on its own once it answers.",
         "movedTitle": "{name} moved to a new address",
@@ -571,8 +556,8 @@
     },
     "lanAddress": {
         "movedTitle": "Polaris is now at {to}",
-        "movedBody": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or https://polaris.local - links to {from} no longer work. To keep the address, reserve {to} for this server in your router's DHCP settings.",
-        "movedBodyDns": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or https://polaris.local - links to {from} no longer work. The network filter moved too: devices that use {from} as their DNS server need {to} now. To keep the address, reserve {to} for this server in your router's DHCP settings."
+        "movedBody": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. To keep the address, reserve {to} for this server in your router's DHCP settings.",
+        "movedBodyDns": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. The network filter moved too: devices that use {from} as their DNS server need {to} now. To keep the address, reserve {to} for this server in your router's DHCP settings."
     },
     "deadContainers": {
         "title": "{count, plural, one {Polaris removed a container that served nothing} other {Polaris removed # containers that served nothing}}",

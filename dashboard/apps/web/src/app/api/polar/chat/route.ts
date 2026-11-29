@@ -93,7 +93,7 @@ import {
 } from "@/lib/polar/web";
 import { readCappedBody } from "@/lib/request-body";
 import { rateLimit } from "@/lib/rate-limit-service";
-import { inlinePolarFiles } from "@/lib/polar/attachments";
+import { inlinePolarFiles, type UnreadableFile } from "@/lib/polar/attachments";
 import {
     MEMORY_APPROVAL,
     polarMemoryEnabled,
@@ -158,6 +158,7 @@ import {
 import { localFailureOf, subscriptionFailureOf } from "@/lib/polar/claude-subscription/model";
 import { serverBindingSchema } from "@/lib/polar/server-command";
 import { sessionCan } from "@/lib/session";
+import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import { polarServerTools, serverCommandApprovalFor } from "@/lib/polar/server-command-tools";
 
 export const dynamic = "force-dynamic";
@@ -619,7 +620,7 @@ export async function POST(request: Request): Promise<Response> {
 
     // A file the model cannot read is sent as its text; one with no text to
     // take out stops the turn with its name instead of being dropped unseen.
-    const unreadable: string[] = [];
+    const unreadable: UnreadableFile[] = [];
     // After a compaction marker the model reads its summary and what follows
     // it, never the history it replaced (`compaction.ts`).
     const compacted = splitAtCompaction(messages);
@@ -630,15 +631,25 @@ export async function POST(request: Request): Promise<Response> {
         unreadable
     );
     if (unreadable[0] !== undefined) {
-        return refusedTurn(messages, { code: "file_unreadable", name: unreadable[0] }, save);
+        const [first] = unreadable;
+        return refusedTurn(
+            messages,
+            { code: "file_unreadable", name: first.name, reason: first.reason },
+            save
+        );
     }
 
     // The answer runs on its own, not on this request: leaving the chat leaves
     // it answering, and only its stop (`chat/[id]/stream`) ends it.
     // An earlier answer's reasoning is never sent back (`reasoning-replay.ts`).
-    const modelMessages = await convertToModelMessages(
-        withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
-        { tools: subagentTasks.taskToolStandIn() }
+    // A tool call stored without its result (a turn stopped mid-tool) is
+    // answered as interrupted: the SDK and every provider refuse it otherwise,
+    // on this turn and every later one (`tool-pairing.ts`).
+    const modelMessages = withPairedToolCalls(
+        await convertToModelMessages(
+            withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
+            { tools: subagentTasks.taskToolStandIn() }
+        )
     );
     const run = beginPolarRun(
         user.id,
@@ -824,7 +835,10 @@ export async function POST(request: Request): Promise<Response> {
             maxRetries: 0,
             model: resolved.model,
             system,
-            messages: [...modelMessages, ...stepMessages, { role: "user", content: FINAL_ANSWER_NUDGE }],
+            messages: [
+                ...withPairedToolCalls([...modelMessages, ...stepMessages]),
+                { role: "user", content: FINAL_ANSWER_NUDGE }
+            ],
             tools: turnTools,
             toolChoice: "none",
             maxOutputTokens: polarOutputTokens(resolved.option),

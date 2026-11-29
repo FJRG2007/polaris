@@ -172,11 +172,12 @@ impl TuiView for AnimationTestView {
 }
 
 #[test]
-fn logo_mask_preserves_the_offset_pterm_faces() {
-    assert!(pterm_logo_contains(0.25, -0.65));
-    assert!(pterm_logo_contains(-0.55, 0.45));
-    assert!(!pterm_logo_contains(-0.85, -0.85));
-    assert!(!pterm_logo_contains(0.0, 0.9));
+fn logo_mask_draws_the_polaris_star() {
+    // The star's center is filled; the corners of its box are not.
+    assert!(pterm_logo_contains(0.0, 0.0));
+    for (x, y) in [(-0.95, -0.95), (0.95, -0.95), (-0.95, 0.95), (0.95, 0.95)] {
+        assert!(!pterm_logo_contains(x, y), "corner ({x}, {y})");
+    }
 }
 
 #[test]

@@ -562,8 +562,8 @@
             "cancel": "Cancel"
         },
         "certificate": {
-            "title": "Trust this device (polaris.local)",
-            "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://polaris.local</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
+            "title": "Trust this device ({name})",
+            "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://{name}</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
             "download": "Download root certificate"
         },
         "duckdns": {
@@ -634,7 +634,7 @@
         },
         "lanSignIn": {
             "title": "Sign in by local IP",
-            "description": "Lets people sign in on this machine's own address on your network, for devices where polaris.local does not open. Only this machine's private addresses are accepted.",
+            "description": "Lets people sign in on this machine's own address on your network, for devices where its .local name does not open. Only this machine's private addresses are accepted.",
             "toggle": "Allow sign-in by local IP",
             "onHint": "Sign-in works on these addresses:",
             "offHint": "Turn it on to sign in on these addresses:",
@@ -1017,7 +1017,8 @@
             "askedAt": "It last asked on {time}.",
             "repairFailed": "That could not be done from here.",
             "restarting": "Restarting...",
-            "repair": "Ask for this network's address again"
+            "repair": "Ask for this network's address again",
+            "otherMachine": "Something answers on the call ports from outside, but not this Polaris: the router sends them to another machine. Point the rules below at {lanIp}."
         },
         "game": {
             "title": "Game server ports",
@@ -3509,6 +3510,7 @@
             "thisIsMine": "This is my {device}",
             "signInOk": "No sign-in problems.",
             "signInIdentity": "Sign-in refused: {device} answers at {address}, and it is not the device Polaris knows.",
+            "signInUnverified": "Sign-in held: {device} answers at {address}, but Polaris could not check that it is the device it knows.",
             "signInAuth": "Sign-in refused: it turned down the saved password. Change it in this storage's settings in Drive.",
             "signInUnreachable": "Sign-in failed: nothing answered at {address}.",
             "unsupported": "It could not be looked for just now. Try again in a moment.",
@@ -3625,7 +3627,7 @@
         },
         "recovery": {
             "title": "Locked out",
-            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. For 7 days they can also ask their administrators to recover their encrypted chats. Make sure you know who is asking.",
+            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. Their encrypted chats open only with their own recovery kit or a device that still has them. Make sure you know who is asking.",
             "verified": "answered their questions",
             "unverified": "nothing verified",
             "asked": "Asked {asked} - expires {expires}",

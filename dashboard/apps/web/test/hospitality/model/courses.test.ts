@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { currentCourse, firesNow, nextCourse } from "@polaris-app/hospitality/src/model/courses";
+import { byCourse, courseKey, currentCourse, firesNow, nextCourse } from "@polaris-app/hospitality/src/model/courses";
 
 const l = (course: number, status = "pending") => ({ course, status });
 
@@ -55,5 +55,15 @@ describe("hospitality courses", () => {
         }
         expect(fired).toEqual([1, 2, 3]);
         expect(nextCourse(lines)).toBeNull();
+    });
+
+    it("groups a ticket by course, earliest first, keeping the send order inside each", () => {
+        const lines = [{ id: "a", course: 2 }, { id: "b", course: 0 }, { id: "c", course: 2 }, { id: "d", course: 1 }];
+        expect(byCourse(lines).map((g) => [g.course, g.lines.map((x) => x.id)])).toEqual([[0, ["b"]], [1, ["d"]], [2, ["a", "c"]]]);
+        expect(byCourse([])).toEqual([]);
+    });
+
+    it("names any course past dessert as dessert", () => {
+        expect([0, 1, 2, 3, 7, -1].map(courseKey)).toEqual(["0", "1", "2", "3", "3", "0"]);
     });
 });

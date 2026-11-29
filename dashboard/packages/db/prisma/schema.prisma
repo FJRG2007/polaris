@@ -19409,7 +19409,7 @@ model ChatAccountKey {
 model ChatAccountKeyLock {
     id        String   @id @default(uuid(7)) @db.Uuid
     userId    String   @db.Uuid
-    // "password" | "passkey-prf". The device lock never leaves the browser.
+    // "password" | "passkey-prf" | "recovery-code". The device lock never leaves the browser.
     kind      String
     // "password", or the passkey's credential id.
     lockId    String
@@ -19740,6 +19740,13 @@ model ChatRecoveryKey {
     // The split the shares are of; null for the first one, named by the key's
     // id. A new split (custodians changed) gets a fresh id.
     splitId       String?
+    // The creator's Ed25519 signature over `recoveryKeyStatement` (chat-crypto):
+    // devices seal a conversation's history key to this key only under it. Null
+    // for keys created before; those get no `ork:` envelope from a device.
+    signature     Bytes?
+    // Set when a signed key replaced this unsigned one (`putRecoveryKey`): no
+    // history is sealed to it any more, and it stays openable for what it holds.
+    supersededAt  DateTime?
     retiredAt     DateTime?
     createdAt     DateTime  @default(now())
 
@@ -20343,8 +20350,9 @@ model HospitalityPriceOverride {
 model HospitalityDevice {
     id          String    @id @default(uuid(7)) @db.Uuid
     venueId     String    @db.Uuid
-    // terminal (takes orders) or display (a station's screen).
-    role        String    @default("terminal")
+    // handheld, pos, kds or customer (apps/hospitality/src/model/device-roles.ts).
+    // Rows from before roles read terminal -> pos and display -> kds.
+    role        String    @default("handheld")
     // Areas it opens on (empty: all) and, for a display, its station.
     areaIds     String[]  @default([]) @db.Uuid
     stationId   String?   @db.Uuid
@@ -20371,6 +20379,8 @@ model HospitalityDeviceLink {
     deviceCodeHash String    @unique
     venueId        String?   @db.Uuid
     name           String    @default("")
+    // The role the admin picked when approving; the device is made with it.
+    role           String?
     approvedById   String?   @db.Uuid
     approvedAt     DateTime?
     deviceId       String?   @db.Uuid

@@ -29,23 +29,23 @@ export async function readReservationsAction(raw: unknown): Promise<Outcome<Rese
         ownVenue(user, venue.id);
         const [list, seating] = await Promise.all([stand.readReservations(venue.id), stand.readSeating(venue.id)]);
         return { venueId: venue.id, list, ...seating };
-    });
+    }, "reservations");
 }
 
 export async function saveReservationAction(raw: unknown): Promise<Outcome<object>> {
     const input = reservationInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await stand.saveReservation(input.data, user), {}));
+    return outcome("hospitality.use", async (user) => (await stand.saveReservation(input.data, user), {}), "reservations");
 }
 
 export async function setReservationStatusAction(raw: unknown): Promise<Outcome<object>> {
     const input = reservationStatusInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await stand.setReservationStatus(input.data, user), {}));
+    return outcome("hospitality.use", async (user) => (await stand.setReservationStatus(input.data, user), {}), "reservations");
 }
 
 export async function seatReservationAction(raw: unknown): Promise<Outcome<{ orderId: string }>> {
     const input = seatInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => stand.seatReservation(input.data, user));
+    return outcome("hospitality.use", async (user) => stand.seatReservation(input.data, user), "reservations");
 }

@@ -34,6 +34,7 @@ export type RouterRefusalCode =
     | "unsupported"
     | "missingPort"
     | "lineOverlap"
+    | "otherDhcp"
     | "lockout"
     | "notRadio"
     | "noPassword"
@@ -284,6 +285,16 @@ export async function applyRouter(hostId: string, ownerId: string, input: unknow
         const saved = await storedPlan(hostId);
         const refusal = refusalOf(plan, reading, connection.address, saved);
         if (refusal) throw new RouterRefusal(refusal);
+        // Another DHCP server on a port this plan serves (the home router, another
+        // Polaris) would hand out leases against ours: refused before anything starts.
+        // Ports the running plan already serves answer with this machine's own
+        // address, which the probe ignores.
+        const others = plans.readDhcpProbe(
+            await runScript(connection, plans.renderDhcpProbe(plans.dhcpProbePorts(plan))).catch(
+                () => ""
+            )
+        );
+        if (others.length > 0) throw new RouterRefusal("otherDhcp");
         const secrets = plans.secretsOf(plan, await storedSecrets(hostId));
         if (!secrets) throw new RouterRefusal("noPassword");
         const management = await managementAddress(connection).catch(() => null);

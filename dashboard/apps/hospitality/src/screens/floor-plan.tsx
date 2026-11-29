@@ -20,8 +20,8 @@ import { TABLE_SHAPES } from "../model/order-schemas";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
-import { Armchair, SprayCan, ChefHat, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { PLAN_MIN, chairsOf, lastActivity, minutesSince, planBounds, planScale, servedByOthers, snap, tableState, type TableState } from "../model/floor";
+import { Armchair, SprayCan, ChefHat, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
     // Light mode first (venues work in daylight): 600/700 strokes on a pale tint, and the
@@ -189,6 +189,52 @@ export interface QuickAction {
     readonly kind: "clean" | "close";
 }
 
+/**
+ * A row of buttons that scrolls sideways. While some are out of view the
+ * visible edge fades and an arrow says there are more (and scrolls to them),
+ * so the last tables to clean are not missed for being off screen.
+ */
+export function ScrollRow(props: { label: string; moreLabel: string; children: ReactNode }) {
+    const row = useRef<HTMLDivElement>(null);
+    const [more, setMore] = useState(false);
+    useEffect(() => {
+        const el = row.current;
+        if (!el) return;
+        const check = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+        check();
+        el.addEventListener("scroll", check, { passive: true });
+        const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+        observer?.observe(el);
+        return () => {
+            el.removeEventListener("scroll", check);
+            observer?.disconnect();
+        };
+    }, [props.children]);
+    return (
+        <div className="flex min-w-0 items-center gap-1">
+            <div
+                ref={row}
+                className={cn("flex min-w-0 flex-1 gap-2 overflow-x-auto", more && "[mask-image:linear-gradient(to_right,black_80%,transparent)]")}
+                role="group"
+                aria-label={props.label}
+            >
+                {props.children}
+            </div>
+            {more ? (
+                <Button
+                    variant="ghost"
+                    className={cn("shrink-0", TOUCH)}
+                    aria-label={props.moreLabel}
+                    title={props.moreLabel}
+                    onClick={() => row.current?.scrollBy({ left: row.current.clientWidth * 0.8, behavior: "smooth" })}
+                >
+                    <ChevronRight aria-hidden />
+                </Button>
+            ) : null}
+        </div>
+    );
+}
+
 export function quickActions(tables: readonly TableView[], byTable: ReadonlyMap<string | null, OrderView>): QuickAction[] {
     return tables.flatMap((x): QuickAction[] => {
         const order = byTable.get(x.id);
@@ -220,7 +266,18 @@ export function FloorPlan(props: {
         const timer = setInterval(() => setNow(Date.now()), 30_000);
         return () => clearInterval(timer);
     }, []);
-    const box = useMemo(() => planBounds(props.room.tables), [props.room.tables]);
+    const box = useMemo(() => planBounds(props.room.tables, 1, PLAN_MIN), [props.room.tables]);
+    // The space the plan has, so a crowded room scrolls at a tappable size instead of shrinking.
+    const frame = useRef<HTMLDivElement>(null);
+    const [space, setSpace] = useState<{ width: number; height: number } | null>(null);
+    useEffect(() => {
+        const node = frame.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(() => setSpace({ width: node.clientWidth, height: node.clientHeight }));
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
+    const scale = space && space.width > 0 && space.height > 0 ? planScale(box, props.room.tables, space, zoom) : null;
     const counts = useMemo(() => {
         let free = 0;
         let covers = 0;
@@ -245,7 +302,7 @@ export function FloorPlan(props: {
                 <span className="min-w-0 truncate text-sm text-muted-foreground">{t("floor.summary", { free: counts.free, covers: counts.covers })}</span>
             </ZoomBar>
             {quick.length > 0 ? (
-                <div className="flex min-w-0 gap-2 overflow-x-auto" role="group" aria-label={t("floor.quick")}>
+                <ScrollRow label={t("floor.quick")} moreLabel={t("floor.moreQuick")}>
                     {quick.map((q) => {
                         const label = t(q.kind === "clean" ? "floor.cleanTable" : "floor.closeTable", { name: q.table.name });
                         return (
@@ -261,14 +318,14 @@ export function FloorPlan(props: {
                             </Button>
                         );
                     })}
-                </div>
+                </ScrollRow>
             ) : null}
-            <div className="min-h-60 min-w-0 flex-1 overflow-auto rounded-lg border bg-background">
+            <div ref={frame} className="flex min-h-60 min-w-0 flex-1 overflow-auto rounded-lg border bg-background">
                 <svg
                     viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
                     preserveAspectRatio="xMidYMid meet"
-                    className="block h-full w-full touch-manipulation select-none"
-                    style={zoom > 1 ? { width: `${zoom * 100}%`, height: `${zoom * 100}%` } : undefined}
+                    className={cn("m-auto block shrink-0 touch-manipulation select-none", !scale && "h-full w-full")}
+                    style={scale ? { width: box.width * scale, height: box.height * scale } : undefined}
                     role="group"
                     aria-label={props.room.name}
                 >

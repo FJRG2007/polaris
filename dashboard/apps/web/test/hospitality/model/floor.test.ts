@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type FloorOrder } from "@polaris-app/hospitality/src/model/floor";
+import { PLAN_MIN, chairsOf, lastActivity, minutesSince, TABLE_MIN_PX, planBounds, planScale, servedByOthers, snap, tableState, type FloorOrder } from "@polaris-app/hospitality/src/model/floor";
 
 const order = (patch: Partial<FloorOrder> = {}): FloorOrder => ({
     status: "open",
@@ -88,6 +88,14 @@ describe("hospitality floor editor geometry", () => {
         expect(planBounds([{ x: 2, y: 3, width: 2, height: 2, shape: "square", seats: 4 }, { x: 10, y: 1, width: 4, height: 2, shape: "long", seats: 8 }])).toEqual({ x: 1, y: 0, width: 14, height: 6 });
     });
 
+    it("keeps one table at table size instead of stretching it over the screen", () => {
+        const one = [{ x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 }];
+        expect(planBounds(one, 1, PLAN_MIN)).toEqual({ x: -4, y: -2, width: 12, height: 8 });
+        // A floor already bigger than the minimum is drawn as it is.
+        const wide = [{ x: 0, y: 0, width: 2, height: 2, shape: "square", seats: 4 }, { x: 20, y: 10, width: 2, height: 2, shape: "square", seats: 4 }];
+        expect(planBounds(wide, 1, PLAN_MIN)).toEqual(planBounds(wide));
+    });
+
     it("stays cheap for a hundred-table floor", () => {
         const tables = Array.from({ length: 150 }, (_, i) => ({ x: (i % 15) * 3, y: Math.floor(i / 15) * 3, width: 2, height: 2, shape: i % 2 ? "round" : "square", seats: 6 }));
         const started = performance.now();
@@ -106,5 +114,31 @@ describe("hospitality floor: my tables", () => {
         expect(servedByOthers(undefined, "u-1")).toBe(false);
         // Filter off (or a shared device with no one signed in): nothing steps back.
         expect(servedByOthers({ waiterId: "u-2" }, null)).toBe(false);
+    });
+});
+
+describe("planScale", () => {
+    const grid = (n: number) => Array.from({ length: n }, (_, i) => ({ x: (i % 10) * 3, y: Math.floor(i / 10) * 3, width: 2, height: 2, shape: "square", seats: 4 }));
+
+    it("keeps every table at a thumb's size on a handheld, so a crowded room scrolls", () => {
+        const tables = grid(60);
+        const box = planBounds(tables, 1, PLAN_MIN);
+        const scale = planScale(box, tables, { width: 330, height: 290 });
+        expect(2 * scale).toBeGreaterThanOrEqual(TABLE_MIN_PX);
+        expect(box.width * scale).toBeGreaterThan(330);
+    });
+
+    it("fits a room that has the space, and zoom multiplies it", () => {
+        const tables = grid(4);
+        const box = planBounds(tables, 1, PLAN_MIN);
+        const fit = Math.min(1200 / box.width, 700 / box.height);
+        expect(planScale(box, tables, { width: 1200, height: 700 })).toBe(fit);
+        expect(planScale(box, tables, { width: 1200, height: 700 }, 2)).toBe(fit * 2);
+    });
+
+    it("never answers zero or NaN for an empty room or no space", () => {
+        const box = planBounds([], 1, PLAN_MIN);
+        expect(planScale(box, [], { width: 0, height: 0 })).toBe(0);
+        expect(Number.isNaN(planScale(box, grid(1), { width: 0, height: 0 }))).toBe(false);
     });
 });

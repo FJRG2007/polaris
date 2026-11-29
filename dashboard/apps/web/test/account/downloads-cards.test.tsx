@@ -18,6 +18,7 @@ import userEvent from "@testing-library/user-event";
 import { cleanup, render, screen } from "@testing-library/react";
 import { ExtensionCard } from "@/app/(app)/account/downloads/extension-card";
 import { AssistantsCard, FEATURED_ASSISTANTS } from "@/app/(app)/account/downloads/assistants-card";
+import { TerminalCard } from "@polaris/ui/account-downloads/terminal-card";
 
 // What jsdom does not implement and the pickers call on the way open.
 Object.assign(Element.prototype, {
@@ -124,6 +125,27 @@ describe("the assistants card", () => {
     });
 });
 
+describe("the Polaris Terminal card", () => {
+    it("lists the installers and the address to sign it in with, ready to copy", () => {
+        render(
+            <TerminalCard
+                serverUrl="https://polaris.example.test/"
+                files={<a href="/terminal-files">terminal files</a>}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        expect(screen.getByRole("heading", { name: "Polaris Terminal" })).toBeTruthy();
+        expect(screen.getByText("terminal files")).toBeTruthy();
+        expect(screen.getByText("https://polaris.example.test")).toBeTruthy();
+        expect(screen.getByText(/Settings > Account/)).toBeTruthy();
+    });
+
+    it("falls back to the address this page is open on", () => {
+        render(<TerminalCard serverUrl={null} files={null} />, { wrapper: MessagesWrapper });
+        expect(screen.getByText(window.location.origin)).toBeTruthy();
+    });
+});
+
 describe("the page", () => {
     it("draws every card, the wide one first", async () => {
         const source =
@@ -140,6 +162,8 @@ describe("the page", () => {
             "<ExtensionCard",
             "<StreamDeckSection",
             "<CliSection",
+            "<TerminalCard",
+            "terminalFiles={",
             "<AssistantsCard",
             'id="desktop"',
             'id="mobile"'

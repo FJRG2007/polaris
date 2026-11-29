@@ -195,16 +195,27 @@ export async function sealsSendsIn(channelId: string): Promise<boolean> {
 
 /** How long a conversation's sealing answer is kept: a channel made public or private is followed within it. */
 const SEALING_TTL_MS = 60_000;
-const sealing = new Map<string, { readonly at: number; readonly answer: Promise<{ sealed: boolean; seals: boolean; open: boolean }> }>();
+type Sealing = { sealed: boolean; seals: boolean; open: boolean };
+const sealing = new Map<string, { readonly at: number; readonly answer: Promise<Sealing>; settled?: Sealing }>();
 
-function sealingIn(channelId: string): Promise<{ sealed: boolean; seals: boolean; open: boolean }> {
+/** Whether this answer has a new send sealed (see `sealsSendsIn`). */
+const sealsBy = (answer: Sealing | undefined): answer is Sealing => (answer ? (held ? answer.sealed : answer.seals) : false);
+
+function sealingIn(channelId: string): Promise<Sealing> {
     const kept = sealing.get(channelId);
-    if (kept && Date.now() - kept.at < SEALING_TTL_MS) return kept.answer;
-    const answer = device().then((mls) => mls.sealingOf(channelId));
-    sealing.set(channelId, { at: Date.now(), answer });
-    // A question that could not be answered is asked again next time, never kept.
-    answer.catch(() => sealing.delete(channelId));
-    return answer;
+    if (kept && Date.now() - kept.at < SEALING_TTL_MS) return sealsBy(kept.settled) ? Promise.resolve(kept.settled) : kept.answer;
+    const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: device().then((mls) => mls.sealingOf(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
+    sealing.set(channelId, entry);
+    entry.answer.then(
+        (answer) => void (sealing.get(channelId) === entry && (entry.settled = answer)),
+        // A question that could not be answered is asked again next time, never kept.
+        () => void (sealing.get(channelId) === entry && sealing.delete(channelId))
+    );
+    // Past its time, an answer that seals is used while it is asked again, so
+    // a send does not wait on that round trip: a stale "seal" can at worst seal
+    // what no longer had to be. An answer that sends in the clear is always
+    // asked again first.
+    return sealsBy(entry.settled) ? Promise.resolve(entry.settled) : entry.answer;
 }
 
 /**
@@ -437,19 +448,24 @@ export interface SealedSendInput extends SealedContent {
 }
 
 /** Seal and send one message; answers the stored message's id. */
-export async function sendSealedMessage(sent: SealedSendInput): Promise<string> {
-    const input = await withCard(sent);
+export async function sendSealedMessage(input: SealedSendInput): Promise<string> {
+    // The link card is asked beside opening the device and catching the group
+    // up, not ahead of them: the seal waits for it only once the group is
+    // current (`MlsDevice.sendSealed`). It never rejects.
+    const sealed = withCard(input).then(contentOf);
     const mls = await device();
     await mls.ensureGroup(input.channelId);
-    const content = contentOf(input);
-    const id = await mls.sendSealed(input.channelId, encodeSealedContent(content), {
+    // What the server keeps beside the seal does not depend on the card.
+    const bare = contentOf(input);
+    const id = await mls.sendSealed(input.channelId, sealed.then(encodeSealedContent), {
         clientKey: input.clientKey,
         parentId: input.parentId ?? null,
         replyToId: input.replyToId ?? null,
-        ...(content.files ? { uploads: content.files.map((file) => file.id) } : {}),
-        ...(content.poll ? { poll: { options: content.poll.options.length, multiple: input.pollRules?.multiple ?? false, hideResults: input.pollRules?.hideResults ?? false, anonymous: input.pollRules?.anonymous ?? true, hours: input.pollRules?.hours ?? core.DEFAULT_POLL_HOURS } } : {}),
-        ...(content.title ? { forum: { tagIds: input.forumTags ?? [] } } : {})
+        ...(bare.files ? { uploads: bare.files.map((file) => file.id) } : {}),
+        ...(bare.poll ? { poll: { options: bare.poll.options.length, multiple: input.pollRules?.multiple ?? false, hideResults: input.pollRules?.hideResults ?? false, anonymous: input.pollRules?.anonymous ?? true, hours: input.pollRules?.hours ?? core.DEFAULT_POLL_HOURS } } : {}),
+        ...(bare.title ? { forum: { tagIds: input.forumTags ?? [] } } : {})
     });
+    const content = await sealed;
     keep(id, content);
     index(input.channelId, id, undefined, content);
     return id;
@@ -460,16 +476,17 @@ export async function sendSealedMessage(sent: SealedSendInput): Promise<string> 
  * (docs/chat-e2ee-mls.md, "Sealed scheduled messages"); answers the waiting
  * row's id. Text and files only, as a plain scheduled message.
  */
-export async function scheduleSealedMessage(scheduled: Omit<SealedSendInput, "pollRules" | "forumTags" | "poll" | "title"> & { sendAt: string }): Promise<string> {
-    const input = await withCard(scheduled);
+export async function scheduleSealedMessage(input: Omit<SealedSendInput, "pollRules" | "forumTags" | "poll" | "title"> & { sendAt: string }): Promise<string> {
+    // As a send: the card is asked beside the catch-up.
+    const sealed = withCard(input).then((carded) => encodeSealedContent(contentOf(carded)));
     const mls = await device();
     await mls.ensureGroup(input.channelId);
-    const content = contentOf(input);
-    return mls.scheduleSealed(input.channelId, encodeSealedContent(content), {
+    const bare = contentOf(input);
+    return mls.scheduleSealed(input.channelId, sealed, {
         clientKey: input.clientKey,
         parentId: input.parentId ?? null,
         replyToId: input.replyToId ?? null,
-        ...(content.files ? { uploads: content.files.map((file) => file.id) } : {}),
+        ...(bare.files ? { uploads: bare.files.map((file) => file.id) } : {}),
         sendAt: input.sendAt
     });
 }

@@ -24,7 +24,8 @@ import { DownloadsPage } from "@polaris/ui/account-downloads/downloads-page";
 import {
     AndroidFilesOffer,
     DesktopFilesOffer,
-    ExtensionFilesOffer
+    ExtensionFilesOffer,
+    TerminalFilesOffer
 } from "@polaris/ui/account-downloads/app-download-offers";
 
 const nowhere = () => null;
@@ -77,6 +78,8 @@ export function SiteDownloads({
                         />
                     }
                     desktopFiles={<DesktopFilesOffer download={files.desktop} />}
+                    // A site built before the terminal was looked up has no entry.
+                    terminalFiles={<TerminalFilesOffer download={files.terminal ?? null} />}
                     mobileFiles={
                         <AndroidFilesOffer download={files.android} stores={data.androidStores} />
                     }

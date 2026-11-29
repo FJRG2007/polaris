@@ -15,6 +15,8 @@ import { GUIDE_KEY_ROOT, guideSteps, type GuideItem } from "@polaris/ui/install-
 /** What the installed thing is called, in every language. */
 // i18n-ignore the product's name
 const APP_NAME = "Polaris";
+// i18n-ignore the product's name
+const TERMINAL_NAME = "Polaris Terminal";
 
 /** The guide's words for one item and one file, translated here. */
 export function useGuideContent(
@@ -24,6 +26,7 @@ export function useGuideContent(
 ): InstallGuideContent {
     const t = useTranslations("account");
     const key = (rest: string) => `${GUIDE_KEY_ROOT}.${rest}`;
+    const appName = item === "terminal" ? TERMINAL_NAME : APP_NAME;
     return {
         title: t(key("title")),
         description: t.rich(key("description"), {
@@ -34,13 +37,13 @@ export function useGuideContent(
             )
         }),
         fileName,
-        appName: APP_NAME,
+        appName,
         doneLabel: t(key("done")),
         steps: guideSteps(item).map((step, index) => ({
             art: step.art,
             label: t(key("step"), { n: index + 1 }),
             title: t(step.titleKey),
-            body: t(step.bodyKey, { file: fileName, app: APP_NAME })
+            body: t(step.bodyKey, { file: fileName, app: appName })
         }))
     };
 }

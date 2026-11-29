@@ -86,6 +86,11 @@ function fakeObs(password, log) {
 
 const flush = () => new Promise((done) => setTimeout(done, 5));
 
+/** Waits until the connection note reads `tone`: the handshake hashes, and a busy runner takes longer than a fixed sleep. */
+async function settled(control, tone) {
+    for (let waited = 0; waited < 2000 && control.note()?.tone !== tone; waited += 5) await flush();
+}
+
 test("an address reads as this computer, a host, host:port or ws://host:port, and nothing else", () => {
     assert.deepEqual(streamEndpoint("obs", ""), { host: "127.0.0.1", port: 4455 });
     assert.deepEqual(streamEndpoint("streamlabs", " "), { host: "127.0.0.1", port: 59650 });
@@ -108,7 +113,7 @@ test("OBS: identifies with the password, then records, changes scene in the orde
     const control = createStreamControl({ WebSocketImpl: FakeSocket, onNote: (note) => notes.push(note) });
     const values = { button1: "device:stream.record", streamSecret: "hunter2", streamScene1: "Live", streamSource: "Mic/Aux" };
     control.configure(values, "en-US");
-    await flush();
+    await settled(control, "ok");
     assert.equal(made[0].url, "ws://127.0.0.1:4455");
     assert.deepEqual(made[0].protocols, ["obswebsocket.json"]);
     assert.deepEqual(control.note(), { tone: "ok", text: "Connected to OBS Studio." });
@@ -183,7 +188,7 @@ test("Streamlabs: authenticates with the token, then toggles, switches scenes by
     });
     const control = createStreamControl({ WebSocketImpl: FakeSocket });
     control.configure({ button1: "device:stream.record", streamApp: "streamlabs", streamSecret: "tok", streamScene1: "Break", streamSource: "Mic" }, "en-US");
-    await flush();
+    await settled(control, "ok");
     assert.equal(made[0].url, "ws://127.0.0.1:59650/api/websocket");
     assert.deepEqual(control.note(), { tone: "ok", text: "Connected to Streamlabs Desktop." });
     for (const action of ["record", "stream", "scene1", "nextScene", "muteSource"]) assert.deepEqual(await control.run(`device:stream.${action}`), { ok: true }, action);

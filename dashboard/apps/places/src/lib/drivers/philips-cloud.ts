@@ -335,7 +335,7 @@ async function authFor(
     return {
         accessToken: session.accessToken,
         signature: known.signature,
-        clientId: cloud.philipsClientId(userId, deviceId),
+        clientId: cloud.philipsClientId(userId, deviceId, await cloud.philipsInstanceTag()),
         broker: region.broker
     };
 }

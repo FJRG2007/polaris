@@ -2923,7 +2923,13 @@
         "safetyNumber": "Safety number",
         "safetyHint": "Compare these numbers with the ones on {name}'s screen, in person or on a call. If they match, nobody is reading in between.",
         "safetyNoKey": "{name} has not opened sealed chat yet, so there is no number to compare.",
-        "safetyFailed": "The safety number could not be worked out.",
+        "safetyFailed": "The safety number could not be worked out right now. Check your connection and try again.",
+        "safetyOff": "End-to-end encryption is switched off on this server, so there is no number to compare.",
+        "safetyUpdateApp": "This app is too old for encrypted chat. Update it to see the number.",
+        "safetyBusy": "Too many checks in a short while. Try again in a minute.",
+        "safetyOwnNoKey": "Your account has no encryption key yet, so there is no number to compare. Set one up {surface, select, app {in this app} other {on this browser}} to see it.",
+        "safetySetUp": "Set up key",
+        "safetySetUpFailed": "The key could not be set up. Try again in a moment.",
         "safetyRetry": "Try again",
         "safetyCopy": "Copy number",
         "safetyCopied": "Number copied",
@@ -3225,5 +3231,10 @@
             "failed": "That did not save. Try again.",
             "notAllowed": "Only an instance admin can change this."
         }
+    },
+    "recoveryKitNotice": {
+        "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
+        "action": "Save it now",
+        "later": "Not now"
     }
 }

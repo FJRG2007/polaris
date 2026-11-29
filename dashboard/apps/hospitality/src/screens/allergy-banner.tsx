@@ -24,7 +24,7 @@ export function AllergyBanner(props: { allergies: readonly Allergen[]; className
     return (
         <div role="alert" className={cn("flex min-w-0 items-center gap-2 bg-red-600 px-2 py-1.5 font-semibold text-white", props.className)}>
             <TriangleAlert className="size-5 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
+            <span className="min-w-0 flex-1 break-words">{text}</span>
             {props.children}
         </div>
     );
@@ -37,9 +37,9 @@ export function ClashMark(props: { clash: readonly Allergen[] }) {
     if (props.clash.length === 0) return null;
     const text = t("allergy.contains", { list: names(props.clash) });
     return (
-        <span className="flex min-w-0 items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-400" title={text}>
-            <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0 truncate">{text}</span>
+        <span className="flex min-w-0 items-start gap-1 text-xs font-semibold text-red-700 dark:text-red-400 2xl:text-base">
+            <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 break-words">{text}</span>
         </span>
     );
 }

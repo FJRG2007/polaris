@@ -130,7 +130,8 @@ describe("a plugin's settings", () => {
     it("show the running plugin's status line under its group, and none from a plugin that sends none", async () => {
         open(raw, { live: { knobs: [], notes: [{ group: "stream", tone: "error", text: "OBS Studio rechazó la contraseña." }] } });
         const group = await screen.findByRole("region", { name: "OBS Studio o Streamlabs" });
-        expect(within(group).getByRole("status").textContent).toBe("OBS Studio rechazó la contraseña.");
+        // The note arrives with the live poll, after the group itself has drawn.
+        await waitFor(() => expect(within(group).getByRole("status").textContent).toBe("OBS Studio rechazó la contraseña."));
         cleanup();
         resetPluginsCache();
         resetPluginSettingsCache();

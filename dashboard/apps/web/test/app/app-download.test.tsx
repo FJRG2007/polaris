@@ -20,7 +20,8 @@ import {
     DesktopDownloadOffer,
     DesktopFilesOffer,
     ExtensionDownloadOffer,
-    ExtensionFilesOffer
+    ExtensionFilesOffer,
+    TerminalFilesOffer
 } from "@/components/app-download";
 import { BrowserChoice } from "@polaris/ui/account-downloads/browser-choice";
 import { withMessages } from "../setup/i18n";
@@ -143,6 +144,82 @@ describe("the desktop app's files", () => {
         expect(html).toContain("Not available yet");
         expect(html).toContain("in its own window");
         expect(html).not.toContain("href=");
+    });
+});
+
+/**
+ * Polaris Terminal's installers, named as `terminal-release.yml` attaches them:
+ * one per system, the Mac image universal, so a single row serves both kinds.
+ */
+describe("Polaris Terminal's files", () => {
+    const tag = "terminal-v0.2026.11.29.11.14.oss_00";
+    const base = `https://github.com/example/polaris/releases/download/${tag}`;
+    const files = [
+        { name: "PolarisTerminalSetup.exe", url: `${base}/PolarisTerminalSetup.exe` },
+        { name: "PolarisTerminal.dmg", url: `${base}/PolarisTerminal.dmg` },
+        { name: "PolarisTerminal-x86_64.AppImage", url: `${base}/PolarisTerminal-x86_64.AppImage` }
+    ];
+    const AGENTS = {
+        windows: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        macos: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)",
+        linux: "Mozilla/5.0 (X11; Linux x86_64)"
+    } as const;
+
+    afterEach(() => {
+        cleanup();
+        vi.restoreAllMocks();
+    });
+
+    function filesOn(system: keyof typeof AGENTS, released: typeof files) {
+        vi.spyOn(navigator, "userAgent", "get").mockReturnValue(AGENTS[system]);
+        const { container } = render(
+            withMessages(
+                <TerminalFilesOffer
+                    download={{
+                        url: `https://github.com/example/polaris/releases/tag/${tag}`,
+                        version: "0.2026.11.29.11.14.oss_00",
+                        files: released
+                    }}
+                />
+            )
+        );
+        return container.innerHTML;
+    }
+
+    it("hands each system its own installer, with the version", () => {
+        const windows = filesOn("windows", files);
+        expect(windows).toContain("0.2026.11.29.11.14.oss_00");
+        expect(windows).toContain(`href="${base}/PolarisTerminalSetup.exe"`);
+        expect(windows).not.toContain("Not in this release");
+        cleanup();
+        const mac = filesOn("macos", files);
+        expect(mac).toContain(`href="${base}/PolarisTerminal.dmg"`);
+        expect(mac).not.toContain("Apple silicon");
+        cleanup();
+        const linux = filesOn("linux", files);
+        expect(linux).toContain(`href="${base}/PolarisTerminal-x86_64.AppImage"`);
+        expect(linux).not.toContain("Not in this release");
+    });
+
+    it("says which system a release is missing, instead of a button", () => {
+        // A build that failed on one runner still publishes the others.
+        const mac = filesOn("macos", [files[0]!, files[2]!]);
+        expect(mac).toContain("Not in this release");
+        expect(mac).not.toContain(".dmg");
+    });
+
+    it("offers nothing to press when nothing has been released", () => {
+        const html = renderToStaticMarkup(withMessages(<TerminalFilesOffer download={null} />));
+        expect(html).toContain("Not available yet");
+        expect(html).not.toContain("href=");
+    });
+
+    it("says GitHub could not be asked, rather than that there is nothing", () => {
+        const html = renderToStaticMarkup(
+            withMessages(<TerminalFilesOffer download={null} unreachable="example/polaris" />)
+        );
+        expect(html).toContain("GitHub did not answer");
+        expect(html).toContain('href="https://github.com/example/polaris/releases"');
     });
 });
 

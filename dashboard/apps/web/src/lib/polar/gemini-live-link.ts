@@ -37,8 +37,9 @@ const RECONNECTS_MOST = 5;
 export interface LiveAudio {
     /** Each microphone block, as base64 16 kHz PCM. */
     onChunk(listener: (data: string) => void): void;
-    /** Queues a block of the model's voice (base64 24 kHz PCM). */
-    play(data: string): void;
+    /** Queues a block of the model's voice: base64 PCM at `rate` Hz, 24 kHz
+     *  (Gemini Live's) unless said. */
+    play(data: string, rate?: number): void;
     /** Drops whatever is queued: the model was talked over. */
     clear(): void;
     setMuted(muted: boolean): void;
@@ -112,7 +113,8 @@ function rms(samples: Float32Array): number {
     return samples.length ? Math.sqrt(sum / samples.length) : 0;
 }
 
-async function browserAudio(): Promise<LiveAudio> {
+/** The microphone and the player of a call that carries its own audio. */
+export async function browserAudio(): Promise<LiveAudio> {
     const { micConstraints } = await import("@/app/(app)/chat/mic-cleanup");
     const stream = await navigator.mediaDevices.getUserMedia({
         audio: { ...micConstraints(), echoCancellation: true, channelCount: 1 }
@@ -153,8 +155,8 @@ async function browserAudio(): Promise<LiveAudio> {
             onChunk: (next) => {
                 listener = next;
             },
-            play: (data) => {
-                const samples = voiceChunk(data, context.sampleRate);
+            play: (data, rate) => {
+                const samples = voiceChunk(data, context.sampleRate, rate);
                 if (samples.length) player.port.postMessage(samples, [samples.buffer as ArrayBuffer]);
             },
             clear: () => player.port.postMessage("clear"),
@@ -185,11 +187,11 @@ function browserEnv(): GeminiEnv {
     };
 }
 
-function record(value: unknown): Record<string, unknown> | null {
+export function record(value: unknown): Record<string, unknown> | null {
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-async function frameText(data: unknown): Promise<string | null> {
+export async function frameText(data: unknown): Promise<string | null> {
     if (typeof data === "string") return data;
     // The server sends JSON, in binary frames as often as text ones.
     if (typeof Blob !== "undefined" && data instanceof Blob) return data.text();

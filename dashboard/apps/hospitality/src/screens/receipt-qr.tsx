@@ -61,7 +61,7 @@ function ReceiptQrDialog(props: { orderId: string; ticketNo: string | null; onCl
                 <div className="flex min-w-0 flex-col items-center gap-3">
                     <p className="text-center text-sm text-muted-foreground">{t("receipt.qrHint")}</p>
                     {failure ? (
-                        <p role="alert" className="text-center text-sm text-destructive">{failure}</p>
+                        <p role="alert" className="text-center text-sm text-danger">{failure}</p>
                     ) : link && QRCodeSVG ? (
                         <div className="rounded-lg bg-white p-3">
                             <QRCodeSVG value={link} size={224} />

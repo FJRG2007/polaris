@@ -19,6 +19,7 @@ import {
     ANDROID_TAG_PREFIX,
     DESKTOP_TAG_PREFIX,
     EXTENSION_TAG_PREFIX,
+    TERMINAL_TAG_PREFIX,
     appLookup,
     desktopDownload,
     extensionDownload
@@ -28,7 +29,8 @@ import {
     DesktopDownloadOffer,
     DesktopFilesOffer,
     ExtensionDownloadOffer,
-    ExtensionFilesOffer
+    ExtensionFilesOffer,
+    TerminalFilesOffer
 } from "@/components/app-download-offers";
 
 export {
@@ -36,7 +38,8 @@ export {
     DesktopDownloadOffer,
     DesktopFilesOffer,
     ExtensionDownloadOffer,
-    ExtensionFilesOffer
+    ExtensionFilesOffer,
+    TerminalFilesOffer
 };
 
 /** The same, once GitHub has answered. Render inside a Suspense boundary. */
@@ -53,6 +56,13 @@ export async function ExtensionDownload({ repo }: { repo: string }) {
 export async function DesktopFiles({ repo }: { repo: string }) {
     const { download, reached } = await appLookup(repo, DESKTOP_TAG_PREFIX);
     return <DesktopFilesOffer download={download} unreachable={reached ? undefined : repo} />;
+}
+
+/** Polaris Terminal's installers, once GitHub has answered. Render inside a
+ *  Suspense boundary. */
+export async function TerminalFiles({ repo }: { repo: string }) {
+    const { download, reached } = await appLookup(repo, TERMINAL_TAG_PREFIX);
+    return <TerminalFilesOffer download={download} unreachable={reached ? undefined : repo} />;
 }
 
 /** The same, once GitHub has answered. Render inside a Suspense boundary. */

@@ -169,7 +169,7 @@ async function failed(
     at: "connect" | "list"
 ): Promise<Response> {
     console.error(`drive: ${at} failed`, caught);
-    if (caught instanceof DeviceNotConfirmed && caught.refusal === "different") {
+    if (caught instanceof DeviceNotConfirmed && caught.refusal !== "silent") {
         return Response.json(
             {
                 error: storageFailure(caught).reason,
@@ -211,11 +211,21 @@ async function notConfirmedFor(
     user: { isAdmin: boolean },
     refusal: DeviceNotConfirmed
 ): Promise<
-    | { canConfirm: true; device: string | null; address: string | null }
+    | {
+          canConfirm: true;
+          device: string | null;
+          address: string | null;
+          unverified: boolean;
+      }
     | { canConfirm: false; admins: string[] }
 > {
     if (user.isAdmin) {
-        return { canConfirm: true, device: refusal.label, address: refusal.address };
+        return {
+            canConfirm: true,
+            device: refusal.label,
+            address: refusal.address,
+            unverified: refusal.refusal === "unverified"
+        };
     }
     try {
         const admins = await prisma.user.findMany({

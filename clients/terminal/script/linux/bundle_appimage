@@ -82,7 +82,7 @@ linuxdeploy \
   --executable "${STAGE_DIR}${OPT_DIR}/$BINARY_NAME" \
   --desktop-file "$STAGE_DIR/usr/share/applications/$BUNDLE_ID.desktop" \
   $(for i in "${ICON_FILES[@]}"; do echo "--icon-file $i "; done) \
-  --plugin polaris-terminal \
+  --plugin pterm \
   --output appimage
 
 APPIMAGE_PATH="$OUT_DIR/$APPIMAGE_NAME"

@@ -1227,6 +1227,84 @@ echo removed
 `;
 
 /** Read the machine's ports and what they hold, without changing anything. */
+/** Interface names the DHCP probe may be handed: what `ip link` prints, nothing a
+ *  shell could read as more than a word. */
+const PROBE_INTERFACE = /^[A-Za-z0-9_.:-]{1,15}$/;
+
+/**
+ * Ask each port about to get a DHCP server whether one already answers there: one
+ * DHCPDISCOVER (RFC 2131 section 4.4.1) broadcast from the port, three seconds for an
+ * OFFER. An offer from an address this machine does not hold is another DHCP server -
+ * the home router, or another Polaris - and two on one network hand out conflicting
+ * leases. Prints `dhcp-server <port> <server>` per port that has one; prints nothing
+ * when none answered or the machine has no python3 to ask with.
+ */
+export function renderDhcpProbe(interfaces: readonly string[]): string {
+    const ports = [...new Set(interfaces)].filter((name) => PROBE_INTERFACE.test(name));
+    if (ports.length === 0) return "#!/bin/sh\nexit 0\n";
+    return [
+        "#!/bin/sh",
+        "command -v python3 >/dev/null 2>&1 || exit 0",
+        `own=$(ip -4 -o addr show 2>/dev/null | awk '{printf "%s ", $4}' | sed 's#/[0-9]*##g')`,
+        `for port in ${ports.join(" ")}; do`,
+        "python3 - \"$port\" $own <<'POLARIS_DHCP_PROBE' 2>/dev/null",
+        DHCP_PROBE_PY,
+        "POLARIS_DHCP_PROBE",
+        "done",
+        ""
+    ].join("\n");
+}
+
+const DHCP_PROBE_PY = String.raw`import random, socket, struct, sys, time
+iface = sys.argv[1]
+own = set(sys.argv[2:])
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+s.setsockopt(socket.SOL_SOCKET, 25, iface.encode() + bytes(1))
+s.bind(("0.0.0.0", 68))
+xid = random.getrandbits(32)
+mac = open("/sys/class/net/" + iface + "/address").read().strip()
+hw = bytes(int(part, 16) for part in mac.split(":"))
+head = struct.pack("!BBBBIHHIIII", 1, 1, 6, 0, xid, 0, 0x8000, 0, 0, 0, 0)
+s.sendto(head + hw + bytes(10) + bytes(192) + bytes([99, 130, 83, 99, 53, 1, 1, 255]), ("255.255.255.255", 67))
+s.settimeout(0.5)
+end = time.time() + 3
+while time.time() < end:
+    try:
+        data, src = s.recvfrom(2048)
+    except socket.timeout:
+        continue
+    if len(data) < 240 or data[0] != 2 or struct.unpack("!I", data[4:8])[0] != xid:
+        continue
+    server = src[0]
+    i = 240
+    while i + 1 < len(data) and data[i] != 255:
+        if data[i] == 0:
+            i += 1
+            continue
+        if data[i] == 54 and data[i + 1] == 4:
+            server = socket.inet_ntoa(data[i + 2:i + 6])
+        i += 2 + data[i + 1]
+    if server not in own:
+        print("dhcp-server " + iface + " " + server)
+        break`;
+
+/** The ports another DHCP server answered on, from `renderDhcpProbe`'s output. Pure. */
+export function readDhcpProbe(output: string): { port: string; server: string }[] {
+    return output
+        .split("\n")
+        .map((line) => /^dhcp-server (\S+) (\S+)$/.exec(line.trim()))
+        .filter((match): match is RegExpExecArray => match !== null)
+        .map((match) => ({ port: match[1] ?? "", server: match[2] ?? "" }));
+}
+
+/** The ports a plan starts a DHCP server on that can be asked now: a VLAN or Wi-Fi
+ *  network's device does not exist until the plan makes it. Pure. */
+export function dhcpProbePorts(plan: { lans: readonly { interface: string; vlan: number | null; wifi?: unknown }[] }): string[] {
+    return plan.lans.filter((lan) => lan.vlan === null && !lan.wifi).map((lan) => lan.interface);
+}
+
 export const PROBE_SCRIPT = `#!/bin/sh
 echo "---links"
 ip -j link show 2>/dev/null || echo '[]'

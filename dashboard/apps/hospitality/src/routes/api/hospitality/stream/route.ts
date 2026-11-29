@@ -53,8 +53,9 @@ export async function GET(request: Request): Promise<Response> {
             };
             const wake = (change: HospitalityChange) => {
                 // The device that wrote already shows its own change - except the customer
-                // screen, which is usually signed in as the very till that moves it.
-                if (closed || (change.actorId === userId && change.topic !== "display")) return;
+                // screen, which is usually signed in as the very till that moves it, and the
+                // device list, which the same admin may have open in another tab.
+                if (closed || (change.actorId === userId && change.topic !== "display" && change.topic !== "devices")) return;
                 if (change.venueId && venueId && change.venueId !== venueId) return;
                 topics.add(change.topic);
                 if (pending) return;

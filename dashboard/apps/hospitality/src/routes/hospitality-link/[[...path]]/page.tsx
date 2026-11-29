@@ -21,5 +21,5 @@ export default async function HospitalityLinkPage({ params }: { params: Promise<
     if (path && (!Array.isArray(path) || path.length > 0)) notFound();
     const token = (await cookies()).get(DEVICE_COOKIE)?.value;
     const device = token ? await deviceFromToken(token) : null;
-    return device ? <DeviceWork name={device.name} /> : <LinkScreen />;
+    return device ? <DeviceWork name={device.name} role={device.role} /> : <LinkScreen />;
 }

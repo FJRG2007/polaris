@@ -239,6 +239,10 @@
             "types": "./src/downloads/account/app-link.tsx",
             "import": "./src/downloads/account/app-link.tsx"
         },
+        "./account-downloads/terminal-card": {
+            "types": "./src/downloads/account/terminal-card.tsx",
+            "import": "./src/downloads/account/terminal-card.tsx"
+        },
         "./account-downloads/deck-card": {
             "types": "./src/downloads/account/deck-card.tsx",
             "import": "./src/downloads/account/deck-card.tsx"

@@ -439,7 +439,13 @@
                 "family": "Family",
                 "administration": "Administration",
                 "polar": "Polar",
-                "terminal": "Terminal"
+                "terminal": "Terminal",
+                "automations": "Automations",
+                "translate": "Translate",
+                "statusPages": "Status pages",
+                "hospitality": "Hospitality",
+                "games": "Games",
+                "databases": "Databases"
             },
             "levelOf": "Access to {group}",
             "level": {
@@ -1753,6 +1759,14 @@
             "description": "Polaris on your computer, for Windows, macOS and Linux. Deploy from your own machine and keep an eye on your services in their own window.",
             "antivirus": "Antivirus blocking it?"
         },
+        "terminal": {
+            "title": "Polaris Terminal",
+            "description": "A terminal for Windows, macOS and Linux. Sign it in to this Polaris and reach its sessions from your other devices, even behind a home router.",
+            "app": "Installers",
+            "signIn": "Sign in",
+            "signInHint": "In Polaris Terminal, open Settings > Account, enter this address and press Sign in. You approve it here, or in the desktop app if it is open.",
+            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet."
+        },
         "cards": {
             "install": "Install",
             "installIn": "Install in {name}"
@@ -1812,6 +1826,11 @@
                     "open": "Open {file} from your browser's download list.",
                     "install": "Follow the installer until it says it is done.",
                     "use": "Start Polaris and sign in to your server."
+                },
+                "terminal": {
+                    "open": "Open {file} from your browser's download list.",
+                    "install": "Follow the installer until it says it is done.",
+                    "use": "Start Polaris Terminal and sign in from Settings > Account."
                 }
             }
         },

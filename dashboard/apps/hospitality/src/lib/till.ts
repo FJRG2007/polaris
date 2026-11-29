@@ -26,6 +26,7 @@ import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
+import { printShift, quietly, type PrintOutcome } from "./printing";
 import type { CashMoveInput, DiscountInput, PayInput } from "../model/till-schemas";
 
 export interface KitchenTicket {
@@ -395,6 +396,22 @@ export async function xReport(venueId: string) {
     return { shift: { id: shift.id, openedAt: shift.openedAt.toISOString(), openedByName: shift.openedByName, float: shift.float }, report: await reportOf(shift) };
 }
 
+/** The checks still open at a venue and what is left on them: they pass to the next shift. */
+export async function carriedOver(venueId: string): Promise<{ count: number; due: number }> {
+    const open = await prisma.hospitalityOrder.findMany({
+        where: { venueId, status: "open" },
+        select: { discount: true, taxIncluded: true, lines: true, payments: { select: { amount: true, rounding: true } } },
+        take: 10_000
+    });
+    let due = 0;
+    for (const o of open) {
+        const lines = o.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
+        const total = orderTotals(lines, readDiscount(o.discount), o.taxIncluded).total;
+        due += Math.max(0, total - o.payments.reduce((sum, p) => sum + p.amount + p.rounding, 0));
+    }
+    return { count: open.length, due };
+}
+
 /**
  * The Z report: closes the shift with what was counted (counted blind - the
  * screen never shows the expected figure before the count is entered) and
@@ -404,21 +421,39 @@ export async function xReport(venueId: string) {
 export async function closeShift(venueId: string, counted: number, actor: Actor) {
     const shift = await openShift(venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const report = await reportOf(shift);
+    const [report, carried] = await Promise.all([reportOf(shift), carriedOver(venueId)]);
     const expected = report.expected;
+    const closedAt = new Date();
     const zNumber = await prisma.$transaction(async (tx) => {
         // Only an open shift closes: a second Z at the same moment is refused (and its number
         // rolled back with it), never a renumbered one. A closed shift is immutable in the database.
         const n = await nextNumber(tx, `${venueId}:z`);
         const closing = await tx.hospitalityShift.updateMany({
             where: { id: shift.id, closedAt: null },
-            data: { closedAt: new Date(), closedById: actor.device ? null : actor.id, closedByName: actor.name, counted, expected, zNumber: n }
+            data: { closedAt, closedById: actor.device ? null : actor.id, closedByName: actor.name, counted, expected, zNumber: n }
         });
         if (closing.count === 0) throw new HospitalityRefusal("till.noShift");
-        await audit(tx, actor, { venueId, shiftId: shift.id, kind: "shift.close", payload: { zNumber: n, counted, expected } });
+        await audit(tx, actor, { venueId, shiftId: shift.id, kind: "shift.close", payload: { zNumber: n, counted, expected, carried } });
         return n;
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "cash" });
     events.shiftClosed(shift.id, venueId, zNumber, counted, expected);
-    return { zNumber, counted, expected, difference: counted - expected, report };
+    const paper = { zNumber, openedAt: shift.openedAt, closedAt, openedByName: shift.openedByName, closedByName: actor.name, counted, expected };
+    // The Z prints as the button says; a printer that is off never undoes the close (the screen offers it again).
+    const printed = await quietly("z report", () => printShift({ venueId, shiftId: shift.id, report, carried, shift: paper }, false));
+    return { shiftId: shift.id, zNumber, counted, expected, difference: counted - expected, report, carried, printed: printed as PrintOutcome | null };
+}
+
+/** A closed shift's Z, printed again (marked as a copy). Another venue's device finds nothing. */
+export async function reprintZ(shiftId: string, actor: Actor): Promise<PrintOutcome> {
+    const shift = await prisma.hospitalityShift.findUnique({ where: { id: shiftId } });
+    if (!shift || !shift.closedAt || shift.zNumber === null || (actor.device && actor.venueId !== shift.venueId)) throw new HospitalityRefusal("till.noShift");
+    const [report, closing] = await Promise.all([
+        reportOf(shift),
+        prisma.hospitalityAuditEvent.findFirst({ where: { shiftId, kind: "shift.close" }, select: { payload: true } })
+    ]);
+    const stored = (closing?.payload as { carried?: { count?: unknown; due?: unknown } } | null)?.carried;
+    const carried = { count: Number(stored?.count) || 0, due: Number(stored?.due) || 0 };
+    const paper = { zNumber: shift.zNumber, openedAt: shift.openedAt, closedAt: shift.closedAt, openedByName: shift.openedByName, closedByName: shift.closedByName, counted: shift.counted ?? 0, expected: shift.expected ?? 0 };
+    return printShift({ venueId: shift.venueId, shiftId, report, carried, shift: paper }, true);
 }

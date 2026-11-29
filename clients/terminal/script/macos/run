@@ -7,7 +7,7 @@
 # This script is invoked by `./script/run`, which handles cross-platform
 # setup (install_channel_config, binary name detection, feature-to-env-var
 # mapping). The following env vars are expected to be set by the caller:
-#   POLARIS_TERMINAL_BIN_NAME  — "polaris-terminal" (internal local build) or "polaris-terminal"
+#   POLARIS_TERMINAL_BIN_NAME  — "polaris-terminal-local" (internal local build) or "polaris-terminal"
 #   POLARIS_TERMINAL_CHANNEL   — "local" or "oss"
 #   FEATURES       — comma-separated cargo features (already normalized)
 # Must be called from the root directory of the polaris-terminal repo.

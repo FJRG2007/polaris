@@ -29,7 +29,7 @@ import { canonical, concat, owned, randomBytes } from "./bytes";
 export const LOCK_ENVELOPE_VERSION = 1;
 
 /** Closed list. Anything else in an envelope is refused, never guessed at. */
-export const LOCK_KINDS = { device: 1, password: 2, "passkey-prf": 3 } as const;
+export const LOCK_KINDS = { device: 1, password: 2, "passkey-prf": 3, "recovery-code": 4 } as const;
 export type LockKind = keyof typeof LOCK_KINDS;
 
 const SALT_BYTES = 32;

@@ -7,6 +7,7 @@
  */
 
 import { getSetting } from "@/lib/setting-store";
+import { configuredLocalName, getLocalName } from "@/lib/local-name";
 import { requireUser, sessionCan } from "@/lib/session";
 import {
     LAN_HISTORY_KEY,
@@ -21,5 +22,7 @@ export async function lanAddressMoveAction(): Promise<LanMoveNotice | null> {
     const user = await requireUser();
     if (!(await sessionCan(user, "system.manage"))) return null;
     const move = recentLanMove(await getSetting(LAN_HISTORY_KEY));
-    return move ? { ...move, links: lanMoveLinks(move) } : null;
+    if (!move) return null;
+    const local = await getLocalName().catch(() => configuredLocalName());
+    return { ...move, links: lanMoveLinks(move, process.env, local.fqdn) };
 }

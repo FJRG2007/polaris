@@ -141,6 +141,8 @@ export function memoryPrisma(state: MemoryTablesState) {
         chatMigrationRollback: table("chatMigrationRollback", ["kind", "id"]),
         // Who a migration asks on behalf of (`legacy-migration.ts audienceOf`).
         chatChannelMember: table("chatChannelMember", ["channelId", "userId"]),
+        // The organisation recovery keys a committer seals history to (`recovery-keys.ts`).
+        chatRecoveryKey: table("chatRecoveryKey", ["id"]),
         // All or nothing, one at a time (Postgres's row lock on the group does
         // the same for two commits): run on the live tables, put the copy back
         // on a throw.

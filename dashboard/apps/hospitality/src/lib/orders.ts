@@ -359,7 +359,9 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     const rows = fresh.map((line) => {
         const p = product.get(line.productId);
         const o = own.get(line.productId);
-        if (!p || !p.available || o?.available === false) throw new HospitalityRefusal("orders.soldOut");
+        if (!p) throw new HospitalityRefusal("orders.soldOut");
+        // Named, so the waiter takes that one off and sends the rest: the round stays on their screen.
+        if (!p.available || o?.available === false) throw new HospitalityRefusal("orders.soldOutNamed", { name: p.name });
         // The price of each chosen option comes from the product, never from the device,
         // and a line missing a required choice (or with too many) is refused.
         const groups = z.array(modifierGroupSchema).safeParse(p.modifiers ?? []);

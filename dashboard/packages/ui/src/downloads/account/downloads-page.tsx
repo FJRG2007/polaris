@@ -15,6 +15,7 @@ import { SystemMark } from "./client-marks";
 import { useTranslations } from "../../i18n";
 import { ExtensionCard } from "./extension-card";
 import { AssistantsCard } from "./assistants-card";
+import { TerminalCard } from "./terminal-card";
 import { Globe, Monitor, Smartphone, Tv } from "lucide-react";
 import { DownloadCard, DownloadRow, DownloadRows } from "../download-card";
 import { DesktopPreview, PhonePreview, TvPreview } from "./download-previews";
@@ -30,6 +31,7 @@ export function DownloadsPage({
     extensionFiles,
     deck,
     desktopFiles,
+    terminalFiles,
     mobileFiles,
     tv,
     signedFirefox,
@@ -47,6 +49,8 @@ export function DownloadsPage({
     /** The Stream Deck card. */
     deck: ReactNode;
     desktopFiles: ReactNode;
+    /** Polaris Terminal's installers (`TerminalFilesOffer`). */
+    terminalFiles: ReactNode;
     /** Every way to install it on an Android phone (`AndroidFilesOffer`). */
     mobileFiles?: ReactNode;
     /**
@@ -177,6 +181,10 @@ export function DownloadsPage({
                 <ExtensionCard repo={repo} files={extensionFiles} signedFirefox={signedFirefox} />
 
                 {deck}
+
+                {/* Wide, like the desktop app, and right above the command
+                    line: both are for working from a terminal. */}
+                <TerminalCard serverUrl={serverUrl} files={terminalFiles} />
 
                 <CliSection repo={repo} serverUrl={serverUrl} />
 
