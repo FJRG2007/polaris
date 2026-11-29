@@ -2805,6 +2805,7 @@
         "seconds": "{seconds} s",
         "untilClosed": "Until closed",
         "openOnPhone": "Open it in the Polaris app on your phone",
+        "updateApp": "Update the Polaris app to open it",
         "opened": "Opened",
         "gone": "No longer available",
         "opensOnPhone": "Opens only in the phone app",

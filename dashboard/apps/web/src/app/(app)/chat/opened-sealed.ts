@@ -63,6 +63,11 @@ export function withOpened(
             ...card,
             attachments: message.attachments.map((file) => {
                 const ref = file.sealed ? refs.get(file.id) : undefined;
+                if (ref && file.viewOnce) {
+                    // Kept for the phone app's screen to be handed, never fetched or drawn here.
+                    sealedFiles.noteViewOnceRef(ref);
+                    return openedOnce(file, ref);
+                }
                 return ref ? openedFile(file, ref, fileUrl(ref.id), stillUrl(ref.id)) : file;
             })
         };
@@ -111,7 +116,15 @@ export function openedFile(
     };
 }
 
-/** The sealed files of these opened messages that this page has not opened yet. */
+/**
+ * A sealed view-once file as its closed card draws it: what it is (a photo, a
+ * video, a recording, a text) from its seal, and nothing about how it looks.
+ */
+export function openedOnce(file: ChatAttachmentView, ref: sealedChat.SealedFileRef): ChatAttachmentView {
+    return { ...file, name: ref.name, contentType: ref.type, size: ref.size, width: null, height: null, thumbhash: null, spoiler: false, inline: false, hasPoster: false };
+}
+
+/** The sealed files of these opened messages that this page has not opened yet (never one sent to be seen once). */
 export function unopenedFiles(
     messages: readonly ChatMessageView[],
     opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined = sealedChat.openedContent,
@@ -122,7 +135,7 @@ export function unopenedFiles(
         // Some surfaces (pins, search hits) carry no attachment list at all.
         if (!message.sealed || !message.attachments?.some((file) => file.sealed)) continue;
         const files = opened(message.id, message.sealedEditedAt)?.files ?? [];
-        const stored = new Set(message.attachments.filter((file) => file.sealed).map((file) => file.id));
+        const stored = new Set(message.attachments.filter((file) => file.sealed && !file.viewOnce).map((file) => file.id));
         for (const ref of files) if (stored.has(ref.id) && wanted(ref) && !sealedFiles.openedFileUrl(ref.id)) out.push(ref);
     }
     return out;

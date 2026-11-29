@@ -42,6 +42,7 @@
  */
 
 import { MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
+import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
 import * as content from "@polaris/chat-crypto/message-content";
 import { verifyRecoveryKey } from "@polaris/chat-crypto/recovery";
@@ -760,6 +761,8 @@ export class MlsDevice {
             parentId?: string | null;
             replyToId?: string | null;
             uploads?: readonly string[];
+            /** Which of `uploads` are to be seen once, by position, with their timers (their keys stay in the seal). */
+            viewOnce?: readonly ViewOnceChoice[];
             /** A sealed poll: how many answers it has (their words are in the seal) and its rules. */
             poll?: { options: number; multiple: boolean; hideResults: boolean; anonymous: boolean; hours: number };
             /** A new forum post: its tags (its title is in the seal). */
@@ -775,6 +778,7 @@ export class MlsDevice {
             parentId: options.parentId ?? null,
             replyToId: options.replyToId ?? null,
             ...(options.uploads?.length ? { uploads: [...options.uploads] } : {}),
+            ...(options.viewOnce?.length ? { viewOnce: options.viewOnce.map((one) => ({ ...one })) } : {}),
             ...(options.poll ? { poll: options.poll } : {}),
             ...(options.forum ? { forum: { tagIds: [...options.forum.tagIds] } } : {}),
             epoch: seal.epoch,

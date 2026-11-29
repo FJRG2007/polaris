@@ -2805,6 +2805,7 @@
         "seconds": "{seconds} s",
         "untilClosed": "Hasta cerrarlo",
         "openOnPhone": "Ábrelo en la app de Polaris del móvil",
+        "updateApp": "Actualiza la app de Polaris para abrirlo",
         "opened": "Abierto",
         "gone": "Ya no está disponible",
         "opensOnPhone": "Solo se abre en la app del móvil",

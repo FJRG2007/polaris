@@ -27,6 +27,7 @@
  */
 
 import { z } from "zod";
+import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import * as core from "@polaris/core";
 import { mediaShapeSchema } from "@/lib/chat/media-shape";
 import type { MlsDevice, SealedStored, SealedWire } from "./mls-client";
@@ -509,6 +510,8 @@ export interface SealedSendInput extends SealedContent {
     pollRules?: { readonly multiple: boolean; readonly hideResults: boolean; readonly anonymous: boolean; readonly hours: number };
     /** With `title`: the new forum post's tags, which the server keeps beside the post. */
     forumTags?: readonly string[];
+    /** Which of `files` are to be seen once, by position (kept beside the seal; their keys stay inside it). */
+    viewOnce?: readonly ViewOnceChoice[];
 }
 
 /** Seal and send one message; answers the stored message's id. */
@@ -526,6 +529,7 @@ export async function sendSealedMessage(input: SealedSendInput): Promise<string>
         parentId: input.parentId ?? null,
         replyToId: input.replyToId ?? null,
         ...(bare.files ? { uploads: bare.files.map((file) => file.id) } : {}),
+        ...(bare.files && input.viewOnce?.length ? { viewOnce: input.viewOnce } : {}),
         ...(bare.poll ? { poll: { options: bare.poll.options.length, multiple: input.pollRules?.multiple ?? false, hideResults: input.pollRules?.hideResults ?? false, anonymous: input.pollRules?.anonymous ?? true, hours: input.pollRules?.hours ?? core.DEFAULT_POLL_HOURS } } : {}),
         ...(bare.title ? { forum: { tagIds: input.forumTags ?? [] } } : {})
     });

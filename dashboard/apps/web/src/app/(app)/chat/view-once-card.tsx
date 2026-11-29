@@ -7,13 +7,19 @@
  * closed card. In the phone app the card opens it, once, in the app's own
  * protected screen; anywhere else it says where it can be opened. The sender
  * sees how many have opened it. See `lib/chat/view-once`.
+ *
+ * Sealed in an end-to-end encrypted chat, the same card: the key that opens it
+ * came in the message this page opened, and goes from here to the phone app's
+ * own screen and nowhere else (`openViewOnceSealed`). An app too old to open a
+ * sealed one says to update rather than offering a button that cannot work.
  */
 
 import { cn } from "@polaris/ui";
 import { useSyncExternalStore } from "react";
 import type { ChatAttachmentView } from "@/lib/chat/messages";
 import { viewOnceText } from "@/lib/chat/view-once-choice";
-import { canViewOnce, openViewOnce } from "@/lib/mobile-bridge";
+import { canViewOnce, canViewOnceSealed, openViewOnce, openViewOnceSealed } from "@/lib/mobile-bridge";
+import { viewOnceRef } from "@/lib/chat/e2ee/sealed-files";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 const never = () => () => {};
@@ -52,7 +58,12 @@ export function ViewOnceCard({
 }) {
     const t = useTranslations("chat");
     // Read after hydration: the server has no phone to ask.
-    const phone = useSyncExternalStore(never, canViewOnce, () => false);
+    const app = useSyncExternalStore(never, canViewOnce, () => false);
+    const sealedReady = useSyncExternalStore(never, canViewOnceSealed, () => false);
+    // A sealed one opens only with its key, known once its message opened on this device.
+    const ref = file.sealed ? viewOnceRef(file.id) : undefined;
+    const phone = file.sealed ? sealedReady : app;
+    const outdated = Boolean(file.sealed) && app && !sealedReady;
     const { opened, openedCount, gone } = file.viewOnce;
     // Only what it is, the way WhatsApp draws it: how it was taken and how long
     // it stays up are for the screen that shows it, not a hint before it opens.
@@ -63,7 +74,7 @@ export function ViewOnceCard({
           : file.contentType.startsWith("audio/")
             ? t("viewOnce.audio")
             : t("viewOnce.photo");
-    const openable = phone && !mine && !opened && !gone;
+    const openable = phone && !mine && !opened && !gone && (!file.sealed || ref !== undefined);
     const spent = opened || gone || (mine && openedCount > 0);
 
     // Where it came from, the way Snapchat marks a picture that was not taken there
@@ -88,9 +99,11 @@ export function ViewOnceCard({
           ? null
           : gone
             ? t("viewOnce.gone")
-            : phone
-              ? null
-              : t("viewOnce.openOnPhone");
+            : outdated
+              ? t("viewOnce.updateApp")
+              : phone
+                ? null
+                : t("viewOnce.openOnPhone");
 
     const body = (
         <>
@@ -118,7 +131,7 @@ export function ViewOnceCard({
         <button
             type="button"
             className={cn(shape, "transition-colors hover:bg-card-hover")}
-            onClick={() => openViewOnce(file.id)}
+            onClick={() => (ref ? openViewOnceSealed(file.id, ref) : openViewOnce(file.id))}
         >
             {body}
         </button>
