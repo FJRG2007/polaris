@@ -968,7 +968,9 @@
         "restore": "Volver a ofrecer {name}",
         "archived": "Ya no se ofrece",
         "duplicate": "Ya hay una con ese nombre.",
-        "full": "Hasta 20 formas de pago."
+        "full": "Hasta 20 formas de pago.",
+        "presets": "Formas de pago habituales",
+        "noName": "Ponle un nombre."
     },
     "tips": {
         "title": "Propinas",

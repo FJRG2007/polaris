@@ -3,7 +3,8 @@
 /**
  * A venue's money settings: country, currency, tax classes and their rates,
  * whether menu prices include the tax, and cash rounding. Picking a country
- * fills everything from its preset; every field stays editable after.
+ * fills everything from its preset; every field stays editable after. Also
+ * the venue's own ways to pay and its tipping.
  */
 
 import { useState } from "react";
@@ -18,6 +19,8 @@ import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
 import { PrintersPanel } from "./printers-panel";
+import { TendersEditor, TipsEditor } from "./payment-settings";
+import { tendersProblem, typedPercents, type Tender } from "../model/tenders";
 import { PRESET_COUNTRIES, TAX_CLASSES, detectCountry, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
@@ -59,6 +62,11 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const [caps, setCaps] = useState<Record<LimitRole, string>>(
         () => Object.fromEntries(LIMIT_ROLES.map((r) => [r, v.discountLimits[r] ? rateText(v.discountLimits[r]) : ""])) as Record<LimitRole, string>
     );
+    const [tenders, setTenders] = useState<Tender[]>(v.tenders);
+    const [savedTenders] = useState<ReadonlySet<string>>(() => new Set(v.tenders.map((x) => x.id)));
+    const [tipsEnabled, setTipsEnabled] = useState(v.tipsEnabled);
+    const [tipText, setTipText] = useState(v.tipPercents.join(", "));
+    const tipPercents = typedPercents(tipText);
     const start: TaxRates = v.taxRates ?? (v.country ? {} : presetFor(v.country || detected).rates);
     const [rates, setRates] = useState<Record<TaxClass, string>>(
         () => Object.fromEntries(TAX_CLASSES.map((c) => [c, rateText(start[c])])) as Record<TaxClass, string>
@@ -77,7 +85,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const badRate = parsed.some(([, text, bp]) => text.trim() !== "" && bp === null);
     const capped = LIMIT_ROLES.map((r) => [r, caps[r], caps[r].trim() === "" ? 0 : typedRate(caps[r])] as const);
     const badCap = capped.some(([, , bp]) => bp === null);
-    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap;
+    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap && tendersProblem(tenders) === null && (!tipsEnabled || tipPercents !== null);
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
     const options = [
         ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
@@ -109,6 +117,10 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                             voidReasons,
                             compReasons,
                             discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
+                            tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
+                            tipsEnabled,
+                            // Tips off and the field left half typed: the venue keeps the ones it had.
+                            tipPercents: tipPercents ?? v.tipPercents,
                             taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
                         }),
                     t("errors.saveFailed")
@@ -189,6 +201,8 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                     ))}
                 </div>
             </fieldset>
+            <TendersEditor value={tenders} saved={savedTenders} onChange={setTenders} />
+            <TipsEditor enabled={tipsEnabled} percents={tipText} valid={tipPercents !== null} onEnabled={setTipsEnabled} onPercents={setTipText} />
             <ManagersPanel venueId={v.id} />
             <PrintersPanel venueId={v.id} />
         </FormDialog>

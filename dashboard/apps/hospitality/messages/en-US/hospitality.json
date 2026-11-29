@@ -968,7 +968,9 @@
         "restore": "Offer {name} again",
         "archived": "No longer offered",
         "duplicate": "There is one with that name already.",
-        "full": "Up to 20 ways to pay."
+        "full": "Up to 20 ways to pay.",
+        "presets": "Common ways to pay",
+        "noName": "Give it a name."
     },
     "tips": {
         "title": "Tipping",

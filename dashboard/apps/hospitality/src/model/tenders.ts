@@ -130,3 +130,41 @@ export function splitTips(total: number, people: ReadonlyArray<{ name: string; m
     const parts = allocate(total, weights);
     return { mode: byHours ? "hours" : "equal", shares: people.map((p, i) => ({ name: p.name, amount: parts[i] ?? 0 })) };
 }
+
+/**
+ * The ways to pay a venue most often adds, one tap each in the settings. Meal
+ * vouchers and cards never give change (a voucher worth more than the bill is
+ * spent whole) and go back the way they came; only paper vouchers sit in the
+ * drawer. A preset without a brand name is named in the venue's language.
+ */
+export const TENDER_PRESETS = [
+    { key: "ticketRestaurant", name: "Ticket Restaurant", inDrawer: true, change: false, refundSameWay: true },
+    { key: "pluxee", name: "Pluxee (Sodexo)", inDrawer: false, change: false, refundSameWay: true },
+    { key: "edenred", name: "Edenred", inDrawer: false, change: false, refundSameWay: true },
+    { key: "giftCard", name: null, inDrawer: false, change: false, refundSameWay: true },
+    { key: "houseAccount", name: null, inDrawer: false, change: false, refundSameWay: true }
+] as const;
+
+export const MAX_TENDERS = 20;
+
+/** Why a list as typed cannot be saved, as a message key; null when it can. */
+export function tendersProblem(all: readonly Tender[]): "tenders.noName" | "tenders.duplicate" | "tenders.full" | null {
+    if (all.length > MAX_TENDERS) return "tenders.full";
+    if (all.some((x) => x.name.trim() === "")) return "tenders.noName";
+    const names = all.filter((x) => !x.archived).map((x) => x.name.trim().toLowerCase());
+    return new Set(names).size === names.length ? null : "tenders.duplicate";
+}
+
+/** Whether `name` is already offered by another tender than `id` (ignoring case and spaces). */
+export function nameTaken(all: readonly Tender[], name: string, id?: string): boolean {
+    const wanted = name.trim().toLowerCase();
+    return wanted !== "" && all.some((x) => x.id !== id && !x.archived && x.name.trim().toLowerCase() === wanted);
+}
+
+/** "5, 10" typed -> [5, 10]; null when it is not 1 to 4 whole percentages from 1 to 50. */
+export function typedPercents(text: string): number[] | null {
+    const parts = text.split(/[\s,;]+/).filter((x) => x !== "");
+    if (parts.length === 0 || !parts.every((x) => /^\d{1,2}$/.test(x))) return null;
+    const parsed = tipPercentList.safeParse(parts.map(Number));
+    return parsed.success && parsed.data.length === parts.length ? parsed.data : null;
+}
