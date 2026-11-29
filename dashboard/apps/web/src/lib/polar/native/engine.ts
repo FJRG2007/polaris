@@ -26,6 +26,9 @@ import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import { randomUUID } from "node:crypto";
 import { nativeSystemPrompt, type PromptEnvironment } from "@/lib/polar/native/prompt";
 import { readDecision, type HookPayload, type HookSink } from "@/lib/polar/native/hooks";
+import type { UserHooks } from "@/lib/polar/native/user-hooks";
+import type { HookEvent } from "@/lib/polar/user-hooks/schema";
+import { NO_OUTCOME, postToolText, promptWithContext, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
 import { generateText, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import {
     NATIVE_TOOLS,
@@ -89,6 +92,8 @@ export class Semaphore {
 export const NATIVE_MAX_STEPS = 200;
 /** A subagent's ceiling. */
 export const SUBAGENT_MAX_STEPS = 60;
+/** Times in a row a Stop hook may keep a turn going (Claude Code's cap). */
+export const STOP_BLOCK_CAP = 8;
 /** The conversation size, in characters of its JSON, that triggers compaction. */
 export const COMPACT_AT_CHARS = 600_000;
 
@@ -114,13 +119,17 @@ export interface NativeSessionOptions {
     readonly compactAtChars?: number;
     readonly maxOutputTokens?: number;
     /** For a subagent: its tools, its sidechain transcript, no further Task. */
-    readonly child?: { readonly tools: readonly NativeTool<never>[]; readonly agentId: string };
+    readonly child?: { readonly tools: readonly NativeTool<never>[]; readonly agentId: string; readonly agentType?: string };
     /** The person's custom tools (`custom-tools.ts`), beside the built-in ones. */
     readonly customTools?: readonly NativeTool<never>[];
     /** The person's size guideline; null or absent is the default. */
     readonly workflowSize?: WorkflowSize | null;
     /** Most subagents running at once; absent is the default. */
     readonly maxAgents?: number;
+    /** The person's own hooks (`user-hooks.ts`), run in this sandbox. */
+    readonly userHooks?: UserHooks;
+    /** Where a hook's warning or failure is told to the person. */
+    readonly onHookNotice?: (line: string) => void;
 }
 
 export interface TurnResult {
@@ -128,6 +137,8 @@ export interface TurnResult {
     readonly interrupted: boolean;
     readonly stepLimit: boolean;
     readonly steps: number;
+    /** A UserPromptSubmit hook refused the prompt: its reason. */
+    readonly blocked?: string;
 }
 
 export class NativeSession {
@@ -141,6 +152,10 @@ export class NativeSession {
     private budget: AgentBudget | null = null;
     private started = 0;
     private readonly agentSlots: Semaphore;
+    /** What SessionStart hooks added, kept in the system prompt. */
+    private hookContext: string[] = [];
+    /** A hook's `continue: false`: the turn ends with this. */
+    private halt: string | null = null;
 
     constructor(private readonly options: NativeSessionOptions) {
         this.state = sessionState(options.ws.root, options.mode ?? "default");
@@ -200,6 +215,24 @@ export class NativeSession {
         };
     }
 
+    /** Runs the person's hooks for one event; a hook never ends the turn by failing. */
+    private async userHook(event: HookEvent, extra: Record<string, unknown>, signal: AbortSignal): Promise<HookOutcome> {
+        if (!this.options.userHooks) return NO_OUTCOME;
+        const child = this.options.child;
+        const outcome = await this.options.userHooks.run(
+            event,
+            {
+                ...this.base(event),
+                ...(child ? { agent_id: child.agentId, agent_type: child.agentType ?? "general-purpose" } : {}),
+                ...extra
+            },
+            signal
+        );
+        for (const notice of outcome.notices) this.options.onHookNotice?.(`${event} hook: ${notice}`);
+        if (outcome.halt !== null) this.halt = outcome.halt;
+        return outcome;
+    }
+
     private systemPrompt(memory: PromptEnvironment["memory"]): string {
         const base = nativeSystemPrompt({
             ...this.options.environment,
@@ -209,12 +242,19 @@ export class NativeSession {
             planMode: this.state.mode === "plan"
         });
         const line = this.budget && !this.options.child ? budgetPromptLine(this.budget) : "";
-        return line ? `${base}\n\n${line}` : base;
+        return [base, line, ...this.hookContext].filter(Boolean).join("\n\n");
     }
 
     /** Tells Polaris the session is up and where its transcript is. */
     async start(source: "startup" | "resume" = "startup"): Promise<void> {
         await this.options.hooks.event({ ...this.base("SessionStart"), source });
+        const started = await this.userHook("SessionStart", { source, model: this.modelName }, AbortSignal.timeout(660_000));
+        this.hookContext = [...started.context];
+    }
+
+    /** The session is ending: the person's SessionEnd hooks hear why. */
+    async end(reason: "prompt_input_exit" | "other" = "other"): Promise<void> {
+        await this.userHook("SessionEnd", { reason }, AbortSignal.timeout(61_000)).catch(() => undefined);
     }
 
     /** One user turn, to its end, an interruption, or the step ceiling. */
@@ -225,11 +265,20 @@ export class NativeSession {
             this.budget = effectiveBudget({ prompt, setting: this.options.workflowSize ?? null });
             this.started = 0;
         }
+        this.halt = null;
+        const submitted = this.options.child ? NO_OUTCOME : await this.userHook("UserPromptSubmit", { prompt }, signal);
+        if (submitted.blocked !== null || this.halt !== null) {
+            const reason = submitted.blocked ?? this.halt ?? "";
+            this.halt = null;
+            await this.stop();
+            return { text: `Prompt blocked by a hook: ${reason}`.trim(), interrupted: false, stepLimit: false, steps: 0, blocked: reason };
+        }
         this.transcript.user(prompt);
-        this.messages.push({ role: "user", content: prompt });
+        this.messages.push({ role: "user", content: promptWithContext(prompt, submitted.context) });
         const maxSteps = this.options.maxSteps ?? (this.options.child ? SUBAGENT_MAX_STEPS : NATIVE_MAX_STEPS);
         let text = "";
         let steps = 0;
+        let stopBlocks = 0;
         try {
             while (steps < maxSteps) {
                 if (signal.aborted) throw signal.reason ?? new Error("aborted");
@@ -258,7 +307,21 @@ export class NativeSession {
                 ];
                 this.transcript.assistant(blocks, this.modelName);
                 text = result.text;
-                if (calls.length === 0) break;
+                if (calls.length === 0) {
+                    // Stop hooks may keep the turn going, their reason the next instruction.
+                    if (stopBlocks >= STOP_BLOCK_CAP) break;
+                    const stopping = await this.userHook(
+                        this.options.child ? "SubagentStop" : "Stop",
+                        { stop_hook_active: stopBlocks > 0, last_assistant_message: result.text },
+                        signal
+                    );
+                    if (stopping.blocked === null || stopping.impossible || this.halt !== null) break;
+                    stopBlocks += 1;
+                    const feedback = `Stop hook feedback:\n${stopping.blocked}`;
+                    this.transcript.user(feedback);
+                    this.messages.push({ role: "user", content: feedback });
+                    continue;
+                }
                 const outputs = await this.runCalls(calls, signal);
                 this.transcript.toolResults(
                     outputs.map(
@@ -281,6 +344,12 @@ export class NativeSession {
                             : { type: "text" as const, value: output.text }
                     }))
                 });
+                if (this.halt !== null) {
+                    text = this.halt || text;
+                    this.halt = null;
+                    await this.stop();
+                    return { text, interrupted: false, stepLimit: false, steps };
+                }
                 if (steps >= maxSteps) {
                     text = `${text}\n\n[Stopped after ${maxSteps} steps.]`.trim();
                     await this.stop();
@@ -351,14 +420,28 @@ export class NativeSession {
         if (!entry) return { text: `No such tool: ${call.name}`, isError: true };
         const parsed = (entry.schema as unknown as { safeParse: (value: unknown) => { success: boolean; data?: unknown; error?: { message: string } } }).safeParse(call.input);
         if (!parsed.success) return { text: `Invalid input for ${call.name}: ${parsed.error?.message ?? "rejected"}`, isError: true };
-        const input = parsed.data as Record<string, unknown>;
-        const pre = { ...this.base("PreToolUse"), tool_name: call.name, tool_input: input, tool_use_id: call.id };
+        let input = parsed.data as Record<string, unknown>;
 
         if (this.state.mode === "plan" && entry.writes) {
             return { text: "Plan mode: nothing may be changed yet. Finish the plan and present it with ExitPlanMode.", isError: true };
         }
+        const hooked = await this.userHook("PreToolUse", { tool_name: call.name, tool_input: input, tool_use_id: call.id }, signal);
+        if (hooked.decision === "deny" || hooked.blocked !== null) {
+            return { text: hooked.decisionReason || hooked.blocked || "A hook refused this call.", isError: true };
+        }
+        if (hooked.updatedInput) {
+            const changed = (entry.schema as unknown as { safeParse: (value: unknown) => { success: boolean; data?: unknown } }).safeParse(
+                hooked.updatedInput
+            );
+            if (!changed.success) return { text: `A hook changed the input of ${call.name} into one it does not take.`, isError: true };
+            input = changed.data as Record<string, unknown>;
+        }
+        const pre = { ...this.base("PreToolUse"), tool_name: call.name, tool_input: input, tool_use_id: call.id };
         let answer: Record<string, unknown> | undefined;
-        if (entry.gate === "ask") {
+        if (entry.gate === "ask" && hooked.decision === "allow" && hooked.updatedInput) {
+            // A hook answered the question itself (Claude Code: allow with updatedInput).
+            answer = input;
+        } else if (entry.gate === "ask") {
             const decision = readDecision(await this.options.hooks.decide(pre, signal));
             if (decision.behavior !== "allow") {
                 return {
@@ -373,7 +456,8 @@ export class NativeSession {
             answer = decision.updatedInput ?? input;
         } else {
             await this.options.hooks.event(pre);
-            const refusal = await this.permit(entry, call.name, input, call.id, signal);
+            const refusal =
+                hooked.decision === "allow" ? null : await this.permit(entry, call.name, input, call.id, signal, hooked.decision === "ask");
             if (refusal) return { text: refusal, isError: true };
         }
         let output: ToolOutput;
@@ -396,7 +480,17 @@ export class NativeSession {
             tool_use_id: call.id,
             tool_response: output.text.slice(0, 2_000)
         });
-        return output;
+        const after = await this.userHook(
+            output.isError ? "PostToolUseFailure" : "PostToolUse",
+            {
+                tool_name: call.name,
+                tool_input: input,
+                tool_use_id: call.id,
+                ...(output.isError ? { error: output.text } : { tool_response: output.text })
+            },
+            signal
+        );
+        return after.ran > 0 ? { ...output, text: postToolText(output.text, after) } : output;
     }
 
     /** Null when the call may run, or the refusal the model reads. */
@@ -405,12 +499,21 @@ export class NativeSession {
         name: string,
         input: Record<string, unknown>,
         id: string,
-        signal: AbortSignal
+        signal: AbortSignal,
+        /** A PreToolUse hook said "ask": the person is asked whatever stands. */
+        forceAsk = false
     ): Promise<string | null> {
-        if (entry.gate === "none") return null;
-        if (this.state.mode === "bypassPermissions") return null;
-        if (this.state.mode === "acceptEdits" && entry.gate === "edit") return null;
-        if (this.allowed.has(name)) return null;
+        if (!forceAsk) {
+            if (entry.gate === "none") return null;
+            if (this.state.mode === "bypassPermissions") return null;
+            if (this.state.mode === "acceptEdits" && entry.gate === "edit") return null;
+            if (this.allowed.has(name)) return null;
+        }
+        void this.userHook(
+            "Notification",
+            { message: `Polar needs your permission to use ${name}`, notification_type: "permission_prompt" },
+            signal
+        ).catch(() => undefined);
         const decision = readDecision(
             await this.options.hooks.decide(
                 {
@@ -450,17 +553,22 @@ export class NativeSession {
         const agentId = randomUUID().replace(/-/g, "").slice(0, 16);
         const agentType = task.subagent_type ?? "general-purpose";
         await this.options.hooks.event({ ...this.base("SubagentStart"), agent_id: agentId, agent_type: agentType });
+        const starting = await this.userHook("SubagentStart", { agent_id: agentId, agent_type: agentType }, signal);
         const child = new NativeSession({
             ...this.options,
             mode: this.state.mode,
-            child: { tools: subagentTools(task.subagent_type), agentId }
+            child: { tools: subagentTools(task.subagent_type), agentId, agentType }
         });
         child.state.cwd = this.state.cwd;
         // The parent's standing grants hold for its children.
         for (const name of this.allowed) child.allowed.add(name);
         try {
             const result = await child.turn(
-                `${task.prompt}\n\nWhen you are done, answer with a concise report of what you found or did; it is all the caller will see.`,
+                [
+                    task.prompt,
+                    ...starting.context,
+                    "When you are done, answer with a concise report of what you found or did; it is all the caller will see."
+                ].join("\n\n"),
                 signal
             );
             return result.text || "The subagent finished without a report.";
@@ -473,10 +581,13 @@ export class NativeSession {
     async compact(signal: AbortSignal, trigger: "auto" | "manual" = "manual"): Promise<void> {
         if (this.messages.length === 0) return;
         await this.options.hooks.event({ ...this.base("PreCompact"), trigger, custom_instructions: "" });
+        const before = await this.userHook("PreCompact", { trigger, custom_instructions: null }, signal);
+        // A PreCompact hook may hold compaction off; its output adds instructions.
+        if (before.blocked !== null) return;
         const result = await generateText({
             model: this.model,
             system: "You write faithful, specific summaries of coding sessions.",
-            messages: [...this.messages, { role: "user", content: SUMMARY_PROMPT }],
+            messages: [...this.messages, { role: "user", content: [SUMMARY_PROMPT, ...before.context].join("\n\n") }],
             maxRetries: 0,
             abortSignal: signal
         });

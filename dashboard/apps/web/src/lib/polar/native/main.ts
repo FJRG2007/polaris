@@ -29,6 +29,10 @@ import { CONVERSATION_ID, replayTranscript } from "@/lib/polar/native/resume";
 import { PERMISSION_MODES, type PermissionMode } from "@/lib/polar/native/tools";
 import { runAcp } from "@/lib/polar/native/acp-agent";
 import { fetchCustomTools } from "@/lib/polar/native/custom-tools";
+import { generateText } from "ai";
+import { nodeWorkspace } from "@/lib/polar/native/workspace";
+import { PROMPT_HOOK_SYSTEM } from "@/lib/polar/user-hooks/runner";
+import { describeHooks, fetchUserHookSources, repoHookSources, sandboxUserHooks } from "@/lib/polar/native/user-hooks";
 import { launchModel, launchSession, readLaunchEnv, sessionRoutes, transcriptDir, transcriptPathOf, type LaunchConfig } from "@/lib/polar/native/launch";
 
 /** The command line, parsed; anything unknown is refused by name. */
@@ -100,6 +104,27 @@ async function main(): Promise<number> {
     }
     let config: LaunchConfig = args.model ? { ...read.config, POLARIS_MODEL: args.model } : read.config;
     const customTools = await fetchCustomTools(sessionRoutes(config).tools, config.POLARIS_SESSION_TOKEN);
+    // The person's hooks and the checkout's own, run only in this sandbox.
+    const ws = nodeWorkspace(config.POLARIS_WORKDIR);
+    const hookSources = [
+        ...(await fetchUserHookSources(sessionRoutes(config).hooks, config.POLARIS_SESSION_TOKEN)),
+        ...(await repoHookSources(ws))
+    ];
+    const userHooks = sandboxUserHooks({
+        ws,
+        sources: hookSources,
+        ask: async (prompt, model, signal) => {
+            const chosen = model && !("error" in parseArgs(["--model", model])) ? { ...config, POLARIS_MODEL: model } : config;
+            const result = await generateText({
+                model: launchModel(chosen),
+                system: PROMPT_HOOK_SYSTEM,
+                prompt,
+                maxRetries: 0,
+                abortSignal: signal
+            });
+            return result.text;
+        }
+    });
     // The token is this process's own; nothing the agent runs inherits it.
     delete process.env.POLARIS_SESSION_TOKEN;
 
@@ -123,7 +148,10 @@ async function main(): Promise<number> {
         writeTranscript: (line) => fs.appendFileSync(transcriptPath, `${line}\n`),
         memory: rules.map(({ file, text }) => ({ file, text })),
         conversationId: conversation.id,
-        customTools
+        customTools,
+        ws,
+        userHooks,
+        onHookNotice: (line) => process.stderr.write(`polaris-agent: ${line}\n`)
     });
     if (args.mode) session.setMode(args.mode);
     if (previous) session.restore(replayTranscript(previous));
@@ -182,7 +210,14 @@ async function main(): Promise<number> {
             process.stdout.write("> ");
             continue;
         }
-        if (prompt === "/exit") break;
+        if (prompt === "/exit") {
+            await session.end("prompt_input_exit");
+            return 0;
+        }
+        if (prompt === "/hooks") {
+            process.stdout.write(`${describeHooks(userHooks.sources)}\n> `);
+            continue;
+        }
         if (prompt === "/compact") {
             current = new AbortController();
             await session.compact(current.signal).catch((error: unknown) => process.stdout.write(`${(error as Error).message}\n`));
@@ -198,6 +233,7 @@ async function main(): Promise<number> {
         } else await run(prompt);
         process.stdout.write("> ");
     }
+    await session.end("other");
     return 0;
 }
 

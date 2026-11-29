@@ -65,6 +65,7 @@ export function sessionRoutes(config: Pick<LaunchConfig, "POLARIS_URL" | "POLARI
         events: `${base}/events`,
         permission: `${base}/permission`,
         tools: `${base}/tools`,
+        hooks: `${base}/hooks`,
         models: `${config.POLARIS_URL}/api/v1`
     };
 }
@@ -102,6 +103,9 @@ export interface LaunchParts {
     readonly conversationId?: string;
     /** The person's custom tools (`fetchCustomTools`). */
     readonly customTools?: NativeSessionOptions["customTools"];
+    /** The person's own hooks (`user-hooks.ts`). */
+    readonly userHooks?: NativeSessionOptions["userHooks"];
+    readonly onHookNotice?: NativeSessionOptions["onHookNotice"];
 }
 
 /** A session ready to `start()`, from a validated config. */
@@ -123,6 +127,8 @@ export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeS
             }),
         writeTranscript: parts.writeTranscript,
         ...(parts.customTools ? { customTools: parts.customTools } : {}),
+        ...(parts.userHooks ? { userHooks: parts.userHooks } : {}),
+        ...(parts.onHookNotice ? { onHookNotice: parts.onHookNotice } : {}),
         workflowSize: config.POLARIS_WORKFLOW_SIZE ?? null,
         ...(config.POLARIS_MAX_AGENTS ? { maxAgents: config.POLARIS_MAX_AGENTS } : {}),
         transcriptPath: transcriptPathOf(config, conversationId),

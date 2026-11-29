@@ -50,6 +50,7 @@ model User {
     polarCommentCalls PolarCommentCall[]
     polarCustomTools  PolarCustomTool[]
     polarPlugins      PolarPlugin[]
+    polarHookSets     PolarHookSet[]
     polarProjectToolApprovals PolarProjectToolApproval[]
     polarConnectors   PolarConnector[]
     polarSkills       PolarSkill[]
@@ -18133,6 +18134,23 @@ model PolarPlugin {
     updatedAt DateTime @updatedAt
 
     @@index([ownerId])
+}
+
+// One person's hooks in Claude Code's shape (`lib/polar/user-hooks/schema.ts`):
+// `scope` "account" applies everywhere they use Polar, "repository" only in
+// Code sessions on `target` (an owner/name, lowercased), "project" only in the
+// chats of the Polar project `target` names. Validated whole where written.
+model PolarHookSet {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    scope     String
+    target    String   @default("")
+    hooks     Json     @default("{}")
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([ownerId, scope, target])
 }
 
 // A person's yes to a repository's own tools (`.polaris/tools`), for the exact
