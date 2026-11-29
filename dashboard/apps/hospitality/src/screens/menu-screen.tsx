@@ -229,7 +229,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 <EmptyState
                     title={t("setup.title")}
                     description={manager ? t("setup.description") : t("setup.askManager")}
-                    action={manager ? <Button size="lg" onClick={seed} disabled={seeding}>{t("setup.start")}</Button> : undefined}
+                    action={manager ? <Button size="lg" className={TOUCH} onClick={seed} disabled={seeding}>{t("setup.start")}</Button> : undefined}
                 />
             ) : (
                 <>
@@ -244,10 +244,11 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 basic={basic}
                                 onClick={() => setCategory(c.id)}
                                 onEdit={manager ? () => setEditingCategory(c) : undefined}
+                                editLabel={t("menu.editCategory", { name: c.name })}
                             />
                         ))}
                         {manager ? (
-                            <Button variant="ghost" onClick={() => setEditingCategory("new")} aria-label={t("menu.newCategory")}>
+                            <Button variant="ghost" className={cn("shrink-0", TOUCH)} onClick={() => setEditingCategory("new")} aria-label={t("menu.newCategory")}>
                                 <Plus aria-hidden /> {basic ? null : t("menu.newCategory")}
                             </Button>
                         ) : null}
@@ -281,14 +282,14 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                             <Button
                                                 size={basic ? "lg" : "sm"}
                                                 variant={p.available ? "outline" : "primary"}
-                                                className="min-w-0 flex-1"
+                                                className={cn("min-w-0 flex-1", TOUCH)}
                                                 onClick={() => toggleAvailable(p)}
                                             >
                                                 {p.available ? <Ban aria-hidden /> : <Check aria-hidden />}
                                                 <span className="truncate">{p.available ? t("menu.soldOut") : t("menu.backOn")}</span>
                                             </Button>
                                             {manager ? (
-                                                <Button size={basic ? "lg" : "sm"} variant="ghost" aria-label={t("menu.edit")} onClick={() => setEditing(p)}>
+                                                <Button size={basic ? "lg" : "sm"} variant="ghost" className={TOUCH} aria-label={t("menu.edit")} onClick={() => setEditing(p)}>
                                                     <Pencil aria-hidden />
                                                 </Button>
                                             ) : null}
@@ -327,6 +328,7 @@ function CategoryChip(props: {
     basic: boolean;
     onClick: () => void;
     onEdit?: () => void;
+    editLabel?: string;
 }) {
     return (
         <div className="flex shrink-0 items-center">
@@ -337,13 +339,19 @@ function CategoryChip(props: {
                 aria-pressed={props.active}
                 className={cn(
                     "flex max-w-56 min-w-0 items-center gap-2 rounded-full border px-3",
-                    props.basic ? "h-12 text-base" : "h-8 text-sm",
+                    props.basic ? "h-12 text-base" : "h-11 text-sm",
                     props.active ? "border-primary bg-primary/10" : "bg-background"
                 )}
             >
                 {props.color ? <span className={cn("size-3 shrink-0 rounded-full", SWATCH[props.color])} /> : null}
                 <span className="truncate" title={props.label}>{props.label}</span>
             </button>
+            {/* Double-click is a mouse shortcut only: the chosen category shows its edit button for a finger. */}
+            {props.active && props.onEdit ? (
+                <Button variant="ghost" className={TOUCH} aria-label={props.editLabel} title={props.editLabel} onClick={props.onEdit}>
+                    <Pencil aria-hidden />
+                </Button>
+            ) : null}
         </div>
     );
 }
@@ -498,7 +506,7 @@ function ProductDialog(props: {
                                 type="button"
                                 aria-pressed={on}
                                 onClick={() => setAllergens(on ? allergens.filter((x) => x !== a) : [...allergens, a])}
-                                className={cn("rounded-full border px-2.5 py-1 text-xs", on ? "border-primary bg-primary/10" : "bg-background")}
+                                className={cn("min-h-11 rounded-full border px-3 text-sm", on ? "border-primary bg-primary/10" : "bg-background")}
                             >
                                 {t(`allergens.${a}`)}
                             </button>
@@ -547,7 +555,7 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                         aria-label={k}
                         aria-pressed={color === k}
                         onClick={() => setColor(k)}
-                        className={cn("size-8 rounded-full ring-offset-2", SWATCH[k], color === k && "ring-2 ring-primary")}
+                        className={cn("size-11 rounded-full ring-offset-2", SWATCH[k], color === k && "ring-2 ring-primary")}
                     />
                 ))}
             </fieldset>

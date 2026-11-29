@@ -142,7 +142,7 @@ export function ReservationsScreen() {
                         ) : null}
                         {table ? <span className="truncate" title={table}>{table}</span> : null}
                         {r.phone ? (
-                            <a className="flex items-center gap-1 underline-offset-2 hover:underline" href={`tel:${r.phone}`}>
+                            <a className="flex min-h-11 items-center gap-1 underline-offset-2 hover:underline" href={`tel:${r.phone}`}>
                                 <Phone className="size-3.5" aria-hidden />
                                 {r.phone}
                             </a>

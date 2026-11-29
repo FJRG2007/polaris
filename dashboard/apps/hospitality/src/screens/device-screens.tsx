@@ -7,7 +7,7 @@
  * work outside its role. Opened on the internet address it moves to a proven
  * LAN address of this Polaris on its own (`useMoveToLan`).
  */
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
 import { useHospitalityT } from "./i18n";
 import { ServiceScreen } from "./service-screen";
@@ -147,7 +147,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
     return (
         <ToastProvider>
             <DeviceGrants role={props.role}>
-            <div className="flex min-h-dvh min-w-0 flex-col bg-background">
+            <div className={`flex min-h-dvh min-w-0 flex-col bg-background ${TOUCH_PAGE}`}>
                 <nav className="flex min-w-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label={t("tabs.label")}>
                     {works.length > 1 ? works.map((x) => (
                         <Button key={x} className={TOUCH} variant={x === work ? "secondary" : "ghost"} aria-pressed={x === work} onClick={() => choose(x)}>

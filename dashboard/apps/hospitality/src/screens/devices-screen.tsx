@@ -141,7 +141,7 @@ export function DevicesScreen() {
                         <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
                             <tr>
                                 <th scope="col" className="w-full max-w-0 px-3 py-2 text-start font-medium">{t("devices.columns.device")}</th>
-                                <th scope="col" className="px-3 py-2 text-start font-medium">{t("devices.columns.role")}</th>
+                                <th scope="col" className="hidden px-3 py-2 text-start font-medium sm:table-cell">{t("devices.columns.role")}</th>
                                 <th scope="col" className="hidden px-3 py-2 text-start font-medium md:table-cell">{t("devices.columns.lastSeen")}</th>
                                 <th scope="col" className="hidden px-3 py-2 text-start font-medium lg:table-cell">{t("devices.columns.linked")}</th>
                                 <th scope="col" className="px-3 py-2">
@@ -174,14 +174,18 @@ export function DevicesScreen() {
                                                 <div className="flex min-w-0 items-center gap-3">
                                                     <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                                                     <div className="min-w-0">
-                                                        <button type="button" className="block max-w-full truncate text-start font-medium hover:underline" title={d.name} onClick={() => setRenaming({ id: d.id, name: d.name })}>
+                                                        <button type="button" className="block min-h-11 min-w-11 max-w-full truncate text-start font-medium hover:underline" title={d.name} onClick={() => setRenaming({ id: d.id, name: d.name })}>
                                                             {d.name}
                                                         </button>
                                                         <p className={cn(settingType.hint, "truncate md:hidden")}>{t("devices.lastSeen", { when: seen(d.lastSeenAt) })}</p>
+                                                        {/* On a handheld the role goes under the name, so the name keeps the row's width. */}
+                                                        <div className="mt-1 w-40 max-w-full sm:hidden">
+                                                            <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td className="hidden px-3 py-2 sm:table-cell">
                                                 <div className="w-40">
                                                     <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />
                                                 </div>
@@ -193,7 +197,7 @@ export function DevicesScreen() {
                                             <td className="px-3 py-2 text-end">
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" aria-label={t("devices.actionsFor", { name: d.name })}>
+                                                        <Button variant="ghost" size="icon" className={TOUCH} aria-label={t("devices.actionsFor", { name: d.name })}>
                                                             <MoreHorizontal aria-hidden />
                                                         </Button>
                                                     </DropdownMenuTrigger>

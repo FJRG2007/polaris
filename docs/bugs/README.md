@@ -111,3 +111,6 @@ Security findings are not kept here; they live in
 | BUG-0107 | A waiter's handheld can open the kitchen screen and every other device screen | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/device-roles.ts | 2026-11-29 |
 | BUG-0109 | A crowded floor plan draws its tables too small to tap on a handheld | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/floor.ts | 2026-11-29 |
 | BUG-0110 | On a handheld the open order leaves no room for the menu | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
+| BUG-0112 | The kitchen ticket cuts off allergies and mixes courses | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/kitchen-screen.tsx | 2026-11-29 |
+| BUG-0113 | Hospitality Spanish copy without accents | Hospitality | Fixed, watching | dashboard/apps/hospitality/messages/es-ES/hospitality.json | 2026-11-29 |
+| BUG-0114 | Hospitality targets are 28-32 px unless the screen reports a touch pointer | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-29 |
