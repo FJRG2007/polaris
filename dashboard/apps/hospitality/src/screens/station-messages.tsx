@@ -54,6 +54,9 @@ export function useFloorMessages(venueId: string | null): [StationMessage[], () 
 }
 
 /** What was sent to this place and not taken yet, above the work. Draws nothing when there is none. */
+/** Two at a time: more would push the first ticket and its button off a 768 px screen. Got it brings up the next. */
+const SHOWN = 2;
+
 export function MessageStrip(props: {
     /** Where this screen is: a station, the floor, or null for the kitchen screen on every station. */
     at: MessagePlace | null;
@@ -90,7 +93,7 @@ export function MessageStrip(props: {
     if (incoming.length === 0) return null;
     return (
         <ul aria-label={t("messages.incoming")} className={cn("flex min-w-0 shrink-0 flex-col gap-2", props.className)}>
-            {incoming.slice(0, 4).map((m) => (
+            {incoming.slice(0, SHOWN).map((m) => (
                 <li key={m.id} className="flex min-w-0 items-center gap-3 rounded-lg border border-amber-500 bg-amber-50 px-3 py-2 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
                     <MessageSquare className="size-5 shrink-0" aria-hidden />
                     <span className="flex min-w-0 flex-1 flex-col">
@@ -104,7 +107,7 @@ export function MessageStrip(props: {
                     </Button>
                 </li>
             ))}
-            {incoming.length > 4 ? <li className="text-xs text-muted-foreground">{t("messages.more", { count: incoming.length - 4 })}</li> : null}
+            {incoming.length > SHOWN ? <li className="text-xs text-muted-foreground">{t("messages.more", { count: incoming.length - SHOWN })}</li> : null}
         </ul>
     );
 }
@@ -188,7 +191,7 @@ function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent
                             aria-invalid={tooLong || undefined}
                             onChange={(event) => setText(event.target.value)}
                         />
-                        <Button type="submit" className={TOUCH} disabled={!body || tooLong || pending}>
+                        <Button type="submit" className={TOUCH} data-primary-action disabled={!body || tooLong || pending}>
                             {t("messages.sendShort")}
                         </Button>
                     </form>

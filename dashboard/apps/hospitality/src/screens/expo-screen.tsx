@@ -128,7 +128,7 @@ export function ExpoScreen() {
                     <EmptyState title={t("pass.empty")} description={t("pass.emptyHint")} />
                 ) : (
                     <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {tickets.map((ticket) => {
+                        {tickets.map((ticket, index) => {
                             const waited = minutesSince(ticket.lines[0]?.sentAt ?? new Date(now).toISOString(), now);
                             const atPass = ticket.lines.filter((l) => l.status === "ready");
                             const whole = atPass.length === ticket.lines.length;
@@ -174,7 +174,8 @@ export function ExpoScreen() {
                                     </ul>
                                     <Button
                                         className={cn("m-3 shrink-0 2xl:h-14 2xl:text-2xl", TOUCH)}
-                                        variant={whole ? "primary" : "outline"}
+                                        variant={whole && index === 0 ? "primary" : "outline"}
+                                        data-primary-action={index === 0 || undefined}
                                         size={mode === "basic" ? "lg" : "md"}
                                         disabled={atPass.length === 0}
                                         onClick={() => serve(atPass.map((l) => l.id), true)}
