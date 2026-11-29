@@ -99,6 +99,8 @@ export async function markDelivered(
                              AND s."authorId" <> m."userId"
                              AND cardinality(s."audience") = 0
                              AND s."e2eeCiphertext" IS NOT NULL
+                             AND s."deletedAt" IS NULL
+                             AND (s."expiresAt" IS NULL OR s."expiresAt" > (now() AT TIME ZONE 'UTC'))
                              AND s."createdAt" > COALESCE(m."lastDeliveredAt", '-infinity'::timestamp)
                        ), 'infinity'::timestamp)
                    ) AS reach
@@ -198,6 +200,10 @@ export async function markDecrypted(
                     authorId: { not: userId },
                     audience: { isEmpty: true },
                     e2eeCiphertext: { not: null },
+                    // What the device can be handed at all (`readSealed`): a deleted or vanished message never
+                    // opens, so it must not hold the mark back for good.
+                    deletedAt: null,
+                    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
                     ...(row.lastDeliveredAt ? { createdAt: { gt: row.lastDeliveredAt } } : {})
                 },
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],
