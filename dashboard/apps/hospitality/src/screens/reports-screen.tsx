@@ -23,7 +23,7 @@ import { readReportAction } from "../actions/reports";
 import { changeBp, type SalesReport } from "../model/report-shape";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { reportSheets, sheetsToCsv, sheetsToXlsx } from "../model/report-xlsx";
-import { REPORT_PRESETS, validDay, type ReportPreset } from "../model/report-ranges";
+import { REPORT_PRESETS, businessDay, localDay, validDay, type ReportPreset } from "../model/report-ranges";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, EmptyState, Input, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
@@ -107,7 +107,8 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
 
     const pick = (preset: ReportPreset) => {
         if (preset !== "custom") return setQuery({ preset });
-        const today = new Date().toISOString().slice(0, 10);
+        // Today on the venue's business day once a report says what that is.
+        const today = report ? businessDay(Date.now(), report.range.zone, report.range.dayEndsAt) : localDay(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
         const from = validDay(draft.from) ? draft.from : today;
         const to = validDay(draft.to) ? draft.to : from;
         setDraft({ from, to });
@@ -273,12 +274,16 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     );
 }
 
-/** The hours that had sales, from the first to the last, so a bar that opens at 8 does not show the night. */
+/**
+ * The hours that had sales, from the first to the last in the order the
+ * business day runs, so a bar that opens at 8 does not show the morning and
+ * one that closes at 3 shows its night after its evening.
+ */
 function hourBars(report: SalesReport) {
-    const used = report.hours.filter((h) => h.orders > 0);
-    const first = used[0]?.hour ?? 0;
-    const last = used.at(-1)?.hour ?? 23;
-    return report.hours.filter((h) => h.hour >= first && h.hour <= last).map((h) => ({ label: `${String(h.hour).padStart(2, "0")}:00`, value: h.sales, count: h.orders }));
+    const first = report.hours.findIndex((h) => h.orders > 0);
+    const last = report.hours.findLastIndex((h) => h.orders > 0);
+    const shown = first < 0 ? report.hours : report.hours.slice(first, last + 1);
+    return shown.map((h) => ({ label: `${String(h.hour).padStart(2, "0")}:00`, value: h.sales, count: h.orders }));
 }
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {

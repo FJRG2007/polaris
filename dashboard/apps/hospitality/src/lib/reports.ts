@@ -68,7 +68,9 @@ function orderGroups(venueId: string, range: ReportRange): Prisma.Sql {
                COUNT(*)::int AS orders, COALESCE(SUM(s.total), 0)::bigint AS sales, COALESCE(SUM(s.covers), 0)::bigint AS covers
         FROM (
             SELECT o.total, o.covers, o."waiterName" AS waiter, o."tableId", t.name AS "tableName", o."areaId", a.name AS "areaName",
-                   EXTRACT(HOUR FROM ${local})::int AS hour, to_char(${local}, 'YYYY-MM-DD') AS day
+                   EXTRACT(HOUR FROM ${local})::int AS hour,
+                   -- The business day: until the venue's day ends, a sale is the night before's.
+                   to_char(${local} - make_interval(mins => ${range.dayEndsAt}::int), 'YYYY-MM-DD') AS day
             FROM "HospitalityOrder" o
             LEFT JOIN "HospitalityTable" t ON t.id = o."tableId"
             LEFT JOIN "HospitalityArea" a ON a.id = o."areaId"
@@ -317,28 +319,24 @@ export interface ReportVenue {
     readonly name: string;
     readonly currency: string;
     readonly zone: string;
+    /** When its business day ends, in minutes after midnight. */
+    readonly dayEndsAt: number;
 }
 
-/**
- * The venue asked for (or the first one) with the zone its days are counted
- * in. The zone column may not exist on an install that predates it, so it is
- * read from the row as JSON rather than named.
- */
+/** The venue asked for (or the first one) with the zone its days are counted in and when they end. */
 export async function reportVenue(venueId: string | null, readerZone?: string | null): Promise<ReportVenue | null> {
-    const rows = await prisma.$queryRaw<Array<{ id: string; name: string; currency: string; country: string; timeZone: string | null }>>(Prisma.sql`
-        SELECT v.id::text AS id, v.name, v.currency, v.country, to_jsonb(v)->>'timeZone' AS "timeZone"
-        FROM "HospitalityVenue" v
-        ${venueId ? Prisma.sql`WHERE v.id = ${venueId}::uuid` : Prisma.empty}
-        ORDER BY v.position ASC, v."createdAt" ASC
-        LIMIT 1`);
-    const venue = rows[0];
+    const venue = await prisma.hospitalityVenue.findFirst({
+        where: venueId ? { id: venueId } : {},
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+        select: { id: true, name: true, currency: true, country: true, timeZone: true, dayEndsAt: true }
+    });
     if (!venue) return null;
-    return { id: venue.id, name: venue.name, currency: venue.currency, zone: venueZone(venue, readerZone) };
+    return { id: venue.id, name: venue.name, currency: venue.currency, zone: venueZone(venue, readerZone), dayEndsAt: venue.dayEndsAt };
 }
 
 /** One venue's report for a range, as of `now`. */
 export async function salesReport(venue: ReportVenue, input: Pick<ReportInput, "preset" | "from" | "to">, now: Date = new Date()): Promise<SalesReport> {
-    const range = resolveRange(input, venue.zone, now);
+    const range = resolveRange(input, venue.zone, now, venue.dayEndsAt);
     const run = (sql: Prisma.Sql) => prisma.$queryRaw<Raw[]>(sql);
     const [orders, productRows, adjustmentRows, voidRows, methodRows, walkoutRows, refundRows, previous] = await prisma.$transaction(
         [

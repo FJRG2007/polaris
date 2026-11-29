@@ -31,8 +31,8 @@ vi.mock("@polaris/db", async (original) => {
     return {
         Prisma: actual.Prisma,
         prisma: {
+            hospitalityVenue: { findFirst: vi.fn(async (args: { where: { id?: string } }) => db.venue.find((v) => !args.where.id || v.id === args.where.id) ?? null) },
             $queryRaw: (query: { sql: string; values: unknown[] }) => {
-                if (query.sql.includes(`FROM "HospitalityVenue" v`)) return Promise.resolve(db.venue);
                 db.queries.push({ sql: query.sql, values: query.values });
                 return { index: db.queries.length - 1 };
             },
@@ -105,7 +105,7 @@ function friday() {
 
 describe("the sales report", () => {
     beforeEach(() => {
-        db.venue = [{ id: VENUE, name: "Bar Sol", currency: "EUR", country: "ES", timeZone: null }];
+        db.venue = [{ id: VENUE, name: "Bar Sol", currency: "EUR", country: "ES", timeZone: "", dayEndsAt: 360 }];
         db.answers = friday();
         db.queries = [];
         db.cookie = null;
@@ -144,8 +144,11 @@ describe("the sales report", () => {
     it("fills every hour and day, and groups the categories from the products", async () => {
         const report = (await readReport({ venueId: VENUE, preset: "today" }, new Date("2026-07-17T19:00:00Z")))!;
         expect(report.hours).toHaveLength(24);
-        expect(report.hours[13]).toEqual({ hour: 13, orders: 1, sales: 1250 });
-        expect(report.hours[14]).toEqual({ hour: 14, orders: 0, sales: 0 });
+        // The business day runs from 06:00: the hours start there and the night comes last.
+        expect(report.hours.map((h) => h.hour).slice(0, 2)).toEqual([6, 7]);
+        expect(report.hours.at(-1)?.hour).toBe(5);
+        expect(report.hours.find((h) => h.hour === 13)).toEqual({ hour: 13, orders: 1, sales: 1250 });
+        expect(report.hours.find((h) => h.hour === 14)).toEqual({ hour: 14, orders: 0, sales: 0 });
         expect(report.hours.reduce((sum, h) => sum + h.sales, 0)).toBe(report.totals.sales);
         expect(report.days).toEqual([{ day: "2026-07-17", orders: 3, covers: 7, sales: 5085 }]);
         expect(report.categories).toEqual([
@@ -167,7 +170,7 @@ describe("the sales report", () => {
         expect(report.totals.gross).toBe(99_999);
     });
 
-    it("asks for the venue's checks between its own midnights, in one repeatable read, with every value bound", async () => {
+    it("asks for the venue's checks between the ends of its business days, in one repeatable read, with every value bound", async () => {
         await readReport({ venueId: VENUE, preset: "today" }, new Date("2026-07-17T19:00:00Z"));
         expect(db.queries).toHaveLength(8);
         expect(db.isolation).toBe("RepeatableRead");
@@ -177,7 +180,10 @@ describe("the sales report", () => {
         expect(orders!.values).toContain("Europe/Madrid");
         expect(orders!.values).toContain(VENUE);
         const instants = orders!.values.filter((v): v is Date => v instanceof Date).map((d) => d.toISOString());
-        expect(instants).toEqual(["2026-07-16T22:00:00.000Z", "2026-07-17T22:00:00.000Z"]);
+        // 06:00 in Sevilla to 06:00 the next morning; the day bucket is taken off the same clock.
+        expect(instants).toEqual(["2026-07-17T04:00:00.000Z", "2026-07-18T04:00:00.000Z"]);
+        expect(orders!.sql).toContain("make_interval(mins =>");
+        expect(orders!.values).toContain(360);
         for (const query of db.queries) {
             expect(query.sql).not.toContain(VENUE);
             expect(query.sql).not.toContain("Europe/Madrid");
@@ -186,7 +192,7 @@ describe("the sales report", () => {
         expect(voids!.sql).toContain(`"sentAt" IS NOT NULL`);
         // The week before, cut at the same hour.
         const previous = db.queries[7]!.values.filter((v): v is Date => v instanceof Date).map((d) => d.toISOString());
-        expect(previous).toContain("2026-07-09T22:00:00.000Z");
+        expect(previous).toContain("2026-07-10T04:00:00.000Z");
         expect(previous).toContain("2026-07-10T19:00:00.000Z");
     });
 
@@ -224,7 +230,7 @@ describe("the sales report", () => {
 
 describe("the assistant's sales tool", () => {
     beforeEach(() => {
-        db.venue = [{ id: VENUE, name: "Bar Sol", currency: "EUR", country: "ES", timeZone: null }];
+        db.venue = [{ id: VENUE, name: "Bar Sol", currency: "EUR", country: "ES", timeZone: "", dayEndsAt: 360 }];
         db.answers = friday();
         db.queries = [];
     });

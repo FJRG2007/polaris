@@ -101,6 +101,8 @@ export interface SalesReport {
     readonly range: {
         readonly preset: ReportRange["preset"];
         readonly zone: string;
+        /** When each day ends, in minutes after midnight (a night's sales count for the day before until then). */
+        readonly dayEndsAt: number;
         readonly from: string;
         readonly to: string;
         readonly start: string;
@@ -121,6 +123,7 @@ export interface SalesReport {
         readonly remakes: { readonly count: number; readonly quantity: number };
     };
     readonly previous: Totals;
+    /** Every hour of the business day, in the order the day runs: from the hour it starts. */
     readonly hours: ReadonlyArray<{ readonly hour: number; readonly orders: number; readonly sales: number }>;
     readonly days: ReadonlyArray<{ readonly day: string; readonly orders: number; readonly covers: number; readonly sales: number }>;
     readonly products: readonly ProductRow[];
@@ -171,6 +174,7 @@ export function foldReport(
         range: {
             preset: range.preset,
             zone: range.zone,
+            dayEndsAt: range.dayEndsAt,
             from: range.from,
             to: range.to,
             start: range.start.toISOString(),
@@ -192,7 +196,7 @@ export function foldReport(
             remakes: rows.remakes
         },
         previous: totalsOf(rows.previous.orders, rows.previous.covers, rows.previous.sales, rows.previous.refunded),
-        hours: Array.from({ length: 24 }, (_, hour) => ({ hour, orders: hourly.get(hour)?.orders ?? 0, sales: hourly.get(hour)?.sales ?? 0 })),
+        hours: Array.from({ length: 24 }, (_, i) => (i + Math.floor(range.dayEndsAt / 60)) % 24).map((hour) => ({ hour, orders: hourly.get(hour)?.orders ?? 0, sales: hourly.get(hour)?.sales ?? 0 })),
         days: daysOf(range).map((day) => ({ day, orders: daily.get(day)?.orders ?? 0, covers: daily.get(day)?.covers ?? 0, sales: daily.get(day)?.sales ?? 0 })),
         products: [...rows.products].sort((a, b) => b.gross - a.gross || b.quantity - a.quantity || a.name.localeCompare(b.name)),
         categories: [...categories.values()].sort((a, b) => b.gross - a.gross || (a.name ?? "").localeCompare(b.name ?? "")),

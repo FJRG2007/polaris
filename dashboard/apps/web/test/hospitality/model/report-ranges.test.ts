@@ -8,7 +8,9 @@
 import { describe, expect, it } from "vitest";
 import {
     MAX_RANGE_DAYS,
+    DAY_ENDS_AT,
     addDays,
+    businessDay,
     dayStart,
     daysOf,
     localDay,
@@ -139,5 +141,66 @@ describe("the zone a venue's days are counted in", () => {
         expect(venueZone({ timeZone: "Not/AZone", country: "ES-CN" })).toBe("Atlantic/Canary");
         expect(venueZone({ country: "" }, "America/New_York")).toBe("America/New_York");
         expect(venueZone({ country: "" }, "nonsense")).toBe("UTC");
+    });
+});
+
+describe("a business day that runs past midnight", () => {
+    const iso = (d: Date) => d.toISOString();
+
+    it("ends at 06:00 unless the venue says otherwise", () => {
+        expect(DAY_ENDS_AT).toBe(360);
+    });
+
+    it("counts the 02:00 round for the night it was served, and 06:30 for the new day", () => {
+        // Saturday 18 July: 02:00 in Sevilla is 00:00 UTC, 05:59 is 03:59 UTC, 06:30 is 04:30 UTC.
+        expect(businessDay(new Date("2026-07-18T00:00:00Z"), MADRID, DAY_ENDS_AT)).toBe("2026-07-17");
+        expect(businessDay(new Date("2026-07-18T03:59:59Z"), MADRID, DAY_ENDS_AT)).toBe("2026-07-17");
+        expect(businessDay(new Date("2026-07-18T04:00:00Z"), MADRID, DAY_ENDS_AT)).toBe("2026-07-18");
+        // Midnight is the calendar day.
+        expect(businessDay(new Date("2026-07-18T00:00:00Z"), MADRID, 0)).toBe("2026-07-18");
+    });
+
+    it("keeps 'today' on the night before until the day ends, and compares it with the same night a week earlier", () => {
+        // 03:00 on Saturday in Sevilla: still Friday's business day.
+        const now = new Date("2026-07-18T01:00:00Z");
+        const range = resolveRange({ preset: "today" }, MADRID, now, DAY_ENDS_AT);
+        expect(range).toMatchObject({ from: "2026-07-17", to: "2026-07-17", dayEndsAt: 360, partial: true, compare: "week" });
+        expect(iso(range.start)).toBe("2026-07-17T04:00:00.000Z");
+        expect(iso(range.end)).toBe("2026-07-18T04:00:00.000Z");
+        expect(iso(range.previous.start)).toBe("2026-07-10T04:00:00.000Z");
+        // 21 hours into the night, both of them.
+        expect(iso(range.previous.end)).toBe("2026-07-11T01:00:00.000Z");
+        expect(inRange("2026-07-18T00:30:00Z", range)).toBe(true);
+        const yesterday = resolveRange({ preset: "yesterday" }, MADRID, now, DAY_ENDS_AT);
+        expect(yesterday.from).toBe("2026-07-16");
+    });
+
+    it("gives the business day that changes the clocks 23 or 25 hours, still ending at 06:00 on the wall", () => {
+        // Spring: Madrid goes from 02:00 to 03:00 on 29 March 2026.
+        const spring = resolveRange({ preset: "custom", from: "2026-03-28", to: "2026-03-28" }, MADRID, new Date("2026-04-10T12:00:00Z"), DAY_ENDS_AT);
+        expect(iso(spring.start)).toBe("2026-03-28T05:00:00.000Z");
+        expect(iso(spring.end)).toBe("2026-03-29T04:00:00.000Z");
+        expect((spring.end.getTime() - spring.start.getTime()) / HOUR).toBe(23);
+        // Autumn: from 03:00 back to 02:00 on 25 October 2026.
+        const autumn = resolveRange({ preset: "custom", from: "2026-10-24", to: "2026-10-24" }, MADRID, new Date("2026-11-10T12:00:00Z"), DAY_ENDS_AT);
+        expect(iso(autumn.start)).toBe("2026-10-24T04:00:00.000Z");
+        expect(iso(autumn.end)).toBe("2026-10-25T05:00:00.000Z");
+        expect((autumn.end.getTime() - autumn.start.getTime()) / HOUR).toBe(25);
+        // A check at 03:30 on the night the clocks went back is still Saturday's.
+        expect(businessDay(new Date("2026-10-25T02:30:00Z"), MADRID, DAY_ENDS_AT)).toBe("2026-10-24");
+    });
+
+    it("starts a day whose end the clocks skip at the first time that exists, and one they repeat at the first pass", () => {
+        // 02:30 does not exist on 29 March in Madrid: the day starts at 03:00 CEST.
+        expect(iso(dayStart("2026-03-29", MADRID, 150))).toBe("2026-03-29T01:00:00.000Z");
+        expect(businessDay(new Date("2026-03-29T00:59:59Z"), MADRID, 150)).toBe("2026-03-28");
+        expect(businessDay(new Date("2026-03-29T01:00:00Z"), MADRID, 150)).toBe("2026-03-29");
+        // 02:30 happens twice on 25 October: the first one.
+        expect(iso(dayStart("2026-10-25", MADRID, 150))).toBe("2026-10-25T00:30:00.000Z");
+    });
+
+    it("treats a day end it cannot read as midnight", () => {
+        expect(iso(dayStart("2026-07-17", MADRID, Number.NaN))).toBe(iso(dayStart("2026-07-17", MADRID)));
+        expect(resolveRange({ preset: "today" }, MADRID, new Date("2026-07-17T19:00:00Z"), 5000).dayEndsAt).toBe(0);
     });
 });
