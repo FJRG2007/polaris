@@ -20,7 +20,7 @@ export default {
     },
     plugins: [
         typescript({
-            include: ["src/**/*.ts", "../../packages/core/src/instance-fallback.ts", "../../packages/core/src/device-identity.ts", "../../packages/core/src/device-identity-node.ts"],
+            include: ["src/**/*.ts", "../../packages/core/src/instance-fallback.ts", "../../packages/core/src/device-identity.ts", "../../packages/core/src/device-identity-node.ts", "../../packages/core/src/pinned-fetch.ts", "../../packages/core/src/local-ca-pin.ts"],
             noEmitOnError: true
         }),
         nodeResolve({ browser: false, exportConditions: ["node"], preferBuiltins: true }),

@@ -29,7 +29,7 @@ import { updateAgentMessage } from "@/lib/chat/agent-message";
  * runs either way.
  */
 export async function cancelSealedPolar(channelId: string, answerId: string, text: string): Promise<void> {
-    if (sealedChatServed() && (await polarAdded(channelId))) {
+    if ((await sealedChatServed()) && (await polarAdded(channelId))) {
         await withServiceDevice("polar", channelId, async (device) => {
             await device.ensureGroup(channelId);
             await device.editSealed(channelId, answerId, encodeSealedContent({ body: text }));

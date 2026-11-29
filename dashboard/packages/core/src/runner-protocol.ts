@@ -19,6 +19,7 @@
 import { z } from "zod";
 import { AGENT_SESSION_EVENTS } from "./agent-sessions.js";
 import { AGENT_EFFORT_LEVELS, SESSION_PERMISSION_MODES } from "./agent-clis.js";
+import { localHardwareSchema, ollamaTagSchema } from "./local-models/index.js";
 
 /** The protocol version this build speaks. A runner announces the range it
  *  speaks in `hello`; the server refuses one that does not include this. */
@@ -113,6 +114,22 @@ export const LOCAL_MODEL_SERVERS = ["ollama", "lmstudio", "vllm", "llamacpp"] as
 export type LocalModelServer = (typeof LOCAL_MODEL_SERVERS)[number];
 export const LOCAL_MODEL_LIMITS = { servers: 24, models: 100, lanHosts: 8, tools: 128 } as const;
 
+/** Where installing the runtime or pulling one model stands (`local-install`).
+ *  Machine words only; the dashboard says them in the reader's language. */
+export const LOCAL_JOB_STEPS = ["download", "verify", "install", "pull", "paused", "failed", "done"] as const;
+export const LOCAL_JOB_FAILURES = ["offline", "checksum", "disk", "unsupported", "blocked", "install", "registry", "not-found"] as const;
+export const localJobSchema = z.object({
+    /** `runtime` for the runtime itself, else the model's tag. */
+    kind: z.enum(["runtime", "pull"]),
+    tag: ollamaTagSchema.optional(),
+    step: z.enum(LOCAL_JOB_STEPS),
+    received: z.number().int().min(0).optional(),
+    total: z.number().int().min(0).optional(),
+    code: z.enum(LOCAL_JOB_FAILURES).optional()
+});
+export type LocalJob = z.infer<typeof localJobSchema>;
+export const LOCAL_JOB_LIMIT = 8;
+
 export const runnerCapabilitiesSchema = frame("capabilities", {
     os: z.object({
         platform: z.enum(RUNNER_PLATFORMS),
@@ -170,7 +187,15 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
         .optional(),
     /** The private addresses the person allowed it to look for model servers
      *  on (`local.config`). Empty or absent: loopback only. */
-    lanHosts: z.array(shortText(80)).max(LOCAL_MODEL_LIMITS.lanHosts).optional()
+    lanHosts: z.array(shortText(80)).max(LOCAL_MODEL_LIMITS.lanHosts).optional(),
+    /** This computer's memory, GPUs and free disk (`local-install`), so the
+     *  screen can say which models fit. */
+    hardware: localHardwareSchema.optional(),
+    /** The Ollama Polaris installed here itself, when it did (`local-install`):
+     *  one the person installed on their own is only seen in `localModels`. */
+    localRuntime: z.object({ version: shortText(40), running: z.boolean() }).optional(),
+    /** Installs and pulls under way or just ended, newest last. */
+    localJobs: z.array(localJobSchema).max(LOCAL_JOB_LIMIT).optional()
 });
 
 /**
@@ -197,7 +222,7 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
  *   git repository a container session uses (`snapshot.run`,
  *   `snapshot.answer`).
  */
-export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot"] as const;
+export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install"] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** Whether a runner's capabilities announce `feature`. */
@@ -666,6 +691,25 @@ export const serverLocalConfigSchema = frame("local.config", {
     lanHosts: z.array(shortText(80)).max(LOCAL_MODEL_LIMITS.lanHosts)
 });
 
+/** One step on this computer's own models (`local-install`): install and
+ *  start the runtime, remove it, pull a model (`sizeBytes` from the catalogue,
+ *  for the disk check), stop a pull (`keep` leaves what arrived, so pulling
+ *  again resumes: a pause), or delete a model. The runner answers through
+ *  `capabilities.localJobs`. */
+export const localInstallActionSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("runtime") }),
+    z.object({ kind: z.literal("uninstall"), models: z.boolean() }),
+    z.object({ kind: z.literal("pull"), tag: ollamaTagSchema, sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
+    z.object({ kind: z.literal("stop"), tag: ollamaTagSchema, keep: z.boolean() }),
+    z.object({ kind: z.literal("remove"), tag: ollamaTagSchema })
+]);
+export type LocalInstallAction = z.infer<typeof localInstallActionSchema>;
+
+export const serverLocalInstallSchema = frame("local.install", {
+    requestId: id,
+    action: localInstallActionSchema
+});
+
 export const serverChatCancelSchema = frame("chat.cancel", { turnId: id });
 
 export const serverChatApprovalSchema = frame("chat.approval", {
@@ -749,6 +793,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     serverWorkspaceReadSchema,
     serverTranscriptReadSchema,
     serverLocalConfigSchema,
+    serverLocalInstallSchema,
     serverSnapshotRunSchema,
     serverErrorSchema
 ]);
@@ -780,7 +825,9 @@ export const RELAYED_SERVER_TYPES = [
     "chat.approval",
     "workspace.read",
     "transcript.read",
-    "snapshot.run"
+    "snapshot.run",
+    "local.config",
+    "local.install"
 ] as const;
 
 /** The frames a runner must have announced a feature for before it is sent
@@ -792,7 +839,8 @@ export const SERVER_FRAME_FEATURE: Partial<Record<ServerMessage["type"], RunnerF
     "chat.approval": "claude-chat",
     "workspace.read": "workspace-read",
     "transcript.read": "transcript-read",
-    "snapshot.run": "workspace-snapshot"
+    "snapshot.run": "workspace-snapshot",
+    "local.install": "local-install"
 };
 
 /** Whether a runner speaking `range` can talk to this server. */

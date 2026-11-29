@@ -88,6 +88,17 @@ const CURRENCY_CODES: ReadonlySet<string> = new Set([
  *  things somebody is looking up, not sums. "10 - 4" and "3 x 4" still are. */
 const LOOKS_LIKE_AN_ID = /^(?:\d[\d.]*(?:[-x][\d.]+)+|\d+(?:\/\d+){2,})$/i;
 
+/** Amounts with a decimal point joined by dashes - "226.36-87.10" - are a
+ *  subtraction typed without spaces, not an id: no date, phone or version has a
+ *  single decimal point in each part with digits after it. */
+const DECIMAL_DIFFERENCE = /^(?:\d+\.\d+|\d+)(?:-(?:\d+\.\d+|\d+))+$/;
+const HAS_DECIMAL_PART = /(?:^|-)\d+\.\d+(?=-|$)/;
+
+function looksLikeAnId(text: string): boolean {
+    if (DECIMAL_DIFFERENCE.test(text) && HAS_DECIMAL_PART.test(text)) return false;
+    return LOOKS_LIKE_AN_ID.test(text);
+}
+
 /** Long enough for any sum somebody types, short enough to bound the work. */
 const MAX_LENGTH = 200;
 /** As many digits as an answer keeps: enough for any sum, few enough that the
@@ -351,7 +362,7 @@ export function calculation(input: string): Calculation | null {
     if (!text || text.length > MAX_LENGTH) return null;
     // Something to work with, so a word that happens to spell "e" stays a search.
     if (!/\d|\bpi\b|\be\b/i.test(text)) return null;
-    if (LOOKS_LIKE_AN_ID.test(withoutCurrency(text))) return null;
+    if (looksLikeAnId(withoutCurrency(text))) return null;
     try {
         const { value, currency, worked } = evaluate(tokenize(text));
         if (!worked || !Number.isFinite(value)) return null;

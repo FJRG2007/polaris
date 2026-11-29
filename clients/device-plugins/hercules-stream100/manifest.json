@@ -62,7 +62,7 @@
         },
         {
             "hint": {
-                "en-US": "Colours and pictures on the screen, like Stream Control's graphic settings.",
+                "en-US": "Colors and images on the screen, like Stream Control's graphic settings.",
                 "es-ES": "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."
             },
             "key": "look",
@@ -743,7 +743,7 @@
             "key": "backgroundColor",
             "kind": "color",
             "label": {
-                "en-US": "Background colour",
+                "en-US": "Background color",
                 "es-ES": "Color de fondo"
             }
         },
@@ -754,7 +754,7 @@
             "key": "textColor",
             "kind": "color",
             "label": {
-                "en-US": "Text colour",
+                "en-US": "Text color",
                 "es-ES": "Color del texto"
             }
         },
@@ -765,7 +765,7 @@
             "key": "accentColor",
             "kind": "color",
             "label": {
-                "en-US": "Volume bar colour",
+                "en-US": "Volume bar color",
                 "es-ES": "Color de la barra de volumen"
             }
         },
@@ -780,7 +780,7 @@
             "key": "backgroundImage",
             "kind": "image",
             "label": {
-                "en-US": "Background picture",
+                "en-US": "Background image",
                 "es-ES": "Imagen de fondo"
             },
             "width": 480
@@ -791,7 +791,7 @@
             "key": "backgroundFit",
             "kind": "choice",
             "label": {
-                "en-US": "Background picture fit",
+                "en-US": "Background image fit",
                 "es-ES": "Ajuste de la imagen de fondo"
             },
             "options": [
@@ -884,6 +884,83 @@
                     "value": "contain"
                 }
             ]
+        },
+        {
+            "default": "plain",
+            "group": "look",
+            "key": "actionZoneStyle",
+            "kind": "choice",
+            "label": {
+                "en-US": "Button names",
+                "es-ES": "Nombres de los botones"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Plain",
+                        "es-ES": "Sencillos"
+                    },
+                    "value": "plain"
+                },
+                {
+                    "label": {
+                        "en-US": "On tiles",
+                        "es-ES": "En recuadros"
+                    },
+                    "value": "boxed"
+                },
+                {
+                    "label": {
+                        "en-US": "Under a line",
+                        "es-ES": "Bajo una línea"
+                    },
+                    "value": "bar"
+                }
+            ]
+        },
+        {
+            "default": "bar",
+            "group": "look",
+            "hint": {
+                "en-US": "What each channel plays now, beside its volume.",
+                "es-ES": "Lo que suena en cada canal, junto a su volumen."
+            },
+            "key": "meterStyle",
+            "kind": "choice",
+            "label": {
+                "en-US": "Level meters",
+                "es-ES": "Medidores de nivel"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Bar",
+                        "es-ES": "Barra"
+                    },
+                    "value": "bar"
+                },
+                {
+                    "label": {
+                        "en-US": "Segments",
+                        "es-ES": "Segmentos"
+                    },
+                    "value": "segments"
+                },
+                {
+                    "label": {
+                        "en-US": "Bar with peak",
+                        "es-ES": "Barra con pico"
+                    },
+                    "value": "peak"
+                },
+                {
+                    "label": {
+                        "en-US": "None",
+                        "es-ES": "Ninguno"
+                    },
+                    "value": "off"
+                }
+            ]
         }
     ],
     "statusTexts": {
@@ -905,6 +982,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.25",
+    "version": "0.1.27",
     "view": "view/index.html"
 }

@@ -64,7 +64,7 @@ export default async function ScanPage({
                 scanned={raw !== null}
                 hasPin={security.hasPin}
                 pinLength={security.pinLength}
-                keyDeviceId={sealedChatServed() && request?.keyOffer ? user.sessionId : null}
+                keyDeviceId={(await sealedChatServed()) && request?.keyOffer ? user.sessionId : null}
             />
             {/* Every code this account has answered, under the thing that answers
                 them. A code allowed by mistake is noticed here or not at all: the

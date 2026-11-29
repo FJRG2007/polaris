@@ -174,7 +174,7 @@ export interface ServiceDeviceOptions {
  * belongs before or after it, outside the lease.
  */
 export async function withServiceDevice<T>(kind: ServiceKind, owner: string, work: (device: MlsDevice) => Promise<T>, options: ServiceDeviceOptions = {}): Promise<T> {
-    if (!sealedChatServed()) throw new Error("sealed chat is off on this instance");
+    if (!(await sealedChatServed())) throw new Error("sealed chat is off on this instance");
     const { userId, device, address } = serviceAddress(kind, owner);
     return queued(address, () => run(userId, device, address, work, options));
 }

@@ -82,6 +82,12 @@ vi.mock("@/app/(app)/chat/chat-context", () => ({
 
 vi.mock("@/components/activity-card", () => ({ ActivityLine: () => null }));
 // The info page's block row reaches the account actions, which need a server.
+// The sealed-chat pilot row: a server action, and nothing an admin chose here.
+vi.mock("@/app/(app)/chat/sealed-pilot-actions", () => ({
+    sealedPilotAction: async () => null,
+    chooseSealedPilotAction: async () => ({ ok: true })
+}));
+
 vi.mock("@/app/(app)/account/privacy/actions", () => ({
     blockPersonAction: async () => ({}),
     unblockPersonAction: async () => ({})

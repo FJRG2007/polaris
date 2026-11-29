@@ -50,7 +50,7 @@ export async function setPolarMember(actor: ChatActor, channelId: string, on: bo
     if (on) throw new ChatRuleError({ key: "errors.sealedChatNoApps" });
     if (!(await mayChangePolar(actor, channelId))) throw new ChatAccessError({ key: "errors.channelAddNotAllowed" });
     await removePolar(channelId);
-    if (sealedChatServed()) {
+    if (await sealedChatServed()) {
         const { forgetServiceDevice } = await import("./e2ee/service-device");
         await forgetServiceDevice("polar", channelId);
     }

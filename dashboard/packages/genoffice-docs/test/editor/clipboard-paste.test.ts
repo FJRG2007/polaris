@@ -123,7 +123,7 @@ describe('Ctrl+V', () => {
     handlePastePayload(editor.view, { html: `<img src="${src}">`, text: '', images: [] }, () => editor)
     await settle()
     expect(insertImage).not.toHaveBeenCalled()
-    expect(toast).toHaveBeenCalledWith('The picture could not be pasted.', 'error')
+    expect(toast).toHaveBeenCalledWith('The image could not be pasted.', 'error')
   })
 
   it('leaves plain text to the editor', () => {

@@ -17,7 +17,7 @@ vi.mock("@polaris/db", () => ({
         chatSpaceMember: { count: async () => db.spaceMembers }
     }
 }));
-vi.mock("@/lib/chat/e2ee/flag", () => ({ sealedChatServed: () => db.served }));
+vi.mock("@/lib/chat/e2ee/flag", () => ({ sealedChatServed: async () => db.served, chatE2eeRollout: async () => ({ state: db.served ? "on" : "off", pilot: new Set() }) }));
 vi.mock("@/lib/chat/notices", () => ({ postNoticeBody: async () => undefined, spaceNoticeChannel: async () => null }));
 
 const { refuseSealedPastCap, sealedHeadcount } = await import("@/lib/chat/e2ee/encryption-policy");

@@ -54,6 +54,7 @@ import {
     uninstallRefusal as mailServerUninstallRefusal
 } from "@/lib/mail-server/app-install";
 import {
+    catalogApps,
     findApp,
     isAllowedEnvValue,
     isInstallable,
@@ -274,6 +275,20 @@ export async function installApp(
         publishPort: true
     });
 
+    // A model server is handed the machine's cards when it has any; asking for
+    // cards on a machine without them is a container that never starts.
+    if (template.gpu) {
+        const row = await prisma.deployTarget.findUnique({
+            where: { id: target.id },
+            select: { kind: true, hostId: true, runtime: true }
+        });
+        const { gpuRefusal, machineSubjectOf } = await import("@/lib/deploy/gpu-service");
+        const { machineGpus } = await import("@/lib/gpu/gpu-live");
+        if (row && gpuRefusal(row, machineGpus(machineSubjectOf(row)) !== null) === null) {
+            await prisma.application.update({ where: { id: application.id }, data: { useGpu: true } });
+        }
+    }
+
     // Env: manifest defaults overlaid with the operator's values, preserving each
     // var's secret flag so secrets are stored encrypted.
     const envByKey = new Map<string, { value: string; isSecret: boolean }>();
@@ -422,7 +437,8 @@ export async function listInstalledApps(
  * install would refuse.
  */
 export async function instanceWideInstallIds(): Promise<string[]> {
-    const catalogIds = POLARIS_APP_CATALOG.filter((app) => app.instanceWide).map((app) => app.id);
+    // catalogApps, not the image's list: an app from the published catalogue is instance-wide too.
+    const catalogIds = catalogApps().filter((app) => app.instanceWide).map((app) => app.id);
     const rows = await prisma.installedApp.findMany({
         where: { catalogId: { in: catalogIds }, status: { not: "removed" } },
         select: { id: true }

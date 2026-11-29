@@ -169,6 +169,14 @@ async function writeEnigmaLaunchers(dir: string, node: string, platform: string)
     await chmod(join(dir, "bin", "enigma"), 0o755);
 }
 
+/** Unpack with the system `tar`: `-xf` reads zip, gzip and zstd by itself
+ *  (bsdtar on Windows and macOS; GNU tar needs `zstd` for the last). Large
+ *  archives go this way, never into memory. */
+async function untar(file: string, dest: string, mode: "-xf" | "-xzf", deps: ToolchainDeps): Promise<void> {
+    const code = await deps.run(systemTar(deps.platform), [mode, file, "-C", dest], { ...process.env } as Record<string, string>, deps.signal);
+    if (code !== 0) throw new ToolchainError("install", `tar exited with ${code}`);
+}
+
 async function installOne(item: pins.ToolchainDownload, installed: pins.ToolchainDownload[], deps: ToolchainDeps): Promise<void> {
     const { root, platform } = deps;
     const finalDir = pins.toolchainToolDir(root, platform, item);
@@ -191,11 +199,19 @@ async function installOne(item: pins.ToolchainDownload, installed: pins.Toolchai
             if (code !== 0) throw new ToolchainError("install", `npm exited with ${code}`);
         } else {
             if (item.archive === "zip") await extractZip(file, staging);
-            else {
-                const code = await deps.run(systemTar(platform), ["-xzf", file, "-C", staging], { ...process.env } as Record<string, string>, deps.signal);
-                if (code !== 0) throw new ToolchainError("install", `tar exited with ${code}`);
-            }
+            else await untar(file, staging, item.archive === "tar" ? "-xf" : "-xzf", deps);
             await hoistSingleDirectory(staging);
+            // A library pack unpacked over the first archive, pinned the same way.
+            for (const extra of item.extras ?? []) {
+                const extraFile = `${file}-extra`;
+                try {
+                    await download({ ...item, url: extra.url, sha256: extra.sha256, archive: "tar" }, extraFile, deps);
+                    deps.onProgress?.({ tool: item.tool, step: "install" });
+                    await untar(extraFile, staging, "-xf", deps);
+                } finally {
+                    await rm(extraFile, { force: true }).catch(() => undefined);
+                }
+            }
             if (item.tool === "enigma") {
                 if (!node) throw new ToolchainError("install", "Node is needed first");
                 await writeEnigmaLaunchers(staging, join(pins.toolchainToolDir(root, platform, node), node.command), platform);
@@ -239,6 +255,18 @@ export async function prepareToolchain(downloads: readonly pins.ToolchainDownloa
         deps.onProgress?.({ tool: item.tool, step: "ready" });
     }
     return { ok: true, env: pins.toolchainEnv(deps.root, deps.platform, installed, process.env) };
+}
+
+/** Install one tool on its own (the local-model runtime), with the same
+ *  checks, progress words and Try-again behaviour as a session's toolchain. */
+export async function installTool(item: pins.ToolchainDownload, deps: ToolchainDeps): Promise<{ ok: true; } | { ok: false; code: ToolchainFailure; }> {
+    if (toolReady(deps.root, deps.platform, item)) return { ok: true };
+    try {
+        await installOne(item, [], deps);
+        return { ok: true };
+    } catch (error) {
+        return { ok: false, code: failureOf(error) };
+    }
 }
 
 /** The downloads for this machine and these agents, and the agents it cannot

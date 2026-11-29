@@ -15,7 +15,7 @@ import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import type { McpTool } from "@/lib/mcp/protocol";
 import type { AppDeckAction } from "@/lib/deck/types";
-import type { McpSearchProvider } from "@/lib/mcp/search";
+import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
 import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -196,6 +196,15 @@ export interface AppExtension {
     readonly automationNodes?: () => Promise<readonly AutomationServerNode[]>;
 
     /**
+     * What does each automation step its manifest declares (`automationSteps`),
+     * by step type. The dashboard checks the settings against the declared
+     * fields, the run-as account against the step's permission and the answer
+     * against its declared output before and after asking; a handler only does
+     * the work. Import the implementations lazily inside.
+     */
+    readonly automationSteps?: () => Promise<Readonly<Record<string, AppStepHandler>>>;
+
+    /**
      * The runs an automation it moved to the central engine had before the
      * move, newest first, read-only: `legacyRef` is the one it imported it with.
      */
@@ -325,6 +334,23 @@ export interface AppExtension {
     readonly mcpTools?: () => Promise<readonly AppMcpTool[]>;
 
     /**
+     * What does each MCP tool its manifest declares (`mcpTools`), by tool name.
+     * The dashboard lists the tool from the manifest, checks the caller's scope
+     * and permission and the input against the declared fields before asking,
+     * and the answer against the declared output after; a handler only does the
+     * work. Import the implementations lazily inside.
+     */
+    readonly mcpToolHandlers?: () => Promise<Readonly<Record<string, AppMcpToolHandler>>>;
+
+    /**
+     * What answers each Chat slash command its manifest declares
+     * (`chatCommands`), by name. Chat has already checked the writer is in the
+     * conversation, holds the command's permission and is within the rate
+     * limit; the answer is posted under the app's name as a reply.
+     */
+    readonly chatCommandHandlers?: () => Promise<Readonly<Record<string, AppChatCommandHandler>>>;
+
+    /**
      * What a person reads for each of those tools, by tool name, in their
      * language: the list behind a permission's info button on the consent
      * screen and on a connected app's permissions. One for every tool it
@@ -340,6 +366,25 @@ export interface AppExtension {
      * like its tools. See `lib/mcp/search.ts`.
      */
     readonly mcpSearch?: () => Promise<readonly AppMcpSearchProvider[]>;
+
+    /**
+     * What answers each `polaris_search` provider its manifest declares
+     * (`mcpSearch`), by provider id. The host has already checked the caller
+     * holds the provider's permission; the handler enforces anything finer and
+     * answers candidates, each checked against the hit shape (its `next` naming
+     * only the app's own tools). An app the catalogue delivers is searched only
+     * through these: its bundle's `mcpSearch` is not asked.
+     */
+    readonly mcpSearchHandlers?: () => Promise<Readonly<Record<string, AppMcpSearchHandler>>>;
+
+    /**
+     * What each MCP resource its manifest declares (`mcpResources`) reads, by
+     * resource name. The host has already checked the caller holds the
+     * resource's permission and matched the address; a JSON resource answers
+     * `data`, a text one `text`. Prompts need nothing here: they are the
+     * manifest's own words.
+     */
+    readonly mcpResourceHandlers?: () => Promise<Readonly<Record<string, AppMcpResourceHandler>>>;
 
     /**
      * What it offers a Stream Deck: keys and dials bound to its own MCP tools
@@ -670,11 +715,66 @@ export interface RelayedChatMessage {
  * Every function runs inside the reader's request, so an app checks the session
  * the way its own screens and actions do.
  */
+/** One manifest-declared automation step's work, handed settings already checked. */
+export type AppStepHandler = (
+    input: Readonly<Record<string, unknown>>,
+    context: {
+        /** The account the automation runs as, already holding the step's permission. */
+        readonly actorId: string;
+        readonly automationId: string;
+        /** What started the run: the trigger's payload. */
+        readonly trigger: Readonly<Record<string, unknown>>;
+    }
+) => Promise<{ readonly output?: Record<string, unknown>; readonly refused?: string }>;
+
+/** One manifest-declared Chat command's answer: a reply, or a refusal only the writer sees. */
+export type AppChatCommandHandler = (input: {
+    /** What followed the command's name, trimmed. */
+    readonly text: string;
+    readonly channelId: string;
+    /** The writer, already holding the command's permission. */
+    readonly userId: string;
+}) => Promise<{ readonly reply?: string; readonly refused?: string }>;
+
+/** One manifest-declared MCP resource's text, for the values its address took. */
+export type AppMcpResourceHandler = (
+    values: Readonly<Record<string, string>>,
+    context: {
+        /** The caller's account, already holding the resource's permission. */
+        readonly userId: string;
+    }
+) => Promise<{ readonly data?: unknown; readonly text?: string; readonly refused?: string }>;
+
+/** One manifest-declared `polaris_search` provider's work: candidates for the query, at most `limit`. */
+export type AppMcpSearchHandler = (
+    query: string,
+    context: {
+        /** The caller's account, already holding the provider's permission. */
+        readonly userId: string;
+    },
+    limit: number
+) => Promise<readonly (Omit<McpSearchHit, "kind"> & { readonly kind?: string })[]>;
+
+/** One manifest-declared MCP tool's work, handed input already checked. */
+export type AppMcpToolHandler = (
+    input: Readonly<Record<string, unknown>>,
+    context: {
+        /** The caller's account, already holding the tool's permission. */
+        readonly userId: string;
+    }
+) => Promise<{ readonly output?: Record<string, unknown>; readonly refused?: string }>;
+
 export interface AppWidgetDefinition {
     /** Unique within the app, and stable: it is stored in layouts. */
     readonly kind: string;
     /** How wide it starts. */
     readonly defaultSize: "sm" | "md" | "lg" | "xl";
+    /**
+     * What a reader needs to add it, see it and press it: one of the app's own
+     * permissions. Checked by the dashboard before the app is asked; a card
+     * already on an Overview whose reader lost it says so instead of reading.
+     */
+    readonly permission?: string;
     /** The name and one line about it, in the reader's language. */
     readonly describe: () => Promise<{ readonly label: string; readonly hint: string }>;
     /** What the reader may pick for it, or an empty list when there is nothing

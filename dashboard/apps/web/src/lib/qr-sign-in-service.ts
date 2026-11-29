@@ -150,7 +150,7 @@ export async function openSignInCode(
             requestUserAgentBrands: brands ?? null,
             requestUserAgentPlatform: platform ?? null,
             requestHost: host ?? null,
-            ...keyOfferData(keyOffer)
+            ...keyOfferData(keyOffer, await sealedChatServed())
         }
     });
 
@@ -184,7 +184,7 @@ export async function redeemSignInCode(deviceCode: string): Promise<QrSignInStat
 export async function redeemSignInCodeWithKeys(
     deviceCode: string
 ): Promise<{ status: QrSignInStatus; keys: QrKeyDelivery | null }> {
-    return redeem(deviceCode, sealedChatServed());
+    return redeem(deviceCode, (await sealedChatServed()));
 }
 
 async function redeem(
@@ -214,8 +214,8 @@ async function redeem(
 }
 
 /** The offer column for a code being opened, when the flag is on and it parses. */
-function keyOfferData(keyOffer: unknown): { e2eeOffer?: Buffer } {
-    if (!sealedChatServed() || keyOffer === undefined) return {};
+function keyOfferData(keyOffer: unknown, served: boolean): { e2eeOffer?: Buffer } {
+    if (!served || keyOffer === undefined) return {};
     const parsed = qrKeyOfferSchema.safeParse(keyOffer);
     return parsed.success ? { e2eeOffer: Buffer.from(parsed.data, "base64url") } : {};
 }
@@ -237,6 +237,7 @@ function keyDelivery(row: {
  * code is a short string somebody could have typed at a guess.
  */
 export async function describeSignInCode(userCode: string, userId: string): Promise<QrSignInRequest | null> {
+    const served = await sealedChatServed();
     const row = await prisma.deviceCode.findUnique({
         where: { userCode },
         select: {
@@ -250,7 +251,7 @@ export async function describeSignInCode(userCode: string, userId: string): Prom
             requestUserAgentBrands: true,
             requestUserAgentPlatform: true,
             requestHost: true,
-            ...(sealedChatServed() ? { e2eeOffer: true } : {})
+            ...(served ? { e2eeOffer: true } : {})
         }
     });
     if (!row || row.status !== "pending" || row.expiresAt <= new Date()) return null;
@@ -269,12 +270,12 @@ export async function describeSignInCode(userCode: string, userId: string): Prom
         host: row.requestHost,
         requestedAt: row.createdAt.toISOString(),
         expiresAt: row.expiresAt.toISOString(),
-        ...keyOfferOf(row as { e2eeOffer?: Uint8Array | null })
+        ...keyOfferOf(row as { e2eeOffer?: Uint8Array | null }, served)
     };
 }
 
-function keyOfferOf(row: { e2eeOffer?: Uint8Array | null }): { keyOffer?: string } {
-    if (!sealedChatServed() || !row.e2eeOffer) return {};
+function keyOfferOf(row: { e2eeOffer?: Uint8Array | null }, served: boolean): { keyOffer?: string } {
+    if (!served || !row.e2eeOffer) return {};
     return { keyOffer: Buffer.from(row.e2eeOffer).toString("base64url") };
 }
 
@@ -453,7 +454,7 @@ async function storeKeyTransfer(
     keyTransfer: unknown,
     request: QrSignInRequest
 ): Promise<void> {
-    if (!sealedChatServed() || keyTransfer === undefined || !request.keyOffer) return;
+    if (!(await sealedChatServed()) || keyTransfer === undefined || !request.keyOffer) return;
     const parsed = qrKeyTransferSchema.safeParse(keyTransfer);
     if (!parsed.success || parsed.data.approverDeviceId !== bySessionId) return;
     await prisma.deviceCode.update({

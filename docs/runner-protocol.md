@@ -152,6 +152,48 @@ below is optional, so a server or a runner without the feature ignores it.
   loaded), `rate-limited` (429), `not-installed` (host not allowed), `failed`
   (anything else).
 
+### Installing models (`local-install`)
+
+A runner that lists `local-install` puts models on its computer in one click.
+Prior art: LM Studio's GPU offload hint, llmfit's "what fits this machine",
+Ollama's memory estimate (`llm/memory.go`) and pull API, Jan and GPT4All's
+one-click model hubs, Open WebUI's model pulls.
+
+- `capabilities.hardware`: `{cpu {model, cores}, ramBytes, gpus[] {vendor,
+  name, vramBytes, unified}, freeDiskBytes?}`. NVIDIA from `nvidia-smi`, other
+  Windows adapters from the display-class registry keys (real VRAM, not WMI's
+  4 GiB cap), AMD on Linux from `/sys/class/drm`, Apple silicon as one unified
+  GPU. Re-read at most every 5 minutes.
+- `capabilities.localRuntime`: `{version, running}`, present only when Polaris
+  installed the runtime itself. A person's own Ollama is only seen in
+  `localModels` and is used as it is.
+- `capabilities.localJobs[]`: `{kind runtime|pull, tag?, step, received?,
+  total?, code?}`, the newest 8. `step` is `download`, `verify`, `install`,
+  `pull`, `paused`, `failed` or `done`; `code` is `offline`, `checksum`,
+  `disk`, `unsupported`, `blocked`, `install`, `registry` or `not-found`.
+  Re-sent at most every 1.5 s while something changes.
+- `local.install` (server -> runner): `{requestId, action}` with `action` one
+  of `runtime` (install when missing and start), `uninstall {models}`,
+  `pull {tag, sizeBytes}` (installs the runtime first when nothing answers),
+  `stop {tag, keep}` (`keep` is a pause: pulling again resumes) and
+  `remove {tag}`. Tags are Ollama tags (`name:tag`).
+
+The runtime is Ollama's own portable archive from its GitHub release
+(`@polaris/core` `toolchain/ollama.ts`), pinned by SHA-256 and checked before
+it is unpacked by the system `tar`, installed under `<userData>/toolchain`
+with no admin rights or installer window, and run as `ollama serve` on
+127.0.0.1:11434 with its models in `<userData>/models`. An AMD GPU gets the
+vendor's ROCm pack unpacked over it. Pulls use Ollama's `/api/pull`, which
+checks every blob's digest. A pull is refused before it starts when the disk
+cannot hold it with a 5% and 1 GiB margin.
+
+The catalogue of models offered, with the size of each quantization, is
+`@polaris/core` `local-models/catalogue.json`. The dashboard reads the newest
+from the repository's main branch (validated, 512 KiB at most) and falls back
+to the copy in the build, so a model is added without a release. Which fits
+is estimated from the weights, a KV cache for 8192 tokens and a fixed
+overhead, placed on the GPU first, and a speed class from memory bandwidth.
+
 ## How it runs inside Polaris
 
 - `apps/web/ws-server.mjs` routes upgrades by path: `/api/deploy/ws` for

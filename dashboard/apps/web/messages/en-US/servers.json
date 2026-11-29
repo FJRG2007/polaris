@@ -1343,5 +1343,10 @@
         "memory": "Memory",
         "server": "Server",
         "notMeasured": "Not measured"
+    },
+    "models": {
+        "heading": "Models for Polar",
+        "hint": "Models downloaded here answer in Polar for people allowed to use this deployment's servers.",
+        "unread": "This server's models could not be read. Try again in a moment."
     }
 }

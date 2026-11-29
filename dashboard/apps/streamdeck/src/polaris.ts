@@ -20,6 +20,7 @@ import {
 } from "../../../packages/core/src/instance-fallback";
 import os from "node:os";
 import { SseReader } from "./sse";
+import { pinnedFetch } from "../../../packages/core/src/pinned-fetch";
 import { deviceIdentity } from "../../../packages/core/src/device-identity-node";
 
 /** One entry of the catalogue, as `GET /api/deck/actions` hands it out. */
@@ -253,7 +254,11 @@ export class PolarisClient {
             failover = createFailover({
                 primary: credentials.address,
                 instance: credentials.instance,
-                fetch: (url, options) => this.fetcher(url, options)
+                // A local address answers with the instance's own CA, pinned to
+                // the one learned over the usual address; nothing to install.
+                fetch: pinnedFetch(credentials.address, credentials.instance, (url, options) =>
+                    this.fetcher(url, options)
+                )
             });
             this.#failovers.set(key, failover);
         }

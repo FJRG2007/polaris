@@ -21,7 +21,8 @@ export default async function MailPrivacyPage() {
     const accounts = await listAccountViews(user.id, await mailShelfFor(user.id));
     if (accounts.length === 0) return <NoMailboxes what="privacy" />;
 
-    const trusted: Record<string, string[]> = {};
-    for (const account of accounts) trusted[account.id] = await listTrustedSenders(account.id);
+    const trusted = Object.fromEntries(
+        await Promise.all(accounts.map(async (account) => [account.id, await listTrustedSenders(account.id)] as const))
+    );
     return <PrivacyView accounts={accounts} trusted={trusted} />;
 }

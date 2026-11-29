@@ -1343,5 +1343,10 @@
         "memory": "Memoria",
         "server": "Servidor",
         "notMeasured": "Sin medir"
+    },
+    "models": {
+        "heading": "Modelos para Polar",
+        "hint": "Los modelos descargados aquí responden en Polar a quienes pueden usar los servidores de esta instalación.",
+        "unread": "No se pudieron leer los modelos de este servidor. Vuelve a intentarlo en un momento."
     }
 }

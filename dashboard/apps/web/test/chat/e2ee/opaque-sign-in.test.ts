@@ -232,7 +232,7 @@ describe("the switches", () => {
     it("has the password lock on with nothing set, and passkey locks still behind the chat flag", async () => {
         delete process.env.POLARIS_INTERNAL_CHAT_E2EE;
         const { chatE2eeEnabled, passwordLockEnabled } = await import("@/lib/chat/e2ee/flag");
-        expect(chatE2eeEnabled()).toBe(false);
+        expect(await chatE2eeEnabled()).toBe(false);
         expect(passwordLockEnabled()).toBe(true);
         // The sign-in route exists: a malformed body is a 400, not a 404.
         expect((await post("/api/e2ee/sign-in", { op: "sign-in-start" })).status).toBe(400);

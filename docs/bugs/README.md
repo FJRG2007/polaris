@@ -83,4 +83,11 @@ Security findings are not kept here; they live in
 | BUG-0074 | A Chat reply that asks the person a question is sent back by Enigma, and a second, odd answer follows | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/acp/pipe-commands.ts | 2026-11-28 |
 | BUG-0075 | Polaris's update list shows changes that belong to a device plugin with its own update | Updates | Fixed, watching | dashboard/packages/core/src/changelog.ts | 2026-11-28 |
 | BUG-0076 | The "Polaris for phones" card on Downloads takes seconds to show its files | Downloads | Fixed, watching | dashboard/packages/ui/src/downloads/account/app-releases.ts | 2026-11-28 |
+| BUG-0076 | The Stream 100's screen turns blocky whenever it redraws, and its page does not follow the device | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-11-28 |
+| BUG-0077 | Add a successor accepts your own additional address, says nobody matches, and still sends a code | Account | Fixed, watching | dashboard/apps/web/src/lib/successor-service.ts | 2026-11-28 |
+| BUG-0078 | A dialog form opens again holding what was typed the last time | UI | Fixed, watching | dashboard/packages/ui/src/lib/use-reset-on-open.ts | 2026-11-28 |
 | BUG-0079 | Polar and app commands still run in a chat with advanced privacy or end-to-end encryption, and an approval shows as an edit | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/apps-off.ts | 2026-11-28 |
+| BUG-0080 | "More apps" on the Overview rail opens the search instead of the app menu | Navigation | Fixed, watching | dashboard/apps/web/src/components/favorite-apps.tsx | 2026-11-28 |
+| BUG-0081 | Mail says "Inbox 1" and the inbox shows nothing new | Mail | Fixed, watching | dashboard/apps/web/src/lib/mailbox/sync.ts | 2026-11-28 |
+| BUG-0082 | The Stream 100's screen turns blocky whenever it redraws, and its page does not follow the device | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-11-28 |
+| BUG-0083 | A NAS that renamed itself was refused as a stranger, and reported as unreachable | Storage | Fixed, watching | dashboard/apps/web/src/lib/storage-whereabouts/identity.ts | 2026-11-29 |

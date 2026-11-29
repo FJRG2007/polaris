@@ -21,7 +21,8 @@ export default async function MailJunkPage() {
     const accounts = await listAccountViews(user.id, await mailShelfFor(user.id));
     if (accounts.length === 0) return <NoMailboxes what="junk" />;
 
-    const learning: Record<string, { junk: number; good: number; words: number }> = {};
-    for (const account of accounts) learning[account.id] = await spamLearning(account.id);
+    const learning = Object.fromEntries(
+        await Promise.all(accounts.map(async (account) => [account.id, await spamLearning(account.id)] as const))
+    );
     return <JunkView accounts={accounts} learning={learning} />;
 }

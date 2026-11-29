@@ -237,4 +237,55 @@ describe("the way out of the page", () => {
         expect(guide?.href).toContain("/es/docs/troubleshooting/");
         expect(guide?.textContent).toBe("Cómo solucionarlo");
     });
+
+    describe("moving signed in", () => {
+        const origin = "https://lan-192-168-1-2.example.com";
+        let submitted: HTMLFormElement[];
+
+        beforeEach(() => {
+            submitted = [];
+            vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(function (this: HTMLFormElement) {
+                submitted.push(this);
+            });
+            window.sessionStorage.clear();
+        });
+
+        function holdTicket(forOrigin: string, expiresAt = Date.now() + 60_000) {
+            window.sessionStorage.setItem(
+                "polaris.handoff",
+                JSON.stringify({ at: Date.now(), tickets: { [forOrigin]: { ticket: "t.k", expiresAt } } })
+            );
+        }
+
+        it("posts the ticket to a proven address, with the page it was on", async () => {
+            holdTicket(origin);
+            await open([here, origin], { [origin]: "signed" });
+            expect(submitted).toHaveLength(1);
+            const form = submitted[0]!;
+            expect(form.method.toLowerCase()).toBe("post");
+            expect(form.action).toBe(`${origin}/api/instance/handoff/redeem`);
+            const fields = Object.fromEntries(new FormData(form).entries());
+            expect(fields).toEqual({ ticket: "t.k", to: "/s/share-token?key=value" });
+        });
+
+        it("never sends a ticket to an address that did not prove itself", async () => {
+            holdTicket(origin);
+            await open([here, origin], { [origin]: "stranger" });
+            expect(submitted).toHaveLength(0);
+        });
+
+        it("never sends one to a local-certificate address it could not ask", async () => {
+            holdTicket("https://polaris.local");
+            await open([here, "https://polaris.local"], {});
+            expect(submitted).toHaveLength(0);
+            expect(offered()?.getAttribute("href")).toBe("https://polaris.local");
+        });
+
+        it("stays with the link when the ticket is out of date", async () => {
+            holdTicket(origin, Date.now() - 1);
+            await open([here, origin], { [origin]: "signed" });
+            expect(submitted).toHaveLength(0);
+            expect(offered()?.getAttribute("href")).toBe(`${origin}/s/share-token?key=value`);
+        });
+    });
 });
