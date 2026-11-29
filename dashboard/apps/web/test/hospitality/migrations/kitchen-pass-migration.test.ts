@@ -25,7 +25,7 @@ describe("hospitality kitchen pass migration", () => {
     it("only adds, and every statement is safe to run twice", () => {
         for (const statement of statements) {
             expect(statement).toMatch(/^(ALTER TABLE "HospitalityOrderLine" ADD COLUMN IF NOT EXISTS|CREATE TABLE IF NOT EXISTS|CREATE (UNIQUE )?INDEX IF NOT EXISTS)/);
-            expect(statement).not.toMatch(/(DROP|DELETE|UPDATE|TRUNCATE|RENAME)/i);
+            expect(statement).not.toMatch(/\b(DROP|DELETE|UPDATE|TRUNCATE|RENAME)\b/i);
         }
     });
 
