@@ -164,7 +164,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                         ) : null}
                         {manager && menu && menu.venues.length > 0 ? (
                             // With no category yet a product has nowhere to go: the button opens the category first instead of sitting disabled.
-                            <Button className={TOUCH} data-primary-action onClick={() => (menu.categories.length ? setEditing("new") : setEditingCategory("new"))}>
+                            <Button className={TOUCH} onClick={() => (menu.categories.length ? setEditing("new") : setEditingCategory("new"))}>
                                 <Plus aria-hidden /> {t("menu.newProduct")}
                             </Button>
                         ) : null}
