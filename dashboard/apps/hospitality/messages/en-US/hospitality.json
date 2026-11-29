@@ -211,6 +211,8 @@
         "depth": "Depth",
         "chairs": "Chairs",
         "editHint": "Tap a table to change it, drag it to move it.",
+        "spaceOut": "Space out tables",
+        "overlap": "Some tables overlap. Move them apart or tap Space out tables.",
         "dirtyFor": "Needs cleaning, {count} min",
         "markClean": "Mark clean",
         "quick": "Quick actions",

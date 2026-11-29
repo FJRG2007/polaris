@@ -54,7 +54,7 @@ export interface Chair {
     readonly cy: number;
 }
 
-interface TableBox {
+export interface TableBox {
     readonly x: number;
     readonly y: number;
     readonly width: number;

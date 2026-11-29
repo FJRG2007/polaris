@@ -211,6 +211,8 @@
         "depth": "Fondo",
         "chairs": "Sillas",
         "editHint": "Toca una mesa para cambiarla, arrástrala para moverla.",
+        "spaceOut": "Separar mesas",
+        "overlap": "Hay mesas encima de otras. Sepáralas o toca Separar mesas.",
         "dirtyFor": "Por limpiar, {count} min",
         "markClean": "Ya limpia",
         "quick": "Acciones rápidas",
