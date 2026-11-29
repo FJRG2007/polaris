@@ -103,3 +103,4 @@ Security findings are not kept here; they live in
 | BUG-0093 | Trying a failed Polar answer again forgets what it asked, and offers the model that failed | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx | 2026-11-29 |
 | BUG-0095 | A message in an end-to-end encrypted chat takes longer to send than in a normal one | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/mls-client.ts | 2026-11-29 |
 | BUG-0094 | A one-to-one chat's safety number is never worked out, and Try again changes nothing | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/account-key-client.ts | 2026-11-29 |
+| BUG-0101 | A known NAS is refused as "not the device Polaris knows" after an update | Storage | Fixed, watching | dashboard/mdns/Dockerfile | 2026-11-29 |

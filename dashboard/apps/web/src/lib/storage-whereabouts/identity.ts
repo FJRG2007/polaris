@@ -181,14 +181,22 @@ export function compareIdentity(
     const nameConflicts = Boolean(wasName && nowName && wasName !== nowName);
 
     if (agree === 0) {
-        // Nothing hard agreed. A hard fact that disagreed is enough to say no;
-        // a name that disagrees on its own is too (it is a different server
-        // saying so); anything else is simply not known.
-        if (conflict > 0 || nameConflicts) return "different";
+        // Nothing hard agreed. A name that disagrees is a different server
+        // saying so. A hard fact that disagreed under the same name is one of
+        // the honest changes when the other fact still agrees - and when that
+        // other fact could not be read this time, it is not known either way.
+        if (nameConflicts) return "different";
+        if (conflict > 0) return nameAgrees && unread(wasHard, nowHard) ? "unknown" : "different";
         return "unknown";
     }
     if (conflict === 0) return "same";
     return nameAgrees ? "same" : "different";
+}
+
+/** Whether a hard fact that was remembered is missing from what answers now:
+ *  the neighbour table could not be read, or the server sent no GUID. */
+function unread(was: DeviceIdentity, now: DeviceIdentity): boolean {
+    return (["mac", "serverGuid"] as const).some((key) => Boolean(was[key]) && !now[key]);
 }
 
 function nameOf(identity: DeviceIdentity): string | undefined {
