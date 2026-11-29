@@ -22,6 +22,7 @@ import { answering, callServer } from "@/lib/chat/call-server";
 import { probeTcpPort, publicProbeHost } from "@/lib/net/port-probe";
 import { CALL_PORTS, CALL_TCP_PORT, type CallPortsReading } from "@/lib/chat/call-ports";
 import { callAddressFacts } from "@/lib/chat/call-address-watch";
+import { addressOwner } from "@/lib/net/address-owner";
 
 /** Where the proof is kept once there is any. A setting rather than a row: it is
  *  one fact about this deployment, and it outlives every call it was learned in. */
@@ -34,11 +35,15 @@ const PROBE_EVERY_MS = 30_000;
 
 /** When the last knock went out, per process. A rate limit, not a record. */
 let probedAt = 0;
+/** What the last knock found at the address, held with the rate limit so the
+ *  polls between two knocks keep saying it. */
+let otherSeen = false;
 
 /** Forget the rate limit. For a test that is a different deployment every case;
  *  nothing in the app calls it. */
 export function forgetProbe(): void {
     probedAt = 0;
+    otherSeen = false;
 }
 
 /**
@@ -77,7 +82,8 @@ export async function readCallPorts(probe = false): Promise<CallPortsReading> {
         publicIp: address.current,
         askedAt: address.startedAt,
         addressStale: address.stale,
-        relayed: address.relayed
+        relayed: address.relayed,
+        otherMachine: otherSeen
     };
 
     // Nothing here is about a server somebody else runs, and nothing can be
@@ -99,7 +105,15 @@ export async function readCallPorts(probe = false): Promise<CallPortsReading> {
     if (Date.now() - probedAt < PROBE_EVERY_MS) return { ...base, cannotProbe: null };
     probedAt = Date.now();
 
-    if (!(await probeTcpPort(host, CALL_TCP_PORT))) return { ...base, cannotProbe: null };
+    if (!(await probeTcpPort(host, CALL_TCP_PORT))) {
+        otherSeen = false;
+        return { ...base, otherMachine: false, cannotProbe: null };
+    }
+    // An answer proves a forward, not where it leads: behind a router shared with
+    // another Polaris it can land on that one. The same address is asked to sign
+    // as this instance; when it cannot be asked at all, the answer stands as before.
+    otherSeen = (await addressOwner(host)) === "other";
+    if (otherSeen) return { ...base, otherMachine: true, cannotProbe: null };
 
     const at = new Date().toISOString();
     await setSetting(REACHED_AT, at);

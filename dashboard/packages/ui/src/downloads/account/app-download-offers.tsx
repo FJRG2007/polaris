@@ -141,6 +141,17 @@ const DESKTOP_ROWS: readonly PlatformRow[] = [
     { platform: "linux", note: "appImage", has: [".appimage"], guide: "desktop", os: "linux" }
 ];
 
+/**
+ * Polaris Terminal, one installer per system, as `terminal-release.yml` builds
+ * them: `PolarisTerminalSetup.exe`, `PolarisTerminal.dmg` (one universal image
+ * for both kinds of Mac) and `PolarisTerminal-x86_64.AppImage`.
+ */
+const TERMINAL_ROWS: readonly PlatformRow[] = [
+    { platform: "windows", note: "installer", has: [".exe"], guide: "terminal", os: "windows" },
+    { platform: "macos", note: "diskImage", has: [".dmg"], guide: "terminal", os: "macos" },
+    { platform: "linux", note: "appImage", has: [".appimage"], guide: "terminal", os: "linux" }
+];
+
 const EXTENSION_ROWS: readonly PlatformRow[] = [
     // The sources archive WXT writes beside the Firefox package is a zip with
     // "firefox" nowhere in it, but the add-on and the sources both sit on the same
@@ -295,6 +306,26 @@ export function DesktopFilesOffer({
             download={download}
             unreachable={unreachable}
             nothing={t("downloads.noDesktopVersion")}
+        />
+    );
+}
+
+/** Polaris Terminal, one installer per system. */
+export function TerminalFilesOffer({
+    download,
+    unreachable
+}: {
+    download: AppDownload | null;
+    /** The repository, when GitHub could not be asked. */
+    unreachable?: string;
+}) {
+    const t = useTranslations("components");
+    return (
+        <PlatformList
+            rows={TERMINAL_ROWS}
+            download={download}
+            unreachable={unreachable}
+            nothing={t("downloads.noTerminalVersion")}
         />
     );
 }

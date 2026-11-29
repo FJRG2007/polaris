@@ -1,0 +1,369 @@
+/**
+ * The papers a check prints: the bill brought to the table, the receipt
+ * handed over once it is paid, the order a station cooks from, the Z that
+ * closes a shift, and the test page that proves a printer is the one it was
+ * added as.
+ *
+ * Pure: the caller passes the rows and the words, already translated, and the
+ * printer layer lays them out (print-contract.ts). Amounts are cents; the
+ * totals come from `orderTotals`, the same sums the screen and the Z use, so
+ * the paper never disagrees with the till.
+ */
+
+import type { ShiftReport } from "./cash";
+import type { Discount, PricedModifier } from "./pricing";
+import type { TicketDocumentInput } from "./print-contract";
+import { discountOf, lineGross, lineTotal, orderTotals } from "./pricing";
+import { methodKey } from "./till-schemas";
+
+export interface VenueHeader {
+    readonly name: string;
+    readonly businessName: string;
+    readonly taxId: string;
+    readonly address: string;
+    readonly currency: string;
+    readonly footer: string;
+}
+
+export interface PrintLine {
+    readonly id: string;
+    readonly name: string;
+    readonly quantity: number;
+    readonly unitPrice: number;
+    readonly taxRateBp: number;
+    readonly modifiers: readonly PricedModifier[];
+    readonly discount: Discount | null;
+    readonly note: string;
+    readonly course: number;
+    readonly station: string;
+    readonly status: string;
+    /** The guest it is for, 0 or absent when shared. */
+    readonly seat?: number;
+    /** Set on a remake: the kitchen sees it is the same dish again. */
+    readonly remakeOf?: string | null;
+}
+
+export interface PrintOrder {
+    readonly ticketNo: string | null;
+    /** The table's name, or the order's label for a counter or takeaway order. */
+    readonly place: string;
+    /** A takeaway's number, the one the customer is called by; null at a table. */
+    readonly pickupNo?: number | null;
+    readonly covers: number;
+    readonly waiterName: string;
+    readonly note: string;
+    readonly discount: Discount | null;
+    readonly taxIncluded: boolean;
+    readonly lines: readonly PrintLine[];
+    /** What the guests said they cannot eat, already named in the ticket's language. */
+    readonly allergies?: readonly string[];
+    readonly payments: ReadonlyArray<{ readonly method: string; readonly amount: number; readonly rounding: number; readonly tip: number; readonly tendered: number | null }>;
+}
+
+export interface TicketWords {
+    readonly receiptTitle: string;
+    readonly billTitle: string;
+    readonly ticket: string;
+    readonly date: string;
+    readonly table: string;
+    readonly covers: string;
+    readonly waiter: string;
+    readonly note: string;
+    readonly paidSoFar: string;
+    readonly due: string;
+    readonly discount: string;
+    readonly rounding: string;
+    /** "ALLERGY: Nuts, Milk" on a station's paper; absent prints nothing. */
+    readonly allergy?: (list: string) => string;
+    /** "IVA 10 %": the rate is passed already formatted. */
+    readonly tax: (rate: string) => string;
+    readonly method: (method: string) => string;
+    readonly course: (course: number) => string;
+    /** "Seat 2", on a station order; left out, no seat is printed. */
+    readonly seat?: (seat: number) => string;
+    /** "REMAKE", printed before a remade line's name. */
+    readonly remake?: string;
+    /** "Order", the label of a takeaway's number; left out, it prints as the table. */
+    readonly pickup?: string;
+    /** "TAKEAWAY", printed over the number on a station order. */
+    readonly takeaway?: string;
+}
+
+/** The number a takeaway is called by, large on its own line (empty at a table). */
+function pickupBanner(order: PrintOrder): NonNullable<TicketDocumentInput["header"]> {
+    return order.pickupNo ? [{ text: `#${order.pickupNo}`, bold: true, large: true, align: "center" }] : [];
+}
+
+export function header(venue: VenueHeader, title: string): NonNullable<TicketDocumentInput["header"]> {
+    return [
+        { text: venue.businessName || venue.name, bold: true, align: "center" },
+        ...(venue.businessName && venue.businessName !== venue.name ? [{ text: venue.name, align: "center" as const }] : []),
+        ...(venue.taxId ? [{ text: venue.taxId, align: "center" as const }] : []),
+        ...venue.address.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 4).map((text) => ({ text, align: "center" as const })),
+        { text: title, bold: true, large: true, align: "center" }
+    ];
+}
+
+function footer(venue: VenueHeader): TicketDocumentInput["footer"] {
+    return venue.footer ? venue.footer.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 6).map((text) => ({ text, align: "center" as const })) : [];
+}
+
+function when(locale: string, at: Date): string {
+    return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(at);
+}
+
+function percent(locale: string, rateBp: number): string {
+    return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(rateBp / 10_000);
+}
+
+function paymentMethod(method: string): "cash" | "card" | "other" {
+    return method === "cash" || method === "card" ? method : "other";
+}
+
+/** The lines that count on a bill or a receipt: what was ordered and not voided. */
+function billed(order: PrintOrder): PrintLine[] {
+    return order.lines.filter((l) => l.status !== "void");
+}
+
+function pricedLines(lines: readonly PrintLine[]): NonNullable<TicketDocumentInput["lines"]> {
+    return lines.map((l) => {
+        const discount = discountOf(lineGross(l), l.discount);
+        return {
+            quantity: l.quantity,
+            name: l.name,
+            unitPrice: l.unitPrice,
+            total: lineTotal(l),
+            modifiers: l.modifiers.map((m) => ({ label: m.name, amount: m.price })),
+            ...(discount > 0 ? { discount: { label: l.discount?.reason || "-", amount: -discount } } : {})
+        };
+    });
+}
+
+function totalsOf(order: PrintOrder, words: TicketWords, locale: string) {
+    const lines = billed(order);
+    const totals = orderTotals(lines, order.discount, order.taxIncluded);
+    return {
+        totals,
+        printed: {
+            subtotal: totals.subtotal,
+            discounts: totals.orderDiscount > 0 ? [{ label: order.discount?.reason || words.discount, amount: -totals.orderDiscount }] : [],
+            total: totals.total,
+            taxes: totals.taxes.map((tax) => ({ label: words.tax(percent(locale, tax.rateBp)), rateBp: tax.rateBp, base: tax.base, amount: tax.amount }))
+        }
+    };
+}
+
+function placeMeta(order: PrintOrder, words: TicketWords) {
+    return [
+        ...(order.place ? [{ label: order.pickupNo && words.pickup ? words.pickup : words.table, value: order.place }] : []),
+        ...(order.covers > 0 ? [{ label: words.covers, value: String(order.covers) }] : []),
+        ...(order.waiterName ? [{ label: words.waiter, value: order.waiterName }] : [])
+    ];
+}
+
+export interface OrderTicketInput {
+    readonly venue: VenueHeader;
+    readonly order: PrintOrder;
+    readonly locale: string;
+    readonly at: Date;
+    readonly words: TicketWords;
+}
+
+/** The bill ("la cuenta"): what is owed, and what part of it is already paid. */
+export function billTicket(input: OrderTicketInput): TicketDocumentInput {
+    const { venue, order, words, locale } = input;
+    const { totals, printed } = totalsOf(order, words, locale);
+    const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
+    return {
+        version: 1,
+        kind: "bill",
+        currency: venue.currency,
+        locale,
+        header: header(venue, words.billTitle),
+        meta: [{ label: words.date, value: when(locale, input.at) }, ...placeMeta(order, words)],
+        lines: pricedLines(billed(order)),
+        totals: printed,
+        rows: paid > 0
+            ? [{ label: words.paidSoFar, amount: -paid }, { label: words.due, amount: Math.max(0, totals.total - paid), bold: true }]
+            : [],
+        footer: footer(venue)
+    };
+}
+
+/** The change handed back: what was tendered in cash over what it paid, tip included. */
+export function changeOf(payments: PrintOrder["payments"]): number {
+    return payments.reduce((s, p) => s + (p.method === "cash" && p.tendered !== null ? Math.max(0, p.tendered - p.amount - p.tip) : 0), 0);
+}
+
+/**
+ * The receipt (simplified invoice) of a paid check: the lines, the taxes in
+ * the total, how it was paid, the tip and the change. A cash payment kicks the
+ * drawer on the first copy only; a reprint never opens it.
+ */
+export function receiptTicket(input: OrderTicketInput & { readonly kickDrawer: boolean }): TicketDocumentInput {
+    const { venue, order, words, locale } = input;
+    const { printed } = totalsOf(order, words, locale);
+    const tip = order.payments.reduce((s, p) => s + p.tip, 0);
+    const change = changeOf(order.payments);
+    const rounding = order.payments.reduce((s, p) => s + p.rounding, 0);
+    return {
+        version: 1,
+        kind: "receipt",
+        currency: venue.currency,
+        locale,
+        header: [...header(venue, words.receiptTitle), ...pickupBanner(order)],
+        meta: [
+            ...(order.ticketNo ? [{ label: words.ticket, value: order.ticketNo }] : []),
+            { label: words.date, value: when(locale, input.at) },
+            ...placeMeta(order, words)
+        ],
+        lines: pricedLines(billed(order)),
+        totals: { ...printed, ...(tip > 0 ? { tip } : {}), ...(change > 0 ? { change } : {}) },
+        payments: order.payments.map((p) => ({ method: paymentMethod(p.method), label: words.method(p.method), amount: p.amount + p.tip })),
+        rows: rounding !== 0 ? [{ label: words.rounding, amount: rounding }] : [],
+        footer: footer(venue),
+        openDrawer: input.kickDrawer && order.payments.some((p) => p.method === "cash")
+    };
+}
+
+export interface KitchenTicketInput {
+    readonly stationName: string;
+    readonly order: PrintOrder;
+    /** The lines just fired to this station. */
+    readonly lines: readonly PrintLine[];
+    readonly locale: string;
+    readonly at: Date;
+    readonly words: TicketWords;
+}
+
+/**
+ * The order a station cooks from ("comanda"): the table large, no prices,
+ * the lines grouped by course with their options and notes. It beeps on a
+ * printer that has a buzzer.
+ */
+export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
+    const { order, words, locale } = input;
+    const lines = [...input.lines].sort((a, b) => a.course - b.course);
+    return {
+        version: 1,
+        kind: "kitchen",
+        currency: "EUR",
+        locale,
+        header: [
+            { text: input.stationName, bold: true, align: "center" },
+            ...(order.pickupNo && words.takeaway ? [{ text: words.takeaway, bold: true, align: "center" as const }] : []),
+            { text: order.place || "-", bold: true, large: true, align: "center" },
+            ...(order.allergies?.length && words.allergy ? [{ text: words.allergy(order.allergies.join(", ")).slice(0, 500), bold: true, large: true, align: "center" as const }] : [])
+        ],
+        meta: [
+            { label: words.date, value: when(locale, input.at) },
+            ...(order.covers > 0 ? [{ label: words.covers, value: String(order.covers) }] : []),
+            ...(order.waiterName ? [{ label: words.waiter, value: order.waiterName }] : []),
+            ...(order.note ? [{ label: words.note, value: order.note.slice(0, 200) }] : [])
+        ],
+        lines: lines.map((l) => ({
+            quantity: l.quantity,
+            name: [l.remakeOf && words.remake ? `${words.remake}:` : "", l.name, l.seat && words.seat ? `(${words.seat(l.seat)})` : ""].filter(Boolean).join(" ").slice(0, 500),
+            unitPrice: 0,
+            total: 0,
+            modifiers: l.modifiers.map((m) => ({ label: m.name, amount: 0 })),
+            course: words.course(l.course),
+            ...(l.note ? { note: l.note.slice(0, 200) } : {})
+        })),
+        buzz: true
+    };
+}
+
+export interface TestPageWords {
+    readonly title: string;
+    readonly printer: string;
+    readonly address: string;
+    readonly paper: string;
+    readonly date: string;
+    readonly works: string;
+    /** Letters the venue's language needs, to see the code page prints them. */
+    readonly sample: string;
+}
+
+/** A page that names the printer it came out of, so the right one is sure to be the till's or the kitchen's. */
+export function testPage(input: { readonly printer: { readonly name: string; readonly address: string; readonly paper: string }; readonly locale: string; readonly at: Date; readonly words: TestPageWords }): TicketDocumentInput {
+    const { printer, words, locale } = input;
+    return {
+        version: 1,
+        kind: "report",
+        currency: "EUR",
+        locale,
+        header: [{ text: words.title, bold: true, large: true, align: "center" }],
+        meta: [
+            { label: words.printer, value: printer.name },
+            { label: words.address, value: printer.address },
+            { label: words.paper, value: `${printer.paper} mm` },
+            { label: words.date, value: when(locale, input.at) }
+        ],
+        footer: [{ text: words.works, align: "center" }, { text: words.sample, align: "center" }]
+    };
+}
+
+const clip = (text: string) => text.slice(0, 500);
+
+/** The words of a shift paper: a `till.*` message, with its values. */
+export type ShiftSay = (key: string, values?: Record<string, string | number>) => string;
+
+export interface ShiftTicketInput {
+    readonly venue: VenueHeader;
+    readonly locale: string;
+    readonly report: ShiftReport;
+    readonly shift: { readonly zNumber: number; readonly openedAt: Date; readonly closedAt: Date; readonly openedByName: string; readonly closedByName: string; readonly counted: number; readonly expected: number };
+    /** Checks left open at the close, taken by the next shift. */
+    readonly carried: { readonly count: number; readonly due: number };
+    readonly copy: boolean;
+    readonly say: ShiftSay;
+}
+
+/**
+ * The Z report on paper: the same rows the screen shows, in the same order,
+ * with the count, the difference, and the checks the next shift takes over.
+ */
+export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
+    const { report, shift, say, locale } = input;
+    const method = (m: string) => say(`pay.methods.${methodKey(m)}`);
+    const rows: NonNullable<TicketDocumentInput["rows"]> = [
+        { label: `${say("till.orders")}: ${report.orders}` },
+        { label: say("till.sales"), amount: report.sales, bold: true },
+        ...report.byMethod.map((m) => ({ label: method(m.method), amount: m.amount })),
+        ...report.settled.map((s) => ({ label: say("till.settled", { method: method(s.method) }), amount: s.amount })),
+        ...report.refunds.map((r) => ({ label: say("till.refunds", { method: method(r.method) }), amount: -r.amount })),
+        ...(report.refunded ? [{ label: say("till.net"), amount: report.net, bold: true }] : []),
+        ...(report.walkouts.count ? [{ label: say("till.walkouts", { count: report.walkouts.count }), amount: report.walkouts.lost }] : []),
+        ...(report.unconfirmed.count ? [{ label: say("till.unconfirmed", { count: report.unconfirmed.count }), amount: -report.unconfirmed.amount, bold: true }] : []),
+        ...(report.offlineRefused ? [{ label: say("till.offlineRefused", { count: report.offlineRefused }), bold: true }] : []),
+        { label: say("till.discounts"), amount: report.discounts },
+        { label: say("till.tips"), amount: report.tips },
+        ...report.tipsBy.map((x) => ({ label: `- ${x.name || say("till.tipsNobody")}`, amount: x.amount })),
+        ...(report.rounding ? [{ label: say("till.rounding"), amount: report.rounding }] : []),
+        { label: say("till.in"), amount: report.cashIn },
+        { label: say("till.out"), amount: report.cashOut },
+        ...(report.drops.count ? [{ label: say("till.drops", { count: report.drops.count }), amount: report.drops.amount }] : []),
+        ...report.taxes.map((x) => ({ label: say("till.tax", { rate: percent(locale, x.rateBp) }), amount: x.amount })),
+        { label: say("till.expected"), amount: shift.expected },
+        { label: say("till.counted"), amount: shift.counted, bold: true },
+        { label: say(shift.counted - shift.expected < 0 ? "till.short" : "till.over"), amount: Math.abs(shift.counted - shift.expected), bold: true },
+        ...(input.carried.count ? [{ label: say("till.carried", { count: input.carried.count }), amount: input.carried.due }] : [])
+    ];
+    return {
+        version: 1,
+        kind: "report",
+        currency: input.venue.currency,
+        locale,
+        header: [
+            ...header(input.venue, say("till.zTitle", { number: shift.zNumber })).map((h) => ({ ...h, text: clip(h.text) })),
+            ...(input.copy ? [{ text: say("till.zCopy"), align: "center" as const }] : [])
+        ],
+        meta: [
+            { label: say("till.zOpened"), value: clip(`${when(locale, shift.openedAt)} ${shift.openedByName}`.trim()) },
+            { label: say("till.zClosed"), value: clip(`${when(locale, shift.closedAt)} ${shift.closedByName}`.trim()) }
+        ],
+        // A name longer than the paper takes (500) is cut, never the whole Z refused by the printer.
+        rows: rows.slice(0, 200).map((row) => ({ ...row, label: clip(row.label) }))
+    };
+}

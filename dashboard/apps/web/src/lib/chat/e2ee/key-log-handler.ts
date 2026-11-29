@@ -1,15 +1,16 @@
 /**
  * `/api/e2ee/key-log`, as a plain function over a Request so tests drive what
- * the route serves. 404 while `chatE2eeEnabled()` is off.
+ * the route serves. 404 only while sealed chat is off (`sealedChatServed()`):
+ * a pilot and a held rollout serve it too, since a conversation already sealed
+ * keeps sealing while held, and its safety number and key checks need the log.
  *
  * - `proofs`: the logged key of each account named, with its inclusion proof.
  *   With a `channelId`, only accounts that reach a conversation the caller
  *   reaches are answered - anybody else is left out, exactly as one without a
  *   key, the rule `account-keys` follows - so it tells nobody who exists or who
- *   set up encryption. With `recovery: true` instead, only the caller's
- *   recovery custodians and the accounts whose shares the caller holds
- *   (`recoveryPeers`): what the caller's browser checks before it seals a
- *   share to anybody. Without either, only the caller's own account.
+ *   set up encryption. `recovery: true` (organisation recovery, removed in
+ *   VULN-0056) answers no accounts at all. Without either, only the caller's
+ *   own account.
  * - `own`: every entry of the caller's own account, for its browsers to
  *   monitor.
  *
@@ -20,11 +21,10 @@
 
 import { z } from "zod";
 import * as keyLog from "./key-log";
-import { chatE2eeAccounts } from "./flag";
+import { sealedChatServed } from "./flag";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { channelAccess } from "@/lib/chat/access";
-import { recoveryPeers } from "./recovery-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -96,7 +96,7 @@ export function encodeAnswer(answer: keyLog.LogAnswer) {
 }
 
 export async function handleKeyLog(request: Request): Promise<Response> {
-    if (!(await chatE2eeAccounts())) return json({ error: "Not found" }, 404);
+    if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);
@@ -120,10 +120,8 @@ async function answer(userId: string, body: KeyLogBody): Promise<keyLog.LogAnswe
     if (body.op === "own") return keyLog.ownEntries(userId, seen);
     const distinct = [...new Set(body.userIds)];
     const { channelId } = body;
-    if (body.recovery) {
-        const peers = await recoveryPeers(userId);
-        return keyLog.keyProofs(distinct.filter((id) => peers.has(id)), seen);
-    }
+    // Organisation recovery is gone: no account vouches for another's custodians.
+    if (body.recovery) return keyLog.keyProofs([], seen);
     if (!channelId) return keyLog.keyProofs(distinct.filter((id) => id === userId), seen);
     const callerReaches = await channelAccess({ id: userId }, channelId);
     const reach = callerReaches ? await Promise.all(distinct.map((id) => channelAccess({ id }, channelId))) : [];

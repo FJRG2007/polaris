@@ -66,8 +66,8 @@ mod provider;
 
 pub use journal::{Journal, StoreChange};
 pub use member::{
-    CommitOutput, GroupMember, Member, Processed, ProcessedKind, CONTENT_SIGNATURE_LABEL,
-    INLINE_TREE_BYTES, MAX_COMMIT_BYTES,
+    exposure_budget, CommitOutput, GroupMember, Member, Processed, ProcessedKind,
+    CONTENT_SIGNATURE_LABEL, INLINE_TREE_BYTES, MAX_COMMIT_BYTES, PATH_CIPHERTEXT_BYTES,
 };
 pub use openmls_memory_storage::MemoryStorage;
 pub use provider::{Provider, SeededRand};

@@ -31,7 +31,6 @@ import * as keyLog from "@/lib/chat/e2ee/key-log-client";
 import * as passwordWorker from "@/lib/chat/e2ee/password-worker-client";
 import { platformSealedStore } from "@polaris/chat-crypto/platform-store";
 import { platformKeyWrap } from "@/lib/chat/e2ee/platform-key-wrap";
-import * as recoveryClient from "@/lib/chat/e2ee/recovery-client";
 
 const ROUTE = "/api/e2ee/keys";
 /** The first key version of an account. Rotation is a later phase. */
@@ -147,7 +146,28 @@ export type PairSafety =
     | { readonly kind: "no-key" }
     /** The key the server handed out is not the one its own key log vouches for. */
     | { readonly kind: "unlogged" }
-    | { readonly kind: "unavailable" };
+    /** This account has published no key yet - it was never set up from a browser - so there is no half of its own. */
+    | { readonly kind: "own-no-key" }
+    /** Not worked out right now, and why (`SafetyTrouble`); absent from a caller that cannot tell. */
+    | { readonly kind: "unavailable"; readonly reason?: SafetyTrouble };
+
+/**
+ * Why a safety number could not be worked out: `off` the server serves no
+ * sealed chat or key log (404), `update-app` this Polaris app is too old for
+ * sealed chat (426), `busy` too many asks in a short while (429), `failed`
+ * anything else - the network, a server error - which a retry may end.
+ */
+export type SafetyTrouble = "off" | "update-app" | "busy" | "failed";
+
+/** The trouble an HTTP status means; 0 is a request that never got an answer. */
+export function troubleOf(status: number | undefined): SafetyTrouble {
+    if (status === 404) return "off";
+    if (status === 426) return "update-app";
+    if (status === 429) return "busy";
+    return "failed";
+}
+
+const unavailable = (status?: number): PairSafety => ({ kind: "unavailable", reason: troubleOf(status) });
 
 /**
  * The safety number (design 4.6) between this account and `peerId`, from the
@@ -157,18 +177,23 @@ export type PairSafety =
  * browser's key memory on the way, so a change shows in the conversation.
  */
 export async function pairSafetyNumber(channelId: string, peerId: string): Promise<PairSafety> {
-    const state = await keyState();
-    const mine = state ? publishedOf(state) : null;
-    if (!state || !mine) return { kind: "unavailable" };
+    const asked = await post<KeyState>({ op: "state" });
+    const state = asked.data;
+    if (!state) return unavailable(asked.status);
+    // An account that never got a key (no sign-in since sealed chat came) has no half of its own
+    // to put in the number: that is set up from here (`setUpAccountKey`), never ended by a retry.
+    const mine = publishedOf(state);
+    if (!mine) return { kind: "own-no-key" };
     try {
         // Twice at most: a key the peer rotated between the two asks differs from the log's latest once, not again.
         for (let attempt = 0; ; attempt++) {
-            const theirs = await peerKeys.fetchPeerKeys(channelId, peerId);
-            if (!theirs) return { kind: "unavailable" };
+            const served = await peerKeys.fetchPeerKeys(channelId, peerId);
+            const theirs = served.pair;
+            if (!theirs) return unavailable(served.status);
             if (theirs === "none") return { kind: "no-key" };
             const peerKeysBytes = { signPublicKey: fromText(theirs.signPublicKey), hpkePublicKey: fromText(theirs.hpkePublicKey) };
             const logged = await keyLog.askLog(state.userId, { op: "proofs", channelId, userIds: [peerId] });
-            if (logged.kind === "unavailable") return { kind: "unavailable" };
+            if (logged.kind === "unavailable") return unavailable(logged.status);
             if (logged.kind === "failed") return { kind: "unlogged" };
             if (!keyLog.entryMatches(logged.entries.find((e) => e.userId === peerId), null, peerKeysBytes)) {
                 if (attempt === 0) continue;
@@ -177,7 +202,29 @@ export async function pairSafetyNumber(channelId: string, peerId: string): Promi
             return await readyPair(state.userId, mine, peerId, theirs, peerKeysBytes);
         }
     } catch {
-        return { kind: "unavailable" };
+        return unavailable();
+    }
+}
+
+/**
+ * This account's first key, made in this browser as a sign-in would make it
+ * (`reachableKey`) and kept behind its device lock; the password lock is
+ * sealed from this copy at the next password sign-in. For a signed-in account
+ * that never got one. True once the account has a key, whoever made it.
+ */
+export async function setUpAccountKey(): Promise<boolean> {
+    let held: HeldKey | null = null;
+    try {
+        const state = await keyState();
+        if (!state) return false;
+        if (state.accountKey) return true;
+        held = await reachableKey(state);
+        // Refused only because another browser made one first: the account has a key either way.
+        return held !== null || Boolean((await keyState())?.accountKey);
+    } catch {
+        return false;
+    } finally {
+        held?.accountKey.fill(0);
     }
 }
 
@@ -215,7 +262,6 @@ export async function deviceAccountHpke(): Promise<{ hpkePublicKey: Uint8Array; 
     if (!held) return null;
     try {
         const [published, pair] = await Promise.all([account.accountPublicKeys(held.accountKey), account.accountHpkeKeyPair(held.accountKey)]);
-        void recoveryClient.refreshShares(state!.userId, Uint8Array.from(held.accountKey), held.akVersion);
         return { hpkePublicKey: published.hpkePublicKey, hpkePrivateKey: pair.privateKey };
     } finally {
         held.accountKey.fill(0);
@@ -224,12 +270,10 @@ export async function deviceAccountHpke(): Promise<{ hpkePublicKey: Uint8Array; 
 
 async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
     await deviceLock.createDeviceLock(deviceStore(), userId, held.accountKey, held.akVersion);
-    // Its own copy: the caller zeroes held.accountKey as soon as this returns.
-    void recoveryClient.refreshShares(userId, Uint8Array.from(held.accountKey), held.akVersion);
 }
 
 /**
- * A key rebuilt by quorum recovery (recovery-client.ts): kept on this device
+ * A key opened with the personal recovery code (recovery-kit-client.ts): kept on this device
  * only when it is the key the account published and logged, exactly the check
  * the QR hand-over makes. The caller zeroes `accountKey`.
  */

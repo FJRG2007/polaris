@@ -63,6 +63,19 @@ pub const INLINE_TREE_BYTES: usize = 64 * 1024;
 /// rather than built, sent and refused by the route.
 pub const MAX_COMMIT_BYTES: usize = 1024 * 1024;
 
+/// Path ciphertext bytes counted per exposed node: an X-Wing HPKE ciphertext
+/// with its sealed path secret is ~1.17 KB, measured at ~1.2 KB per member
+/// (docs/chat-e2ee-mls.md, row 12); rounded up.
+pub const PATH_CIPHERTEXT_BYTES: usize = 1_200;
+
+/// Exposed nodes a group may hold under a commit limit: half of what the
+/// limit takes in path ciphertexts, the other half left for unmerged leaves,
+/// the tree's own blank parents with filled children and the commit's
+/// leaf, signature and proposals. 436 at [`MAX_COMMIT_BYTES`].
+pub fn exposure_budget(commit_limit: usize) -> u32 {
+    (commit_limit / (2 * PATH_CIPHERTEXT_BYTES)) as u32
+}
+
 /// RFC 9420 appendix C tree math over node indices (leaves even, parents odd).
 mod treemath {
     pub fn level(x: u64) -> u32 {
@@ -400,6 +413,54 @@ impl<S: StorageProvider<CURRENT_VERSION>> Member<S> {
             child = parent;
         }
         Ok(count)
+    }
+
+    /// The resolution atoms of this copy of the tree: every non-blank node
+    /// (an occupied leaf or a full parent) whose parent is blank. A commit's
+    /// path is encrypted once per node in the resolution of each node on the
+    /// committer's copath (RFC 9420, 4.2), the resolutions of one copath are
+    /// disjoint, and each is made of atoms, so no member's commit, external
+    /// join or fill carries more path ciphertexts than this, plus one per
+    /// unmerged leaf (which OpenMLS does not expose). A group one device built
+    /// by adding everyone has one atom per member; a filled tree a handful.
+    pub fn exposed_nodes(&self, group_id: &[u8]) -> Result<u32> {
+        let group = self.load(group_id)?;
+        let tree = group.treesync();
+        let slots = tree.leaves();
+        let width = slots.len() as u64;
+        if width < 2 {
+            return Ok(0);
+        }
+        let blank: std::collections::HashSet<u64> = tree
+            .blank_parents()
+            .map(|index| 2 * u64::from(index.u32()) + 1)
+            .collect();
+        let nodes = 2 * width - 1;
+        let root = treemath::root(nodes);
+        let exposed = |node: u64| node != root && blank.contains(&treemath::parent(node, nodes));
+        let leaves = slots
+            .iter()
+            .enumerate()
+            .filter(|(index, slot)| slot.is_some() && exposed(2 * *index as u64))
+            .count();
+        let parents = tree
+            .full_parents()
+            .filter(|(index, _)| exposed(2 * u64::from(index.u32()) + 1))
+            .count();
+        Ok((leaves + parents) as u32)
+    }
+
+    /// How many more members this device may add to the group before a
+    /// commit through its never-opened members could pass
+    /// [`Member::commit_limit`]: [`exposure_budget`] of the limit less
+    /// [`Member::exposed_nodes`], never below zero. A newcomer past it is not
+    /// added; it joins by its own external commit when it opens the
+    /// conversation, which fills its path. Without this bound a group grown
+    /// past some 870 members whose devices never opened has no commit under
+    /// the limit, and every removal, fill or join in it is refused.
+    pub fn add_headroom(&self, group_id: &[u8]) -> Result<u32> {
+        let budget = exposure_budget(self.commit_limit());
+        Ok(budget.saturating_sub(self.exposed_nodes(group_id)?))
     }
 
     pub fn storage(&self) -> &S {

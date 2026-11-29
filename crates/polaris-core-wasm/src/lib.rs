@@ -341,6 +341,18 @@ impl MlsMember {
         polaris_core::mls::Member::blank_path(&self.inner, group_id).map_err(mls_error)
     }
 
+    /// Non-blank nodes under a blank parent: the most path ciphertexts any commit in the group carries.
+    #[wasm_bindgen(js_name = exposedNodes)]
+    pub fn exposed_nodes(&self, group_id: &[u8]) -> Result<u32, JsValue> {
+        polaris_core::mls::Member::exposed_nodes(&self.inner, group_id).map_err(mls_error)
+    }
+
+    /// Members this device may still add before a commit in the group could pass the limit.
+    #[wasm_bindgen(js_name = addHeadroom)]
+    pub fn add_headroom(&self, group_id: &[u8]) -> Result<u32, JsValue> {
+        polaris_core::mls::Member::add_headroom(&self.inner, group_id).map_err(mls_error)
+    }
+
     pub fn members(&self, group_id: &[u8]) -> Result<Vec<MlsGroupMember>, JsValue> {
         polaris_core::mls::Member::members(&self.inner, group_id)
             .map(|members| {

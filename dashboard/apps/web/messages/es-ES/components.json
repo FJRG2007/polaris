@@ -358,6 +358,7 @@
         "calculationLabel": "Copiar {value}",
         "calculationUse": "Usar {value}. Ctrl+C o Cmd+C lo copia.",
         "calculationCopy": "Copiar resultado",
+        "calculationRateMissing": "Sin tipo de cambio {from} -> {to} ahora",
         "clock": {
             "timer": "Iniciar un temporizador de {length}",
             "alarm": "Poner una alarma a las {time}",
@@ -1049,7 +1050,7 @@
             },
             "mdns": {
                 "label": "DNS local",
-                "summary": "Responde a polaris.local en la red."
+                "summary": "Da a esta máquina su nombre .local en la red."
             },
             "mcRouter": {
                 "label": "Router de Minecraft",
@@ -1107,7 +1108,8 @@
             "passkey": "Llave de acceso",
             "emailLink": "Enlace por correo",
             "qrCode": "Código QR",
-            "sso": "Acceso único"
+            "sso": "Acceso único",
+            "addressHandoff": "Traída de otra dirección"
         },
         "secondFactors": {
             "totp": "App de autenticación",
@@ -1134,6 +1136,7 @@
         "unknownLocation": "Lugar desconocido",
         "scannedBy": "Escaneado por",
         "allowedBy": "Permitido por",
+        "movedFrom": "Traída desde",
         "thisDevice": "Este equipo",
         "thisComputer": "Este equipo",
         "machineHint": "El equipo en que se ejecuta",
@@ -1582,7 +1585,8 @@
             "macIntel": "macOS, Intel",
             "linux": "Linux",
             "chromium": "Chrome, Edge, Brave, Opera",
-            "firefox": "Firefox"
+            "firefox": "Firefox",
+            "macos": "macOS"
         },
         "notes": {
             "installer": "Instalador",
@@ -1596,6 +1600,7 @@
         "unreachable": "GitHub no ha respondido ahora mismo, así que no se pueden mostrar los archivos. Prueba en un minuto, o <link>abre la página de versiones</link>.",
         "whatChanged": "Qué ha cambiado",
         "noDesktopVersion": "Aún no está disponible. Para usar Polaris en su propia ventana hoy mismo, instálalo como app más abajo.",
+        "noTerminalVersion": "Aún no está disponible. Los instaladores aparecen aquí, uno por sistema, en cuanto se publique la primera versión.",
         "noExtensionVersion": "Aún no se ha publicado ninguna versión. Los archivos aparecerán aquí, uno por navegador, en cuanto se publique."
     },
     "ruleList": {

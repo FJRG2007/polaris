@@ -8,6 +8,7 @@
  */
 
 import { getTranslations } from "@/lib/i18n/request";
+import { captchaRefusal } from "@/lib/captcha/action-guard";
 import { clientIp, clientUserAgent } from "@/lib/request-context";
 import { validationMessage } from "@/components/i18n/validation-message";
 import { recoveryRequestSchema, recoveryResetSchema, type AccountRecoveryStatus } from "@polaris/core";
@@ -24,9 +25,11 @@ async function formError(message: string | undefined): Promise<string> {
 }
 
 /** Raise the request and hand back the ticket that redeems it once approved. */
-export async function requestRecoveryAction(input: unknown): Promise<{ ticket: string; error?: string }> {
+export async function requestRecoveryAction(input: unknown, proof?: unknown): Promise<{ ticket: string; error?: string }> {
     const parsed = recoveryRequestSchema.safeParse(input);
     if (!parsed.success) return { ticket: "", error: await formError(parsed.error.issues[0]?.message) };
+    const refused = await captchaRefusal(proof, parsed.data.identifier);
+    if (refused) return { ticket: "", error: refused };
     return requestAccountRecovery({
         identifier: parsed.data.identifier,
         answers: parsed.data.answers,

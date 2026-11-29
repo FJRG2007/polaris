@@ -16,6 +16,7 @@
  * a test it is a scripted mock.
  */
 
+import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import { randomUUID } from "node:crypto";
 import { nativeSystemPrompt, type PromptEnvironment } from "@/lib/polar/native/prompt";
 import { readDecision, type HookPayload, type HookSink } from "@/lib/polar/native/hooks";
@@ -101,7 +102,8 @@ export class NativeSession {
 
     /** Continues a conversation read back from a transcript (`resume.ts`). */
     restore(messages: readonly ModelMessage[]): void {
-        this.messages = [...messages];
+        // A transcript cut off mid-tool holds a call with no result.
+        this.messages = withPairedToolCalls([...messages]);
     }
 
     setModel(model: LanguageModel, name: string): void {

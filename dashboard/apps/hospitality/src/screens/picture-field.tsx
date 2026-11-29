@@ -1,13 +1,17 @@
 "use client";
 
 /**
- * A product's or category's picture: chosen through the shared picker (this
- * computer, the phone's camera or gallery, Drive), dropped on the box or pasted. Every picture goes through the crop
- * dialog Polaris uses for every picture (square, resized, WebP, no EXIF) and is
- * stored by the app's own image route; the product keeps the address it gives.
+ * A product's or category's image: chosen from the photos the app ships, from
+ * the web, or through the shared picker (this computer, the phone's camera or
+ * gallery, Drive) - all from one dialog - or dropped on the box or pasted.
+ * Whatever is chosen is stored by the app's own image route and the product
+ * keeps the address it gives, never a remote one: a bundled photo as it is
+ * (already square WebP), anything else through the crop dialog Polaris uses for
+ * every picture (square, resized, WebP, no EXIF).
  */
 
 import { useState } from "react";
+import { ImageLibraryDialog } from "./image-library-dialog";
 import { useHospitalityT } from "./i18n";
 import { ImageUp, X } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
@@ -18,16 +22,21 @@ const { ImageCropDialog } = hostUi.imageCropper;
 const { useChooseFiles } = hostUi.filePicker;
 const ACCEPTED = "image/png,image/jpeg,image/webp,image/gif";
 
-export function PictureField(props: { value: string; onChange: (url: string) => void }) {
+export function PictureField(props: { value: string; onChange: (url: string) => void; /** What the product is called, to search with. */ query?: string }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [choose, picker] = useChooseFiles();
     const [file, setFile] = useState<Blob | null>(null);
     const [busy, setBusy] = useState(false);
     const [over, setOver] = useState(false);
+    const [browsing, setBrowsing] = useState(false);
+    /** The address that failed to load, so the box shows the icon instead of a broken image. */
+    const [failed, setFailed] = useState("");
 
     const take = (blob: Blob | null | undefined) => {
-        if (blob && blob.type.startsWith("image/")) setFile(blob);
+        if (!blob || !blob.type.startsWith("image/")) return;
+        setBrowsing(false);
+        setFile(blob);
     };
 
     const upload = (blob: Blob) => {
@@ -38,6 +47,7 @@ export function PictureField(props: { value: string; onChange: (url: string) => 
                 if (!response.ok || typeof answer.url !== "string") throw new Error(t("picture.failed"));
                 props.onChange(answer.url);
                 setFile(null);
+                setBrowsing(false);
             })
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
             .finally(() => setBusy(false));
@@ -52,20 +62,30 @@ export function PictureField(props: { value: string; onChange: (url: string) => 
             onPaste={(e) => take([...e.clipboardData.items].find((i) => i.type.startsWith("image/"))?.getAsFile())}
         >
             <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
-                {props.value ? <img src={props.value} alt="" className="size-full object-cover" /> : <ImageUp aria-hidden className="size-6 text-muted-foreground" />}
+                {props.value && failed !== props.value ? <img src={props.value} alt="" className="size-full object-cover" onError={() => setFailed(props.value)} /> : <ImageUp aria-hidden className="size-6 text-muted-foreground" />}
             </div>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                <Button size="sm" variant="outline" onClick={() => void choose({ accept: ACCEPTED, title: t("picture.choose") }).then((files) => take(files[0]))}>
+                <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setBrowsing(true)}>
                     <ImageUp aria-hidden /> {t("picture.choose")}
                 </Button>
                 {props.value ? (
-                    <Button size="sm" variant="ghost" onClick={() => props.onChange("")}>
+                    <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" onClick={() => props.onChange("")}>
                         <X aria-hidden /> {t("picture.remove")}
                     </Button>
                 ) : null}
                 <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">{t("picture.hint")}</span>
             </div>
             {picker}
+            {browsing && !file ? (
+                <ImageLibraryDialog
+                    initialQuery={props.query?.trim() ?? ""}
+                    busy={busy}
+                    onLibrary={upload}
+                    onWeb={take}
+                    onDevice={() => void choose({ accept: ACCEPTED, title: t("picture.choose") }).then((files) => take(files[0]))}
+                    onClose={() => setBrowsing(false)}
+                />
+            ) : null}
             {file ? <ImageCropDialog file={file} shape={MENU_PICTURE_CROP} busy={busy} onCancel={() => setFile(null)} onCropped={upload} /> : null}
         </div>
     );

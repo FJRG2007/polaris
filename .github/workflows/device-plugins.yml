@@ -99,7 +99,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs
+      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs
       # A package that changed under a version already published never reaches
       # an app holding that version: refuse it before anything is uploaded.
       - name: Every changed plugin has a new version

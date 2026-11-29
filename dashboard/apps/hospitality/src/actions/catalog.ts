@@ -8,6 +8,7 @@
 
 import { z } from "zod";
 import * as catalog from "../lib/catalog";
+import { ownVenue } from "../lib/audit";
 import { hospitalityT } from "../lib/i18n";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
@@ -15,6 +16,7 @@ import {
     bulkPriceInput,
     categoryInput,
     idInput,
+    COUNTRY,
     importInput,
     productInput,
     venueInput
@@ -25,13 +27,17 @@ const venueQuery = z.object({ venueId: z.string().uuid().nullable() });
 export async function readMenuAction(raw: unknown): Promise<Outcome<{ menu: catalog.MenuView }>> {
     const input = venueQuery.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async () => ({ menu: await catalog.readMenu(input.data.venueId) }));
+    return outcome("hospitality.use", async (user) => {
+        const venueId = user.device ? (input.data.venueId ?? user.venueId ?? null) : input.data.venueId;
+        if (user.device) ownVenue(user, venueId);
+        return { menu: await catalog.readMenu(venueId) };
+    }, "menu");
 }
 
 export async function saveVenueAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = venueInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ id: await catalog.saveVenue(input.data, user.id) }));
+    return outcome("hospitality.manage", async (user) => ({ id: await catalog.saveVenue(input.data, user) }));
 }
 
 export async function saveCategoryAction(raw: unknown): Promise<Outcome<{ id: string }>> {
@@ -63,10 +69,8 @@ export async function setAvailabilityAction(raw: unknown): Promise<Outcome<objec
     const input = availabilityInput.safeParse(raw);
     if (!input.success) return invalid();
     const { productId, venueId, available } = input.data;
-    return outcome(venueId ? "hospitality.use" : "hospitality.manage", async (user) => {
-        await catalog.setAvailability(productId, venueId, available, user.id);
-        return {};
-    });
+    const work = async (user: { id: string }) => (await catalog.setAvailability(productId, venueId, available, user.id), {});
+    return venueId ? outcome("hospitality.use", work, "menu") : outcome("hospitality.manage", work);
 }
 
 export async function bulkPriceAction(raw: unknown): Promise<Outcome<{ changed: number }>> {
@@ -87,13 +91,21 @@ export async function exportCatalogAction(): Promise<Outcome<{ csv: string }>> {
     return outcome("hospitality.manage", async () => ({ csv: await catalog.exportCatalog() }));
 }
 
-/** First run: a venue, a sample menu and a room of tables, in the reader's language. */
-export async function seedSampleAction(): Promise<Outcome<object>> {
+const seedInput = z.object({ country: z.string().trim().toUpperCase().regex(COUNTRY).default("") });
+
+/**
+ * First run: a venue, a sample menu and a room of tables, in the reader's
+ * language, with the currency and tax classes of the country the screen detected.
+ */
+export async function seedSampleAction(raw?: unknown): Promise<Outcome<object>> {
+    const input = seedInput.safeParse(raw ?? {});
+    if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => {
         const t = await hospitalityT();
         await catalog.seedSample(
             { venue: t("setup.sampleVenue"), room: t("setup.sampleRoom"), sample: t("setup.sampleCsv") },
-            user.id
+            input.data.country,
+            user
         );
         return {};
     });

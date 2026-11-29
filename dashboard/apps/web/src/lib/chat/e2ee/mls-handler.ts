@@ -37,8 +37,8 @@ import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const PER_ACCOUNT = 1_200;
-/** The organisation recovery key's envelope recipient (proposal 3.5). */
-const ORG_RECIPIENT = "org";
+/** How a (retired, VULN-0056) organisation recovery key was named as a history-key recipient (`recoveryRecipient`). */
+const ORK_PREFIX = "ork:";
 /** Members per `member-account-keys` page. */
 const MEMBER_PAGE = 100;
 /** Accounts `roster` checks outside the list, and names to add, at most (a `claim-key-packages` call's worth). */
@@ -178,6 +178,9 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
                 }))
             });
         }
+        case "recovery-keys":
+            // Organisation recovery is gone (VULN-0056): an older tab asking gets none to seal to.
+            return json({ recoveryKeys: [] });
         case "member-account-keys": {
             // The people in the conversation (the same list @ offers), by id, after the cursor.
             // A keyset page read in the database, not the whole list sliced in memory.
@@ -308,9 +311,11 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
             });
         }
         case "put-history-keys": {
-            const accounts = body.envelopes.map((e) => e.recipient).filter((r) => r !== ORG_RECIPIENT);
-            if (accounts.some((r) => !/^[0-9a-f-]{36}$/.test(r)) || !(await allReach(body.channelId, accounts))) return json(REFUSED, 403);
-            await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), body.envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
+            // Only the members' own copies: an `ork:` envelope from an older tab is dropped, never stored.
+            const envelopes = body.envelopes.filter((e) => !e.recipient.startsWith(ORK_PREFIX));
+            if (!(await allReach(body.channelId, envelopes.map((e) => e.recipient)))) return json(REFUSED, 403);
+            if (envelopes.length)
+                await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
             return json({ ok: true });
         }
         case "history-keys": {

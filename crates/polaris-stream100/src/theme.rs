@@ -130,6 +130,32 @@ impl MeterStyle {
     }
 }
 
+/// How a knob's volume bar is filled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BarFill {
+    /// One color, as before.
+    #[default]
+    Solid,
+    /// From the bar color at the bottom to red at the top, like a VU meter.
+    Gradient,
+}
+
+impl BarFill {
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "solid" => Some(BarFill::Solid),
+            "gradient" => Some(BarFill::Gradient),
+            _ => None,
+        }
+    }
+}
+
+/// The top of a gradient bar.
+pub const GRADIENT_TOP: (u8, u8, u8) = (235, 64, 52);
+/// Steps a gradient bar is drawn in (palette slots it takes).
+pub const GRADIENT_STEPS: usize = 16;
+
 /// The longest picture value read, as a `data:` URL (a few megabytes of
 /// base64): anything larger is ignored, not decoded.
 pub const MAX_PICTURE_TEXT: usize = 8 * 1024 * 1024;
@@ -154,6 +180,10 @@ pub struct Look {
     pub knob_image_fit: Fit,
     pub action_zone: ActionZone,
     pub meter_style: MeterStyle,
+    /// The picture shown instead of `knob_images` while that knob is muted
+    /// (Stream Control's OFF icon); empty keeps the one picture.
+    pub knob_off_images: [String; 4],
+    pub bar_fill: BarFill,
 }
 
 impl Default for Look {
@@ -170,6 +200,8 @@ impl Default for Look {
             knob_image_fit: Fit::Contain,
             action_zone: ActionZone::Plain,
             meter_style: MeterStyle::Bar,
+            knob_off_images: Default::default(),
+            bar_fill: BarFill::Solid,
         }
     }
 }
@@ -186,8 +218,9 @@ impl Look {
                 color.clear();
             }
         }
-        for picture in
-            std::iter::once(&mut self.background_image).chain(self.knob_images.iter_mut())
+        for picture in std::iter::once(&mut self.background_image)
+            .chain(self.knob_images.iter_mut())
+            .chain(self.knob_off_images.iter_mut())
         {
             if picture.len() > MAX_PICTURE_TEXT || !is_picture_url(picture) {
                 picture.clear();
@@ -325,6 +358,9 @@ pub struct Theme {
     /// The background picture, fitted to the whole screen, when there is one.
     pub background: Option<Picture>,
     pub knob_images: [Option<Picture>; 4],
+    pub knob_off_images: [Option<Picture>; 4],
+    /// A gradient bar's colors, bottom to top; empty for a solid bar.
+    pub gradient: Vec<(u8, u8, u8)>,
     pub palette: [u16; PALETTE_COLORS],
     /// The RGB each palette slot shows.
     shown: Vec<(u8, u8, u8)>,
@@ -405,6 +441,28 @@ impl Theme {
             );
             flatten(fitted, colors[BACKGROUND])
         });
+        let knob_off_images = std::array::from_fn(|knob| {
+            decode_picture(&look.knob_off_images[knob]).map(|picture| {
+                fit_picture(
+                    &picture,
+                    KNOB_IMAGE_SIDE,
+                    KNOB_IMAGE_SIDE,
+                    look.knob_image_fit,
+                )
+            })
+        });
+        let gradient: Vec<(u8, u8, u8)> = match look.bar_fill {
+            BarFill::Solid => Vec::new(),
+            BarFill::Gradient => (0..GRADIENT_STEPS)
+                .map(|step| {
+                    mix(
+                        colors[FILL],
+                        GRADIENT_TOP,
+                        (step * 255 / (GRADIENT_STEPS - 1)) as u8,
+                    )
+                })
+                .collect(),
+        };
         let knob_images = std::array::from_fn(|knob| {
             decode_picture(&look.knob_images[knob]).map(|picture| {
                 fit_picture(
@@ -422,14 +480,17 @@ impl Theme {
                 slots.push(mix(colors[BACKGROUND], colors[role], amount));
             }
         }
+        slots.extend(gradient.iter().copied());
         let mut samples = Vec::new();
-        for picture in background.iter().chain(knob_images.iter().flatten()) {
+        for picture in background
+            .iter()
+            .chain(knob_images.iter().flatten())
+            .chain(knob_off_images.iter().flatten())
+        {
             samples.extend(opaque_samples(picture));
         }
-        slots.extend(median_cut(
-            &mut samples,
-            PALETTE_COLORS - PICTURE_SLOTS_FROM,
-        ));
+        let free = PALETTE_COLORS - slots.len();
+        slots.extend(median_cut(&mut samples, free));
         let mut palette = [0u16; PALETTE_COLORS];
         for (entry, (red, green, blue)) in palette.iter_mut().zip(&slots) {
             *entry = display::rgb565(*red, *green, *blue);
@@ -443,6 +504,8 @@ impl Theme {
             label_size: look.label_size,
             background,
             knob_images,
+            knob_off_images,
+            gradient,
             palette,
             shown,
             nearest: Mutex::new(vec![u16::MAX; 1 << 16]),

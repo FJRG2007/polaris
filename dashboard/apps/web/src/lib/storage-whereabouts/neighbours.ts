@@ -56,6 +56,20 @@ export function parseNeighbourTable(output: string): Map<string, string> {
     return table;
 }
 
+/** When the last "could not read" line was logged. In this process only. */
+let lastComplaint = 0;
+
+/** Log why the table is empty, at most once a minute: an empty table is what
+ *  makes a known NAS unverifiable, and without the reason nobody can tell
+ *  which part is missing. */
+function complain(reason: string): Map<string, string> {
+    if (Date.now() - lastComplaint > 60_000) {
+        lastComplaint = Date.now();
+        console.error(`storage: the host's neighbour table could not be read - ${reason}`);
+    }
+    return new Map();
+}
+
 /** Read the host's neighbour table, or an empty one when it cannot be read. */
 export async function readNeighbourTable(client = new HostdClient()): Promise<NeighbourTable> {
     try {
@@ -63,16 +77,16 @@ export async function readNeighbourTable(client = new HostdClient()): Promise<Ne
             "GET",
             `/containers/json?filters=${RESPONDER_FILTER}`
         );
-        if (listing.status !== 200) return new Map();
+        if (listing.status !== 200) return complain(`listing answered ${listing.status}`);
         const parsed = JSON.parse(listing.body) as unknown;
         const first = Array.isArray(parsed)
             ? (parsed[0] as { Id?: unknown } | undefined)
             : undefined;
-        if (typeof first?.Id !== "string") return new Map();
+        if (typeof first?.Id !== "string") return complain("the mDNS responder is not running");
         const run = await client.execRun(first.Id, [...READ_TABLE]);
-        if (run.code !== 0) return new Map();
+        if (run.code !== 0) return complain(`the read exited ${run.code}`);
         return parseNeighbourTable(run.output);
-    } catch {
-        return new Map();
+    } catch (error) {
+        return complain(error instanceof Error ? error.message : String(error));
     }
 }

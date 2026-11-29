@@ -12,51 +12,22 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/session";
 import { McpAssistants } from "./mcp-assistants";
 import { ConnectedApps } from "./connected-apps";
-import { resolveEnforcedRules, scopesAvailableTo } from "@polaris/auth";
-import { editableScopes, mcpScopes } from "@/lib/mcp/oauth/scopes";
-import { scopeAbilities } from "@/lib/mcp/abilities";
-import { isMcpScope, type McpScope } from "@/lib/mcp/scope-table";
-import { getLocale, getTranslations } from "@/lib/i18n/request";
+import { resolveEnforcedRules } from "@polaris/auth";
+import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import { rulesAreEmpty } from "@/lib/network-rules";
-import { listConnectedApps } from "@/lib/mcp/oauth/grants";
-import type { DatabaseOption } from "./database-reach-picker";
+import { abilitiesFor, connectedAppRows } from "./connected-app-rows";
 import { Card, CardBody, CardHeader, cn, settingType, Skeleton } from "@polaris/ui";
 
 export const dynamic = "force-dynamic";
 
 /** The list, once the grants and what this person holds are read. */
 async function ConnectedAppsSection({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
-    const [apps, available, supported, enforced] = await Promise.all([
-        listConnectedApps(userId),
-        scopesAvailableTo(userId, isAdmin),
-        mcpScopes(),
+    const [rows, enforced] = await Promise.all([
+        connectedAppRows(userId, isAdmin),
         resolveEnforcedRules(userId)
     ]);
-    // What each app could be given: what MCP offers now and the old scopes it
-    // still holds, cut to what this person holds. The ones it did not ask for
-    // are marked. The action cuts it the same way again.
-    const rows = apps.map((app) => {
-        const requestable = new Set(app.requestable);
-        const offered = editableScopes(app.scopes, supported, available);
-        const unrequested = offered.filter((scope) => !requestable.has(scope));
-        return { ...app, offered, unrequested };
-    });
-    // The databases an app may be pointed at, read only when some app could be
-    // given a database permission: the list reaches the connection store.
-    const databases = rows.some((app) =>
-        app.offered.some((scope) => scope.startsWith("databases."))
-    )
-        ? await databaseOptions(userId)
-        : [];
-    // What every permission on the page opens to: the ones each app holds and
-    // the ones its dialog offers, in one read of the tool list.
-    const shown = new Set<McpScope>();
-    for (const app of rows) {
-        for (const scope of [...app.scopes, ...app.offered])
-            if (isMcpScope(scope)) shown.add(scope);
-    }
-    const abilities = shown.size > 0 ? await scopeAbilities(await getLocale(), [...shown]) : {};
+    const abilities = await abilitiesFor(rows);
     // The rules a connected assistant is held to are the ones an administrator
     // imposed (the account's own sign-in rules govern sign-ins, not
     // assistants), so those are what decide whether the note is shown.
@@ -65,28 +36,9 @@ async function ConnectedAppsSection({ userId, isAdmin }: { userId: string; isAdm
             apps={rows}
             restricted={!rulesAreEmpty(enforced)}
             canExcept={isAdmin}
-            databases={databases}
             abilities={abilities}
         />
     );
-}
-
-/** The databases this person can open, as the picker lists them: names and
- *  engines, never an address. Empty when the list cannot be read - the
- *  dialog then has nothing to tick, and the server keeps what is held. */
-async function databaseOptions(userId: string): Promise<DatabaseOption[]> {
-    try {
-        const { listOpenable } = await import("@/lib/data/connections");
-        return (await listOpenable(userId)).map((entry) => ({
-            id: entry.id,
-            name: entry.name,
-            engine: entry.engine,
-            project: entry.origin === "managed" ? entry.where : null
-        }));
-    } catch (error) {
-        console.error("assistants: the databases could not be listed", error);
-        return [];
-    }
 }
 
 /** The shape of the list while it is read. */

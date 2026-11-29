@@ -246,3 +246,44 @@ export async function createRecoveryKey(
         seed.fill(0);
     }
 }
+
+/** Domain label of a recovery key statement, so its signature is never one of another kind. */
+const STATEMENT_LABEL = "polaris/chat-e2ee/recovery-key-statement/v1";
+
+/**
+ * What the custodian who creates an organisation recovery key signs with their
+ * account signing key: its id, scope, public key and threshold. A device seals
+ * a conversation's history key to that public key (the `ork:<id>` envelope)
+ * only under a valid statement from an account key the key log vouches for,
+ * so a key the server made up is never sealed to.
+ */
+export function recoveryKeyStatement(keyId: string, scope: string, publicKey: Uint8Array, threshold: number): Uint8Array {
+    return canonical(STATEMENT_LABEL, keyId, scope, publicKey, threshold);
+}
+
+export async function signRecoveryKey(
+    signingKey: CryptoKey,
+    keyId: string,
+    scope: string,
+    publicKey: Uint8Array,
+    threshold: number
+): Promise<Uint8Array> {
+    return new Uint8Array(await crypto.subtle.sign("Ed25519", signingKey, owned(recoveryKeyStatement(keyId, scope, publicKey, threshold))));
+}
+
+/** Whether `signature` is the statement of this key by the holder of `signPublicKey`; false on anything malformed. */
+export async function verifyRecoveryKey(
+    signPublicKey: Uint8Array,
+    signature: Uint8Array,
+    keyId: string,
+    scope: string,
+    publicKey: Uint8Array,
+    threshold: number
+): Promise<boolean> {
+    try {
+        const key = await crypto.subtle.importKey("raw", owned(signPublicKey), "Ed25519", false, ["verify"]);
+        return await crypto.subtle.verify("Ed25519", key, owned(signature), owned(recoveryKeyStatement(keyId, scope, publicKey, threshold)));
+    } catch {
+        return false;
+    }
+}

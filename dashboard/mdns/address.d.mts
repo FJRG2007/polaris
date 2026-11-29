@@ -8,6 +8,7 @@ export interface InterfaceAddress {
 
 export function defaultRouteInterfaces(routeTable: string | null | undefined): string[];
 
+export function lanNetworks(interfaces: Record<string, unknown[] | undefined>): string[];
 export function lanAddresses(
     interfaces:
         Readonly<Record<string, readonly InterfaceAddress[] | undefined>> | null | undefined,

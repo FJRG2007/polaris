@@ -79,6 +79,15 @@ describe("whether it is the same device", () => {
         ).toBe("different");
     });
 
+    it("does not know when a GUID changed under the same name and the hardware address was not read", () => {
+        expect(
+            compareIdentity(NAS, {
+                serverGuid: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                netbiosName: "OFFICE-NAS"
+            })
+        ).toBe("unknown");
+    });
+
     it("cannot confirm anything with nothing remembered", () => {
         expect(compareIdentity(null, NAS)).toBe("unknown");
         expect(canConfirm({ netbiosName: "OFFICE-NAS" })).toBe(false);

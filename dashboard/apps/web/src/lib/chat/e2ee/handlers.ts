@@ -20,8 +20,6 @@
 
 import { auth } from "@/lib/auth";
 import * as keys from "./account-keys";
-import * as recovery from "./recovery-service";
-import * as opening from "./recovery-opening";
 import { passwordLockEnabled, sealedChatServed } from "./flag";
 import { NextResponse } from "next/server";
 import * as opaque from "./opaque-service";
@@ -99,6 +97,20 @@ async function releasedEnvelope(userId: string): Promise<{ akVersion: number; en
     return found ? { akVersion: found.akVersion, envelope: text(found.envelope) } : null;
 }
 
+/**
+ * The sign-in check (docs/auth-captcha.md) on every step that tests a password
+ * before there is a session: the sign-in and verify starts (each guess needs
+ * one) and the adopt finish (it compares the typed password). Lazily imported:
+ * it reaches the database.
+ */
+async function captchaRefused(request: Request, address: string, email: string): Promise<NextResponse | null> {
+    const { checkCaptcha } = await import("@/lib/captcha/guard");
+    const { CAPTCHA_HEADER, decodeProof } = await import("@/lib/captcha/shared");
+    const proof = decodeProof(request.headers.get(CAPTCHA_HEADER));
+    const verdict = await checkCaptcha({ proof, ip: address === "unknown" ? null : address, identifier: email });
+    return verdict.ok ? null : json({ error: "captcha", reason: verdict.reason }, 403);
+}
+
 export async function handleSignIn(request: Request): Promise<Response> {
     const parsed = signInBody.safeParse(await readBody(request));
     // With the kill switch the sign-in itself stays, for the accounts already on
@@ -114,6 +126,8 @@ export async function handleSignIn(request: Request): Promise<Response> {
         switch (body.op) {
             case "sign-in-start":
             case "verify-start": {
+                const unproven = await captchaRefused(request, address, body.email);
+                if (unproven) return unproven;
                 const refusal = await limited([
                     [`e2ee-sign-in-address:${address}`, PER_ADDRESS],
                     [`e2ee-sign-in:${body.email}`, PER_ACCOUNT]
@@ -158,6 +172,10 @@ export async function handleSignIn(request: Request): Promise<Response> {
                 });
             }
             case "adopt-finish": {
+                // It checks the typed password against the stored one, so it
+                // is held to the same sign-in check as a sign-in.
+                const unproven = await captchaRefused(request, address, body.email);
+                if (unproven) return unproven;
                 const refusal = await limited([
                     [`e2ee-sign-in-address:${address}`, PER_ADDRESS],
                     [`e2ee-adopt:${body.email}`, PER_ACCOUNT]
@@ -239,7 +257,8 @@ async function handleGatedProof(request: Request, switchedOn: boolean): Promise<
  * lock's own.
  */
 async function opEnabled(op: KeysBody["op"], onOpaque: boolean): Promise<boolean> {
-    if (op === "put-passkey-lock" || op === "delete-passkey-lock") return (await sealedChatServed());
+    if (op === "put-passkey-lock" || op === "delete-passkey-lock" || op === "put-recovery-code" || op === "recovery-code-envelope")
+        return await sealedChatServed();
     return passwordLockEnabled() || (await sealedChatServed()) || onOpaque;
 }
 
@@ -266,6 +285,7 @@ export async function handleKeys(request: Request): Promise<Response> {
                         signPublicKey: text(state.signPublicKey),
                         hpkePublicKey: text(state.hpkePublicKey),
                         hasPasswordLock: state.hasPasswordLock,
+                        hasRecoveryCode: state.hasRecoveryCode,
                         passkeyLocks: state.passkeyLocks.map((lock) => ({
                             lockId: lock.lockId,
                             akVersion: lock.akVersion,
@@ -294,6 +314,19 @@ export async function handleKeys(request: Request): Promise<Response> {
                     envelope: bytes(body.envelope)
                 });
                 return stored ? json({ stored }) : json({ error: "stale" }, 409);
+            }
+            case "put-recovery-code": {
+                const stored = await keys.putLock(user.id, {
+                    kind: "recovery-code",
+                    lockId: keys.RECOVERY_CODE_LOCK_ID,
+                    akVersion: body.akVersion,
+                    envelope: bytes(body.envelope)
+                });
+                return stored ? json({ stored }) : json({ error: "stale" }, 409);
+            }
+            case "recovery-code-envelope": {
+                const lock = await keys.recoveryCodeEnvelope(user.id);
+                return json({ lock: lock && { akVersion: lock.akVersion, envelope: text(lock.envelope) } });
             }
             case "delete-passkey-lock": {
                 await keys.deletePasskeyLock(user.id, body.lockId);
@@ -371,155 +404,13 @@ export async function handleKeys(request: Request): Promise<Response> {
             case "recovery-key-seal":
             case "recovery-key-resplit":
             case "recovery-key-complete":
-                return await recoveryOp(user.id, body);
+                // Organisation recovery was removed: nobody but the participants opens a sealed chat.
+                return json({ error: "retired" }, 410);
         }
     } catch (caught) {
-        if (caught instanceof recovery.RecoveryRefusal) return json({ error: caught.code }, 409);
         if (caught instanceof opaque.OpaqueRefusal) return json(REFUSED, 401);
         console.error("polaris: an end-to-end encryption key step failed:", caught);
         return json(REFUSED, 401);
     }
 }
 
-type RecoveryBody = Extract<
-    KeysBody,
-    { op: "recovery-state" | "put-recovery-shares" | "recovery-own" | "recovery-open" | "recovery-inbox" | "recovery-approve" | "recovery-decline" | "recovery-complete" | "recovery-key-state" | "put-recovery-key" | "recovery-key-open" | "recovery-key-release" | "recovery-key-decline" | "recovery-key-work" | "recovery-key-seal" | "recovery-key-resplit" | "recovery-key-complete" }
->;
-
-/** The quorum recovery ops, each scoped to the signed-in account. */
-async function recoveryOp(userId: string, body: RecoveryBody): Promise<NextResponse> {
-    switch (body.op) {
-        case "recovery-state": {
-            const state = await recovery.recoveryState(userId);
-            return json({
-                ...state,
-                custodians: state.custodians.map((c) => ({ userId: c.userId, akVersion: c.akVersion, hpkePublicKey: text(c.hpkePublicKey) }))
-            });
-        }
-        case "put-recovery-shares":
-            await recovery.putShares(userId, {
-                ...body,
-                shares: body.shares.map((share) => ({ ...share, envelope: bytes(share.envelope) }))
-            });
-            return json({ stored: true });
-        case "recovery-own": {
-            const { request, eligible } = await recovery.ownRequest(userId);
-            return json({
-                eligible,
-                request: request && {
-                    id: request.id,
-                    status: request.status,
-                    akVersion: request.akVersion,
-                    threshold: request.threshold,
-                    requesterKey: text(request.requesterKey),
-                    expiresAt: request.expiresAt.toISOString(),
-                    approvals: request.approvals.filter((a) => a.envelope).length,
-                    declines: request.approvals.filter((a) => !a.envelope).length,
-                    // The shares only once the quorum is met; they open for this browser alone.
-                    released:
-                        request.status === "released"
-                            ? request.approvals.flatMap((a) => (a.envelope ? [{ custodianId: a.custodianId, envelope: text(a.envelope) }] : []))
-                            : []
-                }
-            });
-        }
-        case "recovery-open": {
-            const refusal = await limited([[`e2ee-recovery:${userId}`, PER_ACCOUNT]]);
-            if (refusal) return refusal;
-            return json({ requestId: await recovery.openRequest(userId, bytes(body.requesterKey)) });
-        }
-        case "recovery-inbox": {
-            const inbox = await recovery.custodianInbox(userId);
-            return json({
-                requests: inbox.map((item) => ({
-                    id: item.id,
-                    ownerId: item.userId,
-                    ownerName: item.share.owner.name,
-                    ownerEmail: item.share.owner.email,
-                    akVersion: item.akVersion,
-                    splitId: item.splitId,
-                    threshold: item.threshold,
-                    requesterKey: text(item.requesterKey),
-                    custodianAkVersion: item.share.custodianAkVersion,
-                    envelope: text(item.share.envelope),
-                    createdAt: item.createdAt.toISOString(),
-                    expiresAt: item.expiresAt.toISOString()
-                }))
-            });
-        }
-        case "recovery-approve":
-            return json(await recovery.approveRequest(userId, body.requestId, bytes(body.envelope)));
-        case "recovery-decline":
-            return json(await recovery.declineRequest(userId, body.requestId));
-        case "recovery-complete":
-            await recovery.completeRequest(userId, body.requestId);
-            return json({ completed: true });
-        case "recovery-key-state": {
-            const scopes = await opening.keyState(userId);
-            return json({
-                scopes: scopes.map((entry) => ({
-                    ...entry,
-                    custodians: entry.custodians.map((c) => ({ userId: c.userId, akVersion: c.akVersion, hpkePublicKey: text(c.hpkePublicKey) })),
-                    key: entry.key && {
-                        ...entry.key,
-                        hpkePublicKey: text(entry.key.hpkePublicKey),
-                        share: entry.key.share && { custodianAkVersion: entry.key.share.custodianAkVersion, envelope: text(entry.key.share.envelope) }
-                    },
-                    openings: entry.openings.map((o) => ({
-                        ...o,
-                        requesterKey: text(o.requesterKey),
-                        expiresAt: o.expiresAt.toISOString(),
-                        shares: o.shares.map((s) => ({ custodianId: s.custodianId, envelope: text(s.envelope) }))
-                    }))
-                }))
-            });
-        }
-        case "recovery-key-open": {
-            const refusal = await limited([[`e2ee-recovery:${userId}`, PER_ACCOUNT]]);
-            if (refusal) return refusal;
-            return json({ openingId: await opening.startOpening(userId, body.keyId, bytes(body.requesterKey)) });
-        }
-        case "recovery-key-release":
-            return json(await opening.releaseOpening(userId, body.openingId, bytes(body.envelope)));
-        case "recovery-key-decline":
-            return json(await opening.declineOpening(userId, body.openingId));
-        case "recovery-key-work": {
-            const work = await opening.openingWork(userId, body.openingId, body.after);
-            return json({
-                next: work.next,
-                items: work.items.map((item) => ({
-                    channelId: item.channelId,
-                    epoch: item.epoch.toString(),
-                    envelope: text(item.envelope),
-                    gaps: item.gaps.map((g) => ({ userId: g.userId, akVersion: g.akVersion, hpkePublicKey: text(g.hpkePublicKey) }))
-                }))
-            });
-        }
-        case "recovery-key-seal":
-            return json({
-                stored: await opening.putOpenedKeys(
-                    userId,
-                    body.openingId,
-                    body.envelopes.map((e) => ({ channelId: e.channelId, epoch: BigInt(e.epoch), recipient: e.recipient, envelope: bytes(e.envelope) }))
-                )
-            });
-        case "recovery-key-resplit":
-            await opening.resplitKey(userId, body.openingId, {
-                splitId: body.splitId,
-                threshold: body.threshold,
-                shares: body.shares.map((share) => ({ ...share, envelope: bytes(share.envelope) }))
-            });
-            return json({ stored: true });
-        case "recovery-key-complete":
-            await opening.completeOpening(userId, body.openingId);
-            return json({ completed: true });
-        case "put-recovery-key":
-            return json(
-                await recovery.putRecoveryKey(userId, {
-                    ...body,
-                    hpkePublicKey: bytes(body.hpkePublicKey),
-                    shares: body.shares.map((share) => ({ ...share, envelope: bytes(share.envelope) }))
-                })
-            );
-    }
-}

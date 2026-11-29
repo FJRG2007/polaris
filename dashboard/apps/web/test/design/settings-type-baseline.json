@@ -3,7 +3,6 @@
     "account/api-keys/api-keys-view.tsx": 1,
     "account/api-keys/key-form.tsx": 1,
     "account/api-keys/reference/api-reference-view.tsx": 1,
-    "account/api-keys/scope-picker.tsx": 1,
     "account/app/[category]/app-settings-view.tsx": 1,
     "account/appearance-card.tsx": 1,
     "account/appearance-choice.tsx": 1,

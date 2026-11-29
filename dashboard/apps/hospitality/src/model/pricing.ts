@@ -3,8 +3,10 @@
  * the order's discount, the tax inside each total, the change for a cash
  * payment and an even split of a bill.
  *
- * Every amount is an integer number of cents, tax included (prices in Spain
- * are shown with IVA in). Rounding happens once per step, half away from zero,
+ * Every amount is an integer number of cents. Prices include the tax where the
+ * venue's country shows them that way (IVA in Spain); where tax is added on top
+ * (United States), the tax per rate is worked out on what was charged at that
+ * rate and added to the total. Rounding happens once per step, half away from zero,
  * and anything spread over parts (an order discount over its lines, a bill
  * over its diners) uses largest remainders, so the parts always add back up to
  * the whole to the cent.
@@ -112,8 +114,10 @@ export interface OrderTotals {
     /** Every discount, line and order, together. */
     readonly discounts: number;
     readonly total: number;
-    /** The tax inside `total`, per rate, highest rate first. */
+    /** The tax in `total`, per rate, highest rate first. */
     readonly taxes: readonly TaxShare[];
+    /** False when the taxes were added on top of the prices, so `total` is subtotal - discounts + taxes. */
+    readonly taxIncluded: boolean;
 }
 
 /** Base and tax inside a tax-included amount. */
@@ -122,7 +126,16 @@ export function taxInside(amount: number, rateBp: number): { base: number; amoun
     return { base, amount: amount - base };
 }
 
-export function orderTotals(lines: readonly PricedLine[], discount?: Discount | null): OrderTotals {
+/** Tax on a base that does not include it. */
+export function taxOn(base: number, rateBp: number): number {
+    return roundCents((base * rateBp) / 10_000);
+}
+
+/**
+ * The order's totals. `taxIncluded` is the order's own (copied from its venue
+ * when it was opened), so changing the venue later never changes an open check.
+ */
+export function orderTotals(lines: readonly PricedLine[], discount?: Discount | null, taxIncluded = true): OrderTotals {
     const live = lines.filter((line) => line.status !== "void");
     const totals = live.map(lineTotal);
     const subtotal = totals.reduce((a, b) => a + b, 0);
@@ -138,19 +151,35 @@ export function orderTotals(lines: readonly PricedLine[], discount?: Discount | 
     const taxes = [...byRate.entries()]
         .filter(([, amount]) => amount !== 0)
         .sort((a, b) => b[0] - a[0])
-        .map(([rateBp, amount]) => ({ rateBp, ...taxInside(amount, rateBp) }));
+        .map(([rateBp, amount]) => (taxIncluded ? { rateBp, ...taxInside(amount, rateBp) } : { rateBp, base: amount, amount: taxOn(amount, rateBp) }));
+    const added = taxIncluded ? 0 : taxes.reduce((sum, x) => sum + x.amount, 0);
     return {
         subtotal,
         orderDiscount,
         discounts: lineDiscounts + orderDiscount,
-        total: subtotal - orderDiscount,
-        taxes
+        total: subtotal - orderDiscount + added,
+        taxes,
+        taxIncluded
     };
 }
 
 /** Change to hand back on a cash payment of `due` with `tendered`. */
 export function changeDue(due: number, tendered: number): number {
     return Math.max(0, tendered - due);
+}
+
+/**
+ * The cash rounding of a payment that settles what is left: the cash asked
+ * for is `left` rounded to the venue's step, and `rounding` (signed) is what
+ * that leaves unpaid (+) or overpaid (-), so amount + rounding = left exactly.
+ * Only cash rounds, and only the payment that closes the check.
+ */
+export function cashSettlement(left: number, step: number): { amount: number; rounding: number } {
+    if (step <= 1 || left <= 0) return { amount: left, rounding: 0 };
+    const amount = Math.floor((left + step / 2) / step) * step;
+    // Less than half a step left is asked for as it is: a payment is never of nothing.
+    if (amount <= 0) return { amount: left, rounding: 0 };
+    return { amount, rounding: left - amount };
 }
 
 /** What is left to pay after `paid`. Never below zero. */

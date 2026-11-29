@@ -9,59 +9,100 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
+import { TOUCH } from "./touch";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
 import { useHospitalityLive } from "./live-client";
-import { readMenuAction } from "../actions/catalog";
 import type { closeShift, xReport } from "../lib/till";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { OrderView } from "../lib/orders";
-import { changeDue, itemsDue, lineTotal, quickTenders, splitEvenly } from "../model/pricing";
+import { useOfflineQueue, type OfflineQueue } from "./offline";
+import type { OpenCheck } from "../lib/service-load";
+import { AccountPicker, AccountsPanel } from "./accounts-panel";
+import { PaidChecks } from "./paid-checks";
+import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
-import { Banknote, CreditCard, Minus, Percent, Plus } from "lucide-react";
-import { closeShiftAction, moveCashAction, openShiftAction, payAction, readTillAction, setDiscountAction } from "../actions/till";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { methodKey, offersBizum } from "../model/till-schemas";
+import { useHospitalityFormat } from "./format";
+import { LoadFailed, NoVenue } from "./states";
+import { ReasonPicker } from "./reason-picker";
+import { seatChosen, seatsOn, toggleSeat } from "../model/seats";
+import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
+import { voidOrderAction } from "../actions/orders";
+import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, X } from "lucide-react";
+import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
+import { usePrintNotice } from "./print-notice";
+import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
+import type { PrintOutcome } from "../lib/printing";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
 type Till = Awaited<ReturnType<typeof xReport>>;
 type Closed = Awaited<ReturnType<typeof closeShift>>;
 
-export function TillScreen() {
+export function TillScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
-    const [venue, setVenue] = useState<{ id: string; currency: string } | null>(null);
+    const notice = usePrintNotice();
+    // `country` is missing from a venue cached before it was read.
+    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string } | null>(null);
     const [till, setTill] = useState<Till | undefined>(undefined);
     const [float, setFloat] = useState("");
     const [move, setMove] = useState({ kind: "out", amount: "", reason: "" });
     const [count, setCount] = useState("");
     const [closed, setClosed] = useState<Closed | null>(null);
+    // Closing with checks still open asks first: they pass to the next shift, outside this Z.
+    const [confirmClose, setConfirmClose] = useState(false);
+    const [reprinting, setReprinting] = useState(false);
+    const [failed, setFailed] = useState<string | null>(null);
+    const [checks, setChecks] = useState<OpenCheck[]>([]);
+    const [collecting, setCollecting] = useState<OrderView | null>(null);
     const money = useMoney(venue?.currency ?? "EUR");
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
+    // One id per cash movement being typed, so a retry is the same movement.
+    const moveId = useRef(crypto.randomUUID());
 
     const load = useCallback(() => {
-        unwrap(() => readMenuAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readTillScreenAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
             .then((answer) => {
-                const v = answer.menu.venues.find((x) => x.id === answer.menu.venueId);
-                if (!v) return setTill(null);
-                setVenue({ id: v.id, currency: v.currency });
-                return unwrap(() => readTillAction({ venueId: v.id }), t("errors.loadFailed")).then((x) => setTill(x.till));
+                setFailed(null);
+                if (answer.venue) setVenue(answer.venue);
+                setTill(answer.till);
+                setChecks(answer.checks);
             })
-            .catch((caught: Error) => toast.show({ title: t("errors.loadFailed"), body: caught.message }));
-    }, [t, toast]);
+            .catch((caught: Error) => setFailed(caught.message));
+    }, [t]);
     useEffect(load, [load]);
+    const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }));
     useHospitalityLive(venue?.id ?? null, load);
 
+    if (failed && till === undefined) return <LoadFailed message={failed} onRetry={load} />;
     if (till === undefined) return <Skeleton className="m-4 h-48" />;
-    if (!venue) return <EmptyState title={t("service.noFloor")} description={t("service.noFloorHint")} />;
+    if (!venue) return <NoVenue manager={manager} />;
 
     if (closed) {
         return (
-            <div className="mx-auto flex w-full max-w-md flex-col gap-3 p-4">
+            <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.zTitle", { number: closed.zNumber })}</h2>
                 <Row label={t("till.counted")} value={money(closed.counted)} />
                 <Row label={t("till.expected")} value={money(closed.expected)} />
                 <Row label={closed.difference < 0 ? t("till.short") : t("till.over")} value={money(Math.abs(closed.difference))} strong />
+                {closed.carried.count ? <Row label={t("till.carried", { count: closed.carried.count })} value={money(closed.carried.due)} /> : null}
                 <Report report={closed.report} money={money} />
-                <Button onClick={() => { setClosed(null); load(); }}>{t("till.next")}</Button>
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <p role="status" className={cn(settingType.small, "min-w-0 flex-1", closed.printed === "printed" || closed.printed === "backup" ? "text-muted-foreground" : "text-destructive")}>
+                        {closed.printed === "printed" || closed.printed === "backup" ? t("till.zPrinted") : `${t("till.zNotPrinted")} ${t(`print.slip.${closed.printed ?? "failed"}`)}`}
+                    </p>
+                    <Button className={TOUCH} variant="outline" disabled={reprinting} onClick={() => {
+                        setReprinting(true);
+                        unwrap(() => reprintZAction({ shiftId: closed.shiftId }), t("errors.saveFailed"))
+                            .then((x) => setClosed({ ...closed, printed: x.printed }))
+                            .catch(fail)
+                            .finally(() => setReprinting(false));
+                    }}>
+                        <Printer aria-hidden /> {t("till.zPrintAgain")}
+                    </Button>
+                </div>
+                <Button className={TOUCH} onClick={() => { setClosed(null); load(); }}>{t("till.next")}</Button>
             </div>
         );
     }
@@ -69,10 +110,10 @@ export function TillScreen() {
     if (!till) {
         const cents = parsePrice(float);
         return (
-            <div className="mx-auto flex w-full max-w-md flex-col gap-3 p-4">
+            <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.openTitle")}</h2>
                 <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" aria-label={t("till.float")} />
-                <Button size="lg" disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
+                <Button className={TOUCH} size="lg" disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
                     {t("till.open")}
                 </Button>
             </div>
@@ -81,55 +122,107 @@ export function TillScreen() {
 
     const moveCents = parsePrice(move.amount);
     const countCents = parsePrice(count);
+    const closeNow = () =>
+        countCents !== null &&
+        unwrap(() => closeShiftAction({ venueId: venue.id, counted: countCents }), t("errors.saveFailed"))
+            .then((x) => { setConfirmClose(false); setClosed(x.closed); setCount(""); })
+            .catch(fail);
     return (
-        <div className="mx-auto grid w-full max-w-4xl gap-6 p-4 md:grid-cols-2">
-            <section className="flex min-w-0 flex-col gap-2">
-                <h2 className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
+        <div className="mx-auto grid w-full max-w-5xl items-start gap-6 p-4 sm:p-6 lg:grid-cols-2">
+            <section className="flex min-w-0 flex-col gap-4" aria-labelledby="hospitality-till-shift">
+                <h2 id="hospitality-till-shift" className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
                 <Report report={till.report} money={money} hideExpected />
+                <OpenChecks
+                    checks={checks}
+                    money={money}
+                    onCollect={setCollecting}
+                    onCloseEmpty={(order) =>
+                        unwrap(() => voidOrderAction({ orderId: order.id, version: order.version }), t("errors.saveFailed"))
+                            .then(() => { toast.show({ title: t("void.closed") }); load(); })
+                            .catch(fail)
+                    }
+                />
+                <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} />
+                <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} country={venue.country ?? ""} />
             </section>
+            {collecting && venue ? (
+                <PayDialog
+                    order={collecting}
+                    queue={queue}
+                    currency={venue.currency}
+                    venueId={venue.id}
+                    cashRounding={venue.cashRoundingCents}
+                    country={venue.country ?? ""}
+                    onClose={() => { setCollecting(null); load(); }}
+                    onPaid={(ticketNo, printed) => {
+                        const orderId = collecting.id;
+                        setCollecting(null);
+                        notice(t("pay.done", { ticket: ticketNo ?? "" }), "receipt", printed, () => printReceiptAction({ orderId }));
+                        load();
+                    }}
+                />
+            ) : null}
             <section className="flex min-w-0 flex-col gap-4">
-                <div className="flex flex-col gap-2 rounded-lg border p-3">
-                    <h3 className="font-medium">{t("till.moveTitle")}</h3>
+                <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+                    <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
                     <div className="flex gap-2">
                         <Select
                             value={move.kind}
                             onValueChange={(kind) => setMove({ ...move, kind })}
                             options={[
                                 { value: "in", label: t("till.in") },
-                                { value: "out", label: t("till.out") }
+                                { value: "out", label: t("till.out") },
+                                { value: "drop", label: t("till.drop") }
                             ]}
                         />
                         <Input inputMode="decimal" value={move.amount} onChange={(e) => setMove({ ...move, amount: e.target.value })} placeholder="0,00" aria-label={t("till.amount")} />
                     </div>
                     <Input value={move.reason} maxLength={120} onChange={(e) => setMove({ ...move, reason: e.target.value })} placeholder={t("till.reason")} />
-                    <Button
+                    <Button className={TOUCH}
                         variant="outline"
                         disabled={!moveCents}
                         onClick={() =>
                             moveCents &&
-                            unwrap(() => moveCashAction({ id: crypto.randomUUID(), venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason }), t("errors.saveFailed"))
-                                .then(() => { setMove({ kind: "out", amount: "", reason: "" }); load(); })
+                            // Recorded on this till even with the server away: the id it carries is stored once on replay.
+                            queue
+                                .submit([{ id: `cash:${moveId.current}`, kind: "cash", payload: { id: moveId.current, venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason } }])
+                                .then((result) => {
+                                    if (result.refused.length > 0) return fail(new Error(result.refused[0]));
+                                    moveId.current = crypto.randomUUID();
+                                    setMove({ kind: "out", amount: "", reason: "" });
+                                    if (result.left > 0) toast.show({ title: t("offline.queued") });
+                                    else load();
+                                })
                                 .catch(fail)
                         }
                     >
                         {t("till.record")}
                     </Button>
                 </div>
-                <div className="flex flex-col gap-2 rounded-lg border p-3">
-                    <h3 className="font-medium">{t("till.closeTitle")}</h3>
+                <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+                    <h3 className="text-base font-semibold">{t("till.closeTitle")}</h3>
                     <p className="text-sm text-muted-foreground">{t("till.closeHint")}</p>
                     <Input inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} placeholder="0,00" aria-label={t("till.counted")} />
-                    <Button
+                    <Button className={TOUCH}
                         disabled={countCents === null}
-                        onClick={() =>
-                            countCents !== null &&
-                            unwrap(() => closeShiftAction({ venueId: venue.id, counted: countCents }), t("errors.saveFailed"))
-                                .then((x) => { setClosed(x.closed); setCount(""); })
-                                .catch(fail)
-                        }
+                        onClick={() => (checks.length > 0 ? setConfirmClose(true) : closeNow())}
                     >
                         {t("till.close")}
                     </Button>
+                    <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
+                        <DialogContent className="max-w-md">
+                            <DialogHeader>
+                                <DialogTitle>{t("till.openWarnTitle")}</DialogTitle>
+                            </DialogHeader>
+                            <div className="flex min-w-0 flex-col gap-4">
+                                <p className={settingType.body}>{t("till.openWarnBody", { count: checks.length, due: money(checks.reduce((sum, c) => sum + c.left, 0)) })}</p>
+                                <div className="flex flex-wrap justify-end gap-2">
+                                    <Button className={TOUCH} variant="outline" onClick={() => setConfirmClose(false)}>{t("till.goBack")}</Button>
+                                    <Button className={TOUCH} onClick={closeNow}>{t("till.closeAnyway")}</Button>
+                                </div>
+                            </div>
+                        </DialogContent>
+                    </Dialog>
                 </div>
             </section>
         </div>
@@ -138,28 +231,74 @@ export function TillScreen() {
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
     return (
-        <div className={cn("flex min-w-0 justify-between gap-3", strong && "font-semibold")}>
+        <div className={cn("flex min-w-0 items-baseline justify-between gap-3", strong ? "font-semibold text-foreground" : "text-muted-foreground")}>
             <span className="min-w-0 truncate" title={label}>{label}</span>
-            <span className="shrink-0 tabular-nums">{value}</span>
+            <span className="shrink-0 tabular-nums text-foreground">{value}</span>
+        </div>
+    );
+}
+
+/** Checks still open, part-paid first, with what is left: settle a table that left it for later. */
+function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; onCollect: (order: OrderView) => void; onCloseEmpty: (order: OrderView) => void }) {
+    const t = useHospitalityT();
+    return (
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+            <h3 className="text-base font-semibold">{t("till.checksTitle")}</h3>
+            {props.checks.length === 0 ? <p className="text-sm text-muted-foreground">{t("till.checksEmpty")}</p> : null}
+            {props.checks.map((c) => (
+                <div key={c.order.id} className="flex min-h-11 min-w-0 items-center gap-3 border-t border-border/60 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium" title={c.place}>{c.place || t("till.noPlace")}</span>
+                        {c.order.paid > 0 ? <span className={cn(settingType.small, "truncate text-muted-foreground tabular-nums")}>{t("till.checkPaid", { paid: props.money(c.order.paid) })}</span> : null}
+                    </span>
+                    <span className="shrink-0 font-semibold tabular-nums">{props.money(c.left)}</span>
+                    {c.left === 0 ? (
+                        // Nothing on it: the table was opened by mistake or the guests left. One tap frees it.
+                        <Button className={TOUCH} variant="outline" onClick={() => props.onCloseEmpty(c.order)}>
+                            <X aria-hidden /> {t("void.close")}
+                        </Button>
+                    ) : (
+                        <Button className={TOUCH} variant="outline" onClick={() => props.onCollect(c.order)}>
+                            <Banknote aria-hidden /> {t("till.collect")}
+                        </Button>
+                    )}
+                </div>
+            ))}
         </div>
     );
 }
 
 function Report({ report, money, hideExpected }: { report: NonNullable<Till>["report"]; money: (c: number) => string; hideExpected?: boolean }) {
     const t = useHospitalityT();
+    const format = useHospitalityFormat();
     return (
-        <div className="flex flex-col gap-1 text-sm">
+        <div className={cn(settingType.body, "flex flex-col gap-1.5 rounded-lg border border-border bg-background p-4")}>
             <Row label={t("till.orders")} value={String(report.orders)} />
             <Row label={t("till.sales")} value={money(report.sales)} strong />
             {report.byMethod.map((m) => (
-                <Row key={m.method} label={t(`pay.methods.${m.method === "card" ? "card" : m.method === "cash" ? "cash" : "other"}`)} value={money(m.amount)} />
+                <Row key={m.method} label={t(`pay.methods.${methodKey(m.method)}`)} value={money(m.amount)} />
             ))}
+            {report.settled.map((s) => (
+                <Row key={`settled-${s.method}`} label={t("till.settled", { method: t(`pay.methods.${methodKey(s.method)}`) })} value={money(s.amount)} />
+            ))}
+            {report.refunds.map((r) => (
+                <Row key={`refund-${r.method}`} label={t("till.refunds", { method: t(`pay.methods.${methodKey(r.method)}`) })} value={money(-r.amount)} />
+            ))}
+            {report.refunded ? <Row label={t("till.net")} value={money(report.net)} strong /> : null}
+            {report.walkouts.count ? <Row label={t("till.walkouts", { count: report.walkouts.count })} value={money(report.walkouts.lost)} /> : null}
+            {report.unconfirmed?.count ? <Row label={t("till.unconfirmed", { count: report.unconfirmed.count })} value={money(-report.unconfirmed.amount)} strong /> : null}
+            {report.offlineRefused ? <Row label={t("till.offlineRefused", { count: report.offlineRefused })} value="" strong /> : null}
             <Row label={t("till.discounts")} value={money(report.discounts)} />
             <Row label={t("till.tips")} value={money(report.tips)} />
+            {(report.tipsBy ?? []).map((x) => (
+                <Row key={`tip:${x.name}`} label={`- ${x.name || t("till.tipsNobody")}`} value={money(x.amount)} />
+            ))}
+            {report.rounding ? <Row label={t("till.rounding")} value={money(report.rounding)} /> : null}
             <Row label={t("till.in")} value={money(report.cashIn)} />
             <Row label={t("till.out")} value={money(report.cashOut)} />
+            {report.drops?.count ? <Row label={t("till.drops", { count: report.drops.count })} value={money(report.drops.amount)} /> : null}
             {report.taxes.map((x) => (
-                <Row key={x.rateBp} label={t("till.tax", { rate: x.rateBp / 100 })} value={money(x.amount)} />
+                <Row key={x.rateBp} label={t("till.tax", { rate: format.rate(x.rateBp) })} value={money(x.amount)} />
             ))}
             {hideExpected ? null : <Row label={t("till.expected")} value={money(report.expected)} />}
         </div>
@@ -175,9 +314,40 @@ type PayMode = "whole" | "items" | "even";
  * Taking payment: the whole bill, some items (split by item) or one equal
  * part; a tip on top; then cash with one-tap amounts and the change, or card.
  */
-export function PayDialog(props: { order: OrderView; currency: string; onClose: () => void; onPaid: (ticketNo: string | null) => void; }) {
+/** The tax rows of a check, one per rate, as its ticket prints them; with tax on top, the subtotal first. */
+export function TaxRows({ totals, money }: { totals: OrderTotals; money: (c: number) => string }) {
+    const t = useHospitalityT();
+    const format = useHospitalityFormat();
+    if (totals.taxes.length === 0) return null;
+    return (
+        <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">
+            {totals.taxIncluded ? null : <Row label={t("pay.subtotal")} value={money(totals.total - totals.taxes.reduce((s, x) => s + x.amount, 0))} />}
+            {totals.taxes.map((x) => (
+                <Row
+                    key={x.rateBp}
+                    label={t(totals.taxIncluded ? "pay.taxIn" : "pay.taxOn", { rate: format.rate(x.rateBp), base: money(x.base) })}
+                    value={money(x.amount)}
+                />
+            ))}
+        </div>
+    );
+}
+
+export function PayDialog(props: {
+    order: OrderView;
+    currency: string;
+    venueId: string;
+    /** The venue's cash rounding step in cents (0: none). */
+    cashRounding: number;
+    /** The venue's country ("" never set): Bizum is offered in Spain. */
+    country: string;
+    queue: OfflineQueue;
+    onClose: () => void;
+    onPaid: (ticketNo: string | null, printed: PrintOutcome | null) => void;
+}) {
     const t = useHospitalityT();
     const toast = useToast();
+    const format = useHospitalityFormat();
     const money = useMoney(props.currency);
     const left = Math.max(0, props.order.totals.total - props.order.paid);
     const live = props.order.lines.filter((l) => l.status !== "void");
@@ -189,25 +359,75 @@ export function PayDialog(props: { order: OrderView; currency: string; onClose: 
     const [tipTyped, setTipTyped] = useState("");
     const [tendered, setTendered] = useState("");
     const [pending, setPending] = useState(false);
+    /** Choosing the tab to charge this payment to. */
+    const [onAccount, setOnAccount] = useState(false);
+    // A ref, not state: two taps in one frame both see `pending` false.
+    const busy = useRef(false);
+    // One payment id per amount, method and tip while the dialog is open, so a
+    // retry after a lost answer is the same payment, never a second one.
+    const paymentIds = useRef(new Map<string, string>());
     const due = Math.min(
         left,
         mode === "items" ? itemsDue(live, props.order.totals.total, chosen) : mode === "even" ? (splitEvenly(left, parts)[0] ?? 0) : left
     );
     const tip = tipPercent !== null ? Math.round((due * tipPercent) / 100) : (parsePrice(tipTyped) ?? 0);
     const total = due + tip;
+    const [screen, setScreen] = useCustomerScreen(props.venueId, props.order.id, total);
+    // Cash that settles the whole rest of the check rounds to the venue's step; the
+    // server works out the same rounding itself and never takes it from here.
+    const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
+    const cashTotal = settle.amount + tip;
     const typed = parsePrice(tendered);
-    const pay = (method: "cash" | "card", handed: number) => {
-        if (pending || due <= 0) return;
+    const pay = (method: "cash" | "card" | "bizum" | "account", handed: number, accountId: string | null = null) => {
+        if (busy.current || due <= 0) return;
+        busy.current = true;
         setPending(true);
         const lineIds = mode === "items" ? [...chosen] : [];
-        unwrap(() => payAction({ orderId: props.order.id, payments: [{ id: crypto.randomUUID(), method, amount: due, tip, tendered: handed, lineIds }] }), t("errors.saveFailed"))
-            .then((answer) => {
-                if (method === "cash" && handed > total) toast.show({ title: t("pay.change", { amount: money(changeDue(total, handed)) }) });
-                if (answer.closed) props.onPaid(answer.ticketNo);
-                else props.onClose();
-            })
+        const amount = method === "cash" ? settle.amount : due;
+        // A tab carries no tip: it is added when the account is paid off, if at all.
+        const tipped = method === "account" ? 0 : tip;
+        const id = paymentId(`${method}:${amount}:${tipped}:${lineIds.join(",")}:${accountId ?? ""}`);
+        const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip: tipped, tendered: handed, lineIds, accountId }] };
+        const change = () => method === "cash" && handed > cashTotal && toast.show({ title: t("pay.change", { amount: money(changeDue(cashTotal, handed)) }) });
+        // A payment is shown as done only once the server took it, or once it is in this
+        // device's queue that replays it (same id, so it is stored once) when the server is back.
+        // Anything already queued goes first, so the payment never overtakes the lines it pays.
+        const queued = async () => {
+            const result = await props.queue.submit([{ id: `pay:${id}`, kind: "pay", payload }]);
+            if (result.refused.length > 0) throw new Error(result.refused[0]);
+            change();
+            if (result.left > 0) {
+                toast.show({ title: t("offline.paymentQueued") });
+                return props.onClose();
+            }
+            // Sent from the queue: ask again (the same id changes nothing) for the ticket number.
+            const answer = await unwrap(() => payAction(payload), t("errors.saveFailed"));
+            if (answer.closed) props.onPaid(answer.ticketNo, answer.printed);
+            else props.onClose();
+        };
+        const direct = async () => {
+            let answer: Awaited<ReturnType<typeof payAction>>;
+            try {
+                answer = await payAction(payload);
+            } catch {
+                // No answer at all (no network, the server restarting): keep it on the device.
+                return queued();
+            }
+            if (!answer.ok) throw new Error(answer.error);
+            change();
+            if (answer.closed) props.onPaid(answer.ticketNo, answer.printed);
+            else props.onClose();
+        };
+        (props.queue.waiting > 0 ? queued() : direct())
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
-            .finally(() => setPending(false));
+            .finally(() => { busy.current = false; setPending(false); });
+    };
+    const paymentId = (key: string) => {
+        const known = paymentIds.current.get(key);
+        if (known) return known;
+        const made = crypto.randomUUID();
+        paymentIds.current.set(key, made);
+        return made;
     };
     const toggle = (id: string) =>
         setChosen((all) => {
@@ -222,14 +442,37 @@ export function PayDialog(props: { order: OrderView; currency: string; onClose: 
                 <DialogHeader>
                     <DialogTitle>{t("pay.title", { amount: money(total) })}</DialogTitle>
                 </DialogHeader>
-                <div className="flex max-h-[75dvh] flex-col gap-3 overflow-y-auto">
-                    <div className="grid grid-cols-3 gap-1.5">
+                {onAccount ? (
+                    <div className="max-h-[75dvh] overflow-y-auto">
+                        <AccountPicker venueId={props.venueId} amount={due} money={money} disabled={pending} onPick={(account) => pay("account", 0, account.id)} onBack={() => setOnAccount(false)} />
+                    </div>
+                ) : (
+                <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
+                    <TaxRows totals={props.order.totals} money={money} />
+                    <CustomerScreenPicker screen={screen} onChange={setScreen} />
+                    <div className="grid grid-cols-3 gap-2" role="group" aria-label={t("pay.modeLabel")}>
                         {(["whole", "items", "even"] as const).map((m) => (
-                            <Button key={m} size="sm" variant={mode === m ? "primary" : "outline"} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                            <Button className={TOUCH} key={m} size="sm" variant={mode === m ? "primary" : "outline"} aria-pressed={mode === m} onClick={() => setMode(m)}>
                                 <span className="truncate">{t(`pay.modes.${m}`)}</span>
                             </Button>
                         ))}
                     </div>
+                    {mode === "items" && seatsOn(open).length > 0 ? (
+                        <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t("seats.split")}>
+                            {seatsOn(open).map((s) => (
+                                <Button
+                                    className={TOUCH}
+                                    key={s}
+                                    size="sm"
+                                    variant={seatChosen(open, s, chosen) ? "primary" : "outline"}
+                                    aria-pressed={seatChosen(open, s, chosen)}
+                                    onClick={() => setChosen((all) => toggleSeat(open, s, all))}
+                                >
+                                    {t("seats.seat", { seat: s })}
+                                </Button>
+                            ))}
+                        </div>
+                    ) : null}
                     {mode === "items" ? (
                         <ul className="flex flex-col gap-1">
                             {open.map((l) => (
@@ -238,10 +481,11 @@ export function PayDialog(props: { order: OrderView; currency: string; onClose: 
                                         type="button"
                                         aria-pressed={chosen.has(l.id)}
                                         onClick={() => toggle(l.id)}
-                                        className={cn("flex w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-start text-sm", chosen.has(l.id) && "border-primary bg-primary/10")}
+                                        className={cn("flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-start text-sm", chosen.has(l.id) && "border-primary bg-primary/10")}
                                     >
                                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
                                         <span className="min-w-0 flex-1 truncate" title={l.name}>{l.name}</span>
+                                        {l.seat > 0 ? <span className="shrink-0 text-xs text-muted-foreground">{t("seats.short", { seat: l.seat })}</span> : null}
                                         <span className="shrink-0 tabular-nums">{money(lineTotal(l))}</span>
                                     </button>
                                 </li>
@@ -250,23 +494,23 @@ export function PayDialog(props: { order: OrderView; currency: string; onClose: 
                     ) : null}
                     {mode === "even" ? (
                         <div className="flex items-center gap-2">
-                            <Button variant="outline" size="icon" aria-label={t("pay.fewer")} disabled={parts <= 2} onClick={() => setParts(parts - 1)}>
+                            <Button className={TOUCH} variant="outline" size="icon" aria-label={t("pay.fewer")} disabled={parts <= 2} onClick={() => setParts(parts - 1)}>
                                 <Minus aria-hidden />
                             </Button>
                             <span className="min-w-0 flex-1 truncate text-center">{t("pay.parts", { count: parts, amount: money(due) })}</span>
-                            <Button variant="outline" size="icon" aria-label={t("pay.more")} disabled={parts >= 50} onClick={() => setParts(parts + 1)}>
+                            <Button className={TOUCH} variant="outline" size="icon" aria-label={t("pay.more")} disabled={parts >= 50} onClick={() => setParts(parts + 1)}>
                                 <Plus aria-hidden />
                             </Button>
                         </div>
                     ) : null}
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span className="me-1 text-sm text-muted-foreground">{t("pay.tip")}</span>
-                        <Button size="sm" variant={tipPercent === null && !tipTyped ? "primary" : "outline"} onClick={() => { setTipPercent(null); setTipTyped(""); }}>
+                        <Button className={TOUCH} size="sm" variant={tipPercent === null && !tipTyped ? "primary" : "outline"} onClick={() => { setTipPercent(null); setTipTyped(""); }}>
                             {t("pay.noTip")}
                         </Button>
                         {TIP_PERCENTS.map((p) => (
-                            <Button key={p} size="sm" variant={tipPercent === p ? "primary" : "outline"} onClick={() => { setTipPercent(p); setTipTyped(""); }}>
-                                {p} %
+                            <Button className={TOUCH} key={p} size="sm" variant={tipPercent === p ? "primary" : "outline"} onClick={() => { setTipPercent(p); setTipTyped(""); }}>
+                                {format.rate(p * 100)}
                             </Button>
                         ))}
                         <Input
@@ -281,22 +525,33 @@ export function PayDialog(props: { order: OrderView; currency: string; onClose: 
                     {due > 0 ? (
                         <>
                             <div className="grid grid-cols-2 gap-2">
-                                {quickTenders(total).map((amount) => (
-                                    <Button key={amount} size="lg" variant="outline" disabled={pending} onClick={() => pay("cash", amount)}>
+                                {quickTenders(cashTotal).map((amount) => (
+                                    <Button className={TOUCH} key={amount} size="lg" variant="outline" disabled={pending} onClick={() => pay("cash", amount)}>
                                         <Banknote aria-hidden /> {money(amount)}
                                     </Button>
                                 ))}
                             </div>
                             <div className="flex gap-2">
                                 <Input inputMode="decimal" value={tendered} onChange={(e) => setTendered(e.target.value)} placeholder={t("pay.handed")} aria-label={t("pay.handed")} />
-                                <Button disabled={pending || typed === null || typed < total} onClick={() => typed !== null && pay("cash", typed)}>
+                                <Button className={cn(TOUCH, "shrink-0")} disabled={pending || typed === null || typed < cashTotal} onClick={() => typed !== null && pay("cash", typed)}>
                                     {t("pay.methods.cash")}
                                 </Button>
                             </div>
-                            {typed !== null && typed > total ? <p className="text-lg font-semibold">{t("pay.change", { amount: money(changeDue(total, typed)) })}</p> : null}
-                            {typed !== null && typed < total && typed > 0 ? <p className="text-sm text-muted-foreground">{t("pay.short", { amount: money(total - typed) })}</p> : null}
-                            <Button size="lg" disabled={pending} onClick={() => pay("card", 0)}>
+                            {settle.rounding !== 0 ? (
+                                <p className="text-sm text-muted-foreground">{t("pay.cashRounded", { amount: money(cashTotal), rounding: money(-settle.rounding) })}</p>
+                            ) : null}
+                            {typed !== null && typed > cashTotal ? <p className="text-lg font-semibold">{t("pay.change", { amount: money(changeDue(cashTotal, typed)) })}</p> : null}
+                            {typed !== null && typed < cashTotal && typed > 0 ? <p className="text-sm text-muted-foreground">{t("pay.short", { amount: money(cashTotal - typed) })}</p> : null}
+                            <Button className={TOUCH} size="lg" disabled={pending} onClick={() => pay("card", 0)}>
                                 <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
+                            </Button>
+                            {offersBizum(props.country) ? (
+                                <Button className={TOUCH} size="lg" variant="outline" disabled={pending} onClick={() => pay("bizum", 0)}>
+                                    <Smartphone aria-hidden /> {t("pay.bizum", { amount: money(total) })}
+                                </Button>
+                            ) : null}
+                            <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => setOnAccount(true)}>
+                                <NotebookPen aria-hidden /> {t("pay.onAccount", { amount: money(due) })}
                             </Button>
                             {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}
                         </>
@@ -304,23 +559,54 @@ export function PayDialog(props: { order: OrderView; currency: string; onClose: 
                         <p className="text-sm text-muted-foreground">{t("pay.pickItems")}</p>
                     )}
                 </div>
+                )}
             </DialogContent>
         </Dialog>
     );
 }
-/** A discount on the whole order or on one line, with a reason; Remove takes it off. */
-export function DiscountDialog(props: { orderId: string; lineId?: string; lineName?: string; onClose: () => void; onSaved: () => void }) {
+/**
+ * A discount on the whole order or on one line, with a reason; Remove takes it
+ * off. Anyone on the floor asks; above what the waiters may give alone (the
+ * venue's caps), someone whose role covers it types their PIN here.
+ */
+export function DiscountDialog(props: {
+    orderId: string;
+    version?: number;
+    lineId?: string;
+    lineName?: string;
+    /** What the discount comes off, in cents: an amount is measured against it. */
+    base: number;
+    limits: DiscountLimits;
+    /** Signed in as a manager: never a PIN to type. */
+    manager: boolean;
+    reasons: readonly string[];
+    onClose: () => void;
+    onSaved: () => void;
+}) {
     const t = useHospitalityT();
     const toast = useToast();
+    const format = useHospitalityFormat();
     const [kind, setKind] = useState<"percent" | "amount">("percent");
     const [value, setValue] = useState("");
     const [reason, setReason] = useState("");
+    const [pin, setPin] = useState("");
+    const [pending, setPending] = useState(false);
     const n = kind === "percent" ? Math.round(Number(value.replace(",", ".")) * 100) : parsePrice(value);
-    const ok = n !== null && Number.isFinite(n) && n > 0 && (kind === "amount" || n <= 10_000);
-    const save = (discount: { kind: "percent" | "amount"; value: number; reason: string } | null) =>
-        unwrap(() => setDiscountAction({ orderId: props.orderId, lineId: props.lineId ?? null, discount }), t("errors.saveFailed"))
+    const why = reason.trim();
+    const typed = n !== null && Number.isFinite(n) && n > 0 && (kind === "amount" || n <= 10_000);
+    const askPin = (share: number) => !props.manager && !mayGive("waiter", share, props.limits);
+    const typedPin = typed && askPin(discountShare({ kind, value: n ?? 0 }, props.base));
+    const compPin = askPin(10_000);
+    const pinOk = /^\d{4,8}$/.test(pin);
+    const ok = typed && why !== "" && (!typedPin || pinOk) && !pending;
+    const compOk = why !== "" && (!compPin || pinOk) && !pending;
+    const save = (discount: { kind: "percent" | "amount"; value: number; reason: string } | null, withPin: boolean) => {
+        setPending(true);
+        unwrap(() => setDiscountAction({ orderId: props.orderId, version: props.version, lineId: props.lineId ?? null, discount, pin: withPin ? pin : undefined }), t("errors.saveFailed"))
             .then(() => { props.onSaved(); props.onClose(); })
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+            .catch((caught: Error) => { setPin(""); toast.show({ title: t("errors.saveFailed"), body: caught.message }); })
+            .finally(() => setPending(false));
+    };
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
             <DialogContent className="sm:max-w-md">
@@ -332,10 +618,32 @@ export function DiscountDialog(props: { orderId: string; lineId?: string; lineNa
                         <Select value={kind} onValueChange={(k) => setKind(k as "percent" | "amount")} options={[{ value: "percent", label: "%" }, { value: "amount", label: t("prices.amount") }]} />
                         <Input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={kind === "percent" ? "10" : "0,00"} aria-label={t("prices.value")} />
                     </div>
-                    <Input value={reason} maxLength={80} onChange={(e) => setReason(e.target.value)} placeholder={t("discount.reason")} />
+                    <ReasonPicker reasons={props.reasons} value={reason} onChange={setReason} label={t("discount.reason")} max={80} />
+                    {why === "" ? <p className="text-xs text-muted-foreground">{t("discount.reasonHint")}</p> : null}
+                    {typedPin || compPin ? (
+                        <label className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium">{t("discount.pin")}{typedPin ? " *" : ""}</span>
+                            <Input
+                                type="password"
+                                inputMode="numeric"
+                                autoComplete="off"
+                                maxLength={8}
+                                value={pin}
+                                onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                                aria-describedby="discount-pin-hint"
+                            />
+                            <span id="discount-pin-hint" className="text-xs text-muted-foreground">
+                                {props.limits.waiter > 0 ? t("discount.pinAbove", { cap: format.rate(props.limits.waiter) }) : t("discount.pinAlways")}
+                            </span>
+                        </label>
+                    ) : null}
                     <div className="flex gap-2">
-                        <Button variant="outline" onClick={() => save(null)}>{t("discount.remove")}</Button>
-                        <Button className="flex-1" disabled={!ok} onClick={() => ok && n !== null && save({ kind, value: n, reason })}>
+                        <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => save(null, false)}>{t("discount.remove")}</Button>
+                        {/* A comp: the whole line (or check) free, with its reason, audited like any discount. */}
+                        <Button className={TOUCH} variant="outline" disabled={!compOk} aria-disabled={!compOk} onClick={() => compOk && save({ kind: "percent", value: 10_000, reason: why }, compPin)}>
+                            <Gift aria-hidden /> {t("discount.comp")}
+                        </Button>
+                        <Button className={`flex-1 ${TOUCH}`} disabled={!ok} aria-disabled={!ok} onClick={() => ok && n !== null && save({ kind, value: n, reason: why }, typedPin)}>
                             <Percent aria-hidden /> {t("discount.apply")}
                         </Button>
                     </div>

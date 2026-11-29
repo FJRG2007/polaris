@@ -654,12 +654,12 @@ function ErrorNote({ message }: { message: string }) {
 
 /** The root certificate that makes the LAN hostname trusted, once, per device.
  *  Drawn on the Certificates page, beside the public certificate's contact. */
-export function LocalCertificate() {
+export function LocalCertificate({ localName = "polaris.local" }: { localName?: string }) {
     const t = useTranslations("admin");
     return (
-        <PageSection title={t("domains.certificate.title")}>
+        <PageSection title={t("domains.certificate.title", { name: localName })}>
             <p className={settingType.hint}>
-                {t.rich("domains.certificate.body", { code })}
+                {t.rich("domains.certificate.body", { code, name: localName })}
             </p>
             <a
                 href="/api/system/local-ca"

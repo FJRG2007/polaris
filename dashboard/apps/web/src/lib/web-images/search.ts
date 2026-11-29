@@ -47,6 +47,10 @@ export const WEB_IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "i
 
 export const MAX_THUMB_BYTES = 1024 * 1024;
 export const MAX_FULL_BYTES = 15 * 1024 * 1024;
+/** Openverse renders a thumbnail on first request, which can take several
+ *  seconds; a full image can be megabytes from a slow host. */
+const THUMB_TIMEOUT_MS = 12_000;
+const FULL_TIMEOUT_MS = 30_000;
 
 /** A search answer is fresh this long, and served stale (while it refreshes)
  *  for this long after. */
@@ -341,7 +345,8 @@ export async function webImageBytes(id: string, size: "thumb" | "full"): Promise
             if (!where) throw new Error("unknown id");
             const got = await fetchImage(
                 size === "thumb" ? where.thumb : where.full,
-                size === "thumb" ? MAX_THUMB_BYTES : MAX_FULL_BYTES
+                size === "thumb" ? MAX_THUMB_BYTES : MAX_FULL_BYTES,
+                size === "thumb" ? THUMB_TIMEOUT_MS : FULL_TIMEOUT_MS
             );
             const type = got ? sniffImageMime(got.bytes) : null;
             if (!got || !type || !WEB_IMAGE_TYPES.includes(type)) throw new Error("not an image");

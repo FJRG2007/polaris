@@ -47,7 +47,8 @@ export type LogProblem = "log-key" | "log-reset" | "signature" | "rollback" | "c
 export type LogCheck =
     | { readonly kind: "verified"; readonly entries: ReadonlyArray<VerifiedEntry>; readonly treeSize: number }
     | { readonly kind: "failed"; readonly problem: LogProblem }
-    | { readonly kind: "unavailable" };
+    /** `status`: the route's, when it answered with an error. */
+    | { readonly kind: "unavailable"; readonly status?: number };
 
 /** The last head this browser accepted, as stored. */
 export interface SeenHead {
@@ -255,7 +256,7 @@ async function askOnce(ownId: string, body: LogAsk): Promise<LogCheck> {
             credentials: "same-origin",
             body: JSON.stringify({ ...body, ...(seen ? { since: seen.treeSize, logKey: seen.logKey } : {}) })
         });
-        if (!response.ok) return { kind: "unavailable" };
+        if (!response.ok) return { kind: "unavailable", status: response.status };
         const parsed = answerSchema.safeParse(await response.json());
         if (!parsed.success) return { kind: "unavailable" };
         answer = parsed.data;

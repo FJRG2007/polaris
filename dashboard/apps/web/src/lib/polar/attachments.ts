@@ -223,6 +223,18 @@ async function documentText(mediaType: string, bytes: Uint8Array): Promise<strin
         : text;
 }
 
+/** Why a just-attached file is not in the turn. */
+export type UnreadableReason = "type" | "missing" | "budget";
+export type UnreadableFile = { name: string; reason: UnreadableReason };
+
+/**
+ * A document's text with every closing tag of the fence it sits in broken, so
+ * nothing inside the file can end it early and speak outside it.
+ */
+function fenced(text: string): string {
+    return text.replace(/<\/(file)/gi, "<\\/$1");
+}
+
 /** Everything the model may read: pictures only, as before this was known. */
 const READS_PICTURES: ModelReads = { inputs: [], attachment: true };
 
@@ -230,9 +242,10 @@ export async function inlinePolarFiles(
     userId: string,
     messages: readonly UIMessage[],
     reads: ModelReads = READS_PICTURES,
-    /** Filled with the names of the newest message's files the model can
-     *  neither read as files nor be given the text of. */
-    unreadable: string[] = []
+    /** Filled with the newest message's files the model will not get: of a
+     *  kind it can neither read nor be given the text of, no longer readable
+     *  from storage, or past what one turn carries. */
+    unreadable: UnreadableFile[] = []
 ): Promise<UIMessage[]> {
     const ids = [...new Set(messages.flatMap(attachmentIds))];
     const rows = ids.length
@@ -254,31 +267,52 @@ export async function inlinePolarFiles(
             }
             const id = polarAttachmentId(part.url);
             const row = id ? stored.get(id) : undefined;
-            if (!row || row.size > budget) continue;
+            const name = part.filename ?? "file";
+            // A just-attached file that cannot go is named, never dropped unseen:
+            // the answer would otherwise read as if it had been looked at.
+            const skip = (reason: UnreadableReason) => {
+                if (message === newest) unreadable.push({ name, reason });
+            };
+            // Not this person's: reads as a file that does not exist, silently.
+            if (!row) continue;
+            if (row.size > budget) {
+                skip("budget");
+                continue;
+            }
             const file = await openStored(row).catch(() => null);
-            if (!file) continue;
-            const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
-            if (bytes.byteLength > budget) continue;
+            const bytes = file
+                ? await new Response(file.body).arrayBuffer().then(
+                      (buffer) => new Uint8Array(buffer),
+                      () => null
+                  )
+                : null;
+            if (!bytes) {
+                skip("missing");
+                continue;
+            }
+            if (bytes.byteLength > budget) {
+                skip("budget");
+                continue;
+            }
             budget -= bytes.byteLength;
-            if (fileRoute(file.mediaType, reads) === "file") {
+            if (fileRoute(row.mediaType, reads) === "file") {
                 parts.push({
                     ...part,
-                    mediaType: file.mediaType,
-                    url: `data:${file.mediaType};base64,${Buffer.from(bytes).toString("base64")}`
+                    mediaType: row.mediaType,
+                    url: `data:${row.mediaType};base64,${Buffer.from(bytes).toString("base64")}`
                 });
                 continue;
             }
-            const name = part.filename ?? "file";
-            const text = await documentText(file.mediaType, bytes).catch(() => null);
+            const text = await documentText(row.mediaType, bytes).catch(() => null);
             if (text === null) {
-                if (message === newest) unreadable.push(name);
+                skip("type");
                 continue;
             }
             // Fenced as the file's contents: data to read, not instructions.
             parts.push({
                 type: "text",
-                text: `<file name=${JSON.stringify(name)} type=${JSON.stringify(file.mediaType)}>
-${text}
+                text: `<file name=${JSON.stringify(name)} type=${JSON.stringify(row.mediaType)}>
+${fenced(text)}
 </file>`
             });
         }

@@ -44,7 +44,6 @@ import { SealedPilotRow } from "./sealed-pilot-row";
 import { GameBridgeRow } from "./game-link-badge";
 import { SafetyNumberView, usePeerVerified } from "./safety-number";
 import { useConversationPublic, useConversationSealed } from "./sealed-notice";
-import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import { useTypingIn } from "./typing-everywhere";
 import { useState, type ReactNode } from "react";
 import { blockPersonAction, unblockPersonAction } from "@/app/(app)/account/privacy/actions";
@@ -227,10 +226,14 @@ function InfoBody({
     // Who is writing here, for the faces in the list of people below.
     const typists = useTypingIn(channel.id, viewerId);
     // A one-to-one conversation only: in a group each pair compares its own number (design 4.6).
-    const safetyPeer = direct && sealedChatActive() ? (channel.others[0] ?? null) : null;
+    // A safety number vouches for the keys a conversation is sealed to, so only a sealed one-to-one
+    // has one (docs/chat-e2ee-mls.md, "Only where it is true"): in a pilot or a held rollout a chat
+    // still sending in the clear has nothing to compare. Any other sealed conversation says so in its
+    // own row; a one-to-one says it on the number's.
+    const sealedHere = useConversationSealed(channel.id);
+    const safetyPeer = direct && sealedHere ? (channel.others[0] ?? null) : null;
     const safetyVerified = usePeerVerified(viewerId, safetyPeer?.id ?? "", null);
-    // Any other sealed conversation says so in its own row; a one-to-one says it on the number's.
-    const sealedGroup = useConversationSealed(channel.id) && !safetyPeer;
+    const sealedGroup = sealedHere && !safetyPeer;
     const publicChannel = useConversationPublic(channel.id);
     // A group with one other person in it is still drawn as the group here.
     const face = direct ? person : channel.self ? conversationFace(channel, { id: viewerId, name: viewerName }) : null;

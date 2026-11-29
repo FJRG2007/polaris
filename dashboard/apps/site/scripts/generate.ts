@@ -19,7 +19,8 @@ import {
     COMPANION_TAG_PREFIX,
     DESKTOP_TAG_PREFIX,
     EXTENSION_TAG_PREFIX,
-    STREAMDECK_TAG_PREFIX
+    STREAMDECK_TAG_PREFIX,
+    TERMINAL_TAG_PREFIX
 } from "@polaris/ui/account-downloads/app-releases";
 import { initialsInk, tintFor } from "@polaris/core";
 import { readPluginManifest } from "@polaris/core/device-plugins";
@@ -596,13 +597,14 @@ const tvGallery = tvGallerySources({
     })
 }).filter((source) => existsSync(join(tvDir, source.from)));
 // The same lookup the dashboard's Downloads makes, so the files offered match.
-const [desktop, extension, streamdeck, companion, android] = await Promise.all(
+const [desktop, extension, streamdeck, companion, android, terminal] = await Promise.all(
     [
         DESKTOP_TAG_PREFIX,
         EXTENSION_TAG_PREFIX,
         STREAMDECK_TAG_PREFIX,
         COMPANION_TAG_PREFIX,
-        ANDROID_TAG_PREFIX
+        ANDROID_TAG_PREFIX,
+        TERMINAL_TAG_PREFIX
     ].map((prefix) => appDownload(repo, prefix).catch(() => null))
 );
 const stores = await androidStores();
@@ -829,7 +831,7 @@ const data: site.SiteData = {
     docs: { en: docsEn, es: docsEs },
     docSections: { en: sectionsEn, es: sectionsEs },
     downloadsPage: {
-        files: { desktop, extension, streamdeck, companion, android },
+        files: { desktop, extension, streamdeck, companion, android, terminal },
         androidStores: stores,
         storeUrl: STREAMDECK_MARKETPLACE_URL,
         tvGallery: tvGallery.map((source) => source.item),

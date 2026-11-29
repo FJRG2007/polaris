@@ -450,6 +450,10 @@
             "label": "Ha saltado una alerta tuya",
             "description": "Ha pasado algo de lo que preguntaba una de tus alertas."
         },
+        "hospitalityOfflineStep": {
+            "label": "Un reembolso o reapertura necesita a un encargado",
+            "description": "Un reembolso o reapertura hecho sin red llegó sin la aprobación de un encargado, o fue rechazado."
+        },
         "placesTamper": {
             "label": "Han manipulado una cámara",
             "description": "Una cámara ha informado de que la han tapado, movido o desconectado."
@@ -707,6 +711,7 @@
         "security": "Seguridad",
         "drive": "Drive",
         "places": "Lugares",
+        "hospitality": "Hostelería",
         "mail": "Correo",
         "network": "Red",
         "people": "Personas",

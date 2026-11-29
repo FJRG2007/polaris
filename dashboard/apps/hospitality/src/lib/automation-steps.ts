@@ -51,7 +51,9 @@ const fire: AppStepHandler = async (input, context) => {
     if (!orderId) return { refused: (await hospitalityT())("orders.gone") };
     const course = typeof input.course === "number" ? input.course : null;
     try {
-        const sent = await sendLines(orderId, course, context.actorId);
+        // The account the automation runs as, by its name, as the venue record keeps who fired it.
+        const person = await prisma.user.findUnique({ where: { id: context.actorId }, select: { name: true } });
+        const sent = await sendLines(orderId, course, { id: context.actorId, name: person?.name ?? "" });
         return { output: { orderId, sent } };
     } catch (caught) {
         return refusedOn(caught);

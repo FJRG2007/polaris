@@ -9,6 +9,8 @@
  * state.
  */
 
+import { z } from "zod";
+
 const API_BASE = "https://api.cloudflare.com/client/v4";
 
 interface CfEnvelope<T> {
@@ -223,6 +225,56 @@ export async function getTunnelToken(
     return result;
 }
 
+const TunnelConnections = z.array(
+    z.object({
+        id: z.string(),
+        run_at: z.string().nullish(),
+        conns: z
+            .array(z.object({ origin_ip: z.string().nullish(), colo_name: z.string().nullish() }))
+            .nullish()
+    })
+);
+
+/** One cloudflared process connected to a tunnel. */
+export interface CfTunnelConnector {
+    readonly id: string;
+    /** The public address of the machine running it, as Cloudflare saw it. */
+    readonly originIps: readonly string[];
+    readonly runAt: string | null;
+}
+
+/**
+ * The connectors currently serving a tunnel. A connector with no open connection
+ * is dropped. Endpoint: `GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/connections`
+ * (https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/subresources/connections/methods/get/).
+ */
+export async function listTunnelConnectors(
+    token: string,
+    accountId: string,
+    tunnelId: string
+): Promise<CfTunnelConnector[]> {
+    const result = await cf<unknown>(
+        token,
+        "GET",
+        `/accounts/${encodeURIComponent(accountId)}/cfd_tunnel/${encodeURIComponent(tunnelId)}/connections`
+    );
+    const parsed = TunnelConnections.safeParse(result);
+    if (!parsed.success) throw new CloudflareApiError("Cloudflare returned an unexpected connector list");
+    return parsed.data
+        .filter((connector) => (connector.conns ?? []).length > 0)
+        .map((connector) => ({
+            id: connector.id,
+            originIps: [
+                ...new Set(
+                    (connector.conns ?? [])
+                        .map((conn) => conn.origin_ip ?? "")
+                        .filter((ip) => ip.length > 0)
+                )
+            ],
+            runAt: connector.run_at ?? null
+        }));
+}
+
 /** Replace a tunnel's ingress so `hostname` routes to `originUrl`, everything else 404s. */
 export async function putTunnelIngress(
     token: string,
@@ -270,6 +322,9 @@ export interface CfDnsRecord {
     /** Seconds, or 1 for Cloudflare's automatic TTL. */
     ttl?: number;
     proxied?: boolean;
+    /** The record's free-text comment; Polaris keeps its instance tag there
+     *  (`dns/instance-tag.ts`). */
+    comment?: string | null;
 }
 
 /**
@@ -287,19 +342,28 @@ export async function findDnsRecords(
     name: string
 ): Promise<CfDnsRecord[]> {
     const existing = await cf<
-        Array<{ id?: unknown; content?: unknown; ttl?: unknown; proxied?: unknown }>
+        Array<{ id?: unknown; content?: unknown; ttl?: unknown; proxied?: unknown; comment?: unknown }>
     >(token, "GET", `/zones/${zoneId}/dns_records?type=${type}&name=${encodeURIComponent(name)}`);
     if (!Array.isArray(existing)) return [];
     return existing
         .filter(
-            (entry): entry is { id: string; content?: unknown; ttl?: unknown; proxied?: unknown } =>
+            (
+                entry
+            ): entry is {
+                id: string;
+                content?: unknown;
+                ttl?: unknown;
+                proxied?: unknown;
+                comment?: unknown;
+            } =>
                 typeof entry?.id === "string"
         )
         .map((entry) => ({
             id: entry.id,
             content: typeof entry.content === "string" ? entry.content : "",
             ttl: typeof entry.ttl === "number" ? entry.ttl : 1,
-            proxied: entry.proxied === true
+            proxied: entry.proxied === true,
+            comment: typeof entry.comment === "string" ? entry.comment : null
         }));
 }
 
@@ -312,9 +376,16 @@ export async function repointRecord(
     token: string,
     zoneId: string,
     recordId: string,
-    content: string
+    content: string,
+    /** Written with it when given: the comment carrying this instance's tag. */
+    comment?: string
 ): Promise<void> {
-    await cf(token, "PATCH", `/zones/${zoneId}/dns_records/${recordId}`, { content });
+    await cf(
+        token,
+        "PATCH",
+        `/zones/${zoneId}/dns_records/${recordId}`,
+        comment === undefined ? { content } : { content, comment }
+    );
 }
 
 /** Delete every record of a type/name except one, so a name that round-robined between
@@ -334,7 +405,14 @@ export async function pruneDnsRecords(
 async function upsertRecord(
     token: string,
     zoneId: string,
-    record: { type: string; name: string; content: string; proxied: boolean; ttl: number }
+    record: {
+        type: string;
+        name: string;
+        content: string;
+        proxied: boolean;
+        ttl: number;
+        comment?: string;
+    }
 ): Promise<string> {
     // The first is the one rewritten; a name holding several is the caller's business
     // (see pruneDnsRecords), since only it knows whether the others should survive.
@@ -474,14 +552,17 @@ export async function upsertARecord(
     token: string,
     zoneId: string,
     hostname: string,
-    ip: string
+    ip: string,
+    /** The comment to write, carrying this instance's tag (`dns/instance-tag.ts`). */
+    comment?: string
 ): Promise<string> {
     return upsertRecord(token, zoneId, {
         type: "A",
         name: hostname,
         content: ip,
         proxied: false,
-        ttl: 300
+        ttl: 300,
+        ...(comment ? { comment } : {})
     });
 }
 

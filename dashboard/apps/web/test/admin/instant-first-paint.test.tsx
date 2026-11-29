@@ -324,7 +324,8 @@ describe("no Management page awaits its data before it paints", () => {
 
     /** What a page may await: the session check, the request, its strings. */
     const FAST =
-        /^(require[A-Z]\w*|getTranslations|getLocale|params|searchParams|headers|cookies)$/;
+        // getLocalName reads one small file on a local volume (the `.local` name the responder won), never the network.
+        /^(require[A-Z]\w*|getTranslations|getLocale|getLocalName|params|searchParams|headers|cookies)$/;
 
     /**
      * Pages that still await their data, each with the reason. An entry here is

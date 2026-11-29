@@ -21,6 +21,22 @@ The Android app, when it was installed from a download rather than from a store,
 asks GitHub whether a newer version is out. That request carries no personal
 data. A copy installed from Google Play never makes it.
 
+## Encrypted chats
+
+Where the server has end-to-end encryption on, direct messages, groups and
+private channels are sealed so that only the people in the conversation can read
+them. The server stores them sealed and
+cannot open them, and neither can its operator or your organization's
+administrators. There is no administrator or organization recovery.
+
+Your chat key opens on a new device with your password or passkey, or from a
+device that already has it. If you forget your password and lose every device,
+the only way back is your recovery kit: a code you create under Account >
+Security, shown once, that you print, download or keep in a password manager.
+The server keeps only your key sealed under that code; the code itself is never
+sent. Creating a new kit makes the old code stop working. Without the code, a
+device or your password, the encrypted history cannot be recovered by anyone.
+
 ## What stays on the phone
 
 The address of each server you add, its name, and the session that keeps you

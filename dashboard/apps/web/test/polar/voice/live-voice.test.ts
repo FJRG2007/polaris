@@ -154,3 +154,26 @@ describe("mintLiveSecret", () => {
         expect(await mintLiveSecret({ apiKey: "sk-fixture", lang: null, fetch: fake })).toBeNull();
     });
 });
+
+describe("a long exchange", () => {
+    it("pairs into an exchange the turn route still accepts", async () => {
+        const { ledgerStep: step, liveTurnBodySchema: schema, LIVE_LINE_MAX: max } = await import("@/lib/polar/live-voice");
+        let ledger = EMPTY_LEDGER;
+        const piece = "word ".repeat(400);
+        for (let i = 0; i < 6; i++) ledger = step(ledger, { type: "heard", text: piece }).ledger;
+        const { exchange } = step(ledger, { type: "said", text: piece, via: "direct" });
+        expect(exchange).not.toBeNull();
+        expect(exchange!.user.length).toBeLessThanOrEqual(max);
+        const body = {
+            threadId: "0193f6a4-7b2c-7d3e-8f4a-5b6c7d8e9f01",
+            user: { id: "u1", text: exchange!.user },
+            assistant: { id: "a1", text: exchange!.assistant }
+        };
+        expect(schema.safeParse(body).success).toBe(true);
+
+        let said = EMPTY_LEDGER;
+        for (let i = 0; i < 6; i++) said = step(said, { type: "said", text: piece, via: "direct" }).ledger;
+        const late = step(said, { type: "heard", text: "and then?" }).exchange;
+        expect(late!.assistant.length).toBeLessThanOrEqual(max);
+    });
+});

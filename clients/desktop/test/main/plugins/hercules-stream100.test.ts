@@ -319,8 +319,9 @@ describe("Hercules Stream 100 plugin", () => {
                 // The look styles are picked from the device's own thumbnails on the page,
                 // labelled by the manifest; the preview script draws none of them.
                 if (setting.kind === "choice" && !PICKED_FROM_THUMBNAILS.has(setting.key)) {
-                    const labels = setting.key === "display" ? words.displays : setting.key === "labelSize" ? words.labelSizes : setting.key.endsWith("Fit") ? words.fits : words.categories;
-                    expect(Object.keys(labels).sort(), setting.key).toEqual(setting.options.map((option) => option.value).sort());
+                    // Only the choices the preview draws: what a knob follows, the page, the name size and the fits.
+                    const labels = setting.key === "display" ? words.displays : setting.key === "labelSize" ? words.labelSizes : setting.key.endsWith("Fit") ? words.fits : /^knob\d$/.test(setting.key) ? words.categories : null;
+                    if (labels) expect(Object.keys(labels).sort(), setting.key).toEqual(setting.options.map((option) => option.value).sort());
                 }
                 if (setting.key in view.DEFAULTS) expect(view.DEFAULTS[setting.key], setting.key).toBe(setting.default);
             }

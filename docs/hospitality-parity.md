@@ -91,6 +91,25 @@ Status: **done** (on branch `hospitality-app`), **partial**, **planned (Mn)**,
 | Works with no internet on the local network | Rv Ag Gl Ht uC Fl Ch Lo | done (M1: served by the venue's own Polaris; no external call in the path) |
 | Device keeps taking orders when it loses the LAN | Sq To Ls Lo | done (M4: IndexedDB queue, replay with device-made ids) |
 
+## Degraded modes
+
+The venue keeps serving through every failure below. Each screen shows a
+banner while something is degraded ("Sin conexion: N pendientes" with the
+server away, "Enviando N" while the queue drains) and clears it once all is
+live. Recovery is automatic: the queue on each device replays in order on
+the `online` event, when the screen is shown again and every 15 seconds, and
+every write carries ids made on the device, stored once by the database, so a
+replay changes nothing twice. Tests: `apps/web/test/hospitality/model/degraded-modes.test.ts`
+and `offline-replay.test.ts`.
+
+| Failure | What keeps working | What does not, until it is back | Recovery |
+| --- | --- | --- | --- |
+| Polaris update or restart | Every screen stays up; orders, rounds, kitchen marks, payments and cash movements are kept on the device (IndexedDB, survives the reload the update causes) | Nothing new from other devices reaches the screen | Queue replays in order; a request applied before the answer was lost is a no-op |
+| Server down for minutes | Same as a restart: waiters keep taking orders, the kitchen keeps the tickets it last showed (kept across a reload) and marks them, the till takes cash and records cash in/out, and says a payment is saved on the device | New orders from other devices do not reach the kitchen; card terminals that need the server; a ticket number for a payment taken offline (given when it lands) | Same as a restart |
+| Internet down | Everything: devices talk to the venue's own Polaris on the LAN and no Hospitality screen or action calls anything outside it | Nothing in Hospitality | Nothing to do |
+| Printer down | Orders and payments are unaffected; printing is a job of its own | Paper tickets for that printer | Print jobs are deduplicated by job id, so a retry never prints twice (lands with the printing work, not on this branch yet) |
+| One device dead | Every other device; what it had already sent is on the server | The work still queued on that device | Its queue is in its own storage and replays, once, when it is back; nothing else waits on it |
+
 ## Stock, staff, customers
 
 | Feature | Products | Polaris |
@@ -126,3 +145,30 @@ Status: **done** (on branch `hospitality-app`), **partial**, **planned (Mn)**,
 | Reservations, waiting list | Sq To Ls Rv TB | planned (M6) |
 | Stock, recipes (escandallos), low-stock alerts, suppliers, purchase orders | Ls Rv Ag Lo Od Gl uC | planned (M8) |
 | Clock-in, customer accounts, loyalty, delivery/takeaway, menu of the day | various | planned (M7/M8) |
+
+## Numier ecosystem (target customer's current system)
+
+The owner's first customer runs Numier (Sevilla) and finds it hard to set up,
+unreliable on the handhelds, slow to add products to, and impossible to use
+without a training course. Everything below has to exist here and be doable
+with no training: guided first steps, working defaults, undo. Features only, as
+Numier describes them publicly; nothing of its code or wording is used.
+
+| Numier module | What a venue uses it for | Polaris |
+| --- | --- | --- |
+| TPV | The main till: tables, orders, payments, cash | done (M1-M4: menu, floor, orders, kitchen, payments, till X/Z, offline queue) |
+| PDA | An Android order taker with payment on it | partial: order screen works on a phone today; installable PWA + device linked by code (M5, data layer done) planned; card payment on the handheld depends on the terminal integration below |
+| COCINA | Kitchen monitor: touch, pass control, pending dishes | partial: kitchen display done (bump/recall per line); station display on a TV as a linked device, timers, colour by age, sound (A1) planned |
+| ONLINE | Managing every venue from anywhere | planned: the venue's own Polaris reached through Polaris's remote access, relay and domains, with no router configuration by the owner; cross-venue reports in A5 |
+| KIOSCO | Self-service kiosk paying by card | planned (M6, with the QR/kiosk work); card payment needs the terminal integration |
+| CARTA DIGITAL | QR menu for customers with live availability | planned (M6): menu, allergens, translations, 86 live |
+| PEDIDOS | Order and pay at the table from the customer's phone; delivery and take away | planned (M6 order at table, M7 take away/delivery); online payment needs a payment provider |
+| INVENTARIO | Phone as an inventory scanner: barcode by camera, counts | planned (M8 stock), scanning through the camera |
+| FACTURA QR | QR on the ticket so the customer issues their own full invoice | planned (with A2 printing: QR in the ticket document; a public invoice-request page) |
+| CONTROL HORARIO | Staff time clock, NFC with a PIN fallback; Spain's registro de jornada | planned (M8 clock-in): staff profiles (M5) + PIN; NFC where the device reads it (Web NFC on Android Chrome) |
+| CASH | Cash machines (CashGuard, Cashlogy) | planned, needs hardware: their integration protocols to be researched before any claim |
+| API | Integrations with other systems | planned: Polaris's existing API keys and scopes (`hospitality.*`) |
+| Verifactu | Signed, chained invoice records sent to the tax agency; required to sell in Spain from 2027 | no, pending the owner's decision. Nothing here signs invoices or claims to |
+| Card terminals: Redsys, Dojo | Card payment sent to the terminal, result back on the order | planned, needs each provider's integration and a terminal to test against |
+| CoverManager | Reservations | planned (M6 reservations; CoverManager sync after) |
+| Gstock | Stock and purchasing | planned (A4 suppliers / M8 stock; Gstock sync after) |

@@ -12,7 +12,9 @@
  * `deliveryOf` draws the line between "keep it" and "tell the waiter".
  */
 
-import { payAction } from "../actions/till";
+import { markLinesAction, moveCashAction, payAction, refundAction, reopenOrderAction } from "../actions/till";
+import { reportReach, reportWaiting } from "./connection";
+import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addLinesAction, openOrderAction, sendLinesAction } from "../actions/orders";
 import { deliveryOf, enqueue, flush, memoryStore, type ActionAnswer, type Delivery, type QueuedOp, type QueueStore } from "../model/offline-queue";
@@ -61,41 +63,128 @@ function store(): QueueStore {
     return shared;
 }
 
-const ACTIONS: Record<string, (payload: unknown) => Promise<ActionAnswer>> = {
-    open: (p) => openOrderAction(p),
-    add: (p) => addLinesAction(p),
-    send: (p) => sendLinesAction(p),
-    pay: (p) => payAction(p)
+/** How many writes wait on this device; a move to another address waits for none, since the queue belongs to this one. */
+export async function queuedCount(): Promise<number> {
+    return (await store().all()).length;
+}
+
+/**
+ * The queue handed from one address of this Polaris to another: the desktop
+ * app moves a till from the public name to the local address (or back) when
+ * one stops answering, and the other address keeps its own IndexedDB. It
+ * reads `take()` on the page it leaves and passes that to `give()` on the page
+ * it opens, so an order taken in the seconds before the move goes out from the
+ * new page. The old copy stays: every op carries its id, and the server
+ * applies an id once, whichever address replays it first. PINs never travel.
+ */
+const carriedOps = z.array(
+    z.object({
+        id: z.string().min(1).max(100),
+        kind: z.string().min(1).max(40),
+        payload: z.record(z.string(), z.unknown()),
+        queuedAt: z.number().finite()
+    })
+).max(500);
+
+if (typeof window !== "undefined") {
+    (window as Window & { polarisCarry?: unknown }).polarisCarry = {
+        take: async (): Promise<string> => JSON.stringify(await store().all()),
+        give: async (json: unknown): Promise<number> => {
+            let parsed: unknown;
+            try {
+                parsed = typeof json === "string" ? JSON.parse(json) : null;
+            } catch {
+                return 0;
+            }
+            const ops = carriedOps.safeParse(parsed);
+            if (!ops.success) return 0;
+            const known = new Set((await store().all()).map((op) => op.id));
+            const fresh = ops.data.filter((op) => !known.has(op.id) && op.kind in ACTIONS);
+            for (const op of fresh) await store().put(op as QueuedOp);
+            if (fresh.length > 0) window.dispatchEvent(new Event("online"));
+            return fresh.length;
+        }
+    };
+}
+
+/**
+ * A manager's PIN typed for a refund or reopen that could not be sent: held in
+ * this tab's memory only, never in the queue on disk, so a lost or stolen
+ * handheld carries no PIN. Closed tab, PIN gone: the step still goes, and the
+ * server keeps it as unconfirmed and flags it (lib/approval `offlineApproval`).
+ */
+const heldPins = new Map<string, string>();
+
+type Answer = ActionAnswer;
+
+/** What the server answered a delivered operation, for a screen that reads more than ok (a send's printing). */
+export type Answered = (op: QueuedOp, answer: Answer & Record<string, unknown>) => void;
+
+const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer>> = {
+    open: (p) => openOrderAction(p) as Promise<{ ok: boolean; error?: string }>,
+    add: (p) => addLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
+    send: (p) => sendLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
+    pay: (p) => payAction(p) as Promise<{ ok: boolean; error?: string }>,
+    // The kitchen marking a ticket ready, and a till's cash in or out: both
+    // stored once (a status change, an id the till made), so a replay is a no-op.
+    mark: (p) => markLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
+    cash: (p) => moveCashAction(p) as Promise<{ ok: boolean; error?: string }>,
+    // Taken offline with a manager's PIN: the PIN rides along only if this tab still holds it.
+    refund: (p, op) => refundAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
+    reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>
 };
 
-async function deliver(op: QueuedOp): Promise<Delivery> {
+async function deliver(op: QueuedOp, answered?: Answered): Promise<Delivery> {
     const action = ACTIONS[op.kind];
     if (!action) return { status: "refused", error: "" };
-    return deliveryOf(await action(op.payload), op);
+    let answer: { ok: boolean; error?: string };
+    try {
+        answer = await action(op.payload, op);
+    } catch (caught) {
+        reportReach(false);
+        throw caught;
+    }
+    reportReach(true);
+    heldPins.delete(op.id);
+    if (answer.ok) answered?.(op, answer);
+    return deliveryOf(answer, op);
+}
+
+export interface Submitted {
+    readonly left: number;
+    readonly refused: string[];
+    readonly refusedIds: string[];
+}
+
+/** Whether the server refused any of these operations (a round's open or add): its drafts stay on the screen. */
+export function refusedAny(submitted: Pick<Submitted, "refusedIds">, ids: ReadonlyArray<string | undefined>): boolean {
+    return submitted.refusedIds.some((id) => ids.includes(id));
 }
 
 export interface OfflineQueue {
     /** Operations waiting for the network on this device. */
     readonly waiting: number;
     /** Queues the operations and sends what it can now. */
-    submit(ops: ReadonlyArray<Omit<QueuedOp, "queuedAt">>): Promise<{ left: number; refused: string[] }>;
+    /** `refusedIds`: the ids of the operations the server refused, so a screen knows which of its own came back. */
+    submit(ops: ReadonlyArray<Omit<QueuedOp, "queuedAt">>): Promise<Submitted>;
 }
 
-export function useOfflineQueue(onDelivered: () => void, onRefused: (error: string) => void): OfflineQueue {
+export function useOfflineQueue(onDelivered: () => void, onRefused: (error: string) => void, onAnswered?: Answered): OfflineQueue {
     const [waiting, setWaiting] = useState(0);
-    const callbacks = useRef({ onDelivered, onRefused });
-    callbacks.current = { onDelivered, onRefused };
-    const busy = useRef<Promise<{ left: number; refused: string[] }> | null>(null);
+    const callbacks = useRef({ onDelivered, onRefused, onAnswered });
+    callbacks.current = { onDelivered, onRefused, onAnswered };
+    const busy = useRef<Promise<Submitted> | null>(null);
 
     const drain = useCallback(async () => {
         // One flush at a time: a second would send the same op twice at once.
         if (busy.current) return busy.current;
         busy.current = (async () => {
-            const result = await flush(store(), deliver);
+            const result = await flush(store(), (op) => deliver(op, (...args) => callbacks.current.onAnswered?.(...args)));
             setWaiting(result.left);
+            reportWaiting(result.left);
             if (result.sent) callbacks.current.onDelivered();
             for (const r of result.refused) callbacks.current.onRefused(r.error);
-            return { left: result.left, refused: result.refused.map((r) => r.error) };
+            return { left: result.left, refused: result.refused.map((r) => r.error), refusedIds: result.refused.map((r) => r.op.id) };
         })().finally(() => (busy.current = null));
         return busy.current;
     }, []);
@@ -121,4 +210,31 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
             return drain();
         }
     };
+}
+
+/**
+ * A step a manager signs (a refund, a reopen) that must not wait for the
+ * network: sent now, and if no answer comes back it is queued with its own id
+ * (the refund's, the check's) so a replay applies it once, marked with when it
+ * was taken. "queued" means the screen applies it at once as pending a
+ * manager's confirmation; a refusal from a server that did answer throws.
+ */
+export async function sendOrQueue(
+    queue: OfflineQueue,
+    op: { id: string; kind: "refund" | "reopen"; payload: Record<string, unknown> },
+    pin: string | undefined,
+    send: (payload: Record<string, unknown>) => Promise<Answer>
+): Promise<"done" | "queued"> {
+    let answer: Answer;
+    try {
+        answer = await send({ ...op.payload, pin });
+    } catch {
+        reportReach(false);
+        if (pin) heldPins.set(op.id, pin);
+        await queue.submit([{ id: op.id, kind: op.kind, payload: { ...op.payload, offlineAt: Date.now() } }]);
+        return "queued";
+    }
+    reportReach(true);
+    if (!answer.ok) throw new Error(answer.error ?? "");
+    return "done";
 }

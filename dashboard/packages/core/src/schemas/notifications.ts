@@ -98,6 +98,7 @@ export const NOTIFICATION_GROUPS = [
     "security",
     "drive",
     "places",
+    "hospitality",
     "mail",
     "network",
     "people",
@@ -119,6 +120,7 @@ export const NOTIFICATION_GROUP_LABEL: Record<NotificationGroup, string> = {
     security: "Security",
     drive: "Drive",
     places: "Places",
+    hospitality: "Hospitality",
     mail: "Mail",
     network: "Network",
     people: "People",
@@ -760,6 +762,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description: "The scanner did not finish. The file was kept.",
         level: "info",
         target: "/drive/drop-points/[id]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "hospitality.offlineStep",
+        group: "hospitality",
+        label: "A refund or reopen needs a manager",
+        description: "A refund or reopen taken with no network came back without a manager's approval, or was refused.",
+        // Money already left the drawer when the step was taken, so somebody who
+        // runs the venue has to look at it: on the bell by default.
+        level: "warning",
+        target: "/hospitality/till",
         defaults: { inapp: true, email: false }
     },
     {

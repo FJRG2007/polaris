@@ -238,7 +238,11 @@
         "auto": "auto",
         "tunnel": "tunnel",
         "notRunning": "not running",
-        "remove": "Remove tunnel"
+        "remove": "Remove tunnel",
+        "elsewhereTitle": "This tunnel is already connected elsewhere",
+        "elsewhereBody": "Cloudflare sees {count, plural, one {# connector} other {# connectors}} on this tunnel, from {origins}. Starting it here too splits visitors between both machines, so some reach the wrong server.",
+        "elsewhereUnknownOrigin": "another machine",
+        "elsewhereConfirm": "Connect here anyway"
     },
     "exposure": {
         "zone": "Your domain (zone subdomain)",

@@ -79,7 +79,14 @@ export function microphoneChunk(input: Float32Array, rate: number): string {
     return bytesToBase64(floatToPcm16(resample(input, rate, LIVE_INPUT_RATE)));
 }
 
-/** One block of the model's voice, as floats at `rate` for the player. */
-export function voiceChunk(data: string, rate: number): Float32Array {
-    return resample(pcm16ToFloat(base64ToBytes(data)), LIVE_OUTPUT_RATE, rate);
+/** One block of the model's voice, sent at `from` Hz (Gemini Live's 24 kHz
+ *  unless said), as floats at `rate` for the player. */
+export function voiceChunk(data: string, rate: number, from: number = LIVE_OUTPUT_RATE): Float32Array {
+    return resample(pcm16ToFloat(base64ToBytes(data)), from, rate);
+}
+
+/** Base64 16-bit PCM at `from` Hz as the same at `to` Hz. */
+export function resampleChunk(data: string, from: number, to: number): string {
+    if (from === to) return data;
+    return bytesToBase64(floatToPcm16(resample(pcm16ToFloat(base64ToBytes(data)), from, to)));
 }

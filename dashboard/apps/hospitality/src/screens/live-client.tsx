@@ -11,14 +11,30 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export function useHospitalityLive(venueId: string | null, reload: () => void): void {
+/** Whether a frame names something this screen draws: `only` its topics, or anything but the customer screen and the device list. */
+export function framesFor(data: unknown, only?: readonly string[]): boolean {
+    let topics: unknown;
+    try {
+        topics = (JSON.parse(String(data)) as { topics?: unknown }).topics;
+    } catch {
+        return true;
+    }
+    if (!Array.isArray(topics) || topics.length === 0) return true;
+    return topics.some((topic) => (only ? only.includes(String(topic)) : topic !== "display" && topic !== "devices"));
+}
+
+export function useHospitalityLive(venueId: string | null, reload: () => void, only?: readonly string[]): void {
     const latest = useRef(reload);
     latest.current = reload;
+    const topics = only?.join(",");
     useEffect(() => {
         if (typeof EventSource === "undefined") return;
         let banked = false;
+        const wanted = topics ? topics.split(",") : undefined;
         const source = new EventSource(`/api/hospitality/stream${venueId ? `?venue=${encodeURIComponent(venueId)}` : ""}`);
-        source.onmessage = () => {
+        source.onmessage = (event: MessageEvent) => {
+            // A till moving the amount on the customer screen is not a reason for every other screen to read again.
+            if (!framesFor(event.data, wanted)) return;
             if (document.visibilityState === "hidden") banked = true;
             else latest.current();
         };
@@ -33,7 +49,7 @@ export function useHospitalityLive(venueId: string | null, reload: () => void): 
             source.close();
             document.removeEventListener("visibilitychange", onVisible);
         };
-    }, [venueId]);
+    }, [venueId, topics]);
 }
 
 export type HospitalityMode = "standard" | "basic";

@@ -55,9 +55,15 @@ mkdir -p "$STAGE_DIR"
 OPT_DIR="/opt/warpdotdev/$PACKAGE_NAME"
 source "$WORKSPACE_ROOT_DIR/script/linux/bundle_install" "$STAGE_DIR"
 
-# Modify the "Exec=" line in the .desktop file to use the name of the installed
+# Point the "Exec=" line in the .desktop file at the name of the installed
 # binary and not our /usr/bin symlink (which doesn't exist in an AppImage).
-sed -i -E 's/Exec=polaris-terminal-stable/Exec=polaris-terminal/' "$STAGE_DIR/usr/share/applications/$BUNDLE_ID.desktop"
+# linuxdeploy refuses to build when Exec names no executable in usr/bin, so
+# this is rewritten for every channel instead of matching one known value.
+sed -i -E "s|^Exec=[^ ]+|Exec=$BINARY_NAME|" "$STAGE_DIR/usr/share/applications/$BUNDLE_ID.desktop"
+if ! grep -qE "^Exec=$BINARY_NAME( |$)" "$STAGE_DIR/usr/share/applications/$BUNDLE_ID.desktop"; then
+  echo "Error: the desktop file has no Exec line for $BINARY_NAME" >&2
+  exit 1
+fi
 
 # Find all icon files from inside the package staging directory.
 ICON_FILES=( $(find "$STAGE_DIR/usr/share/icons" -name "*.png") )
@@ -82,7 +88,7 @@ linuxdeploy \
   --executable "${STAGE_DIR}${OPT_DIR}/$BINARY_NAME" \
   --desktop-file "$STAGE_DIR/usr/share/applications/$BUNDLE_ID.desktop" \
   $(for i in "${ICON_FILES[@]}"; do echo "--icon-file $i "; done) \
-  --plugin polaris-terminal \
+  --plugin pterm \
   --output appimage
 
 APPIMAGE_PATH="$OUT_DIR/$APPIMAGE_NAME"

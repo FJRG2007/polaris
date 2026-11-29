@@ -1,0 +1,167 @@
+"use client";
+/**
+ * What a handheld, till or kitchen screen shows at `/hospitality-link`: the
+ * code to type on the Devices tab while it is not linked, and straight away
+ * the work screen of its role (`model/device-roles`) once it is. Nobody signs
+ * in on the device; it acts for its venue only, and the server refuses any
+ * work outside its role. Opened on the internet address it moves to a proven
+ * LAN address of this Polaris on its own (`useMoveToLan`).
+ */
+import { TOUCH, TOUCH_PAGE } from "./touch";
+import { DegradedBanner } from "./connection";
+import { useHospitalityT } from "./i18n";
+import { ServiceScreen } from "./service-screen";
+import { KitchenScreen } from "./kitchen-screen";
+import { CallingScreen } from "./calling-screen";
+import { CustomerDisplay } from "./customer-display";
+import { ReservationsScreen } from "./reservations-screen";
+import { useEffect, useRef, useState } from "react";
+import { Button, Skeleton, ToastProvider } from "@polaris/ui";
+import { displayUserCode } from "../model/device-link";
+import { readCarry } from "../model/device-carry";
+import { DeviceGrants } from "./device-grants";
+import { useAddresses, useMoveToLan } from "./lan-address";
+import { worksOf, type DeviceRole, type DeviceWork as Work } from "../model/device-roles";
+
+type Started = { readonly deviceCode: string; readonly userCode: string; readonly interval: number };
+
+async function step(body: object): Promise<Record<string, unknown>> {
+    const response = await fetch("/api/hospitality/devices", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body)
+    });
+    return (await response.json().catch(() => ({}))) as Record<string, unknown>;
+}
+
+export function LinkScreen() {
+    const t = useHospitalityT();
+    const [link, setLink] = useState<Started | null>(null);
+    const [failed, setFailed] = useState(false);
+    const [round, setRound] = useState(0);
+    /** Arrived from the internet address with a carry: redeemed instead of asking for a code. */
+    const [carrying, setCarrying] = useState<boolean | null>(null);
+    useMoveToLan(useAddresses(), false);
+
+    useEffect(() => {
+        const carry = readCarry(window.location.hash);
+        if (!carry) return setCarrying(false);
+        setCarrying(true);
+        history.replaceState(null, "", window.location.pathname);
+        step({ step: "redeem", carry })
+            .then((answer) => (answer.status === "approved" ? window.location.reload() : setCarrying(false)))
+            .catch(() => setCarrying(false));
+    }, []);
+
+    useEffect(() => {
+        if (carrying !== false) return;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        setFailed(false);
+        setLink(null);
+        step({ step: "start" })
+            .then((answer) => {
+                if (stopped) return;
+                if (typeof answer.deviceCode !== "string" || typeof answer.userCode !== "string") return setFailed(true);
+                const started = { deviceCode: answer.deviceCode, userCode: answer.userCode, interval: Number(answer.interval) || 4000 };
+                setLink(started);
+                let wait = started.interval;
+                const poll = () => {
+                    timer = setTimeout(async () => {
+                        const polled = await step({ step: "poll", deviceCode: started.deviceCode }).catch(() => ({ status: "pending" }));
+                        if (stopped) return;
+                        if (polled.status === "approved") return window.location.reload();
+                        // A new code once this one has expired or was used elsewhere.
+                        if (polled.status === "expired" || polled.status === "used") return setRound((n) => n + 1);
+                        if (polled.status === "slowDown") wait += started.interval;
+                        poll();
+                    }, wait);
+                };
+                poll();
+            })
+            .catch(() => !stopped && setFailed(true));
+        return () => {
+            stopped = true;
+            if (timer) clearTimeout(timer);
+        };
+    }, [round, carrying]);
+
+    return (
+        <main className="flex min-h-dvh min-w-0 flex-col items-center justify-center bg-background p-4">
+            <div className="flex w-full min-w-0 max-w-md flex-col items-center gap-6 rounded-xl border bg-card p-6 text-center shadow-sm sm:p-8">
+                <div className="flex flex-col gap-2">
+                    <h1 className="text-2xl font-semibold tracking-tight">{t(carrying ? "link.moving" : "link.title")}</h1>
+                    <p className="text-sm text-muted-foreground">{t(carrying ? "link.movingHint" : "link.hint")}</p>
+                </div>
+                {failed ? (
+                    <div className="flex flex-col items-center gap-3">
+                        <p className="text-sm text-danger" role="alert">{t("link.failed")}</p>
+                        <Button className={TOUCH} size="lg" onClick={() => setRound((n) => n + 1)}>
+                            {t("link.retry")}
+                        </Button>
+                    </div>
+                ) : link && !carrying ? (
+                    <output aria-live="polite" aria-label={t("link.code")} className="w-full rounded-lg bg-muted px-4 py-5 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums sm:text-5xl">
+                        {displayUserCode(link.userCode)}
+                    </output>
+                ) : (
+                    <Skeleton className="h-20 w-full rounded-lg" aria-label={t("link.code")} />
+                )}
+                <p className="text-xs text-muted-foreground">{t("link.expires")}</p>
+            </div>
+        </main>
+    );
+}
+
+const WORK_KEY = "hospitality:device-work";
+
+function readWork(works: readonly Work[]): Work {
+    try {
+        const kept = localStorage.getItem(WORK_KEY);
+        return works.find((x) => x === kept) ?? works[0]!;
+    } catch {
+        return works[0]!;
+    }
+}
+
+/** A linked device: the first screen of its role at once, and a switch between that role's screens only. */
+export function DeviceWork(props: { name: string; role: DeviceRole }) {
+    const t = useHospitalityT();
+    const works = worksOf(props.role);
+    const [work, setWork] = useState<Work>(works[0]!);
+    const read = useRef(false);
+    useMoveToLan(useAddresses(), true);
+    useEffect(() => {
+        if (read.current) return;
+        read.current = true;
+        setWork(readWork(works));
+    }, [works]);
+    const choose = (next: Work) => {
+        setWork(next);
+        try {
+            localStorage.setItem(WORK_KEY, next);
+        } catch {
+            // Remembering is a convenience; the switch still works.
+        }
+    };
+    return (
+        <ToastProvider>
+            <DeviceGrants role={props.role}>
+            <div className={`flex min-h-dvh min-w-0 flex-col bg-background ${TOUCH_PAGE}`}>
+                <nav className="flex min-w-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label={t("tabs.label")}>
+                    {works.length > 1 ? works.map((x) => (
+                        <Button key={x} className={TOUCH} variant={x === work ? "secondary" : "ghost"} aria-pressed={x === work} onClick={() => choose(x)}>
+                            {t(`tabs.${x}`)}
+                        </Button>
+                    )) : <span className="px-1 text-sm font-medium">{t(`tabs.${works[0]!}`)}</span>}
+                    <span className="ms-auto min-w-0 truncate text-xs text-muted-foreground" title={props.name}>
+                        {props.name}
+                    </span>
+                </nav>
+                <DegradedBanner />
+                {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : work === "display" ? <CustomerDisplay /> : <ServiceScreen manager={false} />}
+            </div>
+            </DeviceGrants>
+        </ToastProvider>
+    );
+}

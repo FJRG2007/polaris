@@ -105,11 +105,13 @@ import {
 } from "@/lib/database-service";
 import {
     getNamedTunnelStatus,
+    namedTunnelConnectedElsewhere,
     provisionNamedTunnel,
     setNamedTunnelEnabled,
     startNamedTunnel,
     stopNamedTunnel,
-    type NamedTunnelStatus
+    type NamedTunnelStatus,
+    type TunnelConnectedElsewhere
 } from "@/lib/deploy/named-tunnel-service";
 import {
     accessCan,
@@ -1389,6 +1391,13 @@ export async function autoExposeAction(input: {
 
 /** The configured DuckDNS subdomain, so the domain form can ask for only the label
  *  (the `.<sub>.duckdns.org` base is already known) instead of a full hostname. */
+/** The wildcard LAN domain this box's mDNS responder answers for deployed apps. */
+export async function localAppDomainAction(): Promise<{ appDomain: string }> {
+    await requirePermission("deploy.manage");
+    const { getLocalName } = await import("@/lib/local-name");
+    return { appDomain: (await getLocalName()).appDomain };
+}
+
 export async function duckdnsSubdomainAction(): Promise<{ subdomain: string | null }> {
     await requirePermission("deploy.manage");
     const config = await getDomainConfig();
@@ -1914,6 +1923,33 @@ export async function provisionNamedTunnelAction(input: {
 }
 
 /** Save the connector token + hostname and start the named-tunnel sidecar. */
+/** Whether the tunnel a pasted connector token runs is already connected from
+ *  another machine, asked before starting it here. Null when it cannot be told. */
+export async function namedTunnelElsewhereAction(input: {
+    applicationId: string;
+    token: string;
+}): Promise<TunnelConnectedElsewhere | null> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = z
+        .object({ applicationId: z.string().min(1).max(200), token: z.string().trim().min(1).max(4096) })
+        .safeParse(input);
+    if (!parsed.success) return null;
+    try {
+        const access = await requireApplicationAccess(
+            parsed.data.applicationId,
+            user.id,
+            "domains.manage"
+        );
+        return await namedTunnelConnectedElsewhere(
+            parsed.data.applicationId,
+            access.ownerId,
+            parsed.data.token
+        );
+    } catch {
+        return null;
+    }
+}
+
 export async function startNamedTunnelAction(input: {
     applicationId: string;
     token: string;

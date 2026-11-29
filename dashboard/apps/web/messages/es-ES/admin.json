@@ -562,8 +562,8 @@
             "cancel": "Cancelar"
         },
         "certificate": {
-            "title": "Confiar en este dispositivo (polaris.local)",
-            "body": "Los nombres de la red local no pueden tener un certificado público, así que Polaris firma el suyo. Instala este certificado raíz una vez en tus dispositivos para que <code>https://polaris.local</code> sea de confianza sin avisos del navegador. macOS/iOS: ábrelo y confía en él en Llavero / Perfiles. Windows: impórtalo en \"Entidades de certificación raíz de confianza\". Firefox: impórtalo en Autoridades.",
+            "title": "Confiar en este dispositivo ({name})",
+            "body": "Los nombres de la red local no pueden tener un certificado público, así que Polaris firma el suyo. Instala este certificado raíz una vez en tus dispositivos para que <code>https://{name}</code> sea de confianza sin avisos del navegador. macOS/iOS: ábrelo y confía en él en Llavero / Perfiles. Windows: impórtalo en \"Entidades de certificación raíz de confianza\". Firefox: impórtalo en Autoridades.",
             "download": "Descargar certificado raíz"
         },
         "duckdns": {
@@ -634,7 +634,7 @@
         },
         "lanSignIn": {
             "title": "Entrar por IP local",
-            "description": "Permite entrar con la dirección de esta máquina en tu red, para equipos donde polaris.local no abre. Solo se aceptan sus direcciones privadas.",
+            "description": "Permite entrar con la dirección de esta máquina en tu red, para equipos donde su nombre .local no abre. Solo se aceptan sus direcciones privadas.",
             "toggle": "Permitir entrar por IP local",
             "onHint": "Se puede entrar en estas direcciones:",
             "offHint": "Actívalo para entrar en estas direcciones:",
@@ -1017,7 +1017,8 @@
             "askedAt": "La pidió por última vez el {time}.",
             "repairFailed": "No se ha podido hacer desde aquí.",
             "restarting": "Reiniciando...",
-            "repair": "Volver a pedir la dirección de esta red"
+            "repair": "Volver a pedir la dirección de esta red",
+            "otherMachine": "Algo responde en los puertos de llamada desde fuera, pero no este Polaris: el router los envía a otra máquina. Dirige las reglas de abajo a {lanIp}."
         },
         "game": {
             "title": "Puertos de juegos",
@@ -3407,6 +3408,46 @@
                 "envSet": "El cifrado de esta instalación lo fija un ajuste interno, así que no se puede cambiar aquí.",
                 "failed": "No se ha guardado. Inténtalo de nuevo."
             }
+        },
+        "captcha": {
+            "title": "Control anti-bots",
+            "hint": "Se pide antes de procesar una contraseña, un registro, un cambio de contraseña o un enlace por correo. Las llaves de acceso, el QR y el SSO no la piden.",
+            "providers": {
+                "pow": {
+                    "title": "Integrada (prueba de trabajo)",
+                    "summary": "Por defecto. Nada sale de este servidor y funciona sin internet, pero un bot con CPU de sobra puede pagar el coste."
+                },
+                "hcaptcha": {
+                    "title": "hCaptcha",
+                    "summary": "Detección de bots más fuerte y centrada en la privacidad. El navegador contacta con hCaptcha y a veces pide un puzle."
+                },
+                "recaptcha": {
+                    "title": "reCAPTCHA Enterprise",
+                    "summary": "Puntuación de riesgo de Google, casi siempre invisible. Envía señales del visitante a Google y requiere Google Cloud."
+                },
+                "turnstile": {
+                    "title": "Cloudflare Turnstile",
+                    "summary": "Gratis y casi siempre invisible. El navegador contacta con Cloudflare, que se apoya en lo que sabe de la red."
+                }
+            },
+            "siteKey": "Clave web",
+            "secret": "Clave secreta",
+            "apiKey": "Clave API",
+            "projectId": "ID de proyecto Google Cloud",
+            "secretKept": "Guardada. Déjala vacía para conservarla.",
+            "fallback": "Si el proveedor no responde o su widget no carga, se pide la comprobación integrada, con más dificultad.",
+            "test": "Probar",
+            "testing": "Probando...",
+            "testPassed": "El proveedor ha aceptado estas claves.",
+            "save": "Guardar",
+            "saving": "Guardando...",
+            "errors": {
+                "checkForm": "Rellena todas las claves de este proveedor.",
+                "keyCharacters": "Las claves solo usan letras, números, '-', '_', '.' y ':'.",
+                "secretRequired": "Escribe la clave secreta de este proveedor.",
+                "badSecret": "El proveedor ha rechazado estas claves. Revisa la clave secreta y el proyecto y vuelve a probar.",
+                "unreachable": "No se ha podido contactar con el proveedor desde este servidor. No se ha guardado nada; prueba en un momento."
+            }
         }
     },
     "uploads": {
@@ -3509,6 +3550,7 @@
             "thisIsMine": "Es mi {device}",
             "signInOk": "Sin problemas al iniciar sesión.",
             "signInIdentity": "Inicio de sesión rechazado: {device} responde en {address} y no es el dispositivo que Polaris conoce.",
+            "signInUnverified": "Inicio de sesión en espera: {device} responde en {address}, pero Polaris no pudo comprobar que es el suyo.",
             "signInAuth": "Inicio de sesión rechazado: no aceptó la contraseña guardada. Cámbiala en los ajustes de este almacenamiento en Drive.",
             "signInUnreachable": "Inicio de sesión fallido: nada respondió en {address}.",
             "unsupported": "Ahora no se pudo buscar. Prueba de nuevo en un momento.",
@@ -3625,7 +3667,7 @@
         },
         "recovery": {
             "title": "Sin acceso",
-            "hint": "Al aprobar, podrán elegir una contraseña nueva y se cerrarán todas las sesiones abiertas en la cuenta. Durante 7 días podrán pedir a sus administradores que recuperen sus chats cifrados. Asegúrate de saber quién lo pide.",
+            "hint": "Al aprobar, podrán elegir una contraseña nueva y se cerrarán todas las sesiones abiertas en la cuenta. Sus chats cifrados solo se abren con su kit de recuperación o un dispositivo que aún los tenga. Asegúrate de saber quién lo pide.",
             "verified": "respondió a sus preguntas",
             "unverified": "nada verificado",
             "asked": "Pedido el {asked} - caduca el {expires}",

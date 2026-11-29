@@ -439,7 +439,13 @@
                 "family": "Familia",
                 "administration": "Administración",
                 "polar": "Polar",
-                "terminal": "Terminal"
+                "terminal": "Terminal",
+                "automations": "Automatismos",
+                "translate": "Traducir",
+                "statusPages": "Estado",
+                "hospitality": "Hostelería",
+                "games": "Juegos",
+                "databases": "Datos"
             },
             "levelOf": "Acceso a {group}",
             "level": {
@@ -1753,6 +1759,14 @@
             "description": "Polaris en tu ordenador, para Windows, macOS y Linux. Despliega desde tu propia máquina y vigila tus servicios en su propia ventana.",
             "antivirus": "¿Lo bloquea el antivirus?"
         },
+        "terminal": {
+            "title": "Polaris Terminal",
+            "description": "Una terminal para Windows, macOS y Linux. Conéctala a este Polaris y llega a sus sesiones desde tus otros dispositivos, incluso tras un router doméstico.",
+            "app": "Instaladores",
+            "signIn": "Entrar",
+            "signInHint": "En Polaris Terminal, abre Settings > Account, escribe esta dirección y pulsa Sign in. Lo apruebas aquí, o en la app de escritorio si está abierta.",
+            "unsigned": "Windows y macOS avisan la primera vez que la abres, porque aún no tiene firma de código."
+        },
         "cards": {
             "install": "Instalar",
             "installIn": "Instalar en {name}"
@@ -1812,6 +1826,11 @@
                     "open": "Abre {file} desde la lista de descargas.",
                     "install": "Sigue el instalador hasta que diga que ha acabado.",
                     "use": "Abre Polaris e inicia sesión en tu servidor."
+                },
+                "terminal": {
+                    "open": "Abre {file} desde la lista de descargas.",
+                    "install": "Sigue el instalador hasta que diga que ha acabado.",
+                    "use": "Abre Polaris Terminal e inicia sesión desde Settings > Account."
                 }
             }
         },
@@ -2783,7 +2802,12 @@
             "share": "Compartir pantalla",
             "hangup": "Colgar",
             "leave": "Colgar",
-            "missing": "Acción no encontrada"
+            "missing": "Acción no encontrada",
+            "source": {
+                "device": "En el aparato",
+                "custom": "Propia",
+                "launcher": "Lanzador"
+            }
         },
         "update": {
             "title": "¿Actualizar {name} a {version}?",
@@ -2946,6 +2970,7 @@
             "find": "Buscar una acción",
             "volume": "Volumen",
             "call": "En llamada",
+            "device": "En el aparato",
             "more": "Más acciones",
             "noMatch": "Ninguna acción coincide.",
             "press": "Pulsar",

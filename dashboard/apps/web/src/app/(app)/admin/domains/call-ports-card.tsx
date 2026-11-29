@@ -187,7 +187,9 @@ export function CallPortsCard({ onKnown }: { onKnown?: (shown: boolean) => void 
                                       .map((entry) => `${entry.port}/${entry.protocol}`)
                                       .join(", ")
                               })
-                            : (reading.cannotProbe ?? t("domainsPorts.call.nothingArrived"))}
+                            : reading.otherMachine
+                              ? t("domainsPorts.call.otherMachine", { lanIp: reading.lanIp ?? "?" })
+                              : (reading.cannotProbe ?? t("domainsPorts.call.nothingArrived"))}
                     </p>
                     {!reading.relayed && (
                         <div className="text-muted-foreground">

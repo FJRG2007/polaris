@@ -134,9 +134,28 @@ export function quickAskErrorOf(message: string | undefined): { code: QuickAskEr
     return { code: "failed", provider: null };
 }
 
+/**
+ * The turns as every provider reads a conversation: starting on a question and
+ * alternating. Anthropic's Messages API is trained on alternating turns and
+ * merges consecutive ones (platform.claude.com/docs/en/api/messages), and
+ * Gemini asks for `user` and `model` to alternate
+ * (ai.google.dev/api/generate-content), so an answer left with no question
+ * before it is dropped and two turns of one side are joined. Pure.
+ */
+export function alternatingTurns(turns: readonly QuickTurn[]): QuickTurn[] {
+    const out: QuickTurn[] = [];
+    for (const turn of turns) {
+        if (out.length === 0 && turn.role !== "user") continue;
+        const last = out.at(-1);
+        if (last?.role === turn.role) out[out.length - 1] = { role: turn.role, text: `${last.text}\n\n${turn.text}` };
+        else out.push(turn);
+    }
+    return out;
+}
+
 /** The question and answers of a conversation as the route takes them. Pure. */
 export function quickTurns(messages: readonly { role: string; parts: readonly { type: string; text?: string }[] }[]): QuickTurn[] {
-    return messages
+    const turns: QuickTurn[] = messages
         .filter((message): message is typeof message & { role: QuickTurn["role"] } => message.role === "user" || message.role === "assistant")
         .map((message) => ({
             role: message.role,
@@ -146,6 +165,7 @@ export function quickTurns(messages: readonly { role: string; parts: readonly { 
                 .join("")
                 .slice(0, QUICK_ASK_ANSWER_MAX)
         }))
-        .filter((turn) => turn.text.trim().length > 0)
-        .slice(-QUICK_ASK_TURNS_MAX);
+        .filter((turn) => turn.text.trim().length > 0);
+    // Cut to the newest turns first, then made to start on a question.
+    return alternatingTurns(turns.slice(-QUICK_ASK_TURNS_MAX));
 }

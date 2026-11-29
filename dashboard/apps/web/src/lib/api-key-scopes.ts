@@ -219,7 +219,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         levels: { read: ["agents.read"], write: ["agents.read", "agents.manage"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Polar", scopes: ["polar.use", "polar.spend"], app: "polar" },
+    { title: "Polar", scopes: ["polar.use", "polar.spend", "polar.servers"], app: "polar" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Terminal", scopes: ["terminal.control"] },
     {
@@ -244,6 +244,26 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         scopes: ["inbox.read", "inbox.manage"],
         levels: { read: ["inbox.read"], write: ["inbox.read", "inbox.manage"] }
     },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Automations",
+        scopes: ["automations.use", "automations.secrets", "alerts.topics"],
+        app: "automations"
+    },
+    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+    { title: "CRM", scopes: ["crm.use"], app: "crm" },
+    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+    { title: "Translate", scopes: ["translate.use"], app: "translate" },
+    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+    { title: "Status pages", scopes: ["status.manage"], app: "status-pages" },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Hospitality",
+        scopes: ["hospitality.use", "hospitality.manage"],
+        app: "hospitality"
+    },
+    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+    { title: "Games", scopes: ["arcade.open", "arcade.calls"], app: "arcade" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Family", scopes: ["family.manage"] },
     {

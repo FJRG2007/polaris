@@ -129,8 +129,8 @@ vi.mock("@/lib/api-session", () => ({
 vi.mock("@/lib/github-access", () => ({ githubTokenForUser: async () => null }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: !state.limited }) }));
 vi.mock("@/lib/polar/attachments", () => ({
-    inlinePolarFiles: async (_user: string, messages: unknown, _option: unknown, out: string[]) => {
-        if (state.unreadable) out.push(state.unreadable);
+    inlinePolarFiles: async (_user: string, messages: unknown, _option: unknown, out: { name: string; reason: string }[]) => {
+        if (state.unreadable) out.push({ name: state.unreadable, reason: "type" });
         return messages;
     }
 }));
@@ -560,7 +560,7 @@ describe("what a request has to look like", () => {
         expect(state.prompts).toEqual([]);
         expect(savedTurn()[1]?.parts).toContainEqual({
             type: "data-polar-failure",
-            data: { code: "file_unreadable", name: "scan.tiff" }
+            data: { code: "file_unreadable", name: "scan.tiff", reason: "type" }
         });
     });
 

@@ -7,6 +7,7 @@
  * Server-only.
  */
 
+import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import {
     generateText,
     isStepCount,
@@ -121,7 +122,8 @@ export async function runSubagent(
     const startedAt = Date.now();
     const steps: shared.SubagentStep[] = [];
     const base: ModelMessage[] = [
-        ...(resumed?.messages ?? []),
+        // A run stopped mid-tool left a call with no result (`tool-pairing.ts`).
+        ...withPairedToolCalls([...(resumed?.messages ?? [])]),
         { role: "user", content: input.prompt }
     ];
     let messages: ModelMessage[] = base;

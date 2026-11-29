@@ -202,7 +202,9 @@ describe("Automatic for a free OpenRouter account", () => {
         expect(resolved.option.model).toBe("openai/gpt-mini");
         expect(resolved.standIns?.map((entry) => entry.option.model)).toEqual([
             "openai/gpt-nano",
-            "liquid/lfm-3-8b:free"
+            "liquid/lfm-3-8b:free",
+            // More than one free stand-in, so a 429 on the first moves on in the same turn.
+            "meta/llama:free"
         ]);
     });
 
@@ -242,7 +244,9 @@ describe("the helper on a free account", () => {
         const helper = await polarHelperModel("helper-2", chat, null);
         expect(helper.resolved.standIns?.map((entry) => entry.option.model)).toEqual([
             "openai/gpt-nano",
-            "liquid/lfm-3-8b:free"
+            "liquid/lfm-3-8b:free",
+            // More than one free stand-in, so a 429 on the first moves on in the same turn.
+            "meta/llama:free"
         ]);
     });
 });

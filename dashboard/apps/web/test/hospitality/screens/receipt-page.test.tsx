@@ -1,0 +1,76 @@
+/**
+ * The public receipt page a printed QR opens: the paper's lines for a good
+ * token, one plain sentence for a token that opens nothing, and a pause for an
+ * address that asks too often - checked before the token is even looked at.
+ */
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+    allowed: true,
+    rateLimit: vi.fn(),
+    readReceiptLayout: vi.fn()
+}));
+
+vi.mock("@polaris/app-host", () => ({
+    host: {
+        requestContext: { clientIp: vi.fn(async () => "203.0.113.7") },
+        rateLimitService: { rateLimit: state.rateLimit }
+    }
+}));
+vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
+vi.mock("@polaris-app/hospitality/src/lib/printing", () => ({ readReceiptLayout: state.readReceiptLayout }));
+
+const { ReceiptPage } = await import("@polaris-app/hospitality/src/screens/receipt-page");
+
+const TOKEN = "abcdefghijklmnopqrstuvwxyz012345";
+
+async function page(token = TOKEN): Promise<string> {
+    return renderToStaticMarkup(await ReceiptPage({ token }));
+}
+
+beforeEach(() => {
+    state.allowed = true;
+    state.rateLimit.mockReset();
+    state.rateLimit.mockImplementation(async () => ({ ok: state.allowed }));
+    state.readReceiptLayout.mockReset();
+});
+
+describe("public receipt page", () => {
+    it("draws the receipt's lines and a print button", async () => {
+        state.readReceiptLayout.mockResolvedValue([
+            { type: "text", text: "Bar SL", align: "center", bold: true },
+            { type: "rule" },
+            { type: "row", left: "2 x Paella", right: "30,00 €" },
+            { type: "row", left: "TOTAL", right: "30,00 €", bold: true, size: "large" }
+        ]);
+        const html = await page();
+        expect(html).toContain("Bar SL");
+        expect(html).toContain("2 x Paella");
+        expect(html).toContain("receipt.print");
+        expect(state.readReceiptLayout).toHaveBeenCalledWith(TOKEN);
+        expect(state.rateLimit).toHaveBeenCalledWith("hospitality.receipt:203.0.113.7", expect.any(Number), 60_000);
+    });
+
+    it("says the link opens nothing for an unknown token, and shows no receipt", async () => {
+        state.readReceiptLayout.mockResolvedValue(null);
+        const html = await page();
+        expect(html).toContain("receipt.goneTitle");
+        expect(html).not.toContain("receipt.print");
+    });
+
+    it("asks to wait, without reading any receipt, when the address asked too often", async () => {
+        state.allowed = false;
+        const html = await page();
+        expect(html).toContain("receipt.slowTitle");
+        expect(state.readReceiptLayout).not.toHaveBeenCalled();
+    });
+
+    it("escapes what the receipt says instead of drawing it as markup", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "<script>alert(1)</script>" }]);
+        const html = await page();
+        expect(html).not.toContain("<script>");
+        expect(html).toContain("&lt;script&gt;");
+    });
+});

@@ -82,6 +82,8 @@ vi.mock("@polaris/db", async () => ({ prisma: (await import("./support/mls-table
 const { handleMls } = await import("@/lib/chat/e2ee/mls-handler");
 const { MlsDevice, MlsRequestError } = await import("@/lib/chat/e2ee/mls-client");
 const accountKeys = await import("@polaris/chat-crypto/account-key");
+const recoveryCrypto = await import("@polaris/chat-crypto/recovery");
+const content = await import("@polaris/chat-crypto/message-content");
 const { IndexedDbHistoryKeyStore } = await import("@/lib/chat/e2ee/mls-history-keys");
 type MlsHistoryKeyStore = import("@/lib/chat/e2ee/mls-history-keys").MlsHistoryKeyStore;
 type MlsDevice = import("@/lib/chat/e2ee/mls-client").MlsDevice;
@@ -286,9 +288,10 @@ describe("/api/e2ee/mls", () => {
     it("stores history-key envelopes once and serves each account only its own", async () => {
         const envelopes = [
             { recipient: ALICE, envelope: blob(1, 100) },
-            { recipient: BOB, envelope: blob(2, 100) },
-            { recipient: "org", envelope: blob(3, 100) }
+            { recipient: BOB, envelope: blob(2, 100) }
         ];
+        // A recipient that is neither an account nor a signed recovery key of the conversation is refused.
+        expect((await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes: [{ recipient: "org", envelope: blob(3, 100) }] })).status).toBe(400);
         expect((await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes })).status).toBe(200);
         await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes: [{ recipient: BOB, envelope: blob(9, 100) }] });
         const mine = (await call({ op: "history-keys", channelId: CHANNEL }, BOB)).body.historyKeys;
@@ -754,6 +757,56 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await say(filler, "after filling");
         for (const device of [alice, ...joiners.filter((d) => d !== filler)])
             expect(await heard(device)).toEqual([`${filler.address.split("/")[1]}: after filling`]);
+    });
+
+    it("adds no more newcomers than the tree's headroom; the one left out joins by its own commit on open", async () => {
+        // The Node member, with the headroom a tree of never-opened members leaves (`add_headroom`) cut to one.
+        const room = { left: 1 };
+        const wrap = (member: ReturnType<MlsMemberClass["restore"]>) =>
+            new Proxy(member, {
+                get(target, key) {
+                    if (key === "addHeadroom") return (groupId: Uint8Array) => Math.min(room.left, target.addHeadroom!(groupId));
+                    const value = Reflect.get(target, key, target) as unknown;
+                    return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+                }
+            });
+        const Bounded = Object.assign(
+            function (identity: Uint8Array, suite: number, seed: Uint8Array) {
+                return wrap(new MlsMember(identity, suite, seed));
+            },
+            { restore: (...args: Parameters<MlsMemberClass["restore"]>) => wrap(MlsMember.restore(...args)) }
+        ) as unknown as MlsMemberClass;
+        const notes = new Map<string, string>();
+        const alice = await MlsDevice.open({
+            userId: ALICE,
+            device: "alice-laptop",
+            MlsMember: Bounded,
+            store: new MemoryStore(),
+            transport: through(ALICE),
+            notes: { getItem: (k) => notes.get(k) ?? null, setItem: (k, v) => void notes.set(k, v) }
+        });
+        const carol = await open(CAROL, "carol-desk-1");
+        const dave = await open(DAVE, "dave-phone");
+        for (const device of [alice, carol, dave]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        const welcomed = async () => {
+            for (const device of [carol, dave]) await device.sync(CHANNEL).catch(() => []);
+            return [carol, dave].filter((device) => device.hasGroup(CHANNEL)).length;
+        };
+
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("first"));
+        // One of the two was added; the other was left out, not refused.
+        expect(await welcomed()).toBe(1);
+        room.left = 0;
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("second"));
+        expect(await welcomed()).toBe(1);
+        // Whoever was left out opens the conversation and joins on its own, filling its path.
+        for (const device of [carol, dave]) await device.ensureGroup(CHANNEL);
+        expect(await welcomed()).toBe(2);
+        await alice.sync(CHANNEL);
+        await say(alice, "everyone");
+        expect(await heard(carol)).toContain("alice-laptop: everyone");
+        expect(await heard(dave)).toContain("alice-laptop: everyone");
     });
 
     it("splits a removal the route would refuse, and holds the send for later when one leaf is still too large", async () => {
@@ -1222,6 +1275,76 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await daveFirst.historyKey(CHANNEL, 1n)).toEqual(epochOne);
     });
 
+    it("never seals a history key to an organisation recovery key, even one its creator signed, and drops an `ork:` envelope an older tab sends", async () => {
+        // What the key log holds for each account (the device's `vouch` compares the served keys with it).
+        const logged = new Map<string, { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }>();
+        const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
+        const vouch = async (_channelId: string, served: ReadonlyArray<{ userId: string; hpkePublicKey: Uint8Array; signPublicKey?: Uint8Array }>) =>
+            new Set(
+                served
+                    .filter((key) => {
+                        const entry = logged.get(key.userId);
+                        return !!entry && same(entry.hpkePublicKey, key.hpkePublicKey) && (!key.signPublicKey || same(entry.signPublicKey, key.signPublicKey));
+                    })
+                    .map((key) => key.userId)
+            );
+        const accountOf = async (userId: string, inLog = true) => {
+            const ak = accountKeys.generateAccountKey();
+            const keys = await accountKeys.accountPublicKeys(ak);
+            state.tables.chatAccountKey = (state.tables.chatAccountKey ?? []).filter((row) => row.userId !== userId);
+            state.tables.chatAccountKey.push({ userId, akVersion: 1, signPublicKey: Buffer.from(keys.signPublicKey), hpkePublicKey: Buffer.from(keys.hpkePublicKey) });
+            if (inLog) logged.set(userId, keys);
+            return { ak, keys, signing: (await accountKeys.accountSigningKeyPair(ak)).privateKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(ak)).privateKey };
+        };
+        const alice = await accountOf(ALICE);
+        const ork = await recoveryCrypto.recoveryKeyPair(crypto.getRandomValues(new Uint8Array(32)));
+        const keyId = "77777777-7777-4777-8777-777777777777";
+        const statement = (signing: CryptoKey, threshold = 2) => recoveryCrypto.signRecoveryKey(signing, keyId, "instance", ork.publicKey, threshold);
+        // Created before statements existed: no signature.
+        state.tables.chatRecoveryKey = [
+            { id: keyId, scope: "instance", hpkePublicKey: Buffer.from(ork.publicKey), threshold: 2, signature: null, createdById: ALICE, retiredAt: null, createdAt: new Date() }
+        ];
+        const row = state.tables.chatRecoveryKey[0]!;
+        const recipient = `ork:${keyId}`;
+        const orkEpochs = () => (state.tables.chatHistoryKey ?? []).filter((r) => r.recipient === recipient).map((r) => r.epoch);
+
+        const notes = new Map<string, string>();
+        const aliceDevice = await MlsDevice.open({
+            userId: ALICE,
+            device: "alice-laptop",
+            MlsMember,
+            store: new MemoryStore(),
+            transport: through(ALICE),
+            account: { hpkePublicKey: alice.keys.hpkePublicKey, hpkePrivateKey: alice.hpkePrivateKey },
+            vouch,
+            notes: { getItem: (k) => notes.get(k) ?? null, setItem: (k, v) => void notes.set(k, v) }
+        });
+        const others = [await open(BOB, "bob-phone-1"), await open(CAROL, "carol-desk-1"), await open(DAVE, "dave-desk-1")];
+        for (const device of [aliceDevice, ...others]) await device.register();
+        await aliceDevice.ensureGroup(CHANNEL);
+        expect(orkEpochs()).toEqual([]);
+
+        // Alice's own valid statement, as the escrow used to require: still nothing (VULN-0056).
+        Object.assign(row, { signature: Buffer.from(await statement(alice.signing)), createdById: ALICE });
+        await aliceDevice.addAccounts(CHANNEL, [BOB, CAROL, DAVE]);
+        expect(orkEpochs()).toEqual([]);
+        expect((await call({ op: "recovery-keys", channelId: CHANNEL })).body).toEqual({ recoveryKeys: [] });
+
+        // An older tab's `ork:` envelope is dropped; the members' copies beside it are kept.
+        const put = await call({
+            op: "put-history-keys",
+            channelId: CHANNEL,
+            epoch: "9",
+            envelopes: [
+                { recipient, envelope: blob(5, 64) },
+                { recipient: ALICE, envelope: blob(6, 64) }
+            ]
+        });
+        expect(put.status).toBe(200);
+        expect(orkEpochs()).toEqual([]);
+        expect((state.tables.chatHistoryKey ?? []).some((r) => r.recipient === ALICE && r.epoch === 9n)).toBe(true);
+    });
+
     it("names who is missing each key the server sealed and forgot, to a holder only, a page of epochs at a time", async () => {
         const { LEGACY_EPOCH, SWEEP_EPOCH_TOP } = await import("@/lib/chat/e2ee/mls-history-keys");
         const hold = (recipient: string, epoch: bigint) => (state.tables.chatHistoryKey ??= []).push({ channelId: CHANNEL, epoch, recipient, envelope: Buffer.alloc(8, 1) });
@@ -1246,5 +1369,91 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         state.members.add(`${EVE}:${CHANNEL}`);
         expect((await call({ op: "legacy-key-gaps", channelId: CHANNEL }, EVE)).body).toEqual({ accountKeys: [], epochs: [], next: null });
         expect((await call({ op: "legacy-key-gaps", channelId: CHANNEL, upTo: "x" })).status).toBe(400);
+    });
+    /**
+     * A transport that notes, for every request, its op and its round: one
+     * more than the latest round finished when it started. Requests in flight
+     * together share a round, so the last round is how many round trips in a
+     * row the caller waited on.
+     */
+    const rounds = (inner: MlsTransport) => {
+        const seen: { op: string; round: number; }[] = [];
+        let finished = 0;
+        const transport: MlsTransport = async (body) => {
+            const round = finished + 1;
+            seen.push({ op: body.op, round });
+            // A real network: every answer takes a turn of the event loop or more.
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            try {
+                return await inner(body);
+            } finally {
+                finished = Math.max(finished, round);
+            }
+        };
+        const reset = () => {
+            seen.length = 0;
+            finished = 0;
+        };
+        return { seen, transport, reset, depth: () => Math.max(0, ...seen.map((entry) => entry.round)) };
+    };
+
+    it("sends a sealed message in two round trips: the log and the roster together, then the message", async () => {
+        const measured = rounds(through(ALICE));
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await bob.sync(CHANNEL);
+
+        // The first send of a run also passes the migrated history on, beside the message, never ahead of it.
+        measured.reset();
+        const first = await alice.sendSealed(CHANNEL, new TextEncoder().encode("first"));
+        const firstOps = measured.seen.filter((entry) => entry.op !== "legacy-key-gaps");
+        expect(firstOps.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
+        expect(measured.seen.find((entry) => entry.op === "legacy-key-gaps")?.round).toBe(2);
+
+        // Every later one: the same two round trips, and nothing else.
+        measured.reset();
+        const second = await alice.sendSealed(CHANNEL, new TextEncoder().encode("second"), { clientKey: crypto.randomUUID() });
+        expect(measured.seen.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
+        expect(measured.depth()).toBe(2);
+
+        // The content may still be on its way (a link card): sealed once the group is current.
+        measured.reset();
+        let hand: (bytes: Uint8Array) => void = () => undefined;
+        const later = new Promise<Uint8Array>((resolve) => (hand = resolve));
+        const sending = alice.sendSealed(CHANNEL, later);
+        setTimeout(() => hand(new TextEncoder().encode("with its card")), 20);
+        const third = await sending;
+        expect(measured.depth()).toBe(2);
+
+        const read = await bob.readSealed(CHANNEL, [first, second, third]);
+        expect(read.map((entry) => new TextDecoder().decode(entry.opened!))).toEqual(["first", "second", "with its card"]);
+    });
+
+    it("asks the roster again when the catch-up moved the group, so a newcomer reads what is sealed next", async () => {
+        const measured = rounds(through(ALICE));
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await bob.sync(CHANNEL);
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("warm up"));
+        // Carol's device comes after Alice last looked: her next catch-up finds Bob's commit adding it.
+        const carol = await open(CAROL, "carol-desk");
+        await carol.register();
+
+        // Bob moves the group on (he adds Carol) while Alice is not looking.
+        await bob.addAccounts(CHANNEL, [CAROL]);
+        await carol.sync(CHANNEL);
+        measured.reset();
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("after carol came"));
+        const rosters = measured.seen.filter((entry) => entry.op === "roster");
+        // One asked beside the log over the old epoch, one over the epoch the log moved it to.
+        expect(rosters.map((entry) => entry.round)).toEqual([1, 2]);
+        const [read] = await carol.readSealed(CHANNEL, [id]);
+        expect(new TextDecoder().decode(read!.opened!)).toBe("after carol came");
     });
 });
