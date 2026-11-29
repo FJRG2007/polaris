@@ -270,6 +270,9 @@ export interface CfDnsRecord {
     /** Seconds, or 1 for Cloudflare's automatic TTL. */
     ttl?: number;
     proxied?: boolean;
+    /** The record's free-text comment; Polaris keeps its instance tag there
+     *  (`dns/instance-tag.ts`). */
+    comment?: string | null;
 }
 
 /**
@@ -287,19 +290,28 @@ export async function findDnsRecords(
     name: string
 ): Promise<CfDnsRecord[]> {
     const existing = await cf<
-        Array<{ id?: unknown; content?: unknown; ttl?: unknown; proxied?: unknown }>
+        Array<{ id?: unknown; content?: unknown; ttl?: unknown; proxied?: unknown; comment?: unknown }>
     >(token, "GET", `/zones/${zoneId}/dns_records?type=${type}&name=${encodeURIComponent(name)}`);
     if (!Array.isArray(existing)) return [];
     return existing
         .filter(
-            (entry): entry is { id: string; content?: unknown; ttl?: unknown; proxied?: unknown } =>
+            (
+                entry
+            ): entry is {
+                id: string;
+                content?: unknown;
+                ttl?: unknown;
+                proxied?: unknown;
+                comment?: unknown;
+            } =>
                 typeof entry?.id === "string"
         )
         .map((entry) => ({
             id: entry.id,
             content: typeof entry.content === "string" ? entry.content : "",
             ttl: typeof entry.ttl === "number" ? entry.ttl : 1,
-            proxied: entry.proxied === true
+            proxied: entry.proxied === true,
+            comment: typeof entry.comment === "string" ? entry.comment : null
         }));
 }
 
@@ -312,9 +324,16 @@ export async function repointRecord(
     token: string,
     zoneId: string,
     recordId: string,
-    content: string
+    content: string,
+    /** Written with it when given: the comment carrying this instance's tag. */
+    comment?: string
 ): Promise<void> {
-    await cf(token, "PATCH", `/zones/${zoneId}/dns_records/${recordId}`, { content });
+    await cf(
+        token,
+        "PATCH",
+        `/zones/${zoneId}/dns_records/${recordId}`,
+        comment === undefined ? { content } : { content, comment }
+    );
 }
 
 /** Delete every record of a type/name except one, so a name that round-robined between
@@ -334,7 +353,14 @@ export async function pruneDnsRecords(
 async function upsertRecord(
     token: string,
     zoneId: string,
-    record: { type: string; name: string; content: string; proxied: boolean; ttl: number }
+    record: {
+        type: string;
+        name: string;
+        content: string;
+        proxied: boolean;
+        ttl: number;
+        comment?: string;
+    }
 ): Promise<string> {
     // The first is the one rewritten; a name holding several is the caller's business
     // (see pruneDnsRecords), since only it knows whether the others should survive.
@@ -474,14 +500,17 @@ export async function upsertARecord(
     token: string,
     zoneId: string,
     hostname: string,
-    ip: string
+    ip: string,
+    /** The comment to write, carrying this instance's tag (`dns/instance-tag.ts`). */
+    comment?: string
 ): Promise<string> {
     return upsertRecord(token, zoneId, {
         type: "A",
         name: hostname,
         content: ip,
         proxied: false,
-        ttl: 300
+        ttl: 300,
+        ...(comment ? { comment } : {})
     });
 }
 

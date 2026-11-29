@@ -22,6 +22,7 @@
 
 import { NO_ROUTES_FILE } from "@polaris/core";
 import { getHostLanIp } from "@/lib/host-address";
+import { ownInstanceTag } from "@/lib/dns/instance-tag";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { trustedWildcardBase } from "@/lib/wildcard-cert-service";
@@ -117,7 +118,7 @@ export async function syncLanHostname(origin: string): Promise<void> {
     try {
         if (host && token && ip) {
             const zone = await resolveZoneForHostname(token, host);
-            await upsertARecord(token, zone.id, host, ip);
+            await upsertARecord(token, zone.id, host, ip, (await ownInstanceTag()) ?? undefined);
             if (previous && previous !== host) await dropRecord(token, previous);
         }
         await setSetting(LAN_NAME_SETTING, host);

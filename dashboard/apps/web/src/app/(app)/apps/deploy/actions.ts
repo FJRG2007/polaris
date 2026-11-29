@@ -1389,6 +1389,13 @@ export async function autoExposeAction(input: {
 
 /** The configured DuckDNS subdomain, so the domain form can ask for only the label
  *  (the `.<sub>.duckdns.org` base is already known) instead of a full hostname. */
+/** The wildcard LAN domain this box's mDNS responder answers for deployed apps. */
+export async function localAppDomainAction(): Promise<{ appDomain: string }> {
+    await requirePermission("deploy.manage");
+    const { getLocalName } = await import("@/lib/local-name");
+    return { appDomain: (await getLocalName()).appDomain };
+}
+
 export async function duckdnsSubdomainAction(): Promise<{ subdomain: string | null }> {
     await requirePermission("deploy.manage");
     const config = await getDomainConfig();

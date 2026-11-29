@@ -13,6 +13,7 @@
  * request - the guard keeps enforcing the last snapshot it read.
  */
 
+import { isOwnNetworkAddress, readOwnNetworks } from "@/lib/own-networks";
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -301,6 +302,11 @@ export async function recordWafBan(input: WafBanInput): Promise<void> {
     // A container network's address is a Docker gateway standing in for whoever came
     // through it, so a detector banning it bans them all. Only the operator may.
     if (input.reason !== "manual" && isContainerAddress(input.ip)) return;
+    // The same for this box's own LAN and its router: behind hairpin NAT every LAN
+    // client arrives as the router, so a detector banning it bans the household.
+    if (input.reason !== "manual" && isOwnNetworkAddress(input.ip, await readOwnNetworks())) {
+        return;
+    }
     const existing = await prisma.wafBan.findUnique({
         where: { ip: input.ip },
         select: { until: true, offences: true }

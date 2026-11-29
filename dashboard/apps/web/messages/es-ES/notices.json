@@ -571,8 +571,8 @@
     },
     "lanAddress": {
         "movedTitle": "Polaris está ahora en {to}",
-        "movedBody": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o https://polaris.local; los enlaces a {from} ya no funcionan. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router.",
-        "movedBodyDns": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o https://polaris.local; los enlaces a {from} ya no funcionan. El filtro de red también se movió: los dispositivos que usan {from} como servidor DNS necesitan {to} ahora. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router."
+        "movedBody": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router.",
+        "movedBodyDns": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. El filtro de red también se movió: los dispositivos que usan {from} como servidor DNS necesitan {to} ahora. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router."
     },
     "deadContainers": {
         "title": "{count, plural, one {Polaris quitó un contenedor que no servía} other {Polaris quitó # contenedores que no servían}}",

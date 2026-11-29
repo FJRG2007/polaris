@@ -1050,7 +1050,7 @@
             },
             "mdns": {
                 "label": "DNS local",
-                "summary": "Responde a polaris.local en la red."
+                "summary": "Da a esta máquina su nombre .local en la red."
             },
             "mcRouter": {
                 "label": "Router de Minecraft",

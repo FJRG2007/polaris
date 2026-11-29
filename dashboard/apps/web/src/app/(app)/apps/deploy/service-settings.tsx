@@ -1480,6 +1480,9 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
     const exposureTouched = useRef(false);
     const [cfConnected, setCfConnected] = useState(false);
     const [duckSub, setDuckSub] = useState<string | null>(null);
+    // The LAN wildcard this box answers: `plr.local`, or `plr-2.local` when another
+    // Polaris on the network had the first name.
+    const [localAppDomain, setLocalAppDomain] = useState("plr.local");
     const [zones, setZones] = useState<DeployZone[]>([]);
     // Where "Add a domain" goes: the account's own domains, or the organization's
     // when that is the shelf this project is on.
@@ -1528,6 +1531,10 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
         void deployActions
             .duckdnsSubdomainAction()
             .then((result) => setDuckSub(result.subdomain))
+            .catch(() => undefined);
+        void deployActions
+            .localAppDomainAction()
+            .then((result) => setLocalAppDomain(result.appDomain))
             .catch(() => undefined);
         // The zones belong to the Polaris host: their wildcard points here, so an app
         // on a remote server would be offered a hostname that resolves to the wrong
@@ -1615,7 +1622,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
     const needsHostname = exposure === "le" || exposure === "proxy" || exposure === "cf-named";
     const labelSuffix =
         exposure === "local"
-            ? ".plr.local"
+            ? `.${localAppDomain}`
             : exposure === "duckdns" && duckSub
               ? `.${duckSub}.duckdns.org`
               : "";
@@ -1677,7 +1684,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
             } else if (exposure === "local") {
                 result = await deployActions.addDomainAction({
                     applicationId: app.id,
-                    hostname: `${labelValue}.plr.local`,
+                    hostname: `${labelValue}.${localAppDomain}`,
                     targetPort: targetPort(),
                     cert: "internal"
                 });
@@ -1841,7 +1848,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                     {own.map((rendered) => {
                         const domain = { ...rendered, ...(health.get(rendered.id) ?? {}) };
                         const local =
-                            domain.kind === "lan" || domain.hostname.endsWith(".plr.local");
+                            domain.kind === "lan" || /\.plr(?:-\d+)?\.local$/.test(domain.hostname);
                         const tunneled = live.has(domain.hostname.toLowerCase());
                         return (
                             <Fragment key={domain.id}>
@@ -2211,7 +2218,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                             : exposure === "subdomain"
                               ? t("exposureHint.subdomain")
                               : exposure === "local"
-                                ? t("exposureHint.local", { example: "<name>.plr.local" })
+                                ? t("exposureHint.local", { example: `<name>.${localAppDomain}` })
                                 : exposure === "le"
                                   ? t("exposureHint.custom", { hostname: hostnameHint })
                                   : exposure === "duckdns"

@@ -8,6 +8,7 @@
 
 import { PageHeader } from "@polaris/ui";
 import { requireAdmin } from "@/lib/session";
+import { getLocalName } from "@/lib/local-name";
 import { getTranslations } from "@/lib/i18n/request";
 import { LocalCertificate } from "@/app/(app)/admin/domains/domains-view";
 import { CertificateContactCard } from "@/app/(app)/admin/domains/certificate-contact-card";
@@ -26,7 +27,7 @@ export default async function CertificatesPage() {
                 description={t("domains.pages.certificates.description")}
             />
             <div className="flex w-full flex-col gap-6">
-                <LocalCertificate />
+                <LocalCertificate localName={(await getLocalName()).fqdn} />
                 <WildcardCertificateCard />
                 <CertificateContactCard />
             </div>

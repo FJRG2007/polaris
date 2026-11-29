@@ -3,13 +3,15 @@
  * this makes the dashboard reachable at polaris.local from any device on the LAN
  * that speaks multicast DNS (Bonjour on Apple, Avahi on Linux, and Windows 10+).
  *
- * It answers A queries for <name>.local with the host's LAN IPv4 and advertises
+ * It probes for <name>.local first and takes <name>-2.local when another box holds
+ * it (`naming.mjs`), then answers A queries for it with the host's LAN IPv4 and advertises
  * an _http._tcp service so Polaris shows up in network service discovery. It must
  * run on the host network (multicast does not cross a bridged docker network),
  * which is why the compose service uses network_mode: host.
  */
 
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { rename, writeFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import makeMdns from "multicast-dns";
@@ -18,18 +20,22 @@ import {
     defaultGateway,
     globalIpv6,
     lanAddresses,
+    lanNetworks,
     NAT_PMP_REQUEST,
     natPmpExternal
 } from "./address.mjs";
+import {
+    claimAt,
+    losesTiebreak,
+    nextIndex,
+    packetConflicts,
+    storedIndex,
+    storedText
+} from "./naming.mjs";
 
 const NAME = (process.env.POLARIS_MDNS_HOSTNAME || "polaris").toLowerCase();
-const FQDN = `${NAME}.local`;
-/** Wildcard LAN domain for deployed apps: any `<app>.plr.local` resolves to this
- *  host, so Polaris can hand out clean local hostnames with no per-name DNS setup. */
-const APP_DOMAIN_SUFFIX = ".plr.local";
 const PORT = Number(process.env.POLARIS_MDNS_PORT || 80);
 const SERVICE_TYPE = "_http._tcp.local";
-const SERVICE_NAME = `Polaris._http._tcp.local`;
 const TTL = 120;
 
 /**
@@ -99,6 +105,24 @@ const IPS_FILE = `${IP_FILE}s`;
 /** The global IPv6, or an empty file when there is none - so a reader can tell
  *  "this host has no IPv6" from "the responder never wrote one". */
 const IPV6_FILE = `${IP_FILE}v6`;
+/** The name this box claimed (`naming.mjs`), kept on the same volume so a reboot
+ *  probes for the name it had rather than the one another box took meanwhile, and
+ *  read by the dashboard to show and route the real local name. */
+const NAME_FILE = join(dirname(IP_FILE), "mdns-name");
+
+function readStoredIndex() {
+    try {
+        return storedIndex(readFileSync(NAME_FILE, "utf8"), NAME);
+    } catch {
+        return 1;
+    }
+}
+
+/** The name being probed for or held. The A record, the service and the app
+ *  wildcard all follow it: any `<app>.<appDomain>` resolves to this host. */
+let claim = claimAt(NAME, readStoredIndex());
+/** "probing" until the name is ours (nothing is answered meanwhile), then "claimed". */
+let state = "probing";
 let publishedIps = null;
 let publishedIpv6 = null;
 let publishFailure = null;
@@ -117,7 +141,7 @@ async function publishIps(ips) {
         await writeAtomic(IP_FILE, `${ips[0]}\n`);
         if (publishedIps !== null) {
             process.stdout.write(
-                `polaris-mdns: address changed, advertising ${FQDN} -> ${ips[0]}\n`
+                `polaris-mdns: address changed, advertising ${claim.fqdn} -> ${ips[0]}\n`
             );
             // Join the multicast group on the interface that just appeared; the
             // socket only joined the ones that existed when it opened.
@@ -137,6 +161,31 @@ async function publishIps(ips) {
                 `mdns: could not publish the host address to ${IP_FILE}: ${error.message}`
             );
         }
+    }
+}
+
+/** The LAN networks (`lanNetworks`) and the default gateway, for the firewall: a
+ *  detector must never ban this box's own network or the router a hairpin-NATed LAN
+ *  client arrives as. Rewritten only when they change. */
+const NETS_FILE = `${IP_FILE}nets`;
+let publishedNets = null;
+
+async function publishNetworks() {
+    let routes = "";
+    try {
+        routes = readFileSync("/proc/net/route", "utf8");
+    } catch {
+        // No procfs: networks only, no gateway.
+    }
+    const gateway = defaultGateway(routes);
+    const lines = [...lanNetworks(networkInterfaces()), ...(gateway ? [`gateway ${gateway}`] : [])];
+    const text = lines.join("\n");
+    if (text === publishedNets) return;
+    try {
+        await writeAtomic(NETS_FILE, text ? `${text}\n` : "");
+        publishedNets = text;
+    } catch {
+        // Said by publishIps for the same volume; tried again next announcement.
     }
 }
 
@@ -210,43 +259,132 @@ async function publishRouterWan() {
 
 const mdns = makeMdns();
 
-/** The records that answer "where is polaris.local" and describe the service. */
+/** The records that answer "where is <name>.local" and describe the service. The
+ *  unique ones carry the cache-flush bit (RFC 6762 section 10.2); the PTR is shared. */
 function records() {
     const ip = current[0];
     return {
-        a: { name: FQDN, type: "A", ttl: TTL, data: ip },
-        ptr: { name: SERVICE_TYPE, type: "PTR", ttl: TTL, data: SERVICE_NAME },
+        a: { name: claim.fqdn, type: "A", ttl: TTL, flush: true, data: ip },
+        ptr: { name: SERVICE_TYPE, type: "PTR", ttl: TTL, data: claim.service },
         srv: {
-            name: SERVICE_NAME,
+            name: claim.service,
             type: "SRV",
             ttl: TTL,
-            data: { port: PORT, weight: 0, priority: 0, target: FQDN }
+            flush: true,
+            data: { port: PORT, weight: 0, priority: 0, target: claim.fqdn }
         },
-        txt: { name: SERVICE_NAME, type: "TXT", ttl: TTL, data: ["path=/"] }
+        txt: { name: claim.service, type: "TXT", ttl: TTL, flush: true, data: ["path=/"] }
     };
 }
 
-/** Push an unsolicited announcement so caches learn the name promptly. */
+/** Push an unsolicited announcement so caches learn the name promptly. The
+ *  addresses are published either way; the name only once it is ours. */
 function announce() {
     current = hostIpv4s();
-    const r = records();
     void publishIps(current);
     void publishIpv6(hostIpv6());
+    void publishNetworks();
+    if (state !== "claimed") return;
+    const r = records();
     mdns.respond({ answers: [r.a, r.ptr, r.srv, r.txt] });
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Probe for the name, then claim it (RFC 6762 section 8.1): after a random 0-250 ms
+ * delay, three ANY queries for the name 250 ms apart, the proposed record in the
+ * authority section; an answer in that window naming another address means the name
+ * is taken and the next one is tried. A simultaneous probe that wins the section 8.2
+ * tiebreak defers this box one second. After fifteen conflicts each retry waits five
+ * seconds, as the RFC asks. Once won, the name is persisted and announced twice, one
+ * second apart (section 8.3).
+ */
+let probeRun = 0;
+async function probe() {
+    const run = ++probeRun;
+    state = "probing";
+    let conflicts = 0;
+    await wait(Math.floor(Math.random() * 250));
+    for (;;) {
+        if (run !== probeRun) return;
+        current = hostIpv4s();
+        const attempt = claim;
+        let taken = false;
+        let deferred = false;
+        const onResponse = (packet) => {
+            if (packetConflicts(packet, attempt, current)) taken = true;
+        };
+        const onQuery = (packet) => {
+            if (losesTiebreak(packet, attempt, current[0])) deferred = true;
+        };
+        mdns.on("response", onResponse);
+        mdns.on("query", onQuery);
+        const proposed = records();
+        for (let i = 0; i < 3 && !taken && !deferred; i++) {
+            mdns.query({
+                questions: [{ name: attempt.fqdn, type: "ANY" }],
+                authorities: [proposed.a]
+            });
+            await wait(250);
+        }
+        mdns.removeListener("response", onResponse);
+        mdns.removeListener("query", onQuery);
+        if (run !== probeRun) return;
+        if (taken) {
+            conflicts += 1;
+            claim = claimAt(NAME, nextIndex(attempt.index));
+            process.stdout.write(
+                `polaris-mdns: ${attempt.fqdn} is in use by another host, trying ${claim.fqdn}\n`
+            );
+            if (conflicts >= 15) await wait(5_000);
+            continue;
+        }
+        if (deferred) {
+            await wait(1_000);
+            continue;
+        }
+        state = "claimed";
+        try {
+            await writeAtomic(NAME_FILE, storedText(claim));
+        } catch (error) {
+            console.error(`mdns: could not persist the claimed name: ${error.message}`);
+        }
+        process.stdout.write(
+            `polaris-mdns: advertising ${claim.fqdn} -> ${current[0]}:${PORT}\n`
+        );
+        announce();
+        await wait(1_000);
+        if (run === probeRun) announce();
+        return;
+    }
+}
+
+/**
+ * Conflict after claiming (RFC 6762 section 9): a response giving our name another
+ * host's address sends the name back to probing. A box that holds it answers that
+ * probe and this one moves on; this box answers nothing while probing, so it never
+ * takes a name back from whoever had it first.
+ */
+mdns.on("response", (packet) => {
+    if (state !== "claimed" || !packetConflicts(packet, claim, current)) return;
+    process.stdout.write(`polaris-mdns: another host answered for ${claim.fqdn}, probing again\n`);
+    void probe();
+});
+
 mdns.on("query", (query) => {
+    if (state !== "claimed") return;
     const r = records();
     const answers = [];
+    const appSuffix = `.${claim.appDomain}`;
     for (const question of query.questions) {
         const name = question.name.toLowerCase();
-        if ((question.type === "A" || question.type === "ANY") && name === FQDN) answers.push(r.a);
-        // Any <app>.plr.local resolves to this host, so deployed apps get a clean LAN
+        if ((question.type === "A" || question.type === "ANY") && name === claim.fqdn) {
+            answers.push(r.a);
+        }
+        // Any <app>.<appDomain> resolves to this host, so deployed apps get a clean LAN
         // hostname (Traefik then routes each name to its app).
-        if (
-            (question.type === "A" || question.type === "ANY") &&
-            name.endsWith(APP_DOMAIN_SUFFIX)
-        ) {
+        if ((question.type === "A" || question.type === "ANY") && name.endsWith(appSuffix)) {
             answers.push({ name: question.name, type: "A", ttl: TTL, data: r.a.data });
         }
         if (
@@ -255,7 +393,10 @@ mdns.on("query", (query) => {
         ) {
             answers.push(r.ptr, r.srv, r.txt, r.a);
         }
-        if ((question.type === "SRV" || question.type === "ANY") && name === SERVICE_NAME) {
+        if (
+            (question.type === "SRV" || question.type === "ANY") &&
+            name === claim.service.toLowerCase()
+        ) {
             answers.push(r.srv, r.a);
         }
     }
@@ -263,8 +404,8 @@ mdns.on("query", (query) => {
 });
 
 mdns.on("ready", () => {
-    process.stdout.write(`polaris-mdns: advertising ${FQDN} -> ${current[0]}:${PORT}\n`);
     announce();
+    void probe();
 });
 
 /** Announce early only when the addresses changed, so a moved server is

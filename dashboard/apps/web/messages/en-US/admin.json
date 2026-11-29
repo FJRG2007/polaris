@@ -562,8 +562,8 @@
             "cancel": "Cancel"
         },
         "certificate": {
-            "title": "Trust this device (polaris.local)",
-            "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://polaris.local</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
+            "title": "Trust this device ({name})",
+            "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://{name}</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
             "download": "Download root certificate"
         },
         "duckdns": {
@@ -634,7 +634,7 @@
         },
         "lanSignIn": {
             "title": "Sign in by local IP",
-            "description": "Lets people sign in on this machine's own address on your network, for devices where polaris.local does not open. Only this machine's private addresses are accepted.",
+            "description": "Lets people sign in on this machine's own address on your network, for devices where its .local name does not open. Only this machine's private addresses are accepted.",
             "toggle": "Allow sign-in by local IP",
             "onHint": "Sign-in works on these addresses:",
             "offHint": "Turn it on to sign in on these addresses:",

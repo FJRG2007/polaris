@@ -172,7 +172,7 @@ describe("the plan", () => {
 
     it("treats a name with no record as absent, not stale", () => {
         const plan = planRepoint([{ name: "a.example.com", records: [] }], NEW, new Set([OLD]));
-        expect(plan).toEqual({ repoint: [], drop: [], conflicts: [], settled: [] });
+        expect(plan).toEqual({ repoint: [], drop: [], conflicts: [], settled: [], adopt: [] });
     });
 });
 

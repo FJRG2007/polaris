@@ -20,6 +20,7 @@
  * when the network filter is on.
  */
 
+import { configuredLocalName, getLocalName } from "@/lib/local-name";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as notices from "@/lib/notification-service";
@@ -155,6 +156,7 @@ async function recordMove(steps: LanFollowSteps, from: string, to: string): Prom
 /** Told to whoever administers this Polaris: the address is instance-wide. */
 async function announceMove(from: string, to: string, dnsMoved: boolean): Promise<void> {
     const admins = await prisma.user.findMany({ where: { isAdmin: true }, select: { id: true } });
+    const { fqdn: name } = await getLocalName().catch(() => configuredLocalName());
     for (const { id: userId } of admins) {
         const t = await wordsFor(userId, "notices");
         await notices.createNotification({
@@ -162,8 +164,8 @@ async function announceMove(from: string, to: string, dnsMoved: boolean): Promis
             type: LAN_MOVED_TYPE,
             title: t("lanAddress.movedTitle", { to }),
             body: dnsMoved
-                ? t("lanAddress.movedBodyDns", { from, to })
-                : t("lanAddress.movedBody", { from, to }),
+                ? t("lanAddress.movedBodyDns", { from, to, name })
+                : t("lanAddress.movedBody", { from, to, name }),
             level: "info",
             metadata: { from, to }
         });
@@ -209,10 +211,12 @@ export interface LanMoveNotice extends LanMove {
  */
 export function lanMoveLinks(
     move: Pick<LanMove, "to">,
-    env: Readonly<Record<string, string | undefined>> = process.env
+    env: Readonly<Record<string, string | undefined>> = process.env,
+    /** The `.local` name the responder really holds (`getLocalName`), when known. */
+    fqdn?: string
 ): string[] {
     const name = env.POLARIS_MDNS_HOSTNAME || env.POLARIS_LOCAL_HOSTNAME || "polaris";
-    return [`https://${move.to}`, `http://${name}.local`];
+    return [`https://${move.to}`, `http://${fqdn ?? `${name}.local`}`];
 }
 
 /**

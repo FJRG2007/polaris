@@ -28,6 +28,7 @@
  * The published address is written only here, so nothing else can move it.
  */
 
+import { commentWithTag, ownInstanceTag, taggedInstance } from "@/lib/dns/instance-tag";
 import { prisma } from "@polaris/db";
 import { isPublicIpv4, PUBLIC_IP_CHANGED_EVENT } from "@polaris/core";
 import { backupAccessActive } from "@/lib/backup-access";
@@ -106,10 +107,14 @@ export interface RepointPlan {
     /** Our stale records on a name that already has a record for the current
      *  address: removed, so the name stops round-robining onto the old one. */
     readonly drop: readonly { readonly name: string; readonly record: CfDnsRecord }[];
-    /** Records naming an address that was never ours. Left alone and reported. */
+    /** Records naming an address that was never ours, or carrying another Polaris
+     *  instance's tag. Left alone and reported. */
     readonly conflicts: readonly { readonly name: string; readonly content: string }[];
     /** Names already pointing only here. */
     readonly settled: readonly string[];
+    /** Untagged records already at the current address that this instance published:
+     *  tagged in place so the next sync recognises them (the one-time backfill). */
+    readonly adopt: readonly { readonly name: string; readonly record: CfDnsRecord }[];
 }
 
 /**
@@ -149,22 +154,44 @@ export function formerAddresses(
 export function planRepoint(
     names: readonly OwnedName[],
     current: string,
-    former: ReadonlySet<string>
+    former: ReadonlySet<string>,
+    /** This instance's tag (`dns/instance-tag.ts`); null when it cannot be read,
+     *  which leaves only the address rule, as before tags existed. */
+    ownTag: string | null = null,
+    /** Whether `current` is the address this instance last published, so an
+     *  untagged record already holding it is this instance's to tag. */
+    publishedCurrent = false
 ): RepointPlan {
     const repoint: { name: string; record: CfDnsRecord }[] = [];
     const drop: { name: string; record: CfDnsRecord }[] = [];
     const conflicts: { name: string; content: string }[] = [];
     const settled: string[] = [];
+    const adopt: { name: string; record: CfDnsRecord }[] = [];
+    const theirs = (record: CfDnsRecord): boolean => {
+        const owner = taggedInstance(record.comment);
+        return owner !== null && owner !== ownTag;
+    };
     for (const { name, records } of names) {
         if (records.length === 0) continue;
         const stale = records.filter((record) => record.content !== current);
         if (stale.length === 0) {
             settled.push(name);
+            if (ownTag && publishedCurrent) {
+                for (const record of records) {
+                    if (taggedInstance(record.comment) === null) adopt.push({ name, record });
+                }
+            }
             continue;
         }
         let pointsHere = records.length > stale.length;
         for (const record of stale) {
-            if (!former.has(record.content)) {
+            // Another Polaris wrote it: never ours to move, whatever address it holds.
+            if (theirs(record)) {
+                conflicts.push({ name, content: record.content });
+                continue;
+            }
+            const tagged = ownTag !== null && taggedInstance(record.comment) === ownTag;
+            if (!tagged && !former.has(record.content)) {
                 conflicts.push({ name, content: record.content });
                 continue;
             }
@@ -177,7 +204,7 @@ export function planRepoint(
             }
         }
     }
-    return { repoint, drop, conflicts, settled };
+    return { repoint, drop, conflicts, settled, adopt };
 }
 
 export interface ZoneAddressSync {
@@ -368,14 +395,17 @@ export async function syncZoneAddress(): Promise<ZoneAddressSync> {
         current,
         written
     );
-    const plan = planRepoint(owned, current, former);
+    const ownTag = await ownInstanceTag();
+    const plan = planRepoint(owned, current, former, ownTag, published === current);
 
     const repointed: string[] = [];
     const failed: { name: string; detail: string }[] = [];
     let ttl = 0;
     for (const { name, record } of plan.repoint) {
         try {
-            await repointRecord(token, zoneId, record.id, current);
+            await (ownTag
+                ? repointRecord(token, zoneId, record.id, current, commentWithTag(record.comment, ownTag))
+                : repointRecord(token, zoneId, record.id, current));
             repointed.push(name);
             ttl = Math.max(
                 ttl,
@@ -384,6 +414,18 @@ export async function syncZoneAddress(): Promise<ZoneAddressSync> {
         } catch (caught) {
             failed.push({ name, detail: message(caught) });
         }
+    }
+    // The backfill: tagging is bookkeeping, so a failure here is retried next sync
+    // and never reported as a failed repoint.
+    for (const { record } of plan.adopt) {
+        if (!ownTag) break;
+        await repointRecord(
+            token,
+            zoneId,
+            record.id,
+            record.content,
+            commentWithTag(record.comment, ownTag)
+        ).catch(() => undefined);
     }
     for (const { name, record } of plan.drop) {
         await deleteDnsRecord(token, zoneId, record.id).catch((caught: unknown) => {
