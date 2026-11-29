@@ -101,3 +101,4 @@ Security findings are not kept here; they live in
 | BUG-0091 | A second Polaris on the same network can take the name, DNS records, DHCP and sessions of the first | Network | Partly fixed, watching | dashboard/mdns/naming.mjs | 2026-11-29 |
 | BUG-0092 | Polar answers as if it read a file it was never given | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/attachments.ts | 2026-11-29 |
 | BUG-0093 | Trying a failed Polar answer again forgets what it asked, and offers the model that failed | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx | 2026-11-29 |
+| BUG-0096 | Polaris Terminal closes right after it opens | Terminal | Fixed, watching | clients/terminal/app/src/settings_view/pane_manager.rs | 2026-11-29 |
