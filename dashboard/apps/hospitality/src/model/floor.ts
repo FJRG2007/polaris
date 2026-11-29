@@ -119,9 +119,26 @@ export function snap(value: number, step = 0.5): number {
     return Math.max(0, Math.round(value / step) * step);
 }
 
-/** The box every table (with its chairs) fits in, with a margin, never empty. */
-export function planBounds(tables: readonly TableBox[], margin = 1): { x: number; y: number; width: number; height: number } {
+/** The live plan's smallest view, in grid units: a room with one or two tables
+ *  draws them at table size instead of stretching them over the whole screen. */
+export const PLAN_MIN = { width: 12, height: 8 } as const;
+
+/** The box every table (with its chairs) fits in, with a margin, never empty.
+ *  With `min`, a smaller box grows around its tables to that size. */
+export function planBounds(
+    tables: readonly TableBox[],
+    margin = 1,
+    min?: { readonly width: number; readonly height: number }
+): { x: number; y: number; width: number; height: number } {
     if (tables.length === 0) return { x: 0, y: 0, width: 12, height: 8 };
+    const fit = planFit(tables, margin);
+    if (!min) return fit;
+    const width = Math.max(fit.width, min.width);
+    const height = Math.max(fit.height, min.height);
+    return { x: fit.x - (width - fit.width) / 2, y: fit.y - (height - fit.height) / 2, width, height };
+}
+
+function planFit(tables: readonly TableBox[], margin: number): { x: number; y: number; width: number; height: number } {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const t of tables) {
         minX = Math.min(minX, t.x);

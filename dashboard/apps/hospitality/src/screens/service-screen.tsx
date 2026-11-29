@@ -33,6 +33,7 @@ import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, PackageCheck, ShoppingBag, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
@@ -291,7 +292,10 @@ function OrderPanel(props: {
     const notice = usePrintNotice();
     const venue = props.menu.venues.find((v) => v.id === props.venueId);
     const money = useMoney(venue?.currency ?? "EUR");
-    const [category, setCategory] = useState(props.menu.categories[0]?.id ?? null);
+    const [chosen, setCategory] = useState(props.menu.categories[0]?.id ?? null);
+    // The menu can arrive after the panel opened (a cached copy first, or none):
+    // a category that is not on it now falls back to the first one there is.
+    const category = props.menu.categories.some((c) => c.id === chosen) ? chosen : (props.menu.categories[0]?.id ?? null);
     const [drafts, setDrafts] = useState<Draft[]>([]);
     const [course, setCourse] = useState(0);
     const [seat, setSeat] = useState(0);
@@ -612,7 +616,20 @@ function OrderPanel(props: {
                     </Button>
                 ))}
             </div>
-            <div className={cn("grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto p-2", props.basic ? "grid-cols-2" : "grid-cols-3")}>
+            {products.length === 0 ? (
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center">
+                    <p className="font-medium">{t("menu.empty")}</p>
+                    {props.manager ? (
+                        <>
+                            <p className="text-sm text-muted-foreground">{t("menu.emptyManager")}</p>
+                            <Button asChild className={TOUCH} variant="outline">
+                                <Link href="/hospitality/menu">{t("tabs.menu")}</Link>
+                            </Button>
+                        </>
+                    ) : null}
+                </div>
+            ) : null}
+            <div className={cn("grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto p-2", props.basic ? "grid-cols-2" : "grid-cols-3", products.length === 0 && "hidden")}>
                 {products.map((p) => (
                     <button
                         key={p.id}

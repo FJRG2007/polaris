@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type FloorOrder } from "@polaris-app/hospitality/src/model/floor";
+import { PLAN_MIN, chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type FloorOrder } from "@polaris-app/hospitality/src/model/floor";
 
 const order = (patch: Partial<FloorOrder> = {}): FloorOrder => ({
     status: "open",
@@ -86,6 +86,14 @@ describe("hospitality floor editor geometry", () => {
     it("fits every table with a margin, and gives an empty room a size", () => {
         expect(planBounds([])).toEqual({ x: 0, y: 0, width: 12, height: 8 });
         expect(planBounds([{ x: 2, y: 3, width: 2, height: 2, shape: "square", seats: 4 }, { x: 10, y: 1, width: 4, height: 2, shape: "long", seats: 8 }])).toEqual({ x: 1, y: 0, width: 14, height: 6 });
+    });
+
+    it("keeps one table at table size instead of stretching it over the screen", () => {
+        const one = [{ x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 }];
+        expect(planBounds(one, 1, PLAN_MIN)).toEqual({ x: -4, y: -2, width: 12, height: 8 });
+        // A floor already bigger than the minimum is drawn as it is.
+        const wide = [{ x: 0, y: 0, width: 2, height: 2, shape: "square", seats: 4 }, { x: 20, y: 10, width: 2, height: 2, shape: "square", seats: 4 }];
+        expect(planBounds(wide, 1, PLAN_MIN)).toEqual(planBounds(wide));
     });
 
     it("stays cheap for a hundred-table floor", () => {

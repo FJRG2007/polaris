@@ -20,7 +20,7 @@ import { TABLE_SHAPES } from "../model/order-schemas";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
+import { PLAN_MIN, chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
 import { Armchair, SprayCan, ChefHat, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
@@ -220,7 +220,7 @@ export function FloorPlan(props: {
         const timer = setInterval(() => setNow(Date.now()), 30_000);
         return () => clearInterval(timer);
     }, []);
-    const box = useMemo(() => planBounds(props.room.tables), [props.room.tables]);
+    const box = useMemo(() => planBounds(props.room.tables, 1, PLAN_MIN), [props.room.tables]);
     const counts = useMemo(() => {
         let free = 0;
         let covers = 0;
