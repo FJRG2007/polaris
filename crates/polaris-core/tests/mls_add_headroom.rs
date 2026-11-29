@@ -47,7 +47,9 @@ fn member(name: &str) -> Member {
 fn grow(alice: &Member, tag: &str, bounded: bool) -> (Member, usize, usize) {
     alice.create_group(GROUP).unwrap();
     let probe = member(&format!("{tag}-probe"));
-    let out = alice.add_members(GROUP, &[probe.key_package().unwrap()]).unwrap();
+    let out = alice
+        .add_members(GROUP, &[probe.key_package().unwrap()])
+        .unwrap();
     alice.merge_pending_commit(GROUP).unwrap();
     probe
         .join_by_welcome_with_tree(&out.welcome.unwrap(), out.ratchet_tree.as_deref())
@@ -55,7 +57,11 @@ fn grow(alice: &Member, tag: &str, bounded: bool) -> (Member, usize, usize) {
     let (mut added, mut joined, mut next) = (1, 0, 1);
     while next < NEWCOMERS {
         let wanted = BATCH.min(NEWCOMERS - next);
-        let room = if bounded { alice.add_headroom(GROUP).unwrap() as usize } else { wanted };
+        let room = if bounded {
+            alice.add_headroom(GROUP).unwrap() as usize
+        } else {
+            wanted
+        };
         let take = wanted.min(room);
         if take > 0 {
             let packages: Vec<Vec<u8>> = (next..next + take)
@@ -74,7 +80,11 @@ fn grow(alice: &Member, tag: &str, bounded: bool) -> (Member, usize, usize) {
             let (_, commit) = joiner
                 .join_by_external_commit_with_tree(&info, tree.as_deref())
                 .unwrap();
-            assert!(commit.len() <= LIMIT, "an external join of {} bytes passed the limit", commit.len());
+            assert!(
+                commit.len() <= LIMIT,
+                "an external join of {} bytes passed the limit",
+                commit.len()
+            );
             alice.process(GROUP, &commit).unwrap();
             probe.process(GROUP, &commit).unwrap();
             joined += 1;
