@@ -126,7 +126,8 @@ mod linux {
             if !name.as_str().starts_with(PREFIX) {
                 continue;
             }
-            let Ok(player) = Proxy::new(&connection, name.as_str(), PATH, PLAYER) else {
+            // Owned, so the first player found outlives this name.
+            let Ok(player) = Proxy::new(&connection, name.to_string(), PATH, PLAYER) else {
                 continue;
             };
             if player
