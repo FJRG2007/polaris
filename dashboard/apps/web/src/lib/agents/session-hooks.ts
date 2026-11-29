@@ -25,6 +25,7 @@ import {
     hookGroup,
     isTranscriptPath,
     isVendorSessionId,
+    WORKFLOW_SIZE_GUIDELINES,
     type AgentSessionEventKind
 } from "@polaris/core";
 
@@ -89,10 +90,13 @@ export function claudeHookSettings(
     {
         headless = false,
         memoryDir = "",
-        permissions = null
+        permissions = null,
+        workflowSize = null
     }: {
         headless?: boolean;
         memoryDir?: string;
+        /** The person's subagent size guideline; null leaves Claude Code's own default. */
+        workflowSize?: string | null;
         /** A Polar agent's rules as Claude Code's `permissions` lists. */
         permissions?: { allow: string[]; ask: string[]; deny: string[] } | null;
     } = {}
@@ -130,6 +134,13 @@ export function claudeHookSettings(
         permissions: { allow: [`mcp__${TOOLS_SERVER_NAME}`, `mcp__${BROWSER_SERVER_NAME}`] },
         skipDangerousModePermissionPrompt: true,
         ...(memoryDir ? { autoMemoryDirectory: memoryDir } : {}),
+        // Claude Code's own key and values
+        // (https://code.claude.com/docs/en/workflows#set-a-size-guideline);
+        // a settings file's value wins over its /config row, as the person's
+        // pick in Polar should.
+        ...(workflowSize && (WORKFLOW_SIZE_GUIDELINES as readonly string[]).includes(workflowSize)
+            ? { workflowSizeGuideline: workflowSize }
+            : {}),
         ...(permissions && permissions.allow.length + permissions.ask.length + permissions.deny.length > 0
             ? { permissions }
             : {})

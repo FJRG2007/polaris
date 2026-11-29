@@ -195,15 +195,20 @@ export const HOOK_RELAY_PROGRAM = [
 const HOOK_TIMEOUT_SECONDS = 5;
 const PERMISSION_HOOK_TIMEOUT_SECONDS = 130;
 
-/** The `--settings` file for a Claude Code session on this computer. */
-export function claudeRunnerSettings(): Record<string, unknown> {
+/** The `--settings` file for a Claude Code session on this computer, with the
+ *  person's size guideline when they chose one (Claude Code's own key). */
+export function claudeRunnerSettings(workflowSize: string | null = null): Record<string, unknown> {
     const command = `node -e "${HOOK_RELAY_PROGRAM}"`;
     const hooks: Record<string, unknown[]> = {};
     for (const { event, matcher } of CLAUDE_HOOK_EVENTS) {
         const timeout = event === "PermissionRequest" || event === "PreToolUse" ? PERMISSION_HOOK_TIMEOUT_SECONDS : HOOK_TIMEOUT_SECONDS;
         hooks[event] = [hookGroup(command, timeout, { matcher })];
     }
-    return { hooks, skipDangerousModePermissionPrompt: true };
+    return {
+        hooks,
+        skipDangerousModePermissionPrompt: true,
+        ...(workflowSize && (clis.WORKFLOW_SIZE_GUIDELINES as readonly string[]).includes(workflowSize) ? { workflowSizeGuideline: workflowSize } : {})
+    };
 }
 
 export type LaunchAnswer = { ok: true; command: string; args: string[]; env: Record<string, string>; } | { ok: false; reason: "command" | "missing"; };
@@ -234,6 +239,7 @@ export function cliLaunch(
             ...clis.agentModelArgs(start.cli, start.model),
             ...clis.agentEffortArgs(start.cli, start.effort),
             ...(clis.permissionModeArgs(start.cli, start.permissionMode) ?? []),
+            ...clis.agentConcurrencyArgs(start.cli, start.maxAgents),
             ...(start.cli === "claude" ? ["--settings", settingsFile] : [])
         ];
     }
@@ -246,6 +252,10 @@ export function cliLaunch(
         env: {
             ...env,
             ...clis.agentModelEnv(start.cli, start.model),
+            ...clis.agentConcurrencyEnv(start.cli, start.maxAgents),
+            // Read by Polar's own engine, with defaults in code when empty.
+            POLARIS_WORKFLOW_SIZE: start.workflowSize ?? "",
+            POLARIS_MAX_AGENTS: start.maxAgents ? String(start.maxAgents) : "",
             TERM: "xterm-256color",
             COLORTERM: "truecolor",
             POLARIS_SESSION_ID: start.sessionId,

@@ -20,7 +20,8 @@ import type { Payer } from "@/lib/polar/shared";
 import type { VoiceAvailability } from "@/lib/polar/voice-call";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { BorderBeam } from "@/components/polar/motion/border-beam";
-import { useCallback, useRef, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
+import { useCallback, useMemo, useRef, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
+import { readPromptBudget } from "@/lib/polar/subagents/sizing";
 import { ComposerPlusMenu, isAttachShortcut, type PlusMenuView } from "@/components/polar/composer-plus-menu";
 import { ImproveButton } from "@/components/polar/improve-button";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
@@ -157,6 +158,19 @@ export function PolarComposer({
     const latest = useRef(value);
     latest.current = value;
     const files = "files" in attach ? attach.files : [];
+    // A ceiling on subagents typed in the message is marked, as Claude Code
+    // marks a keyword it acts on; in backticks it is only quoted.
+    const budget = useMemo(() => readPromptBudget(value), [value]);
+    const highlight = budget
+        ? {
+              start: budget.start,
+              end: budget.end,
+              title:
+                  budget.max === 0
+                      ? t("composer.agentBudgetNone")
+                      : t("composer.agentBudget", { count: budget.max })
+          }
+        : null;
     const empty = !value.trim() && files.length === 0 && !sendable;
 
     const setRef = (node: HTMLTextAreaElement | null) => {
@@ -210,6 +224,7 @@ export function PolarComposer({
                     ref={setRef}
                     id={inputId}
                     value={value}
+                    highlight={highlight}
                     maxLength={maxLength}
                     disabled={disabled}
                     placeholder={placeholder}

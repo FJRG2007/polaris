@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readCappedBody } from "@/lib/request-body";
-import { subagentDetail } from "@/lib/polar/subagents/store";
+import { requestStop, subagentDetail } from "@/lib/polar/subagents/store";
 import { steerSubagent, stopSubagent } from "@/lib/polar/subagents/registry";
 import { subagentActionSchema } from "@/lib/polar/subagents/shared";
 
@@ -52,9 +52,15 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     }
     const action = subagentActionSchema.safeParse(raw);
     if (!action.success) return refuse("invalid", 400);
+    // A stop reaches a run another process holds through its row; a steer
+    // only one held here.
     const done =
         action.data.action === "stop"
-            ? stopSubagent(user.id, id.data)
+            ? stopSubagent(user.id, id.data) ||
+              (await requestStop(user.id, { id: id.data }).catch((error: unknown) => {
+                  console.error("polar: could not ask another process to stop a subagent", error);
+                  return 0;
+              })) > 0
             : steerSubagent(user.id, id.data, action.data.text);
     // Not running (ended, or not the caller's): the screen offers a resume.
     if (!done) return refuse("not_running", 409);

@@ -80,6 +80,7 @@ import * as placement from "./session-placement";
 import * as snapshots from "./session-snapshots";
 import * as computer from "@/lib/computers/computer-sessions";
 import { withCues } from "@/lib/agents/session-cues";
+import { polarPreferences } from "@/lib/polar/preferences";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
     addSessionMessage,
@@ -159,6 +160,12 @@ interface Bootstrap {
      *  otherwise, and the boot script falls back to empty on a machine where
      *  the launcher did not install. See `enigmaLaunches`. */
     readonly agentLauncher: string;
+    /** The person's subagent size guideline and "agents at once", empty for
+     *  each default (`subagents/sizing.ts`): read by the native engine, and
+     *  by Claude Code from its settings and its own variable below. */
+    readonly workflowSize: string;
+    readonly maxAgents: string;
+    readonly concurrencyEnv: Record<string, string>;
     /** How the tool reopens a conversation, or empty. See `agentResumeStyle`. */
     readonly agentResume: string;
     /** The flags that run one turn without the tool's interface, or empty for a
@@ -258,7 +265,9 @@ interface Bootstrap {
  */
 function agentCommandFor(
     session: SessionView,
-    enigmaActive: boolean
+    enigmaActive: boolean,
+    /** The person's "agents at once", when they chose one (`sizing.ts`). */
+    maxAgents: number | null = null
 ): {
     cli: core.AgentCli;
     binary: string;
@@ -315,10 +324,12 @@ function agentCommandFor(
     // The subcommand its interactive session starts with, first whatever else
     // is on the line.
     const launchArgs = cli.launchArgs ?? [];
+    // How many subagents it runs at once, on the setting the tool documents.
+    const concurrencyArgs = core.agentConcurrencyArgs(cli.id, maxAgents);
     return {
         cli,
         binary,
-        command: [binary, ...launchArgs, ...args, ...modelArgs, ...effortArgs].join(" "),
+        command: [binary, ...launchArgs, ...args, ...modelArgs, ...effortArgs, ...concurrencyArgs].join(" "),
         install: cli.install ?? "",
         launcher
     };
@@ -395,7 +406,10 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     const mcp = `${base}/api/mcp`;
     const credential = `${base}/api/agents/sessions/${session.id}/git-credential`;
     const enigma = await resolveSessionEnigma(session.id);
-    const agent = agentCommandFor(session, enigma.enabled);
+    // The person's subagent sizing; unreadable is every default.
+    const sizing = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
+    const maxAgents = sizing?.maxConcurrentAgents ?? null;
+    const agent = agentCommandFor(session, enigma.enabled, maxAgents);
     const credentials = await credentialEnvFor(session, agent.cli);
     const memoryDir = memoryDirFor(session);
     // Only the tools whose turn flags were checked against their own docs.
@@ -414,6 +428,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         agentCommand: agent.command,
         agentInstall: agent.install,
         agentLauncher: agent.launcher,
+        ...sizingBoot(agent.cli.id, sizing),
         agentResume: core.agentResumeStyle(agent.cli.id),
         agentHeadless: headless,
         agentFork: await forkTranscriptFor(session, agent.cli.id),
@@ -469,6 +484,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
             claudeHookSettings(`${stateDirFor(session)}/hook.sh`, {
                 headless: headless !== "",
                 memoryDir,
+                workflowSize: sizing?.workflowSize ?? null,
                 permissions:
                     agent.cli.id === "claude" ? claudePermissionSettings(await agentRulesFor(session.id)) : null
             })
@@ -958,12 +974,44 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // Told to the agent, so a framework that needs its base path can be
         // started under it (see PREVIEW_PROMPT).
         POLARIS_PREVIEW_BASE: boot.previewBase,
+        ...sizingEnv(boot),
         ...boot.autonomyEnv,
         // The tool's own variable naming that file. Before the credentials, so
         // nothing Polaris sets for its hooks can take a credential's place.
         ...(boot.agentHookConfig ? { [boot.agentHookConfig.env]: boot.agentHookConfig.path } : {}),
         ...boot.credentials
     });
+}
+
+/**
+ * A session's subagent sizing from the person's Polar preferences (null when
+ * they could not be read): each field empty for its default.
+ */
+export function sizingBoot(
+    cliId: string,
+    sizing: { workflowSize: string | null; maxConcurrentAgents: number | null } | null
+): Pick<Bootstrap, "workflowSize" | "maxAgents" | "concurrencyEnv"> {
+    const maxAgents = sizing?.maxConcurrentAgents ?? null;
+    return {
+        workflowSize: sizing?.workflowSize ?? "",
+        maxAgents: maxAgents === null ? "" : String(maxAgents),
+        concurrencyEnv: core.agentConcurrencyEnv(cliId, maxAgents)
+    };
+}
+
+/**
+ * The boot variables that carry it. Plain tokens ("medium", "6") or empty: the
+ * native engine reads them with defaults in code (`native/launch.ts`), and the
+ * tool's own variable is set only where it documents one. Pure, so asserted.
+ */
+export function sizingEnv(
+    boot: Pick<Bootstrap, "workflowSize" | "maxAgents" | "concurrencyEnv">
+): Record<string, string> {
+    return {
+        POLARIS_WORKFLOW_SIZE: boot.workflowSize,
+        POLARIS_MAX_AGENTS: boot.maxAgents,
+        ...boot.concurrencyEnv
+    };
 }
 
 /**
@@ -997,7 +1045,7 @@ export function sessionHookConfig(
  * ever carries a newline the honest thing to say is which of them and that it is
  * a Polaris fault rather than something the reader can fix.
  */
-function guardEnv(env: Record<string, string>): Record<string, string> {
+export function guardEnv(env: Record<string, string>): Record<string, string> {
     for (const [key, value] of Object.entries(env)) {
         if (core.hasControlCharacter(value)) {
             throw new Error(

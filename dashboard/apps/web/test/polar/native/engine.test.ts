@@ -4,7 +4,8 @@ import * as path from "node:path";
 import * as fs from "node:fs/promises";
 import { MockLanguageModelV4 } from "ai/test";
 import { readAsk } from "@/lib/agents/session-asks";
-import { NativeSession } from "@/lib/polar/native/engine";
+import { NativeSession, Semaphore } from "@/lib/polar/native/engine";
+import { sizeCapSentence } from "@/lib/polar/subagents/sizing";
 import { nodeWorkspace } from "@/lib/polar/native/workspace";
 import { normalizeHookEvent } from "@/lib/agents/session-hooks";
 import { decodeClaudeLine } from "@/lib/agents/transcript-decoders";
@@ -274,5 +275,144 @@ describe("native session, end to end with a scripted model", () => {
         native.setModel(second.model, "other/model");
         expect((await native.turn("2", new AbortController().signal)).text).toBe("b");
         expect(JSON.stringify(second.prompts[0])).toContain("other/model");
+    });
+});
+
+/** The child's brief ends with this, so its calls can be told from the parent's. */
+const CHILD_MARK = "concise report of what you found";
+
+/**
+ * A model whose parent asks for `tasks` Task calls in one reply and then
+ * finishes, and whose children each take a moment: records how many children
+ * were working at once and the tool results the parent was handed.
+ */
+function fanOut(tasks: number) {
+    let inFlight = 0;
+    let parentCalls = 0;
+    const seen = { peak: 0, children: 0, results: [] as string[] };
+    const model = new MockLanguageModelV4({
+        doGenerate: async (options) => {
+            const prompt = JSON.stringify(options.prompt);
+            if (prompt.includes(CHILD_MARK)) {
+                seen.children += 1;
+                inFlight += 1;
+                seen.peak = Math.max(seen.peak, inFlight);
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                inFlight -= 1;
+                return {
+                    content: [{ type: "text" as const, text: "report" }],
+                    finishReason: { unified: "stop" as const, raw: "stop" },
+                    usage: USAGE,
+                    warnings: []
+                };
+            }
+            parentCalls += 1;
+            if (parentCalls % 2 === 0) {
+                // Only this reply's results: the last tool message.
+                const last = options.prompt.filter((message) => message.role === "tool").at(-1);
+                for (const part of last?.role === "tool" ? last.content : [])
+                    if (part.type === "tool-result") seen.results.push(JSON.stringify(part.output));
+                return {
+                    content: [{ type: "text" as const, text: "All done." }],
+                    finishReason: { unified: "stop" as const, raw: "stop" },
+                    usage: USAGE,
+                    warnings: []
+                };
+            }
+            return {
+                content: Array.from({ length: tasks }, (_, index) => ({
+                    type: "tool-call" as const,
+                    toolCallId: `task-${parentCalls}-${index}`,
+                    toolName: "Task",
+                    input: JSON.stringify({ description: `Part ${index}`, prompt: `Do part ${index}`, subagent_type: "Explore" })
+                })),
+                finishReason: { unified: "tool-calls" as const, raw: "tool_use" },
+                usage: USAGE,
+                warnings: []
+            };
+        }
+    });
+    return { model, seen };
+}
+
+function sized(model: MockLanguageModelV4, maxAgents?: number) {
+    return new NativeSession({
+        ...(session(model, recorder().sink) as unknown as { options: object }).options,
+        ...(maxAgents ? { maxAgents } : {})
+    } as ConstructorParameters<typeof NativeSession>[0]);
+}
+
+describe("native subagent sizing", () => {
+    it("runs the Task calls of one reply together, never more than the person's agents at once", async () => {
+        const together = fanOut(4);
+        await sized(together.model, 4).turn("split it", new AbortController().signal);
+        expect(together.seen.children).toBe(4);
+        expect(together.seen.peak).toBe(4);
+
+        const limited = fanOut(4);
+        await sized(limited.model, 2).turn("split it", new AbortController().signal);
+        expect(limited.seen.children).toBe(4);
+        expect(limited.seen.peak).toBe(2);
+
+        const one = fanOut(3);
+        await sized(one.model, 1).turn("split it", new AbortController().signal);
+        expect(one.seen.peak).toBe(1);
+    });
+
+    it("refuses the starts past the ceiling typed in the prompt, and a new prompt starts again", async () => {
+        const run = fanOut(3);
+        const native = sized(run.model, 4);
+        await native.turn("Fix the tests, use at most 2 agents", new AbortController().signal);
+        expect(run.seen.children).toBe(2);
+        expect(run.seen.results.filter((text) => text.includes("do not retry"))).toHaveLength(1);
+        expect(run.seen.results.join(" ")).toContain(JSON.stringify(sizeCapSentence(2)).slice(1, -1));
+
+        // The next prompt names no ceiling: all three start.
+        run.seen.results.length = 0;
+        await native.turn("Now the docs", new AbortController().signal);
+        expect(run.seen.children).toBe(5);
+        expect(run.seen.results.some((text) => text.includes("do not retry"))).toBe(false);
+    });
+
+    it("tells the model the ceiling and the guideline in its system prompt", async () => {
+        const prompts: string[] = [];
+        const model = new MockLanguageModelV4({
+            doGenerate: async (options) => {
+                prompts.push(JSON.stringify(options.prompt));
+                return {
+                    content: [{ type: "text" as const, text: "ok" }],
+                    finishReason: { unified: "stop" as const, raw: "stop" },
+                    usage: USAGE,
+                    warnings: []
+                };
+            }
+        });
+        const native = sized(model);
+        await native.turn("use at most 3 agents", new AbortController().signal);
+        await native.turn("carry on", new AbortController().signal);
+        expect(prompts[0]).toContain("Use at most 3 subagents in total");
+        expect(prompts[1]).toContain("aim for fewer than 10");
+    });
+});
+
+describe("Semaphore", () => {
+    it("holds at most its size, hands places on in order, and drops a waiter whose signal aborts", async () => {
+        const slots = new Semaphore(2);
+        const order: string[] = [];
+        const first = await slots.acquire();
+        const second = await slots.acquire();
+        const stop = new AbortController();
+        const third = slots.acquire().then((release) => (order.push("third"), release));
+        const dropped = slots.acquire(stop.signal).catch(() => "aborted");
+        const fourth = slots.acquire().then((release) => (order.push("fourth"), release));
+        stop.abort();
+        expect(await dropped).toBe("aborted");
+        first();
+        first(); // a second release gives nothing back
+        (await third)();
+        second();
+        (await fourth)();
+        expect(order).toEqual(["third", "fourth"]);
+        await expect(slots.acquire(AbortSignal.abort())).resolves.toBeTypeOf("function");
     });
 });

@@ -52,6 +52,11 @@ function answer(value: unknown): Response {
     return new Response(JSON.stringify({ value }), { status: 200 });
 }
 
+// /config opens the settings through the router.
+vi.mock("next/navigation", () => ({
+    usePathname: () => "/polar",
+    useRouter: () => ({ push: () => undefined })
+}));
 vi.mock("next/link", () => ({
     default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
         <a href={href} {...rest}>

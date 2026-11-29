@@ -236,7 +236,7 @@ export class SessionHost {
             const stateDir = `${deps.root}/state/${start.sessionId}`;
             await deps.mkdir(stateDir);
             const settingsFile = `${stateDir}/claude-settings.json`;
-            if (start.cli === "claude") await deps.writeFile(settingsFile, JSON.stringify(launch.claudeRunnerSettings()));
+            if (start.cli === "claude") await deps.writeFile(settingsFile, JSON.stringify(launch.claudeRunnerSettings(start.workflowSize ?? null)));
             const cli = launch.cliLaunch(start, prepared.env, deps.platform, deps.exists, settingsFile);
             if (!cli.ok) return fail(`cli:${cli.reason}`);
             if (held.stopped) return;

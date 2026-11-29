@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, ChevronRight, Loader2, Square, Workflow } from "lucide-react";
+import { AlertTriangle, Bot, ChevronRight, Loader2, Square, Workflow } from "lucide-react";
 import {
     Button,
     Dialog,
@@ -26,6 +26,7 @@ import {
     useResetOnOpen
 } from "@polaris/ui";
 import * as shared from "@/lib/polar/subagents/shared";
+import * as sizing from "@/lib/polar/subagents/sizing";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { enterBreaksLine } from "@/lib/enter-key";
 import { toolLine } from "@/components/polar/code-steps-view";
@@ -215,7 +216,8 @@ const REFUSAL_KEYS = {
     too_many: true,
     unknown_type: true,
     no_model: true,
-    not_resumable: true
+    not_resumable: true,
+    size_cap: true
 };
 
 async function post(id: string, body: shared.SubagentAction): Promise<boolean> {
@@ -430,36 +432,94 @@ export function SubagentDialog({
     );
 }
 
+/** The counter's words: "Agents 3 of 5 - 2 running", or the size it aims under. */
+export function counterText(t: Translate, counter: sizing.AgentCounter): string {
+    const { budget, started, running } = counter;
+    if (budget.cap !== null) return t("subagents.counter.of", { started, cap: budget.cap, running });
+    if (budget.aim !== null)
+        return t("subagents.counter.aiming", {
+            started,
+            aim: budget.aim,
+            size: t(`settings.workflow.sizes.${budget.size}`)
+        });
+    return t("subagents.counter.plain", { started, running });
+}
+
 /**
  * The bar over the composer while the chat has subagents, opening the list of
- * all of them; hidden when it has none.
+ * all of them; hidden when it has none. With the prompt's budget it counts
+ * what that prompt started against it, and past the Large workflow threshold
+ * it says so, with a Stop all.
  */
 export function SubagentBar({
     list,
-    onOpen
+    budget = null,
+    onOpen,
+    onStopAll
 }: {
     list: shared.SubagentView[] | null;
+    /** The newest answer's budget part (`sizing.ts`), when it carries one. */
+    budget?: sizing.BudgetPart | null;
     onOpen: (id: string) => void;
+    /** Stops every running subagent of the chat; resolves false when it could not. */
+    onStopAll?: () => Promise<boolean>;
 }) {
     const t = useTranslations("polar");
+    const toast = useToast();
     const [open, setOpen] = useState(false);
+    const [stopping, setStopping] = useState(false);
     const now = useNow(open);
     if (!list || list.length === 0) return null;
     const running = list.filter((entry) => entry.status === "running").length;
     if (running === 0 && !open) return null;
+    const counter = budget ? sizing.agentCounter(list, budget) : null;
+    const runningText = counter ? counterText(t, counter) : t("subagents.panelRunning", { count: running });
+    const stopAll = async () => {
+        if (!onStopAll) return;
+        setStopping(true);
+        const ok = await onStopAll();
+        setStopping(false);
+        if (!ok) toast.show({ title: t("subagents.stopAllFailed") });
+    };
     return (
         <>
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="mx-auto flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-foreground-muted hover:text-foreground"
-            >
-                <Workflow className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 truncate">{t("subagents.panelOpen")}</span>
-                <span className="min-w-0 max-w-full shrink-0 truncate font-medium text-primary" title={t("subagents.panelRunning", { count: running })}>
-                    {t("subagents.panelRunning", { count: running })}
-                </span>
-            </button>
+            <div className="mx-auto flex min-w-0 max-w-full flex-wrap items-center justify-center gap-2">
+                <button
+                    type="button"
+                    onClick={() => setOpen(true)}
+                    className="flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-foreground-muted hover:text-foreground"
+                >
+                    <Workflow className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                    {counter ? null : <span className="min-w-0 truncate">{t("subagents.panelOpen")}</span>}
+                    <span className="min-w-0 max-w-full truncate font-medium text-primary" title={runningText}>
+                        {runningText}
+                    </span>
+                </button>
+                {counter?.large && running > 0 ? (
+                    <span
+                        role="status"
+                        className="flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border bg-warning-soft py-0.5 pe-1 ps-2.5 text-xs text-warning-ink"
+                    >
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                        <span className="min-w-0 truncate" title={t("subagents.largeHint", { count: counter.started })}>
+                            {t("subagents.large")}
+                        </span>
+                        {onStopAll ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-6 shrink-0 px-2 text-xs"
+                                disabled={stopping}
+                                onClick={() => void stopAll()}
+                            >
+                                <Square className="h-3 w-3 shrink-0" aria-hidden />
+                                {t("subagents.stopAll")}
+                            </Button>
+                        ) : null}
+                    </span>
+                ) : null}
+            </div>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent
                     aria-describedby={undefined}
