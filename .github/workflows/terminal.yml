@@ -322,6 +322,7 @@ jobs:
             -FEATURES release_bundle,gui `
             -RELEASE_TAG v0.2000.01.01.00.00.oss_00
       - name: Launch and stay up
+        timeout-minutes: 15
         run: .\script\windows\launch-smoke.ps1 -INSTALLER "${{ steps.bundle.outputs.installer_path }}"
 
   # The one check to require: it always reports, and it is green only when every

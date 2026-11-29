@@ -20,9 +20,12 @@ $installDir = Join-Path $env:RUNNER_TEMP 'polaris-terminal-smoke'
 $dataRoot = Join-Path $env:LOCALAPPDATA 'polaris'
 
 Write-Output "Installing $installer into $installDir"
-$setup = Start-Process -FilePath $installer -PassThru -Wait -ArgumentList @(
+# Not -Wait: that waits for every process the installer starts too, and its
+# post-install launch keeps the app running, so the step never ended.
+$setup = Start-Process -FilePath $installer -PassThru -ArgumentList @(
     '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$installDir"
 )
+if (-not $setup.WaitForExit(600000)) { $setup.Kill(); throw 'Installer did not finish within 10 minutes' }
 if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)" }
 
 $exe = Get-ChildItem -Path $installDir -Filter '*.exe' |
