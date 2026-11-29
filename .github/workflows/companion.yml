@@ -55,9 +55,12 @@ on:
 permissions:
   contents: read
 
+# Main and the release tags share one queue, so two releases never run at once.
+# Anything else - a pull request, a dispatch on a branch - has a queue of its own:
+# sharing the release queue let a branch dispatch replace a release still waiting.
 concurrency:
-  group: companion-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: companion-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && 'release' || github.ref }}
+  cancel-in-progress: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
 
 defaults:
   run:
