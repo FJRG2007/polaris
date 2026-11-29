@@ -166,7 +166,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     }}
                 />
             ) : null}
-            <section className="flex min-w-0 flex-col gap-4">
+            {/* Nothing left to collect: on a phone, closing the day is what this screen is for, so it comes first. */}
+            <section className={cn("flex min-w-0 flex-col gap-4", checks.length === 0 && "max-lg:order-first")}>
                 <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
                     <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
                     <div className="flex gap-2">
@@ -203,7 +204,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                         {t("till.record")}
                     </Button>
                 </div>
-                <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+                <div className={cn("flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4", checks.length === 0 && "max-lg:order-first")}>
                     <h3 className="text-base font-semibold">{t("till.closeTitle")}</h3>
                     <p className="text-sm text-muted-foreground">{t("till.closeHint")}</p>
                     <Input inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} placeholder="0,00" aria-label={t("till.counted")} />
