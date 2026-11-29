@@ -313,7 +313,8 @@
     "permissions": [
         "usb",
         "audio-sessions",
-        "polaris-actions"
+        "polaris-actions",
+        "network"
     ],
     "profiles": true,
     "publisher": "Polaris",

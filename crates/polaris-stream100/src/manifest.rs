@@ -52,7 +52,7 @@ pub fn manifest() -> Value {
         // Read the knobs and buttons; set the volume and mute of the apps
         // playing audio; run Polaris' call actions from the buttons. The
         // display is asked for once something is drawn on it.
-        "permissions": ["usb", "audio-sessions", "polaris-actions"],
+        "permissions": ["usb", "audio-sessions", "polaris-actions", "network"],
         "settings": crate::plugin::plugin_settings(),
         "groups": crate::plugin::plugin_groups(),
         "actions": crate::device_actions::manifest_actions(),

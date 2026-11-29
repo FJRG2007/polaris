@@ -431,7 +431,13 @@ export async function lookOfficial(bridge: PluginsBridge | null, id: string): Pr
 }
 
 const pluginLiveSchema = z.object({
-    knobs: z.array(z.object({ label: z.string().max(80), volume: z.number().int().min(0).max(100).nullable(), muted: z.boolean() })).max(8)
+    knobs: z.array(z.object({ label: z.string().max(80), volume: z.number().int().min(0).max(100).nullable(), muted: z.boolean() })).max(8),
+    /** A status line under one of its settings groups, already in the reader's language (an app older than them sends none). */
+    notes: z
+        .array(z.object({ group: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), tone: z.enum(["ok", "busy", "warn", "error"]), text: z.string().trim().min(1).max(200) }))
+        .max(8)
+        .optional()
+        .catch(undefined)
 });
 
 /** What a running plugin's device shows now: each knob's name, volume and mute. */

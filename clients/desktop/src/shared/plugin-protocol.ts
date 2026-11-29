@@ -40,13 +40,25 @@ const callSchema = z.object({
     params: z.unknown().optional()
 });
 
+/** One line a plugin shows under a settings group of its page: how it stands, in words already in the reader's language. */
+export const pluginNoteSchema = z.object({
+    group: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+    tone: z.enum(["ok", "busy", "warn", "error"]),
+    text: z.string().trim().min(1).max(200)
+});
+
 export const pluginMessageSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("ready") }),
     z.object({ type: z.literal("log"), level: z.enum(["info", "warn", "error"]), text: z.string().max(2_000) }),
     /** What it wants the plugin's Settings page header to say about its device. */
     z.object({ type: z.literal("status"), state: z.enum(["connected", "sleeping", "busy", "error"]), detail: z.string().max(200).optional(), code: PLUGIN_STATUS_CODE.optional() }),
     /** What its device shows now, for the plugin's page to follow live: each knob's name, volume and mute. */
-    z.object({ type: z.literal("state"), knobs: z.array(z.object({ label: z.string().max(80), volume: z.number().int().min(0).max(100).nullable(), muted: z.boolean() })).max(8) }),
+    z.object({
+        type: z.literal("state"),
+        knobs: z.array(z.object({ label: z.string().max(80), volume: z.number().int().min(0).max(100).nullable(), muted: z.boolean() })).max(8),
+        /** A status line under one of its settings groups (a connection it keeps, say), in the app's language. */
+        notes: z.array(pluginNoteSchema).max(8).optional()
+    }),
     /** What each channel plays now, 0-100 or null, sent only while a page watches (`watch`). */
     z.object({ type: z.literal("levels"), levels: z.array(z.number().int().min(0).max(100).nullable()).max(8) }),
     /** Its device's screen as the device shows it, a PNG data URL (null with the screen off), sent only while a page watches (`watch` with `frames`). */
@@ -91,4 +103,4 @@ export function judgeCall(granted: readonly PluginPermission[], method: string, 
 }
 
 /** A plugin's live values, as its newest `state` message carried them. */
-export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"] };
+export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"]; readonly notes?: readonly z.infer<typeof pluginNoteSchema>[] };

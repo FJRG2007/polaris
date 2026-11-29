@@ -99,6 +99,12 @@ describe("plugin supervisor", () => {
         // A volume out of range is the wrong shape and goes nowhere.
         children[0]!.say({ type: "state", knobs: [{ label: "Calls", volume: 400, muted: false }] });
         expect(live).toHaveLength(1);
+        // A status line for one of its settings groups goes with the knobs.
+        const notes = [{ group: "stream", tone: "ok", text: "Connected to OBS Studio." }];
+        children[0]!.say({ type: "state", knobs, notes });
+        expect(live[1]).toEqual({ id: "fixture-mixer", live: { knobs, notes } });
+        children[0]!.say({ type: "state", knobs, notes: [{ group: "Not a key", tone: "ok", text: "x" }] });
+        expect(live).toHaveLength(2);
     });
 
     it("meters a plugin's channels only while a page watches it, and again after a restart", () => {

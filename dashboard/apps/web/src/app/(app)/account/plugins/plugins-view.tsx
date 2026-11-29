@@ -12,7 +12,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatBytes, initialsInk, tintFor } from "@polaris/core";
-import { Loader2, Package, Trash2 } from "lucide-react";
+import { CircleCheck, CircleX, Loader2, Package, Trash2, TriangleAlert } from "lucide-react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ChoiceThumbnails, ColorSettingControl, ImageSettingControl, THUMBNAIL_CHOICES } from "./plugin-look";
 import { StoreCard, StatusBadge, StorePreview } from "@polaris/ui/store-card";
@@ -63,6 +63,7 @@ import {
     PERMISSION_KEY,
     type PluginListing,
     type PluginOffer,
+    type PluginLive,
     type PluginsBridge,
     type PluginsState,
     usePluginFrame,
@@ -736,14 +737,36 @@ function SettingRow(props: SettingProps) {
 }
 
 /** A titled group of settings, as rows. */
-function SettingGroup({ group, locale, children }: { group: PluginSettingGroup | null; locale: string; children: ReactNode }) {
+type GroupNote = NonNullable<PluginLive["notes"]>[number];
+
+const NOTE_TONE: Record<GroupNote["tone"], { icon: typeof CircleCheck; className: string }> = {
+    ok: { icon: CircleCheck, className: "text-success" },
+    busy: { icon: Loader2, className: "text-muted-foreground [&>svg]:animate-spin" },
+    warn: { icon: TriangleAlert, className: "text-warning" },
+    error: { icon: CircleX, className: "text-danger" }
+};
+
+/** What the running plugin says about a group now (a connection it keeps, say), live. */
+function GroupNoteLine({ note }: { note: GroupNote }) {
+    const tone = NOTE_TONE[note.tone];
+    const Icon = tone.icon;
+    return (
+        <p role="status" className={cn(settingType.hint, "flex min-w-0 items-start gap-1.5", tone.className)}>
+            <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 break-words">{note.text}</span>
+        </p>
+    );
+}
+
+function SettingGroup({ group, locale, note = null, children }: { group: PluginSettingGroup | null; locale: string; note?: GroupNote | null; children: ReactNode }) {
     if (!group) return <div className="flex min-w-0 flex-col divide-y divide-border">{children}</div>;
     const hint = group.hint ? pluginText(group.hint, locale) : null;
     return (
         <section id={pluginGroupAnchor(group.key)} className="flex min-w-0 scroll-mt-24 flex-col gap-2" aria-label={pluginText(group.label, locale)}>
-            <div className="min-w-0">
+            <div className="flex min-w-0 flex-col gap-1">
                 <h3 className="truncate text-sm font-medium">{pluginText(group.label, locale)}</h3>
                 {hint ? <p className={settingType.hint}>{hint}</p> : null}
+                {note ? <GroupNoteLine note={note} /> : null}
             </div>
             <div className="flex min-w-0 flex-col divide-y divide-border">{children}</div>
         </section>
@@ -832,7 +855,7 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
                     );
                 }
                 return (
-                    <SettingGroup key={group?.key ?? ""} group={group} locale={locale}>
+                    <SettingGroup key={group?.key ?? ""} group={group} locale={locale} note={group ? (live?.notes?.find((item) => item.group === group.key) ?? null) : null}>
                         {settings.map((setting) => (
                             <div key={setting.key} id={pluginSettingAnchor(setting.key)} className="min-w-0 scroll-mt-24">
                                 <SettingRow setting={setting} value={values[setting.key] ?? null} locale={locale} onChange={(value) => change({ [setting.key]: value })} />

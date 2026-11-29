@@ -39,7 +39,7 @@ const { resetPluginsCache, resetPluginSettingsCache } = await import("@/lib/devi
 const raw = JSON.parse(readFileSync(join(process.cwd(), "../../../clients/device-plugins/hercules-stream100/manifest.json"), "utf8")) as Record<string, unknown>;
 const manifest = readPluginManifest(raw)!;
 
-function open(rawManifest: unknown, extra: { actions?: unknown[]; runAction?: (id: string, action: string) => Promise<boolean> } = {}) {
+function open(rawManifest: unknown, extra: { actions?: unknown[]; runAction?: (id: string, action: string) => Promise<boolean>; live?: unknown } = {}) {
     desktop.bridge = {
         plugins: {
             get: async () => ({
@@ -54,7 +54,8 @@ function open(rawManifest: unknown, extra: { actions?: unknown[]; runAction?: (i
             setSetting: vi.fn(async () => ({})),
             setEnabled: vi.fn(async () => true),
             uninstall: vi.fn(async () => true),
-            ...(extra.runAction ? { runAction: extra.runAction } : {})
+            ...(extra.runAction ? { runAction: extra.runAction } : {}),
+            ...(extra.live ? { live: async () => extra.live, onLive: () => () => undefined } : {})
         }
     };
     return render(<PluginPage id={manifest.id} />);
@@ -124,6 +125,18 @@ describe("a plugin's settings", () => {
         const pickers = manifest.settings.filter((setting) => setting.kind === "action" || setting.kind === "choice").map((setting) => setting.label["es-ES"]!);
         await waitFor(() => expect(pickers.filter((name) => screen.queryAllByLabelText(name).length === 0)).toEqual([]));
         expect(screen.queryByRole("region", { name: "Ruedas" })).toBeNull();
+    });
+
+    it("show the running plugin's status line under its group, and none from a plugin that sends none", async () => {
+        open(raw, { live: { knobs: [], notes: [{ group: "stream", tone: "error", text: "OBS Studio rechazó la contraseña." }] } });
+        const group = await screen.findByRole("region", { name: "OBS Studio o Streamlabs" });
+        expect(within(group).getByRole("status").textContent).toBe("OBS Studio rechazó la contraseña.");
+        cleanup();
+        resetPluginsCache();
+        resetPluginSettingsCache();
+        open(raw, { live: { knobs: [] } });
+        const quiet = await screen.findByRole("region", { name: "OBS Studio o Streamlabs" });
+        expect(within(quiet).queryByRole("status")).toBeNull();
     });
 
     it("offer what the app can do for the plugin as a notice with its button, and run it on a click", async () => {
