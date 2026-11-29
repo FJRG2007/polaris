@@ -140,7 +140,6 @@
         "edit": "Change permissions",
         "editNamed": "Change permissions for {app}",
         "disconnectNamed": "Disconnect {app}",
-        "editTitle": "What {app} may do",
         "editHint": "Changes apply on its next call. Anything it did not ask for is marked, and stays off until you check it.",
         "notRequested": "Not asked for by this app",
         "save": "Save",
@@ -220,6 +219,21 @@
             "failed": "Which databases it may reach could not be changed. Reload and try again.",
             "summaryAll": "Databases: every one you can open",
             "summaryChosen": "{count, plural, =0 {Databases: none} one {Databases: # chosen} other {Databases: # chosen}}"
+        },
+        "page": {
+            "intro": "What this assistant may do, and where it may connect from. Changes apply on its next call.",
+            "what": {
+                "title": "What it is",
+                "hint": "The app as it named itself when you connected it.",
+                "name": "Name",
+                "returnsTo": "Returns to",
+                "website": "Website",
+                "connected": "Connected",
+                "lastUsed": "Last used",
+                "usedFrom": "{time} from {ip}"
+            },
+            "changeWhere": "Change where it may connect from",
+            "noneOffered": "You do not hold any of the permissions assistants can be given."
         }
     },
     "categories": {

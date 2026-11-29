@@ -440,12 +440,12 @@
                 "administration": "Administración",
                 "polar": "Polar",
                 "terminal": "Terminal",
-                "automations": "Automatizaciones",
+                "automations": "Automatismos",
                 "translate": "Traducir",
-                "statusPages": "Páginas de estado",
+                "statusPages": "Estado",
                 "hospitality": "Hostelería",
                 "games": "Juegos",
-                "databases": "Bases de datos"
+                "databases": "Datos"
             },
             "levelOf": "Acceso a {group}",
             "level": {

@@ -68,6 +68,7 @@ export async function disconnectAppAction(id: unknown): Promise<{ error?: string
         targetId: parsed.data
     });
     revalidatePath(PAGE);
+    revalidatePath(`${PAGE}/${parsed.data}`);
     return {};
 }
 
@@ -127,6 +128,7 @@ export async function changeAppScopesAction(
         }
     });
     revalidatePath(PAGE);
+    revalidatePath(`${PAGE}/${app.id}`);
     return { scopes };
 }
 
@@ -167,6 +169,7 @@ export async function setAppIpPolicyAction(
         metadata: { app: app.name, before: app.ipPolicy, after: stored }
     });
     revalidatePath(PAGE);
+    revalidatePath(`${PAGE}/${app.id}`);
     return { policy: stored };
 }
 
@@ -210,6 +213,7 @@ export async function setAppNetworkExceptionAction(
         metadata: { app: app.name, before: app.networkException, after: exception }
     });
     revalidatePath(PAGE);
+    revalidatePath(`${PAGE}/${app.id}`);
     return { exception };
 }
 
@@ -261,5 +265,6 @@ export async function setAppDatabasesAction(
         metadata: { app: app.name, before: app.databaseIds, after: reach }
     });
     revalidatePath(PAGE);
+    revalidatePath(`${PAGE}/${app.id}`);
     return { databaseIds: reach };
 }
