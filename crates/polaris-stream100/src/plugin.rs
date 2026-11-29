@@ -171,7 +171,7 @@ pub fn plugin_groups() -> Value {
         { "key": "look", "label": label("Look", "Aspecto"), "hint": label("Colors and images on the screen, like Stream Control's graphic settings.", "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."), "look": "rows" },
         { "key": "page2", "label": label("Second page", "Segunda página"), "hint": label("What the buttons and knob presses do after a button set to switch pages. Nothing keeps the first page's.", "Lo que hacen los botones y las ruedas al pulsar tras cambiar de página. Nada mantiene lo de la primera."), "look": "rows" },
         { "key": "deviceActions", "label": label("Mute and volume actions", "Acciones de silencio y volumen"), "look": "rows" },
-        { "key": "stream", "label": label("OBS Studio or Streamlabs", "OBS Studio o Streamlabs"), "hint": label("For the record, live, scene and source actions. OBS: Tools > WebSocket Server Settings. Streamlabs: Settings > Remote Control > show details, the API token.", "Para las acciones de grabar, emitir, escena y fuente. OBS: Herramientas > Ajustes del servidor WebSocket. Streamlabs: Ajustes > Control remoto > ver detalles, el token de la API."), "look": "rows" },
+        { "key": "stream", "label": label("OBS Studio or Streamlabs", "OBS Studio o Streamlabs"), "hint": label("For the record, live, scene and source actions.", "Para las acciones de grabar, emitir, escena y fuente."), "look": "rows" },
     ])
 }
 
@@ -336,7 +336,10 @@ fn stream_settings() -> Vec<Value> {
             "Contraseña o token de la API",
             200,
             true,
-            None,
+            Some((
+                "OBS: Tools > WebSocket Server Settings. Streamlabs: Settings > Remote Control, the API token.",
+                "OBS: Herramientas > Ajustes del servidor WebSocket. Streamlabs: Ajustes > Control remoto, el token.",
+            )),
         ),
         text("streamScene1", "Scene 1", "Escena 1", 100, false, None),
         text("streamScene2", "Scene 2", "Escena 2", 100, false, None),

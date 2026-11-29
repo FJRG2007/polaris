@@ -296,8 +296,8 @@
         },
         {
             "hint": {
-                "en-US": "For the record, live, scene and source actions. OBS: Tools > WebSocket Server Settings. Streamlabs: Settings > Remote Control > show details, the API token.",
-                "es-ES": "Para las acciones de grabar, emitir, escena y fuente. OBS: Herramientas > Ajustes del servidor WebSocket. Streamlabs: Ajustes > Control remoto > ver detalles, el token de la API."
+                "en-US": "For the record, live, scene and source actions.",
+                "es-ES": "Para las acciones de grabar, emitir, escena y fuente."
             },
             "key": "stream",
             "label": {
@@ -1588,6 +1588,10 @@
         {
             "default": "",
             "group": "stream",
+            "hint": {
+                "en-US": "OBS: Tools > WebSocket Server Settings. Streamlabs: Settings > Remote Control, the API token.",
+                "es-ES": "OBS: Herramientas > Ajustes del servidor WebSocket. Streamlabs: Ajustes > Control remoto, el token."
+            },
             "key": "streamSecret",
             "kind": "text",
             "label": {
