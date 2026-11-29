@@ -410,11 +410,11 @@
         "notAllowed": "El rol de este dispositivo no lo incluye. Un encargado puede cambiarlo en Dispositivos.",
         "role": "Rol",
         "roleOf": "Rol de {name}",
-        "listTitle": "Dispositivos vinculados",
+        "listTitle": "Vinculados",
         "count": "{count, plural, one {# dispositivo} other {# dispositivos}}",
         "actionsFor": "Acciones de {name}",
         "columns": {
-            "device": "Dispositivo",
+            "device": "Equipo",
             "role": "Rol",
             "lastSeen": "Visto",
             "linked": "Vinculado",
