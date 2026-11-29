@@ -183,10 +183,10 @@ export function ChatRecoveryCard() {
                 const others = entry.openings.filter((opening) => !opening.mine && opening.status === "pending" && !opening.ownReleased);
                 const needed = entry.waiting > 0 || !key.current;
                 return (
-                    <div key={entry.scope} className="flex flex-col gap-3">
+                    <div key={key.id} className="flex flex-col gap-3">
                         {needed && !own ? (
                             <SettingCard
-                                title={t("chatRecovery.keyTitle", { org: orgOf(entry) })}
+                                title={t(key.superseded ? "chatRecovery.keyEarlierTitle" : "chatRecovery.keyTitle", { org: orgOf(entry) })}
                                 description={entry.waiting > 0 ? t("chatRecovery.keyWaiting", { count: entry.waiting }) : t("chatRecovery.keyResplit")}
                             >
                                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void startOpening(entry)}>

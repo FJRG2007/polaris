@@ -44,7 +44,8 @@ export async function liveRecoveryKeysFor(userIds: readonly string[]): Promise<A
         scopes.add(orgId ? `org:${orgId}` : "instance");
     }
     const keys = await prisma.chatRecoveryKey.findMany({
-        where: { scope: { in: [...scopes] }, retiredAt: null },
+        // A key a signed one superseded is sealed to no more.
+        where: { scope: { in: [...scopes] }, retiredAt: null, supersededAt: null },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true, scope: true, hpkePublicKey: true },
         take: 200
@@ -88,7 +89,7 @@ export async function signedRecoveryKeysFor(userIds: readonly string[]): Promise
         for (const key of await liveRecoveryKeysFor(userIds.slice(at, at + SCOPE_PAGE))) live.set(key.id, key.hpkePublicKey);
     if (!live.size) return [];
     const rows = await prisma.chatRecoveryKey.findMany({
-        where: { id: { in: [...live.keys()].slice(0, MAX_CONVERSATION_RECOVERY_KEYS) }, retiredAt: null, signature: { not: null } },
+        where: { id: { in: [...live.keys()].slice(0, MAX_CONVERSATION_RECOVERY_KEYS) }, retiredAt: null, supersededAt: null, signature: { not: null } },
         select: { id: true, scope: true, hpkePublicKey: true, threshold: true, signature: true, createdById: true }
     });
     const signers = await prisma.chatAccountKey.findMany({

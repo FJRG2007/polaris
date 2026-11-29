@@ -669,6 +669,7 @@
         "declineFailed": "No se pudo rechazar. Recarga la página y vuelve a intentarlo.",
         "declines": "Lo han rechazado {count, plural, one {# administrador} other {# administradores}}. Aún hacen falta {threshold} aprobaciones.",
         "keyTitle": "Clave de recuperación de {org}",
+        "keyEarlierTitle": "Clave de recuperación anterior de {org}",
         "keyInstance": "esta instancia",
         "keyWaiting": "{count, plural, one {# miembro ha vuelto y espera} other {# miembros han vuelto y esperan}} historial que solo guarda esta clave.",
         "keyResplit": "Los administradores han cambiado. Abre la clave con los demás para repartirla entre los de hoy.",

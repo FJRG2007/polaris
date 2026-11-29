@@ -601,7 +601,20 @@ Owner decision 2026-11-27: every voice and video call is end-to-end encrypted - 
   `put-history-keys` takes an `ork:` recipient only for such a key, and no longer
   takes `org`. The existing opening flow (`openingWork`) then hands those epochs to
   members who lost everything. Keys created before carry no signature and get no
-  envelope until replaced. Trusted to the server: who the scope's custodians are.
+  envelope until replaced, which happens with nobody pressing anything (built
+  2026-11-29, `recovery-service.test.ts` "supersedes an unsigned key..."): the next
+  time a custodian's browser has their account key unlocked, `ensureRecoveryKeys`
+  makes a fresh signed key for the scope, and `putRecoveryKey` takes it over a live
+  unsigned key that a quorum still opens by setting the old key's `supersededAt`
+  (migration `20290114000100_chat_recovery_key_superseded`, additive) instead of
+  retiring it. A superseded key is sealed to no more (devices, the route and the
+  legacy migration read only non-superseded keys) and stays openable: the Security
+  page lists it as "Earlier recovery key of ..." whenever members wait for history
+  only it holds, or its custodians changed. The old key is not re-signed in place:
+  its custodians cannot check that the public key the server serves is the one a
+  custodian's browser made (a quorum opening only proves the shares rebuild it, and a
+  server that made both would pass), so signing it would vouch for whatever the
+  server says. Trusted to the server: who the scope's custodians are.
   Left: PostgreSQL, a browser.
 - Server-run members (Polar, webhooks): who they are, where they reach and the
   service device are built (`service-device.ts`: the Node binding's member

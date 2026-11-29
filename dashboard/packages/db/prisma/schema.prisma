@@ -19744,6 +19744,9 @@ model ChatRecoveryKey {
     // devices seal a conversation's history key to this key only under it. Null
     // for keys created before; those get no `ork:` envelope from a device.
     signature     Bytes?
+    // Set when a signed key replaced this unsigned one (`putRecoveryKey`): no
+    // history is sealed to it any more, and it stays openable for what it holds.
+    supersededAt  DateTime?
     retiredAt     DateTime?
     createdAt     DateTime  @default(now())
 
