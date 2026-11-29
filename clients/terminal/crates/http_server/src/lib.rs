@@ -117,7 +117,9 @@ fn bind_first_free(preferred: u16) -> std::io::Result<TcpListener> {
             Ok(listener) => return Ok(listener),
             Err(err) => {
                 if offset == 0 {
-                    log::warn!("Local HTTP server port {port} is taken ({err}); trying the next ones");
+                    log::warn!(
+                        "Local HTTP server port {port} is taken ({err}); trying the next ones"
+                    );
                 }
                 last_err = Some(err);
             }
