@@ -428,9 +428,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         agentCommand: agent.command,
         agentInstall: agent.install,
         agentLauncher: agent.launcher,
-        workflowSize: sizing?.workflowSize ?? "",
-        maxAgents: maxAgents === null ? "" : String(maxAgents),
-        concurrencyEnv: core.agentConcurrencyEnv(agent.cli.id, maxAgents),
+        ...sizingBoot(agent.cli.id, sizing),
         agentResume: core.agentResumeStyle(agent.cli.id),
         agentHeadless: headless,
         agentFork: await forkTranscriptFor(session, agent.cli.id),
@@ -976,17 +974,44 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // Told to the agent, so a framework that needs its base path can be
         // started under it (see PREVIEW_PROMPT).
         POLARIS_PREVIEW_BASE: boot.previewBase,
-        // Plain tokens ("medium", "6") or empty: the native engine reads them
-        // with defaults in code (`native/launch.ts`).
-        POLARIS_WORKFLOW_SIZE: boot.workflowSize,
-        POLARIS_MAX_AGENTS: boot.maxAgents,
-        ...boot.concurrencyEnv,
+        ...sizingEnv(boot),
         ...boot.autonomyEnv,
         // The tool's own variable naming that file. Before the credentials, so
         // nothing Polaris sets for its hooks can take a credential's place.
         ...(boot.agentHookConfig ? { [boot.agentHookConfig.env]: boot.agentHookConfig.path } : {}),
         ...boot.credentials
     });
+}
+
+/**
+ * A session's subagent sizing from the person's Polar preferences (null when
+ * they could not be read): each field empty for its default.
+ */
+export function sizingBoot(
+    cliId: string,
+    sizing: { workflowSize: string | null; maxConcurrentAgents: number | null } | null
+): Pick<Bootstrap, "workflowSize" | "maxAgents" | "concurrencyEnv"> {
+    const maxAgents = sizing?.maxConcurrentAgents ?? null;
+    return {
+        workflowSize: sizing?.workflowSize ?? "",
+        maxAgents: maxAgents === null ? "" : String(maxAgents),
+        concurrencyEnv: core.agentConcurrencyEnv(cliId, maxAgents)
+    };
+}
+
+/**
+ * The boot variables that carry it. Plain tokens ("medium", "6") or empty: the
+ * native engine reads them with defaults in code (`native/launch.ts`), and the
+ * tool's own variable is set only where it documents one. Pure, so asserted.
+ */
+export function sizingEnv(
+    boot: Pick<Bootstrap, "workflowSize" | "maxAgents" | "concurrencyEnv">
+): Record<string, string> {
+    return {
+        POLARIS_WORKFLOW_SIZE: boot.workflowSize,
+        POLARIS_MAX_AGENTS: boot.maxAgents,
+        ...boot.concurrencyEnv
+    };
 }
 
 /**
@@ -1020,7 +1045,7 @@ export function sessionHookConfig(
  * ever carries a newline the honest thing to say is which of them and that it is
  * a Polaris fault rather than something the reader can fix.
  */
-function guardEnv(env: Record<string, string>): Record<string, string> {
+export function guardEnv(env: Record<string, string>): Record<string, string> {
     for (const [key, value] of Object.entries(env)) {
         if (core.hasControlCharacter(value)) {
             throw new Error(
