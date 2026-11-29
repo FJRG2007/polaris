@@ -205,6 +205,11 @@ export const mlsBody = z.discriminatedUnion("op", [
     // Members whose account key has no envelope of a key the server sealed and forgot (the migrated history's, a
     // sweep's) yet, asked by one who holds it. `upTo`: the `next` of the previous page (older callers sent none).
     z.object({ op: z.literal("legacy-key-gaps"), channelId, upTo: epoch.optional() }),
+    // Members who joined before an epoch's messages were sent but whose account key came after its key was sealed,
+    // asked by one who holds that key, so it seals the key to them (`shareEpochKeys`, BUG-0103).
+    z.object({ op: z.literal("history-key-gaps"), channelId }),
+    // The caller is waiting for the keys of these epochs: the members holding them are told at once.
+    z.object({ op: z.literal("request-history-keys"), channelId, epochs: z.array(epoch).min(1).max(20) }),
     // The accounts holding a leaf in the caller's copy of the group: which have left, and who is in but has no leaf.
     // `devices`: the leaves of those accounts other than the caller's own (older callers sent none): which are retired.
     z.object({

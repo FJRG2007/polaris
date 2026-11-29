@@ -174,6 +174,8 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     sharing = null;
     builtAt.clear();
     opened.clear();
+    waitingRows.clear();
+    askedAt.clear();
 }
 
 export function sealedChatActive(): boolean {
@@ -240,12 +242,37 @@ export async function callBinding(channelId: string, room: string): Promise<{ ep
     return mls.callSecret(channelId, room);
 }
 
+/**
+ * The account key's HPKE pair from this browser, made first when the account
+ * has none at all (BUG-0102): opening encrypted chat is all it takes, with no
+ * button and no prompt, as WhatsApp and Signal make their keys at install. An
+ * account whose key lives on another browser is not given a new one here - that
+ * key is brought over by sign-in, a QR from that browser, or recovery.
+ */
+export async function accountHpkeFor(keys: Pick<typeof import("./account-key-client"), "deviceAccountHpke" | "setUpAccountKey">) {
+    const held = await keys.deviceAccountHpke().catch(() => null);
+    if (held) return held;
+    if (!(await keys.setUpAccountKey().catch(() => false))) return null;
+    return keys.deviceAccountHpke().catch(() => null);
+}
+
+/**
+ * Open this browser's device as soon as a chat screen is shown, not at the
+ * first sealed send or read: its account key and device are created then, and
+ * its key packages published, so a member's next send adds it and nothing is
+ * sealed past it. Best effort and silent.
+ */
+export function prepareSealedDevice(): void {
+    if (viewer === null) return;
+    void device().catch(() => undefined);
+}
+
 function device(): Promise<MlsDevice> {
     const userId = viewer;
     if (!userId) return Promise.reject(new Error("sealed chat is off"));
     // Imported on first use, so a page with sealed chat off never loads them.
     opening ??= Promise.all([import("./mls-browser"), import("./account-key-client")])
-        .then(async ([browser, keys]) => browser.openBrowserDevice(userId, (await keys.deviceAccountHpke().catch(() => null)) ?? undefined))
+        .then(async ([browser, keys]) => browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined))
         .catch((caught: unknown) => {
             opening = null;
             throw caught;
@@ -375,6 +402,42 @@ function keep(id: string, content: SealedContent | null): void {
     opened.delete(id);
     opened.set(id, content);
     while (opened.size > OPENED_LIMIT) opened.delete(opened.keys().next().value as string);
+}
+
+/**
+ * Sealed rows whose signature checked out but whose epoch's key has not reached
+ * this account yet, by version key: drawn as "Waiting for this message" and
+ * opened again when keys arrive (`keysArrived`), never kept as did-not-open.
+ */
+const waitingRows = new Map<string, { readonly channelId: string; readonly epoch: bigint }>();
+/** When this page last asked for each conversation's waiting keys. */
+const askedAt = new Map<string, number>();
+/** A page asks the holders again for the same conversation's keys no sooner than this. */
+const ASK_AGAIN_MS = 20_000;
+const keyListeners = new Set<(channelId: string) => void>();
+
+/** Whether this version of a sealed row is waiting for its key (see `waitingRows`). */
+export function sealedWaiting(id: string, editedAt?: string): boolean {
+    return waitingRows.has(versionKey(id, editedAt));
+}
+
+/** Told when keys may have reached this account in a conversation; answers the unsubscribe. */
+export function onKeysArrived(listener: (channelId: string) => void): () => void {
+    keyListeners.add(listener);
+    return () => void keyListeners.delete(listener);
+}
+
+/** Keys were sealed to this account in `channelId` (a live frame): what waited on them is opened again. */
+export function keysArrived(channelId: string): void {
+    for (const listener of keyListeners) listener(channelId);
+}
+
+/** A device of somebody in `channelId` is waiting for keys: this one seals over what it holds. */
+export function answerKeyRequest(channelId: string): void {
+    if (viewer === null) return;
+    void device()
+        .then((mls) => mls.shareEpochKeys(channelId, true))
+        .catch(() => undefined);
 }
 
 /** What this page already opened for `id` as last edited at `editedAt`: content, null (did not open), or undefined (not tried). */
@@ -576,12 +639,30 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
             const ref = missing.get(id)!;
             // A row handed out is the version it is; one not handed out is kept as missing under the ref.
             const editedAt = row ? row.editedAt : typeof ref === "string" ? undefined : ref.editedAt;
+            // Waiting for its key: not kept as did-not-open, so it is opened again once the key arrives.
+            if (row?.waiting && !content) {
+                waitingRows.set(versionKey(id, editedAt), { channelId, epoch: row.epoch });
+                out.set(id, { content: null, ...(editedAt ? { editedAt } : {}) });
+                continue;
+            }
+            waitingRows.delete(versionKey(id, editedAt));
             keep(row ? versionKey(id, editedAt) : refKey(ref), content);
             index(channelId, id, editedAt, content);
             out.set(id, { content, ...(editedAt ? { editedAt } : {}) });
         }
     }
+    askForWaiting(mls, channelId);
     return out;
+}
+
+/** Tell the conversation's people this page waits for keys (at most every `ASK_AGAIN_MS`), so their devices seal them over. */
+function askForWaiting(mls: MlsDevice, channelId: string, now = Date.now()): void {
+    const epochs = [...waitingRows.values()].filter((row) => row.channelId === channelId).map((row) => row.epoch);
+    if (!epochs.length) return;
+    const last = askedAt.get(channelId);
+    if (last !== undefined && now - last < ASK_AGAIN_MS) return;
+    askedAt.set(channelId, now);
+    void mls.askForEpochKeys(channelId, epochs).catch(() => undefined);
 }
 
 /**
