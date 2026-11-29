@@ -93,7 +93,7 @@ import {
 } from "@/lib/polar/web";
 import { readCappedBody } from "@/lib/request-body";
 import { rateLimit } from "@/lib/rate-limit-service";
-import { inlinePolarFiles } from "@/lib/polar/attachments";
+import { inlinePolarFiles, type UnreadableFile } from "@/lib/polar/attachments";
 import {
     MEMORY_APPROVAL,
     polarMemoryEnabled,
@@ -619,7 +619,7 @@ export async function POST(request: Request): Promise<Response> {
 
     // A file the model cannot read is sent as its text; one with no text to
     // take out stops the turn with its name instead of being dropped unseen.
-    const unreadable: string[] = [];
+    const unreadable: UnreadableFile[] = [];
     // After a compaction marker the model reads its summary and what follows
     // it, never the history it replaced (`compaction.ts`).
     const compacted = splitAtCompaction(messages);
@@ -630,7 +630,12 @@ export async function POST(request: Request): Promise<Response> {
         unreadable
     );
     if (unreadable[0] !== undefined) {
-        return refusedTurn(messages, { code: "file_unreadable", name: unreadable[0] }, save);
+        const [first] = unreadable;
+        return refusedTurn(
+            messages,
+            { code: "file_unreadable", name: first.name, reason: first.reason },
+            save
+        );
     }
 
     // The answer runs on its own, not on this request: leaving the chat leaves

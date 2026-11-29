@@ -203,6 +203,8 @@
         "branchFailed": "No se pudo ramificar el chat. Vuelve a intentarlo.",
         "usageLimit": "Has usado {used} de los {amount} tokens por {period} que este Polaris te deja en su clave compartida. Añade tu clave o pide más a un admin.",
         "fileUnreadable": "Este modelo no puede leer {name} y no se pudo sacar su texto. Elige un modelo que lea este tipo de archivo o adjúntalo como PDF o texto.",
+        "fileMissing": "No se pudo leer {name} del almacenamiento y no se envió nada. Reinténtalo cuando el almacenamiento responda o vuelve a adjuntarlo.",
+        "fileOverTurn": "{name} no cabía: un mensaje lleva hasta 24 MB de archivos. Envíalo en un mensaje aparte.",
         "tooManyRuns": "Ya hay {max} chats tuyos respondiendo. Espera a que acabe uno o detén uno y vuelve a probar.",
         "running": "Este chat sigue respondiendo. Vuelve a probar cuando acabe."
     },
@@ -530,8 +532,9 @@
             "retry": "Reintentar",
             "useTranscribed": "Usar voz por transcripción",
             "failed": "La voz en directo no se ha conectado. Reinténtalo o usa la voz por transcripción.",
-            "noKey": "La voz en directo necesita una clave propia que hable en directo, como OpenAI o Google.",
-            "notSaved": "Una parte de esta llamada no se ha podido guardar en el chat."
+            "noKey": "La voz en directo necesita una clave propia que hable en directo, como OpenAI, Google o ElevenLabs.",
+            "notSaved": "Una parte de esta llamada no se ha podido guardar en el chat.",
+            "timeLimit": "La llamada terminó tras una hora, lo máximo que puede durar. Vuelve a empezarla para seguir hablando."
         },
         "transcribed": {
             "label": "Voz por transcripción: más lenta. Conecta un proveedor con voz en directo para una conversación real.",

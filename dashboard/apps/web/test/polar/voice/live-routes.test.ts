@@ -23,6 +23,7 @@ const state = {
     minted: true,
     mints: [] as Array<Record<string, unknown>>,
     geminiMints: [] as Array<Record<string, unknown>>,
+    elevenMints: [] as Array<Record<string, unknown>>,
     credentials: [] as Array<{ provider: string; payer: string | null }>,
     ensured: [] as unknown[][],
     saved: [] as Array<{ messages: unknown[]; parents: Array<string | null> }>
@@ -59,6 +60,14 @@ vi.mock("@/lib/polar/gemini-live", () => ({
         state.geminiMints.push(input);
         return state.minted
             ? { provider: "google-ai", token: "auth_tokens/fixture", setup: { model: "models/fixture" }, expiresAt: 1_800_000_000 }
+            : null;
+    }
+}));
+vi.mock("@/lib/polar/elevenlabs-live", () => ({
+    mintElevenLabsCall: async (input: Record<string, unknown>) => {
+        state.elevenMints.push(input);
+        return state.minted
+            ? { provider: "elevenlabs", signedUrl: "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=a", prompt: "p", language: "en", expiresAt: 1 }
             : null;
     }
 }));
@@ -102,6 +111,7 @@ beforeEach(() => {
     state.threadOwner = OWNER;
     state.threadChoice = null;
     state.geminiMints = [];
+    state.elevenMints = [];
     state.credentials = [];
     state.sources = new Map([["openai", "own"]]);
     state.baseUrl = null;
@@ -132,6 +142,16 @@ describe("POST /api/polar/voice/live", () => {
         expect(state.mints).toEqual([]);
         // Only ever asked for the person's own key.
         expect(state.credentials).toEqual([{ provider: "google-ai", payer: "own" }]);
+    });
+    it("opens an ElevenLabs call on the person's own ElevenLabs key, never answering the key", async () => {
+        state.sources = new Map([["elevenlabs", "own"]]);
+        const response = await open();
+        expect(response.status).toBe(200);
+        const text = await response.text();
+        expect(JSON.parse(text)).toMatchObject({ provider: "elevenlabs", signedUrl: expect.stringMatching(/^wss:/) });
+        expect(text).not.toContain(KEY);
+        expect(state.elevenMints).toEqual([{ apiKey: `${KEY}-elevenlabs`, lang: "en-US" }]);
+        expect(state.credentials).toEqual([{ provider: "elevenlabs", payer: "own" }]);
     });
     it("never mints Gemini on the deployment's Google key", async () => {
         state.sources = new Map([["google-ai", "instance"]]);

@@ -63,11 +63,29 @@ interface RunnerRow {
     capabilities: unknown;
 }
 
-/** What a runner's stored capabilities say it serves, or nothing. Pure. */
-export function servedBy(capabilities: unknown): NonNullable<core.RunnerCapabilities["localModels"]> {
+type Served = NonNullable<core.RunnerCapabilities["localModels"]>;
+const SERVED_ENTRY = core.runnerCapabilitiesSchema.shape.localModels.unwrap().element;
+const SERVED_MODEL = SERVED_ENTRY.shape.models.element;
+
+/** What a runner's stored capabilities say it serves, or nothing. Read entry
+ *  by entry: a server kind or a model a newer runner announces and this build
+ *  cannot read is left out, not every model of that computer with it. Pure. */
+export function servedBy(capabilities: unknown): Served {
     if (!core.runnerHasFeature(capabilities as { features?: string[] } | null, "local-models")) return [];
-    const parsed = core.runnerCapabilitiesSchema.shape.localModels.safeParse((capabilities as { localModels?: unknown } | null)?.localModels);
-    return parsed.success ? (parsed.data ?? []) : [];
+    const list = (capabilities as { localModels?: unknown } | null)?.localModels;
+    if (!Array.isArray(list)) return [];
+    const out: Served = [];
+    for (const raw of list.slice(0, core.LOCAL_MODEL_LIMITS.servers)) {
+        const head = SERVED_ENTRY.omit({ models: true }).safeParse(raw);
+        if (!head.success) continue;
+        const listed = (raw as { models?: unknown }).models;
+        const models = (Array.isArray(listed) ? listed.slice(0, core.LOCAL_MODEL_LIMITS.models) : []).flatMap((model) => {
+            const parsed = SERVED_MODEL.safeParse(model);
+            return parsed.success ? [parsed.data] : [];
+        });
+        out.push({ ...head.data, models });
+    }
+    return out;
 }
 
 /** The picker's provider for these online computers, or null when none of

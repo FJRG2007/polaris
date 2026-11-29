@@ -450,6 +450,9 @@ function ruleOut(ruled: Ruled, step: RouteStep, kind: FailureKind): void {
     const key = step.keyId ?? `${step.provider}#`;
     if (kind === "key") ruled.keys.add(key);
     else if (kind === "down") ruled.providers.add(step.provider);
+    // A free model refused for payment (OpenRouter on a negative balance)
+    // leaves nothing on that key to ask.
+    else if ((kind === "credit" || kind === "paid") && step.free) ruled.keys.add(key);
     else if (kind === "credit" || kind === "paid") ruled.unpaid.add(key);
     else if (kind === "busy") ruled.providerModels.add(`${step.provider}/${step.modelId}`);
     else ruled.keyModels.add(`${key}/${step.modelId}`);
@@ -511,7 +514,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             ruleOut(settled, step, failure.kind);
             settledError = error;
         }
-        void noteRefusal(subjectOf(step), failure.kind, error);
+        void noteRefusal(subjectOf(step), failure.kind, error, Date.now(), step.free);
         console.warn(refusalLogLine(step.provider, step.modelId, failure, error));
         hooks.onRefused?.(failure.kind, index);
     };

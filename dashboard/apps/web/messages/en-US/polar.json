@@ -203,6 +203,8 @@
         "branchFailed": "Could not branch this chat. Try again in a moment.",
         "usageLimit": "You have used {used} of the {amount} tokens this Polaris allows you on its shared key per {period}. Add your own key, or ask an administrator to raise the limit.",
         "fileUnreadable": "{name} cannot be read by this model and no text could be taken from it. Pick a model that reads this kind of file, or attach it as PDF or text.",
+        "fileMissing": "{name} could not be read from storage, so nothing was sent. Try again once your storage is reachable, or attach the file again.",
+        "fileOverTurn": "{name} did not fit: one message carries up to 24 MB of files. Send it in a message of its own.",
         "tooManyRuns": "{max} of your chats are answering already. Wait for one to finish, or stop one, and try again.",
         "running": "This chat is still answering. Try again once it finishes."
     },
@@ -530,8 +532,9 @@
             "retry": "Try again",
             "useTranscribed": "Use voice by transcription",
             "failed": "Live voice didn't connect. Try again, or use voice by transcription.",
-            "noKey": "Live voice needs a key of your own that can talk live, such as OpenAI or Google.",
-            "notSaved": "Part of this call couldn't be saved to the chat."
+            "noKey": "Live voice needs a key of your own that can talk live, such as OpenAI, Google or ElevenLabs.",
+            "notSaved": "Part of this call couldn't be saved to the chat.",
+            "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking."
         },
         "transcribed": {
             "label": "Voice by transcription: slower. Connect a provider with live voice for a real conversation.",

@@ -591,6 +591,46 @@ describe("a failure kept in the conversation", () => {
         // A file is not fixed by asking again.
         expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     });
+
+    it("says a file storage could not hand over was never sent, and offers to try again", async () => {
+        chat.messages = [
+            { id: "u1", role: "user", parts: [{ type: "text", text: "Read this" }] },
+            {
+                id: "a1",
+                role: "assistant",
+                parts: [
+                    {
+                        type: "data-polar-failure",
+                        data: { code: "file_unreadable", name: "scan.pdf", reason: "missing" }
+                    } as never
+                ]
+            }
+        ];
+        mount();
+        await ready();
+        expect(screen.getByText(/scan\.pdf could not be read from storage/)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    });
+
+    it("says a file past what one message carries did not fit", async () => {
+        chat.messages = [
+            { id: "u1", role: "user", parts: [{ type: "text", text: "Read these" }] },
+            {
+                id: "a1",
+                role: "assistant",
+                parts: [
+                    {
+                        type: "data-polar-failure",
+                        data: { code: "file_unreadable", name: "scan-3.png", reason: "budget" }
+                    } as never
+                ]
+            }
+        ];
+        mount();
+        await ready();
+        expect(screen.getByText(/scan-3\.png did not fit/)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    });
 });
 
 describe("a message's copy button", () => {

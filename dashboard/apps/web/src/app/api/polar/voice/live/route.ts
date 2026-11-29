@@ -1,10 +1,12 @@
 /**
  * POST /api/polar/voice/live - opens a live voice call in a Polar chat: a
  * short-lived secret minted on the person's own key for a speech-to-speech
- * model, answered as `LiveGrant` - OpenAI's client secret (`mintLiveSecret`)
- * or Gemini Live's ephemeral token (`mintGeminiLiveToken`). With keys for
- * both, the provider of the chat's model is used (`provider` in the body, else
- * the thread's last choice). The key never leaves the server. 409 `no_key` means no key of the person's own can talk live (the
+ * model, answered as `LiveGrant` - OpenAI's client secret (`mintLiveSecret`),
+ * Gemini Live's ephemeral token (`mintGeminiLiveToken`), or an ElevenLabs
+ * signed URL (`mintElevenLabsCall`). With keys for more than one, the
+ * provider of the chat's model is used (`provider` in the body, else the
+ * thread's last choice). The key never leaves the server. 409 `no_key` means
+ * no key of the person's own can talk live (the
  * deployment's is never used for this), 404 a thread of somebody else's, 502
  * `failed` that the provider did not mint one.
  */
@@ -15,6 +17,7 @@ import { readCappedBody } from "@/lib/request-body";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { mintLiveSecret } from "@/lib/polar/voice-realtime";
 import { mintGeminiLiveToken } from "@/lib/polar/gemini-live";
+import { mintElevenLabsCall } from "@/lib/polar/elevenlabs-live";
 import { liveBodySchema, liveVoiceProvider, type LiveGrant } from "@/lib/polar/live-voice";
 import { polarAccessFor, polarCaller, polarCredentialFor, polarKeySources } from "@/lib/polar/access";
 
@@ -70,6 +73,8 @@ export async function POST(request: Request): Promise<Response> {
     let grant: LiveGrant | null;
     if (provider === "google-ai") {
         grant = await mintGeminiLiveToken({ apiKey: credential.secret, lang: body.data.lang });
+    } else if (provider === "elevenlabs") {
+        grant = await mintElevenLabsCall({ apiKey: credential.secret, lang: body.data.lang });
     } else {
         const secret = await mintLiveSecret({ apiKey: credential.secret, lang: body.data.lang });
         grant = secret ? { provider: "openai", ...secret } : null;

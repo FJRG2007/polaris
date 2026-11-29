@@ -220,6 +220,47 @@ describe("key rotation", () => {
         expect(paidAgain.doGenerate).not.toHaveBeenCalled();
         expect(answer).toBe("free");
     });
+
+    it("passes a key's other free models over once a free one said it cannot pay", async () => {
+        // OpenRouter answers 402 even for :free models on a negative balance
+        // (https://openrouter.ai/docs/api-reference/limits).
+        const owed = refusal(402, {
+            error: { code: 402, message: "Your account or API key has insufficient credits." }
+        });
+        const freeA = fakeModel("a:free", () => Promise.reject(owed));
+        const freeB = fakeModel("b:free", async () => "same key");
+        const elsewhere = fakeModel("llama", async () => "elsewhere");
+        const answer = await generate(
+            routeMiddleware(
+                [
+                    step(freeA, "openrouter", { keyId: "k1", free: true }),
+                    step(freeB, "openrouter", { keyId: "k1", free: true }),
+                    step(elsewhere, "groq", { keyId: "k2" })
+                ],
+                noWait
+            )
+        );
+        expect(freeB.doGenerate).not.toHaveBeenCalled();
+        expect(answer).toBe("elsewhere");
+    });
+
+    it("does not wait on the last step for a free allowance that resets later than a wait", async () => {
+        const reset = String(Date.now() + 10 * 60_000);
+        const limited = refusal(
+            429,
+            { error: { code: 429, message: "Rate limit exceeded: free-models-per-day" } },
+            { "x-ratelimit-limit": "50", "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset }
+        );
+        const only = fakeModel("a:free", () => Promise.reject(limited));
+        const sleep = vi.fn(async () => undefined);
+        await expect(
+            generate(
+                routeMiddleware([step(only, "openrouter", { keyId: "k1", free: true })], { sleep })
+            )
+        ).rejects.toBeTruthy();
+        expect(only.doGenerate).toHaveBeenCalledOnce();
+        expect(sleep).not.toHaveBeenCalled();
+    });
 });
 
 describe("across providers", () => {
