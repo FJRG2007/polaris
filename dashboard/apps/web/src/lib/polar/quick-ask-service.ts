@@ -8,7 +8,7 @@
 import { streamText, type ModelMessage } from "ai";
 import { turnSignals } from "@/lib/polar/automatic";
 import type { ModelChoice } from "@/lib/polar/shared";
-import { quickAskSystem, type QuickTurn } from "@/lib/polar/quick-ask";
+import { alternatingTurns, quickAskSystem, type QuickTurn } from "@/lib/polar/quick-ask";
 import { localFailureOf, subscriptionFailureOf } from "@/lib/polar/claude-subscription/model";
 import { classifyProviderFailure, encodePolarFailure, failureLogLine } from "@/lib/polar/provider-failure";
 import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord, type PolarLimitHit } from "@/lib/polar/usage";
@@ -32,7 +32,8 @@ export async function streamQuickAnswer(input: {
         const hit = await polarLimitReached(input.userId);
         if (hit) return { limit: hit };
     }
-    const messages: ModelMessage[] = input.turns.map((turn) => ({ role: turn.role, content: turn.text }));
+    // What the panel sent, put in the order every provider reads.
+    const messages: ModelMessage[] = alternatingTurns(input.turns).map((turn) => ({ role: turn.role, content: turn.text }));
     const result = streamText({
         maxRetries: 0,
         model: resolved.model,
