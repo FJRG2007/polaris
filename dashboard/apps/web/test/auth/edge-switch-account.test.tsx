@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * Switching account from an app's block page (`/oauth/switch`, BUG-0109).
+ * Switching account from an app's block page (`/oauth/switch`, BUG-0111).
  *
  * A browser holding several accounts reached an app with one it does not admit, and the
  * block page offered no way to the others. What is held here: the page only ever sends

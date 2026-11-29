@@ -1,4 +1,4 @@
-# BUG-0109: An app's block page offers no way to another account on the same browser
+# BUG-0111: An app's block page offers no way to another account on the same browser
 
 - Area: Deploy (login-protected apps), accounts
 - Status: Fixed, watching
