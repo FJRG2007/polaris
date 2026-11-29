@@ -111,6 +111,8 @@
         "onlyAdminsSend": "Solo quien lleva esta conversación puede escribir en ella",
         "directThreadsOff": "Aquí los hilos están desactivados en directos y grupos",
         "privateChatNoForward": "Ahí está activa la privacidad avanzada, sus mensajes no se reenvían",
+        "privateChatNoApps": "Aquí está activa la privacidad avanzada, Polar y los comandos están desactivados",
+        "sealedChatNoApps": "Este chat está cifrado de extremo a extremo, Polar y los comandos están desactivados",
         "privateChatNoDownload": "Aquí está activa la privacidad avanzada, los archivos no se descargan",
         "groupFull": "Un grupo admite {count} personas. Crea un canal en su lugar.",
         "chatOff": "Alguien de ahí no tiene el chat activado",
@@ -2643,6 +2645,14 @@
         "wantsTo": "**{action}** - pendiente de tu aprobación:",
         "approve": "Aprobar",
         "cancel": "Cancelar",
+        "thisConversation": "{name} (esta conversación)",
+        "otherConversation": "{name} (otra conversación)",
+        "field": {
+            "conversation": "Conversación",
+            "message": "Mensaje",
+            "replyTo": "En respuesta a"
+        },
+        "callApproved": "Aprobado.",
         "callCancelled": "Cancelado. No se ha cambiado nada."
     },
     "gameServerCard": {
@@ -2906,7 +2916,7 @@
         "mediaRetry": "Reintentar",
         "mediaOpening": "Abriendo",
         "polar": "Polar en este chat",
-        "polarHint": "Polar lee lo que se diga aquí a partir de ahora, igual que quien gestiona Polaris y el proveedor del modelo. Pregúntale con @polar.",
+        "polarRemoveHint": "Polar ya no lee chats cifrados. Desactívalo para retirar sus claves.",
         "polarNotYours": "Solo quien puede añadir gente aquí puede cambiarlo.",
         "gameBridge": "Se muestra en {servers}",
         "gameBridgeHint": "Quien juegue allí ve lo que se diga aquí, así que un puente del juego lo lee desde ahora, igual que quien gestiona Polaris.",

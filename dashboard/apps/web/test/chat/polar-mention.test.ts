@@ -10,6 +10,7 @@ const posted: Record<string, unknown>[] = [];
 const recorded: Record<string, unknown>[] = [];
 const asked: { system: string; prompt: string }[] = [];
 let inChannel = true;
+let appsOff: "sealed" | "shielded" | null = null;
 let access = { use: true, spend: true, web: true, connectors: true };
 let resolved: unknown;
 let limit: unknown = null;
@@ -85,6 +86,10 @@ vi.mock("@polaris/db", () => {
 });
 vi.mock("@/lib/chat/access", () => ({
     channelAccess: async () => (inChannel ? { channelId: "c1" } : null)
+}));
+vi.mock("@/lib/chat/apps-off", () => ({
+    appsOffIn: async () => appsOff,
+    conversationLabel: async () => "#general"
 }));
 vi.mock("@/lib/chat/chat-lock", () => ({ unhideOnMessage: async () => undefined }));
 vi.mock("@/lib/chat/vanish", () => ({ expiryForChannel: async () => expiry }));
@@ -178,6 +183,7 @@ function model(source: "instance" | "own") {
 }
 
 beforeEach(() => {
+    appsOff = null;
     posted.length = 0;
     expiry = null;
     contextWhere = null;
@@ -201,6 +207,17 @@ describe("a message that names Polar", () => {
         expect(polarMentioned("`@polar` is the bot")).toBe(false);
         expect(polarMentioned("mail me@polar.dev")).toBe(false);
         expect(polarMentioned("@polaris and @polar-team")).toBe(false);
+    });
+});
+
+describe("Polar where it does not reach (BUG-0079)", () => {
+    it("reads, asks and posts nothing in a sealed chat or one with advanced chat privacy", async () => {
+        for (const reason of ["sealed", "shielded"] as const) {
+            appsOff = reason;
+            expect(await answerPolarMention(mention)).toBeNull();
+        }
+        expect(asked).toEqual([]);
+        expect(posted).toEqual([]);
     });
 });
 
@@ -357,7 +374,7 @@ describe("Polar's tools in a mention", () => {
         answer = "I'll make that task.";
         await answerPolarMention({ ...mention, body: "@polar make a task of this" });
         expect(posted).toHaveLength(1);
-        expect(posted[0]?.body).toBe("I'll make that task.\n\npolar.wantsTo\n- list: Inbox\n- name: Fix 'staging'");
+        expect(posted[0]?.body).toBe("I'll make that task.\n\npolar.wantsTo\n- List: Inbox\n- Name: Fix 'staging'");
         const buttons = posted[0]?.components as { action: string; value: string; for: string }[];
         expect(buttons.map((button) => [button.action, button.for])).toEqual([
             ["polar.approve", "u1"],

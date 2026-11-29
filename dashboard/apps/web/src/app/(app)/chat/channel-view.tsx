@@ -2568,6 +2568,25 @@ export function ChannelView({
     const [shieldedPending, setShieldedPending] = useState<boolean | null>(null);
     const shielded = shieldedPending ?? channel?.advancedPrivacy ?? false;
     useEffect(() => setShieldedPending(null), [channel?.advancedPrivacy]);
+    // Sealed here: what is said never reaches the server in words, so Polar
+    // and app commands are off, as with advanced chat privacy - the rule the
+    // server refuses by (`lib/chat/apps-off.ts`). Not knowing counts as sealed.
+    const [sealedHere, setSealedHere] = useState(false);
+    useEffect(() => {
+        let live = true;
+        sealsSendsIn(channelId).then(
+            (sealed) => live && setSealedHere(sealed),
+            () => live && setSealedHere(true)
+        );
+        return () => {
+            live = false;
+        };
+    }, [channelId]);
+    const appsOff = sealedHere
+        ? t("errors.sealedChatNoApps")
+        : shielded
+          ? t("errors.privateChatNoApps")
+          : undefined;
     const shield = async (on: boolean) => {
         setShieldedPending(on);
         const result = await runAction(
@@ -2984,7 +3003,9 @@ export function ChannelView({
                         draftKey={channelDraftKey(channelId)}
                         roomMentions={channel.mayMentionRoom}
                         // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
-                        commands={[...appCommands, ...channel.gameLinks.flatMap((link) => link.commands)]
+                        // Neither `/polar` nor `/task` nor `@polar` where apps are off.
+                        appsOff={appsOff}
+                        commands={[...(appsOff ? [] : appCommands), ...channel.gameLinks.flatMap((link) => link.commands)]
                             .filter(
                                 (command, at, all) =>
                                     all.findIndex((one) => one.name === command.name) === at

@@ -3,9 +3,11 @@
  *
  * Kept apart from what answers one (`game-links`) so the send can ask this of
  * every message without loading the app registry for the ones that are not.
+ * Pure, so the composer asks the same questions the server does.
  */
 
 import { appChatCommand } from "@polaris/core";
+import { polarMentioned } from "@/components/rich-text/markdown";
 
 /** A command as it is written. */
 const COMMAND = /^\/([a-z][a-z0-9_-]{0,31})$/i;
@@ -29,4 +31,13 @@ export function appCommandIn(body: string): { readonly name: string; readonly te
     // Polaris's own, or one an installed app's manifest declares.
     if (!name || !(APP_COMMAND_NAMES.has(name) || appChatCommand(name))) return null;
     return { name, text: (found?.[2] ?? "").trim() };
+}
+
+/**
+ * Whether a message asks one of Polaris's own apps: an app command (`/polar`,
+ * `/task`) or `@polar` named in it. Where apps are off (`apps-off.ts`) such a
+ * message is refused, on the server and in the composer alike.
+ */
+export function asksAnApp(body: string): boolean {
+    return appCommandIn(body) !== null || polarMentioned(body);
 }

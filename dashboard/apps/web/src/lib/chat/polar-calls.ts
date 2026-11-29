@@ -20,9 +20,10 @@
  *   `sealed`): what it would do came from the conversation, so it waits under
  *   POLARIS_MASTER_KEY like Polar's own device there, never in the clear.
  *
- * After an approval the same mention is answered again with what was done, so
- * Polar can say so - or ask for the next change of a chain, which waits the
- * same way. Server-only.
+ * After an approval the offer is closed and the same mention is answered again,
+ * in a new message, with what was done, so Polar can say so - or ask for the
+ * next change of a chain, which waits the same way on a card of its own.
+ * Server-only.
  */
 
 import { prisma } from "@polaris/db";
@@ -87,7 +88,10 @@ export function offeredInRoom(entry: { readonly name: string; readonly category:
  * that cannot act any more, or no tool to offer. Never throws: Polar still
  * answers in words without them.
  */
-export async function mentionToolkit(userId: string): Promise<MentionToolkit | null> {
+export async function mentionToolkit(
+    userId: string,
+    room: { readonly channelId: string } | null = null
+): Promise<MentionToolkit | null> {
     try {
         const [{ actingUser }, { polarTools }, relevance] = await Promise.all([
             import("@/lib/mcp/acting-user"),
@@ -114,6 +118,8 @@ export async function mentionToolkit(userId: string): Promise<MentionToolkit | n
                 inputSchema: real.inputSchema,
                 async execute(input: unknown) {
                     if (pending) return { ok: false, text: ONE_AT_A_TIME };
+                    const refused = room ? await sendRefused(userId, room.channelId, entry.name, input) : null;
+                    if (refused) return { ok: false, text: refused };
                     pending = { tool: entry.name, title: described.title, input };
                     return { ok: false, text: WAITING };
                 }
@@ -132,8 +138,30 @@ export async function mentionToolkit(userId: string): Promise<MentionToolkit | n
     }
 }
 
+/**
+ * Why a message Polar would send from a mention in `roomId` may not go where
+ * it names, or null when it may: it goes to this conversation, or to another
+ * one the asker can post in where Polar and apps are on. Said to the model,
+ * which then stops - the asker is never offered a send that would be refused.
+ */
+async function sendRefused(userId: string, roomId: string, toolName: string, input: unknown): Promise<string | null> {
+    if (toolName !== "chat_send") return null;
+    const target = input && typeof input === "object" ? (input as { conversationId?: unknown }).conversationId : undefined;
+    if (typeof target !== "string" || target === roomId) return null;
+    const [{ channelAccess }, { appsOffIn }] = await Promise.all([import("./access"), import("./apps-off")]);
+    const [access, off] = await Promise.all([channelAccess({ id: userId }, target), appsOffIn(target)]);
+    if (!access?.mayPost || off) {
+        return "Not run: that conversation cannot be written to from here. Send to this conversation, or say that it could not be sent.";
+    }
+    return null;
+}
+
 /** The change as it is shown under Polar's message: its title and its fields. */
-export function describeCall(call: PendingCall, line: (title: string) => string): string {
+export function describeCall(
+    call: PendingCall,
+    line: (title: string) => string,
+    field: (name: string, text: string) => { readonly name: string; readonly text: string } = (name, text) => ({ name, text })
+): string {
     const fields =
         call.input && typeof call.input === "object" && !Array.isArray(call.input)
             ? Object.entries(call.input as Record<string, unknown>)
@@ -145,7 +173,8 @@ export function describeCall(call: PendingCall, line: (title: string) => string)
             const text = typeof value === "string" ? value : JSON.stringify(value);
             const flat = text.replace(/\s+/g, " ").trim();
             const cut = flat.length > FIELD_CHARS ? `${flat.slice(0, FIELD_CHARS - 1)}...` : flat;
-            return `- ${name}: ${cut.replaceAll("`", "'")}`;
+            const shown = field(name, cut);
+            return `- ${shown.name}: ${shown.text.replaceAll("`", "'")}`;
         });
     return [line(call.title), ...shown].join("\n");
 }
@@ -326,7 +355,13 @@ export function mentionToolRules(asker: string, room: string, data: string): str
     ];
 }
 
-/** Approve: the change runs as the asker, and Polar answers again with what it did. */
+/**
+ * Approve: the change runs as the asker, the offer is closed with a line that
+ * says so, and Polar answers with what it did in a NEW message under the
+ * question - never written over the offer, which would read as an edit.
+ * Nothing runs where Polar and apps are off now (`apps-off.ts`), nor for a
+ * change offered sealed before that was turned off (BUG-0079).
+ */
 export async function approveCall(pressed: Pressed): Promise<void> {
     const row = await takeCall(pressed);
     const held = openHeld(row);
@@ -337,27 +372,19 @@ export async function approveCall(pressed: Pressed): Promise<void> {
     if (!held || !mention || mention.deletedAt || mention.channelId !== pressed.message.channelId) {
         throw new ChatAccessError({ key: "errors.componentGone" });
     }
-    if (held.sealed) {
-        // Polar's device opens the question first: one it can no longer open
-        // is answered as gone, with the change not run.
-        const { approveSealedPolar } = await import("./e2ee/sealed-polar");
-        const question = {
-            channelId: mention.channelId,
-            messageId: mention.id,
-            authorId: pressed.user.id,
-            parentId: mention.parentId,
-            replyToId: mention.replyToId
-        };
-        const answered = await approveSealedPolar(question, pressed.message.id, async () => {
-            const done = await runApprovedCall(pressed.user.id, row.tool, held.input, row.id);
-            return done ? [...held.done, done] : null;
-        });
-        if (!answered) throw new ChatAccessError({ key: "errors.componentGone" });
-        return;
-    }
+    const { appsOffError, requireAppsOn } = await import("./apps-off");
+    if (held.sealed) throw appsOffError("sealed");
+    await requireAppsOn(mention.channelId);
     const done = await runApprovedCall(pressed.user.id, row.tool, held.input, row.id);
     if (!done) throw new ChatAccessError({ key: "errors.componentGone" });
-    const { answerPolarMention } = await import("./polar-mention");
+    const [{ answerPolarMention }, { chatWordsFor }, offer] = await Promise.all([
+        import("./polar-mention"),
+        import("./text"),
+        prisma.chatMessage.findUnique({ where: { id: pressed.message.id }, select: { body: true } })
+    ]);
+    const words = await chatWordsFor(pressed.user.id);
+    const settled = [offer?.body ?? "", words("polar.callApproved")].filter(Boolean).join("\n\n");
+    await pressed.update({ body: settled, components: [], edited: false });
     await answerPolarMention(
         {
             channelId: mention.channelId,
@@ -366,7 +393,7 @@ export async function approveCall(pressed: Pressed): Promise<void> {
             parentId: mention.parentId,
             body: mention.body
         },
-        pressed.message.id,
+        null,
         [...held.done, done]
     );
 }
@@ -381,5 +408,5 @@ export async function cancelCall(pressed: Pressed): Promise<void> {
         await cancelSealedPolar(pressed.message.channelId, pressed.message.id, words("polar.callCancelled"));
         return;
     }
-    await pressed.update({ body: words("polar.callCancelled"), components: [] });
+    await pressed.update({ body: words("polar.callCancelled"), components: [], edited: false });
 }
