@@ -49,6 +49,10 @@ $heldPorts = $held | ForEach-Object { $_.LocalEndpoint.Port }
 Write-Output "Holding ports: $($heldPorts -join ', ')"
 
 $started = Get-Date
+# The app logs to stderr instead of its log file whenever CI is set
+# (crates/pterm_logging/src/native.rs, use_logfile), so under Actions no log
+# would ever appear. A person's machine has no CI variable; launch it the same.
+Remove-Item Env:CI -ErrorAction SilentlyContinue
 Write-Output "Starting $($exe.FullName)"
 $app = Start-Process -FilePath $exe.FullName -PassThru
 Start-Sleep -Seconds $SECONDS_ALIVE
