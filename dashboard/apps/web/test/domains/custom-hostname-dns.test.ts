@@ -90,7 +90,8 @@ describe("provisionHostnameDns", () => {
                 "token",
                 "z2",
                 "shop.example.org",
-                "9.9.9.9"
+                "9.9.9.9",
+                undefined
             );
             expect(JSON.parse(settings.get("backupAccess.borrowed") ?? "[]")).toEqual([
                 { zoneId: "z2", name: "shop.example.org", address: "9.9.9.9", tries: 0 }
@@ -188,14 +189,15 @@ describe("provisionHostnameDns", () => {
             "cf-token",
             "zone-1",
             "storefront.example.com",
-            "5.6.7.8"
-        );
+            "5.6.7.8",
+                undefined
+            );
     });
 
     it("creates it just the same on a different domain the token reaches", async () => {
         resolveZoneForHostname.mockResolvedValue({ id: "zone-2", name: "example.org" });
         expect((await provisionHostnameDns("example.org")).status).toBe("created");
-        expect(upsertARecord).toHaveBeenCalledWith("cf-token", "zone-2", "example.org", "5.6.7.8");
+        expect(upsertARecord).toHaveBeenCalledWith("cf-token", "zone-2", "example.org", "5.6.7.8", undefined);
     });
 
     it("takes the hostname as typed, however it was capitalized or spaced", async () => {
@@ -204,8 +206,9 @@ describe("provisionHostnameDns", () => {
             "cf-token",
             "zone-1",
             "storefront.example.com",
-            "5.6.7.8"
-        );
+            "5.6.7.8",
+                undefined
+            );
     });
 
     it("asks Cloudflare nothing about a name that already answers here", async () => {
@@ -274,7 +277,8 @@ describe("provisionHostnameDns", () => {
                 "cf-token",
                 "zone-1",
                 "api.example.com",
-                "54.0.0.10"
+                "54.0.0.10",
+                undefined
             );
         });
 
