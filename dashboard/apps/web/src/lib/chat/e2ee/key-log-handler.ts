@@ -1,6 +1,8 @@
 /**
  * `/api/e2ee/key-log`, as a plain function over a Request so tests drive what
- * the route serves. 404 while `chatE2eeEnabled()` is off.
+ * the route serves. 404 only while sealed chat is off (`sealedChatServed()`):
+ * a pilot and a held rollout serve it too, since a conversation already sealed
+ * keeps sealing while held, and its safety number and key checks need the log.
  *
  * - `proofs`: the logged key of each account named, with its inclusion proof.
  *   With a `channelId`, only accounts that reach a conversation the caller
@@ -20,7 +22,7 @@
 
 import { z } from "zod";
 import * as keyLog from "./key-log";
-import { chatE2eeAccounts } from "./flag";
+import { sealedChatServed } from "./flag";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
 import { channelAccess } from "@/lib/chat/access";
@@ -97,7 +99,7 @@ export function encodeAnswer(answer: keyLog.LogAnswer) {
 }
 
 export async function handleKeyLog(request: Request): Promise<Response> {
-    if (!(await chatE2eeAccounts())) return json({ error: "Not found" }, 404);
+    if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);
