@@ -76,6 +76,15 @@ const pluginsBridge: NonNullable<PolarisDesktop["plugins"]> = {
             ipcRenderer.removeListener(CHANNELS.pluginsLevels, heard);
         };
     },
+    onFrame: (listener) => {
+        const heard = (_event: unknown, id: unknown, png: unknown) => {
+            if (typeof id === "string") listener(id, png);
+        };
+        ipcRenderer.on(CHANNELS.pluginsFrame, heard);
+        return () => {
+            ipcRenderer.removeListener(CHANNELS.pluginsFrame, heard);
+        };
+    },
     onLive: (listener) => {
         const heard = (_event: unknown, id: unknown, live: unknown) => {
             if (typeof id === "string") listener(id, live);

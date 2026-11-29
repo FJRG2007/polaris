@@ -640,6 +640,17 @@
             "offHint": "Actívalo para entrar en estas direcciones:",
             "noAddress": "Esta máquina aún no ha dicho su dirección en tu red. Sale aquí a los pocos minutos de arrancar."
         },
+        "lanNameCheck": {
+            "title": "Comprobar este equipo",
+            "description": "Si este equipo sigue funcionando en tu red cuando el dominio deja de responder.",
+            "run": "Comprobar",
+            "running": "Comprobando...",
+            "works": "Este equipo llega a {host}. Si el dominio deja de responder, pasa ahí solo y sigue con la sesión iniciada.",
+            "none": "Este Polaris aún no tiene nombre local. Lo tiene en cuanto hay un dominio de despliegue con token de Cloudflare.",
+            "blocked": "Este equipo no llega a {host}. Si está en la misma red que Polaris, tu router rechaza el nombre. En los ajustes DNS del router, haz una de estas cosas y vuelve a comprobar:",
+            "rebind": "Añade {base} como excepción a la protección contra DNS rebinding (también rebind protection o dominios privados).",
+            "record": "O añade un registro DNS local: nombre {host}, dirección {ip}."
+        },
         "owner": {
             "title": "Dominios propios",
             "description": "Una cuenta o una organización puede añadir un dominio suyo, demostrarlo con un registro DNS y hacer que sus servicios respondan en él. Polaris pide certificados para esos nombres, así que esto decide quién puede apuntar un nombre a este servidor.",
@@ -3185,7 +3196,8 @@
             },
             "polar": {
                 "use": "Hablar con Polar",
-                "spend": "Usar Polar con las claves del despliegue"
+                "spend": "Usar Polar con las claves del despliegue",
+                "servers": "Usar los modelos de los servidores del despliegue"
             },
             "terminal": {
                 "control": "Controlar tus terminales desde otro dispositivo"
@@ -3963,18 +3975,10 @@
             "timing": {
                 "immediate": "Al momento",
                 "quiet": "En la hora más tranquila ({at})",
-                "quietRecommended": "En la hora más tranquila ({at}), recomendado",
                 "daily": "A diario a las",
                 "off": "Solo avisarme"
             },
             "riskStanding": "Aquí una corrección crítica o alta puede esperar. Un administrador aceptó ese riesgo.",
-            "recommendationStanding": "Cada corrección se instala en la hora más tranquila. Un administrador lo autorizó el {date}.",
-            "recommendation": {
-                "title": "Recomendado: instalar cada corrección en la hora más tranquila",
-                "description": "Instalar reinicia Polaris. En la hora más tranquila ({at}) nunca corta un servicio ni una llamada en curso. Las críticas y altas esperan como mucho un día.",
-                "apply": "Aplicar recomendación",
-                "busy": "Disponible cuando termine la actualización en curso."
-            },
             "risk": {
                 "title": "¿Dejar abiertas vulnerabilidades conocidas?",
                 "description": "Una vulnerabilidad crítica o alta que ya corrige una build publicada seguiría abierta en este despliegue hasta que alguien instale la actualización, o hasta la hora tranquila.",

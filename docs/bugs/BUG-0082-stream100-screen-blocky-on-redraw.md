@@ -1,4 +1,4 @@
-# BUG-0076 - The Stream 100's screen turns blocky whenever it redraws, and its page does not follow the device
+# BUG-0082 - The Stream 100's screen turns blocky whenever it redraws, and its page does not follow the device
 
 - Reported: 2026-11-28 (owner, plugin 0.1.25 + desktop 0.1.138; reported before)
 - Area: Device plugins - Hercules Stream 100

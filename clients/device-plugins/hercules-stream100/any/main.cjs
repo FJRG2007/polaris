@@ -33,6 +33,8 @@ const WAIT_MS = 500;
 const LIVE_MS = 200;
 /** How often each channel's meter is read while somebody watches the page: 25 a second, like a VU meter. */
 const LEVELS_MS = 40;
+/** How often the page's preview checks for a new page while somebody watches: the device's own frame, drawn again only when it changed. */
+const FRAME_MS = 200;
 const RETRY_MS = 3_000;
 const OWNERSHIP_EVERY_MS = 15_000;
 const CALL_TIMEOUT_MS = 10_000;
@@ -285,6 +287,10 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     /** The meters' timer while the page is watched, and the last levels sent. */
     let levelsTimer = null;
     let lastLevels = "";
+    /** The preview's timer while the page is watched (only by an app that asks for frames), and the last frame sent. */
+    let frameTimer = null;
+    let lastGeneration = -1;
+    let lastFrame = null;
     let watching = false;
     let gamesAt = -Infinity;
     let namesAt = -Infinity;
@@ -490,6 +496,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         watcher = null;
         if (levelsTimer !== null) stopEvery(levelsTimer);
         levelsTimer = null;
+        if (frameTimer !== null) stopEvery(frameTimer);
+        frameTimer = null;
         reader?.close();
         for (const resolve of pending.values()) resolve({ ok: false, error: "stopped" });
         pending.clear();
@@ -557,6 +565,32 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                     }
                 }, LEVELS_MS);
                 levelsTimer?.unref?.();
+            }
+            if (frameTimer !== null) stopEvery(frameTimer);
+            frameTimer = null;
+            lastGeneration = -1;
+            lastFrame = null;
+            // Only an app that knows the `frame` message asks for it; an older one would log each as the wrong shape.
+            if (message.on === true && message.frames === true && running && typeof native.latestScreenPng === "function") {
+                const frame = () => {
+                    let generation;
+                    let png;
+                    try {
+                        generation = native.screenGeneration();
+                        if (generation === lastGeneration) return;
+                        png = native.latestScreenPng();
+                    } catch {
+                        return;
+                    }
+                    lastGeneration = generation;
+                    const next = png === "" ? null : png;
+                    if (next === lastFrame) return;
+                    lastFrame = next;
+                    send({ type: "frame", png: next });
+                };
+                frameTimer = every(frame, FRAME_MS);
+                frameTimer?.unref?.();
+                frame();
             }
         } else if (message.type === "settings") {
             values = message.settings ?? {};

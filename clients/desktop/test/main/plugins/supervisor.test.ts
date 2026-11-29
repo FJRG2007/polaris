@@ -108,7 +108,7 @@ describe("plugin supervisor", () => {
         expect(children[0]!.sent.some((message) => message.type === "watch")).toBe(false);
         supervisor.watch("fixture-mixer", true);
         supervisor.watch("fixture-mixer", true);
-        expect(children[0]!.sent.filter((message) => message.type === "watch")).toEqual([{ type: "watch", on: true }]);
+        expect(children[0]!.sent.filter((message) => message.type === "watch")).toEqual([{ type: "watch", on: true, frames: true }]);
         children[0]!.say({ type: "levels", levels: [42, null, 7, 100] });
         expect(levels).toEqual([{ id: "fixture-mixer", levels: [42, null, 7, 100] }]);
         // A restarted process is told at once, after its start.
@@ -117,7 +117,7 @@ describe("plugin supervisor", () => {
         const sent = children[1]!.sent.map((message) => message.type);
         expect(sent.slice(0, 2)).toEqual(["start", "watch"]);
         supervisor.watch("fixture-mixer", false);
-        expect(children[1]!.sent.at(-1)).toEqual({ type: "watch", on: false });
+        expect(children[1]!.sent.at(-1)).toEqual({ type: "watch", on: false, frames: true });
     });
 
     it("restarts a crashed plugin with a growing delay and gives up after five in a row", () => {

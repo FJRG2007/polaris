@@ -2,10 +2,11 @@
  * Talking to a Polaris: one request, one schema, one sentence when it fails.
  *
  * The token travels in the Authorization header and nowhere else - never in a
- * URL, never in a message. Certificates are verified (Node's default); a
- * Polaris on a private CA is trusted by pointing `NODE_EXTRA_CA_CERTS` at it,
- * which is said in the error rather than offered as a switch that turns
- * verification off.
+ * URL, never in a message. Certificates are verified (Node's default); on the
+ * same Polaris's local addresses the chain must end in the local CA it published
+ * over its usual address (`pinned-fetch.ts`). A Polaris on another private CA is
+ * trusted by pointing `NODE_EXTRA_CA_CERTS` at it, which is said in the error
+ * rather than offered as a switch that turns verification off.
  */
 
 import type { z } from "zod";
@@ -22,6 +23,7 @@ import {
     USING_LOCAL_WORDS,
     type Failover
 } from "../../core/src/instance-fallback.js";
+import { pinnedFetch } from "../../core/src/pinned-fetch.js";
 
 export interface Connection {
     /** The Polaris address, without a trailing slash. */
@@ -43,7 +45,10 @@ function failoverFor(connection: Connection, doFetch: Fetch, timeoutMs: number):
     const key = [connection.url, instance.id, instance.publicKey, ...instance.addresses].join(" ");
     let failover = failovers.get(key);
     if (!failover) {
-        failover = createFailover({ primary: connection.url, instance, fetch: doFetch, timeoutMs });
+        // Its local addresses answer with the instance's own CA, accepted only
+        // when the chain ends in the one learned over the usual address.
+        const pinned = pinnedFetch(connection.url, instance, doFetch);
+        failover = createFailover({ primary: connection.url, instance, fetch: pinned, timeoutMs });
         failovers.set(key, failover);
     }
     return failover;

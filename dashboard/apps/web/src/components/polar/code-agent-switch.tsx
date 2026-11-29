@@ -124,6 +124,7 @@ export function CodeAgentSwitch({
                 aria-label={t("session.switch.title")}
                 title={t("session.switch.title")}
                 onClick={() => {
+                    setPick(null);
                     setOpen(true);
                     load();
                 }}
