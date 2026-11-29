@@ -14,7 +14,7 @@ export const TOUCH = "min-h-11 min-w-11 [@media(pointer:coarse)]:min-h-14 [@medi
  * Written out in full so Tailwind finds every class.
  */
 export const TOUCH_PAGE = [
-    "[body:has(&)_:is(input.h-8,textarea,button[role=combobox])]:min-h-11",
+    "[body:has(&)_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-11",
     "[body:has(&)_[role=dialog]>button.absolute]:grid",
     "[body:has(&)_[role=dialog]>button.absolute]:size-11",
     "[body:has(&)_[role=dialog]>button.absolute]:place-items-center",

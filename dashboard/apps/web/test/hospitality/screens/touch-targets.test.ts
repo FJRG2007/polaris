@@ -19,7 +19,7 @@ describe("hospitality touch targets", () => {
     });
 
     it("lifts fields and the dialog close on every hospitality page", () => {
-        expect(TOUCH_PAGE).toContain("[body:has(&)_:is(input.h-8,textarea,button[role=combobox])]:min-h-11");
+        expect(TOUCH_PAGE).toContain("[body:has(&)_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-11");
         expect(TOUCH_PAGE).toContain("[body:has(&)_[role=dialog]>button.absolute]:size-11");
         for (const page of ["src/routes/hospitality/[[...path]]/page.tsx", "src/screens/device-screens.tsx"])
             expect(fs.readFileSync(path.join(app, page), "utf8")).toContain("TOUCH_PAGE}");
