@@ -948,7 +948,10 @@
         "open": "Precios y ofertas",
         "areas": "Zonas",
         "promotions": "Ofertas",
-        "charges": "Cargos"
+        "charges": "Cargos",
+        "back": "Volver",
+        "loadFailed": "No se pudieron cargar los precios",
+        "saved": "Guardado"
     },
     "areas": {
         "empty": "Una sola tarifa para todo el local",
@@ -1021,7 +1024,8 @@
         "stacking": "Si encajan varias ofertas",
         "stackBest": "La mejor oferta",
         "stackAll": "Aplicarlas todas",
-        "invalid": "Revisa los campos marcados."
+        "invalid": "Revisa los campos marcados.",
+        "removeSlot": "Quitar plato {n}"
     },
     "charges": {
         "service": "Servicio",
@@ -1036,7 +1040,8 @@
         "days": "Días",
         "from": "Desde",
         "to": "Hasta",
-        "channels": "Dónde"
+        "channels": "Dónde",
+        "notNow": "Ahora no"
     },
     "days": {
         "d0": "Dom",

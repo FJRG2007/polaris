@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { TOUCH } from "./touch";
-import { Ban, Check, Download, Landmark, LayoutGrid, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
+import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
 import {
     Button,
     Dialog,
@@ -55,6 +55,9 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { PricingDialog, ScheduleField } from "./pricing-panel";
+import { setScheduleAction } from "../actions/pricing";
+import type { Schedule } from "../model/availability";
 
 /** Tailwind classes per category colour; listed whole so the build keeps them. */
 const SWATCH: Record<string, string> = {
@@ -100,6 +103,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const [editing, setEditing] = useState<ProductView | "new" | null>(null);
     const [editingCategory, setEditingCategory] = useState<CategoryView | "new" | null>(null);
     const [pricing, setPricing] = useState(false);
+    /** Areas, offers and charges: a manager's, and out of the way until opened. */
+    const [offers, setOffers] = useState(false);
     const [importing, setImporting] = useState(false);
     const [seeding, setSeeding] = useState(false);
 
@@ -197,6 +202,11 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                         <DropdownMenuItem onSelect={() => setPricing(true)}>
                                             <Percent aria-hidden /> {t("menu.prices")}
                                         </DropdownMenuItem>
+                                        {venue ? (
+                                            <DropdownMenuItem onSelect={() => setOffers(true)}>
+                                                <BadgePercent aria-hidden /> {t("pricing.open")}
+                                            </DropdownMenuItem>
+                                        ) : null}
                                         <DropdownMenuItem onSelect={() => setImporting(true)}>
                                             <Upload aria-hidden /> {t("menu.import")}
                                         </DropdownMenuItem>
@@ -314,6 +324,9 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             ) : null}
             {editingCategory ? (
                 <CategoryDialog category={editingCategory === "new" ? null : editingCategory} onClose={() => setEditingCategory(null)} onSaved={load} />
+            ) : null}
+            {offers && menu && venue ? (
+                <PricingDialog venueId={venue.id} currency={venue.currency} products={menu.products} categories={menu.categories} onClose={() => setOffers(false)} onSaved={load} />
             ) : null}
             {pricing && menu ? <BulkPriceDialog categories={menu.categories} onClose={() => setPricing(false)} onSaved={load} /> : null}
             {importing ? <ImportDialog onClose={() => setImporting(false)} onSaved={load} /> : null}
@@ -440,6 +453,8 @@ function ProductDialog(props: {
     const [sku, setSku] = useState(p?.sku ?? "");
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
     const [allergens, setAllergens] = useState<Allergen[]>(p?.allergens ?? []);
+    const [schedule, setSchedule] = useState<Schedule | null>(p?.schedule ?? null);
+    const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(p?.schedule ?? null);
     const cents = parsePrice(price);
     const ready = name.trim() !== "" && cents !== null && categoryId !== "";
     return (
@@ -466,7 +481,10 @@ function ProductDialog(props: {
                             available: p?.available ?? true
                         }),
                     t("errors.saveFailed")
-                ).then(props.onSaved)
+                )
+                    // Selling hours are their own write: saved only when they changed.
+                    .then((answer) => (scheduleChanged ? unwrap(() => setScheduleAction({ productId: answer.id, schedule }), t("errors.saveFailed")) : null))
+                    .then(props.onSaved)
             }
         >
             <Field label={`${t("product.name")} *`}>
@@ -495,6 +513,7 @@ function ProductDialog(props: {
                 <span className="text-sm font-medium">{t("product.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} />
             </div>
+            <ScheduleField value={schedule} onChange={setSchedule} />
             <fieldset className="flex flex-col gap-2">
                 <legend className="text-sm font-medium">{t("product.allergens")}</legend>
                 <div className="flex flex-wrap gap-1.5">

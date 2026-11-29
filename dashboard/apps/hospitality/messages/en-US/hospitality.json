@@ -948,7 +948,10 @@
         "open": "Prices and offers",
         "areas": "Areas",
         "promotions": "Offers",
-        "charges": "Charges"
+        "charges": "Charges",
+        "back": "Back",
+        "loadFailed": "Could not load prices",
+        "saved": "Saved"
     },
     "areas": {
         "empty": "One price list for the whole venue",
@@ -1021,7 +1024,8 @@
         "stacking": "When several offers fit",
         "stackBest": "Best single offer",
         "stackAll": "Apply them all",
-        "invalid": "Check the highlighted fields."
+        "invalid": "Check the highlighted fields.",
+        "removeSlot": "Remove course {n}"
     },
     "charges": {
         "service": "Service charge",
@@ -1036,7 +1040,8 @@
         "days": "Days",
         "from": "From",
         "to": "Until",
-        "channels": "Where"
+        "channels": "Where",
+        "notNow": "Not now"
     },
     "days": {
         "d0": "Sun",

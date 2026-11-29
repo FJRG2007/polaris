@@ -15,6 +15,7 @@ import { effectiveRate, presetFor, readRates, type TaxClass, type TaxRates } fro
 import * as events from "./events";
 import { publishHospitalityChange } from "./live";
 import type { Allergen } from "../model/allergens";
+import { readSchedule, type Schedule } from "../model/availability";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
 import { modifierGroupSchema, type BulkPriceInput, type CategoryInput, type ModifierGroup, type ProductInput, type VenueInput } from "../model/schemas";
 
@@ -40,6 +41,8 @@ export interface VenueView {
     readonly compReasons: string[];
     /** What each role may discount alone, in basis points. */
     readonly discountLimits: DiscountLimits;
+    /** IANA zone for the venue's clock; "" uses its country's. Missing on a cached copy. */
+    readonly timeZone?: string;
 }
 
 export interface CategoryView {
@@ -71,6 +74,8 @@ export interface ProductView {
     readonly available: boolean;
     /** Units this venue sold in the last 30 days: service puts the best sellers first. */
     readonly sold: number;
+    /** When it is sold; null (or missing on a cached copy) is always. */
+    readonly schedule?: Schedule | null;
 }
 
 const SALES_WINDOW_MS = 30 * 24 * 60 * 60_000;
@@ -121,7 +126,8 @@ const VENUE_SELECT = {
     freeAfterPaying: true,
     voidReasons: true,
     compReasons: true,
-    discountLimits: true
+    discountLimits: true,
+    timeZone: true
 } as const;
 
 /**
@@ -152,7 +158,8 @@ const PRODUCT_SELECT = {
     station: true,
     imageUrl: true,
     modifiers: true,
-    available: true
+    available: true,
+    schedule: true
 } as const;
 
 /**
@@ -207,7 +214,8 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 station: p.station,
                 imageUrl: p.imageUrl,
                 modifiers: readModifiers(p.modifiers),
-                available: p.available && (own?.available ?? true)
+                available: p.available && (own?.available ?? true),
+                schedule: readSchedule(p.schedule)
             };
         })
     };

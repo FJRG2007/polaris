@@ -135,6 +135,8 @@ export interface ServiceView {
     readonly areas?: ServiceArea[];
     /** Offers staff can put on a check by hand. */
     readonly manualOffers?: Array<{ id: string; name: string; roles: string[] }>;
+    /** Whether any offer of the venue is unlocked by a code typed on the check. */
+    readonly offerCodes?: boolean;
 }
 
 export interface ServiceArea {
@@ -164,7 +166,7 @@ export function readModifiers(raw: unknown): PricedModifier[] {
 export async function readService(venueId: string): Promise<ServiceView> {
     const now = Date.now();
     const since = new Date(now - 12 * 3_600_000);
-    const [rooms, orders, paid, pickups, bookings, areas, manualOffers] = await Promise.all([
+    const [rooms, orders, paid, pickups, bookings, areas, offers] = await Promise.all([
         prisma.hospitalityRoom.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -207,7 +209,12 @@ export async function readService(venueId: string): Promise<ServiceView> {
             select: { id: true, surchargeKind: true, surchargeValue: true, minimumSpend: true, overrides: { where: { price: { not: null } }, select: { productId: true, price: true }, take: 5000 } },
             take: 100
         }),
-        prisma.hospitalityPromotion.findMany({ where: { venueId, manual: true, active: true }, select: { id: true, name: true, roles: true }, orderBy: { position: "asc" }, take: 50 })
+        prisma.hospitalityPromotion.findMany({
+            where: { venueId, active: true, OR: [{ manual: true }, { code: { not: null } }] },
+            select: { id: true, name: true, roles: true, manual: true, code: true },
+            orderBy: { position: "asc" },
+            take: 50
+        })
     ]);
     const spendOfArea = new Map(areas.map((a) => [a.id, a.minimumSpend]));
     const spendOfTable = new Map(rooms.flatMap((r) => r.tables.map((t) => [t.id, r.areaId ? (spendOfArea.get(r.areaId) ?? 0) : 0] as const)));
@@ -285,7 +292,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
             };
         }),
         areas: areas.map(({ overrides, ...a }) => ({ ...a, prices: Object.fromEntries(overrides.map((o) => [o.productId, o.price as number])) })),
-        manualOffers,
+        manualOffers: offers.filter((o) => o.manual).map(({ id, name, roles }) => ({ id, name, roles })),
+        offerCodes: offers.some((o) => o.code !== null),
         pickups: pickups.map((o) => ({ id: o.id, pickupNo: o.pickupNo ?? 0, readyAt: o.readyAt?.toISOString() ?? null, ticketNo: o.ticketNo, total: o.total }))
     };
 }
