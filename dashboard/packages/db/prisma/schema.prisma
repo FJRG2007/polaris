@@ -19409,7 +19409,7 @@ model ChatAccountKey {
 model ChatAccountKeyLock {
     id        String   @id @default(uuid(7)) @db.Uuid
     userId    String   @db.Uuid
-    // "password" | "passkey-prf". The device lock never leaves the browser.
+    // "password" | "passkey-prf" | "recovery-code". The device lock never leaves the browser.
     kind      String
     // "password", or the passkey's credential id.
     lockId    String

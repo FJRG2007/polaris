@@ -587,39 +587,9 @@ Owner decision 2026-11-27: every voice and video call is end-to-end encrypted - 
 
 ## Not built yet
 
-- The `org` history-key envelope: written 2026-11-29, the statement unit-tested and
-  the seal tested end to end against the route with the real MLS binding
-  (`mls-delivery.test.ts`, "seals each epoch's history key to the scope's recovery key
-  only under its creator's valid statement..."): an unsigned key, a statement by an
-  account key the log does not hold and a statement whose threshold the server changed
-  each get no `ork:` envelope; a valid one gets one the key's private half opens; the
-  route refuses an `ork:` envelope for an unknown, retired or unsigned key. The key
-  log answers a signer outside the conversation to a member (`key-log.test.ts`). The custodian who creates an
-  `ORK` signs `recoveryKeyStatement(id, scope, publicKey, threshold)` with their
-  account signing key (`signRecoveryKey`, stored in `ChatRecoveryKey.signature`,
-  migration `20290114000000_chat_recovery_key_signature`, additive). The committing
-  device asks `recovery-keys` (the signed live `ORK` of every scope the conversation's
-  members belong to, at most 20) and seals the epoch's history key to each as
-  `ork:<id>` only when the key log vouches for the signer's account key (the
-  channel's `proofs` now also answer those signers) and the statement verifies;
-  `put-history-keys` takes an `ork:` recipient only for such a key, and no longer
-  takes `org`. The existing opening flow (`openingWork`) then hands those epochs to
-  members who lost everything. Keys created before carry no signature and get no
-  envelope until replaced, which happens with nobody pressing anything (built
-  2026-11-29, `recovery-service.test.ts` "supersedes an unsigned key..."): the next
-  time a custodian's browser has their account key unlocked, `ensureRecoveryKeys`
-  makes a fresh signed key for the scope, and `putRecoveryKey` takes it over a live
-  unsigned key that a quorum still opens by setting the old key's `supersededAt`
-  (migration `20290114000100_chat_recovery_key_superseded`, additive) instead of
-  retiring it. A superseded key is sealed to no more (devices, the route and the
-  legacy migration read only non-superseded keys) and stays openable: the Security
-  page lists it as "Earlier recovery key of ..." whenever members wait for history
-  only it holds, or its custodians changed. The old key is not re-signed in place:
-  its custodians cannot check that the public key the server serves is the one a
-  custodian's browser made (a quorum opening only proves the shares rebuild it, and a
-  server that made both would pass), so signing it would vouch for whatever the
-  server says. Trusted to the server: who the scope's custodians are.
-  Left: PostgreSQL, a browser.
+- The `org` / `ork:` history-key envelope: removed 2026-11-29 with the rest of
+  organisation recovery (VULN-0056, see "Recovery"). No history key is sealed to
+  anybody but the conversation's own members.
 - Server-run members (Polar, webhooks): who they are, where they reach and the
   service device are built (`service-device.ts`: the Node binding's member
   through `nativeMlsMember`, its store, outbox, notes and history keys in
@@ -640,8 +610,8 @@ share of the work, not of the code.
 | 2 | **Sealed only, enforced by the server.** Built: once a conversation has an `MlsGroup` (and sealed chat is on), every write in the clear from a person is refused with `errors.sealedOnly` - `messages.send` without sealed columns (so `sendAction`, replies from a notice, forwards, polls, attachments and saved media, locations, forum posts, the HTTP API, MCP tools, invite and game cards), a plain `edit`, and `scheduleMessage` at scheduling time (`refusePlainIfSealed`, `lib/chat/e2ee/sealed-conversation.ts`; see "Sealed only"). A page loaded before sealed chat was on is told to reload instead (`errors.sealedOnlyReload`, see "Sealed only"). A conversation the migration cut is sealed only before any browser has made its group (`conversationSealed` reads `ChatMigration`). Left: a sealed form for editing an old plain message in a sealed conversation. | Yes | ~85% |
 | 3 | **Message kinds that are still plain.** Built (2026-11-25): attachments, see "Sealed files"; polls, see "Sealed polls" (question and answers sealed; votes sealed with the tally in each browser, see "Sealed votes"; public or anonymous chosen at creation, see "Public and anonymous votes"); forum post titles, see "Sealed forum posts"; reactions, and the clear reactions and votes left from before a conversation was sealed, written 2026-11-26 (rounds 32-33, see "Sealed reactions") but not yet built, tested or run. Written 2026-11-26 (track E, not yet run): translations of a sealed message stay on the device, see "Sealed translations"; a file picked from a Drive is copied into the browser and sealed, see "Sealed files". Voice notes ride the sealed-file path (length and waveform are inside the seal, from the recorder's `RecordedSound`), checked in the code but not in a browser. Written 2026-11-26 (track E, not yet run): scheduled messages are sealed in the writer's browser and sent by the server only at the epoch they were sealed in, sealed again by the writer's device after a rekey, see "Sealed scheduled messages"; link cards are looked up for the sender and travel inside the seal, without a picture, see "Sealed link cards". Left: files sent to be seen once, blocked on the Android viewer, which cannot open a sealed file (see "Sealed view-once files: blocked"; refused in a sealed conversation, nothing sent in the clear); link card pictures. Until each has its sealed form a sealed conversation cannot send it. | Yes | ~66% (text, edits, replies, threads, Polar, webhooks, files - with the gallery, forum list and video stills - poll questions, answers and votes, forum post titles are sealed) |
 | 4 | **Default-on switch.** Built (2026-11-25): `chatE2eeEnabled()` is `chatE2eeFrom(env, CHAT_E2EE_DEFAULT_ON)` in `flag.ts` - `1` on, `0` off, anything else the default - so turning it on is changing `CHAT_E2EE_DEFAULT_ON` to `true` in a release, on with nothing set and `0` kept as the kill switch, as `passwordLockEnabled()` does, because existing installs never get new `.env` keys (repo CLAUDE.md); tested in `test/chat/e2ee/flag.test.ts`. The kill switch never locks anybody out (built 2026-11-25, see "The kill switch"): `0` holds sealed chat - nothing new becomes sealed, every conversation already sealed keeps opening, sending sealed and refusing plain writes. Left: the flip itself (last); a held page in a browser. | Yes | ~70% |
-| 5 | **Migration of existing chats** (proposal 8): built (2026-11-25, see "Migration of existing chats"): the per-conversation state (`ChatMigration`), the server-side migrator sealing every plain text message and its edit history under a one-time `HK(c, legacy)` sealed to each member's account key, verification of every row before the cut (M3), the cut (sealed only, plain text moved to `ChatMigrationRollback`), resume after a crash, the backup gate, a pass every 10 minutes from the dashboard itself. Verified against a real PostgreSQL. Built 2026-11-25 (round 26, see "Rollback, purge and late members"): the admin line (Management > Security), the per-conversation rollback from `ChatMigrationRollback` and "Seal it again", the purge after 30 days (decision 4), and members whose account key came after the cut getting the legacy key from a member's browser (`legacy-key-gaps`). Left: attachments/polls/system rows (row 3), a "history before [date]" label, members nobody holding the key ever meets again (the migrator also seals the legacy key to the `ORK` of each keyless member's scope, and a quorum of custodians opens it for them, row 6; not run against PostgreSQL or in a browser). Not verified: the admin line and rollback in a browser and against a real PostgreSQL. | Yes (owner: every existing chat migrated) | ~65% |
-| 6 | **Recovery.** Password lock, passkey PRF lock, device lock and the QR hand-over exist. Written 2026-11-26, typechecked and unit-tested against an in-memory database, not yet run against PostgreSQL or in a browser (see "Recovery"): quorum recovery of the account key - each account's browser splits its own `AK` with Shamir (2 of 3 custodians by default, 1 of 1 with a warning for a single administrator, 2 of 2 for two) and seals each share to a custodian's account key with hybrid HPKE; re-split on any custodian change; custodian keys checked against the key log before any split (fails closed); a request (open 7 days) only after an administrator-approved account recovery was used or the forgotten password was reset on the Security page, with a 12-digit code the custodians compare; custodians approve or decline; at the quorum the account's new browser rebuilds its key, checks it against the key log and gets its history back; audit rows and notices on every step; the Security page line "Your organization can recover your account (N of M admins)"; the People screen says approving also opens chat recovery. Shamir is the vendored, audited `shamir-secret-sharing` 0.0.4 (lookup tables, not constant time - accepted, see "Recovery"). `ORK` reduced to sealing history for members with no account key: a custodian's browser creates it and splits its seed under the same key-log check, and the migrator seals legacy history to it as an extra copy. Admin reset vs OPAQUE checked: sign-in keeps working. Built 2026-11-26 (round 4): opening the `ORK` with a quorum for returning members, re-splitting it when custodians change, replacing a key no quorum can open, declines on the card, a unit test of `sealToRecoveryKeys`. Left: running it against PostgreSQL and in a browser with two custodians and one requester. | Yes, for "nobody loses history" | ~90% |
+| 5 | **Migration of existing chats** (proposal 8): built (2026-11-25, see "Migration of existing chats"): the per-conversation state (`ChatMigration`), the server-side migrator sealing every plain text message and its edit history under a one-time `HK(c, legacy)` sealed to each member's account key, verification of every row before the cut (M3), the cut (sealed only, plain text moved to `ChatMigrationRollback`), resume after a crash, the backup gate, a pass every 10 minutes from the dashboard itself. Verified against a real PostgreSQL. Built 2026-11-25 (round 26, see "Rollback, purge and late members"): the admin line (Management > Security), the per-conversation rollback from `ChatMigrationRollback` and "Seal it again", the purge after 30 days (decision 4), and members whose account key came after the cut getting the legacy key from a member's browser (`legacy-key-gaps`). Left: attachments/polls/system rows (row 3), a "history before [date]" label, members nobody holding the key ever meets again (organisation recovery, which sealed the legacy key to an `ORK` for them, was removed 2026-11-29, VULN-0056; they get it only from a member's browser). Not verified: the admin line and rollback in a browser and against a real PostgreSQL. | Yes (owner: every existing chat migrated) | ~65% |
+| 6 | **Recovery.** Password lock, passkey PRF lock, device lock and the QR hand-over exist. Organisation (quorum) recovery was built 2026-11-26 and removed 2026-11-29 as escrow (VULN-0056): nobody but a conversation's participants can read it. Built 2026-11-29 instead (see "Recovery"): the personal recovery kit - a 160-bit code shown once (copy, download, print), the account key sealed under it as a `recovery-code` lock, restore on a browser with no key, a new code replacing the old, a once-only line in chat asking for it. Unit-tested; left: the card and restore in a browser, the escrow-removal migration against PostgreSQL. | Yes, for "a way back without anybody else" | ~85% |
 | 7 | **Key transparency** (proposal 4.6): built (2026-11-25, see "Safety numbers"): the 60-digit safety number and its QR in a one-to-one conversation's info; scanning the other person's QR in the app; the verified mark; the key-change line in the conversation (per browser, trust on first use). Built 2026-11-26, not yet run (see "Account key log"): the append-only key log (RFC 6962 tree, signed head), the browser checking the signature, consistency with the last head it saw and inclusion of every key before the QR hand-over, a safety number, a remembered peer key or a sealed history key trusts it; each account's browsers monitoring their own entries; the group form of the key-change line (first 100 members); the log's own key recorded with a signed hand-over or an unsigned reset, browsers following a signed chain and asking the user before trusting a reset key (exactly that key, still consistency-checked); a key that rotated between asks rechecked before it is reported; a dismissed notice coming back for a different problem; the append lock as a bounded try-lock. Left: no test (written, not run), typecheck or build has run on it, nor a real PostgreSQL or browser; nothing calls `rotateLogKey`, so a master key change, the only way the log key changes today, always shows the reset notice and rests on the user's judgement; no gossip between browsers and no third-party auditor, so a fork shown to one browser alone is caught only when its own later heads meet it; no non-membership proofs (own-entry monitoring trusts the server to list every entry); the pinned log key and the last head are per browser. | Yes, for "government-grade" | ~70% |
 | 8 | **Device hygiene**: built (2026-11-25, see "Device hygiene"): a signed-out browser's device is retired and its leaf leaves every group at the next member's send; a device unseen for 30 days (decision 7) likewise, and it rejoins on its own when back; retired devices are handed out to nobody; the instance limit on /admin/privacy ("Sealed chat devices", 7 to 90 days, shown while sealed chat is on, audited). Built 2026-11-26 (code and unit tests, not yet run in a browser or against a real Postgres): the organisation's own limit (only tighter, organisation settings, strictest of instance and every organisation applies per account), a "new device" security notice when an account with another device registers one, and a device list with remove on /account/sessions. Left: seeing the three screens rendered, the migration applied on a real database. | Yes, for post-compromise security | ~85% |
 | 9 | **Server features that read chat text**: built (2026-11-25): moderation reports of a sealed message with its files, and the sealed lines of a whole-conversation or person report, see "Sealed reports". Built 2026-11-26 (round 30): moving a whole Polaris (Settings transfer) now re-seals the bare envelopes it used to miss - the MLS store of server-run members (Polar, webhooks), the OPAQUE server setup, automation secrets - and carries each OPAQUE record's password tag as the hash it fingerprints, keyed again on arrival (before, the setup failed to open on the new instance, every OPAQUE record was deleted, and accounts whose password was set over OPAQUE could not sign in nor open their account key or sealed history). Sealed rows, `ChatHistoryKey` and account-key envelopes travel as they are, so a sealed conversation opens after the move. Not carried by the transfer at all (every file, sealed or not): attachment and Drive bytes on disk or a storage connection; a Polar change waiting for Approve is answered as gone; a Polaris database backup is not restorable from the screen and only opens on the instance with the same master key. Confirmed 2026-11-26 (round 31), see "Other places a message is shown": retention (`lib/retention-service.ts`: activity, audit log, notices) and the compliance evidence export (`lib/compliance/*`: accounts, domains, certificates, backups, bans) read no chat table at all; disappearing messages go by `expiresAt` alone, so they expire and are kept the same sealed or not; automations get "New chat message" for a sealed message with an empty body (they are told it was sent, by whom and where, not what), and post into a sealed conversation through a webhook's own MLS device; game chat shows a sealed message as "Sent a message". Written 2026-11-27 (r9, unit-tested, not run against PostgreSQL, a game server or a browser): the game bridge, a member the server runs, so a sealed conversation a game shows to everybody playing shows words again, see "Game chat" under "Other places a message is shown". A reader's own in-game copy of a sealed message stays word-less. Checked 2026-11-26 (round 34): the transfer carries every model it does not leave behind, so `ChatSealedReaction`, `ChatPollBallot`, the sweep's `ChatHistoryKey` envelopes and the `reaction`/`vote` rollback copies travel as they are (round trip in `test/instance-transfer/round-trip.test.ts`). | Partly (export/import must round-trip) | ~65% |
@@ -653,7 +623,7 @@ share of the work, not of the code.
 Rough overall to "on by default, every existing chat migrated, recoverable":
 about 44%. Text messaging between people on the web, with edits, Polar and
 webhooks, is built and covered by tests against the real MLS binding; the
-migration, the plain-write cut, the other message kinds, `ORK` and
+migration, the plain-write cut, the other message kinds, the recovery kit in a browser and
 transparency are the bulk of what is left.
 
 Real-browser run (2026-11-24): `next build` served with `next start` against a
@@ -1720,237 +1690,71 @@ Flip checklist:
    `SEALED_CHAT_MINIMUM`, and is released before the flip.
 6. Then `CHAT_E2EE_DEFAULT_ON = true` (`flag.ts:7`).
 
-## Recovery (written 2026-11-26, not yet run)
+## Recovery (rewritten 2026-11-29: organisation recovery removed, personal recovery kit)
 
-The last way back to a history when the password is forgotten and every device
-is gone (owner decisions 1-2: quorum of organisation administrators, or of the
-instance's for an account in no organisation; every use logged and the account
-told; no opt-out). Nothing here needs a new `.env` key.
+**Nobody but a conversation's participants can ever read it.** There is no
+organisation, administrator or instance recovery of a sealed chat. The quorum
+recovery written 2026-11-26 (each account's key split with Shamir among its
+organisation's administrators, and every history key also sealed to an
+organisation recovery key, `ORK`) was escrow in practice - two of three
+administrators, or one of one, could open any member's chats - and was removed
+on 2026-11-29 (VULN-0056). Its route ops answer 410 "retired", `recovery-keys`
+answers an empty list, `put-history-keys` drops any `ork:` recipient, and
+migration `20290120000000_chat_recovery_escrow_removed` deletes every share,
+`ORK`, open request and `ork:` history key (DELETEs only, safe to run twice; no
+table or column dropped, so an older image still boots). The members' own
+envelopes and account keys are untouched. The old tables stay empty until a
+later release drops them.
 
-**Defaults, owner may change** (`recovery-policy.ts`): up to 3 custodians and 2
-of them recover; an organisation with a single administrator recovers with 1 of
-1 and that administrator sees "You are the only administrator who can recover N
-accounts" on the Security page; 2 administrators make 2 of 2. A request stays
-open 7 days. Custodians are the administrators (owner first, then admins by
-seniority) of the organisation the account joined first; an account in no
-organisation uses the instance administrators (`users.manage`). Only accounts
-with an account key can be custodians.
+**The ways back into an account's key**, in the order a person meets them:
 
-**Per-account shares, not one organisation key.** The proposal above sealed
-every `AK` to one `ORK` and rebuilt `ORK` in the recovering browser. That hands
-the recovering browser (or whichever browser combines) the key to every account
-in the organisation, so it is not what was built. Instead each account's own
-browser splits its own `AK` M of N with Shamir and seals one share to each
-custodian's account key (hybrid HPKE, X25519 + ML-KEM-768, `hybrid-envelope.ts`,
-bound to owner, key version, split id, custodian and custodian key version).
-Recovery rebuilds that one `AK` in that one account's new browser and nowhere
-else. Shares are sealed to custodians' **account keys**, not to their device
-keys: devices are retired after 30 days unseen (decision 7), which would
-silently destroy recovery, while a custodian's account key survives their own
-device changes. Custodian changes re-share without any quorum: the account's
-browser compares the stored shares with the policy (`needsSplit`) whenever it
-holds its key (sign-in, the MLS device asking for it, at most every 10 minutes
-per tab) and replaces every share with a fresh split.
+1. **A device that still holds it** (the device lock), or the **QR hand-over**
+   from such a device to a new one.
+2. **The password lock** (OPAQUE) and the **passkey PRF lock**: a new browser
+   opens the key with the password or the passkey alone.
+3. **The personal recovery kit**, for when the password is forgotten and every
+   device is gone.
 
-Prior art: Apple's recovery contact (a contact holds a piece of one account and
-reads a code to the person); 1Password recovery groups (an administrator's client
-re-encrypts to the person's new keys, the server cannot); Wire legal hold (visible, logged access in an organisation); Keybase's
-paper keys as the opposite end (no recovery without the person's own key);
-the share layout and GF(2^8) arithmetic of privy-io/shamir-secret-sharing and
-HashiCorp Vault's `shamir`. **Shamir implementation choice:** the splitting is
-`shamir-secret-sharing` 0.0.4 (privy-io, Apache-2.0, audited by Cure53 and
-Zellic), vendored source-for-source into
-`chat-crypto/src/vendor/shamir-secret-sharing/` (tarball integrity checked
-against the registry's; the only change is the import of its random source, see
-`VENDOR.md`), behind the thin wrapper `src/shamir.ts` (which adds the 1-of-1
-split the package does not take). It is vendored rather than installed because
-this track could not add a dependency, and because the repo's Rust core has no
-secret-sharing crate, which is where the rule above ("a vetted implementation in
-`core-rs`") would put it. **Not constant time:** the package multiplies in
-GF(2^8) with log/exp lookup tables, so its timing depends on secret bytes. That
-was accepted: an audited implementation was preferred over a hand-written
-constant-time one nobody has reviewed, the split and the combine run only in the
-owner's or the requester's own browser, once per split or recovery, on a 32-byte
-secret, with no remote party able to time them repeatedly; the threat a table
-lookup opens (a co-resident cache-timing attacker in the same browser) already
-reads the key itself. Tests check its arithmetic against FIPS 197 field vectors
-and a reference Lagrange on every subset. A vetted constant-time Rust crate
-through the wasm build would replace it with nothing stored changing.
+Lose all three and the sealed history is gone. That is the design, and the
+Security page and the chat notice say so.
 
-**The flow.**
+**The kit** (chat-crypto `recovery-code.ts`, `lib/chat/e2ee/recovery-kit-client.ts`,
+the Security page's "Recovery kit" card `account/security/chat-recovery-card.tsx`,
+the once-only chat line `chat/recovery-kit-notice.tsx`):
 
-1. The person proves who they are once: an administrator approves the account
-   recovery (`account-recovery-service`, unchanged; the People screen says that
-   approving also opens chat recovery for 7 days) and they set a new password
-   with the ticket, or, signed in (an email link), they reset the forgotten
-   password on the Security page (`recoverPasswordAction`: an authenticator
-   code, or the recovery questions with a code sent to their email or phone),
-   which records `account.password.recovered`.
-2. On the Security page the "Encrypted chat recovery" card offers "Recover
-   encrypted chats" only while either happened in the last 7 days
-   (`eligibleRecovery`; the request's audit row says `via: admin | self`). The
-   browser makes a one-off X-Wing pair (private
-   half non-extractable, kept in IndexedDB for the request's life), publishes
-   the public half on a `ChatRecoveryRequest`, and shows a 12-digit code made
-   from the request id and that key.
-3. Each custodian is notified; their Security page lists the request. Before
-   approving they compare the code with the person (phone or in person) - this
-   is what stops a server that swaps the requester's key. Their browser opens
-   their share with their account key and seals it to the request key.
-4. At M approvals the request is `released`; the requester's browser combines
-   `AK`, keeps it only if it is the published and logged key
-   (`publishedKeyVerifier`, the QR hand-over's check), stores a device lock,
-   closes the request (released shares deleted) and splits again. The next
-   password sign-in seals the password lock to the new password from that
-   device copy, as for any device.
+    code      = 160 random bits, 32 Crockford base32 characters in 8 groups of 4
+    lockKey   = PBKDF2-HMAC-SHA256(code, salt = label || userId, 600 000 iterations, 256 bits)
+    envelope  = sealAccountKey(AK, lockKey, { userId, "recovery-code", akVersion })
 
-Every request, approval and completion is an audit row (`chat.recovery.*`) and
-a security notice to the account; custodians get a notice per request.
+- **Create** runs only in a browser that holds the account key the account
+  published (checked against the key log, `publishedKeyVerifier`). The code is
+  shown once, with copy, download and print (a self-contained page with the code
+  and its QR; nothing loaded from anywhere). The server stores only the envelope,
+  as an ordinary lock (`ChatAccountKeyLock`, kind `recovery-code`, lock id
+  `recovery-code`, op `put-recovery-code`), for the current key version only (a
+  stale version answers 409).
+- **Create a new one** replaces the envelope, so the previous code opens nothing.
+- **Restore** runs on a browser that holds no key: the code typed or pasted
+  (normalized, so case, spaces and look-alike characters do not matter), the
+  envelope fetched by the signed-in account itself (`recovery-code-envelope`),
+  opened in the tab, and the key kept only through `adoptRecoveredKey`, which
+  refuses a key that is not the one the account published and logged. An
+  envelope for an older key version reads as "no kit".
+- The code never leaves the tab; the envelope alone is nothing to guess against
+  (160 bits, with the stretching as a second margin). `state` answers
+  `hasRecoveryCode` so the card and the notice know whether a kit exists.
 
-A custodian can also **decline**: the share is never opened, and once so many
-have declined that the rest cannot reach the threshold the request closes as
-`declined` and the account is told.
+Prior art: Signal's recovery key, Threema Safe, WhatsApp's 64-digit backup key,
+1Password's Emergency Kit, Keybase's paper keys.
 
-**Custodian keys are checked against the key log** before anything is sealed
-to them: the browser asks the log's `proofs` with `recovery: true` (answered
-only for the caller's custodians, the custodians its shares were sealed to, the
-owners whose shares it holds, and its fellow custodians of an `ORK`) and splits
-only if every custodian's exact key version and public key are under the
-log's inclusion proofs and signed head (`vouchedCustodians`); otherwise it
-splits nothing and asks again in a minute.
+**The password is never the server's.** Once an account is on OPAQUE, a proof
+that fails sends nothing, and the server refuses a clear password for any
+account that has an account key (VULN-0057, with its two residual cases: the
+first sign-in on a new browser and a refused lock-screen proof).
 
-**API** (`/api/e2ee/keys`, signed-in account only): `recovery-state`,
-`put-recovery-shares` (refused unless it matches the policy now),
-`recovery-own`, `recovery-open` (rate limited), `recovery-inbox`,
-`recovery-approve`, `recovery-decline`, `recovery-complete`,
-`recovery-key-state`, `put-recovery-key`. **Tables** (migration
-`20281231000000_chat_recovery_quorum`, additive): `ChatRecoveryShare`,
-`ChatRecoveryRequest`, `ChatRecoveryApproval`, and `ChatRecoveryKey` /
-`ChatRecoveryKeyShare` for the `ORK` below.
-
-**`ORK` keeps one job: history for members with no account key.** The
-migration's legacy key for a member who has none, and a conversation where no
-member has one (proposal 8.4), still need a public key to seal to at migration
-time. `recoveryKeyPair(seed)` derives that X-Wing pair. **Creation:** the
-first custodian of a scope whose browser holds its key (the same 10-minute
-check that keeps its own shares current) and finds no live key creates one
-(`createRecoveryKey`): a fresh 32-byte seed, its public key, and the seed split
-to the scope's custodians - the same chooser and threshold as an account's
-shares, the custodian included - bound to `ork:<id>`, after the same key-log
-check (`vouchedCustodians`). The seed is zeroed at once. The server stores the
-key only from one of those custodians and only if the split matches the policy
-now (`putRecoveryKey`); two custodians creating at once keep the older key and
-retire the newer. **Sealing:** the migrator, after sealing `HK(c, legacy)` to
-every member with an account key, also seals it to the live `ORK` of the scope
-of every member with none (recipient `ork:<id>`, `sealToRecoveryKeys`). It is an
-extra copy, never a replacement: a conversation where no member has an account
-key still waits (`noAccountKey`), because sealing it only to an `ORK` would lock
-its members out until a quorum opened it.
-
-**Opening it (2026-11-26, `recovery-opening.ts`).** The Security page tells each
-custodian holding a share how many members came back with an account key and
-still have no copy of a history key only the `ORK` holds (`waiting`, counted
-from the conversations' own members, capped at 1000), or that the custodians
-changed (`current` false). One of them presses "Open with administrators": their
-browser makes a one-off X-Wing pair (private half non-extractable, kept in
-IndexedDB for the opening's 7 days), raises a `ChatRecoveryKeyOpening`, and
-releases its own seed share to it. The other holders see the request with the
-same 12-digit code (`requestCode(openingId, requesterKey)`) and compare it with
-the opener before releasing their share (`openingBinding`: bound to the opening
-and to `ork:<id>`) or declining; at the key's threshold the opening is
-`released`, and once the rest cannot reach it, `declined`. Only today's
-custodians whose share is sealed to the account key version they have now count
-as holders (`keyHolders`). The opener's browser then (`finishOpening`, on the
-Security page or the 10-minute refresh) combines the shares, checks the seed
-against the key's stored public half (`openRecoveryKey`: shares of another split
-or a swapped key are refused), splits the seed again to today's custodians when
-they changed (`resplitKey`: new `splitId`, old shares deleted - shares of two
-splits never combine - same public key, so nothing sealed to it moves), zeroes
-the seed, and pages through every history key sealed to `ork:<id>` by whole
-conversations (`openingWork`), sealing each to the audience members with an
-account key and no copy whose key the log vouches for (`vouchedRecoveryAccounts`;
-while the opening is released the scope's members are the opener's `recovery`
-key-log peers). The server stores a copy only for a conversation and epoch the
-key holds and only to a member still missing it (`putOpenedKeys`), then the
-opening is completed and the released shares deleted. A guest from outside the
-scope is not vouched for and gets the history from any member holding it, as
-before. A key no quorum of today's custodians can open any more (too many left or
-rotated their keys) is replaced: a custodian's browser creates a new one, the old
-is retired with what was sealed to it (`putRecoveryKey`, `replaced`).
-
-**Administrator reset and OPAQUE (checked, 2026-11-26).** An administrator's
-recovery or the Security page reset writes a real password hash
-(`resetUserPassword`). On an OPAQUE-adopted account the stored `OpaqueRecord`'s
-password tag then no longer matches, the record retires itself
-(`opaque-service.ts`, header and `commitPassword`), the next sign-in goes the
-classic path with the new password and adopts OPAQUE again; covered by
-`opaque-sign-in.test.ts` ("a password reset retires the record..."). Sign-in
-keeps working. What the new password does not do is reopen the account key's
-password lock, which was sealed under the old one: that is exactly what this
-quorum, a device that still holds the key or the QR hand-over is for.
-
-**Left / not verified.** Typechecked and unit-tested (`recovery-service.test.ts`
-runs the server half against an in-memory database, `seal-to-recovery-keys.test.ts`
-and the `chat-crypto` recovery tests the browser half); not run against
-PostgreSQL (the `waiting` count is raw SQL) or seen in a browser. The Security
-card shows how many custodians declined a request or an opening. A self-reset only counts
-if its audit row was written (`recordAudit` swallows a failed write, so a lost
-row means the account needs the administrator route; it never opens recovery
-wrongly).
-
-## Proposal: the organisation recovery key (superseded in part by "Recovery")
-
-Goal: an account that loses every factor of its own gets its account key and
-history back without the server ever being able to do it alone (proposal 3.4
-mode A). Nothing below needs a new `.env` key.
-
-- **The key.** `ORK` is an X-Wing HPKE pair (the account key's suite,
-  `@hpke/hybridkem-x-wing`, its own label), one per organisation and one for
-  the instance (the shared chat), each with a version. It is generated in a
-  custodian's browser, never on the server.
-- **Custodians and quorum.** The admin who sets it up names N custodians among
-  the organisation's admins and a threshold M (proposal: 2 of 3; 1 of 1 allowed
-  on a single-admin instance with the security screen saying so). The private
-  key is split with Shamir M-of-N over GF(256) in the browser, through a vetted
-  implementation in `core-rs` and the existing wasm build, never a hand-rolled
-  one; each share is HPKE-sealed to that custodian's account key
-  (`hybrid-envelope.ts`) and the whole key is wiped. The server stores only the
-  public key and the sealed shares.
-- **Why the server cannot swap it.** The public key goes out inside a statement
-  `{orgId, version, publicKey, custodians, M}` signed by every custodian's
-  account signing key. A client seals to `ORK` only after checking at least M
-  signatures from admins of that organisation whose account keys it has
-  verified (with 4.6, through the transparency log). A statement it cannot
-  verify means nothing is sealed to `ORK`, never a fallback.
-- **What is sealed to it.** (a) The `org` history-key envelope:
-  `sealHistoryKey` adds one envelope per epoch for the conversation's `ORK`
-  (the organisation's for an organisation conversation, the instance's for the
-  shared chat, one per organisation for a DM across organisations), bound to
-  channel, epoch and `ORK` version. (b) An `org` account-key lock: the account
-  key sealed to its organisation's `ORK`, written by the account's own browser
-  after sign-in like the other locks. (c) Legacy history the migration seals for
-  members with no account key.
-- **Recovery.** After a full sign-in (with the second factor if the account has
-  one), the recovering browser opens a request carrying a fresh ephemeral HPKE
-  key. Each approving custodian's browser opens its share with its own account
-  key and reseals it to that ephemeral key; the server only relays sealed
-  shares. With M shares the recovering browser rebuilds the private key in
-  memory, opens the account's `org` lock, re-creates its own locks and wipes
-  `ORK`. Every request and approval goes into the chained audit log and
-  notifies the account and every custodian; requests expire and are rate
-  limited per account.
-- **Rotation.** A custodian change makes a new version. Old versions stay valid
-  for what was sealed under them until a custodian's browser, with the quorum,
-  rebuilds the old key and reseals its envelopes to the new version in batches;
-  then the old shares are deleted. A departing custodian's share alone opens
-  nothing below M.
-- **No-intervention delegation** (proposal 3.5) stays a separate,
-  off-by-default setting that the security screen labels as server custody for
-  the accounts it covers.
-- **Schema (additive).** `ChatRecoveryKey` (`orgId` null for the instance,
-  `version`, `publicKey`, `statement`, `signatures`, `threshold`, `createdAt`,
-  `retiredAt`), `ChatRecoveryShare` (`keyId`, `custodianId`, `envelope`),
-  `ChatRecoveryRequest` and `ChatRecoveryApproval` (sealed share, expiry). The
-  `org` envelope reuses `ChatHistoryKey` with a recipient kind.
-- **Owner decisions.** Default threshold, whether mode B (no `ORK`) is offered
-  per organisation, and the request expiry.
+Tests: chat-crypto `test/recovery-code.test.ts`; apps/web
+`test/chat/e2ee/recovery-kit-client.test.ts` (create, restore on a fresh browser,
+wrong, malformed, replaced and stale codes, the code never sent) and
+`test/chat/e2ee/opaque-password-flows.test.ts` ("the personal recovery kit ops",
+and the password fallbacks). Not run: the card and the restore form in a
+browser, the migration against PostgreSQL.
