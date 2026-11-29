@@ -3410,7 +3410,7 @@
             }
         },
         "captcha": {
-            "title": "Comprobación de acceso",
+            "title": "Control anti-bots",
             "hint": "Se pide antes de procesar una contraseña, un registro, un cambio de contraseña o un enlace por correo. Las llaves de acceso, el QR y el SSO no la piden.",
             "providers": {
                 "pow": {
@@ -3430,13 +3430,13 @@
                     "summary": "Gratis y casi siempre invisible. El navegador contacta con Cloudflare, que se apoya en lo que sabe de la red."
                 }
             },
-            "siteKey": "Clave del sitio",
+            "siteKey": "Clave web",
             "secret": "Clave secreta",
-            "apiKey": "Clave de API",
-            "projectId": "ID del proyecto de Google Cloud",
+            "apiKey": "Clave API",
+            "projectId": "ID de proyecto Google Cloud",
             "secretKept": "Guardada. Déjala vacía para conservarla.",
             "fallback": "Si el proveedor no responde o su widget no carga, se pide la comprobación integrada, con más dificultad.",
-            "test": "Probar claves",
+            "test": "Probar",
             "testing": "Probando...",
             "testPassed": "El proveedor ha aceptado estas claves.",
             "save": "Guardar",

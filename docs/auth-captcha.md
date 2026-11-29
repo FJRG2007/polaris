@@ -42,9 +42,13 @@ better-auth endpoints (`GUARDED_AUTH_PATHS` in `shared.ts`), POST only:
 
 Plus, outside better-auth:
 
-- the OPAQUE password sign-in start (`lib/chat/e2ee/handlers.ts`, op `sign-in-start`)
+- the OPAQUE password steps that test a password before there is a session
+  (`lib/chat/e2ee/handlers.ts`, ops `sign-in-start`, `verify-start` and
+  `adopt-finish`); `sign-in-client.ts` earns a proof for each of them
 - account recovery requests (`requestRecoveryAction`)
-- invite code lookup and acceptance (`lookupInviteCodeAction`, `acceptInviteAction`)
+- invite code lookup and acceptance (`lookupInviteCodeAction`, `acceptInviteAction`);
+  an invite code that does not exist, or a wrong one-time password, counts as a
+  failure toward the next proof's difficulty
 
 The browser client (`lib/auth-client.ts`) attaches a fresh proof to every
 guarded better-auth request in one `onRequest` hook, so a new call site cannot
@@ -65,6 +69,12 @@ Each of these already carries a proof that a guesser cannot produce:
 
 Server code calling `auth.api.*` bypasses the HTTP handler and is not checked.
 
+Clients outside the web page never post a password to a guarded endpoint: the
+desktop app and the Android and iOS apps show the web sign-in page itself (which
+earns its proof like any browser), and the browser extension and Polaris
+Terminal connect through their own approval flows (`/api/extension/authorize`,
+`/api/terminal/authorize`), approved by somebody already signed in.
+
 ## Proof of work
 
 ALTCHA v2 format via `altcha-lib` 2.8.0 (MIT, pinned), PBKDF2/SHA-256, 1000
@@ -79,6 +89,9 @@ signs both the challenge and the derived key, so verifying costs one HMAC.
   `captcha.pow.secrets`, and rotated weekly through a compare-and-swap; the
   previous secret keeps verifying, so a rotation never refuses a challenge
   handed out a moment before it.
+- The browser solves it with Web Crypto. A page that has none - Polaris opened
+  by its LAN address over plain http is not a secure context - solves it with
+  `@noble/hashes` PBKDF2 instead (same result, slower), so it can still sign in.
 - If the spent-challenge table cannot be written, the request is accepted and
   the failure logged: the signature and expiry still hold, and refusing would
   lock everybody out.

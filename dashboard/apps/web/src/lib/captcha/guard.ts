@@ -82,7 +82,7 @@ export async function checkCaptcha(input: {
 /** The JSON answer a refused better-auth request gets, in its own error shape. */
 export function captchaRefusalResponse(reason: string): Response {
     return Response.json(
-        { code: CAPTCHA_REFUSED, reason, message: "This browser could not be confirmed. Try again." },
+        { code: CAPTCHA_REFUSED, reason, message: "This sign-in could not be confirmed. Try again." },
         { status: 403, headers: { "cache-control": "no-store" } }
     );
 }
