@@ -166,7 +166,8 @@
         "devices": "Equipos",
         "calling": "Recogida",
         "reservations": "Reservas",
-        "display": "Pantalla cliente"
+        "display": "Pantalla cliente",
+        "reports": "Informes"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -605,7 +606,14 @@
         "noTicket": "una cuenta",
         "amount": "{amount} devueltos",
         "by": "hecho por {name} sin red",
-        "reason": "motivo: {reason}"
+        "reason": "motivo: {reason}",
+        "z": {
+            "title": "Z {number} cerrada en {venue}",
+            "body": "Ventas {sales} - contado {counted}, esperado {expected}",
+            "over": "{amount} de más",
+            "short": "{amount} de menos",
+            "even": "Caja cuadrada"
+        }
     },
     "walkout": {
         "title": "Sin pagar",
@@ -984,5 +992,95 @@
             "gazpacho": "Gazpacho",
             "flan": "Flan"
         }
+    },
+    "reports": {
+        "title": "Informe de ventas",
+        "period": "Periodo",
+        "presets": {
+            "today": "Hoy",
+            "yesterday": "Ayer",
+            "last7": "Últimos 7 días",
+            "last30": "Últimos 30 días",
+            "thisMonth": "Este mes",
+            "lastMonth": "Mes pasado",
+            "custom": "A medida"
+        },
+        "from": "Desde",
+        "to": "Hasta",
+        "live": "En vivo",
+        "vsWeek": "vs el mismo día hace una semana",
+        "vsPeriod": "vs el periodo anterior",
+        "before": "Antes: {amount}",
+        "zone": "Horas en {zone}",
+        "updated": "Actualizado {time}",
+        "refresh": "Actualizar",
+        "exportFile": "ventas-{from}-{to}",
+        "kpi": {
+            "sales": "Ventas",
+            "net": "Ventas netas",
+            "checks": "Tickets",
+            "covers": "Cubiertos",
+            "averageCheck": "Ticket medio",
+            "perCover": "Por cubierto",
+            "tips": "Bote"
+        },
+        "totals": {
+            "gross": "Ventas brutas",
+            "discounts": "Descuentos",
+            "comps": "Invitado",
+            "voids": "Anulado",
+            "refunds": "Devuelto",
+            "reopened": "Tickets reabiertos",
+            "walkouts": "Sin pagar",
+            "remakes": "Repetidos"
+        },
+        "sections": {
+            "hours": "Por hora",
+            "days": "Por día",
+            "products": "Productos",
+            "categories": "Categorías",
+            "waiters": "Camareros",
+            "tables": "Mesas",
+            "areas": "Zonas",
+            "methods": "Formas de pago",
+            "adjustments": "Invitado y descuentos",
+            "voids": "Anulado",
+            "refunds": "Devoluciones"
+        },
+        "cols": {
+            "name": "Nombre",
+            "quantity": "Cant.",
+            "gross": "Bruto",
+            "amount": "Importe",
+            "count": "Veces",
+            "reason": "Motivo",
+            "by": "Por",
+            "method": "Forma",
+            "kind": "Tipo",
+            "hour": "Hora",
+            "day": "Día"
+        },
+        "kinds": {
+            "comp": "Invitado",
+            "discount": "Descuento",
+            "refund": "Devuelto",
+            "reopen": "Reabierto"
+        },
+        "none": {
+            "table": "Sin mesa",
+            "area": "Principal",
+            "waiter": "Sin nombre",
+            "reason": "Sin motivo",
+            "category": "Sin categoría"
+        },
+        "showAll": "Ver los {count}",
+        "showLess": "Ver menos",
+        "capped": "Se ven los {count} primeros. Los totales lo cuentan todo.",
+        "empty": "Nada en este periodo",
+        "emptyHint": "Los tickets aparecen aquí cuando se cobran.",
+        "badRange": "La fecha final es anterior a la inicial.",
+        "exportAs": "Exportar a {format}",
+        "excel": "Excel",
+        "csv": "CSV"
     }
 }

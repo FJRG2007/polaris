@@ -166,7 +166,8 @@
         "devices": "Devices",
         "calling": "Pickup",
         "reservations": "Bookings",
-        "display": "Customer screen"
+        "display": "Customer screen",
+        "reports": "Reports"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -605,7 +606,14 @@
         "noTicket": "a check",
         "amount": "{amount} given back",
         "by": "taken by {name} with no network",
-        "reason": "reason: {reason}"
+        "reason": "reason: {reason}",
+        "z": {
+            "title": "Z {number} closed at {venue}",
+            "body": "Sales {sales} - counted {counted}, expected {expected}",
+            "over": "{amount} over",
+            "short": "{amount} short",
+            "even": "Drawer matches"
+        }
     },
     "walkout": {
         "title": "Walked out",
@@ -984,5 +992,95 @@
             "gazpacho": "Gazpacho",
             "flan": "Flan"
         }
+    },
+    "reports": {
+        "title": "Sales reports",
+        "period": "Period",
+        "presets": {
+            "today": "Today",
+            "yesterday": "Yesterday",
+            "last7": "Last 7 days",
+            "last30": "Last 30 days",
+            "thisMonth": "This month",
+            "lastMonth": "Last month",
+            "custom": "Custom"
+        },
+        "from": "From",
+        "to": "To",
+        "live": "Live",
+        "vsWeek": "vs the same day last week",
+        "vsPeriod": "vs the period before",
+        "before": "Before: {amount}",
+        "zone": "Times in {zone}",
+        "updated": "Updated {time}",
+        "refresh": "Refresh",
+        "exportFile": "sales-{from}-{to}",
+        "kpi": {
+            "sales": "Sales",
+            "net": "Net sales",
+            "checks": "Checks",
+            "covers": "Covers",
+            "averageCheck": "Average check",
+            "perCover": "Per cover",
+            "tips": "Tips"
+        },
+        "totals": {
+            "gross": "Gross sales",
+            "discounts": "Discounts",
+            "comps": "Comped",
+            "voids": "Voids",
+            "refunds": "Refunds",
+            "reopened": "Reopened checks",
+            "walkouts": "Walkouts",
+            "remakes": "Remakes"
+        },
+        "sections": {
+            "hours": "By hour",
+            "days": "By day",
+            "products": "Products",
+            "categories": "Categories",
+            "waiters": "Waiters",
+            "tables": "Tables",
+            "areas": "Areas",
+            "methods": "Payment methods",
+            "adjustments": "Comps and discounts",
+            "voids": "Voids",
+            "refunds": "Refunds and reopens"
+        },
+        "cols": {
+            "name": "Name",
+            "quantity": "Qty",
+            "gross": "Gross",
+            "amount": "Amount",
+            "count": "Count",
+            "reason": "Reason",
+            "by": "By",
+            "method": "Method",
+            "kind": "Type",
+            "hour": "Hour",
+            "day": "Day"
+        },
+        "kinds": {
+            "comp": "Comped",
+            "discount": "Discount",
+            "refund": "Refund",
+            "reopen": "Reopened"
+        },
+        "none": {
+            "table": "No table",
+            "area": "Main area",
+            "waiter": "Nobody named",
+            "reason": "No reason",
+            "category": "No category"
+        },
+        "showAll": "Show all {count}",
+        "showLess": "Show fewer",
+        "capped": "Showing the top {count}. The totals count everything.",
+        "empty": "Nothing in this period",
+        "emptyHint": "Checks show up here once they are paid.",
+        "badRange": "The end date is before the start date.",
+        "exportAs": "Export as {format}",
+        "excel": "Excel",
+        "csv": "CSV"
     }
 }
