@@ -171,6 +171,7 @@ export function openRealtimeLink(
         micLevel?.stop();
         voiceLevel?.stop();
         for (const track of microphone?.getTracks() ?? []) track.stop();
+        if (channel) channel.onclose = null;
         channel?.close();
         peer?.close();
         if (audio) audio.srcObject = null;
@@ -327,6 +328,10 @@ export function openRealtimeLink(
             if (!closed) set({ phase: "live" });
         };
         channel.onmessage = (event) => heard(event.data);
+        // OpenAI ends a session it will not carry on (its time limit, an
+        // error) by closing the channel; the call would otherwise stay live
+        // and deaf until the connection itself times out.
+        channel.onclose = () => fail("failed");
         const offer = await peer.createOffer();
         await peer.setLocalDescription(offer);
         const answer = await env.fetch(REALTIME_CALLS_URL, {
