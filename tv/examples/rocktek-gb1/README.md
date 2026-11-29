@@ -21,7 +21,7 @@ to remain active.
 
 Before applying `setupwraith`, check which package owns the saved Wi-Fi network. `tools/disable.sh` and
 `disable.ps1` refuse to disable it while it owns that network; forget and rejoin Wi-Fi in TV Settings first.
-Re-enable it before a factory reset or remote re-pairing. Casting behaviour after disabling it has not been
+Re-enable it before a factory reset or remote re-pairing. Casting behavior after disabling it has not been
 tested, so this list makes no claim about Chromecast.
 
 ## Remote buttons after Google TV Home
@@ -42,10 +42,10 @@ does not exercise an accessibility key service and is not a valid test.
 
 `HomeKeyService` is optional and a force-stop of the launcher unbinds it. Re-enable the service before
 testing again. Check that holding Volume Up and Down still repeats normally before leaving it enabled;
-that repeat behaviour has not yet been recorded for this firmware. Other branded buttons are not mapped.
+that repeat behavior has not yet been recorded for this firmware. Other branded buttons are not mapped.
 
 ## Verification still needed before submitting upstream
 
 The list, Home handover, reboot and the two buttons above have been checked. Use the box normally for a
 few days, then update this note with any package that had to be re-enabled. Test streaming apps you use,
-voice, casting and firmware update behaviour explicitly before claiming them preserved or disabled.
+voice, casting and firmware update behavior explicitly before claiming them preserved or disabled.

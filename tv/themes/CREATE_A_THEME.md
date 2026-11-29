@@ -19,10 +19,10 @@ complete example.
 1. **Wallpaper:** time-of-day (a picture for morning, afternoon and night) or one static picture?
 2. **Where do the pictures come from?** Their own files, or download from
    [wallhaven.cc](https://wallhaven.cc), [4kwallpapers.com](https://4kwallpapers.com) or another
-   site they name. Prefer pictures with a stated free licence (CC0 / CC BY) that the repo can
-   redistribute: see themes/sweden/CREDITS.md for the format. Never ship a picture the licence
+   site they name. Prefer pictures with a stated free license (CC0 / CC BY) that the repo can
+   redistribute: see themes/sweden/CREDITS.md for the format. Never ship a picture the license
    does not let us redistribute.
-3. **Look:** background colour, whether the dock band is visible or invisible, the focus highlight,
+3. **Look:** background color, whether the dock band is visible or invisible, the focus highlight,
    the number of columns, and whether the top buttons are icon-only.
 4. **Apps:** the theme should not pin apps; the dock fills with the user's installed apps. If they
    want a fixed order, collect the package names (`tools/tv.py 'pm list packages'`).
@@ -118,7 +118,7 @@ aurora, ...`).
 - One topic per PR.
 - Say which TV, Android version and firmware you tested on.
 - Put a screenshot from the TV in the PR description.
-- Contributions are released under the repo's MIT licence.
+- Contributions are released under the repo's MIT license.
 
 ## Notes
 

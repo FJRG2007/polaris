@@ -1,4 +1,4 @@
-Wallpaper photos from Wikimedia Commons, each under its own licence (CC BY or CC BY-SA), not the repository's MIT licence.
+Wallpaper photos from Wikimedia Commons, each under its own license (CC BY or CC BY-SA), not the repository's MIT license.
 Changes made to every picture: cropped to 16:9, resized (1920x1080, or a little smaller to stay under 300 KB) and darkened toward the bottom and left edges so the dock
 and text stay readable. Adaptations of the CC BY-SA pictures stay under CC BY-SA.
 
@@ -27,5 +27,5 @@ and text stay readable. Adaptations of the CC BY-SA pictures stay under CC BY-SA
 - 012.jpg: "Kuang Si Falls and a turquoise water pool in Luang Prabang province Laos.jpg" by Basile Morin, CC BY-SA 4.0
   https://commons.wikimedia.org/wiki/File:Kuang_Si_Falls_and_a_turquoise_water_pool_in_Luang_Prabang_province_Laos.jpg
 
-Licences: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ , CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/ ,
+Licenses: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ , CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/ ,
 CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/

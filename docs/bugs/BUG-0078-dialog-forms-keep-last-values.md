@@ -16,7 +16,7 @@ fix_commit:
 
 ## What was seen
 
-Account > Phone numbers > "Add phone number": a number typed and cancelled was
+Account > Phone numbers > "Add phone number": a number typed and canceled was
 still in the box the next time the dialog opened. The same happened in many add,
 invite, connect and edit dialogs across the dashboard and the apps.
 

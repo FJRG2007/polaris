@@ -2,7 +2,7 @@
 
 What [Plausible Analytics](https://github.com/plausible/analytics) offers, how
 Polaris Analytics compares, and what was decided for each feature. Plausible
-behaviour is taken from its documentation at <https://plausible.io/docs>; Polaris
+behavior is taken from its documentation at <https://plausible.io/docs>; Polaris
 file references are relative to `dashboard/`.
 
 Status on this branch: built - tracker downloads, forms, contact links, 404
@@ -117,7 +117,7 @@ Size: S under a day, M one to three days, L more.
 
 [Pulse](https://github.com/ciphera-net/pulse) (Ciphera, AGPL-3.0 like Polaris)
 is reviewed from its public frontend repository; its backend (`pulse-backend`)
-is not public, so behaviour is read from the frontend's API clients
+is not public, so behavior is read from the frontend's API clients
 (`lib/api/*.ts`) and screens. Paths in the Pulse column are relative to that
 repository. Rows already covered by the Plausible tables above are not repeated
 unless Pulse goes further.

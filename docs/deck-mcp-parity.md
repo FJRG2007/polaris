@@ -8,7 +8,7 @@ How a key reaches a tool:
 
 - **`tool.<name>`**: the generic path (`lib/deck/tool-actions.ts`). Every tool
   that changes something, whose scope the deck's key holds, is offered as a key.
-  The press goes through `callTool` (`lib/deck/tool-call.ts`): live catalogue,
+  The press goes through `callTool` (`lib/deck/tool-call.ts`): live catalog,
   the key's scope, the tool's own schema, its MCP budget and the audit - the
   same gates `/api/mcp` applies. Fields are read from the tool's input schema;
   `deviceId`, `routineId`, `conversationId`, `calendarId` and `sessionId` are
@@ -161,7 +161,7 @@ can be. The cameras' scope stays off the deck.
 | --------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | lock      | lock, unlock, open (unlatch)                            | places.door, places.device (opens), places.device-command                                                           |
 | opener    | open                                                    | places.door (open), places.device (opens), places.device-command                                                    |
-| light     | on/off, brightness, warmth, colour                      | places.device-toggle, places.device, places.brightness (dial), places.light-white, places.light-color               |
+| light     | on/off, brightness, warmth, color                      | places.device-toggle, places.device, places.brightness (dial), places.light-white, places.light-color               |
 | switch    | on/off                                                  | places.device-toggle, places.device, places.device-command                                                          |
 | outlet    | on/off                                                  | places.device-toggle, places.device, places.device-command                                                          |
 | climate   | on/off, temperature, mode, fan, options                 | places.climate (dial), places.temperature-step, places.temperature-set, places.device-setting, places.device-toggle |
@@ -184,7 +184,7 @@ answer in 15 s; a dial's ticks move its face and land as one command, and a
 burst that ends where it began sends nothing.
 
 A deck whose key lacks a permission its owner holds - connected before it was
-offered, or approved with it unticked - is told so: the catalogue lists those
+offered, or approved with it unticked - is told so: the catalog lists those
 actions under `locked`, the settings screen says "Reconnect this deck to
 allow: ...", a key set to one draws "Reconnect", and a press is refused in
 the same words. A visitor who was lent a door holds no `home.control`, and

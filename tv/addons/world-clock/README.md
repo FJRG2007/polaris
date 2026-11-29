@@ -18,7 +18,7 @@ TV's clock and installed time-zone data; this app does not download updates or d
 - Clock format offers the TV setting, 12-hour or 24-hour time.
 - At least one clock remains. Back leaves the app. Clock updates change text without rebuilding focus.
 
-City names come from the TV's IANA time-zone catalogue, rather than a complete geographical city
+City names come from the TV's IANA time-zone catalog, rather than a complete geographical city
 database. Search also accepts region/zone names. The legacy Katmandu spelling is displayed and
 searchable as Kathmandu. There is no GPS or network lookup.
 

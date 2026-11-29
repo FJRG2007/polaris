@@ -125,7 +125,7 @@ unit" note; this section covers the launcher side. One session with two restarts
 - A tile for the Philips channel list: leaving `org.droidtv.channels` out of `hidden_apps` and setting
   `launch_actions` `org.droidtv.channels=org.droidtv.intent.action.CHANLIST`, `app_labels`
   `org.droidtv.channels=Favoriten` and `app_banners` `org.droidtv.channels=banner_tv` gives a tile that opens the
-  channel list over Live TV, where the favourite lists are picked. Checked on the real remote.
+  channel list over Live TV, where the favorite lists are picked. Checked on the real remote.
 - The remote's Rakuten TV and Netflix buttons, read with `getevent -lt`: 779 (`030b`) and 632
   (`KEY_ONSCREEN_KEYBOARD`), the same scancodes as the 50PUS7354. `app_keys` `scan:779:<package>` and
   `scan:632:com.google.android.youtube.tv` opened the chosen apps from the real remote.

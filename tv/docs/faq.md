@@ -29,7 +29,7 @@ same as developing an Android app. Network ADB is plaintext on port 5555, and on
 shell, so close it when you are done:
 
 1. On the TV: Developer options → turn **USB debugging**, **Network/ADB debugging** and
-   **Wireless debugging** off, whichever the TV has, and revoke the USB debugging authorisations.
+   **Wireless debugging** off, whichever the TV has, and revoke the USB debugging authorizations.
    - Wireless debugging listens on a port of its own and stays open when USB debugging goes off (seen
      on a Chromecast with Google TV 4K).
    - Note that port before you switch it off (`adb mdns services` lists it as `_adb-tls-connect._tcp`)
@@ -93,7 +93,7 @@ every list keeps. The paths are Google TV's; other Android TV builds move some o
   other apps scan for Wi-Fi networks even while Wi-Fi is off, so it matters most on a TV on Ethernet.
 - **Settings → Accounts & Sign In → your profile → Apps only mode**, where launcherx stays enabled
   (`stock_home_redirect`, or the Chromecast's `debloat-keep-cast.txt`). Google TV's own home then drops its
-  personalised recommendations and casting still works, but Search and the Assistant switch off. The
+  personalized recommendations and casting still works, but Search and the Assistant switch off. The
   switch lives in launcherx, so a list that disables launcherx takes it away.
 
 On Fire OS: Settings → Preferences → Privacy Settings, with Interest-based Ads, Device Usage Data and

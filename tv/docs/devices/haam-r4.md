@@ -52,14 +52,14 @@ community check on a Philips 65PUS8102/12
 HW9 opened an empty setup screen. This was an intent and focused-activity check,
 not a picture check, and those IDs must not be copied to other TVs.
 
-This selects an input, not a particular programme, satellite orbital position or
+This selects an input, not a particular program, satellite orbital position or
 frequency. The TV's own channel database and player still control tuning. It does
 not scan, renumber channels, replace a tuner driver or change dish settings.
 
 ## Evidence and limits
 
 On the owner's customized launcher, selecting the satellite collection after AV
-opened the satellite input and an existing programme. The owner confirmed normal
+opened the satellite input and an existing program. The owner confirmed normal
 picture and sound. The native TV-input session reported `HW33685506`.
 The proposed change was also built against upstream commit `687b5ee` and tested
 as a separate application on the same TV. With the explicit satellite ID, the

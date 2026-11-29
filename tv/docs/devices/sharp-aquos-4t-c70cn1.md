@@ -57,7 +57,7 @@ signature decide it too.
 
 ## The tuner is Sharp's app, and `live_tv_package` has to say so
 
-The launcher's default names MediaTek's TV centre:
+The launcher's default names MediaTek's TV center:
 
 ```xml
 <!-- launcher/app/src/main/res/values/config.xml, this repository -->

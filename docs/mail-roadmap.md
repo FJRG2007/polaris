@@ -24,7 +24,7 @@ message it has already been accepted and delivered:
 | Connecting domains, Cloudflare Email Routing, DNS status | Polaris does not accept mail |
 | Domain-scope routing rules: catch-all, **reject** | Rejecting happens at the SMTP conversation, which has ended |
 | Outbound jobs, the send API, per-domain sending intent | SMTP is the mailbox's own, not ours |
-| D1 backups, licences, branding, the Worker realtime hub | Polaris has its own equivalents already |
+| D1 backups, licenses, branding, the Worker realtime hub | Polaris has its own equivalents already |
 | Shared mailboxes with delegated access | Done differently and already shipped - see below |
 
 ## Already in Polaris, and at least as good
@@ -78,7 +78,7 @@ top of `lib/mailbox/access.ts` does not bend for that.
   is the half that reads and writes.
 
   Two things done differently from Mailflare on purpose: a DKIM or SPF pass
-  counts in a message's favour only while DMARC is not failing (anybody can sign
+  counts in a message's favor only while DMARC is not failing (anybody can sign
   their own domain, so a pass says nothing good about a message claiming to be
   from a bank), and the word classifier is bounded and confidence-weighted rather
   than a plain naive-Bayes probability, which is confidently wrong over exactly
@@ -101,5 +101,5 @@ top of `lib/mailbox/access.ts` does not bend for that.
   forwarded once, and never an automatic message. Two mailboxes forwarding to
   each other otherwise fill both servers overnight.
 
-- **Folder colours**, set from a right-click in the rail. Polaris' own column -
+- **Folder colors**, set from a right-click in the rail. Polaris' own column -
   IMAP has no notion of it, so a resync leaves it alone.

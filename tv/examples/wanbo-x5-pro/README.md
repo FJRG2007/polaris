@@ -133,7 +133,7 @@ GPU missed frame count: 9
 ```
 
   `HWC missed` counts frames the hardware composer failed to present. When it dwarfs `GPU missed`, app
-  side optimisation is spent; `docs/TROUBLESHOOTING.md` has the entry on what that means for tuning.
+  side optimization is spent; `docs/TROUBLESHOOTING.md` has the entry on what that means for tuning.
 
 The one change that moved the number on this device was the Skia backend:
 

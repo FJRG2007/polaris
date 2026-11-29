@@ -16,7 +16,7 @@ tools\disable.ps1 -TvHost <box ip> examples\homeplus-stb-6252c\debloat.txt
 launcher\build-and-install.ps1 -TvHost <box ip> -StockLauncher com.inspur.isoc.launcher
 ```
 
-`-StockLauncher` is required: the operator launcher is not one the script recognises.
+`-StockLauncher` is required: the operator launcher is not one the script recognizes.
 
 Run `build-and-install.ps1` in a console window. With command-line tools 15859902 the SDK writes XML
 version 4, Gradle prints a harmless warning about it on stderr, and Windows PowerShell 5.1 turns that line

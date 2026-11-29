@@ -129,7 +129,7 @@ open, and a picture at fit that could no longer be dragged.
 - **Video viewer** (`apps/web/src/components/video-viewer.tsx`): `fixed inset-0`
   with its close at the top right and no `clearWindowControls`. The sweep let it
   through because any `bg-black/` surface counted as a backdrop.
-- **The seam**: the window buttons are one flat colour, read by the desktop
+- **The seam**: the window buttons are one flat color, read by the desktop
   preload (`clients/desktop/src/shared/title-bar.ts`) as the first *opaque* background
   under them. With a dialog open that skipped the dimmed backdrop and took the
   undimmed page, so a light block sat in the corner of a dark screen. A
@@ -142,7 +142,7 @@ open, and a picture at fit that could no longer be dragged.
 
 - The preload composites every layer at the point (`elementsFromPoint`, each
   background's alpha times its opacity) and reads again on `transitionend` /
-  `animationend`, so the buttons take the dimmed colour once a backdrop has
+  `animationend`, so the buttons take the dimmed color once a backdrop has
   faded in. `rgbaOf` also reads `rgb(r g b / a)` and `color(srgb ...)`.
 - `windowControlsBand(background)` (`packages/ui/src/shell/window-controls.ts`):
   a fixed layer filling the band above a full-window surface with its own
@@ -152,7 +152,7 @@ open, and a picture at fit that could no longer be dragged.
 - `useZoomPan({ looseAtFit: true })`: a single pointer moves an unzoomed
   picture, and it stays where it is let go until the zoom changes, it is reset,
   or another picture opens. Only the picture viewer passes it; cameras and call
-  tiles keep the old behaviour.
+  tiles keep the old behavior.
 - The sweep (`apps/web/test/ui/window-controls-band.test.ts`) reads each JSX
   `className` as a whole - every string in a `cn(...)`, conditionals, and the
   right-hand side of same-file constants - over `apps/*/src` and
@@ -168,7 +168,7 @@ open, and a picture at fit that could no longer be dragged.
 - `apps/web/test/components/use-zoom-pan.test.tsx`: a drag moves an unzoomed
   picture with `looseAtFit`, it stays, and a zoom puts it back.
 - `clients/desktop/test/shared/title-bar.test.ts`: an 80% black backdrop over a white
-  header gives `#333333`; nothing opaque gives no colour.
+  header gives `#333333`; nothing opaque gives no color.
 
 ### Not verified
 

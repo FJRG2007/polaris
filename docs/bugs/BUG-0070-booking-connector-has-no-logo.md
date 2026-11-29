@@ -15,7 +15,7 @@ fix_commit:
 ## What was seen
 
 Polar settings, connector catalog: the card "Booking.com - Travel - Search stays
-and availability as a Booking.com partner." had no logo, only a coloured "BC"
+and availability as a Booking.com partner." had no logo, only a colored "BC"
 monogram, while every other connector showed its brand mark.
 
 ## Cause

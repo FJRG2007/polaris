@@ -33,7 +33,7 @@ Developer options screen after seven presses. What works is the older JMGO conve
 Because `ro.adb.secure` is `0`, port 5555 opens with **no "Allow USB debugging?" prompt on the projector**:
 any device on the LAN gets a shell as soon as the toggle is on. Turn ADB off when the work is done and
 check the port with `tools/adb-closed.py <ip>`. The Python client in `tools/tv.py` connects with no
-authorisation step on this unit.
+authorization step on this unit.
 
 ## Package landscape (observed, nothing disabled)
 
@@ -102,6 +102,6 @@ is untested here.
 - One unit, one session, no reboot test while the replacement launcher was Home.
 - No packages were disabled, so nothing here is a debloat list; the package groups above are observations,
   not recommendations.
-- Firmware-update behaviour is unknown; a future update may change the ADB trigger or the preloads.
+- Firmware-update behavior is unknown; a future update may change the ADB trigger or the preloads.
 - Promote this to `examples/jmgo-n5s-pro/` once someone has applied a list, lived with it for a few days,
   and can say what a reboot and a firmware update bring back.

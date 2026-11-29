@@ -41,6 +41,6 @@ The same platform as [`beko-b43b880b`](../beko-b43b880b/), on an older build (`R
 - **`power_on_home` did not redirect Live TV here.** The set powers on into Live TV
   (`com.mediatek.wwtv.tvcenter/.nav.TurnkeyUiMainActivity`), about 4 s after Home has come up. With
   `power_on_home` and `HOME_KEY_SERVICE=1` it still landed on Live TV; the cause was not found, and the
-  owner kept the firmware's behaviour. Home is one press away.
+  owner kept the firmware's behavior. Home is one press away.
 - **The power button does a full restart**, not a standby: uptime starts again from zero after off and on.
 - Tested on one set.

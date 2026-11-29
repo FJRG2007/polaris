@@ -57,7 +57,7 @@ first" is a common reply.
 
 | Do | Don't |
 |---|---|
-| Keep a new switch off by default, with today's behaviour unchanged when it's off, byte for byte (#464, #327, #146) | Change a default, the dock, columns or a click for every TV (#1104, #261, #221) |
+| Keep a new switch off by default, with today's behavior unchanged when it's off, byte for byte (#464, #327, #146) | Change a default, the dock, columns or a click for every TV (#1104, #261, #221) |
 | Make it a `config.xml` key a theme can set (#167, #401) | Keep on-TV toggles in SharedPreferences that override a pushed theme (#167, #189) |
 | Add strings in every locale, or keep it config-only (#836, #1218) | Ship English-only rows in Launcher settings |
 | Add a real-TV screenshot with its row in `docs/switches.md` (#1132, #1246) | Put a new key on `SCREENSHOT_WANTED`: that list is for keys from before the rule (#1117) |
@@ -71,7 +71,7 @@ first" is a common reply.
 | Do | Don't |
 |---|---|
 | Add `screenshot.jpg` of Home on a real TV with the theme, 1280×720 under 300 KB, with the focus on the dock (#484) | Use a mock-up, an emulator, or a frame of an ad (#450) |
-| Use your own pictures, or ones with a stated free licence (CC0, CC BY), credited in `CREDITS.md` (#1114, #1260) | Use wallpaper sites without a licence, brand logos or vendor artwork. Credit alone isn't permission (#511, #1114) |
+| Use your own pictures, or ones with a stated free license (CC0, CC BY), credited in `CREDITS.md` (#1114, #1260) | Use wallpaper sites without a license, brand logos or vendor artwork. Credit alone isn't permission (#511, #1114) |
 | Keep the dock generic: the big streaming apps ([themes/README](../themes/README.md#adding-a-theme)) | Show piracy-adjacent apps in the dock or the screenshot (#1113, #1114) |
 | Use only keys that exist on main, and wait for a key's own PR before a theme that needs it (#1257, #1114) | Rely on a key the launcher doesn't have: it's silently ignored |
 | Make a theme for a self-built launcher explicitly opaque (#1385) | Restyle every screen for everyone; that's a fork (#937) |
@@ -83,12 +83,12 @@ first" is a common reply.
 | Make it its own Gradle project with a module card, its permissions in its README, and no change under `launcher/` ([addons/README](../addons/README.md), #1329) | Commit an APK or build output |
 | Add `screenshot.jpg` from a real TV, 16:9, under 300 KB, plus its cell in the add-ons table (#1358) | Leave out which TV you tested on (#823) |
 | Say in the README exactly what it sends where if it uses the network, and keep the backend self-hosted (#1329, #1221) | Sign in to an account or keep a session key on the TV (#1221) |
-| Use official, documented APIs | Depend on unofficial catalogue APIs that can break without notice (#1269) |
+| Use official, documented APIs | Depend on unofficial catalog APIs that can break without notice (#1269) |
 | Keep permissions narrow: an accessibility service with no window content where possible (#1072) | Give a phone full control of the TV (screen capture without a prompt, typing into any window, an ADB switch) (#1349) |
 | Leave memory to Android | Ship a RAM cleaner or app killer: the lists switch those off, because they make TVs slower (#1356) |
 | Ask for only the permissions the feature needs | Ask for fine location just to show the Wi-Fi name (#1356) |
 | Keep it to your own cameras and streams | Play M3U/IPTV playlists over every app, even if the add-on itself is neutral: it reads next to piracy questions (#1196) |
-| Use a neutral icon | Use another project's or brand's logo, which would mean carrying a brand licence (#1279) |
+| Use a neutral icon | Use another project's or brand's logo, which would mean carrying a brand license (#1279) |
 | Extend the existing add-on for the same service, with its maintainer (#972, #1279) | Change a shared default (a city, a server) to your own (#1212) |
 | Show what happens to Home if the add-on registers as a Home app: a cold reboot with it off, uninstalling it, and both enabled (#1215) | Assume the Home handover just works |
 

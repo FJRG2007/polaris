@@ -163,7 +163,7 @@ to 45 minutes for each.
 SignPath is never required. Its build is a separate job after the ordinary
 builds, so a tag that does not match the version or a failed build asks nobody
 for approval, and the release publishes the ordinary Windows build if the signed
-one does not finish, for whatever reason, with a warning on the run. Cancelling
+one does not finish, for whatever reason, with a warning on the run. Canceling
 the run stops the release. Adding, changing or
 losing SignPath therefore changes what SmartScreen says about a new download and
 nothing else: Squirrel updates installed apps from either build.

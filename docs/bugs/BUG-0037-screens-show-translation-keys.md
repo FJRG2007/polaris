@@ -109,7 +109,7 @@ file". This one narrows it to what the provider element actually wraps.
   pass (see the fix commit for counts).
 - Not exercised: the production rescue on a running deployment (no container
   is run on the development machine). It is exercised only through its unit
-  behaviour.
+  behavior.
 
 ## If it happens again
 

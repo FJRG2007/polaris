@@ -40,7 +40,7 @@ grouping is decided, what a block holds against, and what is not done yet.
 
 ## What a block holds against, honestly
 
-- Device ids are claims. A client that omits or forges its id is not recognised.
+- Device ids are claims. A client that omits or forges its id is not recognized.
 - Enforced: the session guard refuses any session whose claimed or recorded key
   is blocked (so an open desktop session ends at its next request, and dropping
   the header does not revive a session already recorded on that device); a

@@ -11,7 +11,7 @@ Home over the way Android TV does, so the launcher needs three extra steps, expl
 | `config.json` | Inputs menu from Coocaa's own source list, the source panel as fallback, a dock |
 
 All commands run from the repo root. Network ADB on port 5555 was already on; accept the
-authorisation prompt on the TV the first time.
+authorization prompt on the TV the first time.
 
 ```bash
 export TV_HOST=<tv-ip>

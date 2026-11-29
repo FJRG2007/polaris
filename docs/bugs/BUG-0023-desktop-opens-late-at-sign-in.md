@@ -81,7 +81,7 @@ Discord at 20:02:07, Polaris at 20:04:37 (Squirrel's
 - A real `schtasks /Create` with this XML, and a real sign-in started from the
   task: no scheduled task was created on this machine and the app was not run
   against the owner's profile. If Windows refuses the task, the Run key
-  fallback keeps today's behaviour.
+  fallback keeps today's behavior.
 - The time from sign-in to tray icon on a real login after the change.
 
 ## If it happens again

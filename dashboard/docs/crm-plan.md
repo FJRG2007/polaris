@@ -193,7 +193,7 @@ could not do by hand. Its own writes never set off another workflow
 each other cannot loop.
 
 Every run is kept in a log (`CrmWorkflowRun`: running, waiting, done, stopped,
-failed, cancelled, with its cause and error) up to the latest `MAX_RUNS` = 100
+failed, canceled, with its cause and error) up to the latest `MAX_RUNS` = 100
 (always keeping the waiting ones), shown from `screens/workflows-dialog.tsx`.
 Every save is snapshotted (`CrmWorkflowVersion`, up to `MAX_VERSIONS` = 20,
 skipped when nothing changed) and listed the same way. `screens/workflow-diagram.tsx`
@@ -260,7 +260,7 @@ categorical split then shows only the top `MAX_GROUPS` = 10 values on the
 chart, folding the rest into "Other", and a date split gives up (`null`)
 rather than draw past `MAX_BUCKETS` = 400 points on one line. Drawn as plain
 SVG/HTML (`screens/widget-charts.tsx`) from a fixed, colour-blind-checked
-palette, with every value also written as text rather than left to colour
+palette, with every value also written as text rather than left to color
 alone.
 
 ## Cross-app surfaces

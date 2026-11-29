@@ -39,7 +39,7 @@ All packages are disabled via `pm disable-user --user 0` (nothing is uninstalled
 - Built reference launcher (`app.polaris.tv`) with platform 34 and minSdk 26.
 - Made default home activity with `cmd package set-home-activity app.polaris.tv/.MainActivity`.
 - Disabled stock `com.google.android.tvlauncher` only after confirming Home focus.
-- Remote control behaviour:
+- Remote control behavior:
   - D-pad navigation, Back, Volume, and Power work natively.
   - The PatchWall remote button defaults to Home.
 

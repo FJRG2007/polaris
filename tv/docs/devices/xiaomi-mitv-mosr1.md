@@ -6,7 +6,7 @@ from that unit, not a several-day debloat list or a recommendation to apply anot
 list: the list for this model is
 [`examples/xiaomi-mitv-mosr1/debloat.txt`](../../examples/xiaomi-mitv-mosr1/debloat.txt), six
 packages that a different unit on build `.1453` still had off after seven days. This page records
-the Xiaomi packages, the PatchWall behaviour and the key-helper trade-off that list leaves out.
+the Xiaomi packages, the PatchWall behavior and the key-helper trade-off that list leaves out.
 
 ## Home handover
 

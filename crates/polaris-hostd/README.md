@@ -17,7 +17,7 @@ Polaris ships as **one image**. What that image can do depends on whether
   access, native mounts, and (later) container/orchestration control.
 
 The daemon is the switch. No separate build, no feature flags in the image -
-its presence flips the behaviour.
+its presence flips the behavior.
 
 ## Design
 

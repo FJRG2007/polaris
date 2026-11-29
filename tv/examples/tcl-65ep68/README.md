@@ -5,7 +5,7 @@ platform as `tcl-43ep660/`, `tcl-50ep680/` and `tcl-55ep640/`, on a later firmwa
 than AR04/AR05). `ro.product.model` and `ro.product.device` are both `BeyondTV`, so a `tools/tv.py
 --probe` only names the platform; the marketing model comes off the set.
 
-`config.json` here is what `tools/theme.sh` pushes (dock, hidden apps, Live TV, wallpaper colour):
+`config.json` here is what `tools/theme.sh` pushes (dock, hidden apps, Live TV, wallpaper color):
 
 ```sh
 TV_HOST=<tv ip> tools/theme.sh examples/tcl-65ep68

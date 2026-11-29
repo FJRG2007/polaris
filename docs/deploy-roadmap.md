@@ -61,7 +61,7 @@ of it, the gap is named; **missing** = nothing on screen. Paths are relative to
 | Variable generator `${{ secret(n, "chars") }}` | present | `lib/deploy/variable-generator.ts`; drawn again for every new environment / preview |
 | Promote to shared variable (with a dialog) | present | `promoteEnvVarAction`, `PromoteVariableDialog` |
 | Redeploy what references a changed variable | present | `lib/deploy/variable-referrers.ts`: Save and redeploy also reaches every service reading the changed keys, through references of references and shared variables |
-| Egress proxy template (private only, generated password by reference) | missing | template catalogue has none |
+| Egress proxy template (private only, generated password by reference) | missing | template catalog has none |
 | Volumes | present | `volumes-panel.tsx` |
 | Deploy / build / runtime logs, metrics | present | `logs-view.tsx`, `observability-view.tsx` |
 | Environments, PR environments | present | `settings/environments-section.tsx` |
