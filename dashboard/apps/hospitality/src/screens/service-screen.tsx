@@ -154,7 +154,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
 
     return (
         <div className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col md:flex-row">
-            <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden md:flex" : "flex")}>
+            <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden" : "flex")}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1" role="group" aria-label={t("floor.rooms")}>
                         {service.rooms.map((r) => (
@@ -541,7 +541,10 @@ function OrderPanel(props: {
         });
 
     return (
-        <section className="flex min-h-0 w-full min-w-0 flex-col border-s bg-background md:w-[28rem] lg:w-[34rem]">
+        // An open table takes the whole screen, as on Toast and Lightspeed: on a tablet the menu fills the
+        // left and the check the right; on a handheld they stack. "Back to the floor" returns to the plan.
+        <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:[grid-template-areas:'top_top'_'chips_lines'_'menu_lines'_'menu_foot']">
+            <div className="contents lg:block lg:min-w-0 lg:[grid-area:top]">
             {!props.order && props.table.dirtySince ? (
                 <div className="flex min-w-0 items-center gap-2 border-b bg-stone-500/10 p-2">
                     <SprayCan className="size-5 shrink-0" aria-hidden />
@@ -630,7 +633,8 @@ function OrderPanel(props: {
                     </Button>
                 </AllergyBanner>
             ) : null}
-            <div className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b px-3 py-2" role="group" aria-label={t("menu.categories")}>
+            </div>
+            <div className="flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b px-3 py-2 lg:[grid-area:chips]" role="group" aria-label={t("menu.categories")}>
                 {props.menu.categories.map((c) => (
                     <Button className={cn("shrink-0", TOUCH)} key={c.id} size={props.basic ? "lg" : "sm"} variant={c.id === category ? "primary" : "outline"} onClick={() => setCategory(c.id)}>
                         <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
@@ -638,7 +642,7 @@ function OrderPanel(props: {
                 ))}
             </div>
             {products.length === 0 ? (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]">
                     <p className="font-medium">{t("menu.empty")}</p>
                     {props.manager ? (
                         <>
@@ -650,7 +654,7 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             ) : null}
-            <div className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3", props.basic ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3", products.length === 0 && "hidden")}>
+            <div className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden")}>
                 {products.map((p) => (
                     <button
                         key={p.id}
@@ -669,7 +673,7 @@ function OrderPanel(props: {
                     </button>
                 ))}
             </div>
-            <div className="max-h-[30%] min-h-16 overflow-y-auto border-t px-3 py-2" aria-label={t("order.lines")} role="list">
+            <div className="max-h-[30%] min-h-16 overflow-y-auto border-t px-3 py-2 lg:max-h-none lg:border-s lg:border-t-0 lg:[grid-area:lines]" aria-label={t("order.lines")} role="list">
                 {sent.length === 0 && drafts.length === 0 ? <p className={cn(settingType.hint, "py-3 text-center")}>{t("order.noLines")}</p> : null}
                 {sent.map((l) => (
                     <div key={l.id} role="listitem" className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm last:border-b-0">
@@ -677,7 +681,7 @@ function OrderPanel(props: {
                         <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...l.modifiers.map((m) => m.name), l.note]} clash={clashOf(l.productId)} />
                         {covers > 1 ? (
                             <Select
-                                className="hidden h-11 w-24 shrink-0 sm:flex"
+                                className="hidden h-11 w-24 shrink-0 sm:flex lg:hidden"
                                 aria-label={t("seats.move", { name: l.name })}
                                 value={String(seatOf(l))}
                                 onValueChange={(v) => moveSeat(l, Number(v))}
@@ -700,7 +704,7 @@ function OrderPanel(props: {
                                     ? seatOptions
                                           .filter((o) => o.value !== String(seatOf(l)))
                                           .map((o) => (
-                                              <DropdownMenuItem key={o.value} className={cn("sm:hidden", TOUCH)} onSelect={() => moveSeat(l, Number(o.value))}>
+                                              <DropdownMenuItem key={o.value} className={cn("sm:hidden lg:flex", TOUCH)} onSelect={() => moveSeat(l, Number(o.value))}>
                                                   <User aria-hidden /> {t("seats.moveTo", { seat: o.label })}
                                               </DropdownMenuItem>
                                           ))
@@ -738,7 +742,7 @@ function OrderPanel(props: {
                     </div>
                 ))}
             </div>
-            <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3">
+            <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]">
                 <dl className="flex min-w-0 flex-col gap-1">
                     {preview.orderDiscount > 0 ? (
                         <div className="flex min-w-0 items-baseline justify-between gap-3">
@@ -1040,7 +1044,7 @@ function PaidPickupPanel(props: { pickup: PaidPickup; currency: string; onChange
             .finally(() => setPrinting(false));
     };
     return (
-        <section className="flex min-h-0 w-full min-w-0 flex-col border-s bg-background md:w-[28rem] lg:w-[34rem]" aria-label={t("takeaway.no", { no: props.pickup.pickupNo })}>
+        <section className="mx-auto flex min-h-0 w-full min-w-0 max-w-2xl flex-1 flex-col bg-background md:border-x" aria-label={t("takeaway.no", { no: props.pickup.pickupNo })}>
             <header className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
                 <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
                     <ArrowLeft aria-hidden />
