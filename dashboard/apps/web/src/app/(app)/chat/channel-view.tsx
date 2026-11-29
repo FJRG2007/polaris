@@ -57,7 +57,7 @@ import { draftMessage, stillPending } from "./draft-message";
 import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
 import { SealedNotice } from "./sealed-notice";
-import { sealedChatActive, sealedWaiting, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { handSealed, sealedChatActive, sealedWaiting, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -951,6 +951,7 @@ export function ChannelView({
         fetching.current = true;
 
         const result = await actions.readSinceAction(channelId, cursor, unlockProofFor(channelId));
+        handSealed(channelId, result.sealed);
         release();
         if (!result.page) return;
 
@@ -998,6 +999,7 @@ export function ChannelView({
 
         fetching.current = true;
         const result = await actions.readSinceAction(channelId, newest, unlockProofFor(channelId));
+        handSealed(channelId, result.sealed);
         release();
         const known = new Set(held.current.map((message) => message.id));
         const arrived = (result.page?.messages ?? []).filter((message) => !known.has(message.id));

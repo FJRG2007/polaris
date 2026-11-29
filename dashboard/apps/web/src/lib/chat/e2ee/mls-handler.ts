@@ -469,22 +469,7 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
         }
         case "read-sealed": {
             const rows = await sealed.readSealed(userId, body.channelId, body.messageIds);
-            return json({
-                messages: rows.map((r) => ({
-                    id: r.id,
-                    authorId: r.authorId,
-                    signer: r.signer,
-                    clientKey: r.clientKey,
-                    device: r.device,
-                    epoch: r.epoch.toString(),
-                    senderLeaf: r.senderLeaf,
-                    revision: r.revision,
-                    ...(r.editedAt ? { editedAt: r.editedAt.toISOString() } : {}),
-                    ciphertext: text(r.ciphertext),
-                    signature: text(r.signature),
-                    signatureKey: text(r.signatureKey)
-                }))
-            });
+            return json({ messages: rows.map(sealed.sealedWire) });
         }
     }
 }

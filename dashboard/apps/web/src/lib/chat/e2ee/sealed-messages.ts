@@ -367,6 +367,41 @@ export interface SealedRow {
  * conversation the caller already checked it reaches. Messages that are not
  * sealed, or not visible to it, are left out.
  */
+/** A sealed row as it travels to the browser (the `read-sealed` answer, and beside a page of messages). */
+export interface SealedWireJson {
+    readonly id: string;
+    readonly authorId: string | null;
+    readonly signer: string | null;
+    readonly clientKey: string;
+    readonly device: string;
+    readonly epoch: string;
+    readonly senderLeaf: number;
+    readonly revision: number;
+    readonly editedAt?: string;
+    readonly ciphertext: string;
+    readonly signature: string;
+    readonly signatureKey: string;
+}
+
+const wireText = (value: Uint8Array) => Buffer.from(value).toString("base64url");
+
+export function sealedWire(r: SealedRow): SealedWireJson {
+    return {
+        id: r.id,
+        authorId: r.authorId,
+        signer: r.signer,
+        clientKey: r.clientKey,
+        device: r.device,
+        epoch: r.epoch.toString(),
+        senderLeaf: r.senderLeaf,
+        revision: r.revision,
+        ...(r.editedAt ? { editedAt: r.editedAt.toISOString() } : {}),
+        ciphertext: wireText(r.ciphertext),
+        signature: wireText(r.signature),
+        signatureKey: wireText(r.signatureKey)
+    };
+}
+
 export async function readSealed(userId: string, channelId: string, ids: readonly string[]): Promise<SealedRow[]> {
     const wanted = [...new Set(ids)].slice(0, MAX_SEALED_READ);
     if (!wanted.length) return [];

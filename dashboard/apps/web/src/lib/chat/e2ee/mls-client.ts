@@ -271,7 +271,7 @@ export interface SealedStored {
     signatureKey: string;
 }
 
-interface SealedWire extends SealedStored {
+export interface SealedWire extends SealedStored {
     id: string;
     authorId: string | null;
     /** The account of the signing device when `authorId` is null (a member the server runs); absent from older servers. */
@@ -916,9 +916,12 @@ export class MlsDevice {
      * with the epoch's history key. A message that fails either comes back
      * without content (`opened: null`), never with what it claimed.
      */
-    async readSealed(channelId: string, messageIds: string[]): Promise<MlsSealedMessage[]> {
-        const answer = await this.send({ op: "read-sealed", channelId, messageIds });
-        const rows = answer.messages as SealedWire[];
+    async readSealed(channelId: string, messageIds: string[], handed: readonly SealedWire[] = []): Promise<MlsSealedMessage[]> {
+        // Rows that came with the page of messages are checked exactly as fetched ones: only the rest are asked for.
+        const have = new Map(handed.map((row) => [row.id, row]));
+        const ask = messageIds.filter((id) => !have.has(id));
+        const asked = ask.length ? ((await this.send({ op: "read-sealed", channelId, messageIds: ask })).messages as SealedWire[]) : [];
+        const rows = [...messageIds.flatMap((id) => have.get(id) ?? []), ...asked];
         const out: MlsSealedMessage[] = [];
         // Every row checked and opened at once (BUG-0104): one after another, a page of 100 waited on 100
         // signature checks in a row. The bookkeeping below still runs in the order the server answered.
@@ -1034,8 +1037,12 @@ export class MlsDevice {
         if (!Number.isSafeInteger(revision) || revision < 0 || revision > content.MAX_REVISION) return none;
         const binding = { conversationId: channelId, epoch, messageId: row.clientKey, senderLeaf: row.senderLeaf, revision };
         const ciphertext = fromText(row.ciphertext);
-        if (!(await content.verifyMessageSignature(fromText(row.signatureKey), binding, ciphertext, fromText(row.signature)))) return none;
-        const key = await this.historyKey(channelId, epoch).catch(() => null);
+        // The key is fetched while the signature is checked: in a row, a new epoch's first message waited on both.
+        const [signed, key] = await Promise.all([
+            content.verifyMessageSignature(fromText(row.signatureKey), binding, ciphertext, fromText(row.signature)),
+            this.historyKey(channelId, epoch).catch(() => null)
+        ]);
+        if (!signed) return none;
         if (!key) return { opened: null, waiting: true };
         return { opened: await content.openMessage(key, binding, ciphertext).catch(() => null), waiting: false };
     }
