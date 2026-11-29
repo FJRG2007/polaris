@@ -37,6 +37,7 @@ vi.mock("@/app/oauth/enroll/enroll-view", () => ({ EnrollView: () => null }));
 vi.mock("@/app/device-account-actions", () => ({ prepareAddAccountAction: vi.fn(async () => undefined) }));
 const opaque = vi.hoisted(() => ({
     signInWithOpaque: vi.fn(),
+    knownOnOpaque: vi.fn(async (_email: string) => false as boolean),
     adoptInBackground: vi.fn(async () => undefined),
     settleInBackground: vi.fn(async () => undefined)
 }));
@@ -120,5 +121,17 @@ describe("signing in with the password lock on", () => {
         await waitFor(() => expect(router.push).toHaveBeenCalled());
         expect(opaque.signInWithOpaque).toHaveBeenCalledTimes(1);
         expect(opaque.adoptInBackground).toHaveBeenCalledWith(EMAIL, PASSWORD, true);
+    });
+
+    it("an account this browser saw on OPAQUE never sends its password in the clear (VULN-0057)", async () => {
+        opaque.signInWithOpaque.mockResolvedValue(null);
+        opaque.knownOnOpaque.mockResolvedValue(true);
+        await submit(true);
+        await waitFor(() =>
+            expect(document.body.textContent).toMatch(/Invalid email\/username or password|Correo, nombre de usuario o contraseña incorrectos/)
+        );
+        expect(opaque.knownOnOpaque).toHaveBeenCalledWith(EMAIL);
+        expect(signIn.email).not.toHaveBeenCalled();
+        expect(router.push).not.toHaveBeenCalled();
     });
 });
