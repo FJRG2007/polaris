@@ -440,7 +440,7 @@ export function PayDialog(props: {
         });
     return (
         <Dialog open onOpenChange={(isOpen) => !isOpen && props.onClose()}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="flex flex-col overflow-hidden sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>{t("pay.title", { amount: money(total) })}</DialogTitle>
                 </DialogHeader>

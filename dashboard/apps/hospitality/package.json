@@ -139,6 +139,23 @@
                         "inapp": true,
                         "email": false
                     }
+                },
+                {
+                    "id": "hospitality.z-closed",
+                    "label": {
+                        "en-US": "The till was closed (Z)",
+                        "es-ES": "Se cerró la caja (Z)"
+                    },
+                    "description": {
+                        "en-US": "A Z report closed a shift: its sales and whether the drawer matched.",
+                        "es-ES": "Un cierre Z terminó un turno: sus ventas y si la caja cuadró."
+                    },
+                    "level": "info",
+                    "target": "/hospitality/reports",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
                 }
             ],
             "automationSteps": [
@@ -314,6 +331,143 @@
                         "productId": "id",
                         "name": "string",
                         "available": "boolean"
+                    }
+                },
+                {
+                    "name": "hospitality_sales",
+                    "title": {
+                        "en-US": "Read sales",
+                        "es-ES": "Ver ventas"
+                    },
+                    "description": {
+                        "en-US": "Sales at one venue over a period, on the venue's own clock: sales, net after refunds, checks, covers, average check, tips, discounts, comps, voids and refunds in cents, what the same stretch before made, and the best sellers. Read only.",
+                        "es-ES": "Ventas de un local en un periodo, con la hora del local: ventas, neto tras devoluciones, tickets, cubiertos, ticket medio, bote, descuentos, invitaciones, anulaciones y devoluciones en céntimos, lo del periodo anterior y lo más vendido. Solo lectura."
+                    },
+                    "permission": "hospitality.manage",
+                    "readOnly": true,
+                    "fields": [
+                        {
+                            "key": "venueId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Venue",
+                                "es-ES": "Local"
+                            },
+                            "hint": {
+                                "en-US": "Leave empty for the first venue.",
+                                "es-ES": "Vacío para el primer local."
+                            }
+                        },
+                        {
+                            "key": "period",
+                            "kind": "choice",
+                            "label": {
+                                "en-US": "Period",
+                                "es-ES": "Periodo"
+                            },
+                            "options": [
+                                {
+                                    "value": "today",
+                                    "label": {
+                                        "en-US": "Today",
+                                        "es-ES": "Hoy"
+                                    }
+                                },
+                                {
+                                    "value": "yesterday",
+                                    "label": {
+                                        "en-US": "Yesterday",
+                                        "es-ES": "Ayer"
+                                    }
+                                },
+                                {
+                                    "value": "last7",
+                                    "label": {
+                                        "en-US": "Last 7 days",
+                                        "es-ES": "Últimos 7 días"
+                                    }
+                                },
+                                {
+                                    "value": "last30",
+                                    "label": {
+                                        "en-US": "Last 30 days",
+                                        "es-ES": "Últimos 30 días"
+                                    }
+                                },
+                                {
+                                    "value": "thisMonth",
+                                    "label": {
+                                        "en-US": "This month",
+                                        "es-ES": "Este mes"
+                                    }
+                                },
+                                {
+                                    "value": "lastMonth",
+                                    "label": {
+                                        "en-US": "Last month",
+                                        "es-ES": "Mes pasado"
+                                    }
+                                },
+                                {
+                                    "value": "custom",
+                                    "label": {
+                                        "en-US": "Custom dates",
+                                        "es-ES": "Fechas a medida"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "key": "from",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "From",
+                                "es-ES": "Desde"
+                            },
+                            "hint": {
+                                "en-US": "A date as 2026-11-29, for custom dates.",
+                                "es-ES": "Una fecha como 2026-11-29, para fechas a medida."
+                            }
+                        },
+                        {
+                            "key": "to",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "To",
+                                "es-ES": "Hasta"
+                            },
+                            "hint": {
+                                "en-US": "Last day included; empty is the same day.",
+                                "es-ES": "Último día incluido; vacío es el mismo día."
+                            }
+                        }
+                    ],
+                    "output": {
+                        "venueId": "id",
+                        "venue": "string",
+                        "currency": "string",
+                        "from": "string",
+                        "to": "string",
+                        "timeZone": "string",
+                        "sales": "number",
+                        "net": "number",
+                        "checks": "number",
+                        "covers": "number",
+                        "averageCheck": "number",
+                        "tips": "number",
+                        "discounts": "number",
+                        "comps": "number",
+                        "voids": "number",
+                        "refunds": "number",
+                        "previousSales": "number",
+                        "changePercent": "number",
+                        "count": "number"
+                    },
+                    "items": {
+                        "name": "string",
+                        "category": "string",
+                        "quantity": "number",
+                        "gross": "number"
                     }
                 }
             ],

@@ -71,3 +71,55 @@ export async function tellManagers(alert: OfflineStepAlert): Promise<void> {
         console.error("hospitality: the managers could not be told about an offline step:", error);
     }
 }
+
+export const Z_CLOSED_EVENT = "hospitality.z-closed";
+
+export interface ZClosedAlert {
+    readonly venueId: string;
+    readonly shiftId: string;
+    readonly zNumber: number;
+    /** What the shift sold, in minor units. */
+    readonly sales: number;
+    readonly counted: number;
+    readonly expected: number;
+}
+
+/**
+ * The Z on the owner's phone: when a till closes, everybody who runs the venue
+ * hears what the shift sold and whether the drawer matched, and the bell opens
+ * the reports. One bell per shift, however often the close is reported.
+ * Best-effort, like every bell here: it never fails the close.
+ */
+export async function tellZClosed(alert: ZClosedAlert): Promise<void> {
+    try {
+        const [managers, venue] = await Promise.all([
+            host.accessHolders.usersWithPermission("hospitality.manage"),
+            prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true } })
+        ]);
+        if (!venue) return;
+        await Promise.allSettled(
+            managers.map(async (userId) => {
+                const { t, locale } = await hospitalityTFor(userId);
+                const format = { number: (value: number | null | undefined, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options).format(value ?? 0) };
+                const money = (cents: number) => formatMoney(format, cents, venue.currency);
+                const difference = alert.counted - alert.expected;
+                const drawer =
+                    difference === 0 ? t("managerAlert.z.even")
+                    : difference > 0 ? t("managerAlert.z.over", { amount: money(difference) })
+                    : t("managerAlert.z.short", { amount: money(-difference) });
+                return host.notificationsDispatch.notify({
+                    userId,
+                    event: Z_CLOSED_EVENT,
+                    title: t("managerAlert.z.title", { number: alert.zNumber, venue: venue.name }),
+                    body: `${t("managerAlert.z.body", { sales: money(alert.sales), counted: money(alert.counted), expected: money(alert.expected) })} - ${drawer}`,
+                    href: "/hospitality/reports",
+                    level: difference < 0 ? "warning" : "info",
+                    metadata: { venueId: alert.venueId, shiftId: alert.shiftId, zNumber: alert.zNumber },
+                    dedupKey: `${Z_CLOSED_EVENT}:${alert.shiftId}`
+                });
+            })
+        );
+    } catch (error) {
+        console.error("hospitality: the managers could not be told about a Z:", error);
+    }
+}

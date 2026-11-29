@@ -19,13 +19,14 @@ Status: **done** (on branch `hospitality-app`), **partial**, **planned (Mn)**,
 | --- | --- | --- |
 | Products and categories, colours per category | all | done (M1) |
 | Product images (upload, camera, paste) on the order grid | Sq To Ls Rv La Lo Od TB Su Gl | done (choose, camera, drop or paste; cropped square to WebP; stored on the NAS when there is one). Category pictures planned |
-| Variants / sizes (cana, doble, jarra) | all | partial (M1: stored as modifier groups; editor in M2) |
+| Variants / sizes (cana, doble, jarra) | all | done (sizes and extras edited in the product dialog: required groups, up to N, price per option) |
 | Modifier groups (required/optional, min/max, extra price) | all | done (M1) |
 | Allergens (14 EU allergens) per product | Rv Ag La Ls Gl Ht | done (M1) |
 | Descriptions and menu translations for tourists | Rv La Ls Od | M6 (QR menu) |
 | Tax rates per product (IVA 10 / 21 / 4 / 0) | all | done (M1) |
-| Import / export CSV and XLSX | Sq To Ls Rv Ag Lo Od Gl uC Ch | done (CSV with `;` or `,`, and native .xlsx both ways) |
-| Bulk price update (percent / fixed, per category) | Ls Rv Ag Gl Ht | done (M1) |
+| Import / export CSV and XLSX | Sq To Ls Rv Ag Lo Od Gl uC Ch | done (CSV with `;` or `,`, and native .xlsx both ways; import from Square, Toast, Lightspeed, Loyverse and Odoo exports by their published columns, and from any other till by a column match kept per layout; reviewed before writing, importing twice adds nothing) |
+| Bulk price update (percent / fixed, per category) | Ls Rv Ag Gl Ht | done (filter by category or name, rounding rules incl. .99 / x.x9, old -> new preview with per-product opt-out, refused if a price moved since, one-step undo that keeps later edits) |
+| Duplicate product warning | - | done (same code, same name, or similar name, from the loaded menu as you type and re-checked by the server; side-by-side compare in import review) |
 | Time-based prices / happy hour | To Ls Rv Ag La Gl | M7 |
 | Menu of the day (fixed-price set menu with choices) | Rv Ag La Gl Ht | M7 |
 | Combos | Sq To Ls Od uC | M7 |
@@ -116,7 +117,7 @@ and `offline-replay.test.ts`.
 | --- | --- | --- |
 | Stock with recipes (escandallos), low-stock alerts | Ls Rv Ag Lo Od Gl uC | M8 |
 | Suppliers and purchase orders | Ls Rv Ag Lo Od Gl uC | M8 |
-| Staff roles and permissions | all | done (M1: `hospitality.use`, `hospitality.manage` in Capabilities); staff profiles without accounts planned (M5) |
+| Staff roles and permissions | all | done (M1: `hospitality.use`, `hospitality.manage` in Capabilities); staff profiles without accounts done (shared device modes below) |
 | Staff clock-in | Sq To Ls Rv Ag Lo TB | M8 |
 | Customer accounts / loyalty | Sq To Ls Rv La Lo Od TB | M8 |
 | Sales reports by product / waiter / hour | all | M4 (by product + payment method), rest M8 |
@@ -136,7 +137,7 @@ and `offline-replay.test.ts`.
 | Sold out ("86") in one tap from any device, live | Sq To Ls Rv La | done (M1, per venue) |
 | Availability by day/time, per channel, stock-driven sold out | To Ls Rv La | planned (M7) |
 | Device linking by QR and short code (reusing Polaris device sign-in), revocable per-device tokens, last seen | Sq To Ls Rv | planned (M5) |
-| Staff profiles without a Polaris account; shared device modes none (default), tap, tap + PIN, shift | Sq To Ls Rv Ag | planned (M5; `HospitalityStaff` and `staffMode` already in the schema) |
+| Staff profiles without a Polaris account; shared device modes none (default), tap, tap + PIN, shift | Sq To Ls Rv Ag | done (staff in the venue settings, PIN optional; the device names who is serving, asks again after each Send in tap and PIN modes, keeps the person for a shift) |
 | Three layouts: handheld portrait, tablet landscape, desktop management | Sq To Ls Rv | planned (M2 onward) |
 | Promotions: 2x1, combos, % or fixed off, happy hour, promo codes, dates, stacking, roles | To Ls Rv Ag La | planned (M7) |
 | Tips: per venue, suggested %, on ticket and payment, split among staff, in cash close | Sq To Ls TB Su | planned (M3/M7) |

@@ -1,0 +1,213 @@
+/**
+ * A sales report as the screen, the export and the assistant read it, put
+ * together from the grouped rows the database answers (lib/reports.ts). Every
+ * sum is the database's; this only names them, fills the hours and days that
+ * had no sales with zeros, and works out the averages.
+ *
+ * What adds up: `gross - discounts - comps` is what the checks charged before
+ * any tax added on top, `sales` is what the paid checks totalled, and `net` is
+ * `sales` less the money given back in the period (refunds and reopened
+ * checks, which are charged again as a new check).
+ *
+ * Pure, in integer cents.
+ */
+
+import { daysOf, type ReportRange } from "./report-ranges";
+
+/** One grouped row of paid checks: the total, or one hour, day, waiter, table or area. */
+export interface OrderGroupRow {
+    readonly dim: "total" | "hour" | "day" | "waiter" | "table" | "area";
+    readonly key: string | null;
+    readonly name: string | null;
+    readonly orders: number;
+    readonly sales: number;
+    readonly covers: number;
+}
+
+export interface ProductRow {
+    readonly productId: string | null;
+    readonly name: string;
+    readonly categoryId: string | null;
+    readonly category: string | null;
+    readonly quantity: number;
+    readonly gross: number;
+}
+
+export interface AdjustmentRow {
+    readonly kind: "comp" | "discount";
+    readonly reason: string;
+    readonly by: string;
+    readonly count: number;
+    readonly amount: number;
+}
+
+export interface VoidRow {
+    readonly reason: string;
+    readonly by: string;
+    readonly count: number;
+    readonly quantity: number;
+    readonly amount: number;
+}
+
+export interface MethodRow {
+    readonly method: string;
+    readonly count: number;
+    readonly amount: number;
+    readonly tips: number;
+}
+
+export interface RefundRow {
+    readonly kind: string;
+    readonly method: string;
+    readonly reason: string;
+    readonly count: number;
+    readonly amount: number;
+}
+
+export interface ReportRows {
+    readonly orders: readonly OrderGroupRow[];
+    readonly products: readonly ProductRow[];
+    readonly adjustments: readonly AdjustmentRow[];
+    readonly voids: readonly VoidRow[];
+    readonly methods: readonly MethodRow[];
+    readonly refunds: readonly RefundRow[];
+    readonly walkouts: { readonly count: number; readonly lost: number };
+    readonly remakes: { readonly count: number; readonly quantity: number };
+    readonly previous: { readonly orders: number; readonly sales: number; readonly covers: number; readonly refunded: number };
+}
+
+export interface Bucket {
+    readonly key: string | null;
+    readonly name: string;
+    readonly orders: number;
+    readonly covers: number;
+    readonly sales: number;
+}
+
+export interface Totals {
+    readonly orders: number;
+    readonly covers: number;
+    readonly sales: number;
+    readonly refunded: number;
+    readonly net: number;
+    /** Sales over checks, rounded to the cent; 0 with no checks. */
+    readonly averageCheck: number;
+    /** Sales over covers; 0 when no covers were taken. */
+    readonly perCover: number;
+}
+
+export interface SalesReport {
+    readonly venue: { readonly id: string; readonly name: string; readonly currency: string };
+    readonly range: {
+        readonly preset: ReportRange["preset"];
+        readonly zone: string;
+        readonly from: string;
+        readonly to: string;
+        readonly start: string;
+        readonly end: string;
+        readonly partial: boolean;
+        readonly compare: ReportRange["compare"];
+        readonly previous: { readonly from: string; readonly to: string; readonly start: string; readonly end: string };
+    };
+    readonly totals: Totals & {
+        readonly gross: number;
+        readonly discounts: number;
+        readonly comps: number;
+        readonly tips: number;
+        readonly refunds: number;
+        readonly reopened: number;
+        readonly walkouts: { readonly count: number; readonly lost: number };
+        readonly voids: { readonly count: number; readonly amount: number };
+        readonly remakes: { readonly count: number; readonly quantity: number };
+    };
+    readonly previous: Totals;
+    readonly hours: ReadonlyArray<{ readonly hour: number; readonly orders: number; readonly sales: number }>;
+    readonly days: ReadonlyArray<{ readonly day: string; readonly orders: number; readonly covers: number; readonly sales: number }>;
+    readonly products: readonly ProductRow[];
+    readonly categories: ReadonlyArray<{ readonly id: string | null; readonly name: string | null; readonly quantity: number; readonly gross: number }>;
+    readonly waiters: readonly Bucket[];
+    readonly tables: readonly Bucket[];
+    readonly areas: readonly Bucket[];
+    readonly methods: readonly MethodRow[];
+    readonly adjustments: readonly AdjustmentRow[];
+    readonly voids: readonly VoidRow[];
+    readonly refunds: readonly RefundRow[];
+}
+
+/** Half away from zero, like every other amount the till rounds. */
+function ratio(amount: number, count: number): number {
+    return count > 0 ? Math.sign(amount) * Math.round(Math.abs(amount) / count) : 0;
+}
+
+function totalsOf(orders: number, covers: number, sales: number, refunded: number): Totals {
+    return { orders, covers, sales, refunded, net: sales - refunded, averageCheck: ratio(sales, orders), perCover: ratio(sales, covers) };
+}
+
+const bySales = (a: Bucket, b: Bucket) => b.sales - a.sales || a.name.localeCompare(b.name);
+
+export function foldReport(
+    rows: ReportRows,
+    range: ReportRange,
+    venue: SalesReport["venue"]
+): SalesReport {
+    const of = (dim: OrderGroupRow["dim"]) => rows.orders.filter((row) => row.dim === dim);
+    const total = of("total")[0] ?? { orders: 0, sales: 0, covers: 0 };
+    const hourly = new Map(of("hour").map((row) => [Number(row.key), row]));
+    const daily = new Map(of("day").map((row) => [row.key ?? "", row]));
+    const bucket = (row: OrderGroupRow): Bucket => ({ key: row.key, name: row.name ?? "", orders: row.orders, covers: row.covers, sales: row.sales });
+    const categories = new Map<string, { id: string | null; name: string | null; quantity: number; gross: number }>();
+    for (const product of rows.products) {
+        const id = product.categoryId;
+        const entry = categories.get(id ?? "") ?? { id, name: product.category, quantity: 0, gross: 0 };
+        entry.quantity += product.quantity;
+        entry.gross += product.gross;
+        categories.set(id ?? "", entry);
+    }
+    const refunds = rows.refunds.filter((r) => r.kind !== "reopen").reduce((sum, r) => sum + r.amount, 0);
+    const reopened = rows.refunds.filter((r) => r.kind === "reopen").reduce((sum, r) => sum + r.amount, 0);
+    const sum = <T>(list: readonly T[], pick: (row: T) => number) => list.reduce((acc, row) => acc + pick(row), 0);
+    return {
+        venue,
+        range: {
+            preset: range.preset,
+            zone: range.zone,
+            from: range.from,
+            to: range.to,
+            start: range.start.toISOString(),
+            end: range.end.toISOString(),
+            partial: range.partial,
+            compare: range.compare,
+            previous: { from: range.previous.from, to: range.previous.to, start: range.previous.start.toISOString(), end: range.previous.end.toISOString() }
+        },
+        totals: {
+            ...totalsOf(total.orders, total.covers, total.sales, refunds + reopened),
+            gross: sum(rows.products, (p) => p.gross),
+            discounts: sum(rows.adjustments.filter((a) => a.kind === "discount"), (a) => a.amount),
+            comps: sum(rows.adjustments.filter((a) => a.kind === "comp"), (a) => a.amount),
+            tips: sum(rows.methods, (m) => m.tips),
+            refunds,
+            reopened,
+            walkouts: rows.walkouts,
+            voids: { count: sum(rows.voids, (v) => v.count), amount: sum(rows.voids, (v) => v.amount) },
+            remakes: rows.remakes
+        },
+        previous: totalsOf(rows.previous.orders, rows.previous.covers, rows.previous.sales, rows.previous.refunded),
+        hours: Array.from({ length: 24 }, (_, hour) => ({ hour, orders: hourly.get(hour)?.orders ?? 0, sales: hourly.get(hour)?.sales ?? 0 })),
+        days: daysOf(range).map((day) => ({ day, orders: daily.get(day)?.orders ?? 0, covers: daily.get(day)?.covers ?? 0, sales: daily.get(day)?.sales ?? 0 })),
+        products: [...rows.products].sort((a, b) => b.gross - a.gross || b.quantity - a.quantity || a.name.localeCompare(b.name)),
+        categories: [...categories.values()].sort((a, b) => b.gross - a.gross || (a.name ?? "").localeCompare(b.name ?? "")),
+        waiters: of("waiter").map(bucket).sort(bySales),
+        tables: of("table").map(bucket).sort(bySales),
+        areas: of("area").map(bucket).sort(bySales),
+        methods: [...rows.methods].sort((a, b) => b.amount - a.amount),
+        adjustments: [...rows.adjustments].sort((a, b) => b.amount - a.amount),
+        voids: [...rows.voids].sort((a, b) => b.amount - a.amount),
+        refunds: [...rows.refunds].sort((a, b) => b.amount - a.amount)
+    };
+}
+
+/** Change against the earlier period in basis points (1000 = +10 %); null when there was nothing to compare with. */
+export function changeBp(now: number, before: number): number | null {
+    if (before === 0) return null;
+    return Math.round(((now - before) * 10_000) / Math.abs(before));
+}

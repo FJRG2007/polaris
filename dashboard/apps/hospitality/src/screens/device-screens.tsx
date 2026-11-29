@@ -7,6 +7,7 @@
  * work outside its role. Opened on the internet address it moves to a proven
  * LAN address of this Polaris on its own (`useMoveToLan`).
  */
+import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
 import { useHospitalityT } from "./i18n";
@@ -147,7 +148,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
     return (
         <ToastProvider>
             <DeviceGrants role={props.role}>
-            <div className={`flex min-h-dvh min-w-0 flex-col bg-background ${TOUCH_PAGE}`}>
+            <div className={`flex h-dvh min-w-0 flex-col bg-background ${TOUCH_PAGE}`}>
                 <nav className="flex min-w-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label={t("tabs.label")}>
                     {works.length > 1 ? works.map((x) => (
                         <Button key={x} className={TOUCH} variant={x === work ? "secondary" : "ghost"} aria-pressed={x === work} onClick={() => choose(x)}>
@@ -159,7 +160,16 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                     </span>
                 </nav>
                 <DegradedBanner />
-                {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : work === "display" ? <CustomerDisplay /> : <ServiceScreen manager={false} />}
+                {/* The screen is the window: the order's total and Send never scroll out of it; other work scrolls inside. */}
+                {work === "service" ? (
+                    <StaffGate>
+                        <ServiceScreen manager={false} />
+                    </StaffGate>
+                ) : (
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                        {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : <CustomerDisplay />}
+                    </div>
+                )}
             </div>
             </DeviceGrants>
         </ToastProvider>

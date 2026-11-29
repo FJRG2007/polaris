@@ -352,6 +352,7 @@ function createOrder(input: OpenOrderInput, actor: Actor) {
                     pickupNo,
                     covers: input.covers,
                     waiterId: actor.device ? null : actor.id,
+                    staffId: actor.staffId ?? null,
                     waiterName: actor.name,
                     updatedByName: actor.name,
                     taxIncluded: venue?.pricesIncludeTax ?? true,
@@ -740,7 +741,7 @@ export async function reassignOrders(input: HandoverInput, actor: Actor): Promis
 }
 
 async function handoverPerson(input: HandoverInput, actor: Actor): Promise<{ waiterId: string | null; staffId: string | null; name: string }> {
-    if (input.to.kind === "me") return { waiterId: actor.device ? null : actor.id, staffId: null, name: actor.name };
+    if (input.to.kind === "me") return { waiterId: actor.device ? null : actor.id, staffId: actor.staffId ?? null, name: actor.name };
     if (input.to.kind === "staff") {
         const person = await prisma.hospitalityStaff.findFirst({
             where: { id: input.to.id, venueId: input.venueId, active: true, role: { not: "kitchen" } },
@@ -861,6 +862,7 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                     venueId: order.venueId,
                     tableId: input.tableId,
                     waiterId: actor.device ? null : actor.id,
+                    staffId: actor.staffId ?? null,
                     waiterName: actor.name,
                     updatedByName: actor.name,
                     taxIncluded: order.taxIncluded,
