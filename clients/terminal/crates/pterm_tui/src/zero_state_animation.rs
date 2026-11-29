@@ -76,34 +76,48 @@ const MAX_INTERACTIVE_RADIANS_PER_SECOND: f64 =
     MAX_INTERACTIVE_REVOLUTIONS_PER_SECOND * std::f64::consts::TAU;
 const MOMENTUM_SETTLE_DURATION: Duration = Duration::from_secs(3);
 
-/// Approximate visible bounds of the bundled Polaris Terminal logo SVG.
-const SVG_MIN_X: f64 = 35.0;
-const SVG_MAX_X: f64 = 216.155;
-const SVG_MIN_Y: f64 = 25.5701;
-const SVG_MAX_Y: f64 = 170.489;
+/// Bounds of the star in the Polaris mark's 32x32 box
+/// (`dashboard/apps/web/public/icon.svg`, also `polaris-terminal-logo-light.svg`).
+const SVG_MIN_X: f64 = 3.0;
+const SVG_MAX_X: f64 = 29.0;
+const SVG_MIN_Y: f64 = 3.0;
+const SVG_MAX_Y: f64 = 29.0;
 
-/// The upper-right and lower-left faces from `polaris-terminal-logo-light.svg`.
-///
-/// Rounded corners are intentionally squared off: at terminal-cell resolution,
-/// preserving the diagonal cut and offset silhouette contributes much more to
-/// recognition than sub-cell corner curvature.
-const UPPER_FACE: &[(f64, f64)] = &[
-    (127.725, 25.5701),
-    (196.111, 25.5701),
-    (216.155, 46.2824),
-    (216.155, 126.695),
-    (196.111, 147.407),
-    (98.2486, 147.407),
-];
-const LOWER_FACE: &[(f64, f64)] = &[
-    (109.963, 48.652),
-    (54.8733, 48.652),
-    (35.0, 69.3643),
-    (35.0, 149.777),
-    (54.8733, 170.489),
-    (122.676, 170.489),
-    (125.395, 159.154),
-    (83.4561, 159.154),
+/// The Polaris star, its four quadratic edges sampled at eight points each.
+/// At terminal-cell resolution that is finer than any cell can show.
+const STAR: &[(f64, f64)] = &[
+    (16.000, 3.000),
+    (16.553, 5.303),
+    (17.413, 7.412),
+    (18.578, 9.328),
+    (20.050, 11.050),
+    (21.828, 12.578),
+    (23.913, 13.912),
+    (26.303, 15.053),
+    (29.000, 16.000),
+    (26.303, 16.947),
+    (23.913, 18.087),
+    (21.828, 19.422),
+    (20.050, 20.950),
+    (18.578, 22.672),
+    (17.413, 24.587),
+    (16.553, 26.697),
+    (16.000, 29.000),
+    (15.447, 26.697),
+    (14.588, 24.587),
+    (13.422, 22.672),
+    (11.950, 20.950),
+    (10.172, 19.422),
+    (8.088, 18.087),
+    (5.697, 16.947),
+    (3.000, 16.000),
+    (5.697, 15.053),
+    (8.088, 13.912),
+    (10.172, 12.578),
+    (11.950, 11.050),
+    (13.422, 9.328),
+    (14.588, 7.412),
+    (15.447, 5.303),
 ];
 
 #[derive(Clone, Copy)]
@@ -1459,7 +1473,7 @@ fn bool_as_scalar(value: bool) -> f64 {
 fn pterm_logo_contains(x: f64, y: f64) -> bool {
     let svg_x = SVG_MIN_X + (x + 1.0) * 0.5 * (SVG_MAX_X - SVG_MIN_X);
     let svg_y = SVG_MIN_Y + (y + 1.0) * 0.5 * (SVG_MAX_Y - SVG_MIN_Y);
-    point_in_polygon(svg_x, svg_y, UPPER_FACE) || point_in_polygon(svg_x, svg_y, LOWER_FACE)
+    point_in_polygon(svg_x, svg_y, STAR)
 }
 
 fn point_in_polygon(x: f64, y: f64, polygon: &[(f64, f64)]) -> bool {
