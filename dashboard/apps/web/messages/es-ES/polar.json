@@ -533,7 +533,8 @@
             "useTranscribed": "Usar voz por transcripción",
             "failed": "La voz en directo no se ha conectado. Reinténtalo o usa la voz por transcripción.",
             "noKey": "La voz en directo necesita una clave propia que hable en directo, como OpenAI, Google o ElevenLabs.",
-            "notSaved": "Una parte de esta llamada no se ha podido guardar en el chat."
+            "notSaved": "Una parte de esta llamada no se ha podido guardar en el chat.",
+            "timeLimit": "La llamada terminó tras una hora, lo máximo que puede durar. Vuelve a empezarla para seguir hablando."
         },
         "transcribed": {
             "label": "Voz por transcripción: más lenta. Conecta un proveedor con voz en directo para una conversación real.",

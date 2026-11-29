@@ -9,8 +9,8 @@
  */
 
 import { readGrant } from "@/lib/polar/live-link";
-import { beforeEach, describe, expect, it } from "vitest";
-import { liveVoiceProvider } from "@/lib/polar/live-voice";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ELEVENLABS_CALL_SECONDS, liveVoiceProvider } from "@/lib/polar/live-voice";
 import type { LiveAudio, LiveSocket } from "@/lib/polar/gemini-live-link";
 import { initiationMessage, openElevenLabsLink, pcmRate } from "@/lib/polar/elevenlabs-live-link";
 import { ASK_POLAR_TOOL, EMPTY_LEDGER, ledgerStep, type LiveEvent, type LiveGrant } from "@/lib/polar/live-voice";
@@ -75,6 +75,12 @@ describe("mintElevenLabsCall", () => {
         expect(agent.name).toBe(ELEVENLABS_AGENT_NAME);
         expect(agent.conversation_config.agent.prompt.tool_ids).toEqual(["tool_new"]);
         expect(agent.conversation_config.agent.prompt.tools).toBeUndefined();
+        // ElevenLabs ends a call at 600 s unless the agent says otherwise
+        // (60-7200 accepted, elevenlabs.io/docs/eleven-agents/customization/conversation-flow).
+        expect(agent.conversation_config.conversation.max_duration_seconds).toBe(ELEVENLABS_CALL_SECONDS);
+        expect(ELEVENLABS_CALL_SECONDS).toBeGreaterThan(600);
+        expect(ELEVENLABS_CALL_SECONDS).toBeLessThanOrEqual(7200);
+        expect(ELEVENLABS_AGENT_NAME).not.toBe("Polar live call v1");
         expect(agent.platform_settings.overrides.conversation_config_override.agent).toEqual({ language: true, prompt: { prompt: true } });
         expect(sent[4]!.url).toContain("agent_id=agent_new");
         expect(JSON.stringify(sent.map((entry) => entry.body))).not.toContain("xi-fixture");
@@ -280,6 +286,20 @@ describe("openElevenLabsLink", () => {
         await second.deliver(metadata());
         second.socket.onclose?.({});
         expect(second.link.snapshot()).toMatchObject({ phase: "failed", error: "failed" });
+    });
+
+    it("says the call reached its time limit when ElevenLabs ends it there", async () => {
+        const start = Date.now();
+        const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+        try {
+            const call = await opened();
+            await call.deliver(metadata());
+            clock.mockReturnValue(start + ELEVENLABS_CALL_SECONDS * 1000);
+            call.socket.onclose?.({});
+            expect(call.link.snapshot()).toMatchObject({ phase: "failed", error: "time_limit" });
+        } finally {
+            clock.mockRestore();
+        }
     });
 
     it("pairs what was heard with the reply, even when the reply comes first", async () => {

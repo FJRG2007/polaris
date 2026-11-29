@@ -38,6 +38,14 @@ import { z } from "zod";
  *   Last: its key is a speech key, never the provider of the chat's model.
  */
 export const LIVE_VOICE_PROVIDERS = ["openai", "google-ai", "elevenlabs"] as const;
+
+/**
+ * Longest an ElevenLabs call runs before ElevenLabs ends it. Its default is
+ * 600 s; 60-7200 are accepted
+ * (elevenlabs.io/docs/eleven-agents/customization/conversation-flow). An hour,
+ * as long as an OpenAI realtime session lasts, so the providers end alike.
+ */
+export const ELEVENLABS_CALL_SECONDS = 3600;
 export type LiveVoiceProvider = (typeof LIVE_VOICE_PROVIDERS)[number];
 
 /**

@@ -533,7 +533,8 @@
             "useTranscribed": "Use voice by transcription",
             "failed": "Live voice didn't connect. Try again, or use voice by transcription.",
             "noKey": "Live voice needs a key of your own that can talk live, such as OpenAI, Google or ElevenLabs.",
-            "notSaved": "Part of this call couldn't be saved to the chat."
+            "notSaved": "Part of this call couldn't be saved to the chat.",
+            "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking."
         },
         "transcribed": {
             "label": "Voice by transcription: slower. Connect a provider with live voice for a real conversation.",

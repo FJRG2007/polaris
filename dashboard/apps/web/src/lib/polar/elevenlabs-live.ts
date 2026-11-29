@@ -26,13 +26,14 @@
 
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { ASK_POLAR_TOOL, type LiveGrant } from "@/lib/polar/live-voice";
+import { ASK_POLAR_TOOL, ELEVENLABS_CALL_SECONDS, type LiveGrant } from "@/lib/polar/live-voice";
 import { ASK_POLAR_DEFINITION, liveInstructions } from "@/lib/polar/voice-realtime";
 
 export const ELEVENLABS_API = "https://api.elevenlabs.io";
 /** The stored agent's name, how it is found again. Versioned: an agent made
- *  to another shape is left alone, never reused. */
-export const ELEVENLABS_AGENT_NAME = "Polar live call v1";
+ *  to another shape is left alone, never reused. v2: calls run an hour, not
+ *  ElevenLabs' default ten minutes. */
+export const ELEVENLABS_AGENT_NAME = "Polar live call v2";
 /** How long a signed URL may be used to start the conversation. */
 const OPEN_SECONDS = 15 * 60;
 /** How long `ask_polar` may take before ElevenLabs gives up on it (1-120). */
@@ -120,7 +121,8 @@ export function agentConfig(toolId: string) {
                 first_message: "",
                 language: "en",
                 prompt: { prompt: liveInstructions(null), tool_ids: [toolId] }
-            }
+            },
+            conversation: { max_duration_seconds: ELEVENLABS_CALL_SECONDS }
         },
         platform_settings: {
             overrides: { conversation_config_override: { agent: { language: true, prompt: { prompt: true } } } }

@@ -28,7 +28,8 @@ import {
 export const REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 
 export type RealtimePhase = "connecting" | "live" | "failed" | "closed";
-export type RealtimeError = "no_key" | "mic_denied" | "failed" | "rate_limited";
+/** `time_limit`: the provider ended a call that ran as long as it may. */
+export type RealtimeError = "no_key" | "mic_denied" | "failed" | "rate_limited" | "time_limit";
 
 export interface RealtimeSnapshot {
     readonly phase: RealtimePhase;

@@ -25,7 +25,7 @@
  */
 
 import { LIVE_INPUT_RATE, resampleChunk } from "@/lib/polar/pcm";
-import { ASK_POLAR_TOOL, type LiveGrant } from "@/lib/polar/live-voice";
+import { ASK_POLAR_TOOL, ELEVENLABS_CALL_SECONDS, type LiveGrant } from "@/lib/polar/live-voice";
 import { browserAudio, frameText, record, type LiveAudio, type LiveSocket } from "@/lib/polar/gemini-live-link";
 import { FAILED_OUTPUT, type RealtimeChannel, type RealtimeError, type RealtimeLink, type RealtimeSnapshot } from "@/lib/polar/realtime-link";
 
@@ -72,6 +72,8 @@ export function openElevenLabsLink(
     let audio: LiveAudio | null = null;
     let socket: LiveSocket | null = null;
     let ready = false;
+    /** When the call went live, to tell its time limit from a dropped socket. */
+    let liveAt = 0;
     let inputRate = LIVE_INPUT_RATE;
     let outputRate = LIVE_INPUT_RATE;
     /** The newest interruption: audio up to it belongs to the reply that was cut. */
@@ -153,6 +155,7 @@ export function openElevenLabsLink(
                 inputRate = input;
                 outputRate = output;
                 ready = true;
+                liveAt = Date.now();
                 set({ phase: "live" });
                 return;
             }
@@ -243,7 +246,10 @@ export function openElevenLabsLink(
         next.onclose = () => {
             if (closed || socket !== next) return;
             socket = null;
-            fail("failed");
+            // ElevenLabs closes a call that reached the agent's limit; a few
+            // seconds early still counts, a drop before then is a failure.
+            const ran = ready ? Date.now() - liveAt : 0;
+            fail(ran >= (ELEVENLABS_CALL_SECONDS - 30) * 1000 ? "time_limit" : "failed");
         };
     };
 

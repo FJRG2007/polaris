@@ -329,6 +329,8 @@ function LiveCallView({
               ? t("voice.micDenied")
               : state.error === "rate_limited"
                 ? t("voice.errors.rate_limited")
+                : state.error === "time_limit"
+                  ? t("voice.live.timeLimit")
                 : state.error
                   ? t("voice.live.failed")
                   : null;
