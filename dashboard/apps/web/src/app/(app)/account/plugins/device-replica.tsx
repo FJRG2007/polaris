@@ -15,6 +15,7 @@ import { useDeviceActionOptions } from "./plugin-actions";
 import { declaresLook, ScreenPreview } from "./plugin-look";
 import { cn, Input, Select, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { PluginLevels, PluginLive } from "@/lib/device-plugins-client";
 import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
     PLUGIN_ACTIONS,
@@ -135,15 +136,19 @@ interface ReplicaProps {
     readonly manifest: PluginManifest;
     readonly layout: ReplicaLayout;
     readonly values: Values;
+    /** What the device shows now, followed live; null before it shows anything. */
+    readonly live?: PluginLive | null;
+    /** What each channel plays now, while the page is seen. */
+    readonly levels?: PluginLevels | null;
     readonly locale: string;
     /** Several settings at once, saved together (a swap is two). */
     readonly onChange: (patch: Values) => void;
-    /** The setting's own picker, as the settings section draws it. */
-    readonly control: (setting: ReplicaSlot) => ReactNode;
+    /** The setting's own picker, as the settings section draws it (a knob's icon too). */
+    readonly control: (setting: PluginSetting) => ReactNode;
 }
 
 /** The device with its controls in place, the actions to drag onto them, and the selected control's pickers. */
-export function DeviceReplica({ manifest, layout, values, locale, onChange, control }: ReplicaProps) {
+export function DeviceReplica({ manifest, layout, values, live = null, levels = null, locale, onChange, control }: ReplicaProps) {
     const t = useTranslations("account");
     const extra = useDeviceActionOptions();
     const slots = useMemo(() => {
@@ -176,6 +181,13 @@ export function DeviceReplica({ manifest, layout, values, locale, onChange, cont
         const held = actionPickValue(value);
         return actionOptions(t, extra, value).find((option) => option.value === held)?.label ?? held;
     };
+
+    // What the device's action zone shows under each knob: a lit button's action, by name; nothing for one with none or one nobody knows.
+    const actionNames = layout.buttons.map((button) => {
+        const held = actionPickValue(Object.hasOwn(values, button.key) ? (values[button.key] ?? null) : button.default);
+        if (held === NONE) return "";
+        return actionOptions(t, extra, held).find((option) => option.value === held && option.label !== say(t, "action.missing"))?.label ?? "";
+    });
 
     const turnOptions = layout.knobs.find((knob) => knob.turn)?.turn?.options ?? [];
     const query = find.trim().toLowerCase();
@@ -263,6 +275,10 @@ export function DeviceReplica({ manifest, layout, values, locale, onChange, cont
         );
     };
 
+    // A selected knob's icon is set right beside it, not looked for further down the page.
+    const knobIndex = current ? layout.knobs.findIndex((knob) => knob.turn?.key === current.key || knob.press?.key === current.key) : -1;
+    const knobIcon = knobIndex === -1 ? null : (manifest.settings.find((setting) => setting.key === `knob${knobIndex + 1}Image` && setting.kind === "image") ?? null);
+
     const swapWith = current ? [...slots.values()].filter((other) => replicaDrop({ from: "slot", key: current.key }, other, slots, values) !== null) : [];
     const libraryTarget = current;
 
@@ -272,7 +288,7 @@ export function DeviceReplica({ manifest, layout, values, locale, onChange, cont
                 <div className="flex min-w-0 flex-col gap-4">
                     <div className="mx-auto flex w-full min-w-0 max-w-xl flex-col items-center gap-4 rounded-3xl border-2 border-border bg-muted p-4 sm:p-6">
                         {declaresLook(manifest) ? (
-                            <ScreenPreview manifest={manifest} values={values} names={layout.knobs.map((knob) => (knob.turn ? valueLabel(knob.turn) : ""))} />
+                            <ScreenPreview manifest={manifest} values={values} names={layout.knobs.map((knob) => (knob.turn ? valueLabel(knob.turn) : ""))} actions={actionNames} live={live} levels={levels} />
                         ) : (
                             <div aria-hidden className="aspect-[480/272] w-3/5 max-w-64 rounded-md border-2 border-border bg-foreground/85" />
                         )}
@@ -320,6 +336,14 @@ export function DeviceReplica({ manifest, layout, values, locale, onChange, cont
                                     />
                                 ) : null}
                             </div>
+                            {knobIcon ? (
+                                <div className="flex min-w-0 flex-col gap-1.5">
+                                    <p className={cn(settingType.small, "truncate text-foreground-subtle")} title={pluginText(knobIcon.label, locale)}>
+                                        {pluginText(knobIcon.label, locale)}
+                                    </p>
+                                    {control(knobIcon)}
+                                </div>
+                            ) : null}
                         </div>
                     ) : null}
                 </div>

@@ -197,6 +197,18 @@ impl Controller {
         }
     }
 
+    /// The names of the app's own actions, as JSON `{"custom:<id>": "name"}`
+    /// (`actions` in the app's `polaris.state` answer), for the action zone.
+    /// Anything not of that shape names nothing.
+    #[napi(catch_unwind)]
+    pub fn set_action_names(&mut self, names: String) {
+        let names = serde_json::from_str::<std::collections::HashMap<String, String>>(&names)
+            .unwrap_or_default();
+        if self.engine.set_action_names(names) {
+            self.repaint();
+        }
+    }
+
     /// Program keys of the running games the desktop's game detection found.
     #[napi(catch_unwind)]
     pub fn set_games(&mut self, keys: Vec<String>) {
@@ -207,6 +219,18 @@ impl Controller {
     #[napi(catch_unwind)]
     pub fn reset(&mut self) {
         self.engine.reset();
+    }
+
+    /// What each knob's channel plays at this instant, 0-100 or `null`, as
+    /// JSON (`[42,null,7,80]`): the operating system's peak meters, a cheap
+    /// read; the sessions behind them are the kept ones (a second old at most).
+    #[napi(catch_unwind)]
+    pub fn levels_json(&mut self) -> napi::Result<String> {
+        let mixer = self.mixer()?;
+        let sessions = mixer.sessions().map_err(audio_error)?;
+        let peaks = mixer.peaks().map_err(audio_error)?;
+        let output = mixer.output_peak().map_err(audio_error)?;
+        json(&self.engine.levels(&sessions, &peaks, output))
     }
 
     /// The apps playing audio now, as `Session[]` JSON.
@@ -252,6 +276,21 @@ impl Controller {
         }
         Ok(actions)
     }
+}
+
+/// What each knob shows on the screen now (`{"knobs":[{"label","volume","muted"}]}`),
+/// for the plugin's page to follow live; `null` before the first page.
+#[napi(catch_unwind)]
+pub fn latest_screen_json() -> String {
+    let Some(latest) = screen::latest() else {
+        return "null".to_owned();
+    };
+    let knobs: Vec<serde_json::Value> = latest
+        .knobs
+        .iter()
+        .map(|knob| serde_json::json!({ "label": knob.label, "volume": knob.volume, "muted": knob.muted }))
+        .collect();
+    serde_json::json!({ "knobs": knobs }).to_string()
 }
 
 /// One read of the system's media session, on a worker thread: the
