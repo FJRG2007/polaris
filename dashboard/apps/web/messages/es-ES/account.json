@@ -439,7 +439,13 @@
                 "family": "Familia",
                 "administration": "Administración",
                 "polar": "Polar",
-                "terminal": "Terminal"
+                "terminal": "Terminal",
+                "automations": "Automatismos",
+                "translate": "Traducir",
+                "statusPages": "Estado",
+                "hospitality": "Hostelería",
+                "games": "Juegos",
+                "databases": "Datos"
             },
             "levelOf": "Acceso a {group}",
             "level": {
