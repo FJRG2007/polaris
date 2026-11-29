@@ -234,3 +234,13 @@ describe("tenders and tips copy", () => {
         expect(es.refund.tipBack).toContain("también");
     });
 });
+
+describe("tips offered at payment", () => {
+    it("keeps the 5% and 10% of before for a venue that says nothing about tips, and follows the setting otherwise", () => {
+        expect(tenders.offeredTips({})).toEqual([5, 10]);
+        expect(tenders.offeredTips({ tipsEnabled: true, tipPercents: [5, 10] })).toEqual([5, 10]);
+        expect(tenders.offeredTips({ tipsEnabled: true, tipPercents: [15, 5, 10] })).toEqual([5, 10, 15]);
+        expect(tenders.offeredTips({ tipsEnabled: false, tipPercents: [5, 10] })).toEqual([]);
+        expect(tenders.offeredTips(null)).toEqual([5, 10]);
+    });
+});

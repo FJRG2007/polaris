@@ -62,10 +62,13 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const [caps, setCaps] = useState<Record<LimitRole, string>>(
         () => Object.fromEntries(LIMIT_ROLES.map((r) => [r, v.discountLimits[r] ? rateText(v.discountLimits[r]) : ""])) as Record<LimitRole, string>
     );
-    const [tenders, setTenders] = useState<Tender[]>(v.tenders);
-    const [savedTenders] = useState<ReadonlySet<string>>(() => new Set(v.tenders.map((x) => x.id)));
-    const [tipsEnabled, setTipsEnabled] = useState(v.tipsEnabled);
-    const [tipText, setTipText] = useState(v.tipPercents.join(", "));
+    // A venue drawn from what an older server sent has no payment settings: they are neither shown nor saved,
+    // so a save from it never switches off the tips the venue has.
+    const payments = Array.isArray(v.tenders) && typeof v.tipsEnabled === "boolean" && Array.isArray(v.tipPercents);
+    const [tenders, setTenders] = useState<Tender[]>(payments ? v.tenders : []);
+    const [savedTenders] = useState<ReadonlySet<string>>(() => new Set(tenders.map((x) => x.id)));
+    const [tipsEnabled, setTipsEnabled] = useState(payments && v.tipsEnabled);
+    const [tipText, setTipText] = useState(payments ? v.tipPercents.join(", ") : "");
     const tipPercents = typedPercents(tipText);
     const start: TaxRates = v.taxRates ?? (v.country ? {} : presetFor(v.country || detected).rates);
     const [rates, setRates] = useState<Record<TaxClass, string>>(
@@ -117,10 +120,14 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                             voidReasons,
                             compReasons,
                             discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
-                            tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
-                            tipsEnabled,
-                            // Tips off and the field left half typed: the venue keeps the ones it had.
-                            tipPercents: tipPercents ?? v.tipPercents,
+                            ...(payments
+                                ? {
+                                      tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
+                                      tipsEnabled,
+                                      // Tips off and the field left half typed: the venue keeps the ones it had.
+                                      tipPercents: tipPercents ?? v.tipPercents
+                                  }
+                                : {}),
                             taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
                         }),
                     t("errors.saveFailed")
@@ -201,8 +208,12 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                     ))}
                 </div>
             </fieldset>
-            <TendersEditor value={tenders} saved={savedTenders} onChange={setTenders} />
-            <TipsEditor enabled={tipsEnabled} percents={tipText} valid={tipPercents !== null} onEnabled={setTipsEnabled} onPercents={setTipText} />
+            {payments ? (
+                <>
+                    <TendersEditor value={tenders} saved={savedTenders} onChange={setTenders} />
+                    <TipsEditor enabled={tipsEnabled} percents={tipText} valid={tipPercents !== null} onEnabled={setTipsEnabled} onPercents={setTipText} />
+                </>
+            ) : null}
             <ManagersPanel venueId={v.id} />
             <PrintersPanel venueId={v.id} />
         </FormDialog>

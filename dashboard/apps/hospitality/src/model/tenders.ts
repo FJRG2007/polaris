@@ -168,3 +168,17 @@ export function typedPercents(text: string): number[] | null {
     const parsed = tipPercentList.safeParse(parts.map(Number));
     return parsed.success && parsed.data.length === parts.length ? parsed.data : null;
 }
+
+/** What every venue offered at payment before tips were a setting. */
+export const LEGACY_TIP_PERCENTS = [5, 10] as const;
+
+/**
+ * The tips a pay screen offers: none with tips off, the venue's own with them
+ * on, and - for a venue not loaded yet or drawn from what an older server
+ * sent, which says nothing about tips - the 5% and 10% every venue offered then.
+ */
+export function offeredTips(venue: { tipsEnabled?: boolean; tipPercents?: readonly number[] } | null | undefined): number[] {
+    if (venue?.tipsEnabled === false) return [];
+    if (venue?.tipsEnabled === undefined) return [...LEGACY_TIP_PERCENTS];
+    return readTipPercents(venue?.tipPercents);
+}

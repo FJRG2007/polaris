@@ -24,6 +24,7 @@ import { allergenClash, type Allergen } from "../model/allergens";
 import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
+import { offeredTips } from "../model/tenders";
 import { COURSE_KEYS, courseKey, firesNow, nextCourse } from "../model/courses";
 import { minutesSince } from "../model/floor";
 import { useDeviceCan } from "./device-grants";
@@ -851,7 +852,7 @@ function OrderPanel(props: {
                     cashRounding={venue?.cashRoundingCents ?? 0}
                     country={venue?.country ?? ""}
                     tenders={venue?.tenders ?? []}
-                    tipPercents={venue?.tipsEnabled ? (venue.tipPercents ?? []) : []}
+                    tipPercents={offeredTips(venue)}
                     onClose={() => { setPaying(false); props.onChanged(); }}
                     onPaid={(ticketNo, printed) => {
                         const orderId = props.order!.id;

@@ -23,7 +23,7 @@ import { PaidChecks } from "./paid-checks";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { offersBizum } from "../model/till-schemas";
-import { givesChange, methodLabel, tenderMethod, tipFor, type Tender } from "../model/tenders";
+import { givesChange, methodLabel, offeredTips, tenderMethod, tipFor, type Tender } from "../model/tenders";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
 import { ReasonPicker } from "./reason-picker";
@@ -155,7 +155,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     cashRounding={venue.cashRoundingCents}
                     country={venue.country ?? ""}
                     tenders={venue.tenders ?? []}
-                    tipPercents={venue.tipsEnabled ? (venue.tipPercents ?? []) : []}
+                    tipPercents={offeredTips(venue)}
                     onClose={() => { setCollecting(null); load(); }}
                     onPaid={(ticketNo, printed) => {
                         const orderId = collecting.id;
