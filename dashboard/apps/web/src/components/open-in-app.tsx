@@ -51,7 +51,12 @@ async function decideHandoff(): Promise<boolean> {
         navigation: load.type,
         tried: false
     });
-    if (!outside || triedHere()) return false;
+    // Marked on every page this tab shows, not only on one reached from outside: a
+    // tab already in use here that comes back from another site is a flow
+    // returning to it (connecting an account, a provider's sign-in), which
+    // finishes where it started rather than in an app.
+    const tried = triedHere();
+    if (!outside || tried) return false;
     try {
         const response = await fetch("/api/account/app-links", { cache: "no-store" });
         const answer = (response.ok ? await response.json() : null) as {
