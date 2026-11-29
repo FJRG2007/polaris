@@ -3,43 +3,33 @@ use std::sync::{Arc, Mutex};
 use ::settings::{Setting, ToggleableSetting};
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::vec2f;
 use pterm_core::channel::{Channel, ChannelState};
 use pterm_core::context_flag::ContextFlag;
-use pterm_core::features::FeatureFlag;
-use pterm_core::ui::icons::Icon;
 use pterm_errors::{report_error, report_if_error};
 #[cfg(not(target_family = "wasm"))]
 use pterm_server_client::iap::{IapCredentialsState, IapManager, IapManagerEvent};
-use ptermui::assets::asset_cache::AssetSource;
 use ptermui::elements::{
-    Align, Border, CacheOption, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-    Element, Empty, Flex, Image, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
-    Radius, Shrinkable, Text,
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Empty, Flex, MouseStateHandle,
+    ParentElement, Shrinkable, Text,
 };
-use ptermui::fonts::Weight;
 use ptermui::keymap::ContextPredicate;
 use ptermui::platform::Cursor;
-use ptermui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use ptermui::ui_components::button::ButtonVariant;
 use ptermui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use ptermui::ui_components::switch::SwitchStateHandle;
 use ptermui::{
     Action, AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WeakViewHandle, id,
+    ViewHandle, id,
 };
 
 use super::search::SearchQuery;
 use super::settings_page::{
-    AdditionalInfo, HEADER_PADDING, LocalOnlyIconState, MatchData, PageTitle, PageType,
-    SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, ToggleState, render_body_item,
-    render_customer_type_badge,
+    AdditionalInfo, LocalOnlyIconState, MatchData, PageTitle, PageType, SettingsPageMeta,
+    SettingsPageViewHandle, SettingsWidget, ToggleState, render_body_item,
 };
-use super::{
-    SettingsAction, SettingsSection, ToggleSettingActionPair, flags, plan_header_presentation,
-};
+use super::{SettingsAction, SettingsSection, ToggleSettingActionPair, flags};
 use crate::appearance::Appearance;
 use crate::auth::auth_manager::{AuthManager, LoginGatedFeature};
-use crate::auth::auth_state::AuthState;
 use crate::auth::auth_view_modal::AuthViewVariant;
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::autoupdate::{self, AutoupdateStage, AutoupdateState};
@@ -54,10 +44,8 @@ use crate::settings::cloud_preferences::CloudPreferencesSettings;
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::CustomerType;
 use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
-const PHOTO_SIZE: f32 = 40.;
 const REGULAR_TEXT_FONT_SIZE: f32 = 12.;
 const VERTICAL_MARGIN: f32 = 24.;
 const LOG_OUT_TEXT: &str = "Log out";
@@ -179,9 +167,7 @@ pub enum MainSettingsPageEvent {
 }
 
 pub struct MainSettingsPageView {
-    self_handle: WeakViewHandle<Self>,
     page: PageType<Self>,
-    auth_state: Arc<AuthState>,
     /// The Polaris address the person signs in with.
     #[cfg(feature = "local_fs")]
     polaris_address: ViewHandle<EditorView>,
@@ -317,8 +303,6 @@ impl View for MainSettingsPageView {
 
 impl MainSettingsPageView {
     pub fn new(ctx: &mut ViewContext<MainSettingsPageView>) -> Self {
-        let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
-
         let autoupdate_state_handle = AutoupdateState::handle(ctx);
         ctx.observe(
             &autoupdate_state_handle,
@@ -372,9 +356,7 @@ impl MainSettingsPageView {
         let page = PageType::new_uncategorized(widgets, Some(PageTitle::new("Account")));
 
         MainSettingsPageView {
-            self_handle: ctx.handle(),
             page,
-            auth_state,
             #[cfg(feature = "local_fs")]
             polaris_address,
         }

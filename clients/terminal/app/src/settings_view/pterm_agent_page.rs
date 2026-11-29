@@ -28,9 +28,9 @@ use pterm_editor::editor::NavigationKey;
 use pterm_errors::report_if_error;
 use ptermui::elements::{
     Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-    Empty, Expanded, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, HyperlinkLens,
-    HyperlinkUrl, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
-    ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
+    Empty, Expanded, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, HyperlinkUrl,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
 };
 use ptermui::fonts::{Properties, Weight};
 use ptermui::keymap::{ContextPredicate, Keystroke};
@@ -4799,7 +4799,6 @@ struct ApiKeysWidget {
     grok_disconnect_button: ViewHandle<ActionButton>,
 
     can_use_pterm_credits_for_fallback: SwitchStateHandle,
-    upgrade_highlight_index: HighlightedHyperlink,
 
     description_learn_more_index: HighlightedHyperlink,
 }
@@ -5023,7 +5022,6 @@ impl ApiKeysWidget {
             grok_disconnect_button,
 
             can_use_pterm_credits_for_fallback: Default::default(),
-            upgrade_highlight_index: Default::default(),
 
             description_learn_more_index: Default::default(),
         }

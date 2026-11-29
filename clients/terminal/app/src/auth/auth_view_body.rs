@@ -407,9 +407,7 @@ impl AuthViewBody {
             AuthViewVariant::HitDriveObjectLimitCloseable => {
                 "To create more objects in Polaris Terminal Drive, sign in to your Polaris."
             }
-            AuthViewVariant::ShareRequirementCloseable => {
-                "To share, sign in to your Polaris."
-            }
+            AuthViewVariant::ShareRequirementCloseable => "To share, sign in to your Polaris.",
             _ => "",
         };
 

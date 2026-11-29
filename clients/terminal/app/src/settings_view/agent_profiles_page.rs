@@ -2,9 +2,8 @@
 //!
 //! Owns the agent execution profiles and everything hanging off them: the
 //! per-profile permission dropdowns, the allow/denylist editors, the model
-//! pickers and the context-window control, plus the AI credit usage summary.
+//! pickers and the context-window control.
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -61,7 +60,6 @@ use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::ai::paths::host_native_absolute_path;
 use crate::ai::{AIRequestUsageModel, AIRequestUsageModelEvent};
 use crate::appearance::Appearance;
-use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::{AuthManager, LoginGatedFeature};
 use crate::auth::auth_view_modal::AuthViewVariant;
 use crate::cloud_object::GenericStringObjectFormat::Json;
@@ -75,7 +73,6 @@ use crate::settings::{
     CodebaseContextEnabled,
 };
 use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
-use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
 use crate::util::bindings;
 use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
@@ -925,7 +922,7 @@ impl AgentProfilesPageView {
         }
     }
 
-    fn build_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
+    fn build_page(_ctx: &mut ViewContext<Self>) -> PageType<Self> {
         // This page is multi-section: it renders its own subheader-sized
         // section titles inside each widget, so it gets no page-level title,
         // in either arm below.
