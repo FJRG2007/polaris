@@ -20,12 +20,12 @@ Status: **have** (before this change), **added** (this change), **not yet**
 | Background colour | `backgroundColor` (Stream Control has none: its background is a picture) | added |
 | Text colour | `textColor` | added |
 | VU meter colour | `accentColor`, for every knob's volume bar | added (one colour for all knobs, not one per knob) |
-| VU meter solid or gradient levels | - | not yet: the device draws a solid bar; a gradient needs the render path (`screen.rs`) |
+| VU meter solid or gradient levels | `barFill`: solid or a gradient, beside `meterStyle` picked from previews | have (0.1.28) |
 | Change the appearance of the VU meters and the action area | `labelSize` (knob name size) | have |
 | Track icon from a library or a custom 32 x 32 picture | `knob1Image`..`knob4Image`, cut square on the page, drawn at 40 x 40, contain or cover (`knobImageFit`) | added (custom image, or one of the page's icon gallery: search, categories, a color, drawn at the device's size; set from the selected knob on the drawing of the device) |
-| ON / OFF status icon (OFF shown while muted) | - | not yet: one picture per knob; a muted one turns the value and bar red instead |
+| ON / OFF status icon (OFF shown while muted) | `knob1OffImage`..`knob4OffImage`: a picture of its own while the knob is muted | have (0.1.28) |
 | Inactive source greyed | a dash when nothing it follows plays | have |
-| Track name, up to 10 characters | the name of what it follows (Calls, Music, ...) | not yet: no free-text setting kind |
+| Track name, up to 10 characters | `knob1Name`..`knob4Name` (`text` setting kind), else the name of what it follows | have (0.1.28) |
 | Action icon and name on the screen above each button | the action zone: each lit button's action name under its knob, on the device and on the page's drawing (call actions named by the plugin, custom and launcher actions by the app in `polaris.state` `actions`) | added (0.1.26, name only; no action icon yet) |
 | Volume shown for 1.5 s while turning | the volume is always shown | have |
 | Live preview while editing | the drawing of the device shows the look as it is changed | added |
@@ -41,15 +41,17 @@ Status: **have** (before this change), **added** (this change), **not yet**
 | Knob: one app, several apps on one knob | categories that follow calls, music, games, browser, system, other | have (by category; a hand-picked list is imported, not driven) |
 | Knob: output device | `output` | have |
 | Knob press: mute | have | have |
-| Mute all / selected / push-to-mute / solo / set a preset volume | - | not yet |
+| Mute all / selected / push-to-mute / solo / set a preset volume | device actions: mute all, solo, hold to mute, preset volume | have (0.1.28) |
 | Keyboard shortcut, open a web page, run a program | custom actions (hotkey on Windows, URL, file, program, macro, two states) | have |
-| Change page (two pages) | pages are imported and stored; the engine drives one | not yet |
-| Media play/pause, next, previous | imported and stored | not yet |
-| OBS / Streamlabs scenes, filters, record, stream, sound | - | not yet |
+| Change page (two pages) | a second page of knobs and buttons, switched by a device action | have (0.1.28) |
+| Media play/pause, next, previous | media keys (Windows through GSMTC, Linux through MPRIS) | have (0.1.28) |
+| OBS / Streamlabs scenes, filters, record, stream, sound | record, live, scene next/previous and source mute through obs-websocket 5 or Streamlabs Desktop | have (0.1.28; filters not yet) |
 | Discord mute and deafen | Polaris call mic and deafen | have (Polaris' own calls) |
 | Button LEDs: off / on / flashing by state | driven by the plugin from the action's state | have |
 | LED colour | - | not possible: the Stream 100's button LEDs have one colour |
-| Profiles | profiles that switch by call, meeting, game, app in front, or by hand | have |
+| Profiles | profiles that switch by call, meeting, game, app in front, or by hand | have (meeting and app in front on Windows) |
+| Export / import a profile | Export and Import on the profiles card: one profile to a `.polaris-profile.json` file and back as a new one; its custom actions arrive turned off | added (Polaris for desktop 0.1.148) |
+| Profiles in the account | profiles besides Default kept on the Polaris account, the same on every computer; a profile changed on two computers keeps both versions | added (Polaris for desktop 0.1.148; Stream Control has no account sync) |
 
 ## Settings and app
 

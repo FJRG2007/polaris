@@ -44,6 +44,7 @@ model User {
     translateHistory  TranslateHistory[]
     translateGlossaries TranslateGlossary[]
     translateKeepList TranslateKeepList?
+    devicePluginProfiles DevicePluginProfile[]
     polarToolGrants   PolarToolGrant[]
     polarChatCalls    PolarChatCall[]
     polarCommentCalls PolarCommentCall[]
@@ -18987,6 +18988,26 @@ model TranslateKeepList {
     updatedAt DateTime @updatedAt
 }
 
+// A device plugin's profile kept on the account (Polaris for desktop's
+// Stream 100 profiles), so every computer signed in to it has the same ones.
+// `revision` goes up by one on every change and a change made from an older
+// one is refused. A deleted profile keeps its row with no file, so the other
+// computers delete it too; those rows go after 180 days.
+model DevicePluginProfile {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    userId    String    @db.Uuid
+    user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    plugin    String
+    profileId String
+    revision  Int
+    file      Json?
+    deletedAt DateTime?
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+
+    @@unique([userId, plugin, profileId])
+}
+
 // A badge an administrator made for this instance: a name, a sentence and one
 // of the drawn icons. Staff is not one of these - it follows the admin role.
 model BadgeDefinition {
@@ -20378,6 +20399,9 @@ model HospitalityDevice {
     revokedAt   DateTime?
     createdById String?   @db.Uuid
     createdAt   DateTime  @default(now())
+    // The staff profile serving on it now (venue staffMode tap, pin or shift); null: the device itself.
+    staffId     String?   @db.Uuid
+    staffSince  DateTime?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
@@ -20498,6 +20522,32 @@ model HospitalityStaff {
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
     @@index([venueId, active])
+}
+
+// The menu's own trail: every bulk price change and import, who made it and what
+// it changed, so a change can be undone once. Append-only (a trigger refuses
+// updates and deletes); an undo is a row of its own pointing at what it reverts.
+model HospitalityCatalogChange {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    // prices, prices.undo, import.
+    kind      String
+    actorId   String?  @db.Uuid
+    actorName String   @default("")
+    // prices: { change, steps: [{ id, from, to }] }; import: the report.
+    payload   Json     @default("{}")
+    // Set on an undo; unique, so a change is undone once even when two people press Undo together.
+    revertsId String?  @unique @db.Uuid
+    at        DateTime @default(now())
+
+    @@index([at])
+}
+
+// The column match last used for a spreadsheet with these headers, from this program.
+model HospitalityImportMapping {
+    // "<source>:<hash of the folded header row>".
+    key       String   @id
+    columns   Json
+    updatedAt DateTime @updatedAt
 }
 
 // A receipt or kitchen printer the dashboard prints to (lib/receipt-print).

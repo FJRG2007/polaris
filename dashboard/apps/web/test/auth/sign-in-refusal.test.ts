@@ -29,6 +29,11 @@ describe("sign-in refusals", () => {
         expect(signInRefusal({ code: "SOMETHING_ELSE", status: 403 })).toBe("credentials");
     });
 
+    it("says the sign-in check refused the request, not the password", async () => {
+        expect(signInRefusal({ code: "CAPTCHA_REFUSED", status: 403 })).toBe("captcha");
+        expect(await refusalMessage("captcha", t)).toBe("captcha.refused");
+    });
+
     it("names the address sign-in works on", async () => {
         expect(await refusalMessage("address", t)).toBe("login.wrongAddress:http://polaris.local");
         expect(await refusalMessage("credentials", t)).toBe("login.invalid");

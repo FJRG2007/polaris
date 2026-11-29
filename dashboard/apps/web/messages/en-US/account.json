@@ -2792,6 +2792,30 @@
                 "add": "Add",
                 "remove": "Remove {app}",
                 "windowsOnly": "Only Polaris for desktop on Windows can tell this for now."
+            },
+            "transfer": {
+                "export": "Export",
+                "import": "Import",
+                "imported": "Profile imported. Its custom actions stay off until you turn them on below.",
+                "not-a-profile": "That file is not a Polaris profile.",
+                "other-plugin": "That profile is for another device.",
+                "full": "A plugin can have up to 16 profiles besides Default.",
+                "too-many-actions": "That profile brings more custom actions than there is room for.",
+                "too-big": "That file is too big for a profile.",
+                "failed": "The profile could not be saved or read."
+            },
+            "sync": {
+                "title": "On your account",
+                "hint": "Your profiles stay the same on every computer you sign in to. Default stays on each one.",
+                "busy": "Syncing...",
+                "done": "Up to date at {time}.",
+                "now": "Sync now",
+                "copies": "{count, plural, one {A profile changed here and on another computer, so both versions are kept.} other {# profiles changed here and on another computer, so both versions are kept.}}",
+                "error": {
+                    "offline": "Polaris could not be reached. Your profiles are safe here and sync next time.",
+                    "app": "This app could not hand over its profiles. Try again, or update Polaris for desktop.",
+                    "account": "Your account did not answer. Your profiles are safe here and sync next time."
+                }
             }
         },
         "action": {
@@ -2962,7 +2986,10 @@
                 "title": "Delete \"{name}\"?",
                 "hint": "Buttons that run it will do nothing.",
                 "confirm": "Delete"
-            }
+            },
+            "importedOff": "Imported - off",
+            "turnOn": "Turn on",
+            "disabledRun": "This action came with an imported profile. Turn it on first."
         },
         "replica": {
             "library": "Actions",
@@ -2975,7 +3002,8 @@
             "noMatch": "No action matches.",
             "press": "Press",
             "swap": "Swap with",
-            "holds": "{name}: {value}"
+            "holds": "{name}: {value}",
+            "page": "Page {index} of {count}, as on the device"
         },
         "look": {
             "choose": "Choose image",

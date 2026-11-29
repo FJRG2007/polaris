@@ -437,6 +437,15 @@ const pluginLiveSchema = z.object({
         .array(z.object({ group: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), tone: z.enum(["ok", "busy", "warn", "error"]), text: z.string().trim().min(1).max(200) }))
         .max(8)
         .optional()
+        .catch(undefined),
+    /** The page its controls are on, once it has more than one; `slots` names the setting each control runs from there (an app older than pages sends none). */
+    page: z
+        .object({
+            index: z.number().int().min(0).max(7),
+            count: z.number().int().min(2).max(8),
+            slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
+        })
+        .optional()
         .catch(undefined)
 });
 

@@ -1,24 +1,23 @@
 name: CI
 
-# Also callable, so dashboard-publish.yml can gate the host-daemon image on it
-# rather than publishing whatever the last commit happened to leave behind.
+# Also callable, so dashboard-publish.yml can gate each daemon image on the crate
+# it ships rather than publishing whatever the last commit happened to leave behind.
 
 on:
   # Only when something it actually checks changed. This used to run on every
   # push, so a dashboard-only commit paid for a full clippy and cargo test of the
   # whole workspace before failing to say anything about itself. workflow_call is
-  # deliberately unfiltered: dashboard-publish.yml gates its image on this, and a
+  # deliberately unfiltered: dashboard-publish.yml gates its images on this, and a
   # gate that skips itself is not a gate.
   #
-  # Not on main, for the reason dashboard-ci.yml is not either: the publish calls
-  # this workflow, both instances land in the concurrency group below, and with
-  # cancellation off on main the called one waited out the standalone one and then
-  # repeated it - four minutes before the daemon image could start building. The
-  # call is the run there. A push to main touching only
-  # `rust-toolchain.toml` (which the publish does not watch, since the daemon
-  # does not depend on it) gets no run; it was checked on its pull request.
+  # On main too. The publish calls this once per daemon, scoped to that daemon's
+  # crate (`crate` below), so a test failure in a device plugin's crate no longer
+  # holds the dashboard image back - on 2026-11-27 a `polaris-stream100` manifest
+  # test did exactly that. The whole workspace is still checked on main, here, as
+  # its own run that gates no image. The concurrency group carries the workflow
+  # name and the crate, so this run and the publish's calls never queue behind or
+  # replace one another.
   push:
-    branches-ignore: [main]
     paths:
       - "crates/**"
       - "vendor/**"
@@ -37,13 +36,23 @@ on:
       - ".github/scripts/tunnel-inputs.py"
       - ".github/workflows/ci.yml"
   workflow_call:
+    inputs:
+      crate:
+        description: "Check only this workspace crate (fmt, clippy and tests). Empty checks the whole workspace."
+        type: string
+        default: ""
 
 # A superseded run is stopped on a branch, and left to finish on the default one.
 # GitHub records a cancelled run as a failure against its commit - a red mark on
 # work that was fine - and main's history is the one people read. Elsewhere nobody
 # is looking at the superseded commit, so the runner is worth more than the mark.
+#
+# Keyed by workflow and crate as well as ref: inside a publish run `github.workflow`
+# is the publish's name, so the calls there never share a queue with this
+# workflow's own run on the same ref - sharing one let a pending run replace the
+# other, which reads as a cancelled gate and a dashboard that is never tagged.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ inputs.crate || 'all' }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -63,13 +72,32 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+        with:
+          # A scoped call builds a different set of artifacts; keep it out of the
+          # whole-workspace cache. Empty is the same key as before.
+          key: ${{ inputs.crate }}
+      # Which packages: the one crate a publish asked for, or the whole workspace.
+      - name: Select the crate
+        id: scope
+        env:
+          CRATE: ${{ inputs.crate }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CRATE" ]; then
+            { echo "fmt=--all"; echo "clippy="; echo "test=--all"; } >> "$GITHUB_OUTPUT"
+          elif [[ "$CRATE" =~ ^[a-z0-9_-]+$ ]]; then
+            { echo "fmt=-p $CRATE"; echo "clippy=-p $CRATE"; echo "test=-p $CRATE"; } >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::not a crate name: $CRATE"
+            exit 1
+          fi
       # Instant, and the failure people hit most: run it before anything compiles.
-      - run: cargo fmt --all -- --check
+      - run: cargo fmt ${{ steps.scope.outputs.fmt }} -- --check
       # `--all-targets` compiles the tests too, so `cargo test` below reuses that
       # work rather than starting its own build. Same flags as before: this is
       # about how long the gates take, not about which code they accept.
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test --all
+      - run: cargo clippy ${{ steps.scope.outputs.clippy }} --all-targets -- -D warnings
+      - run: cargo test ${{ steps.scope.outputs.test }}
 
   # A dashboard names the tunnel daemon's image by the crate's version and hosts
   # pull it only when it is missing, so a published version never changes. A pull
