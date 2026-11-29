@@ -21,13 +21,18 @@ import type { ResolvedModel } from "@/lib/polar/models";
 import { agentPrompt } from "@/lib/polar/agents/shared";
 import { foundInSteps } from "@/lib/polar/tool-relevance";
 import { classifyProviderFailure, failureLogLine } from "@/lib/polar/provider-failure";
-import { admitSubagent, releaseSubagent, takeSteers } from "@/lib/polar/subagents/registry";
+import { admitSubagent, liveIds, releaseSubagent, takeSteers } from "@/lib/polar/subagents/registry";
 import {
+    admissionOf,
     createSubagentRun,
+    dropRefusedRun,
     endSubagentRun,
+    HEARTBEAT_MS,
     resumableRun,
-    saveSubagentProgress
+    saveSubagentProgress,
+    touchRuns
 } from "@/lib/polar/subagents/store";
+import type { AgentBudget } from "@/lib/polar/subagents/sizing";
 import { findSubagentType, type SubagentType } from "@/lib/polar/subagents/types";
 import { scopedTools, scopedToolNames, type ApprovalRule } from "@/lib/polar/subagents/tools";
 import * as shared from "@/lib/polar/subagents/shared";
@@ -54,9 +59,36 @@ export interface SubagentHost {
     spent: (resolved: ResolvedModel, usage: LanguageModelUsage) => Promise<void>;
     /** How many subagents this turn started, shared by its calls. */
     started: { count: number };
+    /** What the prompt allows (`sizing.ts`); null where nothing was read. */
+    budget?: AgentBudget | null;
+    /** When that prompt was sent: starts from then on count against its cap. */
+    budgetSince?: Date | null;
+    /** Most subagents the person may have running at once. */
+    maxAgents?: number;
 }
 
-export type SubagentRefusal = "unknown_type" | "too_many" | "no_model" | "not_resumable";
+export type SubagentRefusal = "unknown_type" | "too_many" | "no_model" | "not_resumable" | "size_cap";
+
+const heartbeat = globalThis as typeof globalThis & {
+    __polarSubagentHeartbeat?: ReturnType<typeof setInterval> | null;
+};
+
+/** Touches the rows of every run this process holds until it holds none, so
+ *  another process counts them as live (`store.ts`, `heldSomewhere`). */
+function keepHeartbeat(): void {
+    if (heartbeat.__polarSubagentHeartbeat) return;
+    const timer = setInterval(() => {
+        const ids = liveIds();
+        if (ids.length === 0) {
+            clearInterval(timer);
+            heartbeat.__polarSubagentHeartbeat = null;
+            return;
+        }
+        void touchRuns(ids).catch((error: unknown) => console.error("polar: could not touch running subagents", error));
+    }, HEARTBEAT_MS);
+    (timer as { unref?: () => void }).unref?.();
+    heartbeat.__polarSubagentHeartbeat = timer;
+}
 
 const BASE_PROMPT = [
     "You are a subagent: another assistant handed you one task and sees nothing of your work but your final message.",
@@ -109,17 +141,24 @@ export async function runSubagent(
     const resolved = await host.resolve(type);
     if (!resolved) return "no_model";
 
+    const cap = host.budget?.cap ?? null;
+    if (cap !== null && host.started.count >= cap) return "size_cap";
+    const limit = host.maxAgents ?? shared.SUBAGENTS_MAX;
     const runId = crypto.randomUUID();
     const controller = admitSubagent(
         runId,
         host.userId,
         host.threadId,
-        input.background ? undefined : host.signal
+        input.background ? undefined : host.signal,
+        limit
     );
     if (!controller) return "too_many";
+    // Taken before the first wait, so calls of one step racing each other
+    // see it; given back below if the run is refused after all.
     host.started.count += 1;
 
-    const startedAt = Date.now();
+    const startedOn = new Date();
+    const startedAt = startedOn.getTime();
     const steps: shared.SubagentStep[] = [];
     const base: ModelMessage[] = [
         // A run stopped mid-tool left a call with no result (`tool-pairing.ts`).
@@ -159,12 +198,33 @@ export async function runSubagent(
             prompt: input.prompt,
             provider: resolved.option.provider,
             model: resolved.option.name,
-            background: input.background
+            background: input.background,
+            startedAt: startedOn
         });
     } catch (error) {
         releaseSubagent(runId);
+        host.started.count -= 1;
         throw error;
     }
+    // Counted on the rows, so the ceilings hold whichever process runs the
+    // others. A count that cannot be read lets the run start: the ceiling in
+    // this process still held it.
+    const refused = await admissionOf(
+        { id: runId, userId: host.userId, threadId: host.threadId, startedAt: startedOn },
+        { maxRunning: limit, cap, since: host.budgetSince ?? null }
+    ).catch((error: unknown) => {
+        console.error("polar: could not count running subagents", error);
+        return null;
+    });
+    if (refused) {
+        await dropRefusedRun(runId, host.userId).catch((error: unknown) =>
+            console.error("polar: could not take back a refused subagent", error)
+        );
+        releaseSubagent(runId);
+        host.started.count -= 1;
+        return refused;
+    }
+    keepHeartbeat();
 
     const scope = {
         readOnly: type.readOnly,

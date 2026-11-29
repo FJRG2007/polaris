@@ -12,7 +12,11 @@ vi.mock("@/lib/polar/subagents/store", () => ({
         const row = saved.find((entry) => entry.id === id);
         if (row) Object.assign(row, end);
     }),
-    resumableRun: vi.fn(async () => null)
+    resumableRun: vi.fn(async () => null),
+    admissionOf: vi.fn(async () => null),
+    dropRefusedRun: vi.fn(async () => undefined),
+    touchRuns: vi.fn(async () => undefined),
+    HEARTBEAT_MS: 30_000
 }));
 vi.mock("@/lib/polar/credit", () => ({ polarOutputTokens: () => 1000 }));
 

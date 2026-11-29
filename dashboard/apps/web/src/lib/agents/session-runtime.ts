@@ -80,6 +80,7 @@ import * as placement from "./session-placement";
 import * as snapshots from "./session-snapshots";
 import * as computer from "@/lib/computers/computer-sessions";
 import { withCues } from "@/lib/agents/session-cues";
+import { polarPreferences } from "@/lib/polar/preferences";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
     addSessionMessage,
@@ -159,6 +160,12 @@ interface Bootstrap {
      *  otherwise, and the boot script falls back to empty on a machine where
      *  the launcher did not install. See `enigmaLaunches`. */
     readonly agentLauncher: string;
+    /** The person's subagent size guideline and "agents at once", empty for
+     *  each default (`subagents/sizing.ts`): read by the native engine, and
+     *  by Claude Code from its settings and its own variable below. */
+    readonly workflowSize: string;
+    readonly maxAgents: string;
+    readonly concurrencyEnv: Record<string, string>;
     /** How the tool reopens a conversation, or empty. See `agentResumeStyle`. */
     readonly agentResume: string;
     /** The flags that run one turn without the tool's interface, or empty for a
@@ -258,7 +265,9 @@ interface Bootstrap {
  */
 function agentCommandFor(
     session: SessionView,
-    enigmaActive: boolean
+    enigmaActive: boolean,
+    /** The person's "agents at once", when they chose one (`sizing.ts`). */
+    maxAgents: number | null = null
 ): {
     cli: core.AgentCli;
     binary: string;
@@ -315,10 +324,12 @@ function agentCommandFor(
     // The subcommand its interactive session starts with, first whatever else
     // is on the line.
     const launchArgs = cli.launchArgs ?? [];
+    // How many subagents it runs at once, on the setting the tool documents.
+    const concurrencyArgs = core.agentConcurrencyArgs(cli.id, maxAgents);
     return {
         cli,
         binary,
-        command: [binary, ...launchArgs, ...args, ...modelArgs, ...effortArgs].join(" "),
+        command: [binary, ...launchArgs, ...args, ...modelArgs, ...effortArgs, ...concurrencyArgs].join(" "),
         install: cli.install ?? "",
         launcher
     };
@@ -395,7 +406,10 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     const mcp = `${base}/api/mcp`;
     const credential = `${base}/api/agents/sessions/${session.id}/git-credential`;
     const enigma = await resolveSessionEnigma(session.id);
-    const agent = agentCommandFor(session, enigma.enabled);
+    // The person's subagent sizing; unreadable is every default.
+    const sizing = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
+    const maxAgents = sizing?.maxConcurrentAgents ?? null;
+    const agent = agentCommandFor(session, enigma.enabled, maxAgents);
     const credentials = await credentialEnvFor(session, agent.cli);
     const memoryDir = memoryDirFor(session);
     // Only the tools whose turn flags were checked against their own docs.
@@ -414,6 +428,9 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         agentCommand: agent.command,
         agentInstall: agent.install,
         agentLauncher: agent.launcher,
+        workflowSize: sizing?.workflowSize ?? "",
+        maxAgents: maxAgents === null ? "" : String(maxAgents),
+        concurrencyEnv: core.agentConcurrencyEnv(agent.cli.id, maxAgents),
         agentResume: core.agentResumeStyle(agent.cli.id),
         agentHeadless: headless,
         agentFork: await forkTranscriptFor(session, agent.cli.id),
@@ -469,6 +486,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
             claudeHookSettings(`${stateDirFor(session)}/hook.sh`, {
                 headless: headless !== "",
                 memoryDir,
+                workflowSize: sizing?.workflowSize ?? null,
                 permissions:
                     agent.cli.id === "claude" ? claudePermissionSettings(await agentRulesFor(session.id)) : null
             })
@@ -958,6 +976,11 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // Told to the agent, so a framework that needs its base path can be
         // started under it (see PREVIEW_PROMPT).
         POLARIS_PREVIEW_BASE: boot.previewBase,
+        // Plain tokens ("medium", "6") or empty: the native engine reads them
+        // with defaults in code (`native/launch.ts`).
+        POLARIS_WORKFLOW_SIZE: boot.workflowSize,
+        POLARIS_MAX_AGENTS: boot.maxAgents,
+        ...boot.concurrencyEnv,
         ...boot.autonomyEnv,
         // The tool's own variable naming that file. Before the credentials, so
         // nothing Polaris sets for its hooks can take a credential's place.

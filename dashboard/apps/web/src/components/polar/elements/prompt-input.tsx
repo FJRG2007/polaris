@@ -59,14 +59,25 @@ export function PromptInputHeader({ className, ...props }: HTMLAttributes<HTMLDi
 /** Most lines the box grows to before it scrolls. */
 const MAX_ROWS_PX = 200;
 
+/** A span of the text marked behind the words, as Claude Code highlights a
+ *  keyword it acts on; `title` says what it does. */
+export interface PromptHighlight {
+    readonly start: number;
+    readonly end: number;
+    readonly title: string;
+}
+
 export const PromptInputTextarea = forwardRef<
     HTMLTextAreaElement,
-    TextareaHTMLAttributes<HTMLTextAreaElement> & { onSubmitKey: () => void }
+    TextareaHTMLAttributes<HTMLTextAreaElement> & { onSubmitKey: () => void; highlight?: PromptHighlight | null }
 >(function PromptInputTextarea(
-    { className, onSubmitKey, onKeyDown, onInput, ...props },
+    { className, onSubmitKey, onKeyDown, onInput, onScroll, highlight = null, ...props },
     forwarded
 ) {
     const own = useRef<HTMLTextAreaElement | null>(null);
+    const backdrop = useRef<HTMLDivElement | null>(null);
+    const text = typeof props.value === "string" ? props.value : "";
+    const marked = highlight && highlight.end <= text.length && highlight.start < highlight.end ? highlight : null;
 
     /** Back to its resting height first: a box only fitted while typing keeps
      *  the height of the message just sent once it is cleared. */
@@ -81,9 +92,30 @@ export const PromptInputTextarea = forwardRef<
     }, []);
 
     useEffect(fit, [fit, props.value]);
+    useEffect(() => {
+        if (backdrop.current && own.current) backdrop.current.scrollTop = own.current.scrollTop;
+    });
 
     return (
-        <textarea
+        // Always wrapped, so a highlight that comes and goes never remounts
+        // the box (and takes its focus).
+        <div className="relative w-full min-w-0">
+            {marked ? (
+                <div
+                    ref={backdrop}
+                    aria-hidden
+                    className={cn(
+                        "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm text-transparent",
+                        className
+                    )}
+                >
+                    {text.slice(0, marked.start)}
+                    <mark className="rounded-sm bg-primary/20 text-transparent">{text.slice(marked.start, marked.end)}</mark>
+                    {text.slice(marked.end)}
+                    {"\n"}
+                </div>
+            ) : null}
+            <textarea
             ref={(node) => {
                 own.current = node;
                 if (typeof forwarded === "function") forwarded(node);
@@ -105,12 +137,18 @@ export const PromptInputTextarea = forwardRef<
                 fit();
                 onInput?.(event);
             }}
+            onScroll={(event) => {
+                if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop;
+                onScroll?.(event);
+            }}
             className={cn(
-                "w-full resize-none bg-transparent text-sm text-foreground outline-none placeholder:text-foreground-subtle",
+                "relative w-full resize-none bg-transparent text-sm text-foreground outline-none placeholder:text-foreground-subtle",
                 className
             )}
             {...props}
+            title={marked?.title ?? props.title}
         />
+        </div>
     );
 });
 

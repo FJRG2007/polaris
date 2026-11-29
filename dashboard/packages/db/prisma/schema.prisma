@@ -18297,6 +18297,10 @@ model PolarSubagentRun {
     delivered    Boolean     @default(false)
     startedAt    DateTime    @default(now())
     endedAt      DateTime?
+    // Touched while a process holds the run, so another process can tell a
+    // live run from one left by a process that is gone. Null on rows written
+    // before it existed, which read by startedAt.
+    heartbeatAt  DateTime?
 
     @@index([threadId, startedAt])
     @@index([userId, status])
@@ -18405,6 +18409,14 @@ model PolarPreference {
     // Whether a Code session suggests the next message after each turn
     // (apps/web/src/lib/polar/code-suggestion.ts).
     codeSuggestions Boolean @default(true)
+    // How many subagents Polar aims for when it splits a task, as Claude
+    // Code's workflowSizeGuideline: unrestricted, small, medium or large
+    // (apps/web/src/lib/polar/subagents/sizing.ts). Null is the default,
+    // medium. Advice to the model; a ceiling typed in a prompt is enforced.
+    workflowSize   String?
+    // Most subagents this person may have running at once, 1-20. Null is the
+    // default in code (AGENTS_AT_ONCE_DEFAULT).
+    maxConcurrentAgents Int?
     updatedAt      DateTime @updatedAt
 }
 

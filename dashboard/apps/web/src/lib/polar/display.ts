@@ -15,6 +15,7 @@ import { PAYERS } from "@/lib/polar/shared";
 import { transcriptionChoiceSchema } from "@/lib/polar/transcription";
 import { codeThemeSchema } from "@/lib/polar/code-theme";
 import { CODE_STEP_VIEWS } from "@/lib/polar/code-steps";
+import { agentsAtOnceSchema, workflowSizeSchema } from "@/lib/polar/subagents/sizing";
 
 export const POLAR_DISPLAY_KEYS = [
     "showTokens",
@@ -105,7 +106,11 @@ export const polarPreferencesPatchSchema = z
         /** The colors Polar Code paints code and diffs in (`code-theme.ts`). */
         codeTheme: codeThemeSchema.optional(),
         /** How Code shows the agent's steps (`code-steps.ts`). */
-        codeSteps: z.enum(CODE_STEP_VIEWS).optional()
+        codeSteps: z.enum(CODE_STEP_VIEWS).optional(),
+        /** How many subagents a split task aims for (`sizing.ts`); null is the default. */
+        workflowSize: workflowSizeSchema.nullable().optional(),
+        /** Most subagents running at once; null is the default. */
+        maxConcurrentAgents: agentsAtOnceSchema.nullable().optional()
     })
     .strict()
     .refine((patch) => Object.values(patch).some((value) => value !== undefined), {

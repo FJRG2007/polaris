@@ -21,6 +21,16 @@ import {
 } from "@/lib/polar/display";
 import { CODE_THEMES, codeThemeOf, DEFAULT_CODE_THEME, type CodeTheme } from "@/lib/polar/code-theme";
 import { CODE_STEP_VIEWS, codeStepViewOf, type CodeStepView } from "@/lib/polar/code-steps";
+import {
+    AGENTS_AT_ONCE_DEFAULT,
+    AGENTS_AT_ONCE_MAX,
+    AGENTS_AT_ONCE_MIN,
+    agentsAtOnceOf,
+    DEFAULT_WORKFLOW_SIZE,
+    readConfigChange,
+    workflowSizeOf,
+    type WorkflowSize
+} from "@/lib/polar/subagents/sizing";
 
 const CACHE_KEY = "polar.display";
 
@@ -63,6 +73,7 @@ export const polarDisplayStore = {
                 polarDisplayStore.set(displayOf(data));
                 codeThemeStore.set(codeThemeOf((data as { codeTheme?: unknown }).codeTheme));
                 codeStepsStore.set(codeStepViewOf((data as { codeSteps?: unknown }).codeSteps));
+                workflowStore.set(workflowOf(data));
             })
             .catch(() => undefined);
         return request.then(() => polarDisplayStore.get());
@@ -197,6 +208,103 @@ export async function changeCodeSteps(next: CodeStepView): Promise<boolean> {
     return false;
 }
 
+/** The person's subagent sizing: the size guideline and how many run at
+ *  once, null for each default. */
+export interface WorkflowSettings {
+    readonly workflowSize: WorkflowSize | null;
+    readonly maxConcurrentAgents: number | null;
+}
+
+const WORKFLOW_CACHE_KEY = "polar.workflow";
+const WORKFLOW_DEFAULTS: WorkflowSettings = { workflowSize: null, maxConcurrentAgents: null };
+let workflow: WorkflowSettings | undefined;
+const workflowListeners = new Set<() => void>();
+
+function workflowOf(value: unknown): WorkflowSettings {
+    const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+    return {
+        workflowSize: workflowSizeOf(source.workflowSize),
+        maxConcurrentAgents: agentsAtOnceOf(source.maxConcurrentAgents)
+    };
+}
+
+/** Subagent sizing as Chat and Code read it: the device's copy at once, the
+ *  server's when it answers. */
+export const workflowStore = {
+    get(): WorkflowSettings {
+        if (workflow === undefined) {
+            if (typeof window === "undefined") return WORKFLOW_DEFAULTS;
+            try {
+                const raw = window.localStorage.getItem(WORKFLOW_CACHE_KEY);
+                workflow = raw ? workflowOf(JSON.parse(raw)) : WORKFLOW_DEFAULTS;
+            } catch {
+                workflow = WORKFLOW_DEFAULTS;
+            }
+        }
+        return workflow;
+    },
+    set(next: WorkflowSettings): void {
+        const before = workflowStore.get();
+        if (before.workflowSize === next.workflowSize && before.maxConcurrentAgents === next.maxConcurrentAgents)
+            return;
+        workflow = next;
+        try {
+            window.localStorage.setItem(WORKFLOW_CACHE_KEY, JSON.stringify(next));
+        } catch {
+            // Not kept on this device; the server still has it.
+        }
+        for (const listener of workflowListeners) listener();
+    },
+    subscribe(listener: () => void): () => void {
+        workflowListeners.add(listener);
+        void polarDisplayStore.load();
+        return () => workflowListeners.delete(listener);
+    }
+};
+
+export function useWorkflowSettings(): WorkflowSettings {
+    return useSyncExternalStore(workflowStore.subscribe, workflowStore.get, () => WORKFLOW_DEFAULTS);
+}
+
+/** Changes the sizing at once, and puts it back when the server says no. */
+export async function changeWorkflowSettings(patch: Partial<WorkflowSettings>): Promise<boolean> {
+    const before = workflowStore.get();
+    const next = { ...before, ...patch };
+    if (next.workflowSize === before.workflowSize && next.maxConcurrentAgents === before.maxConcurrentAgents)
+        return true;
+    workflowStore.set(next);
+    const response = await fetch("/api/polar/preferences", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch)
+    }).catch(() => null);
+    if (response?.ok) return true;
+    workflowStore.set(before);
+    return false;
+}
+
+/** What `/config <key>=<value>` did, in words the caller shows: the setting
+ *  saved, the server refusing it, or words that name no setting. Empty words
+ *  answer "open", for the caller to open the Agents settings. */
+export async function runConfigCommand(
+    rest: string,
+    t: (key: string, values?: Record<string, string | number>) => string
+): Promise<{ kind: "open" } | { kind: "said"; text: string }> {
+    if (!rest.trim()) return { kind: "open" };
+    const change = readConfigChange(rest);
+    if (!change) return { kind: "said", text: t("settings.workflow.configUnknown") };
+    const saved = await changeWorkflowSettings({ [change.key]: change.value });
+    if (!saved) return { kind: "said", text: t("settings.workflow.failed") };
+    if (change.key === "workflowSize") {
+        const size = change.value
+            ? t(`settings.workflow.sizes.${change.value}`)
+            : t("settings.workflow.sizeDefault", { size: t(`settings.workflow.sizes.${DEFAULT_WORKFLOW_SIZE}`) });
+        return { kind: "said", text: t("settings.workflow.configSize", { size }) };
+    }
+    const count = change.value ?? AGENTS_AT_ONCE_DEFAULT;
+    return { kind: "said", text: t("settings.workflow.configAtOnce", { count }) };
+}
+
 /** Turns one switch, at once, and back again when the server says no. */
 export async function changePolarDisplay(key: PolarDisplayKey, value: boolean): Promise<boolean> {
     const before = polarDisplayStore.get();
@@ -321,6 +429,76 @@ function CodeStepsSettings() {
                     }
                 />
             </div>
+        </section>
+    );
+}
+
+/** "Dynamic workflow size" and "Agents at once": how Polar splits a task
+ *  among subagents (`lib/polar/subagents/sizing.ts`). */
+export function WorkflowSizeSettings({ readOnly = false }: { readOnly?: boolean }) {
+    const t = useTranslations("polar");
+    const toast = useToast();
+    const settings = useWorkflowSettings();
+    const save = (patch: Partial<WorkflowSettings>) =>
+        void changeWorkflowSettings(patch).then((saved) =>
+            saved ? undefined : toast.show({ title: t("settings.workflow.failed") })
+        );
+    return (
+        <section className="flex flex-col gap-2">
+            <div className="min-w-0">
+                <h2 className="text-sm font-medium text-foreground">{t("settings.workflow.title")}</h2>
+                <p className="text-xs text-muted-foreground">{t("settings.workflow.intro")}</p>
+            </div>
+            <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                <li className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                        <p className="text-sm text-foreground">{t("settings.workflow.sizeLabel")}</p>
+                        <p className="text-xs text-muted-foreground">{t("settings.workflow.sizeHint")}</p>
+                    </div>
+                    <Select
+                        value={settings.workflowSize ?? "default"}
+                        aria-label={t("settings.workflow.sizeLabel")}
+                        className="w-52 max-w-full"
+                        disabled={readOnly}
+                        onValueChange={(value) => save({ workflowSize: workflowSizeOf(value) })}
+                        options={[
+                            {
+                                value: "default",
+                                label: t("settings.workflow.sizeDefault", {
+                                    size: t(`settings.workflow.sizes.${DEFAULT_WORKFLOW_SIZE}`)
+                                })
+                            },
+                            ...(["small", "medium", "large", "unrestricted"] as const).map((size) => ({
+                                value: size,
+                                label: t(`settings.workflow.sizeOptions.${size}`)
+                            }))
+                        ]}
+                    />
+                </li>
+                <li className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                        <p className="text-sm text-foreground">{t("settings.workflow.atOnceLabel")}</p>
+                        <p className="text-xs text-muted-foreground">{t("settings.workflow.atOnceHint")}</p>
+                    </div>
+                    <Select
+                        value={settings.maxConcurrentAgents === null ? "default" : String(settings.maxConcurrentAgents)}
+                        aria-label={t("settings.workflow.atOnceLabel")}
+                        className="w-52 max-w-full"
+                        disabled={readOnly}
+                        onValueChange={(value) => save({ maxConcurrentAgents: agentsAtOnceOf(Number(value)) })}
+                        options={[
+                            {
+                                value: "default",
+                                label: t("settings.workflow.atOnceDefault", { count: AGENTS_AT_ONCE_DEFAULT })
+                            },
+                            ...Array.from({ length: AGENTS_AT_ONCE_MAX - AGENTS_AT_ONCE_MIN + 1 }, (_, index) => {
+                                const count = AGENTS_AT_ONCE_MIN + index;
+                                return { value: String(count), label: t("settings.workflow.atOnceCount", { count }) };
+                            })
+                        ]}
+                    />
+                </li>
+            </ul>
         </section>
     );
 }

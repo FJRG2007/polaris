@@ -29,6 +29,7 @@ import {
     ScanSearch,
     Scissors,
     ShieldCheck,
+    SlidersHorizontal,
     Sparkles,
     Square,
     SquareSlash,
@@ -71,6 +72,7 @@ const COMMAND_ICONS: Record<CodeCommand, SuggestionListItem["icon"]> = {
     simplify: Scissors,
     copy: ClipboardCopy,
     btw: MessageCircleQuestion,
+    config: SlidersHorizontal,
     exit: LogOut
 };
 

@@ -19,6 +19,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { httpHookSink, type HookSink } from "@/lib/polar/native/hooks";
 import { nodeWorkspace, type Workspace } from "@/lib/polar/native/workspace";
 import { NativeSession, type NativeSessionOptions } from "@/lib/polar/native/engine";
+import { AGENTS_AT_ONCE_MAX, AGENTS_AT_ONCE_MIN, WORKFLOW_SIZES } from "@/lib/polar/subagents/sizing";
 
 /** The variables the engine reads, and what each must look like. */
 export const launchEnvSchema = z.object({
@@ -37,7 +38,15 @@ export const launchEnvSchema = z.object({
     POLARIS_BRANCH: z.string().trim().max(255).optional(),
     POLARIS_REPOSITORY: z.string().trim().max(255).optional(),
     /** Where the Claude-shaped JSONL transcript is written. */
-    POLARIS_TRANSCRIPT: z.string().trim().min(1).max(4096).optional()
+    POLARIS_TRANSCRIPT: z.string().trim().min(1).max(4096).optional(),
+    /**
+     * The person's subagent size guideline and how many subagents run at once
+     * (`subagents/sizing.ts`). Optional with defaults in code, so a session a
+     * dashboard from before them booted still starts; a value that does not
+     * read is the default rather than a failed start.
+     */
+    POLARIS_WORKFLOW_SIZE: z.enum(WORKFLOW_SIZES).optional().catch(undefined),
+    POLARIS_MAX_AGENTS: z.coerce.number().int().min(AGENTS_AT_ONCE_MIN).max(AGENTS_AT_ONCE_MAX).optional().catch(undefined)
 });
 
 export type LaunchConfig = z.infer<typeof launchEnvSchema>;
@@ -114,6 +123,8 @@ export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeS
             }),
         writeTranscript: parts.writeTranscript,
         ...(parts.customTools ? { customTools: parts.customTools } : {}),
+        workflowSize: config.POLARIS_WORKFLOW_SIZE ?? null,
+        ...(config.POLARIS_MAX_AGENTS ? { maxAgents: config.POLARIS_MAX_AGENTS } : {}),
         transcriptPath: transcriptPathOf(config, conversationId),
         environment: {
             platform: process.platform,

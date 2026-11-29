@@ -29,18 +29,25 @@ export function runningCount(userId: string): number {
     return count;
 }
 
+/** The runs this process holds, for the heartbeat that tells other processes. */
+export function liveIds(): string[] {
+    return [...live.keys()];
+}
+
 /**
  * Takes a place for a subagent, or null when the person already has as many
- * running as one person may. The signal aborts on its stop, on the parent's
+ * running here as they allow (`limit`; the database count in `store.ts` holds
+ * it across processes). The signal aborts on its stop, on the parent's
  * (`parent`, for one the parent waits on), and never otherwise.
  */
 export function admitSubagent(
     id: string,
     userId: string,
     threadId: string,
-    parent?: AbortSignal
+    parent?: AbortSignal,
+    limit: number = SUBAGENTS_MAX
 ): AbortController | null {
-    if (runningCount(userId) >= SUBAGENTS_MAX) return null;
+    if (runningCount(userId) >= limit) return null;
     const controller = new AbortController();
     if (parent) {
         if (parent.aborted) controller.abort();
