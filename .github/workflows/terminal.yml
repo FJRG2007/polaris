@@ -45,6 +45,10 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Reading this workflow's past runs on main, for a branch's first push.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       terminal: ${{ steps.diff.outputs.terminal }}
       matrix: ${{ steps.diff.outputs.matrix }}
@@ -58,6 +62,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           linux='{"os":"linux","name":"Linux","runner":"ubuntu-latest","clippy_excludes":"--exclude pterm_completer"}'
           macos='{"os":"macos","name":"macOS","runner":"macos-latest","clippy_excludes":"--exclude pterm_completer"}'
@@ -79,6 +84,16 @@ jobs:
             push) from="$BEFORE" ;;
             *) from="" ;;
           esac
+          # A branch's first push has no `before`. It is compared with the newest
+          # commit of main this workflow went green on that the branch contains:
+          # main already checked everything up to there, so an agent branch that
+          # never touches clients/terminal/ does not rebuild the terminal from cold.
+          if [ "$EVENT" = "push" ] && [ "$from" = "0000000000000000000000000000000000000000" ] && [ "$GITHUB_REF_NAME" != "main" ]; then
+            from=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/terminal.yml/runs"               -f branch=main -f status=success -f per_page=50               --jq '.workflow_runs[] | select(.event == "push") | .head_sha' 2>/dev/null               | while read -r sha; do
+                  if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
+                done) || from=""
+            echo "First push: compared with main's green ${from:-nothing}"
+          fi
           # A first push, a dispatch, the schedule, or a base missing from the
           # history has nothing safe to compare against, so it builds.
           if [ -z "$from" ] || [ "$from" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
