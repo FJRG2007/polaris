@@ -83,4 +83,5 @@ Security findings are not kept here; they live in
 | BUG-0074 | A Chat reply that asks the person a question is sent back by Enigma, and a second, odd answer follows | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/acp/pipe-commands.ts | 2026-11-28 |
 | BUG-0075 | Polaris's update list shows changes that belong to a device plugin with its own update | Updates | Fixed, watching | dashboard/packages/core/src/changelog.ts | 2026-11-28 |
 | BUG-0076 | The "Polaris for phones" card on Downloads takes seconds to show its files | Downloads | Fixed, watching | dashboard/packages/ui/src/downloads/account/app-releases.ts | 2026-11-28 |
+| BUG-0077 | Add a successor accepts your own additional address, says nobody matches, and still sends a code | Account | Fixed, watching | dashboard/apps/web/src/lib/successor-service.ts | 2026-11-28 |
 | BUG-0078 | A dialog form opens again holding what was typed the last time | UI | Fixed, watching | dashboard/packages/ui/src/lib/use-reset-on-open.ts | 2026-11-28 |

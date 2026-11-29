@@ -47,10 +47,16 @@ vi.mock("@/lib/account-lifecycle", () => ({
 }));
 vi.mock("@/lib/successor-service", () => ({
     SuccessorError: class extends Error {},
-    setSuccessor: async () => {
+    NAME_SUCCESSOR_PURPOSE: "account-successor-set:",
+    lookupSuccessor: async () => ({
+        kind: "match",
+        person: { userId: "22222222-2222-4222-8222-222222222222", name: "Bob", username: null }
+    }),
+    nameSuccessor: async () => {
         calls.acted.push("successor");
         return { userId: "22222222-2222-4222-8222-222222222222" };
     },
+    refusalFor: (kind: string) => kind,
     clearSuccessor: async () => void calls.acted.push("successor-cleared"),
     setOrgSuccessor: async () => {
         calls.acted.push("org-successor");
@@ -79,7 +85,7 @@ const screens: [string, (proof: unknown) => Promise<{ error?: string }>, string]
     ["lockdown", (proof) => lifecycle.raiseLockdownAction({ proof }), "lockdown"],
     ["lift", (proof) => lifecycle.liftLockdownAction({ proof }), "lift"],
     ["close account", (proof) => lifecycle.closeAccountAction({ closure: "disabled", proof }), "close"],
-    ["name a successor", (proof) => successor.setSuccessorAction({ identifier: "bob@example.com", proof }), "successor"],
+    ["name a successor", (proof) => successor.setSuccessorAction({ identifier: "bob@example.com", userId: "22222222-2222-4222-8222-222222222222", proof }), "successor"],
     ["clear the successor", (proof) => successor.clearSuccessorAction({ proof }), "successor-cleared"],
     [
         "name an organization's successor",
