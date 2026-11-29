@@ -161,7 +161,10 @@ async fn dump_jemalloc_heap_profile_inner() -> anyhow::Result<Vec<u8>> {
             let output = command::r#async::Command::new(pprof_path)
                 .args(["--proto", "--symbolize=local", "-output"])
                 .arg(&profile_path)
-                .arg("http://127.0.0.1:9277/debug/pprof/heap")
+                .arg(format!(
+                    "http://127.0.0.1:{}/debug/pprof/heap",
+                    http_server::HttpServer::port()
+                ))
                 .output()
                 .await
                 .context("Failed to execute pprof")?;
