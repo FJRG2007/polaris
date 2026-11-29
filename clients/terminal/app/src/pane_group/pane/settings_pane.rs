@@ -34,8 +34,24 @@ impl SettingsPane {
         window_id: WindowId,
         ctx: &mut ViewContext<V>,
     ) -> Self {
-        let view = SettingsPaneManager::handle(ctx)
+        let registered = SettingsPaneManager::handle(ctx)
             .read(ctx, |manager, _| manager.settings_view(window_id));
+        let view = match registered {
+            Some(view) => view,
+            None => {
+                // The workspace registers this view when it is built; a pane
+                // asked for before that gets one made here instead of
+                // taking the app down.
+                log::warn!("No settings view registered for window {window_id:?}; creating one");
+                let view = AppContext::add_typed_action_view(ctx, window_id, |ctx| {
+                    SettingsView::new(None, ctx)
+                });
+                SettingsPaneManager::handle(ctx).update(ctx, |manager, _| {
+                    manager.register_view(window_id, view.clone());
+                });
+                view
+            }
+        };
         view.update(ctx, |view, ctx| {
             view.set_and_refresh_current_page(page, ctx);
             if let Some(search_query) = search_query {

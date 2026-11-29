@@ -200,6 +200,15 @@ jobs:
           echo "path=clients/terminal/$found" >> "$GITHUB_OUTPUT"
           echo "Found clients/terminal/$found"
 
+      # Nothing is uploaded or published unless the installed app starts and
+      # stays up with no panic (script/windows/launch-smoke.ps1).
+      - name: Launch smoke test (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        env:
+          INSTALLER: ${{ github.workspace }}/${{ steps.artifacts.outputs.path }}
+        run: .\script\windows\launch-smoke.ps1 -INSTALLER "$env:INSTALLER"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
