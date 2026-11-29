@@ -485,7 +485,8 @@
         "wrongPin": "That PIN is not a manager's. Try again.",
         "locked": "Too many wrong PINs. Wait 10 minutes or ask a manager.",
         "noManagers": "No manager has a PIN yet. A manager adds one in Taxes and currency.",
-        "notManager": "That PIN is not a manager's. Ask a manager."
+        "notManager": "That PIN is not a manager's. Ask a manager.",
+        "samePerson": "Nobody approves a step on their own check. Ask another manager."
     },
     "void": {
         "close": "Close table",
@@ -892,5 +893,85 @@
         "tableUnknown": "There is no table called {name}",
         "tableFree": "{name} is free",
         "tableOpen": "{name}: {covers} covers, {total} so far, served by {waiter}"
+    },
+    "lossPrevention": {
+        "title": "Loss prevention",
+        "hint": "Voids, discounts, refunds and drawer counts per person, against the venue's usual.",
+        "noSale": {
+            "slip": "NO SALE",
+            "button": "Open drawer",
+            "title": "Open the drawer with no sale",
+            "hint": "Opening the drawer is recorded with your reason.",
+            "reason": "Reason",
+            "confirm": "Open drawer",
+            "done": "Drawer opened",
+            "noPrinter": "Recorded. No till printer to open the drawer."
+        },
+        "periods": {
+            "shift": "Last shift",
+            "day": "24 hours",
+            "week": "7 days",
+            "month": "28 days"
+        },
+        "report": {
+            "title": "Exceptions",
+            "hint": "Highlighted: well above the venue's last four weeks.",
+            "empty": "Nothing to report in this period.",
+            "person": "Person",
+            "checks": "Checks",
+            "served": "Sent",
+            "charged": "Charged",
+            "gap": "Not charged",
+            "variance": "Drawer",
+            "flagged": "{count} flagged",
+            "z": "Z {z}"
+        },
+        "kinds": {
+            "voidAfterSend": "Voids after send",
+            "removedBeforeSend": "Removed before send",
+            "voidedCheck": "Voided checks",
+            "discount": "Discounts",
+            "refund": "Refunds",
+            "reopen": "Reopened checks",
+            "walkout": "Walk-outs",
+            "noSale": "No-sales",
+            "transfer": "Transfers",
+            "unconfirmed": "Unconfirmed offline",
+            "gap": "Sent, not charged",
+            "variance": "Drawer variance"
+        },
+        "chain": {
+            "title": "Record integrity",
+            "hint": "Every sensitive step is chained to the one before it, so an edit or a deletion shows.",
+            "check": "Check records",
+            "ok": "All {count} records are intact.",
+            "before": "{count} older records predate the chain.",
+            "broken": {
+                "edited": "Record {seq} was changed after it was written.",
+                "relinked": "Record {seq} does not follow the one before it.",
+                "missing": "Record {seq} is missing.",
+                "cut": "Records from {seq} on are missing."
+            }
+        },
+        "settings": {
+            "title": "Loss prevention rules",
+            "secondPerson": "Second person approves",
+            "secondPersonHint": "Nobody approves a void or discount on their own check.",
+            "noSaleApproval": "No-sale needs a manager",
+            "noSaleApprovalHint": "Opening the drawer with nothing sold asks for a manager PIN.",
+            "varianceTolerance": "Drawer tolerance",
+            "varianceToleranceHint": "A count further off than this is flagged.",
+            "outlierFactor": "Outlier factor",
+            "outlierFactorHint": "Flag a person at this many times the venue's rate.",
+            "outlierMinimum": "Minimum count",
+            "outlierMinimumHint": "Fewer than this in a period is never flagged.",
+            "alertManagers": "Tell managers",
+            "alertManagersHint": "A closed shift with something flagged rings the bell.",
+            "save": "Save rules",
+            "saved": "Rules saved"
+        },
+        "alert": {
+            "title": "Z {z} at {venue}: {count} flagged"
+        }
     }
 }

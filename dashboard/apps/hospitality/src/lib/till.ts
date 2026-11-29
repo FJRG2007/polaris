@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { reviewShift } from "./loss-prevention";
 import { chargeable } from "./accounts";
 import { Prisma, prisma } from "@polaris/db";
 import { readDiscount, readModifiers } from "./orders";
@@ -183,7 +184,7 @@ export async function setDiscount(input: DiscountInput, actor: Actor, approve: A
         if (input.lineId && !line) throw new HospitalityRefusal("orders.gone");
         const base = line ? lineGross(line) : priced.reduce((sum, l) => sum + lineTotal(l), 0);
         const venue = await prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { discountLimits: true } });
-        approvedBy = await approve(order.venueId, discountShare(value, base), readLimits(venue?.discountLimits));
+        approvedBy = await approve(order.venueId, discountShare(value, base), readLimits(venue?.discountLimits), input.orderId);
     }
     const discount = value ? ({ ...value } as Prisma.InputJsonValue) : Prisma.DbNull;
     await prisma.$transaction(async (tx) => {
@@ -420,5 +421,7 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "cash" });
     events.shiftClosed(shift.id, venueId, zNumber, counted, expected);
+    // The shift's exceptions, and the managers' bell when anyone stands out. Never fails the close.
+    void reviewShift(venueId, shift.id);
     return { zNumber, counted, expected, difference: counted - expected, report };
 }

@@ -485,7 +485,8 @@
         "wrongPin": "Ese PIN no es de un encargado. Prueba otra vez.",
         "locked": "Demasiados PIN erróneos. Espera 10 minutos o avisa a un encargado.",
         "noManagers": "Ningún encargado tiene PIN. Un encargado lo añade en Impuestos y moneda.",
-        "notManager": "Ese PIN no es de un encargado. Pide a uno."
+        "notManager": "Ese PIN no es de un encargado. Pide a uno.",
+        "samePerson": "Nadie aprueba un paso en su propia cuenta. Pide a otro encargado."
     },
     "void": {
         "close": "Cerrar mesa",
@@ -892,5 +893,85 @@
         "tableUnknown": "No hay ninguna mesa llamada {name}",
         "tableFree": "{name} está libre",
         "tableOpen": "{name}: {covers} comensales, {total} por ahora, la atiende {waiter}"
+    },
+    "lossPrevention": {
+        "title": "Antifraude",
+        "hint": "Anulaciones, descuentos, devoluciones y arqueos por persona, frente a lo habitual del local.",
+        "noSale": {
+            "slip": "SIN VENTA",
+            "button": "Abrir cajón",
+            "title": "Abrir el cajón sin venta",
+            "hint": "La apertura queda registrada con tu motivo.",
+            "reason": "Motivo",
+            "confirm": "Abrir cajón",
+            "done": "Cajón abierto",
+            "noPrinter": "Registrado. No hay impresora de caja que abra el cajón."
+        },
+        "periods": {
+            "shift": "Último turno",
+            "day": "24 horas",
+            "week": "7 días",
+            "month": "28 días"
+        },
+        "report": {
+            "title": "Incidencias",
+            "hint": "Resaltado: muy por encima de las últimas cuatro semanas del local.",
+            "empty": "Nada que señalar en este periodo.",
+            "person": "Persona",
+            "checks": "Cuentas",
+            "served": "Enviado",
+            "charged": "Cobrado",
+            "gap": "Sin cobrar",
+            "variance": "Cajón",
+            "flagged": "{count} señaladas",
+            "z": "Z {z}"
+        },
+        "kinds": {
+            "voidAfterSend": "Anulado tras enviar",
+            "removedBeforeSend": "Quitado sin enviar",
+            "voidedCheck": "Cuentas anuladas",
+            "discount": "Descuentos",
+            "refund": "Abonos",
+            "reopen": "Cuentas reabiertas",
+            "walkout": "Sin pagar",
+            "noSale": "Sin venta",
+            "transfer": "Traspasos",
+            "unconfirmed": "Sin confirmar offline",
+            "gap": "Enviado sin cobrar",
+            "variance": "Descuadre de caja"
+        },
+        "chain": {
+            "title": "Integridad",
+            "hint": "Cada paso sensible se encadena al anterior: un cambio o un borrado se nota.",
+            "check": "Verificar",
+            "ok": "Los {count} registros están intactos.",
+            "before": "{count} registros antiguos son de antes de la cadena.",
+            "broken": {
+                "edited": "El registro {seq} se cambió después de escribirse.",
+                "relinked": "El registro {seq} no sigue al anterior.",
+                "missing": "Falta el registro {seq}.",
+                "cut": "Faltan los registros desde el {seq}."
+            }
+        },
+        "settings": {
+            "title": "Reglas antifraude",
+            "secondPerson": "Aprueba otra persona",
+            "secondPersonHint": "Nadie aprueba una anulación o descuento en su propia cuenta.",
+            "noSaleApproval": "Sin venta con encargado",
+            "noSaleApprovalHint": "Abrir el cajón sin vender pide el PIN de un encargado.",
+            "varianceTolerance": "Margen de arqueo",
+            "varianceToleranceHint": "Un arqueo más descuadrado que esto se señala.",
+            "outlierFactor": "Factor de rareza",
+            "outlierFactorHint": "Señala a quien llegue a tantas veces la tasa del local.",
+            "outlierMinimum": "Mínimo de casos",
+            "outlierMinimumHint": "Por debajo de esto en un periodo no se señala.",
+            "alertManagers": "Avisar jefes",
+            "alertManagersHint": "Un turno cerrado con algo señalado avisa en la campana.",
+            "save": "Guardar",
+            "saved": "Guardado"
+        },
+        "alert": {
+            "title": "Z {z} en {venue}: {count} señaladas"
+        }
     }
 }

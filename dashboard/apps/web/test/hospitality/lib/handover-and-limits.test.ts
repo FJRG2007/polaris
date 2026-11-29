@@ -89,7 +89,7 @@ describe("hospitality void reasons", () => {
         await expect(orders.removeLine("l", actor, undefined, "Wrong item")).rejects.toThrow("approval.needed");
         expect(db.audit).not.toHaveBeenCalled();
         await orders.removeLine("l", actor, undefined, "Wrong item", approve);
-        expect(approve).toHaveBeenCalledWith(VENUE);
+        expect(approve).toHaveBeenCalledWith(VENUE, "o");
         expect(db.audit).toHaveBeenCalledWith(
             expect.anything(),
             actor,

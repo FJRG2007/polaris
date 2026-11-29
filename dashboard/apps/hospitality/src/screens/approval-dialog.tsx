@@ -34,7 +34,9 @@ export function ApprovalDialog(props: {
     const [reason, setReason] = useState("");
     const [pin, setPin] = useState("");
     const [pending, setPending] = useState(false);
-    const askPin = (props.needsApproval ?? true) && !props.manager;
+    // A signed-in manager refused on a check of their own types another manager's PIN on the retry.
+    const [forcePin, setForcePin] = useState(false);
+    const askPin = ((props.needsApproval ?? true) && !props.manager) || forcePin;
     const why = reason.trim();
     const pinOk = !askPin || /^\d{4,8}$/.test(pin);
     const ready = why !== "" && pinOk && !pending && (props.ready ?? true);
@@ -46,6 +48,7 @@ export function ApprovalDialog(props: {
             .then(props.onClose)
             .catch((caught: Error) => {
                 setPin("");
+                if (props.manager && (props.needsApproval ?? true)) setForcePin(true);
                 toast.show({ title: t("errors.saveFailed"), body: caught.message });
             })
             .finally(() => setPending(false));

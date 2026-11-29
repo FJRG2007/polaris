@@ -776,6 +776,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "hospitality.exceptions",
+        group: "hospitality",
+        label: "A shift closed with exceptions",
+        description: "Someone's voids, discounts, refunds, no-sales or drawer count stood out against the venue's usual.",
+        level: "warning",
+        target: "/hospitality/till",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "places.sighting",
         group: "places",
         label: "A camera saw something",

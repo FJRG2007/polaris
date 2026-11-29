@@ -9,6 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
+import { ExceptionsPanel, NoSaleButton } from "./loss-prevention";
 import { TOUCH } from "./touch";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
@@ -119,6 +120,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 />
                 <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} />
+                <NoSaleButton venueId={venue.id} manager={manager} />
+                <ExceptionsPanel venueId={venue.id} money={money} />
             </section>
             {collecting && venue ? (
                 <PayDialog

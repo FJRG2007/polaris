@@ -520,3 +520,29 @@ export async function printTestPage(printerId: string): Promise<PrintOutcome> {
     const result = await host.receiptPrinters.printTicket(printerId, document, ticketLabels(t), `test:${randomUUID()}`);
     return result.ok ? "printed" : refusedAs(result);
 }
+
+/**
+ * A no-sale: a short slip on the till printer that opens the drawer and says
+ * who opened it and why, so the paper roll keeps the record too. One per id.
+ */
+export async function printNoSale(venueId: string, input: { readonly id: string; readonly by: string; readonly approvedBy: string | null; readonly reason: string }): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { currency: true, printers: true } });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const document: TicketDocumentInput = {
+        version: 1,
+        kind: "report",
+        currency: venue.currency,
+        locale,
+        header: [{ text: t("lossPrevention.noSale.slip"), bold: true, large: true, align: "center" }],
+        meta: [
+            { label: t("print.refund.date"), value: new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date()) },
+            { label: t("print.refund.by"), value: input.by },
+            ...(input.approvedBy ? [{ label: t("print.refund.approvedBy"), value: input.approvedBy }] : []),
+            { label: t("print.refund.reason"), value: input.reason }
+        ],
+        openDrawer: true
+    };
+    return deliver(till, backupMap(printerMap(venue.printers)), document, ticketLabels(t), `nosale:${input.id}`);
+}

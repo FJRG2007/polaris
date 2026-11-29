@@ -85,7 +85,8 @@ describe("hospitality void a check", () => {
         await expect(orders.voidOrder(input(), waiter, approve)).rejects.toMatchObject({ key: "orders.voidReason" });
         expect(approve).not.toHaveBeenCalled();
         await orders.voidOrder(input({ reason: "  Wrong table  " }), waiter, approve);
-        expect(approve).toHaveBeenCalledWith("v");
+        // The check goes along, so its own waiter cannot be the one who approves.
+        expect(approve).toHaveBeenCalledWith("v", ORDER);
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), waiter, expect.objectContaining({
             kind: "order.void",
             payload: expect.objectContaining({ reason: "Wrong table", fired: 1, approvedBy: { id: "m1", name: "Lola", via: "pin" } })

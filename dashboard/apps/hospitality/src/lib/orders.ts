@@ -532,7 +532,7 @@ export async function removeLine(lineId: string, actor: Actor, seen?: number, re
     if (fired && !reason.trim()) throw new HospitalityRefusal("orders.lineReason");
     const order = await liveOrder(line.orderId, actor);
     if (fired && !approve) throw new HospitalityRefusal("approval.needed");
-    const approvedBy = fired && approve ? await approve(order.venueId) : null;
+    const approvedBy = fired && approve ? await approve(order.venueId, order.id) : null;
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, seen);
         if (line.status === "pending") await tx.hospitalityOrderLine.delete({ where: { id: lineId } });
@@ -861,7 +861,7 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
     if (order._count.payments > 0) throw new HospitalityRefusal("orders.voidPaid");
     const fired = order.lines.filter((l) => l.status !== "pending").length;
     if (fired > 0 && !input.reason) throw new HospitalityRefusal("orders.voidReason");
-    const approvedBy = fired > 0 ? await approve(order.venueId) : null;
+    const approvedBy = fired > 0 ? await approve(order.venueId, order.id) : null;
     const shift = await prisma.hospitalityShift.findFirst({ where: { venueId: order.venueId, closedAt: null }, select: { id: true } });
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, input.version);

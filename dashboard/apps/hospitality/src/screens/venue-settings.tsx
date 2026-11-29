@@ -18,6 +18,7 @@ import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
 import { PrintersPanel } from "./printers-panel";
+import { LossPreventionPanel } from "./loss-prevention";
 import { PRESET_COUNTRIES, TAX_CLASSES, detectCountry, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
@@ -191,6 +192,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
             </fieldset>
             <ManagersPanel venueId={v.id} />
             <PrintersPanel venueId={v.id} />
+            <LossPreventionPanel venueId={v.id} />
         </FormDialog>
     );
 }

@@ -160,7 +160,7 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
     if (await prisma.hospitalityRefund.findUnique({ where: { id: input.id }, select: { id: true } })) return left();
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const approval = await offlineApproval(approve, head.venueId, input.offlineAt);
+    const approval = await offlineApproval(approve, head.venueId, input.offlineAt, input.orderId);
     const result = await prisma.$transaction(async (tx) => {
         const order = await lockPaid(tx, input.orderId, actor);
         if (await tx.hospitalityRefund.findUnique({ where: { id: input.id }, select: { id: true } })) return null;
@@ -216,7 +216,7 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
     if (already) return { orderId: already.id };
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const approval = await offlineApproval(approve, head.venueId, input.offlineAt);
+    const approval = await offlineApproval(approve, head.venueId, input.offlineAt, input.orderId);
     const { orderId, given } = await prisma.$transaction(async (tx): Promise<{ orderId: string; given: number | null }> => {
         const order = await lockPaid(tx, input.orderId, actor);
         const again = await tx.hospitalityOrder.findFirst({ where: { reopenedFrom: order.id }, select: { id: true } });
@@ -307,7 +307,7 @@ export async function walkOut(input: WalkOutInput, actor: Actor, approve: Approv
     if (!LIVE.includes(head.status)) throw new HospitalityRefusal("orders.closed");
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const approvedBy = await approve(head.venueId);
+    const approvedBy = await approve(head.venueId, head.id);
     const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { freeAfterPaying: true } });
     const lost = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, head.id, actor, input.version);

@@ -80,8 +80,8 @@ describe("hospitality comps and discounts", () => {
         await till.setDiscount({ orderId: ORDER, lineId: LINE, discount: { kind: "amount", value: 300, reason: "Late" } }, manager, approve);
         await till.setDiscount({ orderId: ORDER, lineId: null, discount: { kind: "amount", value: 300, reason: "Late" } }, manager, approve);
         expect(approve.mock.calls).toEqual([
-            ["v", 1500, { waiter: 1000, bar: 0, cashier: 2000 }],
-            ["v", 1200, { waiter: 1000, bar: 0, cashier: 2000 }]
+            ["v", 1500, { waiter: 1000, bar: 0, cashier: 2000 }, ORDER],
+            ["v", 1200, { waiter: 1000, bar: 0, cashier: 2000 }, ORDER]
         ]);
     });
 
