@@ -152,6 +152,8 @@ export interface ListingFailure {
               readonly connectionId: string;
               readonly device: string | null;
               readonly address: string | null;
+              /** Who answers could not be checked, rather than being somebody else. */
+              readonly unverified: boolean;
           }
         | { readonly canConfirm: false; readonly admins: readonly string[] };
 }

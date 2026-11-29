@@ -106,6 +106,8 @@ Security findings are not kept here; they live in
 | BUG-0097 | Polar stops answering in a chat for good, and an OpenRouter key with no credit is asked paid models | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/tool-pairing.ts | 2026-11-29 |
 | BUG-0098 | The sign-in QR never loads, or loads, runs out and never comes back | Sign-in | Fixed, watching | dashboard/apps/web/src/app/oauth/login/qr-panel.tsx | 2026-11-29 |
 | BUG-0099 | Every page, the sign-in screen included, downloads all of the shared domain code before it can run | Performance | Fixed, watching | dashboard/apps/web/next.config.mjs | 2026-11-29 |
+| BUG-0100 | A session moved to the local address reads "Sign-in not recorded" | Account | Fixed, watching | dashboard/apps/web/src/app/api/instance/handoff/redeem/route.ts | 2026-11-29 |
+| BUG-0101 | A known NAS is refused as "not the device Polaris knows" after an update | Storage | Fixed, watching | dashboard/mdns/Dockerfile | 2026-11-29 |
 | BUG-0102 | Sealed chat needed "Set up key", and read ticks counted messages that never opened | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-11-29 |
 | BUG-0103 | Messages sealed before the recipient had a key arrived as empty bubbles | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/mls-client.ts | 2026-11-29 |
 | BUG-0104 | Sealed messages were opened one by one on the receive path | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/mls-client.ts | 2026-11-29 |

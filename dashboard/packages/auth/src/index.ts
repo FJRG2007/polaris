@@ -112,6 +112,7 @@ export {
     noteSecondFactor,
     noteSignIn,
     noteSignInAuthorizer,
+    noteMovedSignIn,
     takeSignInRecord,
     type CollectedSignIn
 } from "./sign-in-record.js";

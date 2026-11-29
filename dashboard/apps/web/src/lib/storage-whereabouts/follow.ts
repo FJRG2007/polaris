@@ -139,10 +139,14 @@ export class DeviceNotConfirmed extends Error {
     constructor(
         message: string,
         /** "silent": nothing answered at the address. "different": something
-         *  answers there, and it is not the device that was remembered. */
-        public readonly refusal: "silent" | "different" = "silent",
+         *  answers there, and it is not the device that was remembered.
+         *  "unverified": something answers there and nothing it says proves it
+         *  is the remembered device or another one - most often because the
+         *  host's neighbour table could not be read for its hardware address. */
+        public readonly refusal: "silent" | "different" | "unverified" = "silent",
         public readonly address: string | null = null,
-        /** What the device that answers calls itself, for "different". */
+        /** What the device that answers calls itself, for "different" and
+         *  "unverified". */
         public readonly label: string | null = null
     ) {
         super(message);
@@ -189,6 +193,17 @@ export async function confirmBeforeCredentials(row: FollowedRow): Promise<void> 
         // device the password belongs to. Look for the real one.
         void searchFor(row.id).catch(() => undefined);
         const label = who.deviceLabel(identity);
+        if (verdict === "unknown") {
+            console.error(
+                `storage: ${row.name} - could not tell whether ${label ?? "the device"} at ${address} is the one this connection remembers (nothing hard to compare); not signing in`
+            );
+            throw new DeviceNotConfirmed(
+                `${row.name} was not opened: who answers at ${address} could not be checked`,
+                "unverified",
+                address,
+                label
+            );
+        }
         console.error(
             `storage: ${row.name} - the device at ${address} is not the one this connection remembers (${label ?? "unnamed"}); not signing in`
         );

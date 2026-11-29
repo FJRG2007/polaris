@@ -139,7 +139,9 @@ export function AuthorizedBy({
     const how =
         session.signIn.method === "qr-code"
             ? t("sessionsTable.scannedBy")
-            : t("sessionsTable.allowedBy");
+            : session.signIn.method === "address-handoff"
+              ? t("sessionsTable.movedFrom")
+              : t("sessionsTable.allowedBy");
     return (
         <p className="flex flex-wrap items-center gap-1 truncate text-xs text-muted-foreground">
             <KeyRound className="size-3 shrink-0" aria-hidden />

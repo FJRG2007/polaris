@@ -375,6 +375,7 @@
         "unreachableCandidates": "Polaris no pudo llegar al almacenamiento {name}. {count, plural, one {Un servidor SMB responde} other {# servidores SMB responden}} en la red, el primero en {address} ({device}), pero Polaris no sabe quién es {name}, así que no puede saber si es ese. Si lo es, elígelo en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "signInRefusedTitle": "Polaris no puede entrar en {name}",
         "signInIdentityBody": "{name} responde en {address}, pero ahora se llama {device}, así que Polaris no le envía la contraseña. Si es tu dispositivo, abre Subidas y pulsa Es mi {device}.",
+        "signInUnverifiedBody": "{device} responde en {address}, pero Polaris no pudo comprobar que es {name}, así que no envía la contraseña. Si es el tuyo, abre Subidas y pulsa Es mi {device}.",
         "signInAuthBody": "{name} responde, pero rechaza el usuario y la contraseña que Polaris tiene guardados. Escribe la contraseña actual en los ajustes de Drive del almacenamiento.",
         "signInUnreachableBody": "{name} no responde en {address}, así que Polaris no puede entrar. Comprueba que el dispositivo está encendido y conectado: Polaris vuelve a entrar solo cuando responda.",
         "movedTitle": "{name} cambió de dirección",

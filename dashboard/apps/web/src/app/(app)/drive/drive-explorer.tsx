@@ -2036,10 +2036,22 @@ function UnasSmbSetup({ connectionId, onSaved }: { connectionId: string; onSaved
  *  Absent when it is not that, or not in the shape the route writes. */
 function notConfirmedOf(raw: unknown, connectionId: string): ListingFailure["notConfirmed"] {
     if (!raw || typeof raw !== "object") return undefined;
-    const said = raw as { canConfirm?: unknown; device?: unknown; address?: unknown; admins?: unknown };
+    const said = raw as {
+        canConfirm?: unknown;
+        device?: unknown;
+        address?: unknown;
+        admins?: unknown;
+        unverified?: unknown;
+    };
     const text = (value: unknown) => (typeof value === "string" && value ? value : null);
     if (said.canConfirm === true) {
-        return { canConfirm: true, connectionId, device: text(said.device), address: text(said.address) };
+        return {
+            canConfirm: true,
+            connectionId,
+            device: text(said.device),
+            address: text(said.address),
+            unverified: said.unverified === true
+        };
     }
     const admins = Array.isArray(said.admins)
         ? said.admins.filter((name): name is string => typeof name === "string" && name.length > 0)
