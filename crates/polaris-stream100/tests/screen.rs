@@ -12,7 +12,8 @@ use polaris_stream100::engine::{Command, Engine, Output};
 use polaris_stream100::plugin::Locale;
 use polaris_stream100::report::KnobMap;
 use polaris_stream100::screen::{
-    render, Call, Idle, IdleRow, Knob, NowPlaying, Painter, Person, Screen, IDLE_HOLD, TILE_EVERY,
+    render, Call, Idle, IdleRow, Knob, NowPlaying, PageMark, Painter, Person, Screen, IDLE_HOLD,
+    TILE_EVERY,
 };
 use polaris_stream100::session::KEEPALIVE_EVERY;
 use polaris_stream100::settings::{DisplayMode, Settings};
@@ -182,6 +183,7 @@ fn page(volume: u8) -> Screen {
         playing: None,
         idle: None,
         theme: Default::default(),
+        page: Default::default(),
     }
 }
 
@@ -596,6 +598,44 @@ fn the_page_shows_each_knob_volume_as_a_bar() {
     for y in 18..32 {
         assert_eq!(pixel(&frame, 361, y), background);
         assert_eq!(pixel(&frame, 479, y), background);
+    }
+}
+
+#[test]
+fn a_second_page_is_marked_under_the_bars_with_the_page_shown_lit() {
+    let alone = render(&page(50)).unwrap();
+    let background = pixel(&alone, 2, 2);
+    // One page: nothing under the bars.
+    for x in 0..WIDTH {
+        assert_eq!(pixel(&alone, x, 262), background, "{x}");
+    }
+    let mut first = page(50);
+    first.page = PageMark { index: 0, count: 2 };
+    let mut second = first.clone();
+    second.page.index = 1;
+    let first = render(&first).unwrap();
+    let second = render(&second).unwrap();
+    // Two dots centered at the bottom: 6 wide, 8 apart, starting at x 230.
+    let (left, right) = ((233, 262), (247, 262));
+    assert_ne!(pixel(&first, left.0, left.1), background);
+    assert_ne!(pixel(&first, right.0, right.1), background);
+    assert_ne!(
+        pixel(&first, left.0, left.1),
+        pixel(&first, right.0, right.1)
+    );
+    assert_eq!(
+        pixel(&first, left.0, left.1),
+        pixel(&second, right.0, right.1)
+    );
+    assert_eq!(
+        pixel(&first, right.0, right.1),
+        pixel(&second, left.0, left.1)
+    );
+    // Only the marker differs from the page without one.
+    for y in 0..256 {
+        for x in 0..WIDTH {
+            assert_eq!(pixel(&first, x, y), pixel(&alone, x, y), "{x},{y}");
+        }
     }
 }
 

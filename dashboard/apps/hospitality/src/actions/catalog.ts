@@ -127,7 +127,8 @@ export async function exportCatalogAction(): Promise<Outcome<{ csv: string }>> {
     return outcome("hospitality.manage", async () => ({ csv: await catalog.exportCatalog() }));
 }
 
-const seedInput = z.object({ country: z.string().trim().toUpperCase().regex(COUNTRY).default("") });
+/** `empty`: the venue and its floor without the sample menu, for an owner who types their own. */
+const seedInput = z.object({ country: z.string().trim().toUpperCase().regex(COUNTRY).default(""), empty: z.boolean().default(false) });
 
 /**
  * First run: a venue, a sample menu and a room of tables, in the reader's
@@ -141,7 +142,8 @@ export async function seedSampleAction(raw?: unknown): Promise<Outcome<object>> 
         await catalog.seedSample(
             { venue: t("setup.sampleVenue"), room: t("setup.sampleRoom"), sample: t("setup.sampleCsv") },
             input.data.country,
-            user
+            user,
+            input.data.empty
         );
         return {};
     });

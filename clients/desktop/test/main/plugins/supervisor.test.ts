@@ -105,6 +105,12 @@ describe("plugin supervisor", () => {
         expect(live[1]).toEqual({ id: "fixture-mixer", live: { knobs, notes } });
         children[0]!.say({ type: "state", knobs, notes: [{ group: "Not a key", tone: "ok", text: "x" }] });
         expect(live).toHaveLength(2);
+        // The page its controls are on goes too; a page count of one is the wrong shape.
+        const page = { index: 1, count: 2, slots: { button1: "page2Button1" } };
+        children[0]!.say({ type: "state", knobs, page });
+        expect(live[2]).toEqual({ id: "fixture-mixer", live: { knobs, page } });
+        children[0]!.say({ type: "state", knobs, page: { index: 0, count: 1 } });
+        expect(live).toHaveLength(3);
     });
 
     it("meters a plugin's channels only while a page watches it, and again after a restart", () => {

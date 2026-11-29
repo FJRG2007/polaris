@@ -7,10 +7,22 @@
  * counted apart, since it is not spent, and the float the shift opened with is
  * there from the start.
  *
+ * A venue tender that sits in the drawer (a meal voucher kept with the cash)
+ * counts like cash; one that gives change takes that change out of the drawer
+ * even when the tender itself does not stay there. Tips are never sales: they
+ * are added to the drawer, listed per method and per person, and shared among
+ * the shift's staff at close.
+ *
  * Pure, in cents.
  */
 
 import { taxInside } from "./pricing";
+import { splitTips, type TipShare } from "./tenders";
+
+/** Whether what a payment or refund with this method moves sits in the drawer. */
+export type DrawerTest = (method: string) => boolean;
+
+const cashOnly: DrawerTest = (method) => method === "cash";
 
 export interface ShiftPayment {
     readonly method: string;
@@ -20,6 +32,8 @@ export interface ShiftPayment {
     readonly rounding?: number;
     /** Who the tip is for: the waiter on the check, else whoever took the payment. */
     readonly staff?: string;
+    /** What was handed over, when more than it paid: the difference went back in cash. */
+    readonly tendered?: number;
 }
 
 export interface ShiftMove {
@@ -39,6 +53,13 @@ export interface ShiftRefund {
     readonly amount: number;
     /** "unconfirmed": taken offline, and the manager's say-so did not check out when it arrived. */
     readonly confirmation?: string;
+    /** The tip given back with it. */
+    readonly tip?: number;
+}
+
+/** Change handed back in cash on a payment: what was tendered beyond the amount and its tip. */
+function changeOf(p: ShiftPayment): number {
+    return Math.max(0, (p.tendered ?? 0) - p.amount - p.tip);
 }
 
 export function expectedCash(
@@ -46,13 +67,16 @@ export function expectedCash(
     payments: readonly ShiftPayment[],
     moves: readonly ShiftMove[],
     settlements: readonly ShiftSettlement[] = [],
-    refunds: readonly ShiftRefund[] = []
+    refunds: readonly ShiftRefund[] = [],
+    drawer: DrawerTest = cashOnly
 ): number {
-    const sales = payments.filter((p) => p.method === "cash").reduce((sum, p) => sum + p.amount + p.tip, 0)
-        + settlements.filter((s) => s.method === "cash").reduce((sum, s) => sum + s.amount, 0);
+    // In the drawer: what it paid and its tip (any change already went back out of what was handed over).
+    // Not in the drawer but handed over for more (a voucher worth more than the bill): the change left the drawer.
+    const sales = payments.reduce((sum, p) => sum + (drawer(p.method) ? p.amount + p.tip : -changeOf(p)), 0)
+        + settlements.filter((s) => drawer(s.method)).reduce((sum, s) => sum + s.amount, 0);
     const moved = moves.reduce((sum, m) => sum + (m.kind === "in" ? m.amount : m.kind === "out" || m.kind === "drop" ? -m.amount : 0), 0);
-    // Cash given back left the drawer.
-    const back = refunds.filter((r) => r.method === "cash").reduce((sum, r) => sum + r.amount, 0);
+    // Cash given back left the drawer, with any tip given back.
+    const back = refunds.filter((r) => drawer(r.method)).reduce((sum, r) => sum + r.amount + (r.tip ?? 0), 0);
     return float + sales + moved - back;
 }
 
@@ -102,6 +126,19 @@ export interface ShiftReport {
     readonly tips: number;
     /** The tips per person, largest first (a tip with nobody named is under ""). */
     readonly tipsBy: ReadonlyArray<{ name: string; amount: number; count: number }>;
+    /** The tips per method they were paid with (not in the sales by method). */
+    readonly tipsByMethod: ReadonlyArray<{ method: string; amount: number }>;
+    /** Tips given back with refunds this shift. */
+    readonly tipsRefunded: number;
+    /**
+     * What the staff take home: the tips less those given back, shared among
+     * the people who worked the shift - by hours when every one was clocked
+     * in, else in equal parts. The shares add up to the amount exactly.
+     */
+    readonly tipSplit: { amount: number; mode: "hours" | "equal"; shares: readonly TipShare[] };
+    /** Sales per paid check, and per guest when covers were taken; 0 with none. */
+    readonly averageCheck: number;
+    readonly averageCover: number;
     /** Cash rounding given (negative) or taken (positive) on the shift's checks. */
     readonly rounding: number;
     readonly byMethod: ReadonlyArray<{ method: string; amount: number; count: number }>;
@@ -151,6 +188,10 @@ export function shiftReport(input: {
     settlements?: readonly ShiftSettlement[];
     refunds?: readonly ShiftRefund[];
     offlineRefused?: number;
+    /** Which methods sit in the drawer: cash alone unless the venue has tenders that do. */
+    drawer?: DrawerTest;
+    /** Who worked the shift (minutes clocked in, when known); else the people named on its payments. */
+    staff?: ReadonlyArray<{ name: string; minutes?: number }>;
 }): ShiftReport {
     const settlements = input.settlements ?? [];
     const refunds = input.refunds ?? [];
@@ -206,15 +247,28 @@ export function shiftReport(input: {
         tipped.set(name, row);
     }
     const dropped = input.moves.filter((m) => m.kind === "drop");
+    const tips = input.payments.reduce((s, p) => s + p.tip, 0);
+    const tipsRefunded = refunds.reduce((s, r) => s + (r.tip ?? 0), 0);
+    const tipMethods = new Map<string, number>();
+    for (const p of input.payments) if (p.tip > 0) tipMethods.set(p.method, (tipMethods.get(p.method) ?? 0) + p.tip);
+    const named = [...new Set(input.payments.map((p) => p.staff?.trim() ?? "").filter((n) => n !== ""))].map((name) => ({ name }));
+    const people = (input.staff ?? named).filter((p) => p.name.trim() !== "");
+    const tipPool = Math.max(0, tips - tipsRefunded);
+    const covers = paid.reduce((s, o) => s + o.covers, 0);
     return {
         orders: paid.length,
         voided: input.orders.filter((o) => o.status === "void").length,
-        covers: paid.reduce((s, o) => s + o.covers, 0),
+        covers,
         sales,
         discounts: paid.reduce((s, o) => s + o.discounts, 0),
         promotions: paid.reduce((s, o) => s + (o.promotions ?? 0), 0),
         service: paid.reduce((s, o) => s + (o.service ?? 0), 0),
-        tips: input.payments.reduce((s, p) => s + p.tip, 0),
+        tips,
+        tipsByMethod: [...tipMethods.entries()].map(([method, amount]) => ({ method, amount })),
+        tipsRefunded,
+        tipSplit: { amount: tipPool, ...splitTips(tipPool, [...people].sort((a, b) => a.name.localeCompare(b.name))) },
+        averageCheck: paid.length > 0 ? Math.round(sales / paid.length) : 0,
+        averageCover: covers > 0 ? Math.round(sales / covers) : 0,
         tipsBy: [...tipped.entries()].map(([name, row]) => ({ name, ...row })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
         rounding: input.payments.reduce((s, p) => s + (p.rounding ?? 0), 0),
         byMethod: [...methods.entries()].map(([method, row]) => ({ method, ...row })),
@@ -235,6 +289,6 @@ export function shiftReport(input: {
         unconfirmed: refunds.filter((r) => r.confirmation === "unconfirmed").reduce((u, r) => ({ count: u.count + 1, amount: u.amount + r.amount }), { count: 0, amount: 0 }),
         offlineRefused: input.offlineRefused ?? 0,
         walkouts: { count: walkouts.length, lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0) },
-        expected: expectedCash(input.float, input.payments, input.moves, settlements, refunds)
+        expected: expectedCash(input.float, input.payments, input.moves, settlements, refunds, input.drawer)
     };
 }

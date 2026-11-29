@@ -3,6 +3,14 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.29",
+            "notes": "with a second page in use, two dots under the bars show which page the buttons are on, and the drawing of the device on Polaris' page shows and edits that page's buttons while the device is on it. Profiles can be exported to a file and imported, and stay the same on every computer signed in to your account, with Polaris for desktop 0.1.148 or later."
+        },
+        {
+            "version": "0.1.28",
+            "notes": "more of Stream Control's controls: mute all, solo, hold to mute and a preset volume, a second page of knobs and buttons, media play/pause, next and previous, a name typed for each knob, a picture for a muted knob, gradient volume bars, and an icon for every action. Record, go live, change scene and mute a source in OBS Studio or Streamlabs Desktop. Needs Polaris for desktop 0.1.147 or later."
+        },
+        {
             "version": "0.1.27",
             "notes": "the page shows the screen exactly as the device draws it while it runs. Pick how the level meters and the button names look from small previews, and call actions get an icon beside their name on the device. The device preview needs Polaris for desktop 0.1.140 or later."
         },

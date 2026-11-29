@@ -22,7 +22,8 @@ import { printRefundQuietly, type PrintOutcome } from "./printing";
 import { offlineApproval, type Approve, type OfflineApproval } from "./approval";
 import { lineTotal, orderTotals } from "../model/pricing";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
-import { refundable, refundedLines, refundProblem } from "../model/refunds";
+import { refundable, refundedLines, refundProblem, type Refundable } from "../model/refunds";
+import { tenderRules, venueTenders } from "./tenders";
 import type { RefundInput, ReopenInput, WalkOutInput } from "../model/till-schemas";
 
 export interface PaidCheck {
@@ -35,8 +36,8 @@ export interface PaidCheck {
     readonly total: number;
     readonly closedAt: string | null;
     readonly lines: ReadonlyArray<{ id: string; name: string; quantity: number; total: number; refunded: boolean }>;
-    /** What is still there to give back, per method. */
-    readonly refundable: ReadonlyArray<{ method: string; accountId: string | null; amount: number }>;
+    /** What is still there to give back, per method (the way it goes back), with its tip. */
+    readonly refundable: readonly Refundable[];
     readonly refunded: number;
     /** The check it was reopened into, when it was. */
     readonly reopenedTo: string | null;
@@ -44,8 +45,8 @@ export interface PaidCheck {
 
 const CHECK_INCLUDE = {
     lines: { where: { status: { not: "void" } }, orderBy: { createdAt: "asc" } },
-    payments: { select: { method: true, amount: true, rounding: true, accountId: true } },
-    refunds: { select: { method: true, amount: true, lineIds: true, accountId: true } }
+    payments: { select: { method: true, amount: true, rounding: true, accountId: true, tip: true } },
+    refunds: { select: { method: true, amount: true, lineIds: true, accountId: true, tip: true } }
 } satisfies Prisma.HospitalityOrderInclude;
 
 type CheckRow = Prisma.HospitalityOrderGetPayload<{ include: typeof CHECK_INCLUDE }>;
@@ -67,10 +68,12 @@ export async function readPaidChecks(venueId: string, ticketNo?: string): Promis
         include: CHECK_INCLUDE,
         take: 200
     });
-    const [tables, reopened] = await Promise.all([
+    const [tables, reopened, tenders] = await Promise.all([
         prisma.hospitalityTable.findMany({ where: { id: { in: orders.flatMap((o) => (o.tableId ? [o.tableId] : [])) } }, select: { id: true, name: true } }),
-        prisma.hospitalityOrder.findMany({ where: { reopenedFrom: { in: orders.map((o) => o.id) } }, select: { id: true, reopenedFrom: true } })
+        prisma.hospitalityOrder.findMany({ where: { reopenedFrom: { in: orders.map((o) => o.id) } }, select: { id: true, reopenedFrom: true } }),
+        venueTenders(venueId)
     ]);
+    const { as } = tenderRules(tenders);
     const names = new Map(tables.map((t) => [t.id, t.name]));
     const reopenedTo = new Map(reopened.map((o) => [o.reopenedFrom, o.id]));
     return orders.map((o) => {
@@ -83,8 +86,8 @@ export async function readPaidChecks(venueId: string, ticketNo?: string): Promis
             total: o.total,
             closedAt: o.closedAt?.toISOString() ?? null,
             lines: linesOf(o).map((l) => ({ id: l.id, name: l.name, quantity: l.quantity, total: lineTotal(l), refunded: done.has(l.id) })),
-            refundable: o.status === "paid" ? refundable(o.payments, o.refunds) : [],
-            refunded: o.refunds.reduce((s, r) => s + r.amount, 0),
+            refundable: o.status === "paid" ? refundable(o.payments, o.refunds, as) : [],
+            refunded: o.refunds.reduce((s, r) => s + r.amount + r.tip, 0),
             reopenedTo: reopenedTo.get(o.id) ?? null
         };
     });
@@ -152,9 +155,10 @@ export async function refund(input: RefundInput, actor: Actor, approve: Approve)
 
 async function refundPaid(input: RefundInput, venueId: string, actor: Actor, approve: Approve): Promise<RefundDone> {
     const head = { venueId };
+    const { as } = tenderRules(await venueTenders(venueId));
     const left = async () => {
         const now = await prisma.hospitalityOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: CHECK_INCLUDE });
-        return { left: refundable(now.payments, now.refunds).reduce((s, r) => s + r.amount, 0), printed: null };
+        return { left: refundable(now.payments, now.refunds, as).reduce((s, r) => s + r.amount, 0), printed: null };
     };
     // A retry of a refund already given changes nothing.
     if (await prisma.hospitalityRefund.findUnique({ where: { id: input.id }, select: { id: true } })) return left();
@@ -168,14 +172,16 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
             method: input.method,
             accountId: input.accountId,
             amount: input.amount,
+            tip: input.tip,
             lineIds: input.lineIds,
             lines: linesOf(order).map((l) => ({ id: l.id, total: lineTotal(l) })),
             payments: order.payments,
-            refunds: order.refunds
+            refunds: order.refunds,
+            as
         });
         if (problem) throw new HospitalityRefusal(problem);
         await tx.hospitalityRefund.create({
-            data: { id: input.id, orderId: order.id, shiftId: shift.id, kind: "refund", method: input.method, accountId: input.accountId, amount: input.amount, lineIds: input.lineIds, reason: input.reason, ...by(approval, actor, input.offlineAt) }
+            data: { id: input.id, orderId: order.id, shiftId: shift.id, kind: "refund", method: input.method, accountId: input.accountId, amount: input.amount, tip: input.tip, lineIds: input.lineIds, reason: input.reason, ...by(approval, actor, input.offlineAt) }
         });
         await audit(tx, actor, {
             venueId: order.venueId,
@@ -183,12 +189,12 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
             shiftId: shift.id,
             subjectId: input.id,
             kind: "order.refund",
-            payload: { method: input.method, amount: input.amount, lineIds: input.lineIds, reason: input.reason, ticketNo: order.ticketNo, ...approvedPayload(approval, input.offlineAt) }
+            payload: { method: input.method, amount: input.amount, tip: input.tip, lineIds: input.lineIds, reason: input.reason, ticketNo: order.ticketNo, ...approvedPayload(approval, input.offlineAt) }
         });
         if (approval.confirmation === "unconfirmed") {
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, subjectId: input.id, kind: "approval.unconfirmed", payload: { step: "refund", amount: input.amount, method: input.method, reason: input.reason, offlineAt: input.offlineAt } });
         }
-        return { left: refundable(order.payments, [...order.refunds, { method: input.method, amount: input.amount, accountId: input.accountId }]).reduce((s, r) => s + r.amount, 0) };
+        return { left: refundable(order.payments, [...order.refunds, { method: input.method, amount: input.amount, accountId: input.accountId, tip: input.tip }], as).reduce((s, r) => s + r.amount, 0) };
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
     if (result && approval.confirmation === "unconfirmed") {
@@ -217,14 +223,16 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
     const approval = await offlineApproval(approve, head.venueId, input.offlineAt);
+    const { as } = tenderRules(await venueTenders(venueId));
     const { orderId, given } = await prisma.$transaction(async (tx): Promise<{ orderId: string; given: number | null }> => {
         const order = await lockPaid(tx, input.orderId, actor);
         const again = await tx.hospitalityOrder.findFirst({ where: { reopenedFrom: order.id }, select: { id: true } });
         if (again) return { orderId: again.id, given: null };
-        const back = refundable(order.payments, order.refunds);
+        // Everything left goes back, the tips with it: the check is charged again, tip and all.
+        const back = refundable(order.payments, order.refunds, as);
         if (back.length > 0) {
             await tx.hospitalityRefund.createMany({
-                data: back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: r.amount, lineIds: [], reason: input.reason, ...by(approval, actor, input.offlineAt) }))
+                data: back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: Math.max(0, r.amount), tip: Math.max(0, r.tip), lineIds: [], reason: input.reason, ...by(approval, actor, input.offlineAt) }))
             });
         }
         const done = refundedLines(order.refunds);
@@ -285,7 +293,7 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
         if (approval.confirmation === "unconfirmed") {
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "approval.unconfirmed", payload: { step: "reopen", refunded: back, reason: input.reason, offlineAt: input.offlineAt } });
         }
-        return { orderId: target, given: back.reduce((sum, r) => sum + r.amount, 0) };
+        return { orderId: target, given: back.reduce((sum, r) => sum + Math.max(0, r.amount) + Math.max(0, r.tip), 0) };
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "orders" });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });

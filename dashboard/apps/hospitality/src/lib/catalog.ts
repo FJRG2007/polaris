@@ -19,6 +19,7 @@ import type { Allergen } from "../model/allergens";
 import { readSchedule, type Schedule } from "../model/availability";
 import { findDuplicates } from "../model/duplicates";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
+import { readTenders, readTipPercents, type Tender } from "../model/tenders";
 import { applyBulkChange, planUndo, type PriceStep } from "../model/bulk-price";
 import { categoryKey, groupsOf, planImport, repeatedCodes, type ImportReport, type ImportRow, type ReviewChoice } from "../model/catalog-import";
 import {
@@ -58,6 +59,22 @@ export interface VenueView {
     readonly timeZone?: string;
     /** Who is serving on a shared device (model/staff-mode). */
     readonly staffMode: StaffMode;
+    /** The venue's own ways to pay, archived ones included (old payments still name them). */
+    readonly tenders: Tender[];
+    /** Tips offered at payment and suggested on the bill. */
+    readonly tipsEnabled: boolean;
+    readonly tipPercents: number[];
+}
+
+/** What the till, the pay dialog and the bill need of a venue. */
+export interface VenueMoney {
+    readonly id: string;
+    readonly currency: string;
+    readonly cashRoundingCents: number;
+    readonly country: string;
+    readonly tenders: Tender[];
+    readonly tipsEnabled: boolean;
+    readonly tipPercents: number[];
 }
 
 export interface CategoryView {
@@ -143,17 +160,21 @@ const VENUE_SELECT = {
     compReasons: true,
     discountLimits: true,
     timeZone: true,
-    staffMode: true
+    staffMode: true,
+    tenders: true,
+    tipsEnabled: true,
+    tipPercents: true
 } as const;
 
 /**
  * The venue a screen works on: the one asked for when it exists, else the
  * first. One indexed row, for screens that need the venue and not its menu.
  */
-export async function resolveVenue(venueId: string | null): Promise<{ id: string; currency: string; cashRoundingCents: number; country: string } | null> {
-    const select = { id: true, currency: true, cashRoundingCents: true, country: true } as const;
+export async function resolveVenue(venueId: string | null): Promise<VenueMoney | null> {
+    const select = { id: true, currency: true, cashRoundingCents: true, country: true, tenders: true, tipsEnabled: true, tipPercents: true } as const;
     const own = venueId ? await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select }) : null;
-    return own ?? prisma.hospitalityVenue.findFirst({ select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
+    const row = own ?? (await prisma.hospitalityVenue.findFirst({ select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    return row ? { ...row, tenders: readTenders(row.tenders), tipsEnabled: row.tipsEnabled === true, tipPercents: readTipPercents(row.tipPercents) } : null;
 }
 
 /** A venue's own prices and its best sellers: what the menu needs beyond the shared catalogue. */
@@ -200,7 +221,15 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
             take: 5000
         })
     ]);
-    const venues: VenueView[] = rows.map((v) => ({ ...v, taxRates: readRates(v.taxRates), discountLimits: readLimits(v.discountLimits), staffMode: readStaffMode(v.staffMode) }));
+    const venues: VenueView[] = rows.map((v) => ({
+        ...v,
+        taxRates: readRates(v.taxRates),
+        discountLimits: readLimits(v.discountLimits),
+        staffMode: readStaffMode(v.staffMode),
+        tenders: readTenders(v.tenders),
+        tipsEnabled: v.tipsEnabled === true,
+        tipPercents: readTipPercents(v.tipPercents)
+    }));
     const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
     const [overrides, sales] = !venue
         ? [[], new Map<string, number>()]
@@ -245,7 +274,7 @@ const TAX_FIELDS = { currency: true, country: true, taxRates: true, pricesInclud
  * with what it was and what it became, in the same transaction.
  */
 export async function saveVenue(input: VenueInput, actor: Actor): Promise<string> {
-    const { id, taxRates, discountLimits, ...rest } = input;
+    const { id, taxRates, discountLimits, tenders, ...rest } = input;
     const preset = !id && input.country ? presetFor(input.country) : null;
     const data = {
         ...rest,
@@ -257,9 +286,12 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
     };
     const saved = await prisma.$transaction(async (tx) => {
         const before = id ? await tx.hospitalityVenue.findUnique({ where: { id }, select: TAX_FIELDS }) : null;
+        // A tender is never deleted: one left out of the list is kept archived, so old payments still name it.
+        const kept = tenders === undefined ? undefined : await keepTenders(tx, id, tenders);
+        const full = kept === undefined ? data : { ...data, tenders: kept as unknown as Prisma.InputJsonValue };
         const row = id
-            ? await tx.hospitalityVenue.update({ where: { id }, data, select: { id: true, ...TAX_FIELDS } })
-            : await tx.hospitalityVenue.create({ data, select: { id: true, ...TAX_FIELDS } });
+            ? await tx.hospitalityVenue.update({ where: { id }, data: full, select: { id: true, ...TAX_FIELDS } })
+            : await tx.hospitalityVenue.create({ data: full, select: { id: true, ...TAX_FIELDS } });
         const after = { currency: row.currency, country: row.country, taxRates: row.taxRates, pricesIncludeTax: row.pricesIncludeTax, cashRoundingCents: row.cashRoundingCents };
         if (JSON.stringify(before) !== JSON.stringify(after)) {
             await audit(tx, actor, { venueId: row.id, kind: "venue.tax", payload: { before, after } });
@@ -268,6 +300,14 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
     });
     publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "menu" });
     return saved.id;
+}
+
+async function keepTenders(tx: Prisma.TransactionClient, venueId: string | null, next: readonly Tender[]): Promise<Tender[]> {
+    if (!venueId) return [...next];
+    const row = await tx.hospitalityVenue.findUnique({ where: { id: venueId }, select: { tenders: true } });
+    const ids = new Set(next.map((x) => x.id));
+    const gone = readTenders(row?.tenders).filter((x) => !ids.has(x.id)).map((x) => ({ ...x, archived: true }));
+    return [...next, ...gone];
 }
 
 export async function saveCategory(input: CategoryInput, actorId: string): Promise<string> {
@@ -600,7 +640,7 @@ export async function exportCatalog(): Promise<string> {
  * restaurant can take an order in the first minute and edit from there. Does
  * nothing when a venue already exists.
  */
-export async function seedSample(words: { venue: string; room: string; sample: string }, country: string, actor: Actor) {
+export async function seedSample(words: { venue: string; room: string; sample: string }, country: string, actor: Actor, empty = false) {
     if ((await prisma.hospitalityVenue.count()) > 0) return;
     const preset = presetFor(country);
     const venue = {
@@ -620,6 +660,6 @@ export async function seedSample(words: { venue: string; room: string; sample: s
             seats: i % 4 === 3 ? 6 : 4
         }))
     });
-    if ((await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actor);
+    if (!empty && (await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actor);
     publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
 }

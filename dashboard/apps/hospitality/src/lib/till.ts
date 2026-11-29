@@ -28,6 +28,8 @@ import { callWhenReady } from "./pickup";
 import { repriceOrder } from "./pricing";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
+import { givesChange, readTenders, tenderOf } from "../model/tenders";
+import { tenderRules, venueTenders } from "./tenders";
 import { printShift, quietly, type PrintOutcome } from "./printing";
 import type { CashMoveInput, DiscountInput, PayInput } from "../model/till-schemas";
 
@@ -220,7 +222,16 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
     if (head.status === "void") throw new HospitalityRefusal("orders.closed");
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { ticketPrefix: true, cashRoundingCents: true, freeAfterPaying: true } });
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { ticketPrefix: true, cashRoundingCents: true, freeAfterPaying: true, tenders: true } });
+    // A venue tender must be this venue's and still offered; only cash and a tender that gives change are handed over for more.
+    const tenders = readTenders(venue?.tenders);
+    for (const p of input.payments) {
+        if (p.method.startsWith("tender:")) {
+            const tender = tenderOf(p.method, tenders);
+            if (!tender || tender.archived) throw new HospitalityRefusal("till.tenderGone");
+        }
+        if (p.tendered > 0 && !givesChange(p.method, tenders)) throw new HospitalityRefusal("till.noChange");
+    }
     const year = new Date().getFullYear();
     const result = await prisma.$transaction(async (tx) => {
         // A payment already stored (a retry, a queue replayed) answers what it did, before any lock.
@@ -363,18 +374,20 @@ export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void
     publishHospitalityChange({ venueId: input.venueId, actorId: actor.id, topic: "cash" });
 }
 
-async function reportOf(shift: { id: string; float: number }): Promise<ShiftReport> {
-    const [orders, payments, moves, settlements, refunds, offlineRefused] = await Promise.all([
+async function reportOf(shift: { id: string; float: number; venueId: string }): Promise<ShiftReport> {
+    const [orders, payments, moves, settlements, refunds, offlineRefused, tenders] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } }, take: 10_000 }),
-        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, byName: true, order: { select: { waiterName: true } } } }),
+        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, tendered: true, byName: true, order: { select: { waiterName: true } } } }),
         prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } }),
         prisma.hospitalityAccountSettlement.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true } }),
-        prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, confirmation: true } }),
-        prisma.hospitalityAuditEvent.count({ where: { shiftId: shift.id, kind: "offline.refused" } })
+        prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, confirmation: true } }),
+        prisma.hospitalityAuditEvent.count({ where: { shiftId: shift.id, kind: "offline.refused" } }),
+        venueTenders(shift.venueId)
     ]);
     return shiftReport({
         float: shift.float,
-        payments: payments.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, staff: p.order?.waiterName || p.byName })),
+        drawer: tenderRules(tenders).drawer,
+        payments: payments.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, tendered: p.tendered, staff: p.order?.waiterName || p.byName })),
         moves,
         settlements,
         refunds,

@@ -137,6 +137,8 @@ export interface ServiceView {
     readonly manualOffers?: Array<{ id: string; name: string; roles: string[] }>;
     /** Whether any offer of the venue is unlocked by a code typed on the check. */
     readonly offerCodes?: boolean;
+    /** Whether the till is open, so Pay can offer to open it instead of failing. Absent on a cached copy from before. */
+    readonly tillOpen?: boolean;
 }
 
 export interface ServiceArea {
@@ -166,7 +168,7 @@ export function readModifiers(raw: unknown): PricedModifier[] {
 export async function readService(venueId: string): Promise<ServiceView> {
     const now = Date.now();
     const since = new Date(now - 12 * 3_600_000);
-    const [rooms, orders, paid, pickups, bookings, areas, offers] = await Promise.all([
+    const [rooms, orders, paid, pickups, bookings, areas, offers, shift] = await Promise.all([
         prisma.hospitalityRoom.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -214,7 +216,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
             select: { id: true, name: true, roles: true, manual: true, code: true },
             orderBy: { position: "asc" },
             take: 50
-        })
+        }),
+        prisma.hospitalityShift.findFirst({ where: { venueId, closedAt: null }, select: { id: true } })
     ]);
     const spendOfArea = new Map(areas.map((a) => [a.id, a.minimumSpend]));
     const spendOfTable = new Map(rooms.flatMap((r) => r.tables.map((t) => [t.id, r.areaId ? (spendOfArea.get(r.areaId) ?? 0) : 0] as const)));
@@ -294,7 +297,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
         areas: areas.map(({ overrides, ...a }) => ({ ...a, prices: Object.fromEntries(overrides.map((o) => [o.productId, o.price as number])) })),
         manualOffers: offers.filter((o) => o.manual).map(({ id, name, roles }) => ({ id, name, roles })),
         offerCodes: offers.some((o) => o.code !== null),
-        pickups: pickups.map((o) => ({ id: o.id, pickupNo: o.pickupNo ?? 0, readyAt: o.readyAt?.toISOString() ?? null, ticketNo: o.ticketNo, total: o.total }))
+        pickups: pickups.map((o) => ({ id: o.id, pickupNo: o.pickupNo ?? 0, readyAt: o.readyAt?.toISOString() ?? null, ticketNo: o.ticketNo, total: o.total })),
+        tillOpen: shift !== null
     };
 }
 

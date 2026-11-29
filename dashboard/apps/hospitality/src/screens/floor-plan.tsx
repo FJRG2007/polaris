@@ -401,7 +401,10 @@ export function FloorPlan(props: {
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <ZoomBar zoom={zoom} setZoom={setZoom}>
-                <span className="min-w-0 truncate text-sm text-muted-foreground">{t("floor.summary", { free: counts.free, covers: counts.covers })}</span>
+                <span className="min-w-0 truncate text-sm text-muted-foreground" title={t("floor.tapHint")}>
+                    {/* An empty floor says what to do with it; once checks are open, the count is what is read. */}
+                    {props.byTable.size === 0 ? t("floor.tapHint") : t("floor.summary", { free: counts.free, covers: counts.covers })}
+                </span>
             </ZoomBar>
             {quick.length > 0 ? (
                 <ScrollRow label={t("floor.quick")} moreLabel={t("floor.moreQuick")}>

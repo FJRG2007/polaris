@@ -184,8 +184,9 @@ export function ReservationsScreen() {
     );
 
     return (
-        <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-5xl flex-1 flex-col gap-6 p-4 sm:p-6">
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 p-4 sm:p-6">
+            {/* The two ways in stay on screen however long the list is. */}
+            <div className="sticky top-0 z-10 -mx-4 -mt-4 flex min-w-0 flex-wrap items-center gap-3 bg-background px-4 py-3 sm:-mx-6 sm:-mt-6 sm:px-6 sm:py-4">
                 <h1 className="min-w-0 flex-1 basis-48 truncate text-lg font-semibold">{t("tabs.reservations")}</h1>
                 <Button className={TOUCH} disabled={!data?.venueId} onClick={() => setEditing({ kind: "waitlist", party: null })}>
                     <Hourglass aria-hidden />
