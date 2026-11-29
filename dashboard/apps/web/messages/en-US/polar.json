@@ -185,10 +185,15 @@
             "ownKey": "Check your key",
             "tryWith": "Try with {model}",
             "retry": "Try again",
-            "allTried": "None of the {count} models Polar tried could answer. Try again in a few minutes, or check your keys.",
+            "allTried": "None of the {count} models Polar tried could answer. Each one says why below, with what fixes it.",
             "triedList": "What each one said",
             "triedEntry": "{provider} - {model}: {reason}",
             "triedEntryKey": "{provider} - {model} (key {key}): {reason}",
+            "fixes": {
+                "key": "Check the key",
+                "credit": "Add credit or change the key",
+                "paid": "Add credit or change the key"
+            },
             "reasons": {
                 "key": "refused the key",
                 "credit": "out of credit",

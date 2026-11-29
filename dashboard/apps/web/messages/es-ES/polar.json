@@ -185,10 +185,15 @@
             "ownKey": "Revisar tu clave",
             "tryWith": "Probar con {model}",
             "retry": "Reintentar",
-            "allTried": "Ninguno de los {count} modelos que probó Polar pudo responder. Reintenta en unos minutos o revisa tus claves.",
+            "allTried": "Ninguno de los {count} modelos que probó Polar pudo responder. Abajo, el motivo de cada uno y cómo arreglarlo.",
             "triedList": "Qué dijo cada uno",
             "triedEntry": "{provider} - {model}: {reason}",
             "triedEntryKey": "{provider} - {model} (clave {key}): {reason}",
+            "fixes": {
+                "key": "Revisar la clave",
+                "credit": "Añadir crédito o cambiar la clave",
+                "paid": "Añadir crédito o cambiar la clave"
+            },
             "reasons": {
                 "key": "rechazó la clave",
                 "credit": "sin crédito",

@@ -107,7 +107,7 @@ export function passesThreshold(
     reading: number,
     threshold: Threshold,
     resolve: (value: ThresholdValue) => number | undefined = (value) =>
-        "value" in value ? value.value : undefined
+        ("value" in value ? value.value : undefined)
 ): boolean {
     const read = (value: ThresholdValue) => resolve(value);
     switch (threshold.op) {
