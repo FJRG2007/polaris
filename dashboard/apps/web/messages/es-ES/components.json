@@ -1583,7 +1583,8 @@
             "macIntel": "macOS, Intel",
             "linux": "Linux",
             "chromium": "Chrome, Edge, Brave, Opera",
-            "firefox": "Firefox"
+            "firefox": "Firefox",
+            "macos": "macOS"
         },
         "notes": {
             "installer": "Instalador",
@@ -1597,6 +1598,7 @@
         "unreachable": "GitHub no ha respondido ahora mismo, así que no se pueden mostrar los archivos. Prueba en un minuto, o <link>abre la página de versiones</link>.",
         "whatChanged": "Qué ha cambiado",
         "noDesktopVersion": "Aún no está disponible. Para usar Polaris en su propia ventana hoy mismo, instálalo como app más abajo.",
+        "noTerminalVersion": "Aún no está disponible. Los instaladores aparecen aquí, uno por sistema, en cuanto se publique la primera versión.",
         "noExtensionVersion": "Aún no se ha publicado ninguna versión. Los archivos aparecerán aquí, uno por navegador, en cuanto se publique."
     },
     "ruleList": {

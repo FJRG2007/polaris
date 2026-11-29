@@ -57,6 +57,7 @@ describe("guideSteps", () => {
         ]);
         expect(guideSteps("companion")[2].art).toBe("dock");
         expect(guideSteps("desktop")[2].art).toBe("dock");
+        expect(guideSteps("terminal")[2].art).toBe("dock");
     });
 });
 
