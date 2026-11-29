@@ -802,5 +802,16 @@
         "closed": "Este grupo ya está sentado o anulado.",
         "wrongStatus": "Ese cambio no aplica a este grupo.",
         "tableBusy": "Alguien acaba de sentarse ahí. Elige otra."
+    },
+    "allergy": {
+        "button": "Alergias",
+        "title": "Alergias de la mesa",
+        "hint": "Marca lo que alguien de la mesa no puede comer. Cocina lo ve en cada comanda.",
+        "banner": "Alergia: {list}",
+        "contains": "Lleva {list}",
+        "ticket": "ALERGIA: {list}",
+        "change": "Cambiar",
+        "save": "Guardar",
+        "cancel": "Cancelar"
     }
 }

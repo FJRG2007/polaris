@@ -19990,6 +19990,8 @@ model HospitalityOrder {
     // Called: everything is ready to collect. Collected: handed over, off the screen.
     readyAt       DateTime?
     collectedAt   DateTime?
+    // What the guests said they cannot eat (allergen keys), shown on the check and to the kitchen.
+    allergies     String[]  @default([])
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]

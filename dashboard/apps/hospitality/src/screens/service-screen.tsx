@@ -18,6 +18,8 @@ import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog } from "./order-dialogs";
 import { ApprovalDialog } from "./approval-dialog";
 import { HandoverDialog } from "./handover-dialog";
+import { AllergiesDialog, AllergyBanner, ClashMark } from "./allergy-banner";
+import { allergenClash, type Allergen } from "../model/allergens";
 import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
@@ -31,10 +33,10 @@ import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, PackageCheck, ShoppingBag, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, User, UserRoundCog, UserX, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, PackageCheck, ShoppingBag, SprayCan, Minus, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Button, Select, Skeleton, cn, useToast } from "@polaris/ui";
-import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
+import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { sendOrQueue, useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
@@ -310,6 +312,25 @@ function OrderPanel(props: {
     const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
     const products = mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
+    /** The allergies just chosen here, shown until the check read back carries them (dropped if refused). */
+    const [chosenAllergies, setChosenAllergies] = useState<Allergen[] | null>(null);
+    const [allergic, setAllergic] = useState(false);
+    const allergies = chosenAllergies ?? props.order?.allergies ?? [];
+    const storedAllergies = (props.order?.allergies ?? []).join(",");
+    useEffect(() => setChosenAllergies((c) => (c && c.join(",") === storedAllergies ? null : c)), [storedAllergies]);
+    const containsOf = useMemo(() => new Map(props.menu.products.map((p) => [p.id, p.allergens])), [props.menu.products]);
+    const clashOf = (productId: string | null) => allergenClash((productId && containsOf.get(productId)) || [], allergies);
+    const saveAllergies = (next: Allergen[]) => {
+        if (!props.order) return;
+        setAllergic(false);
+        setChosenAllergies(next);
+        unwrap(() => setAllergiesAction({ orderId: props.order!.id, allergies: next }), t("errors.saveFailed"))
+            .then(() => props.onChanged())
+            .catch((caught: Error) => {
+                setChosenAllergies(null);
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            });
+    };
     /** Whether Send fires anything already on the check (not only held courses). */
     const firesSomething = sent.some((l) => firesNow(l, sent, true));
     /** The course "Fire next" sends, null when none is held. */
@@ -555,6 +576,13 @@ function OrderPanel(props: {
                     />
                 ) : null}
             </header>
+            {props.order ? (
+                <AllergyBanner allergies={allergies}>
+                    <Button className={TOUCH} size="sm" variant="outline" onClick={() => setAllergic(true)}>
+                        {t("allergy.change")}
+                    </Button>
+                </AllergyBanner>
+            ) : null}
             <div className="flex min-w-0 gap-1.5 overflow-x-auto border-b p-2">
                 {props.menu.categories.map((c) => (
                     <Button className={TOUCH} key={c.id} size={props.basic ? "lg" : "sm"} variant={c.id === category ? "primary" : "outline"} onClick={() => setCategory(c.id)}>
@@ -577,6 +605,7 @@ function OrderPanel(props: {
                     >
                         <span className="w-full truncate font-medium" title={p.name}>{p.name}</span>
                         <span className="tabular-nums text-muted-foreground">{p.available ? money(p.price) : t("menu.soldOut")}</span>
+                        <ClashMark clash={allergenClash(p.allergens, allergies)} />
                     </button>
                 ))}
             </div>
@@ -584,7 +613,7 @@ function OrderPanel(props: {
                 {sent.map((l) => (
                     <div key={l.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
-                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", covers <= 1 && seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...l.modifiers.map((m) => m.name), l.note]} />
+                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", covers <= 1 && seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...l.modifiers.map((m) => m.name), l.note]} clash={clashOf(l.productId)} />
                         {covers > 1 ? (
                             <Select
                                 className="h-11 w-24 shrink-0"
@@ -621,7 +650,7 @@ function OrderPanel(props: {
                             <Plus aria-hidden />
                         </Button>
                         <button type="button" className="flex min-w-0 flex-1 text-start" aria-label={t("order.change", { name: d.product.name })} onClick={() => setPicking({ product: d.product, draft: d })}>
-                            <LineName name={d.product.name} extras={[...draftModifiers(d).map((m) => m.name), d.note]} />
+                            <LineName name={d.product.name} extras={[...draftModifiers(d).map((m) => m.name), d.note]} clash={allergenClash(d.product.allergens, allergies)} />
                         </button>
                         {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
                         <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>
@@ -652,6 +681,11 @@ function OrderPanel(props: {
                                 <UserX aria-hidden /> {t("walkout.title")}
                             </Button>
                         )}
+                        {allergies.length === 0 ? (
+                            <Button className={TOUCH} variant="outline" size="lg" onClick={() => setAllergic(true)}>
+                                <TriangleAlert aria-hidden /> {t("allergy.button")}
+                            </Button>
+                        ) : null}
                         <Button className={TOUCH} variant="outline" size="lg" onClick={() => setDiscounting("order")}>
                             <Percent aria-hidden /> {t("discount.title")}
                         </Button>
@@ -782,6 +816,7 @@ function OrderPanel(props: {
                     }
                 />
             ) : null}
+            {allergic && props.order ? <AllergiesDialog allergies={allergies} onSave={saveAllergies} onClose={() => setAllergic(false)} /> : null}
             {handing && props.order ? (
                 <HandoverDialog
                     venueId={props.venueId}
@@ -848,12 +883,13 @@ function OrderPanel(props: {
 }
 
 /** A line's name with its options and note in small print under it. */
-function LineName({ name, extras }: { name: string; extras: string[] }) {
+function LineName({ name, extras, clash = [] }: { name: string; extras: string[]; clash?: readonly Allergen[] }) {
     const detail = extras.filter(Boolean).join(" · ");
     return (
         <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate" title={name}>{name}</span>
             {detail ? <span className="truncate text-xs text-muted-foreground" title={detail}>{detail}</span> : null}
+            <ClashMark clash={clash} />
         </span>
     );
 }

@@ -17,7 +17,7 @@ import type { CallingBoard } from "../model/pickup";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, allergiesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
@@ -97,6 +97,16 @@ export async function setLineSeatAction(raw: unknown): Promise<Outcome<object>> 
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         await orders.setLineSeat(input.data, user);
+        return {};
+    });
+}
+
+/** What the guests of a check cannot eat. */
+export async function setAllergiesAction(raw: unknown): Promise<Outcome<object>> {
+    const input = allergiesInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        await orders.setAllergies(input.data, user);
         return {};
     });
 }

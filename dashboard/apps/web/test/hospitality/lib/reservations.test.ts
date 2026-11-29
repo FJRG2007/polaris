@@ -29,7 +29,7 @@ vi.mock("@polaris/db", () => {
         createMany: vi.fn(async ({ data }: { data: Record<string, unknown>[] }) => {
             if (db.row) return { count: 0 };
             db.row = { ...data[0], createdAt: new Date(), seatedAt: null, orderId: null };
-            db.created.push(data[0]);
+            db.created.push(data[0]!);
             return { count: 1 };
         }),
         findUnique: vi.fn(async () => db.row),

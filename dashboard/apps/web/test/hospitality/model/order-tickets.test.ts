@@ -134,6 +134,20 @@ describe("takeaway number", () => {
     });
 });
 
+describe("allergies", () => {
+    it("prints the guests' allergies large under the table on the station's paper", () => {
+        const words = { ...WORDS, allergy: (list: string) => `ALLERGY: ${list}` };
+        const doc = kitchenTicket({ stationName: "Kitchen", order: { ...order(), allergies: ["Nuts", "Milk"] }, lines: order().lines.slice(0, 1), locale: "en-US", at: AT, words });
+        expect(print.ticketDocumentSchema.parse(doc).header.at(-1)).toMatchObject({ text: "ALLERGY: Nuts, Milk", bold: true, large: true });
+    });
+
+    it("prints nothing more when there are none", () => {
+        const words = { ...WORDS, allergy: (list: string) => `ALLERGY: ${list}` };
+        const doc = kitchenTicket({ stationName: "Kitchen", order: { ...order(), allergies: [] }, lines: order().lines.slice(0, 1), locale: "en-US", at: AT, words });
+        expect(doc.header?.map((h) => h.text)).toEqual(["Kitchen", "Table 4"]);
+    });
+});
+
 describe("testPage", () => {
     it("names the printer it came out of", () => {
         const words = { title: "PRINTER TEST PAGE", printer: "Printer", address: "Address", paper: "Paper", date: "Date", works: "It works", sample: "Ñ á €" };

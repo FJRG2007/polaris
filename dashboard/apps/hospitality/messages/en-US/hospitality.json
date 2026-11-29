@@ -802,5 +802,16 @@
         "closed": "This party is already seated or cancelled.",
         "wrongStatus": "That change does not apply to this party.",
         "tableBusy": "Someone just sat at that table. Pick another."
+    },
+    "allergy": {
+        "button": "Allergies",
+        "title": "Guest allergies",
+        "hint": "Mark what someone at this table cannot eat. The kitchen sees it on every order.",
+        "banner": "Allergy: {list}",
+        "contains": "Contains {list}",
+        "ticket": "ALLERGY: {list}",
+        "change": "Change",
+        "save": "Save",
+        "cancel": "Cancel"
     }
 }

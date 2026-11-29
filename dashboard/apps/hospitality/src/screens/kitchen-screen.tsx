@@ -15,6 +15,7 @@ import { useOfflineQueue } from "./offline";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { LoadFailed } from "./states";
+import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { Button, EmptyState, Select, Skeleton, cn, useToast } from "@polaris/ui";
 
 function minutesSince(iso: string, now: number): number {
@@ -125,6 +126,7 @@ export function KitchenScreen() {
                                     </span>
                                     <span className="shrink-0 tabular-nums">{t("kitchen.minutes", { count: waited })}</span>
                                 </header>
+                                <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg" : undefined} />
                                 <ul className="flex flex-col">
                                     {ticket.lines.map((line) => (
                                         <li key={line.id}>
@@ -140,6 +142,7 @@ export function KitchenScreen() {
                                                         {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums">{t("seats.short", { seat: line.seat })}</span> : null}
                                                         {line.remake ? <span className="shrink-0 rounded bg-amber-100 px-1 text-xs font-bold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">{t("remake.badge")}</span> : null}
                                                     </span>
+                                                    <ClashMark clash={line.clash ?? []} />
                                                     {line.modifiers.length ? <span className="text-sm text-muted-foreground">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm text-amber-700 dark:text-amber-400">{line.note}</span> : null}
                                                 </span>

@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { ALLERGEN_KEYS, allergenList } from "./allergens";
 import { PIN_ROLES } from "./discount-limits";
 
 const id = z.string().uuid();
@@ -67,6 +68,13 @@ export const remakeInput = z.object({ id, lineId: id, reason: z.string().trim().
 export type RemakeInput = z.infer<typeof remakeInput>;
 
 /** Moving a line to another guest (0 = shared), sent or not; the split by seat reads it. */
+/** What the guests of a check cannot eat: the whole list each time, so a retry lands the same. */
+export const allergiesInput = z.object({
+    orderId: id,
+    allergies: z.array(z.enum(ALLERGEN_KEYS)).max(14).transform((list) => allergenList(list))
+});
+export type AllergiesInput = z.infer<typeof allergiesInput>;
+
 export const lineSeatInput = z.object({ lineId: id, seat: z.number().int().min(0).max(99) });
 export type LineSeatInput = z.infer<typeof lineSeatInput>;
 

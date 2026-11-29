@@ -13,6 +13,7 @@
 
 import { z } from "zod";
 import { firesNow } from "../model/courses";
+import { allergenList, type Allergen } from "../model/allergens";
 import { chooseModifiers } from "../model/modifiers";
 import { modifierGroupSchema } from "../model/schemas";
 import { effectiveRate, readRates } from "../model/tax-presets";
@@ -23,7 +24,7 @@ import { pickupKey, pickupLabel } from "../model/pickup";
 import { heldTables, HOLD_AFTER_MS, HOLD_BEFORE_MS, type TableBooking } from "../model/reservations";
 import { publishHospitalityChange } from "./live";
 import type { Approve } from "./approval";
-import type { AddLinesInput, FloorInput, HandoverInput, LineSeatInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
+import type { AddLinesInput, AllergiesInput, FloorInput, HandoverInput, LineSeatInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
 import { orderTotals, type Discount, type OrderTotals, type PricedModifier } from "../model/pricing";
 
 export interface TableView {
@@ -95,6 +96,8 @@ export interface OrderView {
     /** A takeaway's number and when it was called, null for a table's check. */
     readonly pickupNo: number | null;
     readonly readyAt: string | null;
+    /** What the guests said they cannot eat (allergen keys). */
+    readonly allergies?: Allergen[];
 }
 
 /** A takeaway paid at the counter and not handed over yet: it stays on the service strip. */
@@ -230,7 +233,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 version: order.version,
                 updatedByName: order.updatedByName,
                 pickupNo: order.pickupNo ?? null,
-                readyAt: order.readyAt?.toISOString() ?? null
+                readyAt: order.readyAt?.toISOString() ?? null,
+                allergies: allergenList(order.allergies ?? [])
             };
         }),
         pickups: pickups.map((o) => ({ id: o.id, pickupNo: o.pickupNo ?? 0, readyAt: o.readyAt?.toISOString() ?? null, ticketNo: o.ticketNo, total: o.total }))
@@ -483,6 +487,24 @@ export async function setLineSeat(input: LineSeatInput, actor: Actor): Promise<v
         await audit(tx, actor, { venueId: order.venueId, orderId: order.id, subjectId: line.id, kind: "line.seat", payload: { from: line.seat, to: input.seat } });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+}
+
+/**
+ * What the guests of a check cannot eat, as the whole list (a retry lands the
+ * same). The kitchen screen and the next station paper show it.
+ */
+export async function setAllergies(input: AllergiesInput, actor: Actor): Promise<void> {
+    const order = await liveOrder(input.orderId, actor);
+    const before = await prisma.hospitalityOrder.findUniqueOrThrow({ where: { id: order.id }, select: { allergies: true } });
+    const from = allergenList(before.allergies);
+    if (from.join(",") === input.allergies.join(",")) return;
+    await prisma.$transaction(async (tx) => {
+        await touchOrder(tx, order.id, actor);
+        await tx.hospitalityOrder.update({ where: { id: order.id }, data: { allergies: input.allergies } });
+        await audit(tx, actor, { venueId: order.venueId, orderId: order.id, subjectId: order.id, kind: "order.allergies", payload: { from, to: input.allergies } });
+    });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
 }
 
 /** Fires what is still pending and answers how many lines went. */

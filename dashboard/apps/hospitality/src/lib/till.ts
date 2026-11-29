@@ -16,6 +16,7 @@
 import { chargeable } from "./accounts";
 import { Prisma, prisma } from "@polaris/db";
 import { readDiscount, readModifiers } from "./orders";
+import { allergenClash, allergenList, type Allergen } from "../model/allergens";
 import type { Approver, ApproveDiscount } from "./approval";
 import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
@@ -30,6 +31,8 @@ export interface KitchenTicket {
     readonly orderId: string;
     readonly table: string;
     readonly waiterName: string;
+    /** What the guests said they cannot eat (allergen keys). */
+    readonly allergies: Allergen[];
     readonly lines: ReadonlyArray<{
         id: string;
         name: string;
@@ -40,6 +43,8 @@ export interface KitchenTicket {
         seat: number;
         /** Made again after it was sent: the kitchen shows it as a remake. */
         remake: boolean;
+        /** What the dish contains that the guests cannot eat. */
+        clash: Allergen[];
         modifiers: string[];
         status: string;
         sentAt: string;
@@ -55,18 +60,25 @@ export async function readKitchen(venueId: string, station: string | null): Prom
             order: { venueId, status: { in: ["open", "billed"] } }
         },
         orderBy: { sentAt: "asc" },
-        include: { order: { select: { id: true, tableId: true, label: true, waiterName: true } } },
+        include: { order: { select: { id: true, tableId: true, label: true, waiterName: true, allergies: true } } },
         take: 500
     });
     const tableIds = [...new Set(lines.flatMap((l) => (l.order.tableId ? [l.order.tableId] : [])))];
-    const tables = await prisma.hospitalityTable.findMany({ where: { id: { in: tableIds } }, select: { id: true, name: true } });
+    // A dish is checked against the guests' allergies only on checks that have any.
+    const productIds = [...new Set(lines.flatMap((l) => (l.productId && l.order.allergies.length > 0 ? [l.productId] : [])))];
+    const [tables, products] = await Promise.all([
+        prisma.hospitalityTable.findMany({ where: { id: { in: tableIds } }, select: { id: true, name: true } }),
+        productIds.length > 0 ? prisma.hospitalityProduct.findMany({ where: { id: { in: productIds } }, select: { id: true, allergens: true } }) : []
+    ]);
     const tableName = new Map(tables.map((x) => [x.id, x.name]));
+    const contains = new Map(products.map((p) => [p.id, p.allergens]));
     const tickets = new Map<string, KitchenTicket>();
     for (const line of lines) {
         const ticket = tickets.get(line.orderId) ?? {
             orderId: line.orderId,
             table: (line.order.tableId && tableName.get(line.order.tableId)) || line.order.label,
             waiterName: line.order.waiterName,
+            allergies: allergenList(line.order.allergies),
             lines: []
         };
         const modifiers = Array.isArray(line.modifiers)
@@ -80,6 +92,7 @@ export async function readKitchen(venueId: string, station: string | null): Prom
             course: line.course,
             seat: line.seat,
             remake: line.remakeOf !== null,
+            clash: allergenClash((line.productId && contains.get(line.productId)) || [], line.order.allergies),
             modifiers,
             status: line.status,
             sentAt: (line.sentAt ?? line.createdAt).toISOString()

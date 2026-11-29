@@ -28,6 +28,7 @@ import { readDiscount, readModifiers } from "./orders";
 import { createHash, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { lineTotal } from "../model/pricing";
+import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
@@ -298,6 +299,7 @@ function ticketWords(t: HospitalityTranslator): TicketWords {
         due: t("print.order.due"),
         discount: t("print.order.discount"),
         rounding: t("print.order.rounding"),
+        allergy: (list) => t("allergy.ticket", { list }),
         tax: (rate) => t("print.order.tax", { rate }),
         method: (method) => (["cash", "card", "other", "account"].includes(method) ? t(`pay.methods.${method}` as never) : method),
         course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course)),
@@ -326,7 +328,7 @@ async function orderForPrint(orderId: string, actor: Actor) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, label: true, pickupNo: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, version: true, closedAt: true,
+            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, version: true, closedAt: true,
             lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
@@ -337,7 +339,10 @@ async function orderForPrint(orderId: string, actor: Actor) {
         order.tableId ? prisma.hospitalityTable.findUnique({ where: { id: order.tableId }, select: { name: true } }) : null
     ]);
     const lines: PrintLine[] = order.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
+    const allergies = allergenList(order.allergies ?? []);
+    const named = allergies.length > 0 ? await hospitalityT().then((t) => allergies.map((key) => t(`allergens.${key}`))) : [];
     const print: PrintOrder = {
+        allergies: named,
         ticketNo: order.ticketNo,
         place: table?.name ?? order.label,
         pickupNo: order.pickupNo,

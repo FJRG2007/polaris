@@ -52,6 +52,8 @@ export interface PrintOrder {
     readonly discount: Discount | null;
     readonly taxIncluded: boolean;
     readonly lines: readonly PrintLine[];
+    /** What the guests said they cannot eat, already named in the ticket's language. */
+    readonly allergies?: readonly string[];
     readonly payments: ReadonlyArray<{ readonly method: string; readonly amount: number; readonly rounding: number; readonly tip: number; readonly tendered: number | null }>;
 }
 
@@ -68,6 +70,8 @@ export interface TicketWords {
     readonly due: string;
     readonly discount: string;
     readonly rounding: string;
+    /** "ALLERGY: Nuts, Milk" on a station's paper; absent prints nothing. */
+    readonly allergy?: (list: string) => string;
     /** "IVA 10 %": the rate is passed already formatted. */
     readonly tax: (rate: string) => string;
     readonly method: (method: string) => string;
@@ -240,7 +244,8 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
         header: [
             { text: input.stationName, bold: true, align: "center" },
             ...(order.pickupNo && words.takeaway ? [{ text: words.takeaway, bold: true, align: "center" as const }] : []),
-            { text: order.place || "-", bold: true, large: true, align: "center" }
+            { text: order.place || "-", bold: true, large: true, align: "center" },
+            ...(order.allergies?.length && words.allergy ? [{ text: words.allergy(order.allergies.join(", ")).slice(0, 500), bold: true, large: true, align: "center" as const }] : [])
         ],
         meta: [
             { label: words.date, value: when(locale, input.at) },
