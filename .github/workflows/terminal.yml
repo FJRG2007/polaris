@@ -275,10 +275,59 @@ jobs:
             --exclude serve-wasm \
             -E "$filter"
 
+  # Starts the Windows build the way a user does - installed from the
+  # installer, with the local-server ports another fork holds already taken -
+  # and fails if it does not stay up or its log records a panic. A debug build
+  # keeps the job well short of the release's LTO.
+  launch:
+    name: Launch smoke test (Windows)
+    needs: changes
+    if: needs.changes.outputs.terminal == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: clients/terminal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/terminal-prepare-environment
+        with:
+          target_os: windows
+          install_release_deps: 'true'
+          cache_key: windows-launch
+      - name: Install Inno Setup
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = Get-ChildItem -Path @(
+              "${env:ProgramFiles(x86)}",
+              "$env:ProgramFiles",
+              "$env:LOCALAPPDATA\Programs"
+            ) -Filter ISCC.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup' }
+          $iscc.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build installer (debug)
+        id: bundle
+        # A fixture version in the release tag's shape; nothing is published.
+        run: |
+          .\script\windows\bundle.ps1 `
+            -DEBUG_BUILD `
+            -CHANNEL oss `
+            -ARCH x64 `
+            -FEATURES release_bundle,gui `
+            -RELEASE_TAG v0.2000.01.01.00.00.oss_00
+      - name: Launch and stay up
+        run: .\script\windows\launch-smoke.ps1 -INSTALLER "${{ steps.bundle.outputs.installer_path }}"
+
   # The one check to require: it always reports, and it is green only when every
   # job above passed, or was skipped because nothing it checks changed.
   terminal:
-    needs: [changes, lints, test]
+    needs: [changes, lints, test, launch]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
