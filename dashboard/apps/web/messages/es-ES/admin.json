@@ -3510,6 +3510,7 @@
             "thisIsMine": "Es mi {device}",
             "signInOk": "Sin problemas al iniciar sesión.",
             "signInIdentity": "Inicio de sesión rechazado: {device} responde en {address} y no es el dispositivo que Polaris conoce.",
+            "signInUnverified": "Inicio de sesión en espera: {device} responde en {address}, pero Polaris no pudo comprobar que es el suyo.",
             "signInAuth": "Inicio de sesión rechazado: no aceptó la contraseña guardada. Cámbiala en los ajustes de este almacenamiento en Drive.",
             "signInUnreachable": "Inicio de sesión fallido: nada respondió en {address}.",
             "unsupported": "Ahora no se pudo buscar. Prueba de nuevo en un momento.",

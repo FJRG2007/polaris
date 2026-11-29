@@ -197,7 +197,7 @@ async function checkMachine(ports: RuntimePorts, apps: Watched[]): Promise<void>
                 for (const id of await restartAppsOnShare(connectionId, machine)) restarted.add(id);
             }
         } catch (error) {
-            if (error instanceof DeviceNotConfirmed && error.refusal === "different") {
+            if (error instanceof DeviceNotConfirmed && error.refusal !== "silent") {
                 unconfirmed.set(connectionId, error.label ?? error.address ?? "");
                 continue;
             }

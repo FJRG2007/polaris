@@ -443,3 +443,29 @@ describe("a NAS that renamed itself at the same address (BUG-0083)", () => {
         await expect(follow.confirmBeforeCredentials(row)).resolves.toBeUndefined();
     });
 });
+
+describe("a known NAS while the host's neighbour table cannot be read (BUG-0101)", () => {
+    const spelled = (name: string) => Buffer.from(name, "ascii").toString("hex").padEnd(32, "0");
+    const unas: DeviceIdentity = {
+        mac: "00:00:5e:00:53:21",
+        serverGuid: spelled("unas-63f86e5350"),
+        netbiosName: "UNAS-63F86E5350"
+    };
+
+    it("is held as not checked, never called a different device", async () => {
+        connection(unas, "10.0.1.221");
+        devices.set("10.0.1.221", unas);
+        await expect(follow.confirmBeforeCredentials(row)).rejects.toMatchObject({
+            name: "DeviceNotConfirmed",
+            refusal: "unverified",
+            label: "UNAS-63F86E5350"
+        });
+    });
+
+    it("is signed in to again as soon as its hardware address can be read", async () => {
+        connection(unas, "10.0.1.221");
+        devices.set("10.0.1.221", unas);
+        table.set("10.0.1.221", unas.mac!);
+        await expect(follow.confirmBeforeCredentials(row)).resolves.toBeUndefined();
+    });
+});
