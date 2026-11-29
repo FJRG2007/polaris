@@ -63,6 +63,32 @@ describe.each(["light", "dark"])("hospitality kitchen screen (%s)", (theme) => {
         for (const button of within(calm).getAllByRole("button")) expect(button.className).toMatch(/min-h-1[14]|pointer:coarse/);
     });
 
+    it("heads each course when a ticket holds more than one, and writes allergies in full", async () => {
+        // BUG-0112: courses fired at different times were one mixed list, and a long allergy list was cut off.
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [
+                { orderId: "a", table: "Table 1", allergies: ["gluten", "milk", "eggs", "nuts"], lines: [{ ...line("2", ago(1)), course: 2 }, { ...line("1", ago(9)), course: 1 }, { ...line("0", ago(9)), course: 0 }] },
+                { orderId: "b", table: "Table 2", allergies: [], lines: [{ ...line("3", ago(2)), course: 1 }, { ...line("4", ago(2)), course: 1 }] }
+            ]
+        };
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        const mixed = await screen.findByRole("article", { name: "Table 1" });
+        const headings = [...mixed.querySelectorAll("[data-course-heading]")].map((h) => h.textContent);
+        expect(headings).toEqual(["order.courses.0", "order.courses.1", "order.courses.2"]);
+        // Each dish sits under its own course, earliest course first.
+        const order = [...mixed.querySelectorAll("li")].map((li) => li.textContent);
+        expect(order.indexOf("order.courses.1")).toBeLessThan(order.findIndex((x) => x?.includes("Dish 1")));
+        expect(order.findIndex((x) => x?.includes("Dish 1"))).toBeLessThan(order.indexOf("order.courses.2"));
+        // A single course needs no heading.
+        expect(screen.getByRole("article", { name: "Table 2" }).querySelector("[data-course-heading]")).toBeNull();
+        // The allergy band wraps rather than truncating, and dish names wrap on the TV.
+        const band = within(mixed).getByRole("alert");
+        expect(band.innerHTML).not.toContain("truncate");
+        expect(within(mixed).getByText("Dish 1").className).toContain("break-words");
+    });
+
     it("says what will appear when nothing is waiting", async () => {
         document.documentElement.classList.toggle("dark", theme === "dark");
         state.answer = { ok: true, venueId: "venue-a", tickets: [] };

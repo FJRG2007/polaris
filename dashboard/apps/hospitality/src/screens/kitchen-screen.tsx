@@ -5,6 +5,14 @@
  * yet, oldest first, with how long it has waited (green, then amber at 10
  * minutes, red at 20). Tapping a line bumps it; "All ready" bumps the order;
  * the last bump can be undone for a few seconds instead of asking first.
+ *
+ * A ticket that holds more than one course splits its lines under a heading
+ * per course, so the cook sees what goes out first. Held courses never reach
+ * here: they stay pending on the check until "Fire next" sends them.
+ *
+ * Read from across a kitchen: on a TV-sized screen (2xl, 1536 px and up) the
+ * type grows to what a cook reads at two or three meters, and dish names wrap
+ * instead of being cut.
  */
 
 import { TOUCH } from "./touch";
@@ -17,6 +25,7 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { LoadFailed } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
+import { byCourse, courseKey } from "../model/courses";
 import { Button, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
 function minutesSince(iso: string, now: number): number {
@@ -82,9 +91,9 @@ export function KitchenScreen() {
     return (
         <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
             <div className="flex min-w-0 flex-wrap items-center gap-3">
-                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
+                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold 2xl:text-2xl">
                     {t("tabs.kitchen")}
-                    {tickets && tickets.length > 0 ? <span className={cn(settingType.small, "ms-2 font-normal text-muted-foreground tabular-nums")}>{t("kitchen.count", { count: tickets.length })}</span> : null}
+                    {tickets && tickets.length > 0 ? <span className={cn(settingType.small, "ms-2 font-normal text-muted-foreground tabular-nums 2xl:text-lg")}>{t("kitchen.count", { count: tickets.length })}</span> : null}
                 </h1>
                 <div className="w-44 shrink-0">
                 <Select
@@ -135,36 +144,45 @@ export function KitchenScreen() {
                                         waited >= 20 ? "bg-red-600 text-white" : waited >= 10 ? "bg-amber-400 text-amber-950" : "bg-green-600/10 text-foreground"
                                     )}
                                 >
-                                    <span className={cn("min-w-0 flex-1 truncate font-bold", mode === "basic" ? "text-2xl" : "text-lg")} title={ticket.table}>
+                                    <span className={cn("min-w-0 flex-1 truncate font-bold", mode === "basic" ? "text-2xl" : "text-lg 2xl:text-3xl")} title={ticket.table}>
                                         {ticket.table}
                                     </span>
-                                    <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums"><Clock className="size-4" aria-hidden /> {t("kitchen.minutes", { count: waited })}</span>
+                                    <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums 2xl:text-2xl"><Clock className="size-4 2xl:size-6" aria-hidden /> {t("kitchen.minutes", { count: waited })}</span>
                                 </header>
-                                <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg" : undefined} />
+                                <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg 2xl:text-2xl" : "2xl:text-xl"} />
                                 <ul className="flex flex-col">
-                                    {ticket.lines.map((line) => (
+                                    {byCourse(ticket.lines).flatMap((group, _i, groups) => [
+                                        ...(groups.length > 1
+                                            ? [
+                                                  <li key={`course-${group.course}`} data-course-heading className="border-b border-border/60 bg-muted/50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground 2xl:text-lg">
+                                                      {t(`order.courses.${courseKey(group.course)}`)}
+                                                  </li>
+                                              ]
+                                            : []),
+                                        ...group.lines.map((line) => (
                                         <li key={line.id}>
                                             <button
                                                 type="button"
                                                 onClick={() => bump([line.id], true)}
-                                                className={cn("flex w-full min-w-0 items-start gap-3 border-b border-border/60 px-3 text-start transition-colors hover:bg-muted/40", mode === "basic" ? "min-h-14 py-3 text-lg" : "min-h-11 py-2")}
+                                                className={cn("flex w-full min-w-0 items-start gap-3 border-b border-border/60 px-3 text-start transition-colors hover:bg-muted/40", mode === "basic" ? "min-h-14 py-3 text-lg 2xl:text-2xl" : "min-h-11 py-2 2xl:min-h-14 2xl:text-2xl")}
                                             >
-                                                <span className="w-7 shrink-0 text-end font-bold tabular-nums">{line.quantity}</span>
+                                                <span className="w-7 shrink-0 text-end font-bold tabular-nums 2xl:w-10">{line.quantity}</span>
                                                 <span className="flex min-w-0 flex-1 flex-col">
-                                                    <span className="flex min-w-0 items-center gap-1.5">
-                                                        <span className="min-w-0 truncate font-medium" title={line.name}>{line.name}</span>
-                                                        {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums">{t("seats.short", { seat: line.seat })}</span> : null}
-                                                        {line.remake ? <span className="shrink-0 rounded bg-amber-100 px-1 text-xs font-bold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">{t("remake.badge")}</span> : null}
+                                                    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                                        <span className="min-w-0 break-words font-medium">{line.name}</span>
+                                                        {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums 2xl:text-base">{t("seats.short", { seat: line.seat })}</span> : null}
+                                                        {line.remake ? <span className="shrink-0 rounded bg-amber-100 px-1 text-xs font-bold text-amber-900 2xl:text-base dark:bg-amber-900/40 dark:text-amber-200">{t("remake.badge")}</span> : null}
                                                     </span>
                                                     <ClashMark clash={line.clash ?? []} />
-                                                    {line.modifiers.length ? <span className="text-sm text-muted-foreground">{line.modifiers.join(", ")}</span> : null}
-                                                    {line.note ? <span className="text-sm text-amber-700 dark:text-amber-400">{line.note}</span> : null}
+                                                    {line.modifiers.length ? <span className="text-sm text-muted-foreground 2xl:text-xl">{line.modifiers.join(", ")}</span> : null}
+                                                    {line.note ? <span className="text-sm font-medium text-amber-700 dark:text-amber-400 2xl:text-xl">{line.note}</span> : null}
                                                 </span>
                                             </button>
                                         </li>
-                                    ))}
+                                        ))
+                                    ])}
                                 </ul>
-                                <Button className={cn("m-3", TOUCH)} size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
+                                <Button className={cn("m-3 2xl:h-14 2xl:text-2xl", TOUCH)} size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
                                     <Check aria-hidden /> {t("kitchen.allReady")}
                                 </Button>
                             </article>

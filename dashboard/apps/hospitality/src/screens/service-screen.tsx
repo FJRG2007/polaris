@@ -24,7 +24,7 @@ import { allergenClash, type Allergen } from "../model/allergens";
 import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
-import { firesNow, nextCourse } from "../model/courses";
+import { COURSE_KEYS, courseKey, firesNow, nextCourse } from "../model/courses";
 import { minutesSince } from "../model/floor";
 import { useDeviceCan } from "./device-grants";
 import { markBilledAction, printBillAction, printReceiptAction, reopenOrderAction, walkOutAction } from "../actions/till";
@@ -44,12 +44,8 @@ import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceS
 import { sendOrQueue, useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
-const COURSES = ["0", "1", "2", "3"] as const;
+const COURSES = COURSE_KEYS;
 const LINE_STATUSES = ["pending", "sent", "ready", "served", "void"] as const;
-
-function courseKey(course: number): (typeof COURSES)[number] {
-    return COURSES[Math.min(Math.max(course, 0), 3)] ?? "0";
-}
 
 function lineStatus(status: string): (typeof LINE_STATUSES)[number] {
     return (LINE_STATUSES as readonly string[]).includes(status) ? (status as (typeof LINE_STATUSES)[number]) : "sent";
@@ -742,7 +738,7 @@ function OrderPanel(props: {
                     </div>
                 ))}
             </div>
-            <footer className="flex min-w-0 shrink-0 flex-col gap-3 border-t bg-background p-3">
+            <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3">
                 <dl className="flex min-w-0 flex-col gap-1">
                     {preview.orderDiscount > 0 ? (
                         <div className="flex min-w-0 items-baseline justify-between gap-3">
@@ -808,8 +804,9 @@ function OrderPanel(props: {
                         </DropdownMenu>
                     ) : null}
                     {props.order ? (
-                        <Button className={TOUCH} variant="outline" size="lg" onClick={askBill}>
-                            <Receipt aria-hidden /> {t("order.bill")}
+                        <Button className={TOUCH} variant="outline" size="lg" onClick={askBill} title={t("order.bill")}>
+                            {/* On a handheld the bill is its icon, so Pay and Send share the row instead of taking a second one. */}
+                            <Receipt aria-hidden /> <span className="max-sm:sr-only">{t("order.bill")}</span>
                         </Button>
                     ) : null}
                     {held !== null && drafts.length === 0 ? (
@@ -822,7 +819,7 @@ function OrderPanel(props: {
                             <Euro aria-hidden /> {t("takeaway.sendPay")}
                         </Button>
                     ) : null}
-                    <div className="ms-auto flex min-w-0 flex-1 basis-48 gap-2">
+                    <div className="ms-auto flex min-w-0 flex-1 basis-40 gap-2">
                         {props.order ? (
                             <Button className={cn("flex-1", TOUCH)} variant="outline" size="lg" disabled={drafts.length > 0} onClick={() => setPaying(true)}>
                                 <Euro aria-hidden /> {t("order.pay")}
