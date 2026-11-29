@@ -815,6 +815,19 @@
         "cancel": "Cancel"
     },
     "receipt": {
-        "scan": "Scan for your receipt"
+        "scan": "Scan for your receipt",
+        "title": "Your receipt",
+        "print": "Print",
+        "goneTitle": "Receipt not found",
+        "gone": "This link does not open a receipt. Ask the staff for a new one.",
+        "slowTitle": "Too many tries",
+        "slow": "Wait a minute and open the link again.",
+        "qr": "Receipt QR",
+        "qrTitle": "Receipt on the phone",
+        "qrTitleNo": "Receipt {ticket} on the phone",
+        "qrHint": "The customer scans this to keep the receipt.",
+        "copy": "Copy",
+        "copied": "Link copied",
+        "linkFailed": "The receipt link could not be made."
     }
 }

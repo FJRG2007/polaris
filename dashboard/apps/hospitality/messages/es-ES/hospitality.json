@@ -815,6 +815,19 @@
         "cancel": "Cancelar"
     },
     "receipt": {
-        "scan": "Escanea para tu ticket"
+        "scan": "Escanea para tu ticket",
+        "title": "Tu ticket",
+        "print": "Imprimir",
+        "goneTitle": "Ticket no encontrado",
+        "gone": "Este enlace no abre ningún ticket. Pide uno nuevo al personal.",
+        "slowTitle": "Muchos intentos",
+        "slow": "Espera un minuto y abre el enlace otra vez.",
+        "qr": "QR del ticket",
+        "qrTitle": "Ticket en el móvil",
+        "qrTitleNo": "Ticket {ticket} en el móvil",
+        "qrHint": "El cliente lo escanea para guardar el ticket.",
+        "copy": "Copiar",
+        "copied": "Enlace copiado",
+        "linkFailed": "No se pudo crear el enlace del ticket."
     }
 }

@@ -21,6 +21,7 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { Button, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
 import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
+import { ReceiptQrButton } from "./receipt-qr";
 
 type Method = "cash" | "card" | "other" | "account";
 
@@ -117,6 +118,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                 >
                                     <Printer aria-hidden />
                                 </Button>
+                                <ReceiptQrButton orderId={c.id} ticketNo={c.ticketNo} disabled={c.status !== "paid"} />
                             </li>
                         );
                     })}

@@ -11,6 +11,7 @@
  * prices every line and computes every total.
  */
 
+import { ReceiptQrButton } from "./receipt-qr";
 import { TOUCH } from "./touch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { useMoney } from "./menu-screen";
@@ -965,6 +966,7 @@ function PaidPickupPanel(props: { pickup: PaidPickup; currency: string; onChange
                 <Button className={TOUCH} variant="outline" size="lg" disabled={printing} onClick={reprint}>
                     <Receipt aria-hidden /> {t("takeaway.receipt")}
                 </Button>
+                <ReceiptQrButton orderId={orderId} ticketNo={props.pickup.ticketNo} size="lg" />
             </footer>
         </section>
     );

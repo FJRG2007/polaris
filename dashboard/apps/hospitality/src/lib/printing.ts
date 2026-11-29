@@ -27,6 +27,7 @@ import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
+import { ticketDocumentSchema, ticketToPrint, type PrintBlock } from "@polaris/core/receipt-print";
 import { lineTotal } from "../model/pricing";
 import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
@@ -398,7 +399,9 @@ export async function receiptToken(orderId: string): Promise<string> {
 
 /** The address a customer opens the receipt at: on the Polaris domain, never the till's own address. */
 export async function receiptLink(orderId: string): Promise<string> {
-    const [token, base] = await Promise.all([receiptToken(orderId), host.domainService.appBaseUrl()]);
+    // One after the other: a base that throws must not leave the token's promise rejected with nobody awaiting it.
+    const token = await receiptToken(orderId);
+    const base = await host.domainService.appBaseUrl();
     return `${base.replace(/\/+$/, "")}/hospitality-link/r/${token}`;
 }
 
@@ -418,6 +421,19 @@ export async function readReceipt(token: string): Promise<TicketDocumentInput | 
     if (!found) return null;
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     return receiptTicket({ venue: found.venue, order: found.print, locale, at: found.order.closedAt ?? new Date(), words: ticketWords(t), kickDrawer: false });
+}
+
+/** What a receipt page draws: the paper's own lines, without what only a printer does. */
+export type ReceiptBlock = Extract<PrintBlock, { type: "text" | "row" | "rule" | "feed" }>;
+
+/** The receipt behind a link laid out exactly as it prints, so the page and the paper never disagree. */
+export async function readReceiptLayout(token: string): Promise<ReceiptBlock[] | null> {
+    const document = await readReceipt(token);
+    if (!document) return null;
+    const laid = ticketToPrint(ticketDocumentSchema.parse(document), ticketLabels(await hospitalityT()));
+    const shown = laid.blocks.filter((b): b is ReceiptBlock => b.type === "text" || b.type === "row" || b.type === "rule" || b.type === "feed");
+    while (shown.at(-1)?.type === "feed") shown.pop();
+    return shown;
 }
 
 /**
