@@ -81,6 +81,9 @@ export interface QrSignInCode {
     /** The waiting screen's own secret, sent back on every poll. */
     readonly deviceCode: string;
     readonly expiresAt: string;
+    /** How long the code lives from the moment it was opened. Measured on the
+     *  server so the screen can renew it on time even when its own clock is off. */
+    readonly lifetimeMs: number;
     readonly pollMs: number;
 }
 
@@ -161,6 +164,7 @@ export async function openSignInCode(
             userCode: issued.userCode,
             deviceCode: issued.deviceCode,
             expiresAt: issued.expiresAt.toISOString(),
+            lifetimeMs: Math.max(0, issued.expiresAt.getTime() - Date.now()),
             pollMs: issued.pollIntervalMs
         }
     };

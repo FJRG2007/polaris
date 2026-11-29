@@ -10,18 +10,16 @@
  * of eleven permissions under every app is a page nobody finds their app on.
  * Past a handful of apps a search box narrows the list.
  *
- * Changing permissions and disconnecting both show at once and are put back if
- * the server refused.
+ * What an app may do is changed on its own page (`[id]/page.tsx`), opened
+ * from its name or its pencil. Disconnecting and where it may connect from
+ * show at once here and are put back if the server refused.
  *
  * When the account's network rules restrict where it may be used from, a note
  * at the top says what that does to assistants calling from their own servers
  * and how one connection is let through.
- *
- * An app that holds a database permission is also told which databases it may
- * reach, in the same dialog as its permissions: every one the person can open,
- * or the ones they tick.
  */
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { regionName } from "@/components/geo-picker";
 import { ClientLogo } from "@/components/client-logo";
@@ -33,12 +31,10 @@ import { scopeLabelKey } from "@/lib/mcp/oauth/scope-labels";
 import type { ConnectedAppView } from "@/lib/mcp/oauth/grants";
 import { groupScopes, scopeGroupKey } from "@/lib/api-key-scopes";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { expandScopes, scopeRequires, isMcpScope, type McpScope } from "@/lib/mcp/scope-table";
+import { scopeRequires, isMcpScope, type McpScope } from "@/lib/mcp/scope-table";
 import type { ScopeAbilities } from "@/lib/mcp/abilities";
-import { McpScopeChecklist, ScopeAbilityList } from "@/components/mcp-scope-checklist";
+import { ScopeAbilityList } from "@/components/mcp-scope-checklist";
 import { IpRuleDialog } from "./ip-rule-dialog";
-import { DatabaseReachPicker, type DatabaseOption } from "./database-reach-picker";
-import { sameDatabaseReach, type DatabaseReach } from "@/lib/mcp/oauth/database-reach";
 import type { IpPolicy } from "@/lib/mcp/oauth/ip-policy";
 import {
     exceptionIsEmpty,
@@ -58,9 +54,7 @@ import {
     Unplug
 } from "lucide-react";
 import {
-    changeAppScopesAction,
     disconnectAppAction,
-    setAppDatabasesAction,
     setAppIpPolicyAction,
     setAppNetworkExceptionAction
 } from "./connected-app-actions";
@@ -71,11 +65,6 @@ import {
     CardBody,
     CardHeader,
     CardTitle,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
     Input,
     cn,
     settingType
@@ -91,20 +80,66 @@ export type ConnectedAppRow = ConnectedAppView & {
 /** More apps than this and the list gets a search box. */
 const SEARCH_FROM = 6;
 /** Used within this long reads as in use. */
-const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
+export const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
 
-function sameSet(a: readonly string[], b: readonly string[]): boolean {
-    if (a.length !== b.length) return false;
-    const set = new Set(a);
-    return b.every((entry) => set.has(entry));
+/** A connected app's own page. */
+export function connectionHref(id: string): string {
+    return `/account/assistants/${encodeURIComponent(id)}`;
 }
 
 function samePolicy(a: IpPolicy, b: IpPolicy): boolean {
     return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** An app as it reads once a network change is saved: a new address rule
+ *  clears the record of the last call the old one refused. */
+export function withNetwork<T extends ConnectedAppRow>(
+    app: T,
+    policy: IpPolicy,
+    exception: NetworkException
+): T {
+    return {
+        ...app,
+        networkException: exception,
+        ...(samePolicy(policy, app.ipPolicy)
+            ? {}
+            : { ipPolicy: policy, lastRefusedAt: null, lastRefusedIp: null })
+    };
+}
+
+/**
+ * Send what changed of where an app may connect from: the address rule, then
+ * the exception to the account's rules. `policySaved` says whether the rule
+ * went through when the exception did not, so the caller puts back only what
+ * failed.
+ */
+export async function sendNetworkChange(
+    app: ConnectedAppRow,
+    policy: IpPolicy,
+    exception: NetworkException,
+    failed: { ip: string; exception: string }
+): Promise<{ error?: string; policySaved: boolean }> {
+    const policyChanged = !samePolicy(policy, app.ipPolicy);
+    if (policyChanged) {
+        const result = await setAppIpPolicyAction({ id: app.id, policy }).catch(() => ({
+            error: failed.ip,
+            policy: undefined
+        }));
+        if (result.error || !result.policy) return { error: result.error ?? failed.ip, policySaved: false };
+    }
+    if (!sameException(exception, app.networkException)) {
+        const result = await setAppNetworkExceptionAction({ id: app.id, exception }).catch(() => ({
+            error: failed.exception,
+            exception: undefined
+        }));
+        if (result.error || !result.exception)
+            return { error: result.error ?? failed.exception, policySaved: policyChanged };
+    }
+    return { policySaved: policyChanged };
+}
+
 /** Whether a set of scopes reaches the database tools at all. */
-function holdsDatabases(scopes: Iterable<string>): boolean {
+export function holdsDatabases(scopes: Iterable<string>): boolean {
     for (const scope of scopes) if (scope.startsWith("databases.")) return true;
     return false;
 }
@@ -113,7 +148,6 @@ export function ConnectedApps({
     apps: initial,
     restricted = false,
     canExcept = false,
-    databases = [],
     abilities = {}
 }: {
     apps: ConnectedAppRow[];
@@ -121,8 +155,6 @@ export function ConnectedApps({
     restricted?: boolean;
     /** Whether this person may let a connection past those rules. */
     canExcept?: boolean;
-    /** The databases this person can open, for choosing which an app reaches. */
-    databases?: DatabaseOption[];
     /** What each scope lets an app do, behind the permissions' info buttons. */
     abilities?: ScopeAbilities;
 }) {
@@ -132,7 +164,6 @@ export function ConnectedApps({
     const [apps, setApps] = useState(initial);
     const [error, setError] = useState<string | null>(null);
     const [query, setQuery] = useState("");
-    const [editing, setEditing] = useState<ConnectedAppRow | null>(null);
     const [network, setNetwork] = useState<ConnectedAppRow | null>(null);
 
     const needle = query.trim().toLowerCase();
@@ -171,64 +202,6 @@ export function ConnectedApps({
         router.refresh();
     }
 
-    async function save(app: ConnectedAppRow, picked: McpScope[], reach: DatabaseReach) {
-        setEditing(null);
-        // What the dialog did not show is kept as it was, here as on the server.
-        const shown = new Set<string>(app.offered);
-        const scopes = [...picked, ...app.scopes.filter((scope) => !shown.has(scope))];
-        const scopesChanged = !sameSet(scopes, app.scopes);
-        const reachChanged = holdsDatabases(scopes) && !sameDatabaseReach(reach, app.databaseIds);
-        if (!scopesChanged && !reachChanged) return;
-        setError(null);
-        const before = apps;
-        setApps((current) =>
-            current.map((entry) =>
-                entry.id === app.id
-                    ? { ...entry, scopes, ...(reachChanged ? { databaseIds: reach } : {}) }
-                    : entry
-            )
-        );
-        if (scopesChanged) {
-            const result = await changeAppScopesAction({ id: app.id, scopes }).catch(() => ({
-                error: t("connectedApps.changeFailed"),
-                scopes: undefined
-            }));
-            if (result.error || !result.scopes) {
-                setApps(before);
-                setError(result.error ?? t("connectedApps.changeFailed"));
-                return;
-            }
-            const held = result.scopes;
-            setApps((current) =>
-                current.map((entry) => (entry.id === app.id ? { ...entry, scopes: held } : entry))
-            );
-        }
-        if (reachChanged) {
-            const result = await setAppDatabasesAction({ id: app.id, databaseIds: reach }).catch(
-                () => ({ error: t("connectedApps.databases.failed"), databaseIds: undefined })
-            );
-            if (result.error || result.databaseIds === undefined) {
-                // The permissions, when they changed, did save: only the
-                // databases go back.
-                setApps((current) =>
-                    current.map((entry) =>
-                        entry.id === app.id ? { ...entry, databaseIds: app.databaseIds } : entry
-                    )
-                );
-                setError(result.error ?? t("connectedApps.databases.failed"));
-                router.refresh();
-                return;
-            }
-            const held = result.databaseIds;
-            setApps((current) =>
-                current.map((entry) =>
-                    entry.id === app.id ? { ...entry, databaseIds: held } : entry
-                )
-            );
-        }
-        router.refresh();
-    }
-
     async function saveNetwork(
         app: ConnectedAppRow,
         policy: IpPolicy,
@@ -236,51 +209,29 @@ export function ConnectedApps({
     ) {
         setNetwork(null);
         setError(null);
-        const policyChanged = !samePolicy(policy, app.ipPolicy);
-        const exceptionChanged = !sameException(exception, app.networkException);
         const before = apps;
         setApps((current) =>
-            current.map((entry) =>
-                entry.id !== app.id
-                    ? entry
-                    : {
-                          ...entry,
-                          networkException: exception,
-                          ...(policyChanged
-                              ? { ipPolicy: policy, lastRefusedAt: null, lastRefusedIp: null }
-                              : {})
-                      }
-            )
+            current.map((entry) => (entry.id === app.id ? withNetwork(entry, policy, exception) : entry))
         );
-        if (policyChanged) {
-            const result = await setAppIpPolicyAction({ id: app.id, policy }).catch(() => ({
-                error: t("connectedApps.ip.failed"),
-                policy: undefined
-            }));
-            if (result.error || !result.policy) {
-                setApps(before);
-                setError(result.error ?? t("connectedApps.ip.failed"));
-                return;
-            }
-        }
-        if (exceptionChanged) {
-            const result = await setAppNetworkExceptionAction({ id: app.id, exception }).catch(
-                () => ({ error: t("connectedApps.exception.failed"), exception: undefined })
+        const result = await sendNetworkChange(app, policy, exception, {
+            ip: t("connectedApps.ip.failed"),
+            exception: t("connectedApps.exception.failed")
+        });
+        if (result.error) {
+            // The address rule, when it saved, stays; anything else goes back.
+            setApps(
+                result.policySaved
+                    ? (current) =>
+                          current.map((entry) =>
+                              entry.id === app.id
+                                  ? { ...entry, networkException: app.networkException }
+                                  : entry
+                          )
+                    : before
             );
-            if (result.error || !result.exception) {
-                // The address rule, when it changed, did save: only the
-                // exception goes back.
-                setApps((current) =>
-                    current.map((entry) =>
-                        entry.id === app.id
-                            ? { ...entry, networkException: app.networkException }
-                            : entry
-                    )
-                );
-                setError(result.error ?? t("connectedApps.exception.failed"));
-                router.refresh();
-                return;
-            }
+            setError(result.error);
+            if (result.policySaved) router.refresh();
+            return;
         }
         router.refresh();
     }
@@ -342,7 +293,6 @@ export function ConnectedApps({
                                 key={app.id}
                                 app={app}
                                 abilities={abilities}
-                                onEdit={() => setEditing(app)}
                                 onNetwork={() => setNetwork(app)}
                                 onDisconnect={() => void disconnect(app)}
                             />
@@ -350,15 +300,6 @@ export function ConnectedApps({
                     </ul>
                 )}
             </CardBody>
-            {editing ? (
-                <EditScopes
-                    app={editing}
-                    databases={databases}
-                    abilities={abilities}
-                    onCancel={() => setEditing(null)}
-                    onSave={(scopes, reach) => void save(editing, scopes, reach)}
-                />
-            ) : null}
             {network ? (
                 <IpRuleDialog
                     name={network.name || t("consent.unnamed")}
@@ -423,7 +364,7 @@ function RestrictionNotice({
 }
 
 /** The places a connection's exception lets it call from, named. */
-function exceptionSummary(
+export function exceptionSummary(
     t: ReturnType<typeof useTranslations<"mcp">>,
     tc: ReturnType<typeof useTranslations<"components">>,
     locale: string,
@@ -442,7 +383,7 @@ function exceptionSummary(
 }
 
 /** The connection's address rule in a few words. */
-function ruleSummary(t: ReturnType<typeof useTranslations<"mcp">>, app: ConnectedAppRow): string {
+export function ruleSummary(t: ReturnType<typeof useTranslations<"mcp">>, app: ConnectedAppRow): string {
     const policy = app.ipPolicy;
     if (policy.mode === "origin")
         return t("connectedApps.ip.summary.origin", { ip: app.approvedIp ?? "" });
@@ -458,13 +399,11 @@ function ruleSummary(t: ReturnType<typeof useTranslations<"mcp">>, app: Connecte
 function AppRow({
     app,
     abilities,
-    onEdit,
     onNetwork,
     onDisconnect
 }: {
     app: ConnectedAppRow;
     abilities: ScopeAbilities;
-    onEdit: () => void;
     onNetwork: () => void;
     onDisconnect: () => void;
 }) {
@@ -482,9 +421,13 @@ function AppRow({
         <li className="flex min-w-0 items-start gap-3 py-3 first:pt-0 last:pb-0">
             <ClientLogo brand={app.brand} name={name} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <p className="truncate font-medium" title={name}>
+                <Link
+                    href={connectionHref(app.id)}
+                    className="truncate font-medium text-foreground no-underline hover:underline"
+                    title={name}
+                >
                     {name}
-                </p>
+                </Link>
                 <p className={cn(settingType.hint, "flex min-w-0 items-start gap-1.5")}>
                     <span
                         className={cn(
@@ -580,13 +523,15 @@ function AppRow({
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
                 <Button
+                    asChild
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("connectedApps.editNamed", { app: name })}
                     title={t("connectedApps.edit")}
-                    onClick={onEdit}
                 >
-                    <Pencil className="size-3.5" aria-hidden />
+                    <Link href={connectionHref(app.id)}>
+                        <Pencil className="size-3.5" aria-hidden />
+                    </Link>
                 </Button>
                 <Button
                     variant="ghost"
@@ -694,90 +639,5 @@ function ScopeGroups({
                 </div>
             ))}
         </dl>
-    );
-}
-
-/** The consent screen's boxes, for an app that is already connected. */
-function EditScopes({
-    app,
-    databases,
-    abilities,
-    onCancel,
-    onSave
-}: {
-    app: ConnectedAppRow;
-    databases: readonly DatabaseOption[];
-    abilities: ScopeAbilities;
-    onCancel: () => void;
-    onSave: (scopes: McpScope[], reach: DatabaseReach) => void;
-}) {
-    const t = useTranslations("mcp");
-    const tc = useTranslations("common");
-    const offered = app.offered;
-    const holding = useMemo(
-        () => offered.filter((scope) => app.scopes.includes(scope)),
-        [offered, app.scopes]
-    );
-    const [selected, setSelected] = useState<McpScope[]>(holding);
-    const effective = useMemo(
-        () => new Set(expandScopes(selected).filter((scope) => offered.includes(scope))),
-        [selected, offered]
-    );
-    const unrequested = useMemo(() => new Set(app.unrequested), [app.unrequested]);
-    // Only ids the person can open now are drawn, and only those are kept.
-    const openable = useMemo(() => new Set(databases.map((entry) => entry.id)), [databases]);
-    const initialReach = useMemo<DatabaseReach>(
-        () => app.databaseIds && app.databaseIds.filter((id) => openable.has(id)),
-        [app.databaseIds, openable]
-    );
-    const [reach, setReach] = useState<DatabaseReach>(initialReach);
-    const showDatabases = holdsDatabases(effective);
-    const chosenReach = sameDatabaseReach(reach, initialReach) ? app.databaseIds : reach;
-    const name = app.name || t("consent.unnamed");
-    const unchanged =
-        sameSet([...effective], holding) &&
-        (!showDatabases || sameDatabaseReach(chosenReach, app.databaseIds));
-    const empty = effective.size === 0;
-
-    return (
-        <Dialog open onOpenChange={(open) => !open && onCancel()}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle className="break-words pe-6 [overflow-wrap:anywhere]">
-                        {t("connectedApps.editTitle", { app: name })}
-                    </DialogTitle>
-                    <DialogDescription>{t("connectedApps.editHint")}</DialogDescription>
-                </DialogHeader>
-                <McpScopeChecklist
-                    offered={offered}
-                    selected={selected}
-                    effective={effective}
-                    unrequested={unrequested}
-                    abilities={abilities}
-                    onToggle={(scope, checked) =>
-                        setSelected((current) =>
-                            checked
-                                ? [...current, scope]
-                                : current.filter((entry) => entry !== scope)
-                        )
-                    }
-                />
-                {empty ? <p className={settingType.error}>{t("connectedApps.pickOne")}</p> : null}
-                {showDatabases ? (
-                    <DatabaseReachPicker databases={databases} reach={reach} onChange={setReach} />
-                ) : null}
-                <div className="mt-4 flex justify-end gap-2">
-                    <Button variant="ghost" onClick={onCancel}>
-                        {tc("actions.cancel")}
-                    </Button>
-                    <Button
-                        disabled={unchanged || empty}
-                        onClick={() => onSave([...effective], chosenReach)}
-                    >
-                        {t("connectedApps.save")}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
     );
 }

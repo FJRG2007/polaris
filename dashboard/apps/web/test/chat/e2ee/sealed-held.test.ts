@@ -51,4 +51,28 @@ describe("sealsSendsIn", () => {
         await expect(sealsSendsIn("sealed")).rejects.toThrow("offline");
         expect(await sealsSendsIn("sealed")).toBe(true);
     });
+
+    it("past its minute, a send into a sealing conversation does not wait on asking again; a plain answer always does", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        try {
+            configureSealedChat("viewer-1", { held: false });
+            expect(await sealsSendsIn("plain")).toBe(true);
+            expect(await sealsSendsIn("open")).toBe(false);
+            vi.setSystemTime(Date.now() + 61_000);
+            // The server is slow to answer: the kept "seal" answers at once, and is asked again beside it.
+            let answer: (value: { sealed: boolean; seals: boolean; open: boolean }) => void = () => undefined;
+            device.sealingOf.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+            expect(await sealsSendsIn("plain")).toBe(true);
+            expect(device.sealingOf).toHaveBeenCalledTimes(3);
+            // It turned public meanwhile: the next send hears it.
+            answer({ sealed: false, seals: false, open: true });
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(await sealsSendsIn("plain")).toBe(false);
+            // An answer that sends in the clear is never used past its minute.
+            device.sealingOf.mockImplementationOnce(async () => ({ sealed: false, seals: true, open: false }));
+            expect(await sealsSendsIn("open")).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

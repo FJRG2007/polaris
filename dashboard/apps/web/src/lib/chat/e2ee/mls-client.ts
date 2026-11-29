@@ -287,6 +287,13 @@ function fromText(value: string): Uint8Array {
 }
 
 /** The account ids in an answer's list; anything else in it is ignored. */
+/** A roster answer, gathered across its pages. */
+interface RosterAnswer {
+    readonly departed: Set<string>;
+    readonly joinable: Set<string>;
+    readonly retired: Set<string>;
+}
+
 function accountIds(value: unknown): string[] {
     return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string" && ACCOUNT_ID.test(id)) : [];
 }
@@ -524,22 +531,49 @@ export class MlsDevice {
      * newcomer can still join by its own external commit.
      */
     async reconcile(channelId: string): Promise<void> {
-        await this.shareLegacyKey(channelId);
-        const roster = this.rosterAccounts(this.requireGroup(channelId));
-        if (!roster.length) return;
-        const leaves = this.leafAddresses(this.requireGroup(channelId)).filter((address) => address !== this.address);
+        // The migrated history is passed on beside the roster, not ahead of it: neither waits on the other.
+        await Promise.all([this.shareLegacyKey(channelId), this.reconcileLeaves(channelId)]);
+    }
+
+    /**
+     * What the server says of the group's roster as this copy holds it: the
+     * accounts that left, the ones that may join, and the retired devices,
+     * every page asked at once. Null when the group has nobody to ask about.
+     */
+    private async askRoster(channelId: string, groupId: Uint8Array): Promise<RosterAnswer | null> {
+        const roster = this.rosterAccounts(groupId);
+        if (!roster.length) return null;
+        const leaves = this.leafAddresses(groupId).filter((address) => address !== this.address);
+        const pages: string[][] = [];
+        for (let start = 0; start < roster.length; start += ROSTER_PAGE) pages.push(roster.slice(start, start + ROSTER_PAGE));
+        const answers = await Promise.all(
+            pages.map(async (accounts) => {
+                const page = new Set(accounts);
+                const devices = leaves.filter((address) => page.has(address.slice(0, address.indexOf("/")))).slice(0, ROSTER_PAGE);
+                return { page, answer: await this.send({ op: "roster", channelId, accounts, devices, ciphersuite: this.ciphersuite as 0x004f }) };
+            })
+        );
         const departed = new Set<string>();
         const joinable = new Set<string>();
         const retired = new Set<string>();
-        for (let start = 0; start < roster.length; start += ROSTER_PAGE) {
-            const accounts = roster.slice(start, start + ROSTER_PAGE);
-            const page = new Set(accounts);
-            const devices = leaves.filter((address) => page.has(address.slice(0, address.indexOf("/")))).slice(0, ROSTER_PAGE);
-            const answer = await this.send({ op: "roster", channelId, accounts, devices, ciphersuite: this.ciphersuite as 0x004f });
+        for (const { page, answer } of answers) {
             for (const id of accountIds(answer.departed)) departed.add(id);
             for (const id of accountIds(answer.joinable)) joinable.add(id);
             for (const address of deviceAddresses(answer.retired)) if (page.has(address.slice(0, address.indexOf("/")))) retired.add(address);
         }
+        return { departed, joinable, retired };
+    }
+
+    /**
+     * `reconcile` without the migrated history: the leaves brought in line
+     * with the roster. `asked` is a roster answer for this very copy of the
+     * group (same group, same epoch, so the same leaves), asked while it
+     * caught up; without it the roster is asked now.
+     */
+    private async reconcileLeaves(channelId: string, asked?: Promise<RosterAnswer | null>): Promise<void> {
+        const found = await (asked ?? this.askRoster(channelId, this.requireGroup(channelId)));
+        if (!found) return;
+        const { departed, joinable, retired } = found;
         departed.delete(this.options.userId);
         retired.delete(this.address);
         if (departed.size || retired.size) {
@@ -687,7 +721,8 @@ export class MlsDevice {
      */
     async sendSealed(
         channelId: string,
-        plaintext: Uint8Array,
+        /** The content, or its promise: awaited only once the group is caught up, so what it waits on runs beside that. */
+        plaintext: Uint8Array | PromiseLike<Uint8Array>,
         options: {
             clientKey?: string;
             parentId?: string | null;
@@ -724,7 +759,7 @@ export class MlsDevice {
      */
     async scheduleSealed(
         channelId: string,
-        plaintext: Uint8Array,
+        plaintext: Uint8Array | PromiseLike<Uint8Array>,
         options: { clientKey?: string; parentId?: string | null; replyToId?: string | null; uploads?: readonly string[]; sendAt: string }
     ): Promise<string> {
         const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? crypto.randomUUID());
@@ -778,17 +813,28 @@ export class MlsDevice {
      * The group brought up to date, then `plaintext` sealed under its current
      * epoch's history key and signed by this device, bound to `clientKey`.
      */
-    private async sealCurrent(channelId: string, plaintext: Uint8Array, clientKey: string): Promise<{ clientKey: string; epoch: string; senderLeaf: number; ciphertext: string; signature: string }> {
-        this.requireGroup(channelId);
+    private async sealCurrent(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<{ clientKey: string; epoch: string; senderLeaf: number; ciphertext: string; signature: string }> {
+        const before = this.requireGroup(channelId);
+        const epochBefore = this.member.epoch(before);
+        // The roster is asked while the log is read, not after it: one round
+        // trip instead of two. Its answer counts only when the catch-up left
+        // the group as it was asked about (same group, same epoch); otherwise
+        // it is asked again over the new copy.
+        const ahead = this.askRoster(channelId, before);
+        ahead.catch(() => undefined);
         await this.pull(channelId);
-        await this.reconcile(channelId);
+        const caughtUp = this.requireGroup(channelId);
+        const unmoved = toText(caughtUp) === toText(before) && this.member.epoch(caughtUp) === epochBefore;
+        await this.reconcileLeaves(channelId, unmoved ? ahead : undefined);
+        // Passed on beside the message, never ahead of it: best effort, and it touches no group state.
+        void this.shareLegacyKey(channelId);
         const groupId = this.requireGroup(channelId);
         const epoch = this.member.epoch(groupId);
         const key = await this.historyKey(channelId, epoch);
         // Never sent in the clear instead: the caller shows the send as failed.
         if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
         const binding = { conversationId: channelId, epoch, messageId: clientKey, senderLeaf: this.member.ownLeaf(groupId) };
-        const ciphertext = await content.sealMessage(key, binding, plaintext);
+        const ciphertext = await content.sealMessage(key, binding, await plaintext);
         const signature = this.member.signContent(await content.messageSignaturePayload(binding, ciphertext));
         return { clientKey, epoch: epoch.toString(), senderLeaf: binding.senderLeaf, ciphertext: toText(ciphertext), signature: toText(signature) };
     }

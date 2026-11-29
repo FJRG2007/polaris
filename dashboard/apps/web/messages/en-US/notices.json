@@ -375,6 +375,7 @@
         "unreachableCandidates": "Polaris could not reach the storage {name}. {count, plural, one {An SMB server answers} other {# SMB servers answer}} on the network, the first at {address} ({device}), but Polaris has no record of who {name} is, so it cannot tell whether that is it. If it is, choose it on the uploads screen. New uploads are kept on this server meanwhile.",
         "signInRefusedTitle": "Polaris cannot sign in to {name}",
         "signInIdentityBody": "{name} answers at {address}, but now calls itself {device}, so Polaris does not send it the password. If it is your device, open Uploads and press This is my {device}.",
+        "signInUnverifiedBody": "{device} answers at {address}, but Polaris could not check that it is {name}, so it does not send the password. If it is yours, open Uploads and press This is my {device}.",
         "signInAuthBody": "{name} answers, but turns down the user name and password Polaris has for it. Enter its current password in the storage's Drive settings.",
         "signInUnreachableBody": "{name} does not answer at {address}, so Polaris cannot sign in. Check that the device is on and connected: Polaris signs in again on its own once it answers.",
         "movedTitle": "{name} moved to a new address",

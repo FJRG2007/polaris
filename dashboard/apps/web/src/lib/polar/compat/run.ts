@@ -15,6 +15,7 @@
  * 5. what the model that actually answered spent is recorded as an `api` call.
  */
 
+import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import type { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readCappedBody } from "@/lib/request-body";
@@ -195,7 +196,9 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
     );
     const result = streamText({
         model: resolved.model,
-        messages: wire.messages,
+        // A client's history with a call and no result is answered as
+        // interrupted rather than refused (`tool-pairing.ts`).
+        messages: withPairedToolCalls(wire.messages),
         tools: wire.tools,
         toolChoice: wire.toolChoice,
         maxOutputTokens: outputTokens(call.maxOutputTokens, resolved.option.outputTokens),
