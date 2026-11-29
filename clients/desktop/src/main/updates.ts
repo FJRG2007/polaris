@@ -39,7 +39,7 @@ import { app, autoUpdater, net, powerMonitor } from "electron";
 import { developerSigned } from "./mac-signature";
 import type { UpdateCheck } from "@/shared/update-check";
 import { describeNetError, netErrorCode } from "./reachability";
-import { basename, dirname, isAbsolute, resolve } from "node:path";
+import { dirname, isAbsolute, resolve, win32 } from "node:path";
 import { appImageAsset, CHECKSUMS, macFeedName, newerRelease, parseChecksums, releaseSource, type Release } from "./releases";
 
 /** Often enough that a release reaches an app left open all day the same
@@ -82,7 +82,8 @@ type Installer = { readonly kind: "squirrel"; } | { readonly kind: "appimage"; r
  * (docs/bugs/BUG-0129-desktop-update-restart-does-not-reopen.md).
  */
 export function squirrelRestart(execPath: string): { readonly command: string; readonly args: readonly string[]; } {
-    return { command: resolve(dirname(execPath), "..", "Update.exe"), args: ["--processStartAndWait", basename(execPath)] };
+    // Squirrel.Windows only: read as a Windows path wherever this runs.
+    return { command: win32.resolve(win32.dirname(execPath), "..", "Update.exe"), args: ["--processStartAndWait", win32.basename(execPath)] };
 }
 
 /**
