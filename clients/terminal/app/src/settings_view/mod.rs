@@ -340,6 +340,15 @@ pub enum SettingsSection {
 
 use std::fmt::{self, Display};
 
+/// Sections that only worked against the vendor's server: not in the sidebar,
+/// and a link to one opens Account instead.
+pub(crate) const SERVER_ONLY_SECTIONS: &[SettingsSection] = &[
+    SettingsSection::BillingAndUsage,
+    SettingsSection::Referrals,
+    SettingsSection::CloudEnvironments,
+    SettingsSection::PtermCloudAgentAPIKeys,
+];
+
 use crate::util::bindings::custom_tag_to_keystroke;
 
 impl Display for SettingsSection {
@@ -1433,7 +1442,6 @@ impl SettingsView {
                     SettingsSection::ThirdPartyCLIAgents,
                 ],
             )),
-            SettingsNavItem::Page(SettingsSection::BillingAndUsage),
             SettingsNavItem::Umbrella(SettingsUmbrella::new(
                 "Code",
                 vec![
@@ -1441,19 +1449,11 @@ impl SettingsView {
                     SettingsSection::EditorAndCodeReview,
                 ],
             )),
-            SettingsNavItem::Umbrella(SettingsUmbrella::new(
-                "Cloud platform",
-                vec![
-                    SettingsSection::CloudEnvironments,
-                    SettingsSection::PtermCloudAgentAPIKeys,
-                ],
-            )),
             SettingsNavItem::Page(SettingsSection::Teams),
             SettingsNavItem::Page(SettingsSection::Appearance),
             SettingsNavItem::Page(SettingsSection::Features),
             SettingsNavItem::Page(SettingsSection::Keybindings),
             SettingsNavItem::Page(SettingsSection::Ptermify),
-            SettingsNavItem::Page(SettingsSection::Referrals),
             SettingsNavItem::Page(SettingsSection::SharedBlocks),
             SettingsNavItem::Page(SettingsSection::PtermDrive),
             SettingsNavItem::Page(SettingsSection::Privacy),
@@ -2047,6 +2047,14 @@ impl SettingsView {
         allow_steal_focus: bool,
         ctx: &mut ViewContext<Self>,
     ) {
+        // The vendor's billing, referrals and cloud platform have no server
+        // behind them here; a link to one opens Account, where the Polaris
+        // sign-in is.
+        let section = if SERVER_ONLY_SECTIONS.contains(&section) {
+            SettingsSection::Account
+        } else {
+            section
+        };
         // Every nav target owns its backing page. Check it exists.
         if self.settings_page(section).is_none() {
             return;

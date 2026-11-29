@@ -199,6 +199,8 @@ enum ViewState {
     SetupGuide { has_items: bool },
     /// We have tasks, but currently have a filter applied that matches none of them
     NoFilterMatches,
+    /// No conversations yet, and no cloud agents to offer a setup guide for
+    NoAgents,
     /// We have tasks that should be shown to the user
     HasTasks,
 }
@@ -399,6 +401,11 @@ impl AgentManagementView {
         // If loading with items, show list of interactive conversations (with loading indicator in header)
         if model.is_loading() && !has_items {
             return ViewState::Loading;
+        }
+
+        // The setup guide is about cloud agents, so without them the zero state is a plain one.
+        if !has_items && !FeatureFlag::CloudMode.is_enabled() {
+            return ViewState::NoAgents;
         }
 
         // Show setup guide if: no items (zero state) or user clicked button to toggle on the guide
@@ -1854,7 +1861,9 @@ impl AgentManagementView {
             ViewState::SetupGuide {
                 has_items: has_tasks,
             } => self.render_setup_guide_header(has_tasks, app),
-            ViewState::NoFilterMatches | ViewState::HasTasks => self.render_task_list_header(app),
+            ViewState::NoFilterMatches | ViewState::NoAgents | ViewState::HasTasks => {
+                self.render_task_list_header(app)
+            }
         }
     }
 
@@ -1947,7 +1956,9 @@ impl AgentManagementView {
             }
 
             header_top.add_child(Expanded::new(1., Empty::new().finish()).finish());
-            header_top.add_child(ChildView::new(setup_guide_button).finish());
+            if FeatureFlag::CloudMode.is_enabled() {
+                header_top.add_child(ChildView::new(setup_guide_button).finish());
+            }
 
             if !cfg!(target_family = "wasm") {
                 header_top.add_child(ChildView::new(new_agent_button).finish());
@@ -2143,6 +2154,21 @@ impl AgentManagementView {
         .finish()
     }
 
+    fn render_no_agents_view(&self, app: &AppContext) -> Box<dyn Element> {
+        let appearance = Appearance::as_ref(app);
+        Align::new(
+            Text::new_inline(
+                "No agent conversations yet",
+                appearance.ui_font_family(),
+                appearance.ui_font_size(),
+            )
+            .with_style(Properties::default().weight(Weight::Semibold))
+            .with_color(appearance.theme().nonactive_ui_text_color().into())
+            .finish(),
+        )
+        .finish()
+    }
+
     fn render_default_scroll_view(&self, app: &AppContext) -> Box<dyn Element> {
         let theme = Appearance::as_ref(app).theme();
         let axis_config = SingleAxisConfig::Manual {
@@ -2181,6 +2207,7 @@ impl View for AgentManagementView {
             ViewState::Loading => self.render_loading_state(app),
             ViewState::SetupGuide { .. } => ChildView::new(&self.cloud_setup_guide_view).finish(),
             ViewState::NoFilterMatches => self.render_no_results_view(app),
+            ViewState::NoAgents => self.render_no_agents_view(app),
             ViewState::HasTasks => self.render_default_scroll_view(app),
         };
 
@@ -2361,6 +2388,18 @@ impl TypedActionView for AgentManagementView {
                 ctx.notify();
             }
             AgentManagementViewAction::ShowAgentTypeSelector => {
+                // Without cloud agents there is nothing to choose: a new agent is a local one.
+                if !FeatureFlag::CloudMode.is_enabled() {
+                    send_telemetry_from_ctx!(
+                        AgentManagementTelemetryEvent::SpawnNewLocalAgent,
+                        ctx
+                    );
+                    ctx.dispatch_typed_action(&WorkspaceAction::NewTabInAgentMode {
+                        entrypoint: AgentModeEntrypoint::AgentManagementView,
+                        zero_state_prompt_suggestion_type: None,
+                    });
+                    return;
+                }
                 send_telemetry_from_ctx!(
                     AgentManagementTelemetryEvent::AgentTypeSelectorOpened,
                     ctx

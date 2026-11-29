@@ -442,6 +442,9 @@ model User {
     mobileVoipTokens    MobileVoipToken[]
     chatAccountKey      ChatAccountKey?
     chatAccountKeyLocks ChatAccountKeyLock[]
+    driveE2eeAccount    DriveE2eeAccount?
+    driveE2eeItems      DriveE2eeItem[]
+    driveE2eeGrants     DriveE2eeGrant[]
     chatRecoverySharesOwned ChatRecoveryShare[] @relation("RecoveryShareOwner")
     chatRecoverySharesHeld  ChatRecoveryShare[] @relation("RecoveryShareCustodian")
     chatRecoveryRequests    ChatRecoveryRequest[]
@@ -20697,4 +20700,97 @@ model ReceiptPrintJob {
     @@unique([printerId, jobKey])
     @@index([printerId, state, nextAt])
     @@index([createdAt])
+}
+// Drive end-to-end encryption (docs/drive-e2ee-proposal.md). Behind a release
+// constant and a per-account switch, both off: nothing changes for anybody
+// until both are on.
+//
+// The account's Drive key: its two public halves, the key sealed under the
+// account key (chat's AK, opened only by the person's own locks since
+// VULN-0056), and the root folder key sealed to the Drive key. The server
+// holds no key that opens either envelope.
+model DriveE2eeAccount {
+    userId        String    @id @db.Uuid
+    dkVersion     Int
+    // The account key version `envelope` is sealed under.
+    akVersion     Int
+    // Ed25519, 32 bytes.
+    signPublicKey Bytes
+    // X-Wing (X25519 + ML-KEM-768), 1216 bytes.
+    hpkePublicKey Bytes
+    envelope      Bytes
+    rootEnvelope  Bytes
+    // "off" | "migrating" | "on" | "reverting". Off until the person turns it on.
+    state         String    @default("off")
+    // Padme size padding (proposal 3.10); on by default.
+    padding       Boolean   @default(true)
+    stateAt       DateTime?
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// One existing file's way through the migration (proposal 5): plain, sealed,
+// verified, purged - or back to plain when encryption is turned off before
+// the purge. `pathHash` is a SHA-256 of the connection and path, so the
+// ledger never keeps a name once the file is sealed.
+model DriveE2eeItem {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    userId       String    @db.Uuid
+    connectionId String    @db.Uuid
+    pathHash     String
+    // The sealed blob, once written.
+    blobId       String?
+    // "plain" | "sealed" | "verified" | "purged"
+    state        String    @default("plain")
+    sealedAt     DateTime?
+    verifiedAt   DateTime?
+    // When the plain original may go: verifiedAt + the holding window (14 days).
+    purgeAfter   DateTime?
+    purgedAt     DateTime?
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, connectionId, pathHash])
+    @@index([userId, state])
+    @@index([state, purgeAfter])
+}
+
+// A time-limited grant for a server-run agent (Polar, an MCP tool) to read one
+// encrypted item, approved from another of the owner's own devices
+// (decision 6). The approving device seals the item's key to `publicKey`; the
+// private half is kept under the instance master key and destroyed, with the
+// sealed key, when the grant ends.
+model DriveE2eeGrant {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    userId        String    @db.Uuid
+    nodeId        String
+    // "polar" | "mcp"
+    agent         String
+    // The device the request was made from; approval must come from another.
+    requestedFrom String
+    approvedFrom  String?
+    // "pending" | "approved" | "refused" | "revoked" | "expired"
+    status        String    @default("pending")
+    publicKey     Bytes
+    // The grant's private key under the master key; null once the grant ends.
+    privateKey    Bytes?
+    privateNonce  Bytes?
+    privateKeyId  String?
+    // The item's key sealed to `publicKey` by the approving device.
+    sealedKey     Bytes?
+    // How long the grant lasts once approved, in seconds.
+    ttlSeconds    Int
+    // A pending request lapses at this time; an approved grant ends at it.
+    expiresAt     DateTime
+    decidedAt     DateTime?
+    createdAt     DateTime  @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId, status])
+    @@index([status, expiresAt])
 }

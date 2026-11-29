@@ -10407,6 +10407,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "polar_agent"
+version = "0.0.0"
+dependencies = [
+ "aha-reqwest-eventsource",
+ "futures",
+ "prost-types",
+ "reqwest",
+ "serde_json",
+ "uuid",
+ "warp_multi_agent_api",
+]
+
+[[package]]
 name = "polaris-terminal"
 version = "0.1.0"
 dependencies = [
@@ -10580,6 +10593,7 @@ dependencies = [
  "persistence",
  "pin-project",
  "plist",
+ "polar_agent",
  "polaris_instance",
  "polaris_relay",
  "pprof",

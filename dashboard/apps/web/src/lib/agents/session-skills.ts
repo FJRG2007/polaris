@@ -14,10 +14,12 @@
 
 import { shellQuote } from "@/lib/agents/session-hooks";
 import type { ChatSkill } from "@/lib/polar/skills/tools";
+import { HOME_SKILL_DIRS } from "@/lib/polar/native/skills";
 import { renderSkillMarkdown } from "@/lib/polar/skills/overrides";
 
-/** Where the agents a session can run read a user's skills, under their home. */
-export const SESSION_SKILL_DIRS = [".claude/skills", ".agents/skills", ".config/opencode/skills", ".kimi-code/skills"] as const;
+/** Where the agents a session can run read a user's skills, under their home
+ *  (the native engine's Skill tool reads the same list). */
+export const SESSION_SKILL_DIRS = HOME_SKILL_DIRS;
 
 /** The most skills one answer carries: own, built-in and edited Enigma ones. */
 const SESSION_SKILLS_MOST = 200;

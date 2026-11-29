@@ -91,7 +91,8 @@
         "duplicate": "Ya hay un producto así en la carta. Ábrelo o confirma que quieres los dos.",
         "exportExcel": "Exportar a Excel (.xlsx)",
         "noCategories": "Empieza por una familia",
-        "noCategoriesHint": "Una familia agrupa productos, como Bebidas o Tapas. Después añades sus productos."
+        "noCategoriesHint": "Una familia agrupa productos, como Bebidas o Tapas. Después añades sus productos.",
+        "markSoldOut": "Marcar agotado"
     },
     "setup": {
         "title": "Prepara tu local",
@@ -399,7 +400,10 @@
         "offers": "Ofertas",
         "offersNone": "No hay ofertas manuales ni códigos en este local.",
         "showLines": "Pedido ({count})",
-        "showMenu": "Carta"
+        "showMenu": "Carta",
+        "taxes": "Impuestos",
+        "check": "Cuenta",
+        "due": "Por cobrar"
     },
     "orders": {
         "tableGone": "Esa mesa ya no está en la sala.",
@@ -1566,5 +1570,34 @@
         "blocked": "Las notificaciones están bloqueadas en este navegador. Deja esta página abierta: suena cuando esté listo.",
         "failed": "No se pudo activar el aviso. Deja esta página abierta: suena cuando tu pedido esté listo.",
         "readyTitle": "{no} está listo"
+    },
+    "view": {
+        "button": "Vista",
+        "title": "Esta pantalla",
+        "saved": "Solo se guarda en este equipo.",
+        "mode": "Diseño",
+        "standard": "Estándar",
+        "standardHint": "Todo a la vista, tamaño normal.",
+        "basic": "Básica",
+        "basicHint": "Botones grandes y menos texto.",
+        "touch": "Táctil",
+        "touchAuto": "Automático",
+        "touchOn": "Sí",
+        "touchOff": "No",
+        "touchHint": "Botones más grandes y más espacio para el dedo. Automático lo activa en pantallas táctiles.",
+        "touchActive": "Táctil activado en esta pantalla.",
+        "touchInactive": "Táctil desactivado en esta pantalla."
+    },
+    "hint": {
+        "service": "Toca una mesa para tomar nota",
+        "kitchen": "Toca un plato cuando esté listo",
+        "pass": "Saca los platos que ya están listos",
+        "calling": "Avisa los números que están listos",
+        "reservations": "Apunta reservas y sienta a quien llega",
+        "display": "Lo que ve el cliente en la caja",
+        "till": "Cobra y cierra el día",
+        "reports": "Elige un periodo para ver lo vendido",
+        "menu": "Añade productos, precios y salones",
+        "devices": "Vincula tablets, móviles y pantallas"
     }
 }

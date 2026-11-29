@@ -971,6 +971,8 @@ fn all_commands(settings_mode: settings::SettingsMode) -> Vec<StaticCommand> {
 }
 
 fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
+    // /upgrade, /manage-billing and /usage are not offered: plans and credits belong to
+    // the vendor's servers, and Polaris answers for its own limits.
     let mut commands = vec![
         ADD_MCP,
         ADD_PROMPT.clone(),
@@ -983,8 +985,6 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         INIT,
         API_KEYS,
         CONNECT_GROK,
-        UPGRADE,
-        MANAGE_BILLING,
         LOGOUT,
         MCP,
         OPEN_PROJECT_RULES,
@@ -1002,7 +1002,6 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         NATURAL_LANGUAGE_DETECTION,
         THEME,
         VIM_MODE,
-        USAGE,
         CONVERSATIONS,
         EXPORT_TO_CLIPBOARD,
         COPY_DEBUGGING_ID,

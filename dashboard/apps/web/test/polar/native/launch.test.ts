@@ -33,6 +33,7 @@ describe("the session's routes and transcript", () => {
             events: "https://polaris.test/api/agents/sessions/s_123/events",
             permission: "https://polaris.test/api/agents/sessions/s_123/permission",
             tools: "https://polaris.test/api/agents/sessions/s_123/tools",
+            web: "https://polaris.test/api/agents/sessions/s_123/web",
             models: "https://polaris.test/api/v1"
         });
     });

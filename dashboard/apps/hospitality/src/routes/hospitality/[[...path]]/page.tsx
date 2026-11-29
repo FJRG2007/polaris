@@ -27,16 +27,16 @@ import { TabFrame } from "../../../screens/frame";
 export const dynamic = "force-dynamic";
 
 const TABS = [
-    { path: "", key: "tabs.service" },
-    { path: "kitchen", key: "tabs.kitchen" },
-    { path: "pass", key: "tabs.pass" },
-    { path: "calling", key: "tabs.calling" },
-    { path: "reservations", key: "tabs.reservations" },
-    { path: "display", key: "tabs.display" },
-    { path: "till", key: "tabs.till" },
-    { path: "reports", key: "tabs.reports" },
-    { path: "menu", key: "tabs.menu" },
-    { path: "devices", key: "tabs.devices" }
+    { path: "", key: "tabs.service", hint: "hint.service" },
+    { path: "kitchen", key: "tabs.kitchen", hint: "hint.kitchen" },
+    { path: "pass", key: "tabs.pass", hint: "hint.pass" },
+    { path: "calling", key: "tabs.calling", hint: "hint.calling" },
+    { path: "reservations", key: "tabs.reservations", hint: "hint.reservations" },
+    { path: "display", key: "tabs.display", hint: "hint.display" },
+    { path: "till", key: "tabs.till", hint: "hint.till" },
+    { path: "reports", key: "tabs.reports", hint: "hint.reports" },
+    { path: "menu", key: "tabs.menu", hint: "hint.menu" },
+    { path: "devices", key: "tabs.devices", hint: "hint.devices" }
 ] as const;
 
 /** Tabs only a manager is offered at all. */
@@ -60,7 +60,7 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
         current: x.path === tab
     }));
     return (
-        <TabFrame label={t("tabs.label")} tab={tab} tabs={tabs}>
+        <TabFrame label={t("tabs.label")} tab={tab} tabs={tabs} hint={t(TABS.find((x) => x.path === tab)!.hint)}>
             {tab === "menu" ? (
                 <HospitalityScreen manager={manager} />
             ) : tab === "kitchen" ? (

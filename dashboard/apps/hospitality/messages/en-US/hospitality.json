@@ -91,7 +91,8 @@
         "duplicate": "A product like this is already on the menu. Open it, or confirm you want both.",
         "exportExcel": "Export to Excel (.xlsx)",
         "noCategories": "Start with a category",
-        "noCategoriesHint": "A category groups products, like Drinks or Tapas. Then you add its products."
+        "noCategoriesHint": "A category groups products, like Drinks or Tapas. Then you add its products.",
+        "markSoldOut": "Mark sold out"
     },
     "setup": {
         "title": "Set up your venue",
@@ -399,7 +400,10 @@
         "offers": "Offers",
         "offersNone": "No manual offers or codes at this venue.",
         "showLines": "Order ({count})",
-        "showMenu": "Menu"
+        "showMenu": "Menu",
+        "taxes": "Tax amount",
+        "check": "Check",
+        "due": "Amount due"
     },
     "orders": {
         "tableGone": "That table is no longer on the floor.",
@@ -1566,5 +1570,34 @@
         "blocked": "Notifications are blocked in this browser. Keep this page open: it rings when your order is ready.",
         "failed": "The alert could not be turned on. Keep this page open: it rings when your order is ready.",
         "readyTitle": "{no} is ready"
+    },
+    "view": {
+        "button": "View",
+        "title": "This screen",
+        "saved": "Saved on this device only.",
+        "mode": "Layout",
+        "standard": "Standard",
+        "standardHint": "Everything on screen at normal size.",
+        "basic": "Basic",
+        "basicHint": "Big buttons and fewer words.",
+        "touch": "Touch",
+        "touchAuto": "Automatic",
+        "touchOn": "On",
+        "touchOff": "Off",
+        "touchHint": "Bigger buttons and more room for a finger. Auto turns it on for touch screens.",
+        "touchActive": "Touch is on for this screen.",
+        "touchInactive": "Touch is off for this screen."
+    },
+    "hint": {
+        "service": "Tap a table to take its order",
+        "kitchen": "Tap a dish when it is ready",
+        "pass": "Send out the dishes that are ready",
+        "calling": "Call out the numbers that are ready",
+        "reservations": "Add bookings and seat whoever arrives",
+        "display": "What the customer sees at the till",
+        "till": "Take payments and close the day",
+        "reports": "Pick a period to see what was sold",
+        "menu": "Add products, prices and rooms",
+        "devices": "Link tablets, phones and screens"
     }
 }
