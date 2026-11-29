@@ -70,6 +70,7 @@ export const orderOnly = z.object({ orderId: id });
 export const shiftOpenInput = z.object({ venueId: id, float: cents });
 
 export const shiftCloseInput = z.object({ venueId: id, counted: cents });
+export const shiftOnly = z.object({ shiftId: id });
 
 export const accountInput = z.object({
     id,

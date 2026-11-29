@@ -34,7 +34,8 @@ import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
 import type { PrintLine, PrintOrder, TicketWords } from "../model/order-tickets";
-import { billTicket, kitchenTicket, receiptTicket, testPage } from "../model/order-tickets";
+import { billTicket, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
+import type { ShiftReport } from "../model/cash";
 
 export interface PrinterView {
     readonly id: string;
@@ -449,6 +450,22 @@ export async function printBill(orderId: string, actor: Actor, again: boolean): 
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t) });
     return send(venue.printers, till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
+}
+
+/**
+ * A closed shift's Z on the till printer. Printed once per shift however often
+ * it is asked (the key is the shift); `again` prints a copy, marked as one.
+ */
+export async function printShift(
+    input: { venueId: string; shiftId: string; report: ShiftReport; carried: { count: number; due: number }; shift: Parameters<typeof shiftTicket>[0]["shift"] },
+    again: boolean
+): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: input.venueId }, select: VENUE_HEADER });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const document = shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values) });
+    return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
 }
 
 /** What a firing printed, per station; empty when no station that got lines has a printer. */

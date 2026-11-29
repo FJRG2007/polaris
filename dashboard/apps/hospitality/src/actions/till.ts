@@ -20,7 +20,7 @@ import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
 import { backupPrinterInput, printerInput, printerOnly, printRefundInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
+import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
@@ -111,6 +111,13 @@ export async function closeShiftAction(
     const input = shiftCloseInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ closed: await till.closeShift(input.data.venueId, input.data.counted, user) }));
+}
+
+/** The Z of a closed shift, printed again on the till printer. */
+export async function reprintZAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = shiftOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ printed: await till.reprintZ(input.data.shiftId, user) }));
 }
 
 /** A venue's open tabs with what each owes: a waiter picks one to charge a check to. */

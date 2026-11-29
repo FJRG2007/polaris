@@ -28,8 +28,8 @@ import { ReasonPicker } from "./reason-picker";
 import { seatChosen, seatsOn, toggleSeat } from "../model/seats";
 import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
 import { voidOrderAction } from "../actions/orders";
-import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, X } from "lucide-react";
-import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, setDiscountAction } from "../actions/till";
+import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, X } from "lucide-react";
+import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
@@ -48,6 +48,9 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const [move, setMove] = useState({ kind: "out", amount: "", reason: "" });
     const [count, setCount] = useState("");
     const [closed, setClosed] = useState<Closed | null>(null);
+    // Closing with checks still open asks first: they pass to the next shift, outside this Z.
+    const [confirmClose, setConfirmClose] = useState(false);
+    const [reprinting, setReprinting] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
     const [checks, setChecks] = useState<OpenCheck[]>([]);
     const [collecting, setCollecting] = useState<OrderView | null>(null);
@@ -81,7 +84,22 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 <Row label={t("till.counted")} value={money(closed.counted)} />
                 <Row label={t("till.expected")} value={money(closed.expected)} />
                 <Row label={closed.difference < 0 ? t("till.short") : t("till.over")} value={money(Math.abs(closed.difference))} strong />
+                {closed.carried.count ? <Row label={t("till.carried", { count: closed.carried.count })} value={money(closed.carried.due)} /> : null}
                 <Report report={closed.report} money={money} />
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <p role="status" className={cn(settingType.small, "min-w-0 flex-1", closed.printed === "printed" || closed.printed === "backup" ? "text-muted-foreground" : "text-destructive")}>
+                        {closed.printed === "printed" || closed.printed === "backup" ? t("till.zPrinted") : `${t("till.zNotPrinted")} ${t(`print.slip.${closed.printed ?? "failed"}`)}`}
+                    </p>
+                    <Button className={TOUCH} variant="outline" disabled={reprinting} onClick={() => {
+                        setReprinting(true);
+                        unwrap(() => reprintZAction({ shiftId: closed.shiftId }), t("errors.saveFailed"))
+                            .then((x) => setClosed({ ...closed, printed: x.printed }))
+                            .catch(fail)
+                            .finally(() => setReprinting(false));
+                    }}>
+                        <Printer aria-hidden /> {t("till.zPrintAgain")}
+                    </Button>
+                </div>
                 <Button className={TOUCH} onClick={() => { setClosed(null); load(); }}>{t("till.next")}</Button>
             </div>
         );
@@ -102,6 +120,11 @@ export function TillScreen({ manager }: { manager: boolean }) {
 
     const moveCents = parsePrice(move.amount);
     const countCents = parsePrice(count);
+    const closeNow = () =>
+        countCents !== null &&
+        unwrap(() => closeShiftAction({ venueId: venue.id, counted: countCents }), t("errors.saveFailed"))
+            .then((x) => { setConfirmClose(false); setClosed(x.closed); setCount(""); })
+            .catch(fail);
     return (
         <div className="mx-auto grid w-full max-w-5xl items-start gap-6 p-4 sm:p-6 lg:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-4" aria-labelledby="hospitality-till-shift">
@@ -179,15 +202,24 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     <Input inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} placeholder="0,00" aria-label={t("till.counted")} />
                     <Button className={TOUCH}
                         disabled={countCents === null}
-                        onClick={() =>
-                            countCents !== null &&
-                            unwrap(() => closeShiftAction({ venueId: venue.id, counted: countCents }), t("errors.saveFailed"))
-                                .then((x) => { setClosed(x.closed); setCount(""); })
-                                .catch(fail)
-                        }
+                        onClick={() => (checks.length > 0 ? setConfirmClose(true) : closeNow())}
                     >
                         {t("till.close")}
                     </Button>
+                    <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
+                        <DialogContent className="max-w-md">
+                            <DialogHeader>
+                                <DialogTitle>{t("till.openWarnTitle")}</DialogTitle>
+                            </DialogHeader>
+                            <div className="flex min-w-0 flex-col gap-4">
+                                <p className={settingType.body}>{t("till.openWarnBody", { count: checks.length, due: money(checks.reduce((sum, c) => sum + c.left, 0)) })}</p>
+                                <div className="flex flex-wrap justify-end gap-2">
+                                    <Button className={TOUCH} variant="outline" onClick={() => setConfirmClose(false)}>{t("till.goBack")}</Button>
+                                    <Button className={TOUCH} onClick={closeNow}>{t("till.closeAnyway")}</Button>
+                                </div>
+                            </div>
+                        </DialogContent>
+                    </Dialog>
                 </div>
             </section>
         </div>
