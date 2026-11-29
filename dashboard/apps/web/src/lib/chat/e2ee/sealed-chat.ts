@@ -29,10 +29,11 @@
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { mediaShapeSchema } from "@/lib/chat/media-shape";
-import type { MlsDevice, SealedStored } from "./mls-client";
+import type { MlsDevice, SealedStored, SealedWire } from "./mls-client";
 import type { IndexedSealed, SealedSearchIndex } from "./sealed-search-index";
 import type { SegmentReader } from "./search-segments-client";
 import { bodyMatches } from "./sealed-search-index";
+import { noteOpened } from "./sealed-delivered";
 
 const SEALED_CONTENT_VERSION = 1;
 /** How many opened bodies this page keeps (oldest dropped first). */
@@ -603,6 +604,26 @@ export async function openSealed(channelId: string, refs: readonly SealedRef[]):
     return new Map([...(await openVersioned(channelId, refs))].map(([id, found]) => [id, found.content]));
 }
 
+/** Sealed rows that came with a page of messages, by `channelId/messageId`; taken once each. Bounded. */
+const handed = new Map<string, SealedWire>();
+const MOST_HANDED = 500;
+
+/** Keep the sealed rows a page read brought (`readSinceAction`), so opening them asks nothing more. */
+export function handSealed(channelId: string, rows: readonly SealedWire[] | undefined): void {
+    for (const row of rows ?? []) {
+        handed.set(`${channelId}/${row.id}`, row);
+        if (handed.size > MOST_HANDED) handed.delete(handed.keys().next().value!);
+    }
+}
+
+function takeHanded(channelId: string, ids: readonly string[]): SealedWire[] {
+    return ids.flatMap((id) => {
+        const row = handed.get(`${channelId}/${id}`);
+        handed.delete(`${channelId}/${id}`);
+        return row ? [row] : [];
+    });
+}
+
 /** What a sealed message opened to, and the version that is: when it was last edited (absent if never). */
 interface OpenedVersion {
     readonly content: SealedContent | null;
@@ -628,9 +649,11 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
     // Read without joining the group: the history keys sealed to this account open it.
     const mls = await device();
     const ids = [...missing.keys()];
+    // Opened here for the first time: the second tick for each (`sealed-delivered.ts`).
+    const decrypted: string[] = [];
     for (let start = 0; start < ids.length; start += READ_PAGE) {
         const page = ids.slice(start, start + READ_PAGE);
-        const rows = await mls.readSealed(channelId, page);
+        const rows = await mls.readSealed(channelId, page, takeHanded(channelId, page));
         const byId = new Map(rows.map((row) => [row.id, row]));
         buildSoon(channelId, rows.filter((row) => row.opened).map((row) => row.epoch));
         for (const id of page) {
@@ -649,8 +672,10 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
             keep(row ? versionKey(id, editedAt) : refKey(ref), content);
             index(channelId, id, editedAt, content);
             out.set(id, { content, ...(editedAt ? { editedAt } : {}) });
+            if (content) decrypted.push(id);
         }
     }
+    noteOpened(channelId, decrypted);
     askForWaiting(mls, channelId);
     return out;
 }

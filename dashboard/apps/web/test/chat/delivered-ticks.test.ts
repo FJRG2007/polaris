@@ -33,9 +33,12 @@ interface Member {
     lastDeliveredAt: Date | null;
 }
 interface Message {
+    id?: string;
     channelId: string;
     authorId: string;
     createdAt: Date;
+    /** Sealed end to end (`e2eeCiphertext` set). */
+    sealed?: boolean;
 }
 
 const T0 = new Date("2026-11-21T10:00:00Z");
@@ -70,10 +73,18 @@ vi.mock("@polaris/db", () => ({
                     (message) =>
                         message.channelId === channel.id &&
                         message.authorId !== userId &&
+                        !message.sealed &&
                         message.createdAt.getTime() > mark
                 );
                 if (!fresh) continue;
-                const reach = new Date(Math.max(moment.getTime(), channel.lastMessageAt.getTime()));
+                // Never past the first sealed message from somebody else after the mark.
+                const firstSealed = Math.min(
+                    ...messages
+                        .filter((m) => m.channelId === channel.id && m.authorId !== userId && m.sealed && m.createdAt.getTime() > mark)
+                        .map((m) => m.createdAt.getTime())
+                );
+                const reach = new Date(Math.min(Math.max(moment.getTime(), channel.lastMessageAt.getTime()), firstSealed - 1));
+                if (reach.getTime() <= mark) continue;
                 if (member.lastDeliveredAt && member.lastDeliveredAt >= reach) continue;
                 moved.push({ channelId: channel.id, kind: channel.kind, previous: member.lastDeliveredAt, reach });
                 member.lastDeliveredAt = reach;
@@ -81,16 +92,44 @@ vi.mock("@polaris/db", () => ({
             return moved;
         },
         chatMessage: {
+            // The sealed walk of `markDecrypted`.
+            findMany: async ({ where, take }: { where: { channelId: string; authorId: { not: string }; createdAt?: { gt: Date } }; take: number }) =>
+                messages
+                    .filter(
+                        (m) =>
+                            m.sealed &&
+                            m.channelId === where.channelId &&
+                            m.authorId !== where.authorId.not &&
+                            (!where.createdAt || m.createdAt > where.createdAt.gt)
+                    )
+                    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+                    .slice(0, take)
+                    .map((m) => ({ id: m.id!, createdAt: m.createdAt })),
             updateMany: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
                 stamped.push(args);
                 return { count: 0 };
             }
         },
         chatChannelMember: {
-            findMany: async ({ where }: { where: { channelId: { in: string[] }; userId: { not: string } } }) =>
-                members.filter(
-                    (member) => where.channelId.in.includes(member.channelId) && member.userId !== where.userId.not
-                )
+            findMany: async ({ where }: { where: { channelId: { in: string[] }; userId: string | { not: string } } }) => {
+                // The caller's own rows in conversations of people (`markDecrypted`).
+                if (typeof where.userId === "string") {
+                    const self = where.userId;
+                    return members
+                        .filter((member) => member.userId === self && where.channelId.in.includes(member.channelId))
+                        .map((member) => ({ member, channel: channels.find((one) => one.id === member.channelId)! }))
+                        .filter(({ channel }) => !channel.spaceId && ["dm", "group"].includes(channel.kind))
+                        .map(({ member, channel }) => ({ channelId: member.channelId, lastDeliveredAt: member.lastDeliveredAt, channel: { kind: channel.kind } }));
+                }
+                const others = where.userId.not;
+                return members.filter((member) => where.channelId.in.includes(member.channelId) && member.userId !== others);
+            },
+            updateMany: async ({ where, data }: { where: { userId: string; channelId: string }; data: { lastDeliveredAt: Date } }) => {
+                const row = members.find((member) => member.userId === where.userId && member.channelId === where.channelId);
+                if (!row || (row.lastDeliveredAt && row.lastDeliveredAt >= data.lastDeliveredAt)) return { count: 0 };
+                row.lastDeliveredAt = data.lastDeliveredAt;
+                return { count: 1 };
+            }
         }
     }
 }));
@@ -116,7 +155,7 @@ vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async () => ({ ok: !limited, retryAfterMs: limited ? 1000 : 0 })
 }));
 
-const { markDelivered, deliverEverywhere } = await import("@/lib/chat/delivered");
+const { markDelivered, markDecrypted, deliverEverywhere } = await import("@/lib/chat/delivered");
 const { POST } = await import("@/app/api/chat/delivered/route");
 
 function post(body: unknown, type = "application/json"): Promise<Response> {
@@ -277,5 +316,110 @@ describe("the route", () => {
         limited = true;
         expect((await post({ channelIds: [DM] })).status).toBe(429);
         expect(members[0]!.lastDeliveredAt).toEqual(at(0));
+    });
+});
+
+const S1 = "0190f0a0-0000-7000-8000-0000000005a1";
+const S2 = "0190f0a0-0000-7000-8000-0000000005a2";
+const S3 = "0190f0a0-0000-7000-8000-0000000005a3";
+
+/** A one-to-one where Grace sent a plain message, then sealed ones around a plain one. */
+function sealedDm(): void {
+    channels.find((one) => one.id === DM)!.lastMessageAt = at(40);
+    messages = [
+        { channelId: DM, authorId: GRACE, createdAt: at(10) },
+        { id: S1, channelId: DM, authorId: GRACE, createdAt: at(20), sealed: true },
+        { id: S2, channelId: DM, authorId: GRACE, createdAt: at(30), sealed: true },
+        { channelId: DM, authorId: GRACE, createdAt: at(35) },
+        { id: S3, channelId: DM, authorId: GRACE, createdAt: at(40), sealed: true }
+    ];
+}
+const adaInDm = () => members.find((m) => m.channelId === DM && m.userId === ADA)!;
+
+describe("sealed messages (delivered once opened)", () => {
+    it("states the guards in the statement: plain only, never past a sealed one", async () => {
+        await markDelivered(ADA, [DM]);
+        const sql = statements.join("\n");
+        expect(sql).toContain(`x."e2eeCiphertext" IS NULL`);
+        expect(sql).toContain(`s."e2eeCiphertext" IS NOT NULL`);
+        expect(sql).toContain("LEAST(");
+    });
+
+    it("arriving is not delivering: the mark stops just before the first sealed message", async () => {
+        sealedDm();
+        await markDelivered(ADA, [DM]);
+        expect(adaInDm().lastDeliveredAt).toEqual(new Date(at(20).getTime() - 1));
+        // Loading Polaris again changes nothing: only sealed messages are left before the plain one.
+        announced = [];
+        await deliverEverywhere(ADA);
+        expect(adaInDm().lastDeliveredAt).toEqual(new Date(at(20).getTime() - 1));
+        expect(announced.filter((change) => change.channelId === DM)).toEqual([]);
+    });
+
+    it("a conversation that is only sealed is not delivered by the stream at all", async () => {
+        messages = [{ id: S1, channelId: DM, authorId: GRACE, createdAt: at(10), sealed: true }];
+        expect(await markDelivered(ADA, [DM])).toEqual([]);
+        expect(adaInDm().lastDeliveredAt).toEqual(at(0));
+    });
+
+    it("opening moves the mark over what the device opened, and stops at the first it did not", async () => {
+        sealedDm();
+        await markDecrypted(ADA, [{ channelId: DM, messageIds: [S1, S3] }]);
+        // S2 is still waiting for its key: the mark stops short of it, so the plain one at 35 and S3 are not claimed.
+        expect(adaInDm().lastDeliveredAt).toEqual(new Date(at(30).getTime() - 1));
+        expect(announced.some((change) => change.channelId === DM && change.kind === "delivered")).toBe(true);
+        await markDecrypted(ADA, [{ channelId: DM, messageIds: [S2] }]);
+        // The plain one at 35 rides along up to just before S3, which was named before but is past the mark now.
+        expect(adaInDm().lastDeliveredAt).toEqual(new Date(at(40).getTime() - 1));
+        await markDecrypted(ADA, [{ channelId: DM, messageIds: [S3] }]);
+        expect(adaInDm().lastDeliveredAt).toEqual(at(40));
+    });
+
+    it("never moves backwards, and names in somebody else's conversation move nothing", async () => {
+        sealedDm();
+        adaInDm().lastDeliveredAt = at(45);
+        expect(await markDecrypted(ADA, [{ channelId: DM, messageIds: [S1] }])).toEqual([]);
+        expect(adaInDm().lastDeliveredAt).toEqual(at(45));
+        messages.push({ id: S2, channelId: FOREIGN, authorId: LINUS, createdAt: at(50), sealed: true });
+        expect(await markDecrypted(ADA, [{ channelId: FOREIGN, messageIds: [S2] }])).toEqual([]);
+    });
+
+    it("the route takes the opened messages, validated", async () => {
+        sealedDm();
+        const response = await post({ opened: [{ channelId: DM, messageIds: [S1] }] });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ moved: 1 });
+        expect(adaInDm().lastDeliveredAt).toEqual(new Date(at(30).getTime() - 1));
+        expect((await post({ opened: [{ channelId: DM, messageIds: [] }] })).status).toBe(400);
+        expect((await post({ opened: [{ channelId: "x", messageIds: [S1] }] })).status).toBe(400);
+        expect((await post({ opened: [{ channelId: DM, messageIds: Array.from({ length: 201 }, () => S1) }] })).status).toBe(400);
+        signedIn = false;
+        expect((await post({ opened: [{ channelId: DM, messageIds: [S2] }] })).status).toBe(401);
+        signedIn = true;
+        limited = true;
+        expect((await post({ opened: [{ channelId: DM, messageIds: [S2] }] })).status).toBe(429);
+        expect(adaInDm().lastDeliveredAt).toEqual(new Date(at(30).getTime() - 1));
+    });
+});
+
+describe("the device's acknowledgement", () => {
+    it("gathers a burst of opens into one request, and keeps them when it fails", async () => {
+        const { noteOpened, flushOpened } = await import("@/lib/chat/e2ee/sealed-delivered");
+        const bodies: unknown[] = [];
+        let ok = false;
+        const send = (async (_url: unknown, init?: RequestInit) => {
+            bodies.push(JSON.parse(String(init?.body)));
+            return new Response(null, { status: ok ? 200 : 503 });
+        }) as typeof fetch;
+        noteOpened(DM, [S1], send);
+        noteOpened(DM, [S2, S1], send);
+        noteOpened(GROUP, [S3], send);
+        await flushOpened(send);
+        expect(bodies).toEqual([{ opened: [{ channelId: DM, messageIds: [S1, S2] }, { channelId: GROUP, messageIds: [S3] }] }]);
+        ok = true;
+        await flushOpened(send);
+        expect(bodies[1]).toEqual(bodies[0]);
+        await flushOpened(send);
+        expect(bodies).toHaveLength(2);
     });
 });
