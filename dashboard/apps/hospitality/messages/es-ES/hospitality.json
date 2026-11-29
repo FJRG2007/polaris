@@ -965,7 +965,7 @@
         "promotions": "Ofertas",
         "charges": "Cargos",
         "back": "Volver",
-        "loadFailed": "No se pudieron cargar los precios",
+        "loadFailed": "No se cargaron los precios",
         "saved": "Guardado"
     },
     "areas": {
