@@ -83,7 +83,6 @@ Security findings are not kept here; they live in
 | BUG-0074 | A Chat reply that asks the person a question is sent back by Enigma, and a second, odd answer follows | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/acp/pipe-commands.ts | 2026-11-28 |
 | BUG-0075 | Polaris's update list shows changes that belong to a device plugin with its own update | Updates | Fixed, watching | dashboard/packages/core/src/changelog.ts | 2026-11-28 |
 | BUG-0076 | The "Polaris for phones" card on Downloads takes seconds to show its files | Downloads | Fixed, watching | dashboard/packages/ui/src/downloads/account/app-releases.ts | 2026-11-28 |
-| BUG-0076 | The Stream 100's screen turns blocky whenever it redraws, and its page does not follow the device | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-11-28 |
 | BUG-0077 | Add a successor accepts your own additional address, says nobody matches, and still sends a code | Account | Fixed, watching | dashboard/apps/web/src/lib/successor-service.ts | 2026-11-28 |
 | BUG-0078 | A dialog form opens again holding what was typed the last time | UI | Fixed, watching | dashboard/packages/ui/src/lib/use-reset-on-open.ts | 2026-11-28 |
 | BUG-0079 | Polar and app commands still run in a chat with advanced privacy or end-to-end encryption, and an approval shows as an edit | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/apps-off.ts | 2026-11-28 |
@@ -122,4 +121,5 @@ Security findings are not kept here; they live in
 | BUG-0116 | An item sold out while in the round loses the whole round | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0117 | Hospitality name fields and the cash button squeezed to a sliver on a phone | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/managers-panel.tsx | 2026-11-29 |
 | BUG-0118 | A long hospitality dialog title runs under the close button | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-29 |
+| BUG-0119 | Floor-plan tables and their chairs drawn on top of each other | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/floor-layout.ts | 2026-11-29 |
 | BUG-0120 | The hospitality image picker shows images that do not load, and the rest are poor | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/image-library-dialog.tsx | 2026-11-29 |

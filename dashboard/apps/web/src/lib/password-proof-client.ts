@@ -1,8 +1,9 @@
 /**
  * The account password as a screen sends it (docs/chat-e2ee-phase1.md,
  * "Password flows over OPAQUE"): proven over OPAQUE when the account can, so
- * it never leaves the browser, and sent as typed on every fallback (an account
- * not moved yet, a worker that does not start, a host without the route). The
+ * it never leaves the browser, and sent as typed only for an account that is
+ * not on OPAQUE (not moved yet, a host without the route). A proof that fails
+ * once the account is on OPAQUE sends an empty password (VULN-0057). The
  * OPAQUE code is loaded only when a password was typed. `onStretching` fires
  * when the key stretching is about to run, for the slow-submit line.
  *
