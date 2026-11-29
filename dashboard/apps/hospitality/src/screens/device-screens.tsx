@@ -7,6 +7,7 @@
  * work outside its role. Opened on the internet address it moves to a proven
  * LAN address of this Polaris on its own (`useMoveToLan`).
  */
+import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
 import { DEVICE_FRAME, TAB_STRIP, WorkArea } from "./frame";
@@ -161,7 +162,19 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                 </nav>
                 <DegradedBanner />
                 <WorkArea tab={work}>
-                    {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : work === "display" ? <CustomerDisplay /> : <ServiceScreen manager={false} />}
+                    {work === "kitchen" ? (
+                        <KitchenScreen />
+                    ) : work === "calling" ? (
+                        <CallingScreen />
+                    ) : work === "reservations" ? (
+                        <ReservationsScreen />
+                    ) : work === "display" ? (
+                        <CustomerDisplay />
+                    ) : (
+                        <StaffGate>
+                            <ServiceScreen manager={false} />
+                        </StaffGate>
+                    )}
                 </WorkArea>
             </div>
             </DeviceGrants>

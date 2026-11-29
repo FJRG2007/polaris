@@ -24,6 +24,9 @@ import { allergenClash, type Allergen } from "../model/allergens";
 import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
+import { searchProducts } from "../model/product-search";
+import { ORDER_SENT_EVENT } from "../model/staff-mode";
+import { Highlight, NoMatch, ProductSearch } from "./product-search";
 import { COURSE_KEYS, courseKey, firesNow, nextCourse } from "../model/courses";
 import { minutesSince } from "../model/floor";
 import { useDeviceCan } from "./device-grants";
@@ -344,7 +347,13 @@ function OrderPanel(props: {
     const [cleaning, setCleaning] = useState(false);
     /** The product whose options are being picked, and the draft it edits (null: a new one). */
     const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
-    const products = mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
+    const [query, setQuery] = useState("");
+    const searching = query.trim() !== "";
+    const categoryName = (id: string) => props.menu.categories.find((c) => c.id === id)?.name ?? "";
+    // A search looks through the whole menu, best match first; otherwise the chosen category, best sellers first.
+    const products = searching
+        ? searchProducts(props.menu.products, query, categoryName)
+        : mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
     /** The allergies just chosen here, shown until the check read back carries them (dropped if refused). */
     const [chosenAllergies, setChosenAllergies] = useState<Allergen[] | null>(null);
@@ -445,7 +454,11 @@ function OrderPanel(props: {
             // Refused (an item ran out while it was on the screen): the round stays, to take that one off and send again.
             if (!refusedAny(result, ops.filter((op) => op.kind !== "send").map((op) => op.id))) setDrafts([]);
             if (result.left > 0) toast.show({ title: t("offline.queued") });
-            else if (result.refused.length === 0) toast.show({ title: t("order.sent") });
+            else if (result.refused.length === 0) {
+                toast.show({ title: t("order.sent") });
+                // Everything reached the kitchen: a shared device that asks per order can hand over now.
+                window.dispatchEvent(new Event(ORDER_SENT_EVENT));
+            }
         } catch (caught) {
             // Not even queued (storage full): the drafts stay on screen.
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
@@ -645,14 +658,22 @@ function OrderPanel(props: {
                 </AllergyBanner>
             ) : null}
             </div>
-            <div className={cn("flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")} role="group" aria-label={t("menu.categories")}>
+            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")}>
+            <ProductSearch value={query} onChange={setQuery} large={props.basic} />
+            <div className="flex min-w-0 gap-2 overflow-x-auto" role="group" aria-label={t("menu.categories")}>
                 {props.menu.categories.map((c) => (
-                    <Button className={cn("shrink-0", TOUCH)} key={c.id} size={props.basic ? "lg" : "sm"} variant={c.id === category ? "primary" : "outline"} onClick={() => setCategory(c.id)}>
+                    <Button className={cn("shrink-0", TOUCH)} key={c.id} size={props.basic ? "lg" : "sm"} variant={!searching && c.id === category ? "primary" : "outline"} onClick={() => { setCategory(c.id); setQuery(""); }}>
                         <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
                     </Button>
                 ))}
             </div>
-            {products.length === 0 ? (
+            </div>
+            {searching && products.length === 0 ? (
+                <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:[grid-area:menu]", viewLines && "max-sm:hidden")}>
+                    <NoMatch query={query} onClear={() => setQuery("")} />
+                </div>
+            ) : null}
+            {!searching && products.length === 0 ? (
                 <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", viewLines && "max-sm:hidden")}>
                     <p className="font-medium">{t("menu.empty")}</p>
                     {props.manager ? (
@@ -678,7 +699,9 @@ function OrderPanel(props: {
                             !p.available && "opacity-50"
                         )}
                     >
-                        <span className="line-clamp-2 w-full break-words font-medium leading-snug" title={p.name}>{p.name}</span>
+                        <span className="line-clamp-2 w-full break-words font-medium leading-snug" title={p.name}>
+                            <Highlight text={p.name} query={query} />
+                        </span>
                         <span className="tabular-nums text-muted-foreground">{p.available ? money(p.price) : t("menu.soldOut")}</span>
                         <ClashMark clash={allergenClash(p.allergens, allergies)} />
                     </button>
