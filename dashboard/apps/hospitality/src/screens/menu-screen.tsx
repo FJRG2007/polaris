@@ -57,7 +57,7 @@ import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { TOUCH } from "./touch";
-import { SWATCH } from "./swatch";
+import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { ModifierEditor } from "./modifier-editor";
 import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
 
@@ -110,7 +110,6 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const [venueSettings, setVenueSettings] = useState(false);
     const basic = mode === "basic";
     const categories = menu?.categories ?? [];
-    const colorOf = new Map(categories.map((c) => [c.id, c.color]));
     const nameOf = new Map(categories.map((c) => [c.id, c.name]));
     const searching = query.trim() !== "";
     const shown = searchProducts(
@@ -278,7 +277,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 <section key={section.id} className="flex min-w-0 flex-col gap-2" aria-label={section.name ?? undefined}>
                                     {section.name ? (
                                         <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-muted-foreground">
-                                            <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[colorOf.get(section.id) ?? "slate"])} />
+                                            <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[categoryColor(categories, section.id)])} />
                                             <span className="truncate" title={section.name}>{section.name}</span>
                                         </h2>
                                     ) : null}
@@ -287,20 +286,20 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                             <div
                                                 key={p.id}
                                                 className={cn(
-                                                    "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-sm",
-                                                    !p.available && "opacity-60"
+                                                    "flex min-w-0 flex-col overflow-hidden rounded-lg border",
+                                                    TILE_TINT[categoryColor(categories, p.categoryId)],
+                                                    !p.available && "opacity-60 saturate-0"
                                                 )}
                                             >
-                                                <div className={cn("h-1.5", SWATCH[colorOf.get(p.categoryId) ?? "slate"])} />
                                                 {p.imageUrl ? (
                                                     // eslint-disable-next-line @next/next/no-img-element
-                                                    <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
+                                                    <img src={p.imageUrl} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
                                                 ) : null}
                                                 <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
                                                     <span className={cn("line-clamp-2 break-words font-medium leading-snug", basic && "text-lg")} title={p.name}>
                                                         <Highlight text={p.name} query={query} />
                                                     </span>
-                                                    <span className={cn("tabular-nums text-muted-foreground", basic && "text-lg")}>{money(p.price)}</span>
+                                                    <span className={cn("font-semibold tabular-nums", basic && "text-lg")}>{money(p.price)}</span>
                                                     {p.allergens.length ? (
                                                         <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>
                                                             {p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}
@@ -309,12 +308,12 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                     <div className="mt-auto flex gap-1 pt-1">
                                                         <Button
                                                             size={basic ? "lg" : "sm"}
-                                                            variant={p.available ? "outline" : "primary"}
+                                                            variant={p.available ? "ghost" : "primary"}
                                                             className={cn("min-w-0 flex-1", TOUCH)}
                                                             onClick={() => toggleAvailable(p)}
                                                         >
                                                             {p.available ? <Ban aria-hidden /> : <Check aria-hidden />}
-                                                            <span className="truncate">{p.available ? t("menu.soldOut") : t("menu.backOn")}</span>
+                                                            <span className="truncate">{p.available ? t("menu.markSoldOut") : t("menu.backOn")}</span>
                                                         </Button>
                                                         {manager ? (
                                                             <Button size={basic ? "lg" : "sm"} variant="ghost" className={TOUCH} aria-label={t("menu.edit")} onClick={() => setEditing(p)}>
@@ -426,7 +425,7 @@ export function FormDialog(props: {
                     <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">{props.children}</div>
                     <DialogFooter className="mt-4 shrink-0">
                         <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.cancel")}</Button>
-                        <Button type="submit" aria-disabled={!props.ready || pending} className={props.ready ? undefined : "opacity-60"}>
+                        <Button type="submit" data-primary-action aria-disabled={!props.ready || pending} className={props.ready ? undefined : "opacity-60"}>
                             {props.submitLabel ?? t("actions.save")}
                         </Button>
                     </DialogFooter>

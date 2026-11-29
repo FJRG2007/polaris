@@ -133,7 +133,6 @@ export function TillScreen({ manager }: { manager: boolean }) {
         <div className="mx-auto grid w-full max-w-5xl items-start gap-6 p-4 sm:p-6 lg:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-4" aria-labelledby="hospitality-till-shift">
                 <h2 id="hospitality-till-shift" className="truncate text-lg font-semibold">{t("till.openSince", { name: till.shift.openedByName })}</h2>
-                <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
                 <OpenChecks
                     checks={checks}
                     money={money}
@@ -144,6 +143,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             .catch(fail)
                     }
                 />
+                <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
                 <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} tenders={venue.tenders ?? []} />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} country={venue.country ?? ""} />
             </section>
@@ -475,6 +475,11 @@ export function PayDialog(props: {
                 <DialogHeader>
                     <DialogTitle>{t("pay.title", { amount: money(total) })}</DialogTitle>
                 </DialogHeader>
+                {/* The figure the customer is told: read at arm's length, like the pay screen of any till. */}
+                <div className="flex min-w-0 items-baseline justify-between gap-3">
+                    <span className="text-sm text-muted-foreground">{t("order.due")}</span>
+                    <span className="whitespace-nowrap text-4xl font-semibold tabular-nums tracking-tight" data-testid="pay-due">{money(due)}</span>
+                </div>
                 {onAccount ? (
                     <div className="max-h-[75dvh] overflow-y-auto">
                         <AccountPicker venueId={props.venueId} amount={due} money={money} disabled={pending} onPick={(account) => pay("account", 0, account.id)} onBack={() => setOnAccount(false)} />
@@ -491,7 +496,7 @@ export function PayDialog(props: {
                     <CustomerScreenPicker screen={screen} onChange={setScreen} />
                     <div className="grid grid-cols-3 gap-2" role="group" aria-label={t("pay.modeLabel")}>
                         {(["whole", "items", "even"] as const).map((m) => (
-                            <Button className={TOUCH} key={m} size="sm" variant={mode === m ? "primary" : "outline"} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                            <Button className={cn(TOUCH, mode === m && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")} key={m} size="sm" variant="outline" aria-pressed={mode === m} onClick={() => setMode(m)}>
                                 <span className="truncate">{t(`pay.modes.${m}`)}</span>
                             </Button>
                         ))}
