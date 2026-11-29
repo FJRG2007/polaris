@@ -757,15 +757,16 @@ function OrderPanel(props: {
                         </div>
                     ) : null}
                     <div className="flex min-w-0 items-baseline justify-between gap-3">
-                        <dt className="flex min-w-0 items-center gap-2 text-sm font-medium text-muted-foreground">
-                            {t("order.total")}
+                        <dt className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm font-medium text-muted-foreground">
+                            <span className="truncate">{t("order.total")}</span>
                             {queue.waiting > 0 ? (
                                 <Badge className="shrink-0" title={t("offline.waitingHint")}>
                                     {t("offline.waiting", { count: queue.waiting })}
                                 </Badge>
                             ) : null}
                         </dt>
-                        <dd className="min-w-0 truncate text-2xl font-semibold tabular-nums" data-testid="order-total">{money(preview.total)}</dd>
+                        {/* The total is the one figure a waiter reads aloud: it never truncates; the label beside it gives way instead. */}
+                        <dd className="shrink-0 whitespace-nowrap text-2xl font-semibold tabular-nums max-[360px]:text-xl" data-testid="order-total">{money(preview.total)}</dd>
                     </div>
                 </dl>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
