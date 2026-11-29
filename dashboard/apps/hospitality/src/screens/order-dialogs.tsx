@@ -13,6 +13,7 @@ import type { ProductView } from "../lib/catalog";
 import type { OrderView, RoomView } from "../lib/orders";
 import { ArrowRightLeft, Check, Minus, Plus } from "lucide-react";
 import { chooseModifiers, toggleModifier } from "../model/modifiers";
+import { QUICK_NOTES, hasQuickNote, toggleQuickNote } from "../model/quick-notes";
 import { moveOrderAction, splitOrderAction } from "../actions/orders";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, useToast } from "@polaris/ui";
 
@@ -70,6 +71,17 @@ export function LineDialog(props: {
                         );
                     })}
                     <Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder={t("order.note")} aria-label={t("order.note")} />
+                    <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t("order.quickNotes")}>
+                        {QUICK_NOTES.map((key) => {
+                            const text = t(`order.quickNote.${key}`);
+                            const on = hasQuickNote(note, text);
+                            return (
+                                <Button key={key} className={TOUCH} size="sm" variant={on ? "primary" : "outline"} aria-pressed={on} onClick={() => setNote((current) => toggleQuickNote(current, text))}>
+                                    {text}
+                                </Button>
+                            );
+                        })}
+                    </div>
                 </div>
                 <Button className={TOUCH} size="lg" disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
                     <Check aria-hidden /> {t("order.add")}

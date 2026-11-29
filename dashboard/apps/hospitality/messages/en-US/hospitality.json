@@ -248,6 +248,14 @@
         "pick": "Pick {count}",
         "upTo": "Up to {count}",
         "note": "Note for the kitchen",
+        "quickNotes": "One-tap notes",
+        "quickNote": {
+            "share": "To share",
+            "aside": "On the side",
+            "noSalt": "No salt",
+            "noOnion": "No onion",
+            "noIce": "No ice"
+        },
         "add": "Add",
         "more": "One more",
         "change": "Change {name}",
