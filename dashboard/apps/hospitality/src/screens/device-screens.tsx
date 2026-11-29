@@ -11,6 +11,7 @@ import { useHospitalityT } from "./i18n";
 import { ServiceScreen } from "./service-screen";
 import { KitchenScreen } from "./kitchen-screen";
 import { CallingScreen } from "./calling-screen";
+import { ReservationsScreen } from "./reservations-screen";
 import { useEffect, useRef, useState } from "react";
 import { Button, ToastProvider } from "@polaris/ui";
 import { displayUserCode } from "../model/device-link";
@@ -86,8 +87,8 @@ export function LinkScreen() {
     );
 }
 
-type Work = "service" | "kitchen" | "calling";
-const WORKS: readonly Work[] = ["service", "kitchen", "calling"];
+type Work = "service" | "kitchen" | "calling" | "reservations";
+const WORKS: readonly Work[] = ["service", "kitchen", "calling", "reservations"];
 const WORK_KEY = "hospitality:device-work";
 
 function readWork(): Work {
@@ -99,7 +100,7 @@ function readWork(): Work {
     }
 }
 
-/** A linked device: the work screen at once, and one switch between service, kitchen and the calling screen. */
+/** A linked device: the work screen at once, and one switch between service, kitchen, the calling screen and the host stand. */
 export function DeviceWork(props: { name: string }) {
     const t = useHospitalityT();
     const [work, setWork] = useState<Work>("service");
@@ -131,7 +132,7 @@ export function DeviceWork(props: { name: string }) {
                     </span>
                 </nav>
                 <DegradedBanner />
-                {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : <ServiceScreen manager={false} />}
+                {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : <ServiceScreen manager={false} />}
             </div>
         </ToastProvider>
     );

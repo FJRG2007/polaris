@@ -161,7 +161,8 @@
         "kitchen": "Cocina",
         "till": "Caja",
         "devices": "Equipos",
-        "calling": "Recogida"
+        "calling": "Recogida",
+        "reservations": "Reservas"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -211,7 +212,8 @@
         "quick": "Acciones rápidas",
         "cleanTable": "Limpiar {name}",
         "closeTable": "Cerrar {name}",
-        "mine": "Mis mesas"
+        "mine": "Mis mesas",
+        "booked": "Reservada {time} a {name}, {count, plural, one {# comensal} other {# comensales}}"
     },
     "order": {
         "back": "Volver a sala",
@@ -752,5 +754,53 @@
     },
     "pickup": {
         "notTakeaway": "Este pedido no tiene número de recogida."
+    },
+    "reservations": {
+        "newBooking": "Nueva reserva",
+        "addWaiting": "Añadir a espera",
+        "editTitle": "Editar grupo",
+        "waitlist": "En espera",
+        "today": "Hoy",
+        "later": "Próximas",
+        "done": "Sentados y anulados",
+        "noneWaiting": "Nadie espera.",
+        "noneToday": "No hay más reservas hoy.",
+        "noneLater": "No hay próximas reservas.",
+        "guests": "{count, plural, one {# comensal} other {# comensales}}",
+        "late": "Tarde",
+        "waited": "Esperan {count} min",
+        "left": "Faltan {count} min",
+        "over": "{count} min de más",
+        "seat": "Sentar",
+        "edit": "Editar",
+        "noshow": "{name} no vino",
+        "cancel": "Anular {name}",
+        "markedNoshow": "{name}: no vino.",
+        "markedCancelled": "{name} anulado.",
+        "seated": "{name} sentado en {table}.",
+        "seatTitle": "Sentar a {name}, {count, plural, one {# comensal} other {# comensales}}",
+        "noTables": "Ahora no hay mesa libre.",
+        "small": "Solo {count} sitios",
+        "name": "Nombre",
+        "party": "Personas",
+        "phone": "Teléfono",
+        "phoneInvalid": "Solo cifras, con un + inicial opcional.",
+        "at": "Fecha y hora",
+        "table": "Mesa",
+        "anyTable": "Cualquiera",
+        "quote": "Espera estimada",
+        "note": "Nota",
+        "notePlaceholder": "Alergias, trona, terraza...",
+        "status": {
+            "seated": "Sentado",
+            "cancelled": "Anulado",
+            "noshow": "No vino",
+            "booked": "Reservado",
+            "waiting": "Esperando"
+        },
+        "gone": "Este grupo ya no está en la lista.",
+        "closed": "Este grupo ya está sentado o anulado.",
+        "wrongStatus": "Ese cambio no aplica a este grupo.",
+        "tableBusy": "Alguien acaba de sentarse ahí. Elige otra."
     }
 }

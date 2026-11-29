@@ -20221,6 +20221,35 @@ model HospitalityCounter {
 
 // The printer a paper went to, by its job key: a paper the usual printer could
 // not take goes to its backup, and a retry of it stays there. Swept after a week.
+// A booking or a party on the waitlist at a venue's host stand. kind: booking
+// (has `at`, maybe a table) or waitlist (has `quotedMinutes`, its clock starts
+// at createdAt). status: booked, waiting, seated, cancelled, noshow. The id is
+// made by the screen, so a retried save never writes two.
+model HospitalityReservation {
+    id            String    @id @db.Uuid
+    venueId       String    @db.Uuid
+    kind          String    @default("booking")
+    name          String
+    phone         String    @default("")
+    partySize     Int       @default(2)
+    at            DateTime?
+    tableId       String?   @db.Uuid
+    quotedMinutes Int?
+    note          String    @default("")
+    status        String    @default("booked")
+    // The check opened when the party sat down.
+    orderId       String?   @db.Uuid
+    seatedAt      DateTime?
+    byName        String    @default("")
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+    @@index([venueId, status, at])
+    @@index([venueId, createdAt])
+}
+
 model HospitalityPrintRoute {
     jobKey    String   @id
     printerId String   @db.Uuid
@@ -20271,6 +20300,7 @@ model HospitalityVenue {
     devices   HospitalityDevice[]
     areas     HospitalityArea[]
     overrides HospitalityPriceOverride[]
+    reservations HospitalityReservation[]
 }
 
 // A venue's own price or availability for a product of the shared menu.

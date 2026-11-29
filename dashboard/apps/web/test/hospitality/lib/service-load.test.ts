@@ -31,15 +31,17 @@ vi.mock("@polaris/db", () => ({
         hospitalityPriceOverride: { findMany: query("overrides", () => []) },
         hospitalityOrderLine: { groupBy: query("sales", () => []) },
         hospitalityRoom: { findMany: query("rooms", () => []) },
-        hospitalityOrder: { findMany: query("orders", () => []) }
+        hospitalityOrder: { findMany: query("orders", () => []) },
+        hospitalityReservation: { findMany: query("bookings", () => []) }
     }
 }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
 
 const { readServiceScreen } = await import("@polaris-app/hospitality/src/lib/service-load");
 
-// "orders" three times: the open checks, each table's last paid one, and paid takeaways not collected.
-const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders", "orders"];
+// "orders" three times: the open checks, each table's last paid one, and paid takeaways not collected;
+// "bookings": the bookings that hold a table now.
+const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders", "orders", "bookings"];
 
 describe("hospitality service first load", () => {
     beforeEach(() => {

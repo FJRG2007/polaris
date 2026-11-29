@@ -65,7 +65,10 @@ const TableMark = memo(function TableMark(props: {
     dimmed?: boolean;
 }) {
     const t = useHospitalityT();
+    const format = useHospitalityFormat();
     const { table, order } = props;
+    // A free table held for a booking says for whom and when.
+    const booking = !order && table.booking ? table.booking : null;
     const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false });
     const cancelPress = () => {
         if (press.current.timer) clearTimeout(press.current.timer);
@@ -86,6 +89,7 @@ const TableMark = memo(function TableMark(props: {
         t("floor.seats", { count: table.seats }),
         order ? t("floor.covers", { count: covers }) : null,
         order?.waiterName || null,
+        booking ? t("floor.booked", { time: format.time(booking.at), name: booking.name, count: booking.partySize }) : null,
         order ? props.money(order.totals.total) : null,
         minutes !== null ? t("floor.minutes", { count: minutes }) : null
     ].filter(Boolean).join(", ");
@@ -128,12 +132,17 @@ const TableMark = memo(function TableMark(props: {
             ) : null}
             <TableShape table={table} className={style.table} />
             <Icon x={table.x + 0.12} y={table.y + 0.12} width={0.6} height={0.6} strokeWidth={2.4} className="text-foreground" aria-hidden />
-            <text x={cx} y={order ? middle - 0.1 : middle + 0.22} textAnchor="middle" className="fill-foreground font-semibold" fontSize={props.basic ? 0.75 : 0.6}>
+            <text x={cx} y={order || booking ? middle - 0.1 : middle + 0.22} textAnchor="middle" className="fill-foreground font-semibold" fontSize={props.basic ? 0.75 : 0.6}>
                 {clip(table.name, fits)}
             </text>
             {order ? (
                 <text x={cx} y={middle + 0.5} textAnchor="middle" className="fill-foreground tabular-nums" fontSize={props.basic ? 0.5 : 0.42}>
                     {clip(props.money(order.totals.total), fits + 4)}
+                </text>
+            ) : null}
+            {booking ? (
+                <text x={cx} y={middle + 0.5} textAnchor="middle" className="fill-sky-800 font-semibold tabular-nums dark:fill-sky-300" fontSize={props.basic ? 0.45 : 0.38}>
+                    {clip(`${format.time(booking.at)} ${booking.name} (${booking.partySize})`, fits + 4)}
                 </text>
             ) : null}
             {minutes !== null && table.height >= 1.8 ? (

@@ -20,6 +20,7 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { audit, LIVE, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
 import { pickupKey, pickupLabel } from "../model/pickup";
+import { heldTables, HOLD_AFTER_MS, HOLD_BEFORE_MS, type TableBooking } from "../model/reservations";
 import { publishHospitalityChange } from "./live";
 import type { Approve } from "./approval";
 import type { AddLinesInput, FloorInput, HandoverInput, LineSeatInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
@@ -39,6 +40,8 @@ export interface TableView {
     readonly dirtySince: string | null;
     /** The last check paid at this table in the open shift: guests who order more see it. */
     readonly lastPaid?: { orderId: string; ticketNo: string | null; total: number; closedAt: string } | null;
+    /** The booking this table is held for now (from an hour and a half before its time to half an hour after). */
+    readonly booking?: TableBooking | null;
 }
 
 export interface RoomView {
@@ -126,8 +129,9 @@ export function readModifiers(raw: unknown): PricedModifier[] {
 
 /** A venue's rooms and tables and every order still open, with its totals. */
 export async function readService(venueId: string): Promise<ServiceView> {
-    const since = new Date(Date.now() - 12 * 3_600_000);
-    const [rooms, orders, paid, pickups] = await Promise.all([
+    const now = Date.now();
+    const since = new Date(now - 12 * 3_600_000);
+    const [rooms, orders, paid, pickups, bookings] = await Promise.all([
         prisma.hospitalityRoom.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -156,8 +160,16 @@ export async function readService(venueId: string): Promise<ServiceView> {
             orderBy: { pickupNo: "asc" },
             select: { id: true, pickupNo: true, readyAt: true, ticketNo: true, total: true },
             take: 100
+        }),
+        // Bookings that may hold a table now.
+        prisma.hospitalityReservation.findMany({
+            where: { venueId, status: "booked", tableId: { not: null }, at: { gte: new Date(now - HOLD_AFTER_MS), lte: new Date(now + HOLD_BEFORE_MS) } },
+            orderBy: { at: "asc" },
+            select: { id: true, status: true, name: true, partySize: true, at: true, tableId: true },
+            take: 200
         })
     ]);
+    const held = heldTables(bookings.map((b) => ({ ...b, at: b.at?.toISOString() ?? null })), now);
     const lastPaid = new Map(paid.map((o) => [o.tableId, { orderId: o.id, ticketNo: o.ticketNo, total: o.total, closedAt: (o.closedAt ?? new Date()).toISOString() }]));
     return {
         rooms: rooms.map((room) => ({
@@ -174,7 +186,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 shape: t.shape,
                 seats: t.seats,
                 dirtySince: t.dirtySince?.toISOString() ?? null,
-                lastPaid: lastPaid.get(t.id) ?? null
+                lastPaid: lastPaid.get(t.id) ?? null,
+                booking: held.get(t.id) ?? null
             }))
         })),
         orders: orders.map((order) => {

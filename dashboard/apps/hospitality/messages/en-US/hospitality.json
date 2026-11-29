@@ -161,7 +161,8 @@
         "kitchen": "Kitchen",
         "till": "Register",
         "devices": "Devices",
-        "calling": "Pickup"
+        "calling": "Pickup",
+        "reservations": "Bookings"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -211,7 +212,8 @@
         "quick": "Quick actions",
         "cleanTable": "Clean {name}",
         "closeTable": "Close {name}",
-        "mine": "My tables"
+        "mine": "My tables",
+        "booked": "Booked {time} for {name}, {count, plural, one {# guest} other {# guests}}"
     },
     "order": {
         "back": "Back to the floor",
@@ -752,5 +754,53 @@
     },
     "pickup": {
         "notTakeaway": "This order has no pickup number."
+    },
+    "reservations": {
+        "newBooking": "New booking",
+        "addWaiting": "Add to waitlist",
+        "editTitle": "Edit party",
+        "waitlist": "Waitlist",
+        "today": "Today",
+        "later": "Coming up",
+        "done": "Seated and cancelled",
+        "noneWaiting": "Nobody is waiting.",
+        "noneToday": "No more bookings today.",
+        "noneLater": "No bookings coming up.",
+        "guests": "{count, plural, one {# guest} other {# guests}}",
+        "late": "Late",
+        "waited": "Waiting {count} min",
+        "left": "{count} min left",
+        "over": "{count} min over",
+        "seat": "Seat",
+        "edit": "Edit",
+        "noshow": "{name} did not come",
+        "cancel": "Cancel {name}",
+        "markedNoshow": "{name} marked as a no-show.",
+        "markedCancelled": "{name} cancelled.",
+        "seated": "{name} seated at {table}.",
+        "seatTitle": "Seat {name}, {count, plural, one {# guest} other {# guests}}",
+        "noTables": "No free table right now.",
+        "small": "Only {count} seats",
+        "name": "Name",
+        "party": "Guests",
+        "phone": "Phone",
+        "phoneInvalid": "Digits only, with an optional + first.",
+        "at": "Date and time",
+        "table": "Table",
+        "anyTable": "Any table",
+        "quote": "Quoted wait time",
+        "note": "Note",
+        "notePlaceholder": "Allergies, high chair, terrace...",
+        "status": {
+            "seated": "Seated",
+            "cancelled": "Cancelled",
+            "noshow": "No-show",
+            "booked": "Booked",
+            "waiting": "Waiting"
+        },
+        "gone": "This party is no longer on the list.",
+        "closed": "This party is already seated or cancelled.",
+        "wrongStatus": "That change does not apply to this party.",
+        "tableBusy": "Someone just sat at that table. Pick another."
     }
 }
