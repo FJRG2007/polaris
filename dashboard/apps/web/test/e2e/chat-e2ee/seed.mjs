@@ -105,7 +105,21 @@ const channels = {
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
 const settings = {
     "chat.e2ee.rollout": "pilot",
-    "chat.e2ee.pilotChannels": JSON.stringify([channels.sealed, channels.late, channels.receipts])
+    "chat.e2ee.pilotChannels": JSON.stringify([channels.sealed, channels.late, channels.receipts]),
+    // A fresh instance asks every account to arm a second factor before it can
+    // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at
+    // that enrollment screen and never reach Chat. The second step is not what
+    // these scenarios measure; switch the requirement off, recorded the way the
+    // admin screen records it (packages/core/src/schemas/instance-security.ts).
+    "security.second-factor": JSON.stringify({
+        requireSecondFactor: false,
+        acceptedFactors: ["totp", "email"],
+        challengeConnectionSignIn: false,
+        requireLoginApproval: false,
+        requirePhishingResistant: "off",
+        requirePhone: false,
+        secondFactorRiskAccepted: { by: "chat-e2ee seed", at: new Date().toISOString() }
+    })
 };
 for (const [key, value] of Object.entries(settings)) {
     await prisma.setting.upsert({ where: { key }, create: { key, value, scope: "global" }, update: { value } });
