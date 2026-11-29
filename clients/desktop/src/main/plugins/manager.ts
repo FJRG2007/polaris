@@ -24,6 +24,11 @@ import {
     applyPluginProfileRequest,
     exportPluginProfile,
     importPluginProfile,
+    applySyncedPluginProfiles,
+    pluginProfileSyncRequestSchema,
+    type PluginProfileSyncRequest,
+    type PluginProfileFile,
+    type PluginProfileSyncMarks,
     pluginProfileTransferSchema,
     MAX_PLUGIN_PROFILE_FILE_BYTES,
     choosePluginProfile,
@@ -60,6 +65,8 @@ import {
     uninstallPlugin,
     writePluginSettings,
     writePluginProfilesFile,
+    readPluginProfileSyncFile,
+    writePluginProfileSyncFile,
     type InstallFailure
 } from "./packages";
 
@@ -152,6 +159,9 @@ export interface ProfileFiles {
 }
 
 /** What a profile request answers: done (and the profile it was about), or why not. */
+/** A sync round's answer: the profiles as files for `sync-read`, a plain result for `sync-apply`. */
+export type ProfileSyncResult = ProfileResult | { readonly ok: true; readonly profiles: readonly { readonly id: string; readonly file: PluginProfileFile }[]; readonly marks: PluginProfileSyncMarks };
+
 export type ProfileResult =
     | { readonly ok: true; readonly id: string | null }
     | { readonly ok: false; readonly error: PluginProfileError | PluginProfileImportError | "bad-request" | "unknown" | "cancelled" | "too-big" | "failed" };
@@ -460,7 +470,8 @@ export function createPluginManager(options: ManagerOptions) {
             manual: profiles.manual,
             active: hold.active ?? { id: DEFAULT_PLUGIN_PROFILE, reason: "default", subject: null },
             reads: options.profileReads ?? { meeting: false, front: false },
-            transfer: options.profileFiles !== undefined
+            transfer: options.profileFiles !== undefined,
+            sync: options.profileFiles !== undefined
         };
     }
 
@@ -503,6 +514,56 @@ export function createPluginManager(options: ManagerOptions) {
                 supervisor.settings(id, await runningSettings(manifest));
                 changed();
                 return { ok: true, id: outcome.id };
+            });
+        } catch {
+            return { ok: false, error: "failed" };
+        }
+    }
+
+    /**
+     * The page keeping profiles on the account: `sync-read` answers every
+     * profile besides Default as a file with the marks of the last round;
+     * `sync-apply` takes what changed on the account, keeps a copy of what
+     * changed on both sides, and stores the new marks. Actions that arrive
+     * with a profile are added turned off, as an import's are.
+     */
+    async function syncProfiles(id: string, request: PluginProfileSyncRequest): Promise<ProfileSyncResult> {
+        const files = options.profileFiles;
+        if (!files) return { ok: false, error: "unknown" };
+        const plugin = (await readInstalled(options.dir)).plugins[id];
+        const manifest = plugin ? await manifestOf(id, plugin.version) : null;
+        if (!manifest?.profiles) return { ok: false, error: "unknown" };
+        try {
+            return await serial(async (): Promise<ProfileSyncResult> => {
+                const state = await profileState(manifest);
+                if (request.op === "sync-read") {
+                    const flat = await readPluginSettings(options.dir, manifest);
+                    const actions = await files.actions.all();
+                    const profiles = state.profiles.list.flatMap((item) => {
+                        const file = exportPluginProfile(id, manifest.settings, flat, state.profiles, item.id, actions);
+                        return file ? [{ id: item.id, file }] : [];
+                    });
+                    return { ok: true, profiles, marks: await readPluginProfileSyncFile(options.dir, id) };
+                }
+                const have = new Set((await files.actions.all()).map((action) => action.id));
+                const taken = applySyncedPluginProfiles(id, manifest.settings, state.profiles, request.profiles, request.remove, have);
+                let profiles = taken.profiles;
+                const added = [...taken.actions];
+                for (const copy of request.copies) {
+                    const outcome = importPluginProfile(id, manifest.settings, profiles, copy, { actions: (await files.actions.room()) - added.length }, profileId, files.actionId);
+                    if (!outcome.ok) continue;
+                    profiles = outcome.profiles;
+                    added.push(...outcome.actions);
+                }
+                if (added.length > (await files.actions.room())) return { ok: false, error: "too-many-actions" };
+                if (added.length > 0 && !(await files.actions.addImported(added))) return { ok: false, error: "failed" };
+                await writePluginProfilesFile(options.dir, id, profiles);
+                await writePluginProfileSyncFile(options.dir, id, request.marks);
+                state.profiles = profiles;
+                state.hold = NO_PLUGIN_PROFILE_HOLD;
+                supervisor.settings(id, await runningSettings(manifest));
+                changed();
+                return { ok: true, id: null };
             });
         } catch {
             return { ok: false, error: "failed" };
@@ -746,9 +807,11 @@ export function createPluginManager(options: ManagerOptions) {
         },
 
         /** Create, rename, delete, set the rules of, or pick one of a plugin's profiles (`pluginProfileRequestSchema`). */
-        profile(id: string, raw: unknown): Promise<ProfileResult> {
+        profile(id: string, raw: unknown): Promise<ProfileSyncResult> {
             const transfer = pluginProfileTransferSchema.safeParse(raw);
             if (transfer.success) return transferProfile(id, transfer.data);
+            const sync = pluginProfileSyncRequestSchema.safeParse(raw);
+            if (sync.success) return syncProfiles(id, sync.data);
             const parsed = pluginProfileRequestSchema.safeParse(raw);
             if (!parsed.success) return Promise.resolve({ ok: false, error: "bad-request" });
             return serial(async (): Promise<ProfileResult> => {

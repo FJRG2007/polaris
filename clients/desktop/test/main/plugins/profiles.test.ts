@@ -103,9 +103,38 @@ describe("device plugin profiles in the app", () => {
         expect(await manager.profile("fixture-mixer", { op: "export", profile: "gone" })).toEqual({ ok: false, error: "not-found" });
     });
 
+    it("hands its profiles to the page for the account and takes the account's back, copies of both-sided changes beside them", async () => {
+        const fake = fakeFiles();
+        const { manager } = await setup(fake.files);
+        expect(await view(manager)).toMatchObject({ sync: true });
+        await manager.profile("fixture-mixer", { op: "create", name: "Work" });
+        const read = (await manager.profile("fixture-mixer", { op: "sync-read" })) as { ok: true; profiles: { id: string; file: { name: string; values: Record<string, unknown> } }[]; marks: object };
+        expect(read.ok).toBe(true);
+        expect(read.profiles.map((item) => [item.id, item.file.name])).toEqual([["p1", "Work"]]);
+        expect(read.marks).toEqual({});
+
+        const work = read.profiles[0]!.file;
+        const marks = { p1: { revision: 2, hash: "0123456789abcdef" } };
+        const answer = await manager.profile("fixture-mixer", {
+            op: "sync-apply",
+            profiles: [{ id: "p1", file: { ...work, values: { ...work.values, knob1: "games" } } }, { id: "remote", file: { ...work, name: "Stream" } }],
+            copies: [{ ...work, name: "Work" }],
+            remove: [],
+            marks
+        });
+        expect(answer).toEqual({ ok: true, id: null });
+        expect((await view(manager))?.list.map((item) => [item.id, item.name])).toEqual([["p1", "Work"], ["remote", "Stream"], ["p2", "Work (2)"]]);
+        expect(((await manager.profile("fixture-mixer", { op: "sync-read" })) as { marks: object }).marks).toEqual(marks);
+
+        expect(await manager.profile("fixture-mixer", { op: "sync-apply", profiles: [], copies: [], remove: ["remote"], marks: {} })).toEqual({ ok: true, id: null });
+        expect((await view(manager))?.list.map((item) => item.id)).toEqual(["p1", "p2"]);
+        expect(await manager.profile("fixture-mixer", { op: "sync-apply", profiles: [], copies: [], remove: ["default"], marks: {} })).toEqual({ ok: false, error: "bad-request" });
+    });
+
     it("moves no profile by file in an app without the dialogs, and names any profile as a file", async () => {
         const { manager } = await setup();
-        expect(await view(manager)).toMatchObject({ transfer: false });
+        expect(await view(manager)).toMatchObject({ transfer: false, sync: false });
+        expect(await manager.profile("fixture-mixer", { op: "sync-read" })).toEqual({ ok: false, error: "unknown" });
         expect(await manager.profile("fixture-mixer", { op: "import" })).toEqual({ ok: false, error: "unknown" });
         expect(profileFileName(" ..CON?<>|\\\u0007. ")).toBe("CON-");
         expect(profileFileName("...")).toBe("profile");
