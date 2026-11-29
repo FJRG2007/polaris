@@ -13,6 +13,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PilotConversationView } from "@/lib/chat/e2ee/pilot";
+import { forgetSealing } from "@/lib/chat/e2ee/sealed-chat";
 import { chooseSealedPilotAction, sealedPilotAction } from "./sealed-pilot-actions";
 
 export function SealedPilotRow({ channelId }: { channelId: string }) {
@@ -58,6 +59,8 @@ export function SealedPilotRow({ channelId }: { channelId: string }) {
                 toast.show({ title: outcome.error });
                 return;
             }
+            // The next message here is sealed: what this page was told before the switch no longer holds.
+            forgetSealing(channelId);
             toast.show({ title: chosen ? t("sealedPilot.chosen") : t("sealedPilot.stopped") });
         });
     };

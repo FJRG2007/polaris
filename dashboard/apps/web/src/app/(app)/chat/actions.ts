@@ -540,7 +540,7 @@ export async function listRosterAction(
 // Talking
 // ---------------------------------------------------------------------------
 
-export async function sendAction(input: unknown): Promise<{ id?: string; error?: string }> {
+export async function sendAction(input: unknown): Promise<{ id?: string; error?: string; sealedOnly?: true }> {
     const me = await actor();
     const parsed = core.chatSendSchema.safeParse(input);
     if (!parsed.success)
@@ -550,17 +550,26 @@ export async function sendAction(input: unknown): Promise<{ id?: string; error?:
         };
 
     // A page that seals never sends text through here: it is one that does not.
+    // Said apart (`sealedOnly`) when the conversation was sealed after the page asked:
+    // a page with sealed chat open seals the same message again instead of failing it.
+    let sealedOnly = false;
     const result = await guard(() =>
-        messages.refusalForPage(false, () =>
-            messages.send(
-                me,
-                parsed.data,
-                [],
-                parsed.data.replyToId ? { messageId: parsed.data.replyToId, forwarded: false } : null
+        messages
+            .refusalForPage(false, () =>
+                messages.send(
+                    me,
+                    parsed.data,
+                    [],
+                    parsed.data.replyToId ? { messageId: parsed.data.replyToId, forwarded: false } : null
+                )
             )
-        )
+            .catch((caught: unknown) => {
+                sealedOnly = messages.isSealedOnlyRefusal(caught);
+                throw caught;
+            })
     );
-    return result.error ? { error: result.error } : { id: result.value };
+    if (result.error) return sealedOnly ? { error: result.error, sealedOnly: true } : { error: result.error };
+    return { id: result.value };
 }
 
 /**

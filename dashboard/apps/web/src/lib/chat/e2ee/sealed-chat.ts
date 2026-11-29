@@ -223,6 +223,15 @@ function sealingIn(channelId: string): Promise<Sealing> {
 }
 
 /**
+ * Forget what this page was told about sealing in `channelId`, so the next send
+ * asks again: the conversation was just sealed (chosen for the pilot here, or a
+ * plain send refused because somebody sealed it meanwhile).
+ */
+export function forgetSealing(channelId: string): void {
+    sealing.delete(channelId);
+}
+
+/**
  * Whether `channelId` is a public channel, not end-to-end encrypted
  * (`encryption-policy.ts`): what its header and info say. False while sealed
  * chat is off and when it cannot be told.

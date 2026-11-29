@@ -1108,6 +1108,11 @@ export async function refusePlainIfSealed(channelId: string): Promise<void> {
  * what it is told (`errors.sealedOnlyReload`). The API and the server's own
  * paths never come through here and keep the plain sentence.
  */
+/** Whether a write was refused because its conversation takes only sealed writes now (`refusalForPage`). */
+export function isSealedOnlyRefusal(caught: unknown): boolean {
+    return caught instanceof ChatRuleError && (caught.text.key === "errors.sealedOnly" || caught.text.key === "errors.sealedOnlyReload");
+}
+
 export async function refusalForPage<T>(pageSeals: boolean, run: () => Promise<T>): Promise<T> {
     try {
         return await run();
