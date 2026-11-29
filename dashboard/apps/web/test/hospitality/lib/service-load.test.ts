@@ -60,7 +60,7 @@ describe("hospitality service first load", () => {
         db.open();
         const view = await answer;
         expect(view.menu.venueId).toBe("v-1");
-        expect(view.service).toEqual({ rooms: [], orders: [], areas: [], manualOffers: [], pickups: [] });
+        expect(view.service).toEqual({ rooms: [], orders: [], areas: [], manualOffers: [], offerCodes: false, pickups: [] });
         expect(db.started).toHaveLength(ALL.length);
     });
 
