@@ -170,7 +170,7 @@ export function KitchenScreen() {
                 <EmptyState title={t("kitchen.empty")} description={t("kitchen.emptyHint")} />
             ) : (
                 <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                    {tickets.map((ticket) => {
+                    {tickets.map((ticket, index) => {
                         const waited = minutesSince(ticket.lines[0]?.sentAt ?? new Date(now).toISOString(), now);
                         const expected = expectedMinutes(ticket.lines.map((l) => l.name), pace);
                         const behind = runningLate(waited, expected);
@@ -232,7 +232,7 @@ export function KitchenScreen() {
                                         ))
                                     ])}
                                 </ul>
-                                <Button className={cn("m-3 shrink-0 2xl:h-14 2xl:text-2xl", TOUCH)} variant="outline" size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
+                                <Button className={cn("m-3 shrink-0 2xl:h-14 2xl:text-2xl", TOUCH)} data-primary-action={index === 0 || undefined} variant="outline" size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
                                     <Check aria-hidden /> {t("kitchen.allReady")}
                                 </Button>
                             </article>

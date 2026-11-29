@@ -10,7 +10,7 @@
 import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
-import { ViewMenu } from "./view-menu";
+import { PhoneHint, ViewMenu } from "./view-menu";
 import { DEVICE_FRAME, STRIP_ROW, TAB_STRIP, WorkArea } from "./frame";
 import { useHospitalityT } from "./i18n";
 import { ServiceScreen } from "./service-screen";
@@ -165,6 +165,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                 </nav>
                 <ViewMenu hint={t(`hint.${work}`)} />
                 </div>
+                <PhoneHint hint={t(`hint.${work}`)} />
                 <DegradedBanner />
                 <WorkArea tab={work}>
                     {work === "kitchen" ? (

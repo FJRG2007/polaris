@@ -12,7 +12,7 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
-import { TOUCH } from "./touch";
+import { TOUCH, WIDE } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { useMoney } from "./menu-screen";
@@ -167,23 +167,23 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
             <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden" : "flex")}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1" role="group" aria-label={t("floor.rooms")}>
+                    <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1" role="group" aria-label={t("floor.rooms")}>
                         {service.rooms.map((r) => (
-                            <Button className={TOUCH} key={r.id} variant={r.id === room.id ? "primary" : "ghost"} size={basic ? "lg" : "md"} aria-pressed={r.id === room.id} onClick={() => setRoomId(r.id)}>
+                            <Button className={cn(TOUCH, WIDE, r.id === room.id && "bg-background text-foreground shadow-sm hover:bg-background")} key={r.id} variant="ghost" size={basic ? "lg" : "md"} aria-pressed={r.id === room.id} onClick={() => setRoomId(r.id)}>
                                 <span className="max-w-40 truncate" title={r.name}>{r.name}</span>
                             </Button>
                         ))}
                     </div>
                     {editing ? null : (
-                        <Button className={TOUCH} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
+                        <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
                             <ShoppingBag aria-hidden /> {t("takeaway.new")}
                         </Button>
                     )}
                     {editing ? null : takeaways.map((o) => (
                         <Button
-                            className={TOUCH}
+                            className={cn(TOUCH, WIDE)}
                             key={o.id}
-                            variant={o.id === takeawayId ? "primary" : "ghost"}
+                            variant={o.id === takeawayId ? "secondary" : "ghost"}
                             size={basic ? "lg" : "md"}
                             aria-label={t(o.readyAt ? "takeaway.readyNo" : "takeaway.no", { no: o.pickupNo ?? 0 })}
                             onClick={() => pick({ takeaway: o.id })}
@@ -194,9 +194,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     ))}
                     {editing ? null : paidPickups.map((p) => (
                         <Button
-                            className={TOUCH}
+                            className={cn(TOUCH, WIDE)}
                             key={p.id}
-                            variant={p.id === paidId ? "primary" : "ghost"}
+                            variant={p.id === paidId ? "secondary" : "ghost"}
                             size={basic ? "lg" : "md"}
                             aria-label={t(p.readyAt ? "takeaway.paidReadyNo" : "takeaway.paidNo", { no: p.pickupNo })}
                             onClick={() => pick({ paid: p.id })}
@@ -207,18 +207,18 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     ))}
                     <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1">
                     {me && !editing && (mineOnly || service.orders.some((o) => o.waiterId === me)) ? (
-                        <Button className={TOUCH} variant={mineOnly ? "primary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
+                        <Button className={cn(TOUCH, WIDE)} variant={mineOnly ? "secondary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
                             <User aria-hidden /> {t("floor.mine")}
                         </Button>
                     ) : null}
                     {!editing ? <MessageButton venueId={venueId} at="floor" messages={floorMessages} onSent={reloadMessages} /> : null}
                     {service.orders.length > 0 && !editing ? (
-                        <Button className={TOUCH} variant="ghost" onClick={() => setHanding(true)}>
+                        <Button className={cn(TOUCH, WIDE)} variant="ghost" onClick={() => setHanding(true)}>
                             <UserRoundCog aria-hidden /> {t("handover.title")}
                         </Button>
                     ) : null}
                     {manager ? (
-                        <Button className={TOUCH} variant="ghost" onClick={() => setEditing(!editing)}>
+                        <Button className={cn(TOUCH, WIDE)} variant="ghost" onClick={() => setEditing(!editing)}>
                             <Move aria-hidden /> {editing ? t("floor.done") : t("floor.edit")}
                         </Button>
                     ) : null}
