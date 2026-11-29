@@ -549,6 +549,33 @@ impl Engine {
             playing: self.playing.clone(),
             idle: self.idle.clone(),
             theme: self.theme.clone(),
+            page: crate::screen::PageMark {
+                index: self.page as u8,
+                count: self.pages(),
+            },
+        }
+    }
+
+    /// How many pages the buttons and presses have: two once the second has
+    /// anything on it or a control turns the page, else one.
+    pub fn pages(&self) -> u8 {
+        let settings = &self.settings;
+        let second = settings
+            .buttons2
+            .iter()
+            .chain(&settings.knob_press2)
+            .any(|action| !action.trim().is_empty());
+        let turns = settings
+            .buttons
+            .iter()
+            .chain(&settings.knob_press)
+            .chain(&settings.buttons2)
+            .chain(&settings.knob_press2)
+            .any(|action| action.trim() == "device:page");
+        if second || turns {
+            2
+        } else {
+            1
         }
     }
 
@@ -852,10 +879,14 @@ mod tests {
                 muted: false
             }]
         );
-        // The second page.
+        // The second page, marked on the screen as the second of two.
         assert_eq!(engine.page(), 0);
+        let mark = engine.screen(&sessions, output, &[]).page;
+        assert_eq!((mark.index, mark.count), (0, 2));
         press(&mut engine, BUTTON_BITS[3], &sessions, output);
         assert_eq!(engine.page(), 1);
+        let mark = engine.screen(&sessions, output, &[]).page;
+        assert_eq!((mark.index, mark.count), (1, 2));
         let names = engine.screen(&sessions, output, &[]).buttons;
         assert_eq!(names[0], "Preset 1");
         assert_eq!(names[3], "Page", "a button empty on page 2 keeps page 1's");

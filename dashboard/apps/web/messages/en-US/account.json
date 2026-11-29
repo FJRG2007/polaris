@@ -2956,7 +2956,8 @@
             "noMatch": "No action matches.",
             "press": "Press",
             "swap": "Swap with",
-            "holds": "{name}: {value}"
+            "holds": "{name}: {value}",
+            "page": "Page {index} of {count}, as on the device"
         },
         "look": {
             "choose": "Choose image",

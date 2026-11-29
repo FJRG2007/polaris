@@ -2956,7 +2956,8 @@
             "noMatch": "Ninguna acción coincide.",
             "press": "Pulsar",
             "swap": "Cambiar con",
-            "holds": "{name}: {value}"
+            "holds": "{name}: {value}",
+            "page": "Página {index} de {count}, como en el aparato"
         },
         "look": {
             "choose": "Elegir imagen",

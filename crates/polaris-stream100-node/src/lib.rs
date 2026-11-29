@@ -286,7 +286,9 @@ impl Controller {
 }
 
 /// What each knob shows on the screen now (`{"knobs":[{"label","volume","muted"}]}`),
-/// for the plugin's page to follow live; `null` before the first page.
+/// and, once there are two pages, which one is shown (`"page":{"index","count","slots"}`,
+/// `slots` naming the setting each button and press runs from on it), for the
+/// plugin's page to follow live; `null` before the first page.
 #[napi(catch_unwind)]
 pub fn latest_screen_json() -> String {
     let Some(latest) = screen::latest() else {
@@ -297,7 +299,27 @@ pub fn latest_screen_json() -> String {
         .iter()
         .map(|knob| serde_json::json!({ "label": knob.label, "volume": knob.volume, "muted": knob.muted }))
         .collect();
-    serde_json::json!({ "knobs": knobs }).to_string()
+    let mut read = serde_json::json!({ "knobs": knobs });
+    if let Some(page) = page_json(latest.page) {
+        read["page"] = page;
+    }
+    read.to_string()
+}
+
+/// The page shown, for the plugin's drawing of the device to follow: on the
+/// second, each button and press reads from its `page2` setting.
+fn page_json(mark: screen::PageMark) -> Option<serde_json::Value> {
+    if mark.count < 2 {
+        return None;
+    }
+    let mut slots = serde_json::Map::new();
+    if mark.index == 1 {
+        for index in 1..=4 {
+            slots.insert(format!("button{index}"), format!("page2Button{index}").into());
+            slots.insert(format!("press{index}"), format!("page2Press{index}").into());
+        }
+    }
+    Some(serde_json::json!({ "index": mark.index, "count": mark.count, "slots": slots }))
 }
 
 /// Changes each time the device is handed a different page: the plugin
