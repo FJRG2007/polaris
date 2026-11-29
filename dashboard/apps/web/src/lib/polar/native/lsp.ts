@@ -252,10 +252,17 @@ export class LspClient {
                 workspaceFolders: [{ name: path.basename(root) || root, uri }],
                 capabilities: {
                     window: { workDoneProgress: true },
-                    workspace: { configuration: true },
+                    workspace: { configuration: true, symbol: {} },
                     textDocument: {
                         synchronization: { didOpen: true, didChange: true },
-                        publishDiagnostics: { versionSupport: true }
+                        publishDiagnostics: { versionSupport: true },
+                        // What the LSP tool asks (`lsp-tool.ts`).
+                        hover: { contentFormat: ["markdown", "plaintext"] },
+                        definition: {},
+                        references: {},
+                        implementation: {},
+                        documentSymbol: { hierarchicalDocumentSymbolSupport: true },
+                        callHierarchy: {}
                     }
                 }
             },
@@ -374,22 +381,31 @@ export class LspPool {
         return started;
     }
 
+    /** The running server that handles `file`, started on first use, or null
+     *  when the checkout has none for it. */
+    async clientForFile(file: string): Promise<LspClient | null> {
+        const extension = path.extname(file);
+        const lookup: Lookup = { ws: this.ws, dir: path.dirname(file) };
+        for (const server of this.servers) {
+            if (!server.extensions.includes(extension)) continue;
+            const detectKey = `${server.id}\u0000${lookup.dir}`;
+            let launch = this.detected.get(detectKey);
+            if (launch === undefined) {
+                launch = await server.detect(lookup).catch(() => null);
+                this.detected.set(detectKey, launch);
+            }
+            if (!launch) continue;
+            const client = await this.clientFor(server, launch);
+            if (client) return client;
+        }
+        return null;
+    }
+
     /** The diagnostics block for `file` after it was written, or "". Never throws. */
     async diagnose(file: string, signal?: AbortSignal): Promise<string> {
         try {
-            const extension = path.extname(file);
-            const lookup: Lookup = { ws: this.ws, dir: path.dirname(file) };
-            for (const server of this.servers) {
-                if (!server.extensions.includes(extension)) continue;
-                const detectKey = `${server.id}\u0000${lookup.dir}`;
-                let launch = this.detected.get(detectKey);
-                if (launch === undefined) {
-                    launch = await server.detect(lookup).catch(() => null);
-                    this.detected.set(detectKey, launch);
-                }
-                if (!launch) continue;
-                const client = await this.clientFor(server, launch);
-                if (!client) continue;
+            const client = await this.clientForFile(file);
+            if (client) {
                 const text = (await this.ws.readFile(file)).toString("utf8");
                 return diagnosticsBlock(await client.check(file, text, signal));
             }

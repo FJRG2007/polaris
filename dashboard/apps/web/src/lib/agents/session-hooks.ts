@@ -439,17 +439,29 @@ function toolDetail(tool: string, input: Record<string, unknown>): string {
         typeof input[key] === "string" ? (input[key] as string) : "";
     switch (tool) {
         case "Bash":
+        case "PowerShell":
             return clip(str("command"));
         case "Read":
         case "Write":
         case "Edit":
-        case "NotebookEdit":
             return clip(str("file_path"));
+        case "NotebookEdit":
+            return clip(str("notebook_path") || str("file_path"));
+        case "LSP":
+            return clip([str("operation"), str("filePath")].filter(Boolean).join(" "));
         case "Glob":
         case "Grep":
             return clip(str("pattern"));
         case "WebFetch":
             return clip(str("url"));
+        case "WebSearch":
+            return clip(str("query"));
+        case "Monitor":
+            return clip(str("description"));
+        case "Skill":
+            return clip(str("skill"));
+        case "TaskCreate":
+            return clip(str("subject"));
         // The subagent launcher: `Agent`, called `Task` before Claude Code 2.1.
         case "Agent":
         case "Task":

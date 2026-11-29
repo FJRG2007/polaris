@@ -34,6 +34,7 @@ describe("the session's routes and transcript", () => {
             hooks: "https://polaris.test/api/agents/sessions/s_123/hooks",
             permission: "https://polaris.test/api/agents/sessions/s_123/permission",
             tools: "https://polaris.test/api/agents/sessions/s_123/tools",
+            web: "https://polaris.test/api/agents/sessions/s_123/web",
             models: "https://polaris.test/api/v1"
         });
     });

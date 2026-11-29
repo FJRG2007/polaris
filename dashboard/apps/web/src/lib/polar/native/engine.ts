@@ -17,6 +17,12 @@
  * the system prompt; and Task calls the model makes together run at most
  * `maxAgents` at a time rather than all at once.
  *
+ * Tool results that carry images (Read of an image or a PDF, an MCP server's
+ * answer) are followed by a user message holding them, the one place every
+ * provider takes an image. Background watches (`monitor.ts`) hand their new
+ * events in before each model call, and a turn that would end with one still
+ * armed waits for its next event instead.
+ *
  * The model is any AI SDK `LanguageModel`: in a session it is Polaris's own
  * compatible API, so the router picks keys and fallbacks for any provider; in
  * a test it is a scripted mock.
@@ -30,10 +36,13 @@ import type { UserHooks } from "@/lib/polar/native/user-hooks";
 import type { HookEvent } from "@/lib/polar/user-hooks/schema";
 import { NO_OUTCOME, postToolText, promptWithContext, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
 import { generateText, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+import type { WebClient } from "@/lib/polar/native/web";
+import { drainMonitors, monitorsArmed } from "@/lib/polar/native/monitor";
 import {
     NATIVE_TOOLS,
     sessionState,
     subagentTools,
+    toolsFor,
     type NativeTool,
     type PermissionMode,
     type SessionState,
@@ -96,6 +105,8 @@ export const SUBAGENT_MAX_STEPS = 60;
 export const STOP_BLOCK_CAP = 8;
 /** The conversation size, in characters of its JSON, that triggers compaction. */
 export const COMPACT_AT_CHARS = 600_000;
+/** How often a turn waiting on a watch looks for its next event. */
+export const MONITOR_POLL_MS = 500;
 
 const SUMMARY_PROMPT = [
     "Summarize this conversation so the work can continue from the summary alone.",
@@ -130,6 +141,8 @@ export interface NativeSessionOptions {
     readonly userHooks?: UserHooks;
     /** Where a hook's warning or failure is told to the person. */
     readonly onHookNotice?: (line: string) => void;
+    /** Polaris's web route for WebFetch and WebSearch; absent, both say so. */
+    readonly web?: WebClient;
 }
 
 export interface TurnResult {
@@ -156,6 +169,8 @@ export class NativeSession {
     private hookContext: string[] = [];
     /** A hook's `continue: false`: the turn ends with this. */
     private halt: string | null = null;
+    /** Watch events found while a turn waited, for its next step. */
+    private pendingEvents: string | null = null;
 
     constructor(private readonly options: NativeSessionOptions) {
         this.state = sessionState(options.ws.root, options.mode ?? "default");
@@ -191,7 +206,7 @@ export class NativeSession {
     }
 
     private tools(): readonly NativeTool<never>[] {
-        return this.options.child?.tools ?? [...NATIVE_TOOLS, ...(this.options.customTools ?? [])];
+        return toolsFor(this.options.child?.tools ?? [...NATIVE_TOOLS, ...(this.options.customTools ?? [])], this.options.ws.platform);
     }
 
     private toolSet(): ToolSet {
@@ -200,7 +215,7 @@ export class NativeSession {
             // and run. The schema's type is erased; `runCall` parses the input.
             this.tools().map((entry) => [
                 entry.name,
-                tool({ description: entry.description, inputSchema: entry.schema as never } as never)
+                tool({ description: entry.description, inputSchema: (entry.declared ?? entry.schema) as never } as never)
             ])
         ) as ToolSet;
     }
@@ -285,6 +300,9 @@ export class NativeSession {
                 if (JSON.stringify(this.messages).length > (this.options.compactAtChars ?? COMPACT_AT_CHARS)) {
                     await this.compact(signal, "auto");
                 }
+                const events = [this.pendingEvents, drainMonitors(this.state)].filter(Boolean).join("\n\n");
+                this.pendingEvents = null;
+                if (events) this.messages.push({ role: "user", content: events });
                 steps++;
                 const result = await generateText({
                     model: this.model,
@@ -308,6 +326,8 @@ export class NativeSession {
                 this.transcript.assistant(blocks, this.modelName);
                 text = result.text;
                 if (calls.length === 0) {
+                    // A watch still armed wakes the turn with its next event.
+                    if (await this.awaitMonitor(signal)) continue;
                     // Stop hooks may keep the turn going, their reason the next instruction.
                     if (stopBlocks >= STOP_BLOCK_CAP) break;
                     const stopping = await this.userHook(
@@ -344,6 +364,16 @@ export class NativeSession {
                             : { type: "text" as const, value: output.text }
                     }))
                 });
+                const media = outputs.flatMap((output) => output.media ?? []);
+                if (media.length > 0) {
+                    this.messages.push({
+                        role: "user",
+                        content: [
+                            { type: "text" as const, text: "The images the tool results above refer to:" },
+                            ...media.map((item) => ({ type: "image" as const, image: item.data, mediaType: item.mediaType }))
+                        ]
+                    });
+                }
                 if (this.halt !== null) {
                     text = this.halt || text;
                     this.halt = null;
@@ -366,6 +396,30 @@ export class NativeSession {
         }
         await this.stop();
         return { text, interrupted: false, stepLimit: false, steps };
+    }
+
+    /** Waits for a watch's next event while one is armed; true when there is
+     *  one for the model, false when every watch has ended without more. */
+    private async awaitMonitor(signal: AbortSignal): Promise<boolean> {
+        while (monitorsArmed(this.state)) {
+            const events = drainMonitors(this.state);
+            if (events) {
+                // Left for the next step's own drain, which pushes it.
+                this.pendingEvents = events;
+                return true;
+            }
+            await new Promise<void>((resolve) => {
+                const timer = setTimeout(done, MONITOR_POLL_MS);
+                function done() {
+                    clearTimeout(timer);
+                    signal.removeEventListener("abort", done);
+                    resolve();
+                }
+                signal.addEventListener("abort", done, { once: true });
+            });
+            if (signal.aborted) throw signal.reason ?? new Error("aborted");
+        }
+        return false;
     }
 
     private async stop(): Promise<void> {
@@ -467,6 +521,8 @@ export class NativeSession {
                 state: this.state,
                 signal,
                 answer,
+                ...(this.options.web ? { web: this.options.web } : {}),
+                ask: (system: string, prompt: string, inner: AbortSignal) => this.ask(system, prompt, inner),
                 ...(this.options.child ? {} : { subagent: (task: TaskInput, inner: AbortSignal) => this.subagent(task, inner) })
             });
         } catch (error) {
@@ -575,6 +631,18 @@ export class NativeSession {
         } finally {
             await this.options.hooks.event({ ...this.base("SubagentStop"), agent_id: agentId, agent_type: agentType });
         }
+    }
+
+    /** One call of the session's model outside the conversation. */
+    private async ask(system: string, prompt: string, signal: AbortSignal): Promise<string> {
+        const result = await generateText({
+            model: this.model,
+            system,
+            messages: [{ role: "user", content: prompt }],
+            maxRetries: 0,
+            abortSignal: signal
+        });
+        return result.text;
     }
 
     /** Replaces the conversation with a summary the work can continue from. */

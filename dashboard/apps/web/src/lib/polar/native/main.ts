@@ -21,6 +21,7 @@
  */
 
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import * as readline from "node:readline";
@@ -33,6 +34,8 @@ import { generateText } from "ai";
 import { nodeWorkspace } from "@/lib/polar/native/workspace";
 import { PROMPT_HOOK_SYSTEM } from "@/lib/polar/user-hooks/runner";
 import { describeHooks, fetchUserHookSources, repoHookSources, sandboxUserHooks } from "@/lib/polar/native/user-hooks";
+import { discoverSkills, skillDirs, skillTool } from "@/lib/polar/native/skills";
+import { connectMcpServers, mcpNativeTools } from "@/lib/polar/native/mcp-client";
 import { launchModel, launchSession, readLaunchEnv, sessionRoutes, transcriptDir, transcriptPathOf, type LaunchConfig } from "@/lib/polar/native/launch";
 
 /** The command line, parsed; anything unknown is refused by name. */
@@ -81,6 +84,14 @@ export function conversationOf(config: LaunchConfig, args: AgentArgs): { id: str
     return { id: args.resume, from };
 }
 
+/** The session's `mcp.json`, where the boot wrote it, or null. A host
+ *  session's folder may still read `$HOME/...`. */
+export function mcpConfigPath(stateDir: string | undefined, home: string): string | null {
+    if (!stateDir) return null;
+    const dir = stateDir.startsWith("$HOME/") ? path.join(home, stateDir.slice("$HOME/".length)) : stateDir;
+    return path.isAbsolute(dir) ? path.join(dir, "mcp.json") : null;
+}
+
 /** Strips the bracketed-paste markers a terminal wraps pasted text in. */
 export function pasteState(line: string, inPaste: boolean): { text: string; inPaste: boolean } {
     let state = inPaste;
@@ -127,6 +138,11 @@ async function main(): Promise<number> {
     });
     // The token is this process's own; nothing the agent runs inherits it.
     delete process.env.POLARIS_SESSION_TOKEN;
+    const ws = nodeWorkspace(config.POLARIS_WORKDIR);
+    const log = (line: string) => process.stderr.write(`polaris-agent: ${line}\n`);
+    const skill = skillTool(await discoverSkills(ws, skillDirs(os.homedir(), config.POLARIS_WORKDIR)));
+    const mcp = await connectMcpServers(mcpConfigPath(config.POLARIS_STATE_DIR, os.homedir()), log);
+    if (mcp.length > 0) log(`MCP servers: ${mcp.map((server) => server.name).join(", ")}`);
 
     const conversation = conversationOf(config, args);
     const transcriptPath = transcriptPathOf(config, conversation.id);
@@ -148,8 +164,8 @@ async function main(): Promise<number> {
         writeTranscript: (line) => fs.appendFileSync(transcriptPath, `${line}\n`),
         memory: rules.map(({ file, text }) => ({ file, text })),
         conversationId: conversation.id,
-        customTools,
         ws,
+        customTools: [...customTools, ...mcpNativeTools(mcp), ...(skill ? [skill] : [])],
         userHooks,
         onHookNotice: (line) => process.stderr.write(`polaris-agent: ${line}\n`)
     });
