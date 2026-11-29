@@ -12,6 +12,7 @@ import { IntegrationLogo } from "@/components/logos";
 import { landAfterSignIn, postLoginTarget } from "./post-login-target";
 import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
 import { authClient, signIn } from "@/lib/auth-client";
+import { CAPTCHA_REFUSED } from "@/lib/captcha/shared";
 import { useEffect, useState, type FormEvent } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -349,7 +350,12 @@ export function LoginForm({
         setError(null);
         const email = await resolveIdentifier(identifier);
         if (email) {
-            await authClient.signIn.magicLink({ email, callbackURL: postLoginTarget() });
+            const { error: linkError } = await authClient.signIn.magicLink({ email, callbackURL: postLoginTarget() });
+            if (signInRefusal(linkError) === "captcha") {
+                setPending(false);
+                setError(t("captcha.refused"));
+                return;
+            }
         }
         setPending(false);
         setLinkSent(true);
@@ -383,9 +389,18 @@ export function LoginForm({
         let viaOpaque = e2ee
             ? await e2ee.signInWithOpaque(email, parsed.password, () => setProtecting(true))
             : null;
+        // An account this browser has seen on OPAQUE never sends its password
+        // in the clear (VULN-0057): the refusal reads as a wrong password.
+        const opaqueOnly = !viaOpaque && e2ee ? await e2ee.knownOnOpaque(email) : false;
         let { data, error: signInError } = viaOpaque
             ? { data: { twoFactorRedirect: viaOpaque.challenged } as unknown, error: null }
-            : await signIn.email({
+            : opaqueOnly
+              ? {
+                    data: null as unknown,
+                    // The sign-in check refusing is said as such; anything else reads as a wrong password.
+                    error: { code: e2ee?.refusedByCheck() ? CAPTCHA_REFUSED : "INVALID_EMAIL_OR_PASSWORD", status: 401 } as unknown as never
+                }
+              : await signIn.email({
                   email,
                   password: parsed.password
               });

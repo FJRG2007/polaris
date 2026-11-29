@@ -10,7 +10,8 @@ import { saveFile } from "@/components/transfers/move-file";
 import * as codeStatus from "@/lib/polar/code-status";
 import type { PolarCodeThread } from "@/lib/polar/code";
 import { QueueItem } from "@/components/polar/elements/queue";
-import { Download, GitBranch, Keyboard, MoreHorizontal, X } from "lucide-react";
+import { AlertTriangle, Download, GitBranch, Keyboard, MoreHorizontal, Workflow, X } from "lucide-react";
+import { counterText } from "@/components/polar/polar-subagents";
 import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
 import type { TranscriptFormat } from "@/lib/polar/code-transcript";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
@@ -34,7 +35,14 @@ export function downloadTranscript(sessionId: string, format: TranscriptFormat, 
 }
 
 /** The compact line under the reply box: model, effort, context, cost, branch. */
-export function CodeStatusLine({ parts }: { parts: readonly codeStatus.CodeStatusPart[] }) {
+export function CodeStatusLine({
+    parts,
+    onStopAll = null
+}: {
+    parts: readonly codeStatus.CodeStatusPart[];
+    /** Stops the agent's turn, which ends the subagents it is waiting on. */
+    onStopAll?: (() => void) | null;
+}) {
     const t = useTranslations("polar");
     const locale = useLocale();
     if (parts.length === 0) return null;
@@ -47,9 +55,28 @@ export function CodeStatusLine({ parts }: { parts: readonly codeStatus.CodeStatu
             {parts.map((part) => (
                 <span key={part.kind} className="flex min-w-0 max-w-full items-center gap-1">
                     {part.kind === "branch" ? <GitBranch className="size-3 shrink-0" aria-hidden /> : null}
+                    {part.kind === "agents" ? <Workflow className="size-3 shrink-0" aria-hidden /> : null}
                     <span className="min-w-0 truncate" title={statusText(part)}>
                         {statusText(part)}
                     </span>
+                    {part.kind === "agents" && part.counter.large && part.counter.running > 0 ? (
+                        <span
+                            className="flex min-w-0 shrink-0 items-center gap-1 rounded bg-warning-soft px-1.5 text-warning-ink"
+                            title={t("subagents.largeHint", { count: part.counter.started })}
+                        >
+                            <AlertTriangle className="size-3 shrink-0" aria-hidden />
+                            <span className="truncate">{t("subagents.large")}</span>
+                            {onStopAll ? (
+                                <button
+                                    type="button"
+                                    className="shrink-0 font-medium underline-offset-2 hover:underline"
+                                    onClick={onStopAll}
+                                >
+                                    {t("subagents.stopAll")}
+                                </button>
+                            ) : null}
+                        </span>
+                    ) : null}
                 </span>
             ))}
         </div>
@@ -66,6 +93,8 @@ export function CodeStatusLine({ parts }: { parts: readonly codeStatus.CodeStatu
                 return t("code.status.context", { percent: part.percent });
             case "cost":
                 return formatUsd(part.usd, locale);
+            case "agents":
+                return counterText(t, part.counter);
         }
     }
 }

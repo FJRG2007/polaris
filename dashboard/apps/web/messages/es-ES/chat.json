@@ -3234,5 +3234,10 @@
             "failed": "No se ha guardado. Inténtalo de nuevo.",
             "notAllowed": "Solo un administrador de la instancia puede cambiar esto."
         }
+    },
+    "recoveryKitNotice": {
+        "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats cifrados si pierdes todos tus dispositivos.",
+        "action": "Guardarlo ya",
+        "later": "Ahora no"
     }
 }

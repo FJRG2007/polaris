@@ -114,3 +114,12 @@ export function discountApprover(actor: Actor, pin: string | undefined): Approve
         return byPin(actor, venueId, pin, (role) => mayGive(role, share, limits), "discount.overLimit");
     };
 }
+
+/** A manual offer limited to some roles: a manager's account, or the PIN of someone with one of them. */
+export function promotionApprover(actor: Actor, pin: string | undefined): (venueId: string, roles: readonly string[]) => Promise<Approver | null> {
+    return async (venueId, roles) => {
+        if (await isManagerAccount(actor)) return { id: actor.id, name: actor.name, via: "account" };
+        if (!pin) throw new HospitalityRefusal("promotions.needsApproval");
+        return byPin(actor, venueId, pin, (role) => role === "manager" || roles.includes(role), "promotions.notAllowed");
+    };
+}

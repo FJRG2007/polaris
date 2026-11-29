@@ -251,7 +251,8 @@ export function createProxyServer(config: () => GuardConfig): Server {
                 acceptLanguage: header(req, "accept-language"),
                 cause: decision.cause,
                 message: decision.message,
-                until: decision.until
+                until: decision.until,
+                switchAccount: decision.switchAccount
             });
             return;
         }

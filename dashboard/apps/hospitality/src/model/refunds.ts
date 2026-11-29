@@ -5,10 +5,19 @@
  * given back once. Reopening a check gives back all that is left, method by
  * method, so the Z sees exactly the money that went back.
  *
+ * A tip is given back apart from the sale: at most what was tipped that way.
+ * A venue tender that refunds in cash (a meal voucher) has what it paid given
+ * back as cash, so its money is counted under "cash" here.
+ *
  * Pure, in cents.
  */
 
-export const REFUND_METHODS = ["cash", "card", "other", "account"] as const;
+/** The method money paid with `method` goes back as; the same unless a venue tender says cash. */
+export type RefundAs = (method: string) => string;
+
+const sameWay: RefundAs = (method) => method;
+
+export const REFUND_METHODS = ["cash", "card", "bizum", "other", "account"] as const;
 export type RefundMethod = (typeof REFUND_METHODS)[number];
 
 export interface PaidPart {
@@ -16,6 +25,7 @@ export interface PaidPart {
     readonly amount: number;
     readonly rounding?: number;
     readonly accountId?: string | null;
+    readonly tip?: number;
 }
 
 export interface GivenBack {
@@ -23,24 +33,37 @@ export interface GivenBack {
     readonly amount: number;
     readonly lineIds?: readonly string[];
     readonly accountId?: string | null;
+    readonly tip?: number;
 }
 
-/** Per method (and tab), what is still there to give back. */
-export function refundable(payments: readonly PaidPart[], refunds: readonly GivenBack[]): Array<{ method: string; accountId: string | null; amount: number }> {
+export interface Refundable {
+    readonly method: string;
+    readonly accountId: string | null;
+    readonly amount: number;
+    /** The tip paid this way that can still go back. */
+    readonly tip: number;
+}
+
+/** Per method (and tab), what is still there to give back: of the sale, and of the tip. */
+export function refundable(payments: readonly PaidPart[], refunds: readonly GivenBack[], as: RefundAs = sameWay): Refundable[] {
     const key = (method: string, accountId: string | null | undefined) => `${method}:${method === "account" ? (accountId ?? "") : ""}`;
-    const rows = new Map<string, { method: string; accountId: string | null; amount: number }>();
+    const rows = new Map<string, { method: string; accountId: string | null; amount: number; tip: number }>();
     for (const p of payments) {
-        const k = key(p.method, p.accountId);
-        const row = rows.get(k) ?? { method: p.method, accountId: p.method === "account" ? (p.accountId ?? null) : null, amount: 0 };
+        const method = as(p.method);
+        const k = key(method, p.accountId);
+        const row = rows.get(k) ?? { method, accountId: method === "account" ? (p.accountId ?? null) : null, amount: 0, tip: 0 };
         // Cash rounding settled the check: what the drawer took is the amount alone.
         row.amount += p.amount;
+        row.tip += p.tip ?? 0;
         rows.set(k, row);
     }
     for (const r of refunds) {
         const row = rows.get(key(r.method, r.accountId));
-        if (row) row.amount -= r.amount;
+        if (!row) continue;
+        row.amount -= r.amount;
+        row.tip -= r.tip ?? 0;
     }
-    return [...rows.values()].filter((r) => r.amount > 0);
+    return [...rows.values()].filter((r) => r.amount > 0 || r.tip > 0);
 }
 
 /** Lines already given back on a check. */
@@ -53,14 +76,17 @@ export function refundProblem(input: {
     method: string;
     accountId: string | null;
     amount: number;
+    /** The tip given back with it (0: none). */
+    tip?: number;
     lineIds: readonly string[];
     /** The check's lines with their totals (void lines are not there). */
     lines: ReadonlyArray<{ id: string; total: number }>;
     payments: readonly PaidPart[];
     refunds: readonly GivenBack[];
+    as?: RefundAs;
 }): "refund.tooMuch" | "refund.lineGone" | "refund.lineTwice" | null {
-    const left = refundable(input.payments, input.refunds).find((r) => r.method === input.method && (r.method !== "account" || r.accountId === input.accountId));
-    if (!left || input.amount > left.amount) return "refund.tooMuch";
+    const left = refundable(input.payments, input.refunds, input.as).find((r) => r.method === input.method && (r.method !== "account" || r.accountId === input.accountId));
+    if (!left || input.amount > left.amount || (input.tip ?? 0) > left.tip) return "refund.tooMuch";
     if (input.lineIds.length === 0) return null;
     const byId = new Map(input.lines.map((l) => [l.id, l.total]));
     if (input.lineIds.some((id) => !byId.has(id))) return "refund.lineGone";

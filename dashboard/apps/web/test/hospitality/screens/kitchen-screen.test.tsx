@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+/**
+ * The kitchen screen, rendered: a titled toolbar with the ticket count, a grid
+ * of tickets whose header turns amber then red as the wait grows (with the
+ * minutes always written beside a clock, so color is never the only cue), an
+ * empty state that says what will appear, and a failed first load that offers
+ * a retry. Light and dark only differ by the design tokens, so both themes
+ * draw the same tickets.
+ */
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+
+const state = vi.hoisted(() => ({ answer: { ok: true, venueId: "venue-a", tickets: [] as object[] } as { ok: boolean; venueId?: string; tickets?: object[]; error?: string } }));
+
+vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
+    useHospitalityT: () => (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key),
+    readCache: () => null,
+    writeCache: () => undefined,
+    unwrap: async (call: () => Promise<{ ok: boolean; error?: string }>, fallback: string) => {
+        const answer = await call();
+        if (!answer.ok) throw new Error(answer.error ?? fallback);
+        return answer;
+    }
+}));
+vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({ useHospitalityLive: () => undefined, useHospitalityMode: () => ["standard", () => undefined] }));
+vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({ useOfflineQueue: () => ({ waiting: 0, submit: async () => ({ refused: [], left: 0 }) }) }));
+vi.mock("@polaris-app/hospitality/src/actions/till", () => ({ readKitchenScreenAction: vi.fn(async () => state.answer) }));
+
+const { KitchenScreen } = await import("@polaris-app/hospitality/src/screens/kitchen-screen");
+const { ToastProvider } = await import("@polaris/ui");
+
+afterEach(cleanup);
+
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const line = (id: string, sentAt: string) => ({ id, quantity: 2, name: `Dish ${id}`, seat: 0, remake: false, modifiers: [], note: "", sentAt, clash: [] });
+
+describe.each(["light", "dark"])("hospitality kitchen screen (%s)", (theme) => {
+    it("draws a titled grid of tickets that age from calm to amber to red", async () => {
+        document.documentElement.classList.toggle("dark", theme === "dark");
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [
+                { orderId: "a", table: "Table 1", allergies: [], lines: [line("1", ago(2))] },
+                { orderId: "b", table: "Table 2", allergies: [], lines: [line("2", ago(12))] },
+                { orderId: "c", table: "Table 3", allergies: [], lines: [line("3", ago(25))] }
+            ]
+        };
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("tabs.kitchen");
+        const calm = await screen.findByRole("article", { name: "Table 1" });
+        const late = screen.getByRole("article", { name: "Table 2" });
+        const overdue = screen.getByRole("article", { name: "Table 3" });
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("kitchen.count:3");
+        expect(calm.querySelector("header")!.className).toContain("bg-green-600/10");
+        expect(late.querySelector("header")!.className).toContain("bg-amber-400");
+        expect(overdue.querySelector("header")!.className).toContain("bg-red-600");
+        // The wait is written, not only colored, and the quantity lines up in tabular figures.
+        expect(within(overdue).getByText("kitchen.minutes:25").closest("span")!.className).toContain("tabular-nums");
+        expect(within(calm).getByText("2").className).toContain("tabular-nums");
+        // Every tap target keeps its touch size.
+        for (const button of within(calm).getAllByRole("button")) expect(button.className).toMatch(/min-h-1[14]|pointer:coarse/);
+    });
+
+    it("heads each course when a ticket holds more than one, and writes allergies in full", async () => {
+        // BUG-0112: courses fired at different times were one mixed list, and a long allergy list was cut off.
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [
+                { orderId: "a", table: "Table 1", allergies: ["gluten", "milk", "eggs", "nuts"], lines: [{ ...line("2", ago(1)), course: 2 }, { ...line("1", ago(9)), course: 1 }, { ...line("0", ago(9)), course: 0 }] },
+                { orderId: "b", table: "Table 2", allergies: [], lines: [{ ...line("3", ago(2)), course: 1 }, { ...line("4", ago(2)), course: 1 }] }
+            ]
+        };
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        const mixed = await screen.findByRole("article", { name: "Table 1" });
+        const headings = [...mixed.querySelectorAll("[data-course-heading]")].map((h) => h.textContent);
+        expect(headings).toEqual(["order.courses.0", "order.courses.1", "order.courses.2"]);
+        // Each dish sits under its own course, earliest course first.
+        const order = [...mixed.querySelectorAll("li")].map((li) => li.textContent);
+        expect(order.indexOf("order.courses.1")).toBeLessThan(order.findIndex((x) => x?.includes("Dish 1")));
+        expect(order.findIndex((x) => x?.includes("Dish 1"))).toBeLessThan(order.indexOf("order.courses.2"));
+        // A single course needs no heading.
+        expect(screen.getByRole("article", { name: "Table 2" }).querySelector("[data-course-heading]")).toBeNull();
+        // The allergy band wraps rather than truncating, and dish names wrap on the TV.
+        const band = within(mixed).getByRole("alert");
+        expect(band.innerHTML).not.toContain("truncate");
+        expect(within(mixed).getByText("Dish 1").className).toContain("break-words");
+    });
+
+    it("says what will appear when nothing is waiting", async () => {
+        document.documentElement.classList.toggle("dark", theme === "dark");
+        state.answer = { ok: true, venueId: "venue-a", tickets: [] };
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        expect(await screen.findByText("kitchen.empty")).toBeTruthy();
+        expect(screen.getByText("kitchen.emptyHint")).toBeTruthy();
+    });
+
+    it("offers a retry when the first load fails", async () => {
+        state.answer = { ok: false, error: "server away" };
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        await waitFor(() => expect(screen.getByText("server away")).toBeTruthy());
+        expect(screen.getByRole("button", { name: "actions.retry" })).toBeTruthy();
+    });
+});

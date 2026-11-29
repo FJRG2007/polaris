@@ -18,7 +18,7 @@
 
 import { z } from "zod";
 import { AGENT_SESSION_EVENTS } from "./agent-sessions.js";
-import { AGENT_EFFORT_LEVELS, SESSION_PERMISSION_MODES } from "./agent-clis.js";
+import { AGENT_CONCURRENCY_MAX, AGENT_EFFORT_LEVELS, SESSION_PERMISSION_MODES, WORKFLOW_SIZE_GUIDELINES } from "./agent-clis.js";
 import { localHardwareSchema, ollamaTagSchema } from "./local-models/index.js";
 
 /** The protocol version this build speaks. A runner announces the range it
@@ -568,7 +568,11 @@ export const serverSessionStartSchema = frame("session.start", {
         token: shortText(200)
     }),
     cols: dimension,
-    rows: dimension
+    rows: dimension,
+    /** The person's subagent size guideline and how many run at once; null
+     *  (or absent, from a server before them) leaves the tool's own default. */
+    workflowSize: z.enum(WORKFLOW_SIZE_GUIDELINES).nullable().optional(),
+    maxAgents: z.number().int().min(1).max(AGENT_CONCURRENCY_MAX).nullable().optional()
 });
 
 export const serverPromptSchema = frame("prompt", {

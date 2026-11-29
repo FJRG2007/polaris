@@ -35,14 +35,12 @@ import { backgroundUser } from "@/lib/session";
 import { sealedAppOutdated } from "./client-version";
 import { mlsBody, type MlsBody } from "./schemas";
 import { LEGACY_EPOCH } from "./mls-history-keys";
-import { conversationRecoveryKeys, recoveryRecipient } from "./recovery-keys";
 import { channelAccess, conversationAudience, conversationAudiencePage, type ChatAccessError } from "@/lib/chat/access";
 import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const PER_ACCOUNT = 1_200;
-/** The organisation recovery key's envelope recipient (proposal 3.5). */
-/** How an organisation recovery key is named as a history-key recipient (`recoveryRecipient`). */
+/** How a (retired, VULN-0056) organisation recovery key was named as a history-key recipient (`recoveryRecipient`). */
 const ORK_PREFIX = "ork:";
 /** Members per `member-account-keys` page. */
 const MEMBER_PAGE = 100;
@@ -188,24 +186,9 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 }))
             });
         }
-        case "recovery-keys": {
-            const keys = await conversationRecoveryKeys(userId, body.channelId);
-            return json({
-                recoveryKeys: keys.map((key) => ({
-                    id: key.id,
-                    scope: key.scope,
-                    threshold: key.threshold,
-                    hpkePublicKey: text(key.hpkePublicKey),
-                    signature: text(key.signature),
-                    signer: {
-                        userId: key.signer.userId,
-                        akVersion: key.signer.akVersion,
-                        signPublicKey: text(key.signer.signPublicKey),
-                        hpkePublicKey: text(key.signer.hpkePublicKey)
-                    }
-                }))
-            });
-        }
+        case "recovery-keys":
+            // Organisation recovery is gone (VULN-0056): an older tab asking gets none to seal to.
+            return json({ recoveryKeys: [] });
         case "member-account-keys": {
             // The people in the conversation (the same list @ offers), by id, after the cursor.
             // A keyset page read in the database, not the whole list sliced in memory.
@@ -338,15 +321,13 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             });
         }
         case "put-history-keys": {
-            const accounts = body.envelopes.map((e) => e.recipient).filter((r) => !r.startsWith(ORK_PREFIX));
-            const recoveryKeys = body.envelopes.map((e) => e.recipient).filter((r) => r.startsWith(ORK_PREFIX));
+            // Only the members' own copies: an `ork:` envelope from an older tab is dropped, never stored.
+            const envelopes = body.envelopes.filter((e) => !e.recipient.startsWith(ORK_PREFIX));
+            const accounts = envelopes.map((e) => e.recipient);
             if (!(await allReach(body.channelId, accounts))) return json(REFUSED, 403);
-            // An `ork:` envelope only for a signed key of the scopes this conversation's members belong to.
-            if (recoveryKeys.length) {
-                const allowed = new Set((await conversationRecoveryKeys(userId, body.channelId)).map((key) => recoveryRecipient(key.id)));
-                if (recoveryKeys.some((r) => !allowed.has(r))) return json(REFUSED, 403);
-            }
-            const written = await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), body.envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
+            const written = envelopes.length
+                ? await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })))
+                : 0;
             // A key somebody lacked reached them: their screens open what was waiting on it now, not at the next reload.
             const given = accounts.filter((id) => id !== userId);
             if (written > 0 && given.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience: given });

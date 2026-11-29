@@ -37,3 +37,18 @@ export function nextCourse(lines: readonly CourseLine[]): number | null {
     const held = lines.filter((l) => l.status === "pending" && !firesNow(l, lines, true)).map((l) => l.course);
     return held.length > 0 ? Math.min(...held) : null;
 }
+
+/** The message keys of the courses a screen names: "Now", "1st", "2nd", "Dessert". */
+export const COURSE_KEYS = ["0", "1", "2", "3"] as const;
+
+/** A course number as its message key, anything past dessert named dessert. */
+export function courseKey(course: number): (typeof COURSE_KEYS)[number] {
+    return COURSE_KEYS[Math.min(Math.max(course, 0), 3)] ?? "0";
+}
+
+/** A ticket's lines in course order, each course once, keeping the order they were sent in within it. */
+export function byCourse<T extends { readonly course: number }>(lines: readonly T[]): Array<{ course: number; lines: T[] }> {
+    const groups = new Map<number, T[]>();
+    for (const line of lines) groups.set(line.course, [...(groups.get(line.course) ?? []), line]);
+    return [...groups.entries()].sort(([a], [b]) => a - b).map(([course, grouped]) => ({ course, lines: grouped }));
+}

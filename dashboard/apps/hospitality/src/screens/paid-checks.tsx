@@ -18,14 +18,13 @@ import { ApprovalDialog } from "./approval-dialog";
 import { useHospitalityFormat } from "./format";
 import { Printer, RotateCcw, Search, Undo2 } from "lucide-react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
-import { Button, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, Input, Select, Skeleton, Switch, cn, settingType, useToast } from "@polaris/ui";
 import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
 import { ReceiptQrButton } from "./receipt-qr";
+import { methodLabel, type Tender } from "../model/tenders";
 
-type Method = "cash" | "card" | "other" | "account";
-
-export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void; queue: OfflineQueue }) {
+export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void; queue: OfflineQueue; tenders?: readonly Tender[] }) {
     const t = useHospitalityT();
     const toast = useToast();
     const cacheKey = `paid-checks:${props.venueId}`;
@@ -66,8 +65,8 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
         props.onChanged();
     };
     return (
-        <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-            <h3 className="font-medium">{t("refund.paidTitle")}</h3>
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
+            <h3 className="text-base font-semibold">{t("refund.paidTitle")}</h3>
             <form className="flex min-w-0 gap-2" onSubmit={(e) => { e.preventDefault(); find(); }}>
                 <Input className="min-w-0 flex-1" value={ticket} maxLength={40} onChange={(e) => { setTicket(e.target.value); if (!e.target.value.trim()) setFound(null); }} placeholder={t("refund.find")} aria-label={t("refund.find")} />
                 <Button type="submit" className={TOUCH} variant="outline" disabled={!ticket.trim()}>
@@ -80,23 +79,26 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                     <Skeleton className="h-14 w-full" />
                 </div>
             ) : shown.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{found ? t("refund.notFound") : t("refund.paidEmpty")}</p>
+                <p className={cn(settingType.body, "py-4 text-center text-muted-foreground")}>{found ? t("refund.notFound") : t("refund.paidEmpty")}</p>
             ) : (
-                <ul className="flex max-h-96 min-w-0 flex-col gap-2 overflow-y-auto">
+                <ul className="flex min-w-0 flex-col divide-y divide-border/60">
                     {shown.map((c) => {
-                        const left = c.refundable.reduce((s, r) => s + r.amount, 0);
+                        const left = c.refundable.reduce((s, r) => s + r.amount + (r.tip ?? 0), 0);
                         return (
-                            <li key={c.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border p-2">
+                            <li key={c.id} className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0">
+                                <div className="flex min-w-0 items-start gap-3">
                                 <div className="flex min-w-0 flex-1 flex-col">
                                     <span className="truncate font-medium" title={c.place}>{c.place || t("till.noPlace")}</span>
-                                    <span className="truncate text-xs text-muted-foreground" title={c.ticketNo ?? ""}>
+                                    <span className={cn(settingType.small, "truncate text-muted-foreground tabular-nums")} title={c.ticketNo ?? ""}>
                                         {[c.ticketNo, c.refunded ? t("refund.refunded", { amount: props.money(c.refunded) }) : null].filter(Boolean).join(" - ")}
                                     </span>
                                 </div>
                                 {c.status === "walkout" ? <Badge>{t("refund.walkoutBadge")}</Badge> : null}
                                 {c.reopenedTo ? <Badge>{t("refund.reopenedBadge")}</Badge> : null}
                                 {unconfirmed.has(c.id) && props.queue.waiting > 0 ? <Badge>{t("offline.pendingBadge")}</Badge> : null}
-                                <span className="shrink-0 tabular-nums">{props.money(c.total)}</span>
+                                <span className="shrink-0 font-semibold tabular-nums">{props.money(c.total)}</span>
+                                </div>
+                                <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
                                 <Button className={TOUCH} variant="outline" disabled={c.status !== "paid" || left === 0} onClick={() => setRefunding(c)}>
                                     <Undo2 aria-hidden /> {t("refund.title")}
                                 </Button>
@@ -119,6 +121,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                     <Printer aria-hidden />
                                 </Button>
                                 <ReceiptQrButton orderId={c.id} ticketNo={c.ticketNo} disabled={c.status !== "paid"} />
+                                </div>
                             </li>
                         );
                     })}
@@ -130,13 +133,14 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                     money={props.money}
                     manager={props.manager}
                     onClose={() => setRefunding(null)}
-                    onOptimistic={(way, amount, lineIds) => {
+                    onOptimistic={(way, amount, lineIds, tip) => {
                         const before = checks;
-                        setChecks((all) => all?.map((c) => (c.id === refunding.id ? optimisticRefund(c, way, amount, lineIds) : c)));
+                        setChecks((all) => all?.map((c) => (c.id === refunding.id ? optimisticRefund(c, way, amount, lineIds, tip) : c)));
                         return () => setChecks(before);
                     }}
                     onDone={changed}
                     queue={props.queue}
+                    tenders={props.tenders ?? []}
                     onQueued={() => awaiting(refunding.id)}
                 />
             ) : null}
@@ -164,15 +168,15 @@ function Badge({ children }: { children: string }) {
     return <span className="max-w-32 shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs" title={children}>{children}</span>;
 }
 
-/** The check as it will be once `amount` is given back: drawn before the server answers. */
-export function optimisticRefund(check: PaidCheck, way: { method: string; accountId: string | null }, amount: number, lineIds: readonly string[]): PaidCheck {
+/** The check as it will be once `amount` (and `tip`) is given back: drawn before the server answers. */
+export function optimisticRefund(check: PaidCheck, way: { method: string; accountId: string | null }, amount: number, lineIds: readonly string[], tip = 0): PaidCheck {
     return {
         ...check,
-        refunded: check.refunded + amount,
+        refunded: check.refunded + amount + tip,
         lines: check.lines.map((l) => (lineIds.includes(l.id) ? { ...l, refunded: true } : l)),
         refundable: check.refundable
-            .map((r) => (r.method === way.method && r.accountId === way.accountId ? { ...r, amount: r.amount - amount } : r))
-            .filter((r) => r.amount > 0)
+            .map((r) => (r.method === way.method && r.accountId === way.accountId ? { ...r, amount: r.amount - amount, tip: (r.tip ?? 0) - tip } : r))
+            .filter((r) => r.amount > 0 || (r.tip ?? 0) > 0)
     };
 }
 
@@ -181,9 +185,10 @@ function RefundDialog(props: {
     money: (c: number) => string;
     manager: boolean;
     onClose: () => void;
-    onOptimistic: (way: { method: string; accountId: string | null }, amount: number, lineIds: string[]) => () => void;
+    onOptimistic: (way: { method: string; accountId: string | null }, amount: number, lineIds: string[], tip: number) => () => void;
     onDone: () => void;
     queue: OfflineQueue;
+    tenders: readonly Tender[];
     /** No network: applied here, queued, pending a manager's confirmation. */
     onQueued: () => void;
 }) {
@@ -198,13 +203,20 @@ function RefundDialog(props: {
     const [typed, setTyped] = useState(() => format.typed(left));
     const items = props.check.lines.filter((l) => !l.refunded && l.total > 0);
     const itemsWorth = items.filter((l) => chosen.has(l.id)).reduce((s, l) => s + l.total, 0);
+    const tipLeft = Math.max(0, ways[way]?.tip ?? 0);
+    // Nothing of the sale left: what is left to give back is the tip.
+    const [tipBack, setTipBack] = useState(() => left === 0 && tipLeft > 0);
+    const tip = tipBack ? tipLeft : 0;
     const amount = byItem ? Math.min(itemsWorth, left) : parsePrice(typed);
-    const ready = amount !== null && amount > 0 && amount <= left && (!byItem || chosen.size > 0);
-    const method = ways[way]?.method as Method | undefined;
+    // Only the tip may go back (an amount of 0), never nothing at all.
+    const ready = amount !== null && amount >= 0 && amount + tip > 0 && amount <= left && (!byItem || chosen.size > 0);
+    const method = ways[way]?.method;
+    const label = (m: string) => methodLabel(m, props.tenders, t);
+    const sum = (amount ?? 0) + tip;
     return (
         <ApprovalDialog
             title={t("refund.title")}
-            confirmLabel={ready && amount ? `${t("refund.confirm")} ${props.money(amount)}` : t("refund.confirm")}
+            confirmLabel={ready && sum ? `${t("refund.confirm")} ${props.money(sum)}` : t("refund.confirm")}
             manager={props.manager}
             ready={ready}
             onClose={props.onClose}
@@ -217,12 +229,18 @@ function RefundDialog(props: {
                             <Select
                                 value={String(way)}
                                 onValueChange={(v) => { setWay(Number(v)); setTyped(format.typed(ways[Number(v)]?.amount ?? 0)); }}
-                                options={ways.map((w, i) => ({ value: String(i), label: `${t(`pay.methods.${w.method as Method}`)} - ${props.money(w.amount)}` }))}
+                                options={ways.map((w, i) => ({ value: String(i), label: `${label(w.method)} - ${props.money(w.amount)}` }))}
                             />
                         </label>
                     ) : (
-                        <p className="truncate text-sm">{method ? `${t(`pay.methods.${method}`)} - ${t("refund.left", { amount: props.money(left) })}` : t("refund.nothingLeft")}</p>
+                        <p className="truncate text-sm">{method ? `${label(method)} - ${left === 0 && tipLeft > 0 ? t("refund.tipOnly") : t("refund.left", { amount: props.money(left) })}` : t("refund.nothingLeft")}</p>
                     )}
+                    {tipLeft > 0 ? (
+                        <label className="flex min-h-11 min-w-0 items-center justify-between gap-3 text-sm">
+                            <span className="min-w-0 truncate">{t("refund.tipBack", { amount: props.money(tipLeft) })}</span>
+                            <Switch checked={tipBack} onChange={setTipBack} aria-label={t("refund.tipBack", { amount: props.money(tipLeft) })} />
+                        </label>
+                    ) : null}
                     <div className="grid grid-cols-2 gap-2" role="group">
                         <Button type="button" className={TOUCH} variant={byItem ? "outline" : "primary"} aria-pressed={!byItem} onClick={() => setByItem(false)}>
                             {t("refund.whole")}
@@ -260,9 +278,9 @@ function RefundDialog(props: {
                 const w = ways[way];
                 if (!w || amount === null) return Promise.reject(new Error(t("refund.tooMuch")));
                 const lineIds = byItem ? [...chosen] : [];
-                const rollback = props.onOptimistic(w, amount, lineIds);
+                const rollback = props.onOptimistic(w, amount, lineIds, tip);
                 const id = crypto.randomUUID();
-                const payload = { id, orderId: props.check.id, method: w.method, accountId: w.accountId, amount, lineIds, reason };
+                const payload = { id, orderId: props.check.id, method: w.method, accountId: w.accountId, amount, tip, lineIds, reason };
                 const slip: { printed: PrintOutcome | null } = { printed: null };
                 const send = (p: Record<string, unknown>) => refundAction(p).then((answer) => ((slip.printed = answer.ok ? answer.printed : null), answer));
                 return sendOrQueue(props.queue, { id, kind: "refund", payload }, pin, send)
@@ -277,7 +295,7 @@ function RefundDialog(props: {
                             return answer.printed === "printed" || answer.printed === "backup" ? null : t(`print.slip.${answer.printed}`);
                         };
                         toast.show({
-                            title: t("refund.done", { amount: props.money(amount) }),
+                            title: t("refund.done", { amount: props.money(amount + tip) }),
                             body: printed === "noPrinter" || printed === "busy" || printed === "backup" ? t(`print.slip.${printed}`) : printed === "printed" ? t("print.slip.printed") : undefined,
                             actions: printed === "noPrinter" ? [] : [{ label: t("print.slip.again"), icon: <Printer aria-hidden />, run: again }]
                         });

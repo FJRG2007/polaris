@@ -35,7 +35,7 @@ afterEach(() => {
     device.opened.mockClear();
 });
 
-describe("without the MLS binding (BUG-0115)", () => {
+describe("without the MLS binding (BUG-0125)", () => {
     it("tells a plain conversation from a sealed one without opening the device", async () => {
         configureSealedChat("viewer-1", { held: false });
         // A conversation nobody chose in the pilot, and one sealed already.

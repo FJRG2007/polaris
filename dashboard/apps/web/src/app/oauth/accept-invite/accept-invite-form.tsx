@@ -12,6 +12,7 @@
  */
 
 import { signIn } from "@/lib/auth-client";
+import { captchaProof } from "@/lib/captcha/client";
 import { useRouter } from "next/navigation";
 import { acceptInviteAction } from "./actions";
 import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
@@ -93,7 +94,7 @@ export function AcceptInviteForm({
             name: parsed.name,
             username: parsed.username,
             password: parsed.password
-        });
+        }, await captchaProof());
         if (result.error || !result.email) {
             setPending(false);
             setError(result.error ?? t("invite.errors.failed"));

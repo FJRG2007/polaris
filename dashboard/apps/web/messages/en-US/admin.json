@@ -3408,6 +3408,46 @@
                 "envSet": "Encryption on this install is fixed by an internal flag, so it cannot be changed here.",
                 "failed": "That did not save. Try again."
             }
+        },
+        "captcha": {
+            "title": "Sign-in check",
+            "hint": "Asked before a password, sign-up, password reset or emailed link is processed. Passkeys, QR approvals and single sign-on skip it.",
+            "providers": {
+                "pow": {
+                    "title": "Built in (proof of work)",
+                    "summary": "Default. Nothing leaves this server and it works offline, but a bot with spare CPU can still pay the cost."
+                },
+                "hcaptcha": {
+                    "title": "hCaptcha",
+                    "summary": "Stronger bot detection with a privacy focus. Browsers contact hCaptcha and some people get a puzzle."
+                },
+                "recaptcha": {
+                    "title": "reCAPTCHA Enterprise",
+                    "summary": "Google's risk score, usually invisible. Sends visitor signals to Google and needs a Google Cloud project."
+                },
+                "turnstile": {
+                    "title": "Cloudflare Turnstile",
+                    "summary": "Free and usually invisible. Browsers contact Cloudflare, and it leans on its view of the visitor's network."
+                }
+            },
+            "siteKey": "Site key",
+            "secret": "Secret key",
+            "apiKey": "API key",
+            "projectId": "Google Cloud project ID",
+            "secretKept": "Saved. Leave empty to keep it.",
+            "fallback": "If the provider can't be reached or its widget doesn't load, the built-in check is asked instead, at a higher difficulty.",
+            "test": "Test keys",
+            "testing": "Testing...",
+            "testPassed": "The provider accepted these keys.",
+            "save": "Save",
+            "saving": "Saving...",
+            "errors": {
+                "checkForm": "Fill in every key for this provider.",
+                "keyCharacters": "Keys only use letters, digits, '-', '_', '.' and ':'.",
+                "secretRequired": "Enter the secret for this provider.",
+                "badSecret": "The provider refused these keys. Check the secret and project, then test again.",
+                "unreachable": "The provider couldn't be reached from this server. Nothing was saved; try again shortly."
+            }
         }
     },
     "uploads": {
@@ -3627,7 +3667,7 @@
         },
         "recovery": {
             "title": "Locked out",
-            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. For 7 days they can also ask their administrators to recover their encrypted chats. Make sure you know who is asking.",
+            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. Their encrypted chats open only with their own recovery kit or a device that still has them. Make sure you know who is asking.",
             "verified": "answered their questions",
             "unverified": "nothing verified",
             "asked": "Asked {asked} - expires {expires}",

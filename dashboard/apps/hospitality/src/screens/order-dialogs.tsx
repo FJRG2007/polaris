@@ -13,7 +13,10 @@ import type { ProductView } from "../lib/catalog";
 import type { OrderView, RoomView } from "../lib/orders";
 import { ArrowRightLeft, Check, Minus, Plus } from "lucide-react";
 import { chooseModifiers, toggleModifier } from "../model/modifiers";
+import { QUICK_NOTES, hasQuickNote, toggleQuickNote } from "../model/quick-notes";
 import { moveOrderAction, splitOrderAction } from "../actions/orders";
+import { previewMoveAction } from "../actions/pricing";
+import type { MovePreview } from "../lib/pricing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, useToast } from "@polaris/ui";
 
 /** A product's options and the note: Add stays off until every required group is chosen. */
@@ -32,11 +35,11 @@ export function LineDialog(props: {
     const choice = chooseModifiers(groups, ids);
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="flex flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle className="truncate">{props.product.name}</DialogTitle>
+                    <DialogTitle className="truncate" title={props.product.name}>{props.product.name}</DialogTitle>
                 </DialogHeader>
-                <div className="flex max-h-[70dvh] flex-col gap-4 overflow-y-auto">
+                <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1">
                     {groups.map((group) => {
                         const count = ids.filter((id) => group.options.some((o) => o.id === id)).length;
                         return (
@@ -70,8 +73,19 @@ export function LineDialog(props: {
                         );
                     })}
                     <Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder={t("order.note")} aria-label={t("order.note")} />
+                    <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t("order.quickNotes")}>
+                        {QUICK_NOTES.map((key) => {
+                            const text = t(`order.quickNote.${key}`);
+                            const on = hasQuickNote(note, text);
+                            return (
+                                <Button key={key} className={TOUCH} size="sm" variant={on ? "primary" : "outline"} aria-pressed={on} onClick={() => setNote((current) => toggleQuickNote(current, text))}>
+                                    {text}
+                                </Button>
+                            );
+                        })}
+                    </div>
                 </div>
-                <Button className={TOUCH} size="lg" disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
+                <Button className={`mt-4 shrink-0 ${TOUCH}`} size="lg" disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
                     <Check aria-hidden /> {t("order.add")}
                 </Button>
             </DialogContent>
@@ -90,8 +104,11 @@ export function MoveDialog(props: {
     busy: ReadonlySet<string>;
     onClose: () => void;
     onMoved: (tableId: string) => void;
+    /** Formats cents in the venue's currency, for the price change of a move. */
+    money?: (cents: number) => string;
 }) {
     const t = useHospitalityT();
+    const [review, setReview] = useState<MovePreview | null>(null);
     const toast = useToast();
     const lines = props.order.lines.filter((l) => l.status !== "void" && !props.order.paidLineIds.includes(l.id));
     const [target, setTarget] = useState<string | null>(null);
@@ -111,24 +128,78 @@ export function MoveDialog(props: {
     const ready = target !== null && (whole || chosen.length > 0) && !pending;
     const targetName = props.rooms.flatMap((r) => r.tables).find((x) => x.id === target)?.name ?? "";
 
-    const move = () => {
+    const move = (confirmed = false) => {
         if (!ready || !target) return;
         setPending(true);
+        // A whole move to an area with other prices shows the difference first (server-computed).
+        const check = whole && !confirmed ? unwrap(() => previewMoveAction({ orderId: props.order.id, tableId: target }), t("errors.saveFailed")).then((a) => a.preview) : Promise.resolve(null);
+        check
+            .then((preview) => {
+                if (preview && preview.changes.length > 0) {
+                    setReview(preview);
+                    setPending(false);
+                    return;
+                }
+                send(confirmed);
+            })
+            .catch((caught: Error) => {
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+                setPending(false);
+            });
+    };
+    const send = (confirmed: boolean) => {
+        if (!target) return;
+        setPending(true);
         const work = whole
-            ? unwrap(() => moveOrderAction({ orderId: props.order.id, tableId: target, version: props.order.version }), t("errors.saveFailed"))
+            ? unwrap(() => moveOrderAction({ orderId: props.order.id, tableId: target, version: props.order.version, confirmed }), t("errors.saveFailed"))
             : unwrap(() => splitOrderAction({ orderId: props.order.id, version: props.order.version, tableId: target, targetOrderId: ids.current.order, lines: chosen }), t("errors.saveFailed"));
         work.then(() => { toast.show({ title: t("move.done", { table: targetName }) }); props.onMoved(target); })
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
             .finally(() => setPending(false));
     };
 
+    const money = props.money ?? ((cents: number) => (cents / 100).toFixed(2));
+    if (review) {
+        return (
+            <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>{t("move.repriceTitle")}</DialogTitle>
+                    </DialogHeader>
+                    <div className="flex max-h-[60dvh] min-w-0 flex-col gap-3 overflow-y-auto">
+                        <p className="text-sm text-muted-foreground">{t("move.repriceBody")}</p>
+                        <ul className="flex flex-col gap-1 text-sm">
+                            {review.changes.map((c) => (
+                                <li key={c.lineId} className="flex min-w-0 items-center gap-2">
+                                    <span className="min-w-0 flex-1 truncate" title={c.name}>{c.quantity} x {c.name}</span>
+                                    <span className="shrink-0 tabular-nums text-muted-foreground line-through">{money(c.before)}</span>
+                                    <span className="shrink-0 tabular-nums font-medium">{money(c.after)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        {review.keptSent > 0 ? <p className="text-sm text-muted-foreground">{t("move.sentKeep", { count: review.keptSent })}</p> : null}
+                        <p className="flex items-center justify-between gap-2 border-t border-border pt-2 font-medium">
+                            <span>{t("move.difference")}</span>
+                            <span className="tabular-nums">{review.difference > 0 ? "+" : ""}{money(review.difference)}</span>
+                        </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                        <Button className={TOUCH} variant="outline" onClick={() => setReview(null)}>{t("actions.cancel")}</Button>
+                        <Button className={TOUCH} disabled={pending} onClick={() => send(true)}>
+                            <ArrowRightLeft aria-hidden /> {t("move.repriceConfirm")}
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+        );
+    }
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="flex flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t("move.title")}</DialogTitle>
                 </DialogHeader>
-                <div className="flex max-h-[70dvh] flex-col gap-4 overflow-y-auto">
+                <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1">
                     <div className="grid grid-cols-2 gap-2">
                         <Button className={TOUCH} variant={whole ? "primary" : "outline"} aria-pressed={whole} onClick={() => setWhole(true)}>{t("move.whole")}</Button>
                         <Button className={TOUCH} variant={whole ? "outline" : "primary"} aria-pressed={!whole} onClick={() => setWhole(false)}>{t("move.some")}</Button>
@@ -173,7 +244,7 @@ export function MoveDialog(props: {
                     ))}
                     {target && props.busy.has(target) ? <p className="text-sm text-muted-foreground">{t("move.joins", { table: targetName })}</p> : null}
                 </div>
-                <Button className={TOUCH} size="lg" disabled={!ready} onClick={move}>
+                <Button className={`mt-4 shrink-0 ${TOUCH}`} size="lg" disabled={!ready} onClick={() => move()}>
                     <ArrowRightLeft aria-hidden /> {t("move.confirm")}
                 </Button>
             </DialogContent>

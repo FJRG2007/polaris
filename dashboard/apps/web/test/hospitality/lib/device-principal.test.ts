@@ -74,7 +74,7 @@ describe("hospitality device principal", () => {
 
     it("takes the device from its cookie for use, never for manage", async () => {
         db.cookie = "token";
-        const seen = await outcome("hospitality.use", async (actor) => ({ actor }));
+        const seen = await outcome("hospitality.use", async (actor) => ({ actor }), "service");
         expect(seen).toMatchObject({ ok: true, actor: { id: "dev-1", device: true, venueId: "venue-a" } });
         expect(db.requirePermission).not.toHaveBeenCalled();
         const managed = await outcome("hospitality.manage", async (actor) => ({ actor }));
@@ -84,7 +84,7 @@ describe("hospitality device principal", () => {
 
     it("answers a refused device in words, not internals", async () => {
         db.cookie = "token";
-        const answer = await outcome("hospitality.use", async (actor) => (await orders.sendLines("o-b", null, actor), {}));
+        const answer = await outcome("hospitality.use", async (actor) => (await orders.sendLines("o-b", null, actor), {}), "service");
         expect(answer).toEqual({ ok: false, error: "orders.gone" });
     });
 });

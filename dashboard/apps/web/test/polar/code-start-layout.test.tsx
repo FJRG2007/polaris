@@ -242,10 +242,10 @@ describe("Code's slash commands", () => {
         const list = await screen.findByRole("listbox", { name: "Commands" });
         expect(within(list).getByText("/review")).toBeTruthy();
         await waitFor(() => expect(within(list).getByText("/tidy")).toBeTruthy());
-        // Code's own five come first: /help, /resume, /model, /clear and /goal.
+        // Code's own six come first: /help, /resume, /model, /clear, /goal and /config.
         expect(within(list).getByText("/model")).toBeTruthy();
         expect(within(list).getByText("/goal")).toBeTruthy();
-        for (let step = 0; step < 5; step++) fireEvent.keyDown(box, { key: "ArrowDown" });
+        for (let step = 0; step < 6; step++) fireEvent.keyDown(box, { key: "ArrowDown" });
         fireEvent.keyDown(box, { key: "Enter" });
         await waitFor(() => expect(screen.getByLabelText("Skill: /review")).toBeTruthy());
         // Named and removable, never a picker.

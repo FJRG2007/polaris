@@ -12,6 +12,7 @@ import { transcriptionChoiceSchema } from "@/lib/polar/transcription";
 import { sessionEngineSchema } from "@/lib/polar/native/engine-choice";
 import { codeThemeOf, type CodeTheme } from "@/lib/polar/code-theme";
 import { codeStepViewOf, type CodeStepView } from "@/lib/polar/code-steps";
+import { agentsAtOnceOf, workflowSizeOf, type WorkflowSize } from "@/lib/polar/subagents/sizing";
 import {
     displayOf,
     helperModelOf,
@@ -36,6 +37,10 @@ export interface PolarPreferences extends PolarDisplay {
     codeTheme: CodeTheme;
     /** How Code shows the agent's steps; null until the person picks. */
     codeSteps: CodeStepView | null;
+    /** The size guideline subagents are split by; null is the default (medium). */
+    workflowSize: WorkflowSize | null;
+    /** Most subagents running at once; null is the default. */
+    maxConcurrentAgents: number | null;
 }
 
 const SELECTED = {
@@ -54,7 +59,9 @@ const SELECTED = {
     transcriptionModel: true,
     sessionEngine: true,
     codeTheme: true,
-    codeSteps: true
+    codeSteps: true,
+    workflowSize: true,
+    maxConcurrentAgents: true
 } as const;
 
 /** A stored pick that still reads as one, or null. */
@@ -81,6 +88,8 @@ function preferencesOf(
         sessionEngine?: unknown;
         codeTheme?: unknown;
         codeSteps?: unknown;
+        workflowSize?: unknown;
+        maxConcurrentAgents?: unknown;
     } | null
 ): PolarPreferences {
     return {
@@ -95,6 +104,8 @@ function preferencesOf(
         sessionEngine: sessionEngineSchema.safeParse(row?.sessionEngine).success ? (row?.sessionEngine as string) : null,
         codeTheme: codeThemeOf(row?.codeTheme),
         codeSteps: codeStepViewOf(row?.codeSteps),
+        workflowSize: workflowSizeOf(row?.workflowSize),
+        maxConcurrentAgents: agentsAtOnceOf(row?.maxConcurrentAgents),
         ...displayOf(row)
     };
 }
@@ -122,7 +133,9 @@ export async function setPolarPreferences(
         ...(patch.writingSkills !== undefined ? { writingSkills: patch.writingSkills } : {}),
         ...(patch.sessionEngine !== undefined ? { sessionEngine: patch.sessionEngine } : {}),
         ...(patch.codeTheme !== undefined ? { codeTheme: patch.codeTheme } : {}),
-        ...(patch.codeSteps !== undefined ? { codeSteps: patch.codeSteps } : {})
+        ...(patch.codeSteps !== undefined ? { codeSteps: patch.codeSteps } : {}),
+        ...(patch.workflowSize !== undefined ? { workflowSize: patch.workflowSize } : {}),
+        ...(patch.maxConcurrentAgents !== undefined ? { maxConcurrentAgents: patch.maxConcurrentAgents } : {})
     };
     const row = await prisma.polarPreference.upsert({
         where: { userId },

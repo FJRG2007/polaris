@@ -63,6 +63,11 @@ function store(): QueueStore {
     return shared;
 }
 
+/** How many writes wait on this device; a move to another address waits for none, since the queue belongs to this one. */
+export async function queuedCount(): Promise<number> {
+    return (await store().all()).length;
+}
+
 /**
  * The queue handed from one address of this Polaris to another: the desktop
  * app moves a till from the public name to the local address (or back) when
@@ -145,18 +150,30 @@ async function deliver(op: QueuedOp, answered?: Answered): Promise<Delivery> {
     return deliveryOf(answer, op);
 }
 
+export interface Submitted {
+    readonly left: number;
+    readonly refused: string[];
+    readonly refusedIds: string[];
+}
+
+/** Whether the server refused any of these operations (a round's open or add): its drafts stay on the screen. */
+export function refusedAny(submitted: Pick<Submitted, "refusedIds">, ids: ReadonlyArray<string | undefined>): boolean {
+    return submitted.refusedIds.some((id) => ids.includes(id));
+}
+
 export interface OfflineQueue {
     /** Operations waiting for the network on this device. */
     readonly waiting: number;
     /** Queues the operations and sends what it can now. */
-    submit(ops: ReadonlyArray<Omit<QueuedOp, "queuedAt">>): Promise<{ left: number; refused: string[] }>;
+    /** `refusedIds`: the ids of the operations the server refused, so a screen knows which of its own came back. */
+    submit(ops: ReadonlyArray<Omit<QueuedOp, "queuedAt">>): Promise<Submitted>;
 }
 
 export function useOfflineQueue(onDelivered: () => void, onRefused: (error: string) => void, onAnswered?: Answered): OfflineQueue {
     const [waiting, setWaiting] = useState(0);
     const callbacks = useRef({ onDelivered, onRefused, onAnswered });
     callbacks.current = { onDelivered, onRefused, onAnswered };
-    const busy = useRef<Promise<{ left: number; refused: string[] }> | null>(null);
+    const busy = useRef<Promise<Submitted> | null>(null);
 
     const drain = useCallback(async () => {
         // One flush at a time: a second would send the same op twice at once.
@@ -167,7 +184,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
             reportWaiting(result.left);
             if (result.sent) callbacks.current.onDelivered();
             for (const r of result.refused) callbacks.current.onRefused(r.error);
-            return { left: result.left, refused: result.refused.map((r) => r.error) };
+            return { left: result.left, refused: result.refused.map((r) => r.error), refusedIds: result.refused.map((r) => r.op.id) };
         })().finally(() => (busy.current = null));
         return busy.current;
     }, []);

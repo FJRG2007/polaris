@@ -29,16 +29,19 @@ export interface ActionStore {
     confirmed: Record<string, string>;
     /** Whether a two-state action is in its second state. */
     on: Record<string, boolean>;
+    /** Actions that came with an imported profile and wait to be turned on: a press runs nothing. */
+    disabled: Record<string, true>;
 }
 
 const storeShape = z.object({
     actions: z.array(z.unknown()).max(MAX_DEVICE_ACTIONS).default([]),
     confirmed: z.record(z.string(), z.string().max(128)).default({}),
-    on: z.record(z.string(), z.boolean()).default({})
+    on: z.record(z.string(), z.boolean()).default({}),
+    disabled: z.record(z.string(), z.literal(true)).default({})
 });
 
 export function emptyStore(): ActionStore {
-    return { actions: [], confirmed: {}, on: {} };
+    return { actions: [], confirmed: {}, on: {}, disabled: {} };
 }
 
 /** A stored file, read: every action that still fits the schema, and the answers for those only. */
@@ -55,7 +58,7 @@ export function readActionStore(raw: unknown): ActionStore {
         }
     }
     const keep = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([id]) => seen.has(id)));
-    return { actions, confirmed: keep(shape.data.confirmed), on: keep(shape.data.on) };
+    return { actions, confirmed: keep(shape.data.confirmed), on: keep(shape.data.on), disabled: keep(shape.data.disabled) };
 }
 
 /**
@@ -183,7 +186,7 @@ export interface DeviceActionsDeps {
     launcherLabel?(entry: string): string | undefined;
 }
 
-export type RunOutcome = "ran" | "failed" | "declined" | "busy" | "unknown";
+export type RunOutcome = "ran" | "failed" | "declined" | "busy" | "unknown" | "disabled";
 
 /** The actions on this computer: kept, edited and run with the owner's say-so. */
 export class DeviceActions {
@@ -193,9 +196,59 @@ export class DeviceActions {
 
     constructor(private readonly deps: DeviceActionsDeps) {}
 
-    async list(): Promise<(DeviceAction & { confirmed: boolean; on: boolean; })[]> {
+    async list(): Promise<(DeviceAction & { confirmed: boolean; on: boolean; disabled: boolean; })[]> {
         const store = await this.load();
-        return store.actions.map((action) => ({ ...action, confirmed: store.confirmed[action.id] === actionFingerprint(action), on: store.on[action.id] === true }));
+        return store.actions.map((action) => ({
+            ...action,
+            confirmed: store.confirmed[action.id] === actionFingerprint(action),
+            on: store.on[action.id] === true,
+            disabled: store.disabled[action.id] === true
+        }));
+    }
+
+    /** The whole list, as an export reads it. */
+    async all(): Promise<DeviceAction[]> {
+        return [...(await this.load()).actions];
+    }
+
+    /** How many more actions fit. */
+    async room(): Promise<number> {
+        return MAX_DEVICE_ACTIONS - (await this.load()).actions.length;
+    }
+
+    /**
+     * Actions that came with an imported profile, added turned off and not
+     * confirmed: someone else's file runs nothing here until the owner has
+     * looked at it, turned it on, and said yes to its steps on the first press.
+     * False, adding none, when one does not fit or an id is in use.
+     */
+    async addImported(given: readonly unknown[]): Promise<boolean> {
+        const store = await this.load();
+        const parsed = given.map((item) => deviceActionSchema.safeParse(item));
+        if (parsed.some((item) => !item.success) || store.actions.length + parsed.length > MAX_DEVICE_ACTIONS) return false;
+        const actions = parsed.map((item) => item.data!);
+        const ids = new Set(store.actions.map((action) => action.id));
+        for (const action of actions) {
+            if (ids.has(action.id)) return false;
+            ids.add(action.id);
+        }
+        for (const action of actions) {
+            store.actions.push(action);
+            store.disabled[action.id] = true;
+        }
+        await this.persist(store);
+        return true;
+    }
+
+    /** Turn on an imported action. False when there is no such action. */
+    async enable(id: string): Promise<boolean> {
+        const store = await this.load();
+        if (!store.actions.some((action) => action.id === id)) return false;
+        if (store.disabled[id]) {
+            delete store.disabled[id];
+            await this.persist(store);
+        }
+        return true;
     }
 
     /** Add or replace one (already checked by the caller's schema; checked again here). False when it does not fit or the list is full. */
@@ -219,6 +272,7 @@ export class DeviceActions {
         store.actions = store.actions.filter((action) => action.id !== id);
         delete store.confirmed[id];
         delete store.on[id];
+        delete store.disabled[id];
         if (store.actions.length === before) return false;
         await this.persist(store);
         return true;
@@ -233,6 +287,7 @@ export class DeviceActions {
         const store = await this.load();
         const action = store.actions.find((item) => item.id === id);
         if (!action) return "unknown";
+        if (store.disabled[id]) return "disabled";
         if (this.running.has(id)) return "busy";
         this.running.add(id);
         try {

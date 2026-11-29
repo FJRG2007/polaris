@@ -31,6 +31,7 @@ import {
     wafBlockAdvice,
     wafBlockChangeable,
     wafBlockCopy,
+    wafBlockOffersSwitch,
     wafBlockSentence,
     wafBlockStatesUntil,
     type WafBlockCause
@@ -60,6 +61,13 @@ export interface WafBlockPageInput {
      *  (epoch ms, or null for never) and where to sign in to lift it now. Says how,
      *  without saying which rule. */
     readonly release?: { readonly until: number | null; readonly signIn: string | null };
+    /**
+     * Where a signed-in visitor picks another of the accounts on their browser - a page
+     * on the dashboard's own host, never the app's. Drawn only for a cause about the
+     * account (`wafBlockOffersSwitch`); for every other block it is ignored, since no
+     * account gets past an address ban. A plain link: the page gains no script for it.
+     */
+    readonly switchAccount?: string;
     /**
      * The nonce the response's CSP allows, for the Try again button's script. A
      * desktop app or an installed page has no reload button, and a person who was
@@ -132,8 +140,14 @@ function adviceText(input: WafBlockPageInput, cause: WafBlockCause, locale: Loca
         parts.push(fillBlockCopy(template, { at: timeElement(until) }));
     }
     if (input.release?.signIn) parts.push(copy.signInLifts);
+    if (switchHref(input, cause)) parts.push(copy.switchHint);
     parts.push(parts.length > 0 && !wafBlockChangeable(cause) ? copy.otherwise : wafBlockAdvice(cause, locale));
     return parts.join(" ");
+}
+
+/** The switch link for a page, when its cause offers one and a target was given. */
+function switchHref(input: WafBlockPageInput, cause: WafBlockCause): string {
+    return wafBlockOffersSwitch(cause) ? edgeText(input.switchAccount, "", 16384) : "";
 }
 
 /** A shield, drawn as the contents of a stroked 24x24 viewBox. */
@@ -156,6 +170,7 @@ export function wafBlockPage(input: WafBlockPageInput): string {
     const locale = input.locale;
     const copy = wafBlockCopy(locale);
     const cause = causeOf(input);
+    const switchAccount = switchHref(input, cause);
     const why =
         !input.cause && input.explanation
             ? edgeText(input.explanation, copy.causes.firewall, 400)
@@ -177,6 +192,7 @@ export function wafBlockPage(input: WafBlockPageInput): string {
             ...(input.release?.signIn
                 ? [{ label: copy.signIn, href: edgeText(input.release.signIn, "", 400), primary: true }]
                 : []),
+            ...(switchAccount ? [{ label: copy.switchAccount, href: switchAccount, primary: true }] : []),
             ...(input.retryNonce ? [{ label: copy.tryAgain, id: "edge-retry" }] : [])
         ],
         facts: [

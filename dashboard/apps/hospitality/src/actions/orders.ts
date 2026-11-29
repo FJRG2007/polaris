@@ -17,12 +17,13 @@ import type { CallingBoard } from "../model/pickup";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, allergiesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, allergiesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
+import { takeOverInput } from "../model/staff-mode";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { service: await orders.readService(input.data.venueId) }));
+    return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { service: await orders.readService(input.data.venueId) }), "service");
 }
 
 const screenQuery = z.object({ venueId: z.string().uuid().nullable() });
@@ -36,7 +37,7 @@ export async function readServiceScreenAction(raw: unknown): Promise<Outcome<loa
         const venueId = user.device ? (input.data.venueId ?? user.venueId ?? null) : input.data.venueId;
         if (user.device) ownVenue(user, venueId);
         return { ...(await load.readServiceScreen(venueId)), me: user.device ? null : user.id };
-    });
+    }, "service");
 }
 
 const tableOnly = z.object({ tableId: z.string().uuid() });
@@ -44,25 +45,25 @@ const tableOnly = z.object({ tableId: z.string().uuid() });
 export async function markTableCleanAction(raw: unknown): Promise<Outcome<object>> {
     const input = tableOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.markTableClean(input.data.tableId, user), {}));
+    return outcome("hospitality.use", async (user) => (await orders.markTableClean(input.data.tableId, user), {}), "service");
 }
 
 export async function setCoversAction(raw: unknown): Promise<Outcome<object>> {
     const input = coversInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.setCovers(input.data.orderId, input.data.covers, user), {}));
+    return outcome("hospitality.use", async (user) => (await orders.setCovers(input.data.orderId, input.data.covers, user), {}), "service");
 }
 
 export async function openOrderAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = openOrderInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ id: await orders.openOrder(input.data, user) }));
+    return outcome("hospitality.use", async (user) => ({ id: await orders.openOrder(input.data, user) }), "service");
 }
 
 export async function addLinesAction(raw: unknown): Promise<Outcome<object>> {
     const input = addLinesInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.addLines(input.data, user), {}));
+    return outcome("hospitality.use", async (user) => (await orders.addLines(input.data, user), {}), "service");
 }
 
 /**
@@ -77,7 +78,7 @@ export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: num
         // The station orders print after the lines are sent; a printer problem never unsends them.
         const printed = await printing.quietly("kitchen order", () => printing.printKitchen(input.data.orderId, fired, user));
         return { sent: fired.length, fired, printed };
-    });
+    }, "service");
 }
 
 /** A sent line made again at no charge, with the reason; its station order prints like a send's. */
@@ -88,7 +89,7 @@ export async function remakeLineAction(raw: unknown): Promise<Outcome<{ fired: s
         const { orderId, fired } = await orders.remakeLine(input.data, user);
         const printed = fired.length ? await printing.quietly("remake", () => printing.printKitchen(orderId, fired, user)) : {};
         return { fired, orderId, printed };
-    });
+    }, "service");
 }
 
 /** A line moved to another guest's seat, also after it was sent. */
@@ -98,7 +99,7 @@ export async function setLineSeatAction(raw: unknown): Promise<Outcome<object>> 
     return outcome("hospitality.use", async (user) => {
         await orders.setLineSeat(input.data, user);
         return {};
-    });
+    }, "service");
 }
 
 /** What the guests of a check cannot eat. */
@@ -108,42 +109,42 @@ export async function setAllergiesAction(raw: unknown): Promise<Outcome<object>>
     return outcome("hospitality.use", async (user) => {
         await orders.setAllergies(input.data, user);
         return {};
-    });
+    }, "service");
 }
 
 /** A station order printed again on the waiter's "Print again" (a fresh copy, never deduplicated). */
 export async function printKitchenAction(raw: unknown): Promise<Outcome<{ printed: printing.KitchenPrint }>> {
     const input = printKitchenInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ printed: await printing.printKitchen(input.data.orderId, input.data.lineIds, user, true, input.data.stations) }));
+    return outcome("hospitality.use", async (user) => ({ printed: await printing.printKitchen(input.data.orderId, input.data.lineIds, user, true, input.data.stations) }), "service");
 }
 
 /** A pending line just goes; one the kitchen has needs a reason and a manager (account or PIN). */
 export async function removeLineAction(raw: unknown): Promise<Outcome<object>> {
     const input = removeLineInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.removeLine(input.data.lineId, user, input.data.version, input.data.reason, approver(user, input.data.pin)), {}));
+    return outcome("hospitality.use", async (user) => (await orders.removeLine(input.data.lineId, user, input.data.version, input.data.reason, approver(user, input.data.pin)), {}), "service");
 }
 
 /** Undo of a removed line, put back from the audit trail. */
 export async function restoreLineAction(raw: unknown): Promise<Outcome<object>> {
     const input = lineOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.restoreLine(input.data.lineId, user), {}));
+    return outcome("hospitality.use", async (user) => (await orders.restoreLine(input.data.lineId, user), {}), "service");
 }
 
 export async function moveOrderAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = moveInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => ({
-        id: await orders.moveOrder(input.data.orderId, input.data.tableId, user, input.data.version)
-    }));
+        id: await orders.moveOrder(input.data.orderId, input.data.tableId, user, input.data.version, input.data.confirmed === true)
+    }), "service");
 }
 
 export async function splitOrderAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = splitInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ id: await orders.splitOrder(input.data, user) }));
+    return outcome("hospitality.use", async (user) => ({ id: await orders.splitOrder(input.data, user) }), "service");
 }
 
 export async function saveFloorAction(raw: unknown): Promise<Outcome<{ id: string }>> {
@@ -156,21 +157,21 @@ export async function saveFloorAction(raw: unknown): Promise<Outcome<{ id: strin
 export async function handOverAction(raw: unknown): Promise<Outcome<{ moved: number }>> {
     const input = handoverInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ moved: await orders.reassignOrders(input.data, user) }));
+    return outcome("hospitality.use", async (user) => ({ moved: await orders.reassignOrders(input.data, user) }), "service");
 }
 
 /** The people a table can be handed to. */
 export async function readServingStaffAction(raw: unknown): Promise<Outcome<{ staff: orders.StaffView[] }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { staff: await orders.readServingStaff(input.data.venueId) }));
+    return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { staff: await orders.readServingStaff(input.data.venueId) }), "service");
 }
 
 /** Closes a check that should not be there; with sent items a manager approves (account or PIN). */
 export async function voidOrderAction(raw: unknown): Promise<Outcome<object>> {
     const input = voidInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.voidOrder(input.data, user, approver(user, input.data.pin)), {}));
+    return outcome("hospitality.use", async (user) => (await orders.voidOrder(input.data, user, approver(user, input.data.pin)), {}), "service");
 }
 
 /** The managers whose PIN approves a step on a shared device. */
@@ -192,6 +193,40 @@ export async function removeManagerAction(raw: unknown): Promise<Outcome<object>
     return outcome("hospitality.manage", async (user) => (await staff.removeManager(input.data.venueId, input.data.id, user), {}));
 }
 
+/** The people who serve, for the venue settings: with or without a PIN. */
+export async function readServersAction(raw: unknown): Promise<Outcome<{ staff: staff.ServerView[] }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ staff: await staff.readServers(input.data.venueId) }));
+}
+
+export async function addServerAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = staffInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ id: await staff.addServer(input.data, user) }));
+}
+
+export async function removeServerAction(raw: unknown): Promise<Outcome<object>> {
+    const input = managerOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await staff.removeServer(input.data.venueId, input.data.id, user), {}));
+}
+
+/** On a shared device: whether it asks who is serving, the people to pick from, and who is on it. */
+export async function readOnDutyAction(): Promise<Outcome<{ duty: staff.OnDutyView }>> {
+    return outcome("hospitality.use", async (user) => ({ duty: await staff.readOnDuty(user) }), "service");
+}
+
+export async function takeOverAction(raw: unknown): Promise<Outcome<{ name: string }>> {
+    const input = takeOverInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => staff.takeOver(input.data, user), "service");
+}
+
+export async function goOffDutyAction(): Promise<Outcome<object>> {
+    return outcome("hospitality.use", async (user) => (await staff.goOffDuty(user), {}), "service");
+}
+
 /** The calling screen's load in one request: which venue, and its numbers. */
 export async function readCallingAction(raw: unknown): Promise<Outcome<{ venueId: string | null; board: CallingBoard }>> {
     const input = callingInput.safeParse(raw);
@@ -201,17 +236,17 @@ export async function readCallingAction(raw: unknown): Promise<Outcome<{ venueId
         if (!venue) return { venueId: null, board: { preparing: [], ready: [] } };
         ownVenue(user, venue.id);
         return { venueId: venue.id, board: await pickup.readCalling(venue.id) };
-    });
+    }, "board");
 }
 
 export async function callOrderAction(raw: unknown): Promise<Outcome<object>> {
     const input = callInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await pickup.callOrder(input.data.orderId, input.data.ready, user), {}));
+    return outcome("hospitality.use", async (user) => (await pickup.callOrder(input.data.orderId, input.data.ready, user), {}), "pickup");
 }
 
 export async function collectOrderAction(raw: unknown): Promise<Outcome<object>> {
     const input = collectInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await pickup.collectOrder(input.data.orderId, input.data.collected, user), {}));
+    return outcome("hospitality.use", async (user) => (await pickup.collectOrder(input.data.orderId, input.data.collected, user), {}), "pickup");
 }

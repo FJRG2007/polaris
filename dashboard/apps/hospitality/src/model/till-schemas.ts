@@ -4,6 +4,7 @@
  */
 
 import { z } from "zod";
+import { TENDER_METHOD } from "./tenders";
 
 const id = z.string().uuid();
 const cents = z.number().int().min(0).max(100_000_000);
@@ -37,7 +38,22 @@ export const discountInput = z.object({
 });
 export type DiscountInput = z.infer<typeof discountInput>;
 
-export const PAYMENT_METHODS = ["cash", "card", "other", "account"] as const;
+export const PAYMENT_METHODS = ["cash", "card", "bizum", "other", "account"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** The message key a stored method is shown with; anything unknown reads as "other". */
+export function methodKey(method: string): PaymentMethod {
+    return (PAYMENT_METHODS as readonly string[]).includes(method) ? (method as PaymentMethod) : "other";
+}
+
+/** Bizum is a Spanish service: offered on a venue in Spain, or one whose country was never set. */
+export function offersBizum(country: string | undefined): boolean {
+    if (!country) return true;
+    return country.toUpperCase().startsWith("ES");
+}
+
+/** A built-in method, or one of the venue's own tenders (`tender:<id>`, checked against the venue on the server). */
+const anyMethod = z.union([z.enum(PAYMENT_METHODS), z.string().regex(TENDER_METHOD).transform((m) => m.toLowerCase())]);
 
 export const payInput = z.object({
     orderId: id,
@@ -46,17 +62,17 @@ export const payInput = z.object({
             z
                 .object({
                     id,
-                    method: z.enum(PAYMENT_METHODS),
+                    method: anyMethod,
                     amount: cents.min(1),
                     tip: cents.default(0),
-                    /** Cash handed over; 0 for card. Never less than what it pays. */
+                    /** Cash (or a tender that gives change) handed over; 0 for card. Never less than what it pays. */
                     tendered: cents.default(0),
                     /** The lines it covers, when the bill is split by item. */
                     lineIds: z.array(id).max(200).default([]),
                     /** The tab it is charged to: set exactly when the method is "account". */
                     accountId: id.nullable().default(null)
                 })
-                .refine((p) => p.method !== "cash" || p.tendered === 0 || p.tendered >= p.amount + p.tip, { path: ["tendered"] })
+                .refine((p) => p.tendered === 0 || (p.method === "cash" || p.method.startsWith("tender:")) && p.tendered >= p.amount + p.tip, { path: ["tendered"] })
                 .refine((p) => (p.method === "account") === (p.accountId !== null), { path: ["accountId"] })
                 .refine((p) => p.method !== "account" || (p.tip === 0 && p.tendered === 0), { path: ["tip"] })
         )
@@ -70,6 +86,7 @@ export const orderOnly = z.object({ orderId: id });
 export const shiftOpenInput = z.object({ venueId: id, float: cents });
 
 export const shiftCloseInput = z.object({ venueId: id, counted: cents });
+export const shiftOnly = z.object({ shiftId: id });
 
 export const accountInput = z.object({
     id,
@@ -86,7 +103,7 @@ export type AccountInput = z.infer<typeof accountInput>;
 export const settleInput = z.object({
     id,
     accountId: id,
-    method: z.enum(["cash", "card"]),
+    method: z.enum(["cash", "card", "bizum"]),
     amount: cents.min(1)
 });
 export type SettleInput = z.infer<typeof settleInput>;
@@ -115,16 +132,21 @@ export const refundInput = z
     .object({
         id,
         orderId: id,
-        method: z.enum(["cash", "card", "other", "account"]),
+        method: anyMethod,
         /** The tab it comes off: set exactly when the method is "account". */
         accountId: id.nullable().default(null),
-        amount: cents.min(1),
+        /** What is given back of the sale; 0 when only the tip goes back. */
+        amount: cents,
+        /** The tip given back with it, never more than was tipped that way. */
+        tip: cents.default(0),
         lineIds: z.array(id).max(200).default([]),
         reason: approvalReason,
         pin: approvalPin,
         offlineAt
     })
-    .refine((r) => (r.method === "account") === (r.accountId !== null), { path: ["accountId"] });
+    .refine((r) => (r.method === "account") === (r.accountId !== null), { path: ["accountId"] })
+    .refine((r) => r.amount + r.tip > 0, { path: ["amount"] })
+    .refine((r) => r.lineIds.length === 0 || r.amount > 0, { path: ["lineIds"] });
 export type RefundInput = z.infer<typeof refundInput>;
 
 /** A paid check opened again: its money given back, its lines on a new check (`newOrderId`, the device's). */

@@ -98,7 +98,7 @@ export type HandoverTarget = z.infer<typeof handoverTarget>;
 export const handoverInput = z.object({ venueId: id, orderIds: z.array(id).min(1).max(500), to: handoverTarget });
 export type HandoverInput = z.infer<typeof handoverInput>;
 
-export const moveInput = z.object({ orderId: id, tableId: id, version });
+export const moveInput = z.object({ orderId: id, tableId: id, version, confirmed: z.boolean().optional() });
 
 export const splitInput = z.object({
     orderId: id,
@@ -167,5 +167,14 @@ export const managerInput = z.object({
     role: z.enum(PIN_ROLES).default("manager")
 });
 export type ManagerInput = z.infer<typeof managerInput>;
+
+/** Someone who serves on a shared device; the PIN is optional (only the pin mode asks for it). */
+export const staffInput = z.object({
+    venueId: id,
+    name: z.string().trim().min(1).max(60),
+    role: z.enum(PIN_ROLES).default("waiter"),
+    pin: managerPin.refine((p) => weakPin(p) === false).optional()
+});
+export type StaffInput = z.infer<typeof staffInput>;
 
 export const managerOnly = z.object({ venueId: id, id });

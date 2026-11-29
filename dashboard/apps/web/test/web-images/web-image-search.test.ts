@@ -9,15 +9,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const network = vi.hoisted(() => ({
     fetched: [] as string[],
-    answer: (_address: string): Response | null => null
+    answer: (_address: string, _headers: Record<string, string>): Response | null => null
 }));
 
 vi.mock("undici", () => ({
     Agent: class {},
-    fetch: async (input: URL | string) => {
+    fetch: async (input: URL | string, init?: { headers?: Record<string, string> }) => {
         const address = String(input);
         network.fetched.push(address);
-        const canned = network.answer(address);
+        const canned = network.answer(address, init?.headers ?? {});
         if (!canned) throw new Error("nothing there");
         return canned;
     }
@@ -198,6 +198,27 @@ describe("asking the index", () => {
 });
 
 describe("the bytes", () => {
+    // BUG-0120: Openverse's thumbnail endpoint answers `Accept: image/*` with
+    // 406, and Flickr's image host answers a crawler-named agent with 403 -
+    // between them, a blank grid and an "could not fetch" on every choice.
+    it("reaches hosts that refuse a bare image/* accept or a crawler's name", async () => {
+        const strict = (headers: Record<string, string>, ok: Response) =>
+            headers.accept === "image/*"
+                ? new Response("{}", { status: 406, headers: { "content-type": "application/json" } })
+                : /bot/i.test(headers["user-agent"] ?? "")
+                  ? new Response("no", { status: 403, headers: { "content-type": "text/html" } })
+                  : ok;
+        network.answer = (address, headers) =>
+            isSearch(address)
+                ? json({ results: [openverseResult()], page_count: 1 })
+                : address.endsWith("/thumb/") || address.startsWith("https://live.staticflickr.com/")
+                  ? strict(headers, image(PNG))
+                  : null;
+        await searchWebImages("beer", 1, true);
+        expect((await webImageBytes(`ov:${ID}`, "thumb"))?.type).toBe("image/png");
+        expect((await webImageBytes(`ov:${ID}`, "full"))?.type).toBe("image/png");
+    });
+
     it("serves a thumbnail by the bytes' own type, fetched once for every reader", async () => {
         network.answer = (address) =>
             isSearch(address)

@@ -22,10 +22,15 @@ import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
 import { audit, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
 import * as events from "./events";
+import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
+import { repriceOrder } from "./pricing";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
+import { givesChange, readTenders, tenderOf } from "../model/tenders";
+import { tenderRules, venueTenders } from "./tenders";
+import { printShift, quietly, type PrintOutcome } from "./printing";
 import type { CashMoveInput, DiscountInput, PayInput } from "../model/till-schemas";
 
 export interface KitchenTicket {
@@ -170,7 +175,7 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
 export async function setDiscount(input: DiscountInput, actor: Actor, approve: ApproveDiscount): Promise<void> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: input.orderId },
-        select: { venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { id: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true } } }
+        select: { venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { id: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true, promoOff: true, surcharge: true } } }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
@@ -193,6 +198,8 @@ export async function setDiscount(input: DiscountInput, actor: Actor, approve: A
         } else {
             await tx.hospitalityOrder.update({ where: { id: input.orderId }, data: { discount } });
         }
+        // A line with a discount of its own takes no offer: the offers are worked out again.
+        await repriceOrder(tx, input.orderId);
         await audit(tx, actor, { venueId: order.venueId, orderId: input.orderId, subjectId: input.lineId, kind: "order.discount", payload: { discount: value, approvedBy } });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
@@ -215,7 +222,16 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
     if (head.status === "void") throw new HospitalityRefusal("orders.closed");
     const shift = await openShift(head.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { ticketPrefix: true, cashRoundingCents: true, freeAfterPaying: true } });
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: head.venueId }, select: { ticketPrefix: true, cashRoundingCents: true, freeAfterPaying: true, tenders: true } });
+    // A venue tender must be this venue's and still offered; only cash and a tender that gives change are handed over for more.
+    const tenders = readTenders(venue?.tenders);
+    for (const p of input.payments) {
+        if (p.method.startsWith("tender:")) {
+            const tender = tenderOf(p.method, tenders);
+            if (!tender || tender.archived) throw new HospitalityRefusal("till.tenderGone");
+        }
+        if (p.tendered > 0 && !givesChange(p.method, tenders)) throw new HospitalityRefusal("till.noChange");
+    }
     const year = new Date().getFullYear();
     const result = await prisma.$transaction(async (tx) => {
         // A payment already stored (a retry, a queue replayed) answers what it did, before any lock.
@@ -229,7 +245,8 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
         const totals = orderTotals(
             order.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) })),
             readDiscount(order.discount),
-            order.taxIncluded
+            order.taxIncluded,
+            order.serviceBp
         );
         const paidBefore = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
         // Cash rounding is worked out here, never taken from the device: only a cash
@@ -302,7 +319,8 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
     const totals = orderTotals(
         now.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) })),
         readDiscount(now.discount),
-        now.taxIncluded
+        now.taxIncluded,
+        now.serviceBp
     );
     const paid = now.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
     return { closed: now.status === "paid", ticketNo: now.ticketNo, due: now.status === "paid" ? 0 : Math.max(0, totals.total - paid) };
@@ -356,31 +374,35 @@ export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void
     publishHospitalityChange({ venueId: input.venueId, actorId: actor.id, topic: "cash" });
 }
 
-async function reportOf(shift: { id: string; float: number }): Promise<ShiftReport> {
-    const [orders, payments, moves, settlements, refunds, offlineRefused] = await Promise.all([
+async function reportOf(shift: { id: string; float: number; venueId: string }): Promise<ShiftReport> {
+    const [orders, payments, moves, settlements, refunds, offlineRefused, tenders] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } }, take: 10_000 }),
-        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, byName: true, order: { select: { waiterName: true } } } }),
+        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, tendered: true, byName: true, order: { select: { waiterName: true } } } }),
         prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } }),
         prisma.hospitalityAccountSettlement.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true } }),
-        prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, confirmation: true } }),
-        prisma.hospitalityAuditEvent.count({ where: { shiftId: shift.id, kind: "offline.refused" } })
+        prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, confirmation: true } }),
+        prisma.hospitalityAuditEvent.count({ where: { shiftId: shift.id, kind: "offline.refused" } }),
+        venueTenders(shift.venueId)
     ]);
     return shiftReport({
         float: shift.float,
-        payments: payments.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, staff: p.order?.waiterName || p.byName })),
+        drawer: tenderRules(tenders).drawer,
+        payments: payments.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, tendered: p.tendered, staff: p.order?.waiterName || p.byName })),
         moves,
         settlements,
         refunds,
         offlineRefused,
         orders: orders.map((o) => {
             const lines = o.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) }));
-            const totals = orderTotals(lines, readDiscount(o.discount), o.taxIncluded);
+            const totals = orderTotals(lines, readDiscount(o.discount), o.taxIncluded, o.serviceBp);
             return {
                 status: o.status,
                 total: o.total,
                 paid: o.payments.reduce((s, p) => s + p.amount + p.rounding, 0),
                 covers: o.covers,
                 discounts: totals.discounts,
+                promotions: totals.promotions,
+                service: totals.service,
                 taxes: totals.taxes,
                 lines: lines.filter((l) => l.status !== "void").map((l) => ({ name: l.name, quantity: l.quantity, total: lineTotal(l), taxRateBp: l.taxRateBp }))
             };
@@ -395,6 +417,22 @@ export async function xReport(venueId: string) {
     return { shift: { id: shift.id, openedAt: shift.openedAt.toISOString(), openedByName: shift.openedByName, float: shift.float }, report: await reportOf(shift) };
 }
 
+/** The checks still open at a venue and what is left on them: they pass to the next shift. */
+export async function carriedOver(venueId: string): Promise<{ count: number; due: number }> {
+    const open = await prisma.hospitalityOrder.findMany({
+        where: { venueId, status: "open" },
+        select: { discount: true, taxIncluded: true, serviceBp: true, lines: true, payments: { select: { amount: true, rounding: true } } },
+        take: 10_000
+    });
+    let due = 0;
+    for (const o of open) {
+        const lines = o.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
+        const total = orderTotals(lines, readDiscount(o.discount), o.taxIncluded, o.serviceBp).total;
+        due += Math.max(0, total - o.payments.reduce((sum, p) => sum + p.amount + p.rounding, 0));
+    }
+    return { count: open.length, due };
+}
+
 /**
  * The Z report: closes the shift with what was counted (counted blind - the
  * screen never shows the expected figure before the count is entered) and
@@ -404,21 +442,40 @@ export async function xReport(venueId: string) {
 export async function closeShift(venueId: string, counted: number, actor: Actor) {
     const shift = await openShift(venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    const report = await reportOf(shift);
+    const [report, carried] = await Promise.all([reportOf(shift), carriedOver(venueId)]);
     const expected = report.expected;
+    const closedAt = new Date();
     const zNumber = await prisma.$transaction(async (tx) => {
         // Only an open shift closes: a second Z at the same moment is refused (and its number
         // rolled back with it), never a renumbered one. A closed shift is immutable in the database.
         const n = await nextNumber(tx, `${venueId}:z`);
         const closing = await tx.hospitalityShift.updateMany({
             where: { id: shift.id, closedAt: null },
-            data: { closedAt: new Date(), closedById: actor.device ? null : actor.id, closedByName: actor.name, counted, expected, zNumber: n }
+            data: { closedAt, closedById: actor.device ? null : actor.id, closedByName: actor.name, counted, expected, zNumber: n }
         });
         if (closing.count === 0) throw new HospitalityRefusal("till.noShift");
-        await audit(tx, actor, { venueId, shiftId: shift.id, kind: "shift.close", payload: { zNumber: n, counted, expected } });
+        await audit(tx, actor, { venueId, shiftId: shift.id, kind: "shift.close", payload: { zNumber: n, counted, expected, carried } });
         return n;
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "cash" });
     events.shiftClosed(shift.id, venueId, zNumber, counted, expected);
-    return { zNumber, counted, expected, difference: counted - expected, report };
+    void tellZClosed({ venueId, shiftId: shift.id, zNumber, sales: report.sales, counted, expected });
+    const paper = { zNumber, openedAt: shift.openedAt, closedAt, openedByName: shift.openedByName, closedByName: actor.name, counted, expected };
+    // The Z prints as the button says; a printer that is off never undoes the close (the screen offers it again).
+    const printed = await quietly("z report", () => printShift({ venueId, shiftId: shift.id, report, carried, shift: paper }, false));
+    return { shiftId: shift.id, zNumber, counted, expected, difference: counted - expected, report, carried, printed: printed as PrintOutcome | null };
+}
+
+/** A closed shift's Z, printed again (marked as a copy). Another venue's device finds nothing. */
+export async function reprintZ(shiftId: string, actor: Actor): Promise<PrintOutcome> {
+    const shift = await prisma.hospitalityShift.findUnique({ where: { id: shiftId } });
+    if (!shift || !shift.closedAt || shift.zNumber === null || (actor.device && actor.venueId !== shift.venueId)) throw new HospitalityRefusal("till.noShift");
+    const [report, closing] = await Promise.all([
+        reportOf(shift),
+        prisma.hospitalityAuditEvent.findFirst({ where: { shiftId, kind: "shift.close" }, select: { payload: true } })
+    ]);
+    const stored = (closing?.payload as { carried?: { count?: unknown; due?: unknown } } | null)?.carried;
+    const carried = { count: Number(stored?.count) || 0, due: Number(stored?.due) || 0 };
+    const paper = { zNumber: shift.zNumber, openedAt: shift.openedAt, closedAt: shift.closedAt, openedByName: shift.openedByName, closedByName: shift.closedByName, counted: shift.counted ?? 0, expected: shift.expected ?? 0 };
+    return printShift({ venueId: shift.venueId, shiftId, report, carried, shift: paper }, true);
 }

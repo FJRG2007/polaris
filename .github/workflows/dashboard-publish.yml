@@ -291,19 +291,55 @@ jobs:
   # The gates. Skipped when nothing they cover is being rebuilt, which also skips
   # the image jobs that need them - they would have been skipped by their own
   # filter anyway.
-  dashboard-ci:
+  #
+  # Split by what each one covers, so one product's red test holds back only the
+  # images it covers. `dashboard-checks` (typecheck, lint, the packages' tests) and
+  # `dashboard-ci` (the web app's suite) gate the dashboard image; the guard bundles
+  # @polaris/core, so it waits for the first. The standalone apps' suites (the
+  # extension, companion, Stream Deck, site) are in no image and run in
+  # dashboard-ci.yml's own run on main, not here - an extension test held every
+  # image back while they were. Both calls are named `dashboard-ci` so their check
+  # runs keep the `dashboard-ci / ...` names the dashboard's update card reads
+  # (WEB_IMAGE_CHECKS in update-service.ts).
+  #
+  # Each daemon waits only for its own crate: a red test in a device plugin's crate
+  # (polaris-stream100, 2026-11-27) held the host daemon, the tunnel daemon and with
+  # it the dashboard back while the whole workspace was one gate. ci.yml still checks
+  # the whole workspace on main, in its own run.
+  dashboard-checks:
+    name: dashboard-ci
     needs: changes
     if: ${{ needs.changes.outputs.web == 'true' || needs.changes.outputs.extension == 'true' || needs.changes.outputs.guard == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     uses: ./.github/workflows/dashboard-ci.yml
     with:
+      scope: checks
+
+  dashboard-ci:
+    name: dashboard-ci
+    needs: changes
+    if: ${{ needs.changes.outputs.web == 'true' || needs.changes.outputs.extension == 'true' || needs.changes.outputs.guard == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    uses: ./.github/workflows/dashboard-ci.yml
+    with:
+      scope: web
       # The web image builds the same app from the same commit; building it twice
       # proves nothing the image build does not already prove.
       skip_app: true
 
-  rust-ci:
+  rust-ci-hostd:
+    name: rust-ci (hostd)
     needs: changes
-    if: ${{ needs.changes.outputs.hostd == 'true' || needs.changes.outputs.tunnel == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    if: ${{ needs.changes.outputs.hostd == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     uses: ./.github/workflows/ci.yml
+    with:
+      crate: polaris-hostd
+
+  rust-ci-tunnel:
+    name: rust-ci (tunnel)
+    needs: changes
+    if: ${{ needs.changes.outputs.tunnel == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      crate: polaris-tunnel
 
   # Next.js dashboard. amd64 only (the runtime servers are x86). Layer caching in
   # the Dockerfile keeps `npm ci` cached across source-only changes.
@@ -614,7 +650,7 @@ jobs:
   # digests in the registry with no tag pointing at them - unreachable, and cleaned
   # up by ghcr-prune.yml.
   hostd-manifest:
-    needs: [changes, rust-ci, hostd]
+    needs: [changes, rust-ci-hostd, hostd]
     if: ${{ needs.changes.outputs.hostd == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -718,7 +754,7 @@ jobs:
   # published fail here and ask for a new version. ci.yml refuses the same on the
   # pull request.
   tunnel-manifest:
-    needs: [changes, rust-ci, tunnel]
+    needs: [changes, rust-ci-tunnel, tunnel]
     if: ${{ needs.changes.outputs.tunnel == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1208,17 +1244,23 @@ jobs:
   # build does not hold back a web that did.
   #
   # `!cancelled()` rather than `always()`: a cancelled run must leave `latest` where
-  # it is. A skipped dashboard-ci means no image it covers was rebuilt, so this
-  # still runs and names the ones outside its reach (Hytale, camera relay,
-  # vision, face): a run that built them and tagged nothing would read as
-  # published, and the next run would measure past it. A push that only touched
-  # the extension does run dashboard-ci, so this runs and tags nothing - every
-  # step below is guarded on its own image's result, and all of them were skipped.
+  # it is. Otherwise it always runs, and each image waits only for the suites that
+  # cover it (see the gates above): the dashboard and its app bundles for both
+  # dashboard suites, the guard for `dashboard-checks`, every other image for its
+  # own build. A red web test used to skip this whole job, so a camera relay or a
+  # vision worker that built fine was never named either. A skipped suite means no
+  # image it covers was rebuilt. An image held back for its suites turns the
+  # run red (`held-back`), so the next one measures from the last run that
+  # published everything.
   tag:
-    needs: [changes, dashboard-ci, web, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest]
-    if: ${{ !cancelled() && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') }}
+    needs: [changes, dashboard-checks, dashboard-ci, web, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # 'true' when the suites covering that image passed or had nothing to cover.
+      CHECKS_OK: ${{ needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped' }}
+      WEB_OK: ${{ (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') }}
     steps:
       - uses: docker/setup-buildx-action@v4
         with:
@@ -1231,7 +1273,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/checkout@v7
-        if: ${{ needs.web.result == 'success' }}
+        if: ${{ needs.web.result == 'success' && env.WEB_OK == 'true' }}
         with:
           sparse-checkout: dashboard/docker/app-bundles.sh
           sparse-checkout-cone-mode: false
@@ -1242,7 +1284,7 @@ jobs:
       # suites failed. Held back, the job still tags the other images, then fails.
       - name: Check the tunnel daemon the dashboard names
         id: tunnel
-        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' }}
         env:
           MANIFEST: ${{ needs.tunnel-manifest.result }}
           CHANGED: ${{ needs.changes.outputs.tunnel }}
@@ -1260,19 +1302,19 @@ jobs:
       # Before the dashboard: a `latest` that names bundles nobody tagged would
       # lose them to the next prune.
       - name: Tag the app bundles
-        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && steps.tunnel.outputs.ready == 'true' && needs.web.outputs.bundles != '' }}
+        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.web.outputs.bundles != '' }}
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUNDLES: ${{ needs.web.outputs.bundles }}
         run: bash dashboard/docker/app-bundles.sh tag "$BUNDLES"
       - name: Tag the dashboard
-        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && steps.tunnel.outputs.ready == 'true' }}
+        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-dashboard:latest \
             ghcr.io/fjrg2007/polaris-dashboard@${{ needs.web.outputs.digest }}
       - name: Tag the edge guard
-        if: ${{ env.PUBLISH == 'true' && needs.guard.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.guard.result == 'success' && env.CHECKS_OK == 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-edge-guard:latest \
             ghcr.io/fjrg2007/polaris-edge-guard@${{ needs.guard.outputs.digest }}
@@ -1323,6 +1365,26 @@ jobs:
         if: ${{ steps.tunnel.outputs.ready == 'false' }}
         run: exit 1
 
+  # An image that built but was held back for its suites turns the run red here,
+  # in a job of its own rather than inside `tag`: `tag` still names every other
+  # image, and its own result keeps meaning what app-catalog and integrity read
+  # it for.
+  held-back:
+    needs: [web, guard, dashboard-checks, dashboard-ci]
+    if: ${{ !cancelled() && ((needs.web.result == 'success' && !((needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped'))) || (needs.guard.result == 'success' && !(needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the image held back for its suites
+        env:
+          WEB: ${{ needs.web.result }}
+          GUARD: ${{ needs.guard.result }}
+          CHECKS: ${{ needs.dashboard-checks.result }}
+          SUITE: ${{ needs.dashboard-ci.result }}
+        run: |
+          echo "::error::built but not tagged, because a suite covering it failed (web image $WEB, edge guard $GUARD; dashboard-checks $CHECKS, web suite $SUITE)"
+          exit 1
+
   # The integrity manifest and the image, signed with keyless cosign under this
   # workflow's GitHub identity - each signature written to the public Rekor log -
   # and the manifest published on the `integrity` branch as
@@ -1338,8 +1400,8 @@ jobs:
   # Only after `tag`: a catalogue naming a bundle nothing tagged would point at a
   # blob ghcr-prune.yml deletes. From main alone, like the images.
   app-catalog:
-    needs: [web, tag]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.web.result == 'success' && needs.tag.result == 'success' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+    needs: [web, tag, dashboard-checks, dashboard-ci]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.web.result == 'success' && needs.tag.result == 'success' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1379,8 +1441,8 @@ jobs:
           gh release upload app-catalog -R "$GITHUB_REPOSITORY" --clobber catalog.json.sig
 
   integrity:
-    needs: [web, tag]
-    if: ${{ !cancelled() && needs.web.result == 'success' && needs.tag.result == 'success' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+    needs: [web, tag, dashboard-checks, dashboard-ci]
+    if: ${{ !cancelled() && needs.web.result == 'success' && needs.tag.result == 'success' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

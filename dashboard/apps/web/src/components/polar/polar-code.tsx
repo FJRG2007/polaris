@@ -44,7 +44,7 @@ import {
 } from "@/lib/polar/agents/code-sources";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
 import { neighbourSession, useCodeKeys, useStopTwice } from "@/components/polar/polar-code-keys";
-import { useCodeSteps, useCodeTheme } from "@/components/polar/polar-display";
+import { runConfigCommand, useCodeSteps, useCodeTheme, useWorkflowSettings } from "@/components/polar/polar-display";
 import { CodeStepCard, CodeStepGroup, StepsOffer, StepsToggle, stepLine, stepsSummary } from "@/components/polar/code-steps-view";
 import { DEFAULT_CODE_STEP_VIEW, groupSteps } from "@/lib/polar/code-steps";
 import { CodeAccountSwitch } from "@/components/polar/code-account-switch";
@@ -63,6 +63,9 @@ import { ThinkingOrb } from "@/components/polar/motion/thinking-orb";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useDisplayFormat } from "@/components/display-format";
 import { Button, cn, CopyIcon, SegmentedControl, useCopied, useToast } from "@polaris/ui";
+import { useRouter } from "next/navigation";
+import * as settingsPath from "@/lib/polar/settings-path";
+import * as subagentSizing from "@/lib/polar/subagents/sizing";
 import { ConversationEmptyState } from "@/components/polar/elements/conversation";
 import { PolarThreadFrame, PolarWelcome } from "@/components/polar/polar-layout";
 import { Suggestion, Suggestions } from "@/components/polar/elements/suggestion";
@@ -1033,6 +1036,8 @@ function CodeStart({
     fullPage: boolean;
 }) {
     const t = useTranslations("polar");
+    const router = useRouter();
+    const configToast = useToast();
     const inputId = useId();
     // Chat's draft when there is one to share, so text typed before switching
     // between Chat and Code is still there after.
@@ -1128,6 +1133,13 @@ function CodeStart({
             if (command === "help") return setPrompt("/");
             if (command === "resume") return onHistory();
             if (command === "model") return setModelOpen(true);
+            if (command === "config") {
+                return void runConfigCommand(rest, t as never).then((done) =>
+                    done.kind === "open"
+                        ? settingsPath.openFromChat((href) => router.push(href), "agents")
+                        : configToast.show({ title: done.text })
+                );
+            }
             if (command === "clear") {
                 setIssue(null);
                 setSkill(null);
@@ -1575,6 +1587,8 @@ function CodeThread({
     onKeysHelp: () => void;
 }) {
     const t = useTranslations("polar");
+    const router = useRouter();
+    const workflowSettings = useWorkflowSettings();
     const inputId = useId();
     const [modelOpen, setModelOpen] = useState(false);
     const stopKey = useStopTwice();
@@ -1852,6 +1866,13 @@ function CodeThread({
         if (command === "exit") return endSession();
         // The CLI holds this conversation: a side question would be a turn in it.
         if (command === "btw") return setInfo(t("slash.code.btwHere"));
+        if (command === "config") {
+            return void runConfigCommand(rest, t as never).then((done) =>
+                done.kind === "open"
+                    ? settingsPath.openFromChat((href) => router.push(href), "agents")
+                    : setInfo(done.text)
+            );
+        }
         if (command === "memory") {
             if (!thread?.view.repoFullName) return setInfo(t("slash.code.memoryNone"));
             return setMemoryOpen(true);
@@ -2108,13 +2129,28 @@ function CodeThread({
         });
     };
 
+    // The subagents the last prompt started, against what it allows: a
+    // number typed in it, else the person's size guideline (`sizing.ts`).
+    const lastPrompt = thread ? [...thread.entries].reverse().find((entry) => entry.type === "message" && entry.role === "user") : undefined;
+    const promptSince = lastPrompt ? Date.parse(lastPrompt.at) : 0;
+    const agentCounter =
+        thread && (thread.subagents ?? []).length > 0
+            ? subagentSizing.agentCounter(thread.subagents, {
+                  ...subagentSizing.effectiveBudget({
+                      prompt: lastPrompt?.text ?? "",
+                      setting: workflowSettings.workflowSize
+                  }),
+                  since: Number.isFinite(promptSince) ? promptSince : 0
+              })
+            : null;
     // The status line, from what the session reported.
     const statusParts = codeStatus.codeStatusParts({
         model: thread?.model ?? null,
         effort: view?.effort ?? null,
         context: thread?.context ?? null,
         costUsd: view?.usage?.costUsd ?? null,
-        branch: session?.branch ?? ""
+        branch: session?.branch ?? "",
+        agents: agentCounter
     });
 
     /** Take this session out of the queue it is waiting in. */
@@ -2376,7 +2412,10 @@ function CodeThread({
                 }}
             />
             </div>
-            <CodeStatusLine parts={statusParts} />
+            <CodeStatusLine
+                parts={statusParts}
+                onStopAll={live && thread?.canManage && canPrompt ? stopTurn : null}
+            />
             {error ? (
                 <Notice error>{error}</Notice>
             ) : stopKey.armed ? (

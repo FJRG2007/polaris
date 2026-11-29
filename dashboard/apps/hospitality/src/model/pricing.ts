@@ -34,6 +34,10 @@ export interface PricedLine {
     readonly modifiers?: readonly PricedModifier[] | null;
     readonly discount?: Discount | null;
     readonly status?: string;
+    /** What a promotion takes off the line (lib/pricing works it out). */
+    readonly promoOff?: number | null;
+    /** The area surcharge on the whole line, added after every discount. */
+    readonly surcharge?: number | null;
 }
 
 /** Half away from zero, the way a till rounds. */
@@ -52,7 +56,7 @@ export function discountOf(gross: number, discount: Discount | null | undefined)
 }
 
 /** Price of one unit with its modifiers. */
-export function unitWithModifiers(line: PricedLine): number {
+export function unitWithModifiers(line: Pick<PricedLine, "unitPrice" | "modifiers">): number {
     return line.unitPrice + (line.modifiers ?? []).reduce((sum, m) => sum + m.price, 0);
 }
 
@@ -60,10 +64,21 @@ export function lineGross(line: PricedLine): number {
     return unitWithModifiers(line) * line.quantity;
 }
 
+/** What the line's own discount and its promotion take off, never more than the line. */
+export function lineOff(line: PricedLine): number {
+    if (line.status === "void") return 0;
+    const gross = Math.max(0, lineGross(line));
+    const own = discountOf(gross, line.discount);
+    return own + Math.min(Math.max(0, Math.round(line.promoOff ?? 0)), gross - own);
+}
+
+export function lineSurcharge(line: PricedLine): number {
+    return line.status === "void" ? 0 : Math.max(0, Math.round(line.surcharge ?? 0));
+}
+
 export function lineTotal(line: PricedLine): number {
     if (line.status === "void") return 0;
-    const gross = lineGross(line);
-    return gross - discountOf(gross, line.discount);
+    return lineGross(line) - lineOff(line) + lineSurcharge(line);
 }
 
 /** Splits `total` into parts proportional to `weights`, adding back to `total`. */
@@ -111,8 +126,14 @@ export interface OrderTotals {
     readonly subtotal: number;
     /** What the order's own discount takes off. */
     readonly orderDiscount: number;
-    /** Every discount, line and order, together. */
+    /** Every discount, line, promotion and order, together. */
     readonly discounts: number;
+    /** What promotions took off (part of `discounts`). */
+    readonly promotions: number;
+    /** Area surcharges on the lines (part of `subtotal`). */
+    readonly surcharges: number;
+    /** The service charge, added after the order's discount. */
+    readonly service: number;
     readonly total: number;
     /** The tax in `total`, per rate, highest rate first. */
     readonly taxes: readonly TaxShare[];
@@ -135,18 +156,24 @@ export function taxOn(base: number, rateBp: number): number {
  * The order's totals. `taxIncluded` is the order's own (copied from its venue
  * when it was opened), so changing the venue later never changes an open check.
  */
-export function orderTotals(lines: readonly PricedLine[], discount?: Discount | null, taxIncluded = true): OrderTotals {
+export function orderTotals(lines: readonly PricedLine[], discount?: Discount | null, taxIncluded = true, serviceBp = 0): OrderTotals {
     const live = lines.filter((line) => line.status !== "void");
     const totals = live.map(lineTotal);
     const subtotal = totals.reduce((a, b) => a + b, 0);
     const orderDiscount = discountOf(subtotal, discount);
-    const lineDiscounts = live.reduce((sum, line) => sum + (lineGross(line) - lineTotal(line)), 0);
-    // The order discount comes off each line in proportion, so the tax of each
-    // rate is worked out on what was actually charged at that rate.
+    const lineDiscounts = live.reduce((sum, line) => sum + lineOff(line), 0);
+    const promotions = live.reduce((sum, line) => sum + (lineOff(line) - discountOf(Math.max(0, lineGross(line)), line.discount)), 0);
+    const surcharges = live.reduce((sum, line) => sum + lineSurcharge(line), 0);
+    const service = Math.max(0, roundCents(((subtotal - orderDiscount) * Math.min(Math.max(Math.round(serviceBp), 0), 10_000)) / 10_000));
+    // The order discount comes off each line in proportion, and the service charge
+    // goes on each in proportion, so the tax of each rate is worked out on what was
+    // actually charged at that rate.
     const off = allocate(orderDiscount, totals);
+    const charged = totals.map((x, i) => x - (off[i] ?? 0));
+    const on = allocate(service, charged);
     const byRate = new Map<number, number>();
     live.forEach((line, i) => {
-        byRate.set(line.taxRateBp, (byRate.get(line.taxRateBp) ?? 0) + (totals[i] ?? 0) - (off[i] ?? 0));
+        byRate.set(line.taxRateBp, (byRate.get(line.taxRateBp) ?? 0) + (charged[i] ?? 0) + (on[i] ?? 0));
     });
     const taxes = [...byRate.entries()]
         .filter(([, amount]) => amount !== 0)
@@ -157,7 +184,10 @@ export function orderTotals(lines: readonly PricedLine[], discount?: Discount | 
         subtotal,
         orderDiscount,
         discounts: lineDiscounts + orderDiscount,
-        total: subtotal - orderDiscount + added,
+        promotions,
+        surcharges,
+        service,
+        total: subtotal - orderDiscount + service + added,
         taxes,
         taxIncluded
     };

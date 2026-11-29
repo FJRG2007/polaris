@@ -88,8 +88,13 @@ export const keysBody = z.discriminatedUnion("op", [
         ksfVersion: z.union([z.literal(1), z.literal(2)]),
         startLoginRequest: opaqueMessage
     }),
-    // Quorum recovery (recovery-service.ts): keep the shares current, raise a
-    // request, approve one as a custodian, close one.
+    // The personal recovery kit: the account key sealed under the owner's own
+    // recovery code (chat-crypto `recovery-code`), stored and handed back to
+    // that account only. Replacing it is what retires the previous code.
+    z.object({ op: z.literal("put-recovery-code"), akVersion, envelope: lockEnvelope }),
+    z.object({ op: z.literal("recovery-code-envelope") }),
+    // Retired: organisation (quorum) recovery. Still parsed so an older tab
+    // gets a plain "retired" answer instead of "invalid"; never served.
     z.object({ op: z.literal("recovery-state") }),
     z.object({
         op: z.literal("put-recovery-shares"),

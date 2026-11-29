@@ -9,6 +9,7 @@
 
 import { Prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
+import type { DeviceRole } from "../model/device-roles";
 
 export interface Actor {
     readonly id: string;
@@ -17,6 +18,10 @@ export interface Actor {
     readonly device?: boolean;
     /** The one venue a linked device may touch. */
     readonly venueId?: string;
+    /** What a linked device is for (`model/device-roles`). */
+    readonly role?: DeviceRole;
+    /** The staff profile serving on a shared device, when the venue asks who is serving. */
+    readonly staffId?: string;
 }
 
 /**

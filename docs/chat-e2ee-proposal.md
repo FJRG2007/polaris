@@ -2,6 +2,8 @@
 
 Fecha: 2026-11-21. Estado: propuesta; la fase 0 está hecha ([chat-e2ee-phase0.md](chat-e2ee-phase0.md)). Sustituye a la v1 de este mismo archivo (historial de git). Las afirmaciones sobre otros productos llevan la fuente entre corchetes `[n]`; las fuentes 1-57 son las de la v1 y se mantienen con el mismo número, las nuevas van de la 58 en adelante. Lo que es deducción o estimación propia aparece marcado como tal.
 
+> **2026-11-29: la recuperación de la organización (`ORK`, custodios, quórum) se eliminó** (VULN-0056): nadie salvo los participantes de una conversación puede leerla. Lo que este documento dice de `ORK` queda como historia del diseño; la vía de vuelta es el kit de recuperación personal ([chat-e2ee-mls.md](chat-e2ee-mls.md), "Recovery").
+
 Requisitos del propietario que fija esta versión:
 
 1. El usuario no nota nada salvo que sus datos están más seguros: sin interruptor, sin ceremonia de clave de recuperación en el camino normal, sin etiqueta beta, misma velocidad, mismas funciones. Vale para quien solo usa la web (cualquier navegador, ventanas privadas, ordenadores compartidos) y para escritorio, Android e iOS.
