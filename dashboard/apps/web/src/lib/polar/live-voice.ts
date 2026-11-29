@@ -30,14 +30,14 @@ import { z } from "zod";
  *   browser opens `BidiGenerateContentConstrained` over a WebSocket with it and
  *   carries 16 kHz PCM in and 24 kHz PCM out itself; the server says
  *   `interrupted` when you talk over it, and function calling is supported.
- *
- * Researched, not wired yet: ElevenLabs Agents. A call opens on a signed URL
- * for an agent stored on the account; the key can make one
- * (`POST /v1/convai/agents/create`, `ask_polar` as a client tool) and find it
- * again (`GET /v1/convai/agents?search=`), so it needs no setup by the person,
- * but its socket protocol needs a client of its own.
+ * - ElevenLabs Agents (`elevenlabs`): a call opens on a signed URL for an
+ *   agent stored on the account, which the key sets up the first time
+ *   (`elevenlabs-live.ts`), so it needs no setup by the person; the browser
+ *   carries PCM over the socket itself (`elevenlabs-live-link.ts`), the server
+ *   says `interruption` when you talk over it, and `ask_polar` is a client tool.
+ *   Last: its key is a speech key, never the provider of the chat's model.
  */
-export const LIVE_VOICE_PROVIDERS = ["openai", "google-ai"] as const;
+export const LIVE_VOICE_PROVIDERS = ["openai", "google-ai", "elevenlabs"] as const;
 export type LiveVoiceProvider = (typeof LIVE_VOICE_PROVIDERS)[number];
 
 /**
@@ -81,7 +81,11 @@ export type GeminiLiveSetup = Record<string, unknown> & { model: string };
 /** What opening a live call answers: which provider, and how to connect. */
 export type LiveGrant =
     | { provider: "openai"; value: string; expiresAt: number }
-    | { provider: "google-ai"; token: string; setup: GeminiLiveSetup; expiresAt: number };
+    | { provider: "google-ai"; token: string; setup: GeminiLiveSetup; expiresAt: number }
+    /** The socket address with its one-conversation signature, and what the
+     *  call overrides on the stored agent: its instructions, and its language
+     *  (an ISO 639-1 code) when the locale names one. */
+    | { provider: "elevenlabs"; signedUrl: string; prompt: string; language: string | null; expiresAt: number };
 
 /** Longest line of a live call saved into the thread. */
 export const LIVE_LINE_MAX = 8_000;
