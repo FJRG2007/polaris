@@ -1108,7 +1108,8 @@
             "passkey": "Passkey",
             "emailLink": "Email link",
             "qrCode": "QR code",
-            "sso": "Single sign-on"
+            "sso": "Single sign-on",
+            "addressHandoff": "Moved from another address"
         },
         "secondFactors": {
             "totp": "Authenticator app",
@@ -1135,6 +1136,7 @@
         "unknownLocation": "Unknown location",
         "scannedBy": "Code scanned by",
         "allowedBy": "Allowed by",
+        "movedFrom": "Moved from",
         "thisDevice": "This device",
         "thisComputer": "This computer",
         "machineHint": "The computer this runs on",

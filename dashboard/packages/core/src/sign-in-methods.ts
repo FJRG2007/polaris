@@ -21,8 +21,15 @@
 
 import { CONNECTION_PROVIDERS, type ConnectionProviderSlug } from "./connection-providers.js";
 
-/** The ways in that Polaris itself proves. */
-const OWN_SIGN_IN_METHODS = ["password", "passkey", "email-link", "qr-code", "sso"] as const;
+/**
+ * The ways in that Polaris itself proves.
+ *
+ * `address-handoff` is a session carried to another address of the same Polaris
+ * (the public domain to the local one, when the internet drops) by a ticket the
+ * session already signed in there asked for. It proves nothing new: it is the
+ * same person, on the same device, still signed in the way that session was.
+ */
+const OWN_SIGN_IN_METHODS = ["password", "passkey", "email-link", "qr-code", "sso", "address-handoff"] as const;
 
 /**
  * How the account was identified. A linked outside account is one of these too,
@@ -70,6 +77,7 @@ export const SIGN_IN_METHOD_LABELS: Record<SignInMethod, string> = {
     "email-link": "Email link",
     "qr-code": "QR code",
     sso: "Single sign-on",
+    "address-handoff": "Moved from another address",
     ...(Object.fromEntries(
         CONNECTION_PROVIDERS.map((provider) => [provider.slug, provider.name])
     ) as Record<ConnectionProviderSlug, string>)
