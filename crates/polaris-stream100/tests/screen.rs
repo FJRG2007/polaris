@@ -619,9 +619,18 @@ fn a_second_page_is_marked_under_the_bars_with_the_page_shown_lit() {
     let (left, right) = ((233, 262), (247, 262));
     assert_ne!(pixel(&first, left.0, left.1), background);
     assert_ne!(pixel(&first, right.0, right.1), background);
-    assert_ne!(pixel(&first, left.0, left.1), pixel(&first, right.0, right.1));
-    assert_eq!(pixel(&first, left.0, left.1), pixel(&second, right.0, right.1));
-    assert_eq!(pixel(&first, right.0, right.1), pixel(&second, left.0, left.1));
+    assert_ne!(
+        pixel(&first, left.0, left.1),
+        pixel(&first, right.0, right.1)
+    );
+    assert_eq!(
+        pixel(&first, left.0, left.1),
+        pixel(&second, right.0, right.1)
+    );
+    assert_eq!(
+        pixel(&first, right.0, right.1),
+        pixel(&second, left.0, left.1)
+    );
     // Only the marker differs from the page without one.
     for y in 0..256 {
         for x in 0..WIDTH {

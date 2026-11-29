@@ -837,8 +837,18 @@ fn page_mark(canvas: &mut Canvas<'_>, mark: PageMark) {
     let left = (WIDTH - span) / 2;
     let top = BAR_TOP + BAR_HEIGHT + (HEIGHT - BAR_TOP - BAR_HEIGHT - PAGE_DOT) / 2;
     for dot in 0..count {
-        let role = if dot == usize::from(mark.index) { FILL } else { TRACK };
-        canvas.rect(left + dot * (PAGE_DOT + PAGE_GAP), top, PAGE_DOT, PAGE_DOT, role);
+        let role = if dot == usize::from(mark.index) {
+            FILL
+        } else {
+            TRACK
+        };
+        canvas.rect(
+            left + dot * (PAGE_DOT + PAGE_GAP),
+            top,
+            PAGE_DOT,
+            PAGE_DOT,
+            role,
+        );
     }
 }
 

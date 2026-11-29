@@ -315,7 +315,10 @@ fn page_json(mark: screen::PageMark) -> Option<serde_json::Value> {
     let mut slots = serde_json::Map::new();
     if mark.index == 1 {
         for index in 1..=4 {
-            slots.insert(format!("button{index}"), format!("page2Button{index}").into());
+            slots.insert(
+                format!("button{index}"),
+                format!("page2Button{index}").into(),
+            );
             slots.insert(format!("press{index}"), format!("page2Press{index}").into());
         }
     }
