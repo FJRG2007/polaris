@@ -107,6 +107,7 @@ import {
 import * as polls from "./shared-polls";
 import { readHostRows, readHostVersion, type HostRow, type SearchHost } from "@/lib/search/search-host";
 import { usePluginEntries } from "@/lib/search/use-plugin-entries";
+import { useCurrencyRates } from "@/lib/search/use-currency-rates";
 import { keepUnlockProofs } from "@/app/(app)/chat/lock-session";
 import { openLockedChatsAction, searchLockAction } from "@/app/(app)/chat/lock-actions";
 import { maybeLockCode, revealLockedChats } from "@/app/(app)/chat/lock-reveal";
@@ -797,13 +798,36 @@ export function CommandPalette({
         [scope, query, appKey]
     );
 
-    // "2 * (3 + 4)", "539€ + 21%": answered as it is typed, and Enter copies the
-    // answer. Never inside a command, where what is typed is a search of that one thing.
-    const calculation = useMemo(() => (scope ? null : core.calculation(query)), [scope, query]);
-    const answer = useMemo(
-        () => (calculation === null ? null : core.formatCalculation(calculation, locale)),
-        [calculation, locale]
+    // "2 * (3 + 4)", "539€ + 21%", "5 km in mi", "time in tokyo": answered as it
+    // is typed, and Enter puts the answer in place. Never inside a command, where
+    // what is typed is a search of that one thing.
+    const readerZone =
+        display.preferences.timeZone && display.preferences.timeZone !== core.AUTOMATIC_TIME_ZONE
+            ? display.preferences.timeZone
+            : undefined;
+    const [wantsRates, setWantsRates] = useState(false);
+    const rates = useCurrencyRates(wantsRates);
+    const calculation = useMemo(
+        () =>
+            scope
+                ? null
+                : core.calculation(query, { locale, now: Date.now(), timeZone: readerZone, rates }),
+        [scope, query, locale, readerZone, rates]
     );
+    // Rates are asked for once money is typed, never for a search without it.
+    useEffect(() => {
+        if (calculation !== null && (calculation.currency !== null || calculation.unavailable)) setWantsRates(true);
+    }, [calculation]);
+    const answer = useMemo(() => {
+        if (calculation === null) return null;
+        if (calculation.unavailable) {
+            return t("search.calculationRateMissing", {
+                from: calculation.from ?? "",
+                to: calculation.currency ?? ""
+            });
+        }
+        return core.formatCalculation(calculation, locale);
+    }, [calculation, locale, t]);
 
     // The answer drawn after what is typed, in the field itself. It is hidden,
     // not removed, when it does not fit, so measuring it never flips it back.
@@ -1055,8 +1079,14 @@ export function CommandPalette({
     /** The answer takes the place of the sum, caret at the end, to go on working
      *  with it. The field keeps focus, so a phone keeps its keyboard up. */
     function applyCalculation(result: core.Calculation): void {
-        // Money stays money, so "652.19 EUR - 10%" goes on in euros.
-        const digits = core.calculationText(result.value, result.currency);
+        // Nothing to go on working with: a missing rate, or a moment, which is copied instead.
+        if (result.unavailable) return;
+        if (result.time) {
+            copyCalculation(result);
+            return;
+        }
+        // Money stays money, so "652.19 EUR - 10%" goes on in euros; "3.1 mi" stays miles.
+        const digits = core.calculationCopy(result, locale);
         const text = result.currency === null ? digits : `${digits} ${result.currency}`;
         setQuery(text);
         setActive(0);
@@ -1068,7 +1098,19 @@ export function CommandPalette({
     /** Put the answer on the clipboard, and say so - or that it could not be. The
      *  panel stays open: copying is a side step, not the end of the sum. */
     function copyCalculation(result: core.Calculation): void {
-        const text = core.calculationText(result.value, result.currency);
+        const text = core.calculationCopy(result, locale);
+        if (!text) return;
+        // A copied answer joins the recent searches, with its result, so it can
+        // be found again and worked out anew (Raycast's calculator history).
+        if (trimmed) {
+            remember({
+                kind: "query",
+                scope: null,
+                term: trimmed.slice(0, core.SEARCH_TERM_MAX),
+                label: `${trimmed} = ${core.formatCalculation(result, locale)}`.slice(0, 200),
+                href: null
+            });
+        }
         void navigator.clipboard
             .writeText(text)
             .then(() =>
@@ -1330,7 +1372,7 @@ export function CommandPalette({
                     ) : null
                 }
                 overlay={
-                    answer !== null ? (
+                    answer !== null && !calculation?.unavailable ? (
                         <div
                             ref={ghostRef}
                             aria-hidden="true"
