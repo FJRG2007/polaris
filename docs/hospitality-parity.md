@@ -172,3 +172,28 @@ Numier describes them publicly; nothing of its code or wording is used.
 | Card terminals: Redsys, Dojo | Card payment sent to the terminal, result back on the order | planned, needs each provider's integration and a terminal to test against |
 | CoverManager | Reservations | planned (M6 reservations; CoverManager sync after) |
 | Gstock | Stock and purchasing | planned (A4 suppliers / M8 stock; Gstock sync after) |
+
+## Loss prevention (staff fraud)
+
+Most of a restaurant's shrinkage is internal. What the products above and
+exception-reporting tools watch, and where Polaris stands. Legal frame in
+Spain: Ley 11/2021 (art. 29.2.j and 201 bis of the Ley General Tributaria)
+bans billing software that lets records be altered or deleted without a
+trace ("software de doble uso"); RD 1007/2023 and Orden HAC/1177/2024
+(Verifactu) chain each invoicing record to the previous one by a SHA-256 hash.
+
+| Control | Seen in | Polaris |
+| --- | --- | --- |
+| Append-only audit trail, nothing editable or deletable | To, Sq, Ls, Rv | done - database trigger refuses updates and deletes |
+| Tamper-evident hash chain over that trail, checked on demand | Verifactu software | done - per venue, `Record integrity` in venue settings; offline steps are chained on arrival with their own time |
+| Manager PIN for voids after send, refunds, reopens, walk-outs | To, Sq, Ls, Rv, TB | done |
+| Discount and comp caps per role, PIN above the cap | To, Sq, Ls | done |
+| Second person: nobody approves a step on their own check | To (manager approval), LP vendors | done - `Second person approves`, on by default |
+| No-sale drawer open with reason and manager | To, Sq, Ls | done - recorded, printed and on the drawer |
+| Ordered vs charged per waiter (sent to the kitchen, not paid) | LP vendors, To void reports | done - in the exceptions report |
+| Blind cash count at close, variance per person | To, Sq, Ls | done - count is blind on screen; variance per closer, flagged past the tolerance |
+| Exceptions report per person with outliers against the venue's own baseline | To, Sq, LP vendors | done - last shift / 24 h / 7 d / 28 d, flagged at `outlierFactor` x the venue's last 28 days |
+| Bell to managers when a shift closes with something flagged | LP vendors | done |
+| Price override by staff | To, Sq | no - staff cannot change a price; area prices are manager-only |
+| Training mode | To, Sq | no - not offered, so it cannot be abused |
+| Per-employee cash drawer | To, Sq | partial - one drawer per shift and area; variance goes to whoever closed it |
