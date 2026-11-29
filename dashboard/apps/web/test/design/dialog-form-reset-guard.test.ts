@@ -64,8 +64,10 @@ function nameOf(sf: ts.SourceFile, n: ts.FunctionLikeDeclaration): string {
     return parent && ts.isVariableDeclaration(parent) ? parent.name.getText(sf) : "";
 }
 
+// The identifier itself, not a property of the same name: `renaming.name` is
+// not the `name` state, while a spread (`...name`) still is.
 const mentions = (text: string, id: string) =>
-    new RegExp(`\\b${id.replace(/\$/g, "\\$")}\\b`).test(text);
+    new RegExp(`(?<![\\w$])(?<!(?<!\\.\\.)\\.)${id.replace(/\$/g, "\\$")}(?![\\w$])`).test(text);
 
 /** The expression a dialog is open on: its `open` prop, or the condition it is rendered under. */
 function openOf(sf: ts.SourceFile, dialog: ts.JsxElement): string | null {
@@ -263,6 +265,26 @@ describe("dialog forms reset when they open", () => {
             'const open = () => { setWhere(""); setMoving(true); };\n const [where'
         );
         expect(offenders("folder.tsx", seeded)).toEqual([]);
+    });
+
+    it("does not take a property of the record for a state of the same name", () => {
+        const record = `
+            function Devices() {
+                const [name, setName] = useState("");
+                const [renaming, setRenaming] = useState(null);
+                return (
+                    <>
+                        <Input value={name} onChange={(e) => setName(e.target.value)} />
+                        {renaming ? (
+                            <Dialog open><Input value={renaming.name} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} /></Dialog>
+                        ) : null}
+                    </>
+                );
+            }`;
+        expect(offenders("devices.tsx", record)).toEqual([]);
+        expect(offenders("devices.tsx", record.replace("value={renaming.name}", "value={name}"))).toEqual([
+            "devices.tsx#Devices(renaming): setName"
+        ]);
     });
 
     it("lets a refusal reopen the dialog on what was typed", () => {
