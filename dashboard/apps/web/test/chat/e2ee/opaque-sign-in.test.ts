@@ -156,6 +156,9 @@ vi.mock("@polaris/auth", () => ({
 }));
 
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.9" }));
+// The sign-in check: see fixtures/captcha.ts.
+vi.mock("@/lib/captcha/client", async () => (await import("./fixtures/captcha")).captchaClientMock);
+vi.mock("@/lib/captcha/guard", async () => (await import("./fixtures/captcha")).captchaGuardMock);
 vi.mock("@/lib/session", () => ({ backgroundUser: async () => state.sessionUser }));
 vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async (key: string) => {
@@ -184,6 +187,7 @@ vi.mock("@/lib/chat/e2ee/password-worker-client", async () => {
     };
 });
 
+const { PROOF_HEADERS } = await import("./fixtures/captcha");
 const handlers = await import("@/lib/chat/e2ee/handlers");
 const service = await import("@/lib/chat/e2ee/opaque-service");
 const client = await import("@/lib/chat/e2ee/sign-in-client");
@@ -195,13 +199,18 @@ function account(email: string, password: string | null): UserRow {
     return user;
 }
 
-function post(path: string, body: unknown, type = "application/json"): Promise<Response> {
+function send(path: string, body: unknown, headers: Record<string, string>): Promise<Response> {
     const route = path.endsWith("/keys") ? handlers.handleKeys : handlers.handleSignIn;
     return route(new Request(`https://polaris.example.com${path}`, {
         method: "POST",
-        headers: { "content-type": type },
+        headers,
         body: typeof body === "string" ? body : JSON.stringify(body)
     }));
+}
+
+/** A caller posting by hand, with a proof earned (`proven: false` leaves it out). */
+function post(path: string, body: unknown, type = "application/json", proven = true): Promise<Response> {
+    return send(path, body, { "content-type": type, ...(proven ? PROOF_HEADERS : {}) });
 }
 
 beforeEach(() => {
@@ -218,7 +227,7 @@ beforeEach(() => {
     state.sessionUser = null;
     service.resetServerSetupCache();
     vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
-        post(url, init.body as string, (init.headers as Record<string, string>)["content-type"])
+        send(url, init.body as string, (init.headers ?? {}) as Record<string, string>)
     );
 });
 
@@ -466,6 +475,48 @@ describe("the routes, as a hostile caller sees them", { timeout: 300_000 }, () =
             expect(body.userId).toMatch(/^[0-9a-f-]{36}$/);
         }
         expect(shapes[0]).toBe(shapes[1]);
+    });
+
+    it("refuses every password step without the sign-in check, and the browser client sends it", async () => {
+        const ida = account("ida@example.com", "checked pass phrase");
+        const opaqueClient = await import("@polaris/chat-crypto/password-lock");
+        const started = await opaqueClient.startPasswordLogin("checked pass phrase");
+        const registration = await opaqueClient.startPasswordRegistration("checked pass phrase");
+        const bodies = [
+            { op: "sign-in-start", email: ida.email, startLoginRequest: started.startLoginRequest },
+            { op: "verify-start", email: ida.email, startLoginRequest: started.startLoginRequest },
+            {
+                op: "adopt-finish",
+                email: ida.email,
+                password: "checked pass phrase",
+                registrationRecord: registration.registrationRequest,
+                ksfVersion: 2
+            }
+        ];
+        for (const body of bodies) {
+            const refused = await post("/api/e2ee/sign-in", body, "application/json", false);
+            expect(refused.status, body.op).toBe(403);
+            expect(await refused.json()).toEqual({ error: "captcha", reason: "missing" });
+        }
+        const forged = await send("/api/e2ee/sign-in", bodies[0], {
+            "content-type": "application/json",
+            "x-polaris-captcha": "not-a-proof"
+        });
+        expect(forged.status).toBe(403);
+        // Nothing was counted or started for a refused request.
+        expect(state.tables.logins.size).toBe(0);
+
+        // The real client path: it earns a proof for each guarded step itself.
+        const seen: string[] = [];
+        vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+            const headers = (init.headers ?? {}) as Record<string, string>;
+            const op = (JSON.parse(String(init.body)) as { op: string }).op;
+            if (headers["x-polaris-captcha"]) seen.push(op);
+            return send(url, init.body as string, headers);
+        });
+        expect(await client.adoptOpaque(ida.email, "checked pass phrase")).toBe(true);
+        expect(await client.signInWithOpaque(ida.email, "checked pass phrase")).toEqual({ challenged: false });
+        expect(seen).toEqual(["adopt-finish", "verify-start", "sign-in-start"]);
     });
 
     it("a login state is single use, and a finish replayed is refused", async () => {

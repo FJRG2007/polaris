@@ -219,7 +219,9 @@
         "closeTable": "Cerrar {name}",
         "mine": "Mis mesas",
         "booked": "Reservada {time} a {name}, {count, plural, one {# comensal} other {# comensales}}",
-        "rooms": "Salas"
+        "rooms": "Salas",
+        "spaceOut": "Separar mesas",
+        "overlap": "Hay mesas encima de otras. Sepáralas o toca Separar mesas."
     },
     "order": {
         "back": "Volver a sala",
@@ -436,7 +438,20 @@
         "choose": "Elegir imagen",
         "remove": "Quitar",
         "hint": "O suéltala o pégala aquí",
-        "failed": "No se pudo guardar la foto."
+        "failed": "No se pudo guardar la foto.",
+        "title": "Elegir una imagen",
+        "search": "Busca productos o imágenes",
+        "device": "Subir o hacer foto",
+        "library": "Fotos de Polaris",
+        "libraryNone": "Ninguna foto coincide. Prueba los resultados de la web.",
+        "web": "De la web",
+        "webHint": "Escribe al menos dos letras para buscar también en la web.",
+        "webNone": "No se ha encontrado nada en la web.",
+        "webFailed": "La búsqueda web no responde ahora mismo.",
+        "retry": "Reintentar",
+        "untitled": "Imagen sin título",
+        "fetchFailed": "No se ha podido cargar esa imagen. Elige otra.",
+        "credit": "Foto: {author}, {license}"
     },
     "devices": {
         "badCode": "Ese código no vale o ha caducado. Pide uno nuevo en el aparato.",
@@ -1051,5 +1066,45 @@
         "d4": "Jue",
         "d5": "Vie",
         "d6": "Sáb"
+    },
+    "library": {
+        "categories": {
+            "drinks": "Bebidas",
+            "coffee": "Café",
+            "breakfast": "Desayunos",
+            "tapas": "Tapas",
+            "mains": "Platos",
+            "desserts": "Postres"
+        },
+        "items": {
+            "cana": "Caña",
+            "tinto-de-verano": "Tinto de verano",
+            "red-wine": "Vino tinto",
+            "vermouth": "Vermut",
+            "water": "Agua",
+            "cola": "Cola",
+            "orange-juice": "Zumo de naranja",
+            "cafe-con-leche": "Café con leche",
+            "espresso": "Café solo",
+            "cortado": "Cortado",
+            "pan-con-tomate": "Tostada con tomate",
+            "croissant": "Cruasán",
+            "churros": "Churros",
+            "tortilla": "Tortilla de patatas",
+            "croquetas": "Croquetas",
+            "patatas-bravas": "Patatas bravas",
+            "jamon": "Jamón ibérico",
+            "calamares": "Calamares",
+            "pulpo": "Pulpo a la gallega",
+            "gambas-al-ajillo": "Gambas al ajillo",
+            "pimientos-de-padron": "Pimientos de Padrón",
+            "aceitunas": "Aceitunas",
+            "ensaladilla-rusa": "Ensaladilla rusa",
+            "manchego": "Queso manchego",
+            "bocadillo": "Bocadillo",
+            "paella": "Paella",
+            "gazpacho": "Gazpacho",
+            "flan": "Flan"
+        }
     }
 }

@@ -116,7 +116,8 @@ async function tryFetch(url: string, host: PinnedHost): Promise<CachedIcon | nul
             // Not followed: the check above was about the name that was asked
             // for, and a redirect is how that name becomes another one.
             redirect: "manual",
-            headers: { accept: "image/*" }
+            // Not `image/*` alone: strict servers answer that 406 (BUG-0120).
+            headers: { accept: "image/*,*/*;q=0.8" }
         });
         if (!response.ok || !response.body) return null;
         const type = response.headers.get("content-type") ?? "";

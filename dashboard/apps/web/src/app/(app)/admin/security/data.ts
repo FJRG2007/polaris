@@ -7,13 +7,14 @@ import { playerAddressesShared } from "@/lib/player-address-policy";
 import { phoneSenderReady } from "@/lib/messaging/code-senders";
 import { chatE2eeEnabled } from "@/lib/chat/e2ee/flag";
 import { pilotOverview } from "@/lib/chat/e2ee/pilot";
+import { getCaptchaConfig } from "@/lib/captcha/providers";
 import { passwordMigrationCounts } from "@/lib/chat/e2ee/opaque-service";
 import { migratedConversations, migrationProgress } from "@/lib/chat/e2ee/legacy-migration";
 
 /** The sign-in rules and what they depend on, asked for after the paint. */
 export async function loadSecurityAdminAction() {
     await requireAdmin();
-    const [policy, mail, addressesShared, phoneReady, passwords, chatMigration, chatE2ee] = await Promise.all([
+    const [policy, mail, addressesShared, phoneReady, passwords, chatMigration, chatE2ee, captcha] = await Promise.all([
         getInstanceSecurity(),
         getAuthMailStatus(),
         playerAddressesShared(),
@@ -24,7 +25,9 @@ export async function loadSecurityAdminAction() {
         chatE2eeEnabled().then((shown) =>
             shown ? Promise.all([migrationProgress(), migratedConversations()]).then(([progress, conversations]) => ({ progress, conversations })) : null
         ),
-        pilotOverview()
+        pilotOverview(),
+        // The check that runs now; never its secret, only whether one is kept.
+        getCaptchaConfig().then(({ provider, siteKey, projectId, secret }) => ({ provider, siteKey, projectId, hasSecret: secret !== null }))
     ]);
-    return { policy, mailReady: mail.channelId !== null, addressesShared, phoneReady, passwords, chatMigration, chatE2ee };
+    return { policy, mailReady: mail.channelId !== null, addressesShared, phoneReady, passwords, chatMigration, chatE2ee, captcha };
 }
