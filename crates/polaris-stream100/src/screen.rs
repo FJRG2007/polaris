@@ -150,6 +150,12 @@ pub struct Screen {
     pub mode: DisplayMode,
     pub brightness: u8,
     pub knobs: [Knob; 4],
+    /// What each lit button runs, by name, for the action zone under the
+    /// knobs (Stream Control's); empty for a button with nothing or with an
+    /// action nobody has named. All empty: no action zone.
+    pub buttons: [String; 4],
+    /// The icon beside each button's name, for the actions that have one.
+    pub button_icons: [Option<Glyph>; 4],
     /// The language its words are drawn in.
     pub locale: Locale,
     /// The call `Call` mode shows; with none it shows the knobs.
@@ -169,11 +175,135 @@ impl Screen {
 }
 
 static LATEST: Mutex<Option<Screen>> = Mutex::new(None);
+/// Counts the pages posted that differ from the one before.
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Hands the newest page to whichever session draws it.
 pub fn post(screen: Screen) {
     if let Ok(mut latest) = LATEST.lock() {
+        if latest.as_ref() != Some(&screen) {
+            GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         *latest = Some(screen);
+    }
+}
+
+/// Changes each time a different page is posted: a follower redraws only then.
+pub fn generation() -> u64 {
+    GENERATION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The newest page exactly as the panel shows it, as a `data:image/png`
+/// URL: drawn by [`render`] and put through the panel's palette, so the
+/// plugin's page shows what the device shows. `None` before the first page
+/// and while the screen is off.
+pub fn latest_png() -> Option<String> {
+    use base64::Engine as _;
+    let frame = render(&latest()?)?;
+    Some(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(frame.png()?)
+    ))
+}
+
+/// A small icon drawn beside an action's name in the action zone, stroked
+/// from lines and arcs on a 24-unit grid (the shape of the page's own
+/// icons), so it stays sharp at any size the screen asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glyph {
+    Mic,
+    Deafen,
+    Camera,
+    Share,
+    Hangup,
+}
+
+/// One stroke of a [`Glyph`], in grid units.
+enum Stroke {
+    /// From, to, width.
+    Line(f32, f32, f32, f32, f32),
+    /// Centre, radius, from and to angle (radians, clockwise from +x as the
+    /// screen's y grows down), width.
+    Arc(f32, f32, f32, f32, f32, f32),
+}
+
+impl Glyph {
+    fn strokes(self) -> Vec<Stroke> {
+        use std::f32::consts::PI;
+        use Stroke::{Arc, Line};
+        match self {
+            Glyph::Mic => vec![
+                Line(12.0, 5.5, 12.0, 11.0, 6.0),
+                Arc(12.0, 11.0, 6.5, 0.0, PI, 2.0),
+                Line(12.0, 17.5, 12.0, 21.0, 2.0),
+                Line(8.5, 21.0, 15.5, 21.0, 2.0),
+            ],
+            Glyph::Deafen => vec![
+                Arc(12.0, 13.0, 8.0, PI, 2.0 * PI, 2.0),
+                Line(5.0, 14.5, 5.0, 19.0, 4.0),
+                Line(19.0, 14.5, 19.0, 19.0, 4.0),
+            ],
+            Glyph::Camera => vec![
+                Line(3.0, 7.0, 15.0, 7.0, 2.0),
+                Line(15.0, 7.0, 15.0, 17.0, 2.0),
+                Line(15.0, 17.0, 3.0, 17.0, 2.0),
+                Line(3.0, 17.0, 3.0, 7.0, 2.0),
+                Line(15.0, 11.0, 21.0, 8.0, 2.0),
+                Line(21.0, 8.0, 21.0, 16.0, 2.0),
+                Line(21.0, 16.0, 15.0, 13.0, 2.0),
+            ],
+            Glyph::Share => vec![
+                Line(3.0, 4.0, 21.0, 4.0, 2.0),
+                Line(21.0, 4.0, 21.0, 16.0, 2.0),
+                Line(21.0, 16.0, 3.0, 16.0, 2.0),
+                Line(3.0, 16.0, 3.0, 4.0, 2.0),
+                Line(12.0, 16.0, 12.0, 20.0, 2.0),
+                Line(8.0, 20.0, 16.0, 20.0, 2.0),
+                Line(12.0, 13.0, 12.0, 7.5, 2.0),
+                Line(9.0, 10.0, 12.0, 7.0, 2.0),
+                Line(15.0, 10.0, 12.0, 7.0, 2.0),
+            ],
+            Glyph::Hangup => vec![
+                Arc(12.0, 17.0, 9.0, 1.15 * PI, 1.85 * PI, 3.0),
+                Line(4.0, 13.5, 5.5, 17.0, 4.0),
+                Line(20.0, 13.5, 18.5, 17.0, 4.0),
+            ],
+        }
+    }
+}
+
+/// How far `(x, y)` is from the stroke's centre line, and the stroke's width, in grid units.
+fn stroke_distance(stroke: &Stroke, x: f32, y: f32) -> (f32, f32) {
+    match *stroke {
+        Stroke::Line(x1, y1, x2, y2, width) => {
+            let (dx, dy) = (x2 - x1, y2 - y1);
+            let length = dx * dx + dy * dy;
+            let t = if length == 0.0 {
+                0.0
+            } else {
+                (((x - x1) * dx + (y - y1) * dy) / length).clamp(0.0, 1.0)
+            };
+            let (px, py) = (x1 + t * dx - x, y1 + t * dy - y);
+            ((px * px + py * py).sqrt(), width)
+        }
+        Stroke::Arc(cx, cy, radius, from, to, width) => {
+            let mut angle = (y - cy).atan2(x - cx);
+            if angle < from {
+                angle += 2.0 * std::f32::consts::PI;
+            }
+            if angle >= from && angle <= to {
+                (
+                    (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - radius).abs(),
+                    width,
+                )
+            } else {
+                let end = |a: f32| {
+                    let (ex, ey) = (cx + radius * a.cos(), cy + radius * a.sin());
+                    ((ex - x).powi(2) + (ey - y).powi(2)).sqrt()
+                };
+                (end(from).min(end(to)), width)
+            }
+        }
     }
 }
 
@@ -190,7 +320,6 @@ const DIM: u8 = theme::DIM as u8;
 const TRACK: u8 = theme::TRACK as u8;
 const FILL: u8 = theme::FILL as u8;
 const MUTED: u8 = theme::MUTED as u8;
-const DIVIDER: u8 = theme::DIVIDER as u8;
 
 /// The page's letters: Roboto Medium (SIL Open Font License 1.1,
 /// `assets/Roboto-LICENSE.txt`), drawn from its outlines at the size each
@@ -362,6 +491,59 @@ impl<'a> Canvas<'a> {
     }
 
     /// Text centred on `center`, capitals `cap` pixels tall.
+    /// `glyph` in a `size`-pixel square from `(left, top)`, with smooth edges.
+    fn glyph(&mut self, glyph: Glyph, left: usize, top: usize, size: usize, role: u8) {
+        let color = self.color(role);
+        let strokes = glyph.strokes();
+        let unit = 24.0 / size as f32;
+        for row in 0..size.min(HEIGHT.saturating_sub(top)) {
+            for column in 0..size.min(WIDTH.saturating_sub(left)) {
+                let (x, y) = ((column as f32 + 0.5) * unit, (row as f32 + 0.5) * unit);
+                let coverage = strokes
+                    .iter()
+                    .map(|stroke| {
+                        let (distance, width) = stroke_distance(stroke, x, y);
+                        ((width / 2.0 - distance) / unit + 0.5).clamp(0.0, 1.0)
+                    })
+                    .fold(0.0f32, f32::max);
+                if coverage > 0.0 {
+                    let at = (top + row) * WIDTH + left + column;
+                    let amount = (coverage * 255.0).round() as u8;
+                    self.pixels[at] = theme::mix(self.pixels[at], color, amount);
+                }
+            }
+        }
+    }
+
+    /// An action's name centred on `center`, after its icon when it has one.
+    fn action(
+        &mut self,
+        name: &str,
+        icon: Option<Glyph>,
+        center: usize,
+        y: usize,
+        cap: usize,
+        max: usize,
+    ) {
+        let Some(icon) = icon else {
+            self.text_cap(name, center, y, cap, max, TEXT);
+            return;
+        };
+        let side = cap + 6;
+        let gap = 4;
+        let text = if name.is_empty() {
+            0
+        } else {
+            Self::layout(&Self::fit(name, max), cap).1.ceil() as usize
+        };
+        let whole = side + if text == 0 { 0 } else { gap + text };
+        let left = center.saturating_sub(whole / 2);
+        self.glyph(icon, left, y.saturating_sub(3), side, TEXT);
+        if text > 0 {
+            self.draw_text(name, left + side + gap, y, cap, max, TEXT);
+        }
+    }
+
     fn text_cap(&mut self, text: &str, center: usize, y: usize, cap: usize, max: usize, role: u8) {
         let width = Self::layout(&Self::fit(text, max), cap).1.ceil() as usize;
         self.draw_text(text, center.saturating_sub(width / 2), y, cap, max, role);
@@ -412,18 +594,39 @@ pub fn render(screen: &Screen) -> Option<IndexedFrame> {
         (DisplayMode::NowPlaying, _, Some(playing)) => {
             playing_page(&mut canvas, playing, screen.locale)
         }
-        _ => mixer_page(&mut canvas, &screen.knobs),
+        _ => mixer_page(
+            &mut canvas,
+            &screen.knobs,
+            &screen.buttons,
+            &screen.button_icons,
+        ),
     }
     Some(canvas.finish())
 }
 
-fn mixer_page(canvas: &mut Canvas<'_>, knobs: &[Knob; 4]) {
+/// The action zone's height at the bottom of the knobs page, when it has one.
+const ACTION_ZONE: usize = 34;
+/// The action names' cap height: small, as under Stream Control's knobs.
+const ACTION_CAP: usize = 10;
+
+fn mixer_page(
+    canvas: &mut Canvas<'_>,
+    knobs: &[Knob; 4],
+    buttons: &[String; 4],
+    icons: &[Option<Glyph>; 4],
+) {
+    // The bars give up the bottom of the screen to the four buttons' names
+    // only when one of them has a name or an icon to show.
+    let zone =
+        buttons.iter().any(|name| !name.trim().is_empty()) || icons.iter().any(Option::is_some);
+    let bar_height = if zone {
+        BAR_HEIGHT - ACTION_ZONE
+    } else {
+        BAR_HEIGHT
+    };
     for (index, knob) in knobs.iter().enumerate() {
         let left = index * COLUMN;
         let center = left + COLUMN / 2;
-        if index > 0 {
-            canvas.rect(left, 12, 1, HEIGHT - 24, DIVIDER);
-        }
         // A knob's picture takes the top of its column; its name then moves
         // under the value, into the room above the bar.
         let theme = canvas.theme;
@@ -443,17 +646,33 @@ fn mixer_page(canvas: &mut Canvas<'_>, knobs: &[Knob; 4]) {
         };
         canvas.text(&value, center, VALUE_Y, 4, 4, color);
         let bar_left = center - BAR_WIDTH / 2;
-        canvas.rect(bar_left, BAR_TOP, BAR_WIDTH, BAR_HEIGHT, TRACK);
+        canvas.rect(bar_left, BAR_TOP, BAR_WIDTH, bar_height, TRACK);
         if let Some(volume) = knob.volume {
-            let filled = BAR_HEIGHT * usize::from(volume.min(100)) / 100;
+            let filled = bar_height * usize::from(volume.min(100)) / 100;
             let fill = if knob.muted { MUTED } else { FILL };
             canvas.rect(
                 bar_left,
-                BAR_TOP + BAR_HEIGHT - filled,
+                BAR_TOP + bar_height - filled,
                 BAR_WIDTH,
                 filled,
                 fill,
             );
+        }
+        if zone {
+            let zone_top = BAR_TOP + bar_height + 4;
+            let name = buttons[index].trim();
+            let lit = !name.is_empty() || icons[index].is_some();
+            match canvas.theme.look().action_zone {
+                theme::ActionZone::Boxed if lit => {
+                    canvas.rect(left + 6, zone_top, COLUMN - 12, ACTION_ZONE - 6, TRACK)
+                }
+                theme::ActionZone::Bar if lit => {
+                    canvas.rect(left + 10, zone_top, COLUMN - 20, 2, FILL)
+                }
+                _ => {}
+            }
+            let top = BAR_TOP + bar_height + (ACTION_ZONE - ACTION_CAP) / 2 + 2;
+            canvas.action(name, icons[index], center, top, ACTION_CAP, 12);
         }
     }
 }
@@ -507,7 +726,6 @@ fn call_page(canvas: &mut Canvas<'_>, call: &Call, locale: Locale) {
     };
     canvas.text(mic, WIDTH / 4, 60, 2, 17, mic_color);
     canvas.text(sound, WIDTH * 3 / 4, 60, 2, 17, sound_color);
-    canvas.rect(MARGIN, 88, WIDTH - 2 * MARGIN, 1, DIVIDER);
     let shown = if count > CALL_ROWS {
         CALL_ROWS - 1
     } else {
@@ -613,8 +831,15 @@ const UNKNOWN: u16 = 256;
 /// It keeps a model of the panel and sends only the tiles whose pixels
 /// differ from the newest page, coarse to fine, one per [`TILE_EVERY`]. A
 /// page that comes in mid-draw replaces the one being drawn at once: the
-/// tiles still owed to the older page are never sent, and the next tile is
-/// the first one the newer page needs.
+/// tiles still owed to the older page are never sent, and every tile from
+/// then on is the newer page's.
+///
+/// A pass, once begun, runs on to the finest tiles before a coarse one goes
+/// out again. Every coarse tile fills a block around each of its samples
+/// across the whole screen (the official SDK's table, [`display::TILE_BLOCKS`]),
+/// so going back to tile 0 for each new volume of a turn kept the entire
+/// panel in 8x4 blocks for as long as anything kept changing; finishing the
+/// pass first leaves it sharp at least once every 32 tiles.
 ///
 /// The panel is modelled twice, because how the firmware treats a tile sent
 /// again after the whole picture is not documented: once as if it fills each
@@ -652,6 +877,8 @@ pub struct Painter {
     last_keepalive: Option<Instant>,
     last_tile: Option<Instant>,
     last_sent: Option<Instant>,
+    /// The tile the pass in flight goes on from; 0 when none is.
+    cursor: usize,
 }
 
 impl Default for Painter {
@@ -673,6 +900,7 @@ impl Default for Painter {
             last_keepalive: None,
             last_tile: None,
             last_sent: None,
+            cursor: 0,
         }
     }
 }
@@ -729,15 +957,28 @@ impl Painter {
             self.set_up = true;
             self.setup_due = true;
             self.brightness_due = false;
-        } else if previous.is_some_and(|previous| previous.brightness != screen.brightness) {
+        } else if previous
+            .as_ref()
+            .is_some_and(|previous| previous.brightness != screen.brightness)
+        {
             self.brightness_due = true;
         }
         if !self.setup_due && self.palette != Some(frame.palette) {
             // Another look: every index on the panel means another colour
             // now, so the new palette goes first and the page is drawn whole.
             self.palette_due = true;
+            self.cursor = 0;
             self.filled.fill(UNKNOWN);
             self.sampled.fill(UNKNOWN);
+        }
+        let other_page = previous
+            .as_ref()
+            .is_none_or(|previous| kind(previous) != kind(screen));
+        if other_page || !self.is_drawing() {
+            // Nothing in flight, or another page altogether (most of the
+            // screen changes, so the tiles still owed would be painted over):
+            // a new pass starts from the coarsest tile.
+            self.cursor = 0;
         }
         self.target = Some(frame);
     }
@@ -762,6 +1003,7 @@ impl Painter {
         self.palette = None;
         self.pending = None;
         self.target = None;
+        self.cursor = 0;
         self.filled.fill(UNKNOWN);
         self.sampled.fill(UNKNOWN);
     }
@@ -771,16 +1013,20 @@ impl Painter {
         self.ack = true;
     }
 
-    /// The first tile, coarse to fine, whose samples the panel does not
-    /// show yet under either model.
+    /// The next tile whose samples the panel does not show yet under either
+    /// model: the rest of the pass in flight first, then a new pass from the
+    /// coarsest.
     fn next_tile(&self) -> Option<usize> {
         let target = self.target.as_ref()?;
-        (0..CHUNK_COUNT).find(|tile| {
+        let owed = |tile: &usize| {
             samples(*tile).any(|at| {
                 let want = u16::from(target.pixels[at]);
                 self.filled[at] != want || self.sampled[at] != want
             })
-        })
+        };
+        (self.cursor..CHUNK_COUNT)
+            .find(owed)
+            .or_else(|| (0..self.cursor).find(owed))
     }
 
     /// The panel after `tile` of the newest page went out.
@@ -788,6 +1034,7 @@ impl Painter {
         let Some(target) = self.target.as_ref() else {
             return;
         };
+        self.cursor = (tile + 1) % CHUNK_COUNT;
         let (width, height) = display::TILE_BLOCKS[tile];
         for at in samples(tile) {
             let value = u16::from(target.pixels[at]);
@@ -904,6 +1151,16 @@ impl Painter {
             || self.palette_due
             || self.next_tile().is_some()
     }
+}
+
+/// Which page a screen shows: the same one with new figures keeps the pass going.
+fn kind(screen: &Screen) -> (bool, DisplayMode, bool, bool) {
+    (
+        screen.idle.is_some(),
+        screen.mode,
+        screen.call.is_some(),
+        screen.playing.is_some(),
+    )
 }
 
 fn due(last: Option<Instant>, now: Instant, every: Duration) -> bool {

@@ -14,7 +14,7 @@ import { useRouter } from "next/navigation";
 import { formatBytes, initialsInk, tintFor } from "@polaris/core";
 import { Loader2, Package, Trash2 } from "lucide-react";
 import { useConfirm } from "@/components/confirm-dialog";
-import { ColorSettingControl, ImageSettingControl } from "./plugin-look";
+import { ChoiceThumbnails, ColorSettingControl, ImageSettingControl, THUMBNAIL_CHOICES } from "./plugin-look";
 import { StoreCard, StatusBadge, StorePreview } from "@polaris/ui/store-card";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
@@ -63,7 +63,10 @@ import {
     type PluginListing,
     type PluginOffer,
     type PluginsBridge,
-    type PluginsState
+    type PluginsState,
+    usePluginFrame,
+    usePluginLevels,
+    usePluginLive
 } from "@/lib/device-plugins-client";
 import { pageIsDark } from "@/lib/page-theme";
 import { OfficialSoftware } from "./official-software";
@@ -626,6 +629,18 @@ function SettingControl({ setting, value, locale, onChange, width }: SettingProp
             control = <Switch checked={value === true} onChange={onChange} aria-label={label} />;
             break;
         case "choice":
+            if (THUMBNAIL_CHOICES.has(setting.key)) {
+                control = (
+                    <ChoiceThumbnails
+                        settingKey={setting.key}
+                        value={typeof value === "string" ? value : setting.default}
+                        label={label}
+                        options={setting.options.map((option) => ({ value: option.value, label: pluginText(option.label, locale) }))}
+                        onChange={onChange}
+                    />
+                );
+                break;
+            }
             control = (
                 <Select
                     value={typeof value === "string" ? value : setting.default}
@@ -709,6 +724,9 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
     const toast = useToast();
     // What was kept from the last visit draws at once; the app's answer replaces it only when it differs.
     const values = usePluginSettings(bridge, manifest);
+    const live = usePluginLive(bridge, manifest.id);
+    const levels = usePluginLevels(bridge, manifest.id);
+    const frame = usePluginFrame(bridge, manifest.id);
     const setValues = (next: Record<string, PluginSettingValue>) => changePluginSettings(manifest.id, manifest.version, next);
 
     // A search result names one setting or group (`#setting-<key>`, `#group-<key>`); they are drawn only once the values arrive.
@@ -769,6 +787,9 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
                             manifest={manifest}
                             layout={layout}
                             values={values}
+                            live={live}
+                            levels={levels}
+                            frame={frame}
                             locale={locale}
                             onChange={change}
                             control={(setting) => <SettingControl setting={setting} value={values[setting.key] ?? null} locale={locale} onChange={(value) => change({ [setting.key]: value })} width="w-full" />}

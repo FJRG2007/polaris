@@ -29,6 +29,12 @@
 const RENAMED = { "call.hangup": "call.leave" };
 
 const WAIT_MS = 500;
+/** How often the page's live values are looked at; only a change is sent. */
+const LIVE_MS = 200;
+/** How often each channel's meter is read while somebody watches the page: 25 a second, like a VU meter. */
+const LEVELS_MS = 40;
+/** How often the page's preview checks for a new page while somebody watches: the device's own frame, drawn again only when it changed. */
+const FRAME_MS = 200;
 const RETRY_MS = 3_000;
 const OWNERSHIP_EVERY_MS = 15_000;
 const CALL_TIMEOUT_MS = 10_000;
@@ -37,6 +43,30 @@ const WATCH_MS = 1_000;
 const GAMES_EVERY_MS = 15_000;
 const MAX_GAMES = 64;
 const KNOBS = ["knob1", "knob2", "knob3", "knob4"];
+const BUTTONS = ["button1", "button2", "button3", "button4"];
+/** A renamed action shows its new name on the screen within this long. */
+const NAMES_EVERY_MS = 10_000;
+const MAX_NAMES = 256;
+
+/**
+ * The names of the app's own actions in a `polaris.state` answer's `actions`
+ * (`{"custom:<id>": "name"}`), as the JSON the native module reads, or null
+ * when the app sends none (an older app: its buttons keep an empty zone).
+ */
+function actionNamesOf(value) {
+    const actions = value?.actions;
+    if (!actions || typeof actions !== "object" || Array.isArray(actions)) return null;
+    const names = {};
+    for (const [id, name] of Object.entries(actions).slice(0, MAX_NAMES)) {
+        if (typeof name === "string" && id.length <= 64) names[id] = name.slice(0, 80);
+    }
+    return JSON.stringify(names);
+}
+
+/** Whether a button holds one of the app's own actions, whose name only the app knows. */
+function holdsOwnAction(values) {
+    return BUTTONS.some((key) => typeof values[key] === "string" && /^(custom|launcher):/.test(values[key]));
+}
 
 /** The program keys in a `polaris.state` answer's `games`, or null when it sends none. */
 function gamesOf(value) {
@@ -254,8 +284,16 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let warnedPlaying = false;
     let locale = "en-US";
     let watcher = null;
+    /** The meters' timer while the page is watched, and the last levels sent. */
+    let levelsTimer = null;
+    let lastLevels = "";
+    /** The preview's timer while the page is watched (only by an app that asks for frames), and the last frame sent. */
+    let frameTimer = null;
+    let lastGeneration = -1;
+    let lastFrame = null;
     let watching = false;
     let gamesAt = -Infinity;
+    let namesAt = -Infinity;
     let nextCall = 1;
     const pending = new Map();
     let lastReport = null;
@@ -345,16 +383,17 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         if (watching || !running) return;
         watching = true;
         try {
-            if (values.display === "call") {
+            const wantsGames = KNOBS.some((knob) => values[knob] === "games") && now() - gamesAt >= GAMES_EVERY_MS;
+            const wantsNames = holdsOwnAction(values) && now() - namesAt >= NAMES_EVERY_MS;
+            if (values.display === "call" || wantsGames || wantsNames) {
+                if (wantsGames) gamesAt = now();
+                if (wantsNames) namesAt = now();
                 const reply = await call("polaris.state");
                 // An app older than `polaris.state`, or one that refused it: no call.
-                const state = reply.ok ? reply.value?.call ?? null : null;
-                if (running) ensureController().setCall(JSON.stringify(state));
+                if (values.display === "call" && running) ensureController().setCall(JSON.stringify(reply.ok ? reply.value?.call ?? null : null));
                 if (reply.ok) followGames(reply.value);
-            } else if (KNOBS.some((knob) => values[knob] === "games") && now() - gamesAt >= GAMES_EVERY_MS) {
-                gamesAt = now();
-                const reply = await call("polaris.state");
-                if (reply.ok) followGames(reply.value);
+                const names = reply.ok ? actionNamesOf(reply.value) : null;
+                if (names !== null && running && typeof controller?.setActionNames === "function") controller.setActionNames(names);
             }
             if (values.display === "nowPlaying") {
                 let playing = "null";
@@ -455,6 +494,10 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         running = false;
         if (watcher !== null) stopEvery(watcher);
         watcher = null;
+        if (levelsTimer !== null) stopEvery(levelsTimer);
+        levelsTimer = null;
+        if (frameTimer !== null) stopEvery(frameTimer);
+        frameTimer = null;
         reader?.close();
         for (const resolve of pending.values()) resolve({ ok: false, error: "stopped" });
         pending.clear();
@@ -479,9 +522,81 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             }, WATCH_MS);
             watcher?.unref?.();
             void watch();
+            // A host that follows live values says so; an older one would only log each as the wrong shape.
+            if (message.live === true && typeof native.latestScreenJson === "function") {
+                let lastLive = "";
+                const follower = every(() => {
+                    if (!running) return stopEvery(follower);
+                    let read = "null";
+                    try {
+                        read = native.latestScreenJson();
+                    } catch {
+                        return;
+                    }
+                    if (read === lastLive || read === "null") return;
+                    lastLive = read;
+                    try {
+                        send({ type: "state", ...JSON.parse(read) });
+                    } catch {
+                        // A page that does not parse is skipped; the next one goes.
+                    }
+                }, LIVE_MS);
+                follower?.unref?.();
+            }
+        } else if (message.type === "watch") {
+            // The page is open and seen: meter each channel until it is not. Nobody watching, nothing is read.
+            if (levelsTimer !== null) stopEvery(levelsTimer);
+            levelsTimer = null;
+            lastLevels = "";
+            if (message.on === true && running && typeof controller?.levelsJson === "function") {
+                levelsTimer = every(() => {
+                    let read;
+                    try {
+                        read = controller.levelsJson();
+                    } catch {
+                        return;
+                    }
+                    if (read === lastLevels) return;
+                    lastLevels = read;
+                    try {
+                        send({ type: "levels", levels: JSON.parse(read) });
+                    } catch {
+                        // Skipped; the next read goes.
+                    }
+                }, LEVELS_MS);
+                levelsTimer?.unref?.();
+            }
+            if (frameTimer !== null) stopEvery(frameTimer);
+            frameTimer = null;
+            lastGeneration = -1;
+            lastFrame = null;
+            // Only an app that knows the `frame` message asks for it; an older one would log each as the wrong shape.
+            if (message.on === true && message.frames === true && running && typeof native.latestScreenPng === "function") {
+                const frame = () => {
+                    let generation;
+                    let png;
+                    try {
+                        generation = native.screenGeneration();
+                        if (generation === lastGeneration) return;
+                        png = native.latestScreenPng();
+                    } catch {
+                        return;
+                    }
+                    lastGeneration = generation;
+                    const next = png === "" ? null : png;
+                    if (next === lastFrame) return;
+                    lastFrame = next;
+                    send({ type: "frame", png: next });
+                };
+                frameTimer = every(frame, FRAME_MS);
+                frameTimer?.unref?.();
+                frame();
+            }
         } else if (message.type === "settings") {
             values = message.settings ?? {};
             controller?.setSettings(settingsJson());
+            // A button just given one of the app's actions shows its name now, not in ten seconds.
+            namesAt = -Infinity;
             // A changed setting is somebody at the page: the chosen page comes back, and the wait starts again.
             touchedAt = now();
             if (idle) showIdle(false);
@@ -493,7 +608,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     });
 }
 
-module.exports = { run, describe, connectedStatus, systemLocale, gamesOf, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
+module.exports = { run, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
 
 /** Started by the plugin host: load the native module, or say plainly that it did not load. */
 function main(port) {

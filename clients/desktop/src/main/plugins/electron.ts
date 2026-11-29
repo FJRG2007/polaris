@@ -10,8 +10,8 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { packageDir, pluginsFolder } from "./packages";
 import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, VIEW_CSP, VIEW_SCHEMES } from "./view";
 import { CHANNELS } from "@/shared/bridge";
-import type { PluginAction } from "@/shared/plugin-protocol";
-import { DeviceActions, windowsKeyCodes } from "./device-actions";
+import type { PluginAction, PluginLive } from "@/shared/plugin-protocol";
+import { DeviceActions, heldActionNames, windowsKeyCodes } from "./device-actions";
 import { openExternal } from "../open-external";
 import { launcherEntries, runLauncherEntry } from "../launcher";
 import { startProgram } from "../launcher-apps";
@@ -31,7 +31,7 @@ import { perfEvent } from "../perf-watch";
 import { answerInstall, pluginIdSchema, requirementKeySchema } from "./install-call";
 import { callPageAction, voiceStateNow, voiceWidgetAction } from "../voice-widget";
 import { deviceActionRequestSchema, readActionRef, PLUGIN_PERMISSIONS, pluginPlatform, pluginRequirements, pluginText, type PluginManifest, type UsbDevice } from "@polaris/core/device-plugins";
-import { app, dialog, ipcMain, net, Notification, protocol, shell, utilityProcess, webContents, type IpcMainInvokeEvent } from "electron";
+import { app, dialog, ipcMain, net, Notification, protocol, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 let manager: PluginManager | null = null;
 /** The program keys of the games this app sees running, sent as `games` in a `polaris.state` answer. */
@@ -254,6 +254,18 @@ function actionsNow(): DeviceActions {
     return deviceActions;
 }
 
+/**
+ * A `polaris.state` answer: the call, the running games, and the names of
+ * this app's own actions the plugin's controls hold, so a device can show
+ * what each button does.
+ */
+async function polarisState(id: string) {
+    // Names are extra: a settings file that cannot be read still answers the call and the games.
+    const values = (await manager?.settings(id).catch(() => null)) ?? {};
+    const actions = heldActionNames(values, await actionsNow().list().catch(() => []), (entry) => launcherEntries().find((item) => item.entry === entry)?.label);
+    return { call: voiceStateNow(), games: runningGames(), actions };
+}
+
 /** What a plugin's `polaris.action` names: a call action, a custom action or a launcher entry. */
 async function runActionRef(value: string): Promise<boolean> {
     const ref = readActionRef(value);
@@ -263,6 +275,36 @@ async function runActionRef(value: string): Promise<boolean> {
     const outcome = await actionsNow().run(ref.id);
     if (outcome === "failed") showNotice({ title: "A custom action did not finish", body: "One of its steps did not go through. Open the device's page to check it.", tag: "device-action", silent: true });
     return outcome === "ran";
+}
+
+/** Each running plugin's newest live values, for a page that opens after they came. */
+const liveValues = new Map<string, PluginLive>();
+
+/** Which pages watch which plugins' live values; a plugin meters its channels while any does. */
+const watchers = new Map<string, Set<number>>();
+/** The pages already followed for closing or reloading. */
+const followedPages = new Set<number>();
+
+function watchFrom(sender: WebContents, id: string, on: boolean): void {
+    const pages = watchers.get(id) ?? new Set<number>();
+    watchers.set(id, pages);
+    const before = pages.size > 0;
+    if (on) pages.add(sender.id);
+    else pages.delete(sender.id);
+    if (before !== pages.size > 0) manager?.watchLive(id, pages.size > 0);
+    if (!on || followedPages.has(sender.id)) return;
+    followedPages.add(sender.id);
+    // A page that closes, crashes or reloads without saying so stops watching too.
+    const forget = () => {
+        for (const plugin of watchers.keys()) watchFrom(sender, plugin, false);
+    };
+    sender.once("destroyed", () => {
+        followedPages.delete(sender.id);
+        forget();
+    });
+    sender.on("did-start-navigation", (details: { isMainFrame?: boolean; isSameDocument?: boolean; }) => {
+        if (details.isMainFrame && !details.isSameDocument) forget();
+    });
 }
 
 function broadcast(channel: string, ...args: unknown[]): void {
@@ -324,9 +366,15 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
         fetcher: (url, init) => net.fetch(url, init),
         locale: () => app.getLocale(),
         fork,
+        onLive: (id, live) => {
+            liveValues.set(id, live);
+            broadcast(CHANNELS.pluginsLive, id, live);
+        },
+        onLevels: (id, levels) => broadcast(CHANNELS.pluginsLevels, id, levels),
+        onFrame: (id, png) => broadcast(CHANNELS.pluginsFrame, id, png),
         call: async (id, method, params) => {
             if (method === "settings.get") return manager?.settings(id) ?? null;
-            if (method === "polaris.state") return { call: voiceStateNow(), games: runningGames() };
+            if (method === "polaris.state") return polarisState(id);
             if (method === "system.launchOfficial") return launchOfficial(id);
             // judgeCall checked the shape: a call action, or a custom or launcher one.
             return runActionRef((params as { action: string }).action);
@@ -466,6 +514,12 @@ export function registerPluginIpc(
         void ensureRequirements("install", id);
     };
     handle(CHANNELS.pluginsGet, (event) => (allowed(event) ? snapshotWithActions(ready()) : null));
+    handle(CHANNELS.pluginsLiveGet, (event, id: unknown) => (allowed(event) && typeof id === "string" ? (liveValues.get(id) ?? null) : null));
+    handle(CHANNELS.pluginsWatch, (event, id: unknown, on: unknown) => {
+        if (!allowed(event) || typeof id !== "string" || typeof on !== "boolean") return false;
+        watchFrom(event.sender, id, on);
+        return true;
+    });
     handle(CHANNELS.pluginsRefresh, async (event) => (allowed(event) ? ready().refresh() : null));
     // Every path answers (install-call.ts): a stuck or failed update comes back to the page as a reason it can say.
     handle(CHANNELS.pluginsInstall, (event, id: unknown, accepted: unknown, requires: unknown) =>
@@ -540,7 +594,7 @@ export function registerPluginIpc(
             // Only the Stream 100 has a driver of its own; any other view gets null.
             if (verdict.kind === "driver") return { ok: true, value: await lookDriver(driverRunnerFor(parsed.data, pluginsDir()), requirements?.failure(parsed.data, DRIVER_REQUIREMENT) ?? null) };
             if (verdict.method === "settings.get") return { ok: true, value: await running.settings(parsed.data) };
-            if (verdict.method === "polaris.state") return { ok: true, value: { call: voiceStateNow(), games: runningGames() } };
+            if (verdict.method === "polaris.state") return { ok: true, value: await polarisState(parsed.data) };
             if (verdict.method === "system.launchOfficial") return { ok: true, value: await launchOfficial(parsed.data) };
             // A view's button runs what a device button does, custom actions asking first just the same.
             return { ok: true, value: await runActionRef((verdict.params as { action: string }).action) };

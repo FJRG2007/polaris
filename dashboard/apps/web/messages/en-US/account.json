@@ -2959,7 +2959,19 @@
             "defaultColor": "Default color",
             "useDefault": "Use the default color",
             "unreadable": "That image could not be read",
-            "preview": "Preview of the device's screen"
+            "preview": "Preview of the device's screen",
+            "icons": "Icons",
+            "findIcon": "Find an icon",
+            "noIcon": "No icon matches",
+            "iconColor": "Icon color",
+            "iconFor": "Icon for {name}",
+            "category": {
+                "audio": "Audio",
+                "calls": "Calls",
+                "media": "Media",
+                "apps": "Apps",
+                "system": "System"
+            }
         }
     }
 }

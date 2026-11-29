@@ -87,3 +87,4 @@ Security findings are not kept here; they live in
 | BUG-0078 | A dialog form opens again holding what was typed the last time | UI | Fixed, watching | dashboard/packages/ui/src/lib/use-reset-on-open.ts | 2026-11-28 |
 | BUG-0080 | "More apps" on the Overview rail opens the search instead of the app menu | Navigation | Fixed, watching | dashboard/apps/web/src/components/favorite-apps.tsx | 2026-11-28 |
 | BUG-0081 | Mail says "Inbox 1" and the inbox shows nothing new | Mail | Fixed, watching | dashboard/apps/web/src/lib/mailbox/sync.ts | 2026-11-28 |
+| BUG-0082 | The Stream 100's screen turns blocky whenever it redraws, and its page does not follow the device | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-11-28 |

@@ -9,12 +9,12 @@
 
 use crate::audio::{resolve, Session, Target};
 use crate::encoder::{apply, Encoder};
-use crate::plugin::{knob_value, screen_name, Locale};
+use crate::plugin::{action_name, knob_value, screen_name, Locale};
 use crate::report::{Decoder, Event, KnobMap, Report};
 use crate::screen::{Call, Idle, Knob, NowPlaying, Screen};
 use crate::settings::Settings;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -46,6 +46,11 @@ pub struct Output {
     pub muted: bool,
 }
 
+/// Most names of the app's own actions kept.
+const MAX_ACTION_NAMES: usize = 256;
+/// Longest action name kept, in characters.
+const MAX_ACTION_NAME: usize = 40;
+
 #[derive(Debug)]
 pub struct Engine {
     settings: Settings,
@@ -56,6 +61,8 @@ pub struct Engine {
     call: Option<Call>,
     playing: Option<NowPlaying>,
     idle: Option<Idle>,
+    /// The names the app gave its own actions (`custom:<id>`, `launcher:<entry>`).
+    action_names: HashMap<String, String>,
     /// The look decoded once (pictures scaled, palette built), not per page.
     theme: std::sync::Arc<crate::theme::Theme>,
 }
@@ -72,6 +79,7 @@ impl Engine {
             call: None,
             playing: None,
             idle: None,
+            action_names: HashMap::new(),
         }
     }
 
@@ -137,6 +145,45 @@ impl Engine {
         true
     }
 
+    /// The names of the app's own actions, by the id a button holds
+    /// (`custom:<id>`, `launcher:<entry>`), for the action zone. Kept to
+    /// [`MAX_ACTION_NAMES`], each cut to [`MAX_ACTION_NAME`] characters with
+    /// control characters dropped. Answers whether it changed.
+    pub fn set_action_names(&mut self, names: impl IntoIterator<Item = (String, String)>) -> bool {
+        let names: HashMap<String, String> = names
+            .into_iter()
+            .filter(|(id, _)| id.len() <= 64)
+            .map(|(id, name)| {
+                let name: String = name
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(MAX_ACTION_NAME)
+                    .collect();
+                (id, name.trim().to_owned())
+            })
+            .filter(|(_, name)| !name.is_empty())
+            .take(MAX_ACTION_NAMES)
+            .collect();
+        if names == self.action_names {
+            return false;
+        }
+        self.action_names = names;
+        true
+    }
+
+    /// What each button shows in the action zone: a call action in the
+    /// screen's language, the app's own name for one of its actions, or
+    /// nothing (no action, or one the app has not named).
+    fn button_names(&self) -> [String; 4] {
+        std::array::from_fn(|index| {
+            let id = self.settings.buttons[index].trim();
+            match action_name(id) {
+                Some((en, es)) => self.locale.pick(en, es).to_owned(),
+                None => self.action_names.get(id).cloned().unwrap_or_default(),
+            }
+        })
+    }
+
     /// Forgets the decoder baseline and pending counts (reconnect, lock).
     pub fn reset(&mut self) {
         self.decoder.reset();
@@ -194,6 +241,26 @@ impl Engine {
             }
         }
         commands
+    }
+
+    /// What each knob's channel plays now, 0-100: the loudest of the sessions
+    /// it follows, the output's own meter for the output knob, `None` when
+    /// it follows nothing playing or the backend has no meters.
+    pub fn levels(
+        &self,
+        sessions: &[Session],
+        peaks: &[(String, f32)],
+        output: Option<f32>,
+    ) -> [Option<u8>; 4] {
+        let level = |peak: f32| (peak.clamp(0.0, 1.0) * 100.0).round() as u8;
+        std::array::from_fn(|knob| match self.targets(knob, sessions) {
+            None => output.map(level),
+            Some(ids) => peaks
+                .iter()
+                .filter(|(id, _)| ids.contains(&id.as_str()))
+                .map(|(_, peak)| level(*peak))
+                .max(),
+        })
     }
 
     fn targets<'a>(&self, knob: usize, sessions: &'a [Session]) -> Option<Vec<&'a str>> {
@@ -287,6 +354,10 @@ impl Engine {
             mode: self.settings.display,
             brightness: self.settings.brightness,
             knobs,
+            buttons: self.button_names(),
+            button_icons: std::array::from_fn(|index| {
+                crate::plugin::action_glyph(self.settings.buttons[index].trim())
+            }),
             locale: self.locale,
             call: self.call.clone(),
             playing: self.playing.clone(),
@@ -376,6 +447,36 @@ mod tests {
     }
 
     #[test]
+    fn each_knob_meters_the_loudest_of_what_it_follows_and_the_output_its_own() {
+        let mut engine = engine();
+        let mut knobs = Settings::default().knobs;
+        knobs[0] = Target::Program {
+            program: "spotify.exe".into(),
+        };
+        engine.set_settings(Settings {
+            knobs,
+            ..Default::default()
+        });
+        let sessions = [
+            session("a", "Spotify.exe", 50, false),
+            session("b", "spotify.exe", 50, false),
+            session("c", "notepad.exe", 50, false),
+        ];
+        let peaks = [
+            ("a".to_owned(), 0.2),
+            ("b".to_owned(), 0.654),
+            ("c".to_owned(), 1.0),
+        ];
+        let levels = engine.levels(&sessions, &peaks, Some(0.3));
+        assert_eq!(levels[0], Some(65));
+        assert_eq!(levels[3], Some(30));
+        // Nothing it follows is playing: no meter, not a silent one.
+        assert_eq!(levels[2], None);
+        // A backend without meters draws none.
+        assert_eq!(engine.levels(&sessions, &[], None), [None; 4]);
+    }
+
+    #[test]
     fn knob_names_follow_the_locale_and_program_names_never_do() {
         let mut engine = engine();
         let names = |engine: &Engine| {
@@ -456,6 +557,35 @@ mod tests {
             Output::default(),
         );
         assert!(commands.is_empty(), "{commands:?}");
+    }
+
+    #[test]
+    fn the_action_zone_names_call_actions_and_the_apps_own() {
+        let settings = Settings {
+            buttons: ["call.mic", "custom:obs", "launcher:x", ""].map(String::from),
+            ..Settings::default()
+        };
+        let mut engine = engine();
+        engine.set_settings(settings);
+        assert!(engine.set_action_names([
+            ("custom:obs".to_owned(), "Start\u{7}stream".to_owned()),
+            ("launcher:y".to_owned(), "Other".to_owned()),
+        ]));
+        assert!(!engine.set_action_names([
+            ("custom:obs".to_owned(), "Startstream".to_owned()),
+            ("launcher:y".to_owned(), "Other".to_owned()),
+        ]));
+        let screen = engine.screen(&[], Output::default(), &[]);
+        // An action nobody named shows nothing rather than its id.
+        assert_eq!(
+            screen.buttons,
+            ["Mute mic", "Startstream", "", ""].map(String::from)
+        );
+        engine.set_locale(Locale::EsEs);
+        assert_eq!(
+            engine.screen(&[], Output::default(), &[]).buttons[0],
+            "Silenciar"
+        );
     }
 
     #[test]
