@@ -41,21 +41,30 @@ export interface Clock {
     readonly date: string;
 }
 
-/** The main zone of a country, for a venue that never set one. */
+/** The main zone of a country, for a venue that never set one. The one table: happy hours and reports both read it. */
 const COUNTRY_ZONE: Readonly<Record<string, string>> = {
     ES: "Europe/Madrid", "ES-CN": "Atlantic/Canary", "ES-CE": "Africa/Ceuta", "ES-ML": "Africa/Ceuta",
-    PT: "Europe/Lisbon", FR: "Europe/Paris", IT: "Europe/Rome", DE: "Europe/Berlin", GB: "Europe/London",
-    IE: "Europe/Dublin", NL: "Europe/Amsterdam", BE: "Europe/Brussels", US: "America/New_York",
+    PT: "Europe/Lisbon", "PT-20": "Atlantic/Azores", "PT-30": "Atlantic/Madeira", FR: "Europe/Paris",
+    IT: "Europe/Rome", DE: "Europe/Berlin", AT: "Europe/Vienna", NL: "Europe/Amsterdam", BE: "Europe/Brussels",
+    IE: "Europe/Dublin", GB: "Europe/London", CH: "Europe/Zurich", US: "America/New_York",
     MX: "America/Mexico_City", AR: "America/Argentina/Buenos_Aires", CO: "America/Bogota", CL: "America/Santiago"
 };
 
-export function venueZone(venue: { readonly timeZone?: string | null; readonly country?: string | null }): string {
+/**
+ * The zone a venue's clock runs on: its own, else its country's, else
+ * `fallback` (the reader's, where there is one), else UTC.
+ */
+export function venueZone(venue: { readonly timeZone?: string | null; readonly country?: string | null }, fallback?: string | null): string {
     const own = venue.timeZone?.trim();
     if (own && validZone(own)) return own;
-    return COUNTRY_ZONE[(venue.country ?? "").toUpperCase()] ?? "UTC";
+    const country = COUNTRY_ZONE[(venue.country ?? "").trim().toUpperCase()];
+    if (country) return country;
+    const theirs = fallback?.trim();
+    return theirs && validZone(theirs) ? theirs : "UTC";
 }
 
-function validZone(zone: string): boolean {
+export function validZone(zone: string): boolean {
+    if (!zone || zone.length > 64) return false;
     try {
         new Intl.DateTimeFormat("en-US", { timeZone: zone });
         return true;

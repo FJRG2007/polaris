@@ -13,9 +13,9 @@ import {
     daysOf,
     localDay,
     reportInput,
-    reportZone,
     resolveRange
 } from "@polaris-app/hospitality/src/model/report-ranges";
+import { venueZone } from "@polaris-app/hospitality/src/model/availability";
 
 const MADRID = "Europe/Madrid";
 const HOUR = 3_600_000;
@@ -134,10 +134,10 @@ describe("the report's input", () => {
 
 describe("the zone a venue's days are counted in", () => {
     it("is the venue's own, then its country's, then the reader's, then UTC", () => {
-        expect(reportZone({ timeZone: "Atlantic/Canary", country: "ES" })).toBe("Atlantic/Canary");
-        expect(reportZone({ timeZone: "", country: "ES" }, "America/New_York")).toBe(MADRID);
-        expect(reportZone({ timeZone: "Not/AZone", country: "ES-CN" })).toBe("Atlantic/Canary");
-        expect(reportZone({ country: "" }, "America/New_York")).toBe("America/New_York");
-        expect(reportZone({ country: "" }, "nonsense")).toBe("UTC");
+        expect(venueZone({ timeZone: "Atlantic/Canary", country: "ES" })).toBe("Atlantic/Canary");
+        expect(venueZone({ timeZone: "", country: "ES" }, "America/New_York")).toBe(MADRID);
+        expect(venueZone({ timeZone: "Not/AZone", country: "ES-CN" })).toBe("Atlantic/Canary");
+        expect(venueZone({ country: "" }, "America/New_York")).toBe("America/New_York");
+        expect(venueZone({ country: "" }, "nonsense")).toBe("UTC");
     });
 });

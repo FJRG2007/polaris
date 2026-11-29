@@ -21,7 +21,8 @@
 
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
-import { reportZone, resolveRange, type ReportInput, type ReportRange } from "../model/report-ranges";
+import { venueZone } from "../model/availability";
+import { resolveRange, type ReportInput, type ReportRange } from "../model/report-ranges";
 import { foldReport, type AdjustmentRow, type MethodRow, type OrderGroupRow, type ProductRow, type RefundRow, type ReportRows, type SalesReport, type VoidRow } from "../model/report-shape";
 
 /** The longest lists one report returns; their totals are counted before the cut. */
@@ -332,7 +333,7 @@ export async function reportVenue(venueId: string | null, readerZone?: string | 
         LIMIT 1`);
     const venue = rows[0];
     if (!venue) return null;
-    return { id: venue.id, name: venue.name, currency: venue.currency, zone: reportZone(venue, readerZone) };
+    return { id: venue.id, name: venue.name, currency: venue.currency, zone: venueZone(venue, readerZone) };
 }
 
 /** One venue's report for a range, as of `now`. */
