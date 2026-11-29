@@ -40,9 +40,11 @@ on:
     - cron: "41 4 * * *"
   workflow_dispatch:
 
+# Per ref, and never cancelled on main: that is where the caches every branch
+# starts from are saved, and a warm-up stopped halfway saves nothing.
 concurrency:
-  group: dashboard-cache
-  cancel-in-progress: true
+  group: dashboard-cache-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
