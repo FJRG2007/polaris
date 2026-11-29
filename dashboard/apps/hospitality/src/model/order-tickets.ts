@@ -13,7 +13,7 @@
 import type { ShiftReport } from "./cash";
 import type { Discount, PricedModifier } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
-import { discountOf, lineGross, lineTotal, orderTotals } from "./pricing";
+import { discountOf, lineGross, lineOff, lineSurcharge, lineTotal, orderTotals } from "./pricing";
 import { methodKey } from "./till-schemas";
 
 export interface VenueHeader {
@@ -41,6 +41,9 @@ export interface PrintLine {
     readonly seat?: number;
     /** Set on a remake: the kitchen sees it is the same dish again. */
     readonly remakeOf?: string | null;
+    readonly promoOff?: number;
+    readonly promoName?: string;
+    readonly surcharge?: number;
 }
 
 export interface PrintOrder {
@@ -54,6 +57,8 @@ export interface PrintOrder {
     readonly note: string;
     readonly discount: Discount | null;
     readonly taxIncluded: boolean;
+    /** Service charge in basis points; absent or 0 for none. */
+    readonly serviceBp?: number;
     readonly lines: readonly PrintLine[];
     /** What the guests said they cannot eat, already named in the ticket's language. */
     readonly allergies?: readonly string[];
@@ -73,6 +78,9 @@ export interface TicketWords {
     readonly due: string;
     readonly discount: string;
     readonly rounding: string;
+    /** Labels for an area surcharge and the service charge; absent falls back to "+". */
+    readonly surcharge?: string;
+    readonly service?: string;
     /** "ALLERGY: Nuts, Milk" on a station's paper; absent prints nothing. */
     readonly allergy?: (list: string) => string;
     /** "IVA 10 %": the rate is passed already formatted. */
@@ -125,28 +133,34 @@ function billed(order: PrintOrder): PrintLine[] {
     return order.lines.filter((l) => l.status !== "void");
 }
 
-function pricedLines(lines: readonly PrintLine[]): NonNullable<TicketDocumentInput["lines"]> {
+function pricedLines(lines: readonly PrintLine[], words?: TicketWords): NonNullable<TicketDocumentInput["lines"]> {
     return lines.map((l) => {
-        const discount = discountOf(lineGross(l), l.discount);
+        // The line's own discount and its offer print as one discount, named by the offer when it has one.
+        const discount = lineOff(l);
+        const own = discountOf(lineGross(l), l.discount);
+        const surcharge = lineSurcharge(l);
         return {
             quantity: l.quantity,
             name: l.name,
             unitPrice: l.unitPrice,
             total: lineTotal(l),
-            modifiers: l.modifiers.map((m) => ({ label: m.name, amount: m.price })),
-            ...(discount > 0 ? { discount: { label: l.discount?.reason || "-", amount: -discount } } : {})
+            modifiers: [...l.modifiers.map((m) => ({ label: m.name, amount: m.price })), ...(surcharge > 0 ? [{ label: words?.surcharge ?? "+", amount: surcharge }] : [])],
+            ...(discount > 0 ? { discount: { label: (discount > own && l.promoName) || l.discount?.reason || "-", amount: -discount } } : {})
         };
     });
 }
 
 function totalsOf(order: PrintOrder, words: TicketWords, locale: string) {
     const lines = billed(order);
-    const totals = orderTotals(lines, order.discount, order.taxIncluded);
+    const totals = orderTotals(lines, order.discount, order.taxIncluded, order.serviceBp ?? 0);
     return {
         totals,
         printed: {
             subtotal: totals.subtotal,
-            discounts: totals.orderDiscount > 0 ? [{ label: order.discount?.reason || words.discount, amount: -totals.orderDiscount }] : [],
+            discounts: [
+                ...(totals.orderDiscount > 0 ? [{ label: order.discount?.reason || words.discount, amount: -totals.orderDiscount }] : []),
+                ...(totals.service > 0 ? [{ label: words.service ?? "+", amount: totals.service }] : [])
+            ],
             total: totals.total,
             taxes: totals.taxes.map((tax) => ({ label: words.tax(percent(locale, tax.rateBp)), rateBp: tax.rateBp, base: tax.base, amount: tax.amount }))
         }
@@ -181,7 +195,7 @@ export function billTicket(input: OrderTicketInput): TicketDocumentInput {
         locale,
         header: header(venue, words.billTitle),
         meta: [{ label: words.date, value: when(locale, input.at) }, ...placeMeta(order, words)],
-        lines: pricedLines(billed(order)),
+        lines: pricedLines(billed(order), words),
         totals: printed,
         rows: paid > 0
             ? [{ label: words.paidSoFar, amount: -paid }, { label: words.due, amount: Math.max(0, totals.total - paid), bold: true }]
@@ -217,7 +231,7 @@ export function receiptTicket(input: OrderTicketInput & { readonly kickDrawer: b
             { label: words.date, value: when(locale, input.at) },
             ...placeMeta(order, words)
         ],
-        lines: pricedLines(billed(order)),
+        lines: pricedLines(billed(order), words),
         totals: { ...printed, ...(tip > 0 ? { tip } : {}), ...(change > 0 ? { change } : {}) },
         payments: order.payments.map((p) => ({ method: paymentMethod(p.method), label: words.method(p.method), amount: p.amount + p.tip })),
         rows: rounding !== 0 ? [{ label: words.rounding, amount: rounding }] : [],

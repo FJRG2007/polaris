@@ -385,7 +385,7 @@ function OrderPanel(props: {
     const preview = orderTotals([
         ...sent,
         ...drafts.map((d) => ({ unitPrice: d.product.price, quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: draftModifiers(d) }))
-    ], props.order?.discount, props.order?.totals.taxIncluded ?? venue?.pricesIncludeTax ?? true);
+    ], props.order?.discount, props.order?.totals.taxIncluded ?? venue?.pricesIncludeTax ?? true, props.order?.serviceBp ?? 0);
 
     const add = (product: ProductView) => {
         if (!product.available) return;
@@ -966,6 +966,7 @@ function OrderPanel(props: {
                     busy={props.busy}
                     onClose={() => setMoving(false)}
                     onMoved={(id) => { setMoving(false); props.onMoved(id); }}
+                    money={money}
                 />
             ) : null}
             {picking ? (

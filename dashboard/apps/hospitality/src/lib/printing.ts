@@ -228,7 +228,7 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
         where: { id: refundId },
         select: {
             kind: true, method: true, amount: true, reason: true, byName: true, approvedByName: true, confirmation: true, createdAt: true, lineIds: true,
-            order: { select: { venueId: true, ticketNo: true, lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, status: true } } } }
+            order: { select: { venueId: true, ticketNo: true, lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, status: true, promoOff: true, promoName: true, surcharge: true } } } }
         }
     });
     if (!refund || refund.kind !== "refund") throw new HospitalityRefusal("print.notFound");
@@ -302,6 +302,8 @@ export function ticketWords(t: HospitalityTranslator): TicketWords {
         due: t("print.order.due"),
         discount: t("print.order.discount"),
         rounding: t("print.order.rounding"),
+        surcharge: t("order.surcharge"),
+        service: t("order.service"),
         allergy: (list) => t("allergy.ticket", { list }),
         tax: (rate) => t("print.order.tax", { rate }),
         method: (method) => t(`pay.methods.${methodKey(method)}`),
@@ -338,8 +340,8 @@ export async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, version: true, closedAt: true,
-            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true }, orderBy: { createdAt: "asc" } },
+            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true,
+            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
     });
@@ -361,6 +363,7 @@ export async function printableOrder(orderId: string) {
         note: order.note,
         discount: readDiscount(order.discount),
         taxIncluded: order.taxIncluded,
+        serviceBp: order.serviceBp,
         lines,
         payments: order.payments
     };

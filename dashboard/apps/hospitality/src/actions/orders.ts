@@ -136,7 +136,7 @@ export async function moveOrderAction(raw: unknown): Promise<Outcome<{ id: strin
     const input = moveInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => ({
-        id: await orders.moveOrder(input.data.orderId, input.data.tableId, user, input.data.version)
+        id: await orders.moveOrder(input.data.orderId, input.data.tableId, user, input.data.version, input.data.confirmed === true)
     }), "service");
 }
 
