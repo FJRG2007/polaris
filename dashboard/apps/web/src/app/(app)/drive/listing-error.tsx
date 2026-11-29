@@ -167,10 +167,12 @@ function NotConfirmedError({
                     </p>
                     <p className="mt-1 break-words text-sm text-muted-foreground">
                         {refusal.canConfirm
-                            ? t("filesView.listingError.notConfirmedAdmin", {
-                                  device,
-                                  address: address ?? device
-                              })
+                            ? t(
+                                  refusal.unverified
+                                      ? "filesView.listingError.notVerifiedAdmin"
+                                      : "filesView.listingError.notConfirmedAdmin",
+                                  { device, address: address ?? device }
+                              )
                             : refusal.admins.length > 0
                               ? t("filesView.listingError.notConfirmedAsk", {
                                     names: refusal.admins.join(", ")

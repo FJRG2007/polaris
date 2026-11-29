@@ -3510,6 +3510,7 @@
             "thisIsMine": "This is my {device}",
             "signInOk": "No sign-in problems.",
             "signInIdentity": "Sign-in refused: {device} answers at {address}, and it is not the device Polaris knows.",
+            "signInUnverified": "Sign-in held: {device} answers at {address}, but Polaris could not check that it is the device it knows.",
             "signInAuth": "Sign-in refused: it turned down the saved password. Change it in this storage's settings in Drive.",
             "signInUnreachable": "Sign-in failed: nothing answered at {address}.",
             "unsupported": "It could not be looked for just now. Try again in a moment.",

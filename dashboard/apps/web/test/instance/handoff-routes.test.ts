@@ -19,7 +19,9 @@ const state = vi.hoisted(() => ({
     session: null as { userId: string; expiresAt: Date } | null,
     used: new Set<string>(),
     signIns: 0,
-    limited: false
+    limited: false,
+    moves: [] as unknown[],
+    asker: null as Record<string, string | null> | null
 }));
 
 vi.mock("@/lib/session", () => ({ guardedUser: async () => state.user }));
@@ -34,6 +36,9 @@ vi.mock("@polaris/auth", () => ({
     signInWithConnection: async () => {
         state.signIns += 1;
         return { cookies: [{ name: "polaris.session_token", value: `s${state.signIns}`, options: { path: "/" } }] };
+    },
+    noteMovedSignIn: async (userId: string, moved: unknown) => {
+        state.moves.push({ userId, moved });
     }
 }));
 // The unique key on `RateLimitCounter` is what makes a nonce single-use; it is
@@ -41,6 +46,7 @@ vi.mock("@polaris/auth", () => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         session: { findUnique: async () => state.session },
+        sessionState: { findUnique: async () => state.asker },
         rateLimitCounter: {
             create: async ({ data }: { data: { key: string } }) => {
                 await Promise.resolve();
@@ -61,6 +67,15 @@ beforeEach(() => {
     state.used.clear();
     state.signIns = 0;
     state.limited = false;
+    state.moves = [];
+    state.asker = {
+        secondFactor: "totp",
+        userAgent:
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Polaris/0.1.144 Chrome/152.0.0.0 Electron/44.3.0 Safari/537.36",
+        userAgentBrands: null,
+        userAgentPlatform: null,
+        deviceName: "ASHWOOD"
+    };
 });
 
 async function ticketFor(origin: string): Promise<string> {
@@ -108,6 +123,38 @@ describe("redeeming a handoff ticket", () => {
         expect(response.status).toBe(303);
         expect(response.headers.get("location")).toBe(`${LAN}/notes/7?tab=a`);
         expect(signedIn(response)).toBe(true);
+    });
+
+    // BUG-0100: the moved session read "Sign-in not recorded" on Account > Sessions.
+    it("records the move as coming from the session that asked, with the factor it answered", async () => {
+        await post(await ticketFor(LAN));
+        expect(state.moves).toEqual([
+            {
+                userId: "user-1",
+                moved: {
+                    from: { sessionId: "session-1", device: expect.stringMatching(/^Polaris Desktop.* - ASHWOOD$/) },
+                    secondFactor: "totp"
+                }
+            }
+        ]);
+    });
+
+    it("still records the move when the session it came from has no state row", async () => {
+        state.asker = null;
+        await post(await ticketFor(LAN));
+        expect(state.moves).toEqual([
+            {
+                userId: "user-1",
+                moved: { from: { sessionId: "session-1", device: expect.any(String) }, secondFactor: null }
+            }
+        ]);
+    });
+
+    it("records nothing for a ticket it refused", async () => {
+        const ticket = await ticketFor(LAN);
+        state.session = null;
+        await post(ticket);
+        expect(state.moves).toEqual([]);
     });
 
     it("accepts the desktop app's own load, which names no page", async () => {
