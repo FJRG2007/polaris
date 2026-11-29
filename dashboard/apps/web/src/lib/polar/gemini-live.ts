@@ -18,7 +18,8 @@ import { ASK_POLAR_DEFINITION, liveInstructions } from "@/lib/polar/voice-realti
 import { ASK_POLAR_TOOL, type GeminiLiveSetup, type LiveGrant } from "@/lib/polar/live-voice";
 
 export const GEMINI_TOKENS_URL = "https://generativelanguage.googleapis.com/v1beta/auth_tokens";
-/** Google's native-audio Live model (aistudio.google.com/docs/live-api/capabilities). */
+/** Google's default Live model, as listed at aistudio.google.com/docs/models
+ *  and used by aistudio.google.com/docs/live-api/get-started-websocket. */
 export const GEMINI_LIVE_MODEL = "gemini-3.8-live";
 export const GEMINI_LIVE_VOICE = "Kore";
 /** How long the token may be used to open the session. */
