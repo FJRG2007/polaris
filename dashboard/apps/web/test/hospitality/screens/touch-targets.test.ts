@@ -47,4 +47,8 @@ describe("hospitality touch targets", () => {
         expect(rows.length).toBe((venue.match(/<Switch /g) ?? []).length);
         for (const row of rows) expect(row).toContain("<Switch ");
     });
+
+    it("BUG-0118: a long dialog title stops before the close button", () => {
+        expect(TOUCH_PAGE).toContain("[body:has(&)_[role=dialog]_h2]:pe-9");
+    });
 });

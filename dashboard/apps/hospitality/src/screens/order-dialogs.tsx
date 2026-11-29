@@ -35,7 +35,7 @@ export function LineDialog(props: {
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
             <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle className="truncate">{props.product.name}</DialogTitle>
+                    <DialogTitle className="truncate" title={props.product.name}>{props.product.name}</DialogTitle>
                 </DialogHeader>
                 <div className="flex max-h-[70dvh] flex-col gap-4 overflow-y-auto">
                     {groups.map((group) => {

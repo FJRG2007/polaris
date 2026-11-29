@@ -19,5 +19,7 @@ export const TOUCH_PAGE = [
     "[body:has(&)_[role=dialog]>button.absolute]:size-11",
     "[body:has(&)_[role=dialog]>button.absolute]:place-items-center",
     "[body:has(&)_[role=dialog]>button.absolute]:end-1.5",
-    "[body:has(&)_[role=dialog]>button.absolute]:top-1.5"
+    "[body:has(&)_[role=dialog]>button.absolute]:top-1.5",
+    // A long dialog title truncates before the 44 px close button, never under it.
+    "[body:has(&)_[role=dialog]_h2]:pe-9"
 ].join(" ");
