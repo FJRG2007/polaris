@@ -609,6 +609,46 @@ impl ModelsByFeature {
     }
 }
 
+/// The picker's lists for the models a Polaris offers, the first one the
+/// default. `None` when it offers none, so the list already shown stays.
+fn polar_models_by_feature(models: Vec<polar_agent::Model>) -> Option<ModelsByFeature> {
+    let infos: Vec<LLMInfo> = models
+        .into_iter()
+        .map(|model| LLMInfo {
+            display_name: model.name,
+            base_model_name: model.id.clone(),
+            id: model.id.as_str().into(),
+            reasoning_level: None,
+            usage_metadata: LLMUsageMetadata {
+                request_multiplier: 1,
+                credit_multiplier: None,
+            },
+            description: None,
+            disable_reason: None,
+            vision_supported: false,
+            spec: None,
+            provider: match model.owner.as_str() {
+                "openai" => LLMProvider::OpenAI,
+                "anthropic" | "polaris" => LLMProvider::Anthropic,
+                "google" => LLMProvider::Google,
+                "xai" => LLMProvider::Xai,
+                _ => LLMProvider::Unknown,
+            },
+            host_configs: HashMap::new(),
+            discount_percentage: None,
+            context_window: LLMContextWindow::default(),
+        })
+        .collect();
+    let default_id = infos.first()?.id.clone();
+    let available = AvailableLLMs::new(default_id, infos, None).ok()?;
+    Some(ModelsByFeature {
+        agent_mode: available.clone(),
+        coding: available,
+        cli_agent: None,
+        computer_use: None,
+    })
+}
+
 /// Returns the default AvailableLLMs for computer use.
 /// Used both in `ModelsByFeature::default()` and as a fallback in `get_computer_use_available()`.
 fn default_computer_use_llms() -> AvailableLLMs {
@@ -1914,6 +1954,29 @@ impl LLMPreferences {
         } else {
             self.refresh_public_models(ctx);
         }
+    }
+
+    /// Fills the model picker from the signed-in Polaris (`GET /api/v1/models`
+    /// with the terminal's key). Does nothing while signed out; a failed read
+    /// keeps the list already shown.
+    pub fn refresh_polar_models(&self, ctx: &mut ModelContext<Self>) {
+        let Some(target) = crate::ai::agent::api::polar_endpoint(ctx) else {
+            return;
+        };
+        ctx.spawn(
+            async move { polar_agent::list_models(&target.client, &target.endpoint).await },
+            |me, result, ctx| match result.map(polar_models_by_feature) {
+                Ok(Some(update)) => {
+                    if update
+                        != *UserWorkspaces::as_ref(ctx).feature_model_choice_for_team_uid(None)
+                    {
+                        me.on_server_update(None, update, ctx);
+                    }
+                }
+                Ok(None) => log::warn!("Polar model list: the instance offers no models"),
+                Err(error) => log::warn!("Polar model list: {error}"),
+            },
+        );
     }
 
     pub fn update_feature_model_choices(

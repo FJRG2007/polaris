@@ -2663,7 +2663,13 @@ pub(crate) fn initialize_app(
         });
     }
     #[cfg(feature = "local_fs")]
-    ctx.add_singleton_model(polaris_sign_in::PolarisSignIn::new);
+    {
+        ctx.add_singleton_model(polaris_sign_in::PolarisSignIn::new);
+        // The model picker lists what the signed-in Polaris offers.
+        LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
+            preferences.refresh_polar_models(ctx);
+        });
+    }
     // The relay is in every build: it stays offline until the terminal is
     // signed in, and answers only read-only requests unless the person turns
     // on "Let Polaris control this terminal". The loopback server (Settings >

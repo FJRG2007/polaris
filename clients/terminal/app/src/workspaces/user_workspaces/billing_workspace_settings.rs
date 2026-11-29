@@ -168,16 +168,10 @@ impl UserWorkspaces {
     }
 
     /// Whether custom inference endpoints are enabled for the current user.
-    /// Anonymous or logged-out users are not allowed to use custom inference.
-    /// Controlled by the BYO_ENDPOINT billing policy.
-    pub fn is_byo_endpoint_enabled(&self, app: &AppContext) -> bool {
-        if AuthStateProvider::as_ref(app)
-            .get()
-            .is_anonymous_or_logged_out()
-        {
-            return false;
-        }
-
+    /// A workspace's BYO_ENDPOINT billing policy can turn them off; with no
+    /// workspace they are on. They do not need a sign-in: a custom model's turn
+    /// goes straight to its endpoint (`polar_agent::custom_route`).
+    pub fn is_byo_endpoint_enabled(&self, _app: &AppContext) -> bool {
         self.current_workspace()
             .map(|workspace| workspace.billing_metadata.is_byo_endpoint_enabled())
             .unwrap_or(true)
