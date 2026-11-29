@@ -61,6 +61,9 @@ export const STREAMDECK_TAG_PREFIX = "streamdeck-v";
 export const COMPANION_TAG_PREFIX = "companion-v";
 export const TV_TAG_PREFIX = "tv-v";
 export const ANDROID_TAG_PREFIX = "android-v";
+/** Polaris Terminal, `terminal-v0.YYYY.MM.DD.HH.MM.oss_NN`
+ *  (`clients/terminal/script/release_tag`). */
+export const TERMINAL_TAG_PREFIX = "terminal-v";
 
 /** One release, in the fields this module reads. Everything is `unknown` because
  *  it arrives from the network and is checked here rather than trusted. */
@@ -194,7 +197,8 @@ const KNOWN_PREFIXES = [
     STREAMDECK_TAG_PREFIX,
     COMPANION_TAG_PREFIX,
     TV_TAG_PREFIX,
-    ANDROID_TAG_PREFIX
+    ANDROID_TAG_PREFIX,
+    TERMINAL_TAG_PREFIX
 ] as const;
 
 /** How soon a lookup that failed is tried again. Short, because the failure is
@@ -391,6 +395,11 @@ export async function tvDownload(repo: string): Promise<AppDownload | null> {
 /** Polaris for Android phones, as the signed APK of an `android-v*` release. */
 export async function androidDownload(repo: string): Promise<AppDownload | null> {
     return appDownload(repo, ANDROID_TAG_PREFIX);
+}
+
+/** Polaris Terminal, as the installer `terminal-release.yml` attaches per system. */
+export async function terminalDownload(repo: string): Promise<AppDownload | null> {
+    return appDownload(repo, TERMINAL_TAG_PREFIX);
 }
 
 /**

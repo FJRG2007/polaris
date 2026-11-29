@@ -683,7 +683,7 @@ export const TV_PRIVACY_SLUG = "polaris-tv-privacy";
 export interface DownloadsData {
     readonly files: Readonly<
         Record<
-            "desktop" | "extension" | "streamdeck" | "companion" | "android",
+            "desktop" | "extension" | "streamdeck" | "companion" | "android" | "terminal",
             AppDownload | null
         >
     >;
