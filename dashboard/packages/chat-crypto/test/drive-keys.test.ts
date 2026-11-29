@@ -103,3 +103,17 @@ describe("signed records", () => {
         expect(await keys.verifyDriveRecord(other.publicKey, signature, "version", fields)).toBe(false);
     });
 });
+
+describe("agent grants", () => {
+    it("opens the sealed key only with the grant's private key, for that grant and item", async () => {
+        const pair = await keys.generateGrantKeyPair();
+        const key = keys.generateFolderKey();
+        const binding = { grantId: "g1", nodeId: "n1" };
+        const envelope = await keys.sealKeyToGrant(pair.publicKey, key, binding);
+        expect(await keys.openKeyFromGrant(pair.privateKey, envelope, binding)).toEqual(key);
+        await fail(keys.openKeyFromGrant(pair.privateKey, envelope, { ...binding, nodeId: "n2" }));
+        await fail(keys.openKeyFromGrant(pair.privateKey, envelope, { ...binding, grantId: "g2" }));
+        const other = await keys.generateGrantKeyPair();
+        await fail(keys.openKeyFromGrant(other.privateKey, envelope, binding));
+    });
+});

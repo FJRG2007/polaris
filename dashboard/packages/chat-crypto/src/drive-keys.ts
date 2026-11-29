@@ -311,3 +311,31 @@ export async function verifyDriveRecord(
         return false;
     }
 }
+
+/**
+ * A grant's own X-Wing pair (decision 6): the server keeps the private half
+ * under its master key for the grant's lifetime, and the owner's approving
+ * device seals the one item's key to the public half.
+ */
+export async function generateGrantKeyPair(): Promise<{ publicKey: Uint8Array; privateKey: Uint8Array }> {
+    const kem = new XWing();
+    const pair = await kem.generateKeyPair();
+    return {
+        publicKey: new Uint8Array(await kem.serializePublicKey(pair.publicKey)),
+        privateKey: new Uint8Array(await kem.serializePrivateKey(pair.privateKey))
+    };
+}
+
+/** The item's key sealed to a grant, bound to that grant and that item only. */
+export function sealKeyToGrant(grantPublicKey: Uint8Array, key: Uint8Array, binding: { grantId: string; nodeId: string }): Promise<Uint8Array> {
+    return sealHybrid(grantPublicKey, key, "drive-grant", [binding.grantId, binding.nodeId]);
+}
+
+export async function openKeyFromGrant(grantPrivateKey: Uint8Array, envelope: Uint8Array, binding: { grantId: string; nodeId: string }): Promise<Uint8Array> {
+    try {
+        const privateKey = await new XWing().deserializePrivateKey(owned(grantPrivateKey));
+        return await openHybrid(privateKey, envelope, "drive-grant", [binding.grantId, binding.nodeId]);
+    } catch {
+        throw new DriveKeyError();
+    }
+}

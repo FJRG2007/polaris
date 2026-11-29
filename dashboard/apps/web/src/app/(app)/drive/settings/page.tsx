@@ -7,6 +7,7 @@
 
 import { PageHeader } from "@polaris/ui";
 import { DriveSettings } from "./drive-settings";
+import { DriveEncryption } from "./drive-encryption";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { loadDrivePreferences } from "@/lib/drive-preferences";
@@ -25,6 +26,7 @@ export default async function DriveSettingsPage() {
                 description={t("pages.settings.description")}
             />
             <DriveSettings initial={preferences} />
+            <DriveEncryption />
         </div>
     );
 }
