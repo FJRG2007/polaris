@@ -47,6 +47,12 @@ pub struct AuthState {
 
     /// The current authentication credentials.
     credentials: RwLock<Option<Credentials>>,
+
+    /// Whether this terminal holds a Polaris account (the instance's key in the
+    /// OS keychain). That is the account this build signs in with; the vendor's
+    /// own user above never exists, so without this every surface would treat a
+    /// signed-in person as anonymous and offer to sign them up.
+    polaris_signed_in: AtomicBool,
 }
 
 impl AuthState {
@@ -55,6 +61,7 @@ impl AuthState {
             user: RwLock::new(None),
             anonymous_id: get_or_create_anonymous_id(ctx),
             needs_reauth: AtomicBool::new(false),
+            polaris_signed_in: AtomicBool::new(false),
             credentials: RwLock::new(None),
         }
     }
@@ -84,6 +91,7 @@ impl AuthState {
             user: RwLock::new(Some(User::test())),
             anonymous_id: Uuid::new_v4(),
             needs_reauth: AtomicBool::new(false),
+            polaris_signed_in: AtomicBool::new(false),
             credentials: RwLock::new(Some(Self::test_credentials())),
         }
     }
@@ -93,6 +101,7 @@ impl AuthState {
             user: RwLock::new(None),
             anonymous_id: Uuid::new_v4(),
             needs_reauth: AtomicBool::new(false),
+            polaris_signed_in: AtomicBool::new(false),
             credentials: RwLock::new(None),
         }
     }
@@ -107,6 +116,7 @@ impl AuthState {
             })),
             anonymous_id: Uuid::new_v4(),
             needs_reauth: AtomicBool::new(false),
+            polaris_signed_in: AtomicBool::new(false),
             credentials: RwLock::new(Some(Self::test_credentials())),
         }
     }
@@ -358,6 +368,25 @@ impl AuthState {
         !self.is_logged_in() || self.is_user_anonymous().unwrap_or(true)
     }
 
+    /// Records whether this terminal is signed in to a Polaris. Set at startup
+    /// from the keychain and again on every sign-in and sign-out.
+    pub fn set_signed_in_to_polaris(&self, signed_in: bool) {
+        self.polaris_signed_in.store(signed_in, Ordering::Relaxed);
+    }
+
+    /// Whether this terminal is signed in to a Polaris.
+    pub fn is_signed_in_to_polaris(&self) -> bool {
+        self.polaris_signed_in.load(Ordering::Relaxed)
+    }
+
+    /// Whether to offer the person an account: a sign-up button, a "create an
+    /// account" link, an anonymous limit, the sign-in modal for a gated feature.
+    /// Every such surface asks this, so a terminal signed in to Polaris never
+    /// shows one, whatever the vendor's user state says.
+    pub fn should_offer_sign_up(&self) -> bool {
+        !self.is_signed_in_to_polaris() && self.is_anonymous_or_logged_out()
+    }
+
     /// Returns the cached access token, if any exists. This method *will not* check if the JWT is
     /// still valid! Usually, you want to use [`ServerApi::get_or_refresh_access_token`] instead!
     pub fn get_access_token_ignoring_validity(&self) -> Option<String> {
@@ -421,7 +450,8 @@ impl AuthState {
     /// originated from viewing Polaris Terminal on web.
     pub fn is_user_web_anonymous_user(&self) -> Option<bool> {
         self.user.read().as_ref().map(|user| {
-            user.anonymous_user_type() == Some(AnonymousUserType::WebClientAnonymousUser)
+            !self.is_signed_in_to_polaris()
+                && user.anonymous_user_type() == Some(AnonymousUserType::WebClientAnonymousUser)
                 && user.linked_at().is_none()
         })
     }
@@ -429,7 +459,7 @@ impl AuthState {
     /// Returns whether or not the user is a feature gated anonymous user.
     pub fn is_anonymous_user_feature_gated(&self) -> Option<bool> {
         self.user.read().as_ref().map(|user| {
-            if !self.is_user_anonymous().unwrap_or_default() {
+            if self.is_signed_in_to_polaris() || !self.is_user_anonymous().unwrap_or_default() {
                 return false;
             }
 
@@ -616,3 +646,7 @@ impl Entity for AuthStateProvider {
 }
 
 impl SingletonEntity for AuthStateProvider {}
+
+#[cfg(test)]
+#[path = "auth_state_tests.rs"]
+mod tests;
