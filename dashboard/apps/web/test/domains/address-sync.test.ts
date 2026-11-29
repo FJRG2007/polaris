@@ -19,11 +19,26 @@ const settings = new Map<string, string>();
 const probe = vi.fn<(first?: number) => Promise<string | null>>();
 const history = vi.fn<() => Promise<string[]>>(async () => []);
 const token = vi.fn<() => Promise<string | null>>(async () => "cf-token");
-const records = new Map<string, { id: string; content: string; ttl: number; proxied: boolean }[]>();
-async function editRecord(_t: string, _z: string, id: string, content: string): Promise<void> {
+const records = new Map<
+    string,
+    { id: string; content: string; ttl: number; proxied: boolean; comment?: string | null }[]
+>();
+async function editRecord(
+    _t: string,
+    _z: string,
+    id: string,
+    content: string,
+    comment?: string
+): Promise<void> {
     for (const list of records.values())
-        for (const record of list) if (record.id === id) record.content = content;
+        for (const record of list)
+            if (record.id === id) {
+                record.content = content;
+                if (comment !== undefined) record.comment = comment;
+            }
 }
+/** This instance's id, or null for an install whose identity cannot be read. */
+const identity = vi.hoisted(() => ({ id: null as string | null }));
 const repoint = vi.fn(editRecord);
 const remove = vi.fn(async () => undefined);
 const find = vi.fn(async (_t: string, _z: string, _type: string, name: string) =>
@@ -93,14 +108,30 @@ vi.mock("@/lib/notifications/notice-words", () => ({
 }));
 vi.mock("@/lib/dns/authoritative", () => ({ publicA: (name: string) => publicA(name) }));
 vi.mock("@/lib/backup-access", () => ({ backupAccessActive: async () => false }));
+vi.mock("@/lib/instance-identity", () => ({
+    ensureInstanceIdentity: async () => (identity.id ? { id: identity.id } : null)
+}));
 
 const { formerAddresses, planRepoint, syncZoneAddress, PUBLISHED_KEY, STATUS_KEY } =
     await import("@/lib/domain-address-sync");
 const { INBOUND_KEY } = await import("@/lib/backup-access/inbound");
 
-function record(id: string, content: string, extra: { ttl?: number; proxied?: boolean } = {}) {
-    return { id, content, ttl: extra.ttl ?? 300, proxied: extra.proxied ?? false };
+function record(
+    id: string,
+    content: string,
+    extra: { ttl?: number; proxied?: boolean; comment?: string } = {}
+) {
+    return {
+        id,
+        content,
+        ttl: extra.ttl ?? 300,
+        proxied: extra.proxied ?? false,
+        ...(extra.comment === undefined ? {} : { comment: extra.comment })
+    };
 }
+
+const MINE = "polaris-instance:box-a";
+const THEIRS = "polaris-instance:box-b";
 
 /** The zone as it stood after the outage: every owned name on the old address. */
 function staleZone(): void {
@@ -115,6 +146,7 @@ function staleZone(): void {
 
 beforeEach(() => {
     settings.clear();
+    identity.id = null;
     bell.store = conditionStore();
     vi.clearAllMocks();
     repoint.mockImplementation(editRecord);
@@ -176,6 +208,145 @@ describe("the plan", () => {
     });
 });
 
+describe("the plan with instance tags", () => {
+    it("never moves a record another Polaris tagged, even at an address this one had", () => {
+        const plan = planRepoint(
+            [{ name: "a.example.com", records: [record("1", OLD, { comment: THEIRS })] }],
+            NEW,
+            new Set([OLD]),
+            MINE
+        );
+        expect(plan.repoint).toEqual([]);
+        expect(plan.drop).toEqual([]);
+        expect(plan.conflicts).toEqual([{ name: "a.example.com", content: OLD }]);
+    });
+
+    it("does not drop another instance's record beside its own current one", () => {
+        const plan = planRepoint(
+            [
+                {
+                    name: "a.example.com",
+                    records: [
+                        record("1", NEW, { comment: MINE }),
+                        record("2", OLD, { comment: THEIRS })
+                    ]
+                }
+            ],
+            NEW,
+            new Set([OLD]),
+            MINE
+        );
+        expect(plan.drop).toEqual([]);
+        expect(plan.conflicts).toEqual([{ name: "a.example.com", content: OLD }]);
+    });
+
+    it("repoints its own tagged record even from an address it no longer remembers", () => {
+        const plan = planRepoint(
+            [
+                {
+                    name: "a.example.com",
+                    records: [record("1", ELSEWHERE, { comment: `note ${MINE}` })]
+                }
+            ],
+            NEW,
+            new Set([OLD]),
+            MINE
+        );
+        expect(plan.repoint.map((entry) => entry.record.id)).toEqual(["1"]);
+        expect(plan.conflicts).toEqual([]);
+    });
+
+    it("repoints an untagged record at a former address, as before tags existed", () => {
+        const plan = planRepoint(
+            [{ name: "a.example.com", records: [record("1", OLD)] }],
+            NEW,
+            new Set([OLD]),
+            MINE
+        );
+        expect(plan.repoint.map((entry) => entry.record.id)).toEqual(["1"]);
+    });
+
+    it("still leaves an untagged record at a foreign address", () => {
+        const plan = planRepoint(
+            [{ name: "a.example.com", records: [record("1", ELSEWHERE)] }],
+            NEW,
+            new Set([OLD]),
+            MINE
+        );
+        expect(plan.repoint).toEqual([]);
+        expect(plan.conflicts).toEqual([{ name: "a.example.com", content: ELSEWHERE }]);
+    });
+
+    it("tags settled untagged records only when the current address is the one it published", () => {
+        const names = [
+            {
+                name: "a.example.com",
+                records: [
+                    record("1", NEW),
+                    record("2", NEW, { comment: MINE }),
+                    record("3", NEW, { comment: THEIRS })
+                ]
+            }
+        ];
+        const published = planRepoint(names, NEW, new Set([OLD]), MINE, true);
+        expect(published.settled).toEqual(["a.example.com"]);
+        expect(published.adopt.map((entry) => entry.record.id)).toEqual(["1"]);
+        expect(planRepoint(names, NEW, new Set([OLD]), MINE, false).adopt).toEqual([]);
+        expect(planRepoint(names, NEW, new Set([OLD]), null, true).adopt).toEqual([]);
+    });
+
+    it("without a tag of its own treats every tagged record as another instance's", () => {
+        const plan = planRepoint(
+            [{ name: "a.example.com", records: [record("1", OLD, { comment: MINE })] }],
+            NEW,
+            new Set([OLD]),
+            null
+        );
+        expect(plan.repoint).toEqual([]);
+        expect(plan.conflicts).toEqual([{ name: "a.example.com", content: OLD }]);
+    });
+});
+
+describe("a run with instance tags", () => {
+    it("writes its tag on each record it repoints and keeps the operator's comment", async () => {
+        identity.id = "box-a";
+        records.set("polaris.example.com", [record("a", OLD, { comment: "home line" })]);
+        await syncZoneAddress();
+        expect(records.get("polaris.example.com")?.[0]).toMatchObject({
+            content: NEW,
+            comment: `home line ${MINE}`
+        });
+        expect(records.get("*.polaris.example.com")?.[0]).toMatchObject({
+            content: NEW,
+            comment: MINE
+        });
+    });
+
+    it("leaves a name another Polaris on the same account tagged", async () => {
+        identity.id = "box-a";
+        records.set("plr.example.com", [record("c", OLD, { comment: THEIRS })]);
+        const result = await syncZoneAddress();
+        expect(result.repointed).not.toContain("plr.example.com");
+        expect(records.get("plr.example.com")?.[0]).toMatchObject({
+            content: OLD,
+            comment: THEIRS
+        });
+    });
+
+    it("backfills its tag on records already at the address it published", async () => {
+        identity.id = "box-a";
+        settings.set(PUBLISHED_KEY, NEW);
+        for (const name of [...records.keys()])
+            if (name !== "example.com") records.set(name, [record(name, NEW)]);
+        const result = await syncZoneAddress();
+        expect(result.repointed).toHaveLength(0);
+        expect(records.get("polaris.example.com")?.[0]).toMatchObject({
+            content: NEW,
+            comment: MINE
+        });
+        expect(records.get("example.com")?.[0]?.comment).toBeUndefined();
+    });
+});
 describe("a run", () => {
     it("leaves the records alone on an address a carrier NAT shares, and says so", async () => {
         settings.set(
