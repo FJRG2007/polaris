@@ -533,7 +533,7 @@ export function PayDialog(props: {
                             </div>
                             <div className="flex gap-2">
                                 <Input inputMode="decimal" value={tendered} onChange={(e) => setTendered(e.target.value)} placeholder={t("pay.handed")} aria-label={t("pay.handed")} />
-                                <Button className={TOUCH} disabled={pending || typed === null || typed < cashTotal} onClick={() => typed !== null && pay("cash", typed)}>
+                                <Button className={cn(TOUCH, "shrink-0")} disabled={pending || typed === null || typed < cashTotal} onClick={() => typed !== null && pay("cash", typed)}>
                                     {t("pay.methods.cash")}
                                 </Button>
                             </div>

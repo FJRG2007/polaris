@@ -30,4 +30,21 @@ describe("hospitality touch targets", () => {
         expect(menu).toContain("onDoubleClick={props.onEdit}");
         expect(menu).toContain("props.active && props.onEdit ?");
     });
+
+    it("BUG-0117: never squeezes a name field or the cash button to a sliver on a phone", () => {
+        // Rendered at 360 px: the name beside fixed-width fields shrank to 32 px and
+        // "Efectivo" to "Efe..." beside the handed field. They wrap or keep their width.
+        for (const file of ["src/screens/managers-panel.tsx", "src/screens/printers-panel.tsx"])
+            expect(fs.readFileSync(path.join(app, file), "utf8")).toContain('className="flex min-w-48 flex-1 basis-48 flex-col gap-1 text-sm"');
+        expect(fs.readFileSync(path.join(app, "src/screens/till-screen.tsx"), "utf8")).toContain('className={cn(TOUCH, "shrink-0")} disabled={pending || typed === null || typed < cashTotal}');
+    });
+
+    it("toggles a venue setting from its whole row, not only the 36x20 switch", () => {
+        // The switch sits inside a full-width <label> at least 56 px tall: a tap on
+        // the text flips it (rendered and tapped in headless Chromium).
+        const venue = fs.readFileSync(path.join(app, "src/screens/venue-settings.tsx"), "utf8");
+        const rows = venue.match(/<label className="flex min-h-14 items-center justify-between gap-3 text-sm">[\s\S]*?<\/label>/g) ?? [];
+        expect(rows.length).toBe((venue.match(/<Switch /g) ?? []).length);
+        for (const row of rows) expect(row).toContain("<Switch ");
+    });
 });

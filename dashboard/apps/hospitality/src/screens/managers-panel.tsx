@@ -70,7 +70,7 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
                 </div>
             ))}
             <div className="flex min-w-0 flex-wrap items-end gap-2">
-                <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+                <label className="flex min-w-48 flex-1 basis-48 flex-col gap-1 text-sm">
                     <span>{t("managers.name")} *</span>
                     <Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-required />
                 </label>
