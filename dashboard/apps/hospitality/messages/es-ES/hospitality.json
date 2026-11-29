@@ -73,29 +73,32 @@
         "import": "Importar",
         "export": "Exportar",
         "prices": "Precios",
-        "newProduct": "Producto",
-        "newCategory": "Familia",
+        "newProduct": "Nuevo producto",
+        "newCategory": "Nueva familia",
         "editCategory": "Editar {name}",
         "edit": "Editar",
         "soldOut": "Agotado",
         "backOn": "Hay",
-        "empty": "Aún no hay nada",
-        "emptyManager": "Añade un producto o importa una hoja.",
+        "empty": "Aún sin productos",
+        "emptyManager": "Añade el primero o importa tu carta desde una hoja de cálculo.",
         "exportFile": "carta.csv",
         "categoryNotEmpty": "Mueve o borra antes sus productos.",
         "exportXlsx": "carta.xlsx",
         "exportCsv": "CSV",
         "moreActions": "Más acciones de carta",
-        "categories": "Categorías"
+        "categories": "Familias",
+        "noCategories": "Empieza por una familia",
+        "noCategoriesHint": "Una familia agrupa productos, como Bebidas o Tapas. Después añades sus productos."
     },
     "setup": {
         "title": "Prepara tu local",
-        "description": "Empieza con una carta de ejemplo y un salón de ocho mesas. Luego lo cambias todo.",
+        "description": "Con el ejemplo tienes una carta y un salón de ocho mesas listos para cobrar. Luego lo cambias todo.",
         "askManager": "Un encargado debe preparar antes el local.",
         "start": "Usar el ejemplo",
         "sampleVenue": "Mi local",
         "sampleRoom": "Salón",
-        "sampleCsv": "categoria,nombre,precio,iva,alergenos,estacion\nBebidas,Agua,1.80,10,,bar\nBebidas,Caña,2.50,10,gluten,bar\nBebidas,Refresco,2.20,10,,bar\nBebidas,Café,1.50,10,leche,bar\nEntrantes,Patatas bravas,5.50,10,huevos,kitchen\nEntrantes,Croquetas,7.00,10,gluten|leche|huevos,kitchen\nPrincipales,Hamburguesa,11.50,10,gluten|leche|huevos|sesamo,kitchen\nPrincipales,Pescado a la plancha,14.00,10,pescado,kitchen\nPostres,Tarta de queso,5.00,10,leche|huevos|gluten,kitchen\n"
+        "sampleCsv": "categoria,nombre,precio,iva,alergenos,estacion\nBebidas,Agua,1.80,10,,bar\nBebidas,Caña,2.50,10,gluten,bar\nBebidas,Refresco,2.20,10,,bar\nBebidas,Café,1.50,10,leche,bar\nEntrantes,Patatas bravas,5.50,10,huevos,kitchen\nEntrantes,Croquetas,7.00,10,gluten|leche|huevos,kitchen\nPrincipales,Hamburguesa,11.50,10,gluten|leche|huevos|sesamo,kitchen\nPrincipales,Pescado a la plancha,14.00,10,pescado,kitchen\nPostres,Tarta de queso,5.00,10,leche|huevos|gluten,kitchen\n",
+        "empty": "Empezar con la carta vacía"
     },
     "product": {
         "new": "Nuevo producto",
@@ -221,7 +224,8 @@
         "closeTable": "Cerrar {name}",
         "mine": "Mis mesas",
         "booked": "Reservada {time} a {name}, {count, plural, one {# comensal} other {# comensales}}",
-        "rooms": "Salas"
+        "rooms": "Salas",
+        "tapHint": "Toca una mesa para tomar nota"
     },
     "order": {
         "back": "Volver a sala",
@@ -390,7 +394,11 @@
         "taxOn": "Impuesto {rate} s/ {base}",
         "cashRounded": "Efectivo {amount} (redondeo {rounding})",
         "onAccount": "A cuenta {amount}",
-        "modeLabel": "Cómo dividir"
+        "modeLabel": "Cómo dividir",
+        "tillClosed": "La caja está cerrada",
+        "tillClosedManager": "Ábrela aquí y sigue cobrando. Si no metes cambio, déjalo en 0.",
+        "tillClosedAsk": "Pide a un encargado que abra la caja para poder cobrar.",
+        "openTill": "Abrir caja y cobrar"
     },
     "discount": {
         "title": "Descuento",

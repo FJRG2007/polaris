@@ -385,7 +385,7 @@ export async function exportCatalog(): Promise<string> {
  * restaurant can take an order in the first minute and edit from there. Does
  * nothing when a venue already exists.
  */
-export async function seedSample(words: { venue: string; room: string; sample: string }, country: string, actor: Actor) {
+export async function seedSample(words: { venue: string; room: string; sample: string }, country: string, actor: Actor, empty = false) {
     if ((await prisma.hospitalityVenue.count()) > 0) return;
     const actorId = actor.id;
     const preset = presetFor(country);
@@ -406,6 +406,6 @@ export async function seedSample(words: { venue: string; room: string; sample: s
             seats: i % 4 === 3 ? 6 : 4
         }))
     });
-    if ((await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actorId);
+    if (!empty && (await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actorId);
     publishHospitalityChange({ venueId: venue.id, actorId, topic: "floor" });
 }

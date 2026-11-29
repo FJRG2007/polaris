@@ -77,7 +77,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
 
     if (failed && till === undefined) return <LoadFailed message={failed} onRetry={load} />;
     if (till === undefined) return <Skeleton className="m-4 h-48" />;
-    if (!venue) return <NoVenue manager={manager} />;
+    if (!venue) return <NoVenue manager={manager} onReady={load} />;
 
     if (closed) {
         return (
@@ -108,7 +108,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
     }
 
     if (!till) {
-        const cents = parsePrice(float);
+        // Empty is a till that starts with no change in it, not a reason to keep the button disabled.
+        const cents = float.trim() === "" ? 0 : parsePrice(float);
         return (
             <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.openTitle")}</h2>
@@ -342,6 +343,10 @@ export function PayDialog(props: {
     /** The venue's country ("" never set): Bizum is offered in Spain. */
     country: string;
     queue: OfflineQueue;
+    /** False when the till is known to be closed: a manager opens it here, as Square asks to start the drawer on Charge. */
+    tillOpen?: boolean;
+    manager?: boolean;
+    onTillOpened?: () => void;
     onClose: () => void;
     onPaid: (ticketNo: string | null, printed: PrintOutcome | null) => void;
 }) {
@@ -361,6 +366,8 @@ export function PayDialog(props: {
     const [pending, setPending] = useState(false);
     /** Choosing the tab to charge this payment to. */
     const [onAccount, setOnAccount] = useState(false);
+    const [tillOpened, setTillOpened] = useState(false);
+    const tillClosed = props.tillOpen === false && !tillOpened;
     // A ref, not state: two taps in one frame both see `pending` false.
     const busy = useRef(false);
     // One payment id per amount, method and tip while the dialog is open, so a
@@ -446,6 +453,12 @@ export function PayDialog(props: {
                     <div className="max-h-[75dvh] overflow-y-auto">
                         <AccountPicker venueId={props.venueId} amount={due} money={money} disabled={pending} onPick={(account) => pay("account", 0, account.id)} onBack={() => setOnAccount(false)} />
                     </div>
+                ) : tillClosed ? (
+                    <ClosedTill
+                        venueId={props.venueId}
+                        manager={props.manager ?? false}
+                        onOpened={() => { setTillOpened(true); props.onTillOpened?.(); }}
+                    />
                 ) : (
                 <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
                     <TaxRows totals={props.order.totals} money={money} />
@@ -650,5 +663,43 @@ export function DiscountDialog(props: {
                 </div>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/**
+ * Pay on a closed till: the server would refuse the payment, so the dialog says
+ * so first. A manager opens it in place (the starting cash may stay at 0) and
+ * carries on charging; anyone else is told who can.
+ */
+function ClosedTill(props: { venueId: string; manager: boolean; onOpened: () => void }) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const [float, setFloat] = useState("");
+    const [opening, setOpening] = useState(false);
+    const cents = float.trim() === "" ? 0 : parsePrice(float);
+    const open = () => {
+        if (cents === null) return;
+        setOpening(true);
+        unwrap(() => openShiftAction({ venueId: props.venueId, float: cents }), t("errors.saveFailed"))
+            .then(props.onOpened)
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+            .finally(() => setOpening(false));
+    };
+    return (
+        <div className="flex min-w-0 flex-col gap-3" role="status">
+            <p className="font-medium">{t("pay.tillClosed")}</p>
+            <p className={settingType.hint}>{props.manager ? t("pay.tillClosedManager") : t("pay.tillClosedAsk")}</p>
+            {props.manager ? (
+                <>
+                    <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                        {t("till.float")}
+                        <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" />
+                    </label>
+                    <Button className={TOUCH} size="lg" data-primary-action disabled={opening || cents === null} onClick={open}>
+                        <Banknote aria-hidden /> {t("pay.openTill")}
+                    </Button>
+                </>
+            ) : null}
+        </div>
     );
 }

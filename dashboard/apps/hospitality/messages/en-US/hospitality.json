@@ -73,29 +73,32 @@
         "import": "Import",
         "export": "Export",
         "prices": "Prices",
-        "newProduct": "Product",
-        "newCategory": "Category",
+        "newProduct": "New product",
+        "newCategory": "New category",
         "editCategory": "Edit {name}",
         "edit": "Edit",
         "soldOut": "Sold out",
         "backOn": "Back on",
-        "empty": "Nothing here yet",
-        "emptyManager": "Add a product or import a spreadsheet.",
+        "empty": "No products yet",
+        "emptyManager": "Add the first one or import your menu from a spreadsheet.",
         "exportFile": "menu.csv",
         "categoryNotEmpty": "Move or delete its products first.",
         "exportXlsx": "menu.xlsx",
         "exportCsv": "CSV",
         "moreActions": "More menu actions",
-        "categories": "Categories"
+        "categories": "Categories",
+        "noCategories": "Start with a category",
+        "noCategoriesHint": "A category groups products, like Drinks or Tapas. Then you add its products."
     },
     "setup": {
         "title": "Set up your venue",
-        "description": "Start with a sample menu and a room of eight tables. You can change everything later.",
+        "description": "The sample gives you a menu and an eight-table room ready to take payment. Change anything later.",
         "askManager": "A manager has to set up the venue first.",
         "start": "Start with a sample",
         "sampleVenue": "My venue",
         "sampleRoom": "Dining room",
-        "sampleCsv": "category,name,price,tax,allergens,station\nDrinks,Water,1.80,10,,bar\nDrinks,Beer,2.50,10,gluten,bar\nDrinks,Soft drink,2.20,10,,bar\nDrinks,Coffee,1.50,10,milk,bar\nStarters,Patatas bravas,5.50,10,eggs,kitchen\nStarters,Croquettes,7.00,10,gluten|milk|eggs,kitchen\nMains,Burger,11.50,10,gluten|milk|eggs|sesame,kitchen\nMains,Grilled fish,14.00,10,fish,kitchen\nDesserts,Cheesecake,5.00,10,milk|eggs|gluten,kitchen\n"
+        "sampleCsv": "category,name,price,tax,allergens,station\nDrinks,Water,1.80,10,,bar\nDrinks,Beer,2.50,10,gluten,bar\nDrinks,Soft drink,2.20,10,,bar\nDrinks,Coffee,1.50,10,milk,bar\nStarters,Patatas bravas,5.50,10,eggs,kitchen\nStarters,Croquettes,7.00,10,gluten|milk|eggs,kitchen\nMains,Burger,11.50,10,gluten|milk|eggs|sesame,kitchen\nMains,Grilled fish,14.00,10,fish,kitchen\nDesserts,Cheesecake,5.00,10,milk|eggs|gluten,kitchen\n",
+        "empty": "Start with an empty menu"
     },
     "product": {
         "new": "New product",
@@ -221,7 +224,8 @@
         "closeTable": "Close {name}",
         "mine": "My tables",
         "booked": "Booked {time} for {name}, {count, plural, one {# guest} other {# guests}}",
-        "rooms": "Rooms"
+        "rooms": "Rooms",
+        "tapHint": "Tap a table to take an order"
     },
     "order": {
         "back": "Back to the floor",
@@ -390,7 +394,11 @@
         "taxOn": "Tax {rate} on {base}",
         "cashRounded": "Cash {amount} (rounded {rounding})",
         "onAccount": "On account {amount}",
-        "modeLabel": "How to split"
+        "modeLabel": "How to split",
+        "tillClosed": "The till is closed",
+        "tillClosedManager": "Open it here and keep charging. With no starting cash, leave it at 0.",
+        "tillClosedAsk": "Ask a manager to open the till so you can take payment.",
+        "openTill": "Open till and charge"
     },
     "discount": {
         "title": "Discount",

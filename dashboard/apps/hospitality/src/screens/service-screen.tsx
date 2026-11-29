@@ -141,7 +141,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     }, []);
 
     // A venue that is not set up yet has no floor to wait for: say so, and point a manager at where it is set up.
-    if (menu && !venueId) return <NoVenue manager={manager} />;
+    if (menu && !venueId) return <NoVenue manager={manager} onReady={load} />;
     if (failed && (!menu || !service)) return <LoadFailed message={failed} onRetry={load} />;
     if (!menu || !service) {
         return (
@@ -244,6 +244,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     onClose={() => pick({})}
                     onChanged={load}
                     onPaidTakeaway={(id) => pick({ paid: id })}
+                    tillOpen={service.tillOpen}
                 />
             ) : null}
             {paidPickup && !table ? <PaidPickupPanel key={paidPickup.id} pickup={paidPickup} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onChanged={load} onClose={() => pick({})} /> : null}
@@ -287,6 +288,8 @@ function OrderPanel(props: {
     onChanged: () => void;
     /** A takeaway just paid: the screen shows it as waiting to be collected. */
     onPaidTakeaway?: (orderId: string) => void;
+    /** From the service read: false means Pay has to open the till first. */
+    tillOpen?: boolean;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -618,7 +621,7 @@ function OrderPanel(props: {
                             aria-label={t("order.course")}
                             value={String(course)}
                             onValueChange={(c) => setCourse(Number(c))}
-                            options={COURSES.map((c) => ({ value: c, label: t(`order.courses.${c}`) }))}
+                            options={COURSES.map((c) => ({ value: c, label: `${t("order.course")}: ${t(`order.courses.${c}`)}` }))}
                         />
                     </div>
                     {covers > 1 ? (
@@ -628,7 +631,7 @@ function OrderPanel(props: {
                                 aria-label={t("seats.label")}
                                 value={String(Math.min(seat, covers))}
                                 onValueChange={(s) => setSeat(Number(s))}
-                                options={[{ value: "0", label: t("seats.shared") }, ...Array.from({ length: covers }, (_, i) => ({ value: String(i + 1), label: t("seats.seat", { seat: i + 1 }) }))]}
+                                options={[{ value: "0", label: `${t("seats.label")}: ${t("seats.shared")}` }, ...Array.from({ length: covers }, (_, i) => ({ value: String(i + 1), label: t("seats.seat", { seat: i + 1 }) }))]}
                             />
                         </div>
                     ) : null}
@@ -824,8 +827,8 @@ function OrderPanel(props: {
                     ) : null}
                     {props.order ? (
                         <Button className={TOUCH} variant="outline" size="lg" onClick={askBill} title={t("order.bill")}>
-                            {/* On a handheld the bill is its icon, so Pay and Send share the row instead of taking a second one. */}
-                            <Receipt aria-hidden /> <span className="max-sm:sr-only">{t("order.bill")}</span>
+                            {/* Named on every width: an icon alone was read as "money", not "print the bill". */}
+                            <Receipt aria-hidden /> {t("order.bill")}
                         </Button>
                     ) : null}
                     {/* Shown while a course is held even with new items: a button that came and went would move the menu under the finger. */}
@@ -863,6 +866,9 @@ function OrderPanel(props: {
                     venueId={props.venueId}
                     cashRounding={venue?.cashRoundingCents ?? 0}
                     country={venue?.country ?? ""}
+                    tillOpen={props.tillOpen}
+                    manager={props.manager}
+                    onTillOpened={props.onChanged}
                     onClose={() => { setPaying(false); props.onChanged(); }}
                     onPaid={(ticketNo, printed) => {
                         const orderId = props.order!.id;

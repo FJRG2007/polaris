@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import type { VenueView } from "../lib/catalog";
-import { useHospitalityFormat } from "./format";
+import { useDetectedCountry, useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
 import { TOUCH } from "./touch";
@@ -18,18 +18,9 @@ import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
 import { PrintersPanel } from "./printers-panel";
-import { PRESET_COUNTRIES, TAX_CLASSES, detectCountry, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
+import { PRESET_COUNTRIES, TAX_CLASSES, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
-
-/** The country this device suggests: the Polaris time zone preference, else the browser's, else the language. */
-export function useDetectedCountry(): string {
-    const format = useHospitalityFormat();
-    const preferred = format.preferences.timeZone;
-    const zone = preferred && preferred !== "auto" ? preferred : Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const locales = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? []), navigator.language];
-    return detectCountry({ timeZone: zone, locales });
-}
 
 /** "21" or "5,5" typed -> basis points; null when it is not a rate. */
 export function typedRate(text: string): number | null {
