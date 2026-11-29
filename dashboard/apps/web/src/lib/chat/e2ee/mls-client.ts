@@ -44,6 +44,7 @@
 import { MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
 import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
 import * as content from "@polaris/chat-crypto/message-content";
+import { verifyRecoveryKey } from "@polaris/chat-crypto/recovery";
 
 /** The hybrid ML-KEM-768 + X25519 suite (polaris_core::mls). */
 export const MLS_SUITE = 0x004f;
@@ -140,6 +141,12 @@ export interface MlsMemberLike {
     selfUpdate(groupId: Uint8Array): MlsCommitOut;
     /** Blank nodes on this member's path; above zero, its `selfUpdate` fills them. */
     blankPath(groupId: Uint8Array): number;
+    /**
+     * Members this device may still add before a commit through the group's
+     * never-opened members could pass the route's limit (`add_headroom` in
+     * `polaris_core::mls`). Optional: a member without it adds as before.
+     */
+    addHeadroom?(groupId: Uint8Array): number;
     forgetGroup(groupId: Uint8Array): void;
     members(groupId: Uint8Array): { leaf: number; identity: Uint8Array; signatureKey: Uint8Array }[];
     ownLeaf(groupId: Uint8Array): number;
@@ -332,7 +339,7 @@ export interface MlsDeviceOptions {
      * retried, as a failed `account-keys` call is. Without it every handed-out
      * key is taken as is (tests, and members the server runs).
      */
-    vouch?: (channelId: string, served: ReadonlyArray<{ userId: string; hpkePublicKey: Uint8Array }>) => Promise<Set<string> | null>;
+    vouch?: (channelId: string, served: ReadonlyArray<{ userId: string; hpkePublicKey: Uint8Array; signPublicKey?: Uint8Array }>) => Promise<Set<string> | null>;
 }
 
 export class MlsDevice {
@@ -540,7 +547,14 @@ export class MlsDevice {
             await this.removeLeaves(channelId, (identity) => identity !== this.address && (retired.has(identity) || prefixes.some((prefix) => identity.startsWith(prefix))));
         }
         const present = new Set(this.rosterAccounts(this.requireGroup(channelId)));
-        const adding = [...joinable].filter((id) => !present.has(id) && !departed.has(id)).slice(0, this.options.batch?.add ?? ADD_BATCH);
+        // A newcomer past the tree's headroom is left to join by its own external
+        // commit when it opens the conversation, which fills its path: added
+        // here, its closed device would be one more leaf every later commit
+        // encrypts to, and past the headroom no commit fits (docs row 12).
+        const headroom = this.member.addHeadroom?.(this.requireGroup(channelId)) ?? Number.POSITIVE_INFINITY;
+        const adding = [...joinable]
+            .filter((id) => !present.has(id) && !departed.has(id))
+            .slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, headroom));
         if (!adding.length) return;
         await this.addAccounts(channelId, adding).catch((caught: unknown) => {
             console.warn("polaris: people new to a sealed conversation could not be added to its group:", caught);
@@ -1282,8 +1296,47 @@ export class MlsDevice {
             if (typeof answer.next !== "string") break;
             after = answer.next;
         }
+        if (everyMember) await this.sealToRecoveryKeys(channelId, seal);
         for (let at = 0; at < envelopes.length; at += ENVELOPES_PER_PUT)
             await this.send({ op: "put-history-keys", channelId, epoch: epoch.toString(), envelopes: envelopes.slice(at, at + ENVELOPES_PER_PUT) });
+    }
+
+    /**
+     * The `org` envelope (docs/chat-e2ee-mls.md "Recovery"): the committer also
+     * seals the epoch's key to the organisation recovery key of each scope the
+     * conversation's members belong to (`ork:<id>`), so a member who loses
+     * every device and factor gets the history back when a quorum of their
+     * custodians opens that key. Only to a key whose statement its creator
+     * signed, with an account key the key log vouches for: the server cannot
+     * hand out a key of its own. No key log to ask (`vouch`), no envelope; a
+     * statement that fails is skipped, the rest of the commit goes on.
+     */
+    private async sealToRecoveryKeys(channelId: string, seal: (recipient: string, publicKey: Uint8Array) => Promise<void>): Promise<void> {
+        if (!this.options.vouch) return;
+        const answer = await this.send({ op: "recovery-keys", channelId });
+        const keys = (answer.recoveryKeys ?? []) as {
+            id: string;
+            scope: string;
+            threshold: number;
+            hpkePublicKey: string;
+            signature: string;
+            signer: { userId: string; signPublicKey: string; hpkePublicKey: string };
+        }[];
+        if (!keys.length) return;
+        const signers = [...new Map(keys.map((key) => [key.signer.userId, key.signer])).values()].map((signer) => ({
+            userId: signer.userId,
+            hpkePublicKey: fromText(signer.hpkePublicKey),
+            signPublicKey: fromText(signer.signPublicKey)
+        }));
+        const vouched = await this.options.vouch(channelId, signers);
+        if (!vouched) return;
+        for (const key of keys) {
+            if (!vouched.has(key.signer.userId)) continue;
+            const publicKey = fromText(key.hpkePublicKey);
+            const signed = await verifyRecoveryKey(fromText(key.signer.signPublicKey), fromText(key.signature), key.id, key.scope, publicKey, key.threshold);
+            if (signed) await seal(`ork:${key.id}`, publicKey);
+            else console.warn("polaris: a recovery key's statement did not verify; nothing was sealed to it");
+        }
     }
 
     /**

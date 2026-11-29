@@ -286,9 +286,10 @@ describe("/api/e2ee/mls", () => {
     it("stores history-key envelopes once and serves each account only its own", async () => {
         const envelopes = [
             { recipient: ALICE, envelope: blob(1, 100) },
-            { recipient: BOB, envelope: blob(2, 100) },
-            { recipient: "org", envelope: blob(3, 100) }
+            { recipient: BOB, envelope: blob(2, 100) }
         ];
+        // A recipient that is neither an account nor a signed recovery key of the conversation is refused.
+        expect((await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes: [{ recipient: "org", envelope: blob(3, 100) }] })).status).toBe(400);
         expect((await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes })).status).toBe(200);
         await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "1", envelopes: [{ recipient: BOB, envelope: blob(9, 100) }] });
         const mine = (await call({ op: "history-keys", channelId: CHANNEL }, BOB)).body.historyKeys;
@@ -754,6 +755,56 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await say(filler, "after filling");
         for (const device of [alice, ...joiners.filter((d) => d !== filler)])
             expect(await heard(device)).toEqual([`${filler.address.split("/")[1]}: after filling`]);
+    });
+
+    it("adds no more newcomers than the tree's headroom; the one left out joins by its own commit on open", async () => {
+        // The Node member, with the headroom a tree of never-opened members leaves (`add_headroom`) cut to one.
+        const room = { left: 1 };
+        const wrap = (member: ReturnType<MlsMemberClass["restore"]>) =>
+            new Proxy(member, {
+                get(target, key) {
+                    if (key === "addHeadroom") return (groupId: Uint8Array) => Math.min(room.left, target.addHeadroom!(groupId));
+                    const value = Reflect.get(target, key, target) as unknown;
+                    return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+                }
+            });
+        const Bounded = Object.assign(
+            function (identity: Uint8Array, suite: number, seed: Uint8Array) {
+                return wrap(new MlsMember(identity, suite, seed));
+            },
+            { restore: (...args: Parameters<MlsMemberClass["restore"]>) => wrap(MlsMember.restore(...args)) }
+        ) as unknown as MlsMemberClass;
+        const notes = new Map<string, string>();
+        const alice = await MlsDevice.open({
+            userId: ALICE,
+            device: "alice-laptop",
+            MlsMember: Bounded,
+            store: new MemoryStore(),
+            transport: through(ALICE),
+            notes: { getItem: (k) => notes.get(k) ?? null, setItem: (k, v) => void notes.set(k, v) }
+        });
+        const carol = await open(CAROL, "carol-desk-1");
+        const dave = await open(DAVE, "dave-phone");
+        for (const device of [alice, carol, dave]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        const welcomed = async () => {
+            for (const device of [carol, dave]) await device.sync(CHANNEL).catch(() => []);
+            return [carol, dave].filter((device) => device.hasGroup(CHANNEL)).length;
+        };
+
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("first"));
+        // One of the two was added; the other was left out, not refused.
+        expect(await welcomed()).toBe(1);
+        room.left = 0;
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("second"));
+        expect(await welcomed()).toBe(1);
+        // Whoever was left out opens the conversation and joins on its own, filling its path.
+        for (const device of [carol, dave]) await device.ensureGroup(CHANNEL);
+        expect(await welcomed()).toBe(2);
+        await alice.sync(CHANNEL);
+        await say(alice, "everyone");
+        expect(await heard(carol)).toContain("alice-laptop: everyone");
+        expect(await heard(dave)).toContain("alice-laptop: everyone");
     });
 
     it("splits a removal the route would refuse, and holds the send for later when one leaf is still too large", async () => {
