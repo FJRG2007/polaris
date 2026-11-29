@@ -186,6 +186,12 @@ describe("quick answers", () => {
         expect(missing?.copy).toBeUndefined();
         expect(quickAnswer("2 + 2")?.money).toBeUndefined();
     });
+
+    it("writes fractions and rounds in words, as the panel does", () => {
+        expect(quickAnswer("1.75 as fraction")?.value).toBe("7/4");
+        expect(quickAnswer("3.14159 to nearest hundredth")).toEqual({ value: "3.14", label: "3.14159 to nearest hundredth" });
+        expect(quickAnswer("1234 rounded to the nearest hundred")).toMatchObject({ value: "1,200", copy: "1200" });
+    });
 });
 
 describe("the launcher's list", () => {

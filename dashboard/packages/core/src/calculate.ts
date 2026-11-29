@@ -61,6 +61,8 @@ export interface Calculation {
     readonly from?: string;
     /** The day the exchange rates used are from. */
     readonly ratesDate?: string;
+    /** Written as a fraction, numerator over denominator: [7, 4] is "7/4". */
+    readonly fraction?: readonly [number, number];
 }
 
 /** What a question is answered with, besides what is typed. */
@@ -721,10 +723,128 @@ function readsAs(tokens: readonly Token[], at: number, pattern: readonly string[
 }
 
 /** A worked answer from one of the shapes it can take. */
-type Answer = { readonly part: Part; readonly ratesDate?: string; readonly asPercent?: boolean; readonly base?: number };
+type Answer = {
+    readonly part: Part;
+    readonly ratesDate?: string;
+    readonly asPercent?: boolean;
+    readonly base?: number;
+    readonly fraction?: readonly [number, number];
+};
+
+/** "nearest hundredth", "nearest whole number": the step a rounding phrase rounds to. */
+const ROUNDING_STEPS: ReadonlyMap<string, number> = new Map([
+    ["whole", 1],
+    ["whole number", 1],
+    ["integer", 1],
+    ["one", 1],
+    ["unit", 1],
+    ["ten", 10],
+    ["hundred", 100],
+    ["thousand", 1000],
+    ["million", 1e6],
+    ["tenth", 0.1],
+    ["hundredth", 0.01],
+    ["thousandth", 0.001]
+]);
+
+const DECIMAL_WORDS: ReadonlySet<string> = new Set(["decimal", "decimals", "decimal place", "decimal places", "places", "place", "dp"]);
+
+/** The words in `tokens` joined by spaces, or null when any is not a word. */
+function wordsOf(tokens: readonly Token[]): string | null {
+    if (tokens.length === 0 || !tokens.every((token) => token.kind === "name")) return null;
+    return tokens.map((token) => (token as { value: string }).value).join(" ");
+}
+
+/**
+ * The step a rounding phrase after "to" asks for: "nearest hundredth" is 0.01,
+ * "the nearest 5" is 5, "2 decimals" and "2 decimal places" are 0.01. Null
+ * when it is not one.
+ */
+function roundingStep(target: readonly Token[]): number | null {
+    let rest = isWord(target[0], "the") ? target.slice(1) : target;
+    if (isWord(rest[0], "nearest")) {
+        rest = isWord(rest[1], "the") ? rest.slice(2) : rest.slice(1);
+        const only = rest[0];
+        if (rest.length === 1 && only?.kind === "number") return only.value > 0 ? only.value : null;
+        const words = wordsOf(rest);
+        return words === null ? null : (ROUNDING_STEPS.get(words) ?? null);
+    }
+    const count = rest[0];
+    const words = wordsOf(rest.slice(1));
+    if (count?.kind !== "number" || words === null || !DECIMAL_WORDS.has(words)) return null;
+    return Number.isInteger(count.value) && count.value >= 0 && count.value <= 15 ? 10 ** -count.value : null;
+}
+
+/** `value` to the nearest multiple of `step`, halves away from zero, without
+ *  the binary noise that makes 1.005 round down. */
+function roundTo(value: number, step: number): number {
+    const units = Math.round(Math.abs(value) / step + 1e-9);
+    return Math.sign(value) * Number((units * step).toPrecision(15)) || 0;
+}
+
+/** The simplest fraction within a hair of `value` (continued fractions,
+ *  denominators up to a million), or null when there is none that close. */
+function fractionOf(value: number): [number, number] | null {
+    const sign = value < 0 ? -1 : 1;
+    const x = Math.abs(value);
+    let [h0, h1, k0, k1] = [0, 1, 1, 0];
+    let rest = x;
+    for (let step = 0; step < 64; step += 1) {
+        const whole = Math.floor(rest);
+        [h0, h1] = [h1, whole * h1 + h0];
+        [k0, k1] = [k1, whole * k1 + k0];
+        if (k1 > 1e6 || !Number.isSafeInteger(h1)) return null;
+        if (Math.abs(h1 / k1 - x) <= 1e-9 * Math.max(1, x)) return [sign * h1, k1];
+        if (rest === whole) return null;
+        rest = 1 / (rest - whole);
+    }
+    return null;
+}
+
+/** Where the words that ask for a fraction start: "as fraction", "as a fraction", "in fractions". */
+const FRACTION_ASKS: readonly (readonly string[])[] = [
+    ["as", "a", "fraction"],
+    ["as", "fraction"],
+    ["as", "fractions"],
+    ["in", "fraction"],
+    ["in", "fractions"],
+    ["to", "a", "fraction"],
+    ["to", "fraction"]
+];
+
+function asksForFraction(tokens: readonly Token[]): number | null {
+    for (const pattern of FRACTION_ASKS) {
+        const at = tokens.length - pattern.length;
+        if (at > 0 && readsAs(tokens, at, pattern)) return at;
+    }
+    return null;
+}
 
 function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer | null {
     const run = (slice: readonly Token[]): Worked => new Evaluator(slice, context).run();
+    /** What `slice` comes to, as an answer, even when it took no working ("3.14159"). */
+    const whole = (slice: readonly Token[]): Answer => answerOf(slice, context) ?? { part: run(slice).part };
+
+    // "1.75 as fraction", "0.125 as a fraction": "7/4", "1/8".
+    const fractionAt = asksForFraction(tokens);
+    if (fractionAt !== null) {
+        const answer = whole(tokens.slice(0, fractionAt));
+        if (answer.part.measure !== null || answer.part.percent || answer.asPercent || answer.base || answer.fraction) throw new NotArithmetic();
+        const fraction = fractionOf(answer.part.value);
+        if (fraction === null) throw new NotArithmetic();
+        return { part: plain(answer.part.value), fraction };
+    }
+
+    // "3.14159 to nearest hundredth", "10 ft in m to 2 decimals", "1234 rounded to the nearest hundred".
+    for (const at of topLevel(tokens, "to").reverse()) {
+        const step = roundingStep(tokens.slice(at + 1));
+        if (step === null) continue;
+        const end = isWord(tokens[at - 1], "rounded", "round") ? at - 1 : at;
+        if (end <= 0) throw new NotArithmetic();
+        const answer = whole(tokens.slice(0, end));
+        if (answer.part.percent || answer.base || answer.fraction) throw new NotArithmetic();
+        return { ...answer, part: { ...answer.part, value: roundTo(answer.part.value, step), base: undefined } };
+    }
     /** Both sides as plain numbers in one measure, for a ratio. */
     const ratio = (a: readonly Token[], b: readonly Token[]): [number, number] => {
         const left = run(a).part;
@@ -890,6 +1010,7 @@ export function calculation(input: string, context: CalculatorContext = {}): Cal
         if (!Number.isFinite(part.value)) return null;
         const value = tidy(part.value);
         const extra = answer.ratesDate ? { ratesDate: answer.ratesDate } : {};
+        if (answer.fraction) return { value, currency: null, fraction: answer.fraction };
         if (answer.asPercent) return { value, currency: null, unit: "%" };
         const base = answer.base ?? part.base;
         if (base && base !== 10 && part.measure === null && Number.isSafeInteger(part.value)) {
@@ -966,6 +1087,11 @@ function basedText(value: number, base: number): string {
     return `${value < 0 ? "-" : ""}${prefix}${digits}`;
 }
 
+/** "7/4", "-1/8", or the whole number alone when the denominator is 1. */
+function fractionText([numerator, denominator]: readonly [number, number]): string {
+    return denominator === 1 ? String(numerator) : `${numerator}/${denominator}`;
+}
+
 function timeText(result: Calculation & { time: time.CalculatedTime }, locale?: string): string {
     const { at, timeZone, show } = result.time;
     const options: Intl.DateTimeFormatOptions =
@@ -986,6 +1112,7 @@ export function formatCalculation(result: Calculation, locale?: string): string 
     if (result.unavailable) return `${result.from ?? ""} -> ${result.currency ?? ""}`;
     if (result.time) return timeText(result as Calculation & { time: time.CalculatedTime }, locale);
     if (result.base) return basedText(result.value, result.base);
+    if (result.fraction) return fractionText(result.fraction);
     if (result.unit === "%") {
         return new Intl.NumberFormat(locale, { style: "percent", maximumSignificantDigits: digits }).format(result.value / 100);
     }
@@ -1018,6 +1145,7 @@ export function calculationCopy(result: Calculation, locale?: string): string {
     if (result.unavailable) return "";
     if (result.time) return timeText(result as Calculation & { time: time.CalculatedTime }, locale);
     if (result.base) return basedText(result.value, result.base);
+    if (result.fraction) return fractionText(result.fraction);
     if (result.unit === "%") return `${calculationText(result.value)}%`;
     if (result.unit) return `${calculationText(result.value)} ${result.unit}`;
     return calculationText(result.value, result.currency);

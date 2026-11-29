@@ -278,3 +278,50 @@ describe("times and dates", () => {
         expect(calculation("2026-11-24", MADRID)).toBeNull();
     });
 });
+
+describe("fractions", () => {
+    it.each([
+        ["1.75 as fraction", "7/4"],
+        ["0.125 as a fraction", "1/8"],
+        ["-0.5 in fractions", "-1/2"],
+        ["1/3 + 1/6 as fraction", "1/2"],
+        ["4 as fraction", "4"],
+        ["pi as a fraction", "103993/33102"]
+    ])("%s is %s", (input, shown) => {
+        const result = calculation(input)!;
+        expect(formatCalculation(result)).toBe(shown);
+        expect(calculationCopy(result)).toBe(shown);
+    });
+
+    it("keeps the value, and does not write a measure or a percentage as one", () => {
+        expect(calculation("1.75 as fraction")).toEqual({ value: 1.75, currency: null, fraction: [7, 4] });
+        expect(calculation("5 km as fraction")).toBeNull();
+        expect(calculation("20% as fraction")).toBeNull();
+        expect(calculation("fraction")).toBeNull();
+    });
+});
+
+describe("rounding in words", () => {
+    it.each([
+        ["3.14159 to nearest hundredth", "3.14"],
+        ["3.14159 to the nearest tenth", "3.1"],
+        ["1.005 to nearest hundredth", "1.01"],
+        ["1234 rounded to the nearest hundred", "1,200"],
+        ["17 to nearest 5", "15"],
+        ["2.5 to nearest whole number", "3"],
+        ["-2.5 to nearest integer", "-3"],
+        ["pi to 3 decimals", "3.142"],
+        ["2/3 to 2 decimal places", "0.67"],
+        ["10 ft in m to nearest tenth", "3 m"],
+        ["11 ft in m to nearest tenth", "3.4 m"]
+    ])("%s is %s", (input, shown) => {
+        expect(formatCalculation(calculation(input)!, "en-US")).toBe(shown);
+    });
+
+    it("keeps money and its currency, and refuses what is not a rounding", () => {
+        expect(calculation("100 usd in gbp to nearest whole number", { rates: RATES })).toMatchObject({ value: 77, currency: "GBP" });
+        expect(calculation("50 to 75 is what %")).toMatchObject({ value: 50, unit: "%" });
+        expect(calculation("3.14 to nearest banana")).toBeNull();
+        expect(calculation("to nearest tenth")).toBeNull();
+    });
+});
