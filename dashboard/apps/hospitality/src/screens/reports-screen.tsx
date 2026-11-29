@@ -150,7 +150,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                     <RefreshCw aria-hidden className={cn(busy && "animate-spin")} />
                     <span className="hidden sm:inline">{t("reports.refresh")}</span>
                 </Button>
-                <Button className={TOUCH} variant="outline" disabled={!report} onClick={() => void exportAs("xlsx")} aria-label={t("reports.exportAs", { format: t("reports.excel") })}>
+                <Button className={TOUCH} data-primary-action disabled={!report} onClick={() => void exportAs("xlsx")} aria-label={t("reports.exportAs", { format: t("reports.excel") })}>
                     <Download aria-hidden /> {t("reports.excel")}
                 </Button>
                 <Button className={TOUCH} variant="outline" disabled={!report} onClick={() => void exportAs("csv")} aria-label={t("reports.exportAs", { format: t("reports.csv") })}>
@@ -158,12 +158,12 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                 </Button>
             </header>
 
-            <div className="flex min-w-0 gap-2 overflow-x-auto pb-1" role="group" aria-label={t("reports.period")}>
+            <div className="flex min-w-0 max-w-full gap-1 self-start overflow-x-auto overscroll-x-contain rounded-lg bg-muted/60 p-1" role="group" aria-label={t("reports.period")}>
                 {REPORT_PRESETS.map((preset) => (
                     <Button
                         key={preset}
-                        className={cn(TOUCH, "shrink-0")}
-                        variant={query.preset === preset ? "primary" : "outline"}
+                        className={cn(TOUCH, "shrink-0", query.preset === preset && "bg-background text-foreground shadow-sm hover:bg-background")}
+                        variant="ghost"
                         aria-pressed={query.preset === preset}
                         onClick={() => pick(preset)}
                     >
@@ -292,7 +292,7 @@ function hourBars(report: SalesReport) {
 function Panel({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="flex min-w-0 flex-col gap-2 rounded-lg border p-3 sm:p-4">
-            <h3 className="truncate text-sm font-semibold" title={title}>{title}</h3>
+            <h3 className="truncate text-base font-semibold" title={title}>{title}</h3>
             {children}
         </section>
     );
@@ -300,10 +300,10 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 
 function Tile({ label, value, note, strong }: { label: string; value: string | undefined; note?: ReactNode; strong?: boolean }) {
     return (
-        <div className="flex min-w-0 flex-col gap-1 rounded-lg border p-3">
-            <span className="truncate text-xs text-muted-foreground" title={label}>{label}</span>
+        <div className={cn("flex min-w-0 flex-col gap-1 rounded-lg border p-3 sm:p-4", strong && "border-foreground/25")}>
+            <span className="truncate text-sm text-muted-foreground" title={label}>{label}</span>
             {value === undefined ? <Skeleton className="h-7 w-24" /> : (
-                <span className={cn("truncate font-semibold tabular-nums", strong ? "text-2xl" : "text-lg")} title={value}>{value}</span>
+                <span className={cn("truncate font-semibold tabular-nums", strong ? "text-3xl" : "text-xl")} title={value}>{value}</span>
             )}
             {note ? <span className="line-clamp-2 text-xs text-muted-foreground">{note}</span> : null}
         </div>
@@ -327,7 +327,7 @@ function Bars({ rows, money }: { rows: ReadonlyArray<{ label: string; value: num
                 <li key={row.label} className="grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 text-sm">
                     <span className="truncate tabular-nums text-muted-foreground" title={row.label}>{row.label}</span>
                     <span className="h-3 min-w-0 overflow-hidden rounded bg-muted" aria-hidden>
-                        <span className="block h-full rounded bg-primary" style={{ width: `${Math.round((Math.max(0, row.value) / top) * 100)}%` }} />
+                        <span className="block h-full rounded bg-foreground/60" style={{ width: `${Math.round((Math.max(0, row.value) / top) * 100)}%` }} />
                     </span>
                     <span className="shrink-0 tabular-nums">{money(row.value)}</span>
                 </li>
