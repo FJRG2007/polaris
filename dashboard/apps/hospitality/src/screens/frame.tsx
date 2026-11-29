@@ -17,7 +17,7 @@ import type { ReactNode } from "react";
 import { PAGE_BLEED } from "@polaris/ui";
 import { TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
-import { ViewMenu } from "./view-menu";
+import { PhoneHint, ViewMenu } from "./view-menu";
 
 /** The screens that lay out their own panes; every other one scrolls as a page. */
 const WORKSPACES: ReadonlySet<string> = new Set(["", "service", "kitchen", "calling", "display"]);
@@ -82,6 +82,7 @@ export function TabFrame(props: { label: string; tab: string; tabs: readonly Fra
             </nav>
             <ViewMenu hint={props.hint} />
             </div>
+            <PhoneHint hint={props.hint} />
             <DegradedBanner />
             <WorkArea tab={props.tab}>{props.children}</WorkArea>
         </div>

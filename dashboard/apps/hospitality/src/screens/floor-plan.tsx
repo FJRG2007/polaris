@@ -12,7 +12,7 @@
  * its own order changes, and one timer per plan moves the clocks.
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, WIDE, WIDE_ICON } from "./touch";
 import { useMoney } from "./menu-screen";
 import { useHospitalityT } from "./i18n";
 import { useHospitalityFormat } from "./format";
@@ -274,13 +274,13 @@ function ZoomBar({ zoom, setZoom, children }: { zoom: number; setZoom: (z: numbe
         <div className="flex min-w-0 flex-wrap items-center gap-2">
             {children}
             <div className="ms-auto flex shrink-0 items-center gap-1">
-                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("floor.zoomOut")} title={t("floor.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom / 1.25))}>
+                <Button className={cn(TOUCH, WIDE_ICON)} variant="outline" size="icon" aria-label={t("floor.zoomOut")} title={t("floor.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom / 1.25))}>
                     <ZoomOut aria-hidden />
                 </Button>
-                <Button className={TOUCH} variant="outline" onClick={() => setZoom(1)}>
+                <Button className={cn(TOUCH, WIDE)} variant="outline" onClick={() => setZoom(1)}>
                     <Maximize aria-hidden /> {t("floor.fit")}
                 </Button>
-                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("floor.zoomIn")} title={t("floor.zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(Math.min(ZOOM_MAX, zoom * 1.25))}>
+                <Button className={cn(TOUCH, WIDE_ICON)} variant="outline" size="icon" aria-label={t("floor.zoomIn")} title={t("floor.zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(Math.min(ZOOM_MAX, zoom * 1.25))}>
                     <ZoomIn aria-hidden />
                 </Button>
             </div>
@@ -411,7 +411,7 @@ export function FloorPlan(props: {
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <ZoomBar zoom={zoom} setZoom={setZoom}>
-                <span className="min-w-0 truncate text-sm text-muted-foreground" title={t("floor.tapHint")}>
+                <span className="min-w-0 truncate text-sm text-muted-foreground 2xl:text-base" title={t("floor.tapHint")}>
                     {/* An empty floor says what to do with it; once checks are open, the count is what is read. */}
                     {props.byTable.size === 0 ? t("floor.tapHint") : t("floor.summary", { free: counts.free, covers: counts.covers })}
                 </span>
@@ -423,7 +423,7 @@ export function FloorPlan(props: {
                         return (
                             <Button
                                 key={q.table.id}
-                                className={`min-h-12 shrink-0 ${TOUCH}`}
+                                className={`min-h-12 shrink-0 ${TOUCH} ${WIDE}`}
                                 variant="outline"
                                 title={label}
                                 onClick={() => (q.order ? props.onCloseEmpty(q.order) : props.onClean(q.table.id))}
@@ -435,7 +435,7 @@ export function FloorPlan(props: {
                     })}
                 </ScrollRow>
             ) : null}
-            <div ref={frame} {...gestures} className="flex min-h-60 min-w-0 flex-1 touch-pan-x touch-pan-y overflow-auto rounded-lg border bg-background">
+            <div ref={frame} {...gestures} data-primary-action className="flex min-h-60 min-w-0 flex-1 touch-pan-x touch-pan-y overflow-auto rounded-lg border bg-background">
                 <svg
                     viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
                     preserveAspectRatio="xMidYMid meet"
@@ -449,15 +449,15 @@ export function FloorPlan(props: {
                     ))}
                 </svg>
             </div>
-            <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-foreground" aria-label={t("floor.legend")}>
+            <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-foreground 2xl:gap-x-5 2xl:text-sm" aria-label={t("floor.legend")}>
                 {(Object.keys(STATE_STYLE) as TableState[]).map((s) => {
                     const Icon = STATE_STYLE[s].icon;
                     return (
                         <li key={s} className="flex items-center gap-1">
-                            <svg viewBox="0 0 1 1" className="size-3 shrink-0" aria-hidden>
+                            <svg viewBox="0 0 1 1" className="size-3 shrink-0 2xl:size-4" aria-hidden>
                                 <rect width={1} height={1} rx={0.2} className={STATE_STYLE[s].table} strokeWidth={0.15} />
                             </svg>
-                            <Icon className="size-3.5 shrink-0" aria-hidden />
+                            <Icon className="size-3.5 shrink-0 2xl:size-5" aria-hidden />
                             {t(`floor.state.${s}`)}
                         </li>
                     );

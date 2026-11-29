@@ -58,6 +58,19 @@ export function ViewPrefsFields(props: { className?: string }) {
     );
 }
 
+/**
+ * The screen's hint on a phone: the tab strip has no room beside the tabs
+ * there, so it takes a thin line of its own under them.
+ */
+export function PhoneHint(props: { hint?: string }) {
+    if (!props.hint) return null;
+    return (
+        <p data-screen-hint-compact className="shrink-0 truncate border-b px-3 py-1 text-xs text-muted-foreground md:hidden" title={props.hint}>
+            {props.hint}
+        </p>
+    );
+}
+
 /** The tab strip's end: what to do on this screen, then the View button. Applies the settings to the page. */
 export function ViewMenu(props: { hint?: string }) {
     const t = useHospitalityT();

@@ -188,7 +188,7 @@ export function ReservationsScreen() {
             {/* The two ways in stay on screen however long the list is. */}
             <div className="sticky top-0 z-10 -mx-4 -mt-4 flex min-w-0 flex-wrap items-center gap-3 bg-background px-4 py-3 sm:-mx-6 sm:-mt-6 sm:px-6 sm:py-4">
                 <h1 className="min-w-0 flex-1 basis-48 truncate text-lg font-semibold">{t("tabs.reservations")}</h1>
-                <Button className={TOUCH} disabled={!data?.venueId} onClick={() => setEditing({ kind: "waitlist", party: null })}>
+                <Button className={TOUCH} data-primary-action disabled={!data?.venueId} onClick={() => setEditing({ kind: "waitlist", party: null })}>
                     <Hourglass aria-hidden />
                     {t("reservations.addWaiting")}
                 </Button>

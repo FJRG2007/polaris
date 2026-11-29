@@ -122,7 +122,7 @@ export function DevicesScreen() {
                         <span className={cn(settingType.title)}>{t("devices.role")}</span>
                         <Select aria-label={t("devices.role")} value={role} onValueChange={(v) => setRole(v as DeviceRole)} options={roleOptions} />
                     </label>
-                    <Button className={TOUCH} disabled={!ready || !venueId} onClick={link}>
+                    <Button className={TOUCH} data-primary-action disabled={!ready || !venueId} onClick={link}>
                         <Link2 aria-hidden /> {t("devices.link")}
                     </Button>
                 </div>
