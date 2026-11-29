@@ -97,3 +97,4 @@ Security findings are not kept here; they live in
 | BUG-0087 | A long Quick AI conversation sends its history starting on Polar's answer | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/quick-ask.ts | 2026-11-29 |
 | BUG-0088 | Two exchanges of a live voice call saved close together fork the chat | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/live-voice-call.tsx | 2026-11-29 |
 | BUG-0089 | An OpenAI live call stays "live" after OpenAI ends the session | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/realtime-link.ts | 2026-11-29 |
+| BUG-0090 | A message sent into a full Polar queue loses its files and quote | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx | 2026-11-29 |

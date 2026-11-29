@@ -2178,11 +2178,19 @@ export function PolarChat({
                     : {})
             }))
         };
+        const editAt = editing ? chat.messages.findIndex((entry) => entry.id === editing) : -1;
+        const route = chatSendRoute({ busy, waitingApproval: !!waitingApproval, queued: queue.length });
+        if (route === "full") {
+            // Nothing is dropped without a word: the box keeps what was typed,
+            // its quote and its files.
+            toast.show({ title: t("queue.full", { count: queue.length }) });
+            return;
+        }
         setInput("");
         setQuote(null);
         clearFiles();
         if (editing) {
-            const index = chat.messages.findIndex((entry) => entry.id === editing);
+            const index = editAt;
             setEditing(null);
             if (index >= 0 && !busy) {
                 // The edited message stays in the tree as the earlier version.
@@ -2190,13 +2198,6 @@ export function PolarChat({
                 chat.setMessages(chat.messages.slice(0, index));
                 return void chat.sendMessage(withScreen(message));
             }
-        }
-        const route = chatSendRoute({ busy, waitingApproval: !!waitingApproval, queued: queue.length });
-        if (route === "full") {
-            // Nothing is dropped without a word: the box keeps what was typed.
-            setInput(raw);
-            toast.show({ title: t("queue.full", { count: queue.length }) });
-            return;
         }
         if (route === "queue") {
             // The row shows what was typed; what went in front of it (a quote,
