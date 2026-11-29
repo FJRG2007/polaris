@@ -18,6 +18,7 @@ beforeEach(() => {
     freshWebStorage();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/");
 });
 
 afterEach(() => {
@@ -56,5 +57,32 @@ describe("handing a page to the desktop app", () => {
         fetchMock.mockRejectedValue(new Error("offline"));
         const { appHandoff } = await import("@/components/open-in-app");
         expect(await appHandoff()).toBe(false);
+    });
+
+    // BUG-0084: the extension's approval tab was handed to the desktop app, and
+    // the vault there never unlocked to say yes.
+    it("is no on an approval the extension opened, without asking the server", async () => {
+        answer({ open: true, desktop: true });
+        window.history.replaceState(null, "", "/vault/authorize?code=ABCD-EFGH");
+        const { appHandoff } = await import("@/components/open-in-app");
+        expect(await appHandoff()).toBe(false);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("is no for a tab coming back from another site to a flow it started", async () => {
+        answer({ open: true, desktop: true });
+        // The first page this tab showed: inside Polaris, nothing handed over.
+        Object.defineProperty(document, "referrer", { value: `${window.location.origin}/home`, configurable: true });
+        window.history.replaceState(null, "", "/account/connections");
+        let module = await import("@/components/open-in-app");
+        expect(await module.appHandoff()).toBe(false);
+        // Back from the provider's screen, a new document with its referrer.
+        vi.resetModules();
+        Object.defineProperty(document, "referrer", { value: "https://github.com/", configurable: true });
+        window.history.replaceState(null, "", "/account/connections?connected=github");
+        module = await import("@/components/open-in-app");
+        expect(await module.appHandoff()).toBe(false);
+        expect(fetchMock).not.toHaveBeenCalled();
+        Object.defineProperty(document, "referrer", { value: "", configurable: true });
     });
 });
