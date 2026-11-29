@@ -15,6 +15,7 @@ import { Skeleton, cn, useToast } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CallingBoard, CallingNumber } from "../model/pickup";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { useDeviceCan } from "./device-grants";
 import { collectOrderAction, readCallingAction } from "../actions/orders";
 
 /** A short two-note chime made in the browser: no sound file to ship or to fail to load. */
@@ -44,6 +45,8 @@ export function CallingScreen() {
     const [venueId, setVenueId] = useState<string | null>(null);
     const [board, setBoard] = useState<CallingBoard | null>(() => readCache<CallingBoard>("calling"));
     const [failed, setFailed] = useState<string | null>(null);
+    // The guest-facing board shows the numbers; marking one collected is staff work.
+    const mayCollect = useDeviceCan("pickup");
     const shown = useRef(board);
     shown.current = board;
     /** Numbers already called on this screen, so only a new call chimes. */
@@ -99,8 +102,8 @@ export function CallingScreen() {
 
     if (failed && board === null) return <LoadFailed message={failed} onRetry={load} />;
     return (
-        <div className="grid min-h-0 min-w-0 flex-1 gap-3 p-3 md:grid-cols-2">
-            <section className="flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-3" aria-labelledby="calling-preparing">
+        <div className="grid min-h-0 min-w-0 flex-1 gap-4 p-4 sm:p-6 md:grid-cols-2">
+            <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4 sm:p-6" aria-labelledby="calling-preparing">
                 <h2 id="calling-preparing" className="flex min-w-0 items-center gap-2 text-xl font-semibold">
                     <ChefHat className="size-6 shrink-0" aria-hidden />
                     <span className="truncate">{t("calling.preparing")}</span>
@@ -112,12 +115,12 @@ export function CallingScreen() {
                 ) : (
                     <ul className="flex flex-wrap gap-3">
                         {board.preparing.map((n) => (
-                            <li key={n.orderId} className="min-w-20 rounded-lg border px-4 py-2 text-center text-4xl font-bold tabular-nums">{n.no}</li>
+                            <li key={n.orderId} className="min-w-20 rounded-lg border border-border bg-surface px-4 py-2 text-center text-4xl font-bold tabular-nums">{n.no}</li>
                         ))}
                     </ul>
                 )}
             </section>
-            <section className="flex min-w-0 flex-col gap-3 rounded-lg border-2 border-green-600 bg-green-50 p-3 dark:bg-green-950/30" aria-labelledby="calling-ready" aria-live="polite">
+            <section className="flex min-w-0 flex-col gap-3 rounded-lg border-2 border-green-600 bg-green-50 p-4 sm:p-6 dark:bg-green-950/30" aria-labelledby="calling-ready" aria-live="polite">
                 <h2 id="calling-ready" className="flex min-w-0 items-center gap-2 text-xl font-semibold text-green-900 dark:text-green-200">
                     <BellRing className="size-6 shrink-0" aria-hidden />
                     <span className="truncate">{t("calling.ready")}</span>
@@ -135,6 +138,7 @@ export function CallingScreen() {
                                     className={cn(TOUCH, "min-w-24 rounded-lg bg-green-700 px-5 py-3 text-center font-bold tabular-nums text-white", i === 0 ? "text-6xl" : "text-5xl")}
                                     aria-label={t("calling.collect", { no: n.no })}
                                     title={t("calling.collectHint")}
+                                    disabled={!mayCollect}
                                     onClick={() => collect(n)}
                                 >
                                     {n.no}

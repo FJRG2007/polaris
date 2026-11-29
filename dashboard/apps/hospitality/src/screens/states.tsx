@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import { useHospitalityT } from "./i18n";
+import { TOUCH } from "./touch";
 import { Button, EmptyState } from "@polaris/ui";
 
 /** Where a screen lands before the venue is set up: what is missing, and for a manager the way to it. */
@@ -16,7 +17,7 @@ export function NoVenue({ manager }: { manager: boolean }) {
         <EmptyState
             title={t("service.noFloor")}
             description={manager ? t("service.noFloorHint") : t("service.noFloorAsk")}
-            action={manager ? <Button asChild><Link href="/hospitality/menu">{t("service.setUp")}</Link></Button> : undefined}
+            action={manager ? <Button asChild className={TOUCH}><Link href="/hospitality/menu">{t("service.setUp")}</Link></Button> : undefined}
         />
     );
 }
@@ -28,7 +29,7 @@ export function LoadFailed({ message, onRetry }: { message: string; onRetry: () 
         <EmptyState
             title={t("errors.loadFailed")}
             description={message}
-            action={<Button variant="outline" onClick={onRetry}>{t("actions.retry")}</Button>}
+            action={<Button variant="outline" className={TOUCH} onClick={onRetry}>{t("actions.retry")}</Button>}
         />
     );
 }

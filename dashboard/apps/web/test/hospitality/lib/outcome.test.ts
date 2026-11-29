@@ -21,7 +21,7 @@ describe("a hospitality action's outcome", () => {
     it("answers a refusal without retry", async () => {
         const answer = await outcome("hospitality.use", async () => {
             throw new HospitalityRefusal("orders.soldOut" as never);
-        });
+        }, "service");
         expect(answer).toEqual({ ok: false, error: "orders.soldOut" });
     });
 
@@ -29,7 +29,7 @@ describe("a hospitality action's outcome", () => {
         vi.spyOn(console, "error").mockImplementation(() => undefined);
         const answer = await outcome("hospitality.use", async () => {
             throw new Error("Can't reach database server at `db:5432`");
-        });
+        }, "service");
         expect(answer).toEqual({ ok: false, error: "errors.generic", retry: true });
     });
 });

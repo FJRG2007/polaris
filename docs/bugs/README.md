@@ -101,10 +101,24 @@ Security findings are not kept here; they live in
 | BUG-0091 | A second Polaris on the same network can take the name, DNS records, DHCP and sessions of the first | Network | Partly fixed, watching | dashboard/mdns/naming.mjs | 2026-11-29 |
 | BUG-0092 | Polar answers as if it read a file it was never given | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/attachments.ts | 2026-11-29 |
 | BUG-0093 | Trying a failed Polar answer again forgets what it asked, and offers the model that failed | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx | 2026-11-29 |
-| BUG-0095 | A message in an end-to-end encrypted chat takes longer to send than in a normal one | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/mls-client.ts | 2026-11-29 |
 | BUG-0094 | A one-to-one chat's safety number is never worked out, and Try again changes nothing | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/account-key-client.ts | 2026-11-29 |
+| BUG-0095 | A message in an end-to-end encrypted chat takes longer to send than in a normal one | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/mls-client.ts | 2026-11-29 |
+| BUG-0096 | Polaris Terminal closes right after it opens | Terminal | Fixed, watching | clients/terminal/app/src/settings_view/pane_manager.rs | 2026-11-29 |
 | BUG-0097 | Polar stops answering in a chat for good, and an OpenRouter key with no credit is asked paid models | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/tool-pairing.ts | 2026-11-29 |
 | BUG-0098 | The sign-in QR never loads, or loads, runs out and never comes back | Sign-in | Fixed, watching | dashboard/apps/web/src/app/oauth/login/qr-panel.tsx | 2026-11-29 |
 | BUG-0099 | Every page, the sign-in screen included, downloads all of the shared domain code before it can run | Performance | Fixed, watching | dashboard/apps/web/next.config.mjs | 2026-11-29 |
 | BUG-0100 | A session moved to the local address reads "Sign-in not recorded" | Account | Fixed, watching | dashboard/apps/web/src/app/api/instance/handoff/redeem/route.ts | 2026-11-29 |
 | BUG-0101 | A known NAS is refused as "not the device Polaris knows" after an update | Storage | Fixed, watching | dashboard/mdns/Dockerfile | 2026-11-29 |
+| BUG-0105 | The Devices tab of Hospitality shows no address to open on a device | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/lan-address.tsx | 2026-11-29 |
+| BUG-0106 | A device linked on the Devices tab only shows in the list after a reload | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/devices-screen.tsx | 2026-11-29 |
+| BUG-0107 | A waiter's handheld can open the kitchen screen and every other device screen | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/device-roles.ts | 2026-11-29 |
+| BUG-0109 | A crowded floor plan draws its tables too small to tap on a handheld | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/model/floor.ts | 2026-11-29 |
+| BUG-0110 | On a handheld the open order leaves no room for the menu | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
+| BUG-0111 | An app's block page offers no way to another account on the same browser | Deploy | Fixed, watching | dashboard/apps/web/src/app/oauth/switch/page.tsx | 2026-11-29 |
+| BUG-0112 | The kitchen ticket cuts off allergies and mixes courses | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/kitchen-screen.tsx | 2026-11-29 |
+| BUG-0113 | Hospitality Spanish copy without accents | Hospitality | Fixed, watching | dashboard/apps/hospitality/messages/es-ES/hospitality.json | 2026-11-29 |
+| BUG-0114 | Hospitality targets are 28-32 px unless the screen reports a touch pointer | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-29 |
+| BUG-0115 | Closing the till prints no Z and says nothing about open checks | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/lib/till.ts | 2026-11-29 |
+| BUG-0116 | An item sold out while in the round loses the whole round | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
+| BUG-0117 | Hospitality name fields and the cash button squeezed to a sliver on a phone | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/managers-panel.tsx | 2026-11-29 |
+| BUG-0118 | A long hospitality dialog title runs under the close button | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-29 |

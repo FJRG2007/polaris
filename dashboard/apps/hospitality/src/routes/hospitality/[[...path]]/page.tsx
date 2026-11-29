@@ -21,6 +21,7 @@ import { CustomerDisplay } from "../../../screens/customer-display";
 import { TillScreen } from "../../../screens/till-screen";
 import { DevicesScreen } from "../../../screens/devices-screen";
 import { DegradedBanner } from "../../../screens/connection";
+import { TOUCH_PAGE } from "../../../screens/touch";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
     // The till is a manager's: a waiter is not offered the tab at all.
     if (MANAGER_ONLY.has(tab) && !manager) notFound();
     return (
-        <div className="flex min-h-0 min-w-0 flex-col">
+        <div className={`flex min-h-0 min-w-0 flex-col ${TOUCH_PAGE}`}>
             <nav className="flex min-w-0 gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label={t("tabs.label")}>
                 {TABS.filter((x) => manager || !MANAGER_ONLY.has(x.path)).map((x) => (
                     <Link
@@ -60,8 +61,8 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
                         aria-current={x.path === tab ? "page" : undefined}
                         className={
                             x.path === tab
-                                ? "rounded-md bg-muted px-3 py-1.5 text-sm font-medium"
-                                : "rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted"
+                                ? "flex min-h-11 shrink-0 items-center rounded-md bg-muted px-3 text-sm font-medium"
+                                : "flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm text-muted-foreground hover:bg-muted"
                         }
                     >
                         {t(x.key)}

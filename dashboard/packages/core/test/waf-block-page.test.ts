@@ -83,4 +83,69 @@ describe("wafBlockPage", () => {
         expect(page).not.toContain("<script>x");
         expect(wafBlockPage({ reference: REFERENCE })).not.toContain("Sign in");
     });
+
+    describe("switching account", () => {
+        const SWITCH = "/oauth/switch?redirect=https%3A%2F%2Fapp.example.com%2Fa%3Fb%3D1%26c%3D2";
+
+        it.each(["account_not_admitted", "account_refused"] as const)(
+            "offers it for %s, as the main action and a plain link",
+            (cause) => {
+                const page = wafBlockPage({ reference: REFERENCE, cause, switchAccount: SWITCH });
+
+                expect(page).toContain(
+                    `<a class="action primary" href="${SWITCH.replace(/&/g, "&amp;")}">Switch account</a>`
+                );
+                expect(page).toContain("If another of your accounts has access, switch to it.");
+                expect(page).toContain("Otherwise contact the site owner");
+                // No script comes with it: a page without a nonce stays inert.
+                expect(page).not.toContain("<script");
+            }
+        );
+
+        it.each([
+            "firewall",
+            "tor",
+            "anonymizer",
+            "hosting",
+            "rate_limited",
+            "temporary_ban",
+            "ip_banned",
+            "custom"
+        ] as const)("never offers it for %s, where no account gets past", (cause) => {
+            const page = wafBlockPage({ reference: REFERENCE, cause, switchAccount: SWITCH });
+
+            expect(page).not.toContain("Switch account");
+            expect(page).not.toContain("/oauth/switch");
+        });
+
+        it("offers nothing for an account cause when no target was given", () => {
+            const page = wafBlockPage({ reference: REFERENCE, cause: "account_not_admitted" });
+
+            expect(page).not.toContain("Switch account");
+            expect(page).toContain("If you think this is a mistake");
+        });
+
+        it("escapes a target that carries markup", () => {
+            const page = wafBlockPage({
+                reference: REFERENCE,
+                cause: "account_not_admitted",
+                switchAccount: '/oauth/switch?x="><script>alert(1)</script>'
+            });
+
+            expect(page).not.toContain("<script>alert(1)</script>");
+            expect(page).toContain("&quot;&gt;&lt;script&gt;");
+        });
+
+        it("speaks the visitor's language", () => {
+            const page = wafBlockPage({
+                reference: REFERENCE,
+                cause: "account_not_admitted",
+                switchAccount: SWITCH,
+                locale: "es-ES"
+            });
+
+            expect(page).toContain(">Cambiar de cuenta</a>");
+            expect(page).toContain("Si otra de tus cuentas tiene acceso, cambia a ella.");
+        });
+    });
 });

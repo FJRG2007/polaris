@@ -20,17 +20,17 @@ export async function readDisplayAction(raw: unknown): Promise<Outcome<{ venueId
         if (!venue) return { venueId: null, view: null };
         ownVenue(user, venue.id);
         return { venueId: venue.id, view: await display.readDisplay(venue.id, input.data.screen) };
-    });
+    }, "display");
 }
 
 export async function showOnDisplayAction(raw: unknown): Promise<Outcome<object>> {
     const input = displayShowInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await display.showOnDisplay(input.data, user), {}));
+    return outcome("hospitality.use", async (user) => (await display.showOnDisplay(input.data, user), {}), "displayPush");
 }
 
 export async function clearDisplayAction(raw: unknown): Promise<Outcome<object>> {
     const input = displayClearInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await display.clearDisplay(input.data, user), {}));
+    return outcome("hospitality.use", async (user) => (await display.clearDisplay(input.data, user), {}), "displayPush");
 }

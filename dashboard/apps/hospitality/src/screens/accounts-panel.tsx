@@ -6,17 +6,19 @@
  * an account from the same list to charge a check to.
  */
 
+import { TOUCH as COARSE_TOUCH } from "./touch";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { parsePrice } from "../model/catalog-csv";
+import { offersBizum } from "../model/till-schemas";
 import type { AccountView } from "../lib/accounts";
 import { useHospitalityLive } from "./live-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Banknote, CreditCard, Pencil, Plus, Search } from "lucide-react";
+import { Banknote, CreditCard, Pencil, Plus, Search, Smartphone } from "lucide-react";
 import { readAccountsAction, saveAccountAction, settleAccountAction } from "../actions/till";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, useToast } from "@polaris/ui";
 
-const TOUCH = "min-h-11";
+const TOUCH = `min-h-11 ${COARSE_TOUCH}`;
 
 /** A venue's open accounts, reloaded when the till changes anywhere. */
 export function useAccounts(venueId: string) {
@@ -83,15 +85,15 @@ function AccountList(props: { accounts: AccountView[] | null; failed: string | n
 }
 
 /** The till's tabs panel: open, edit and pay off accounts. */
-export function AccountsPanel(props: { venueId: string; money: (c: number) => string; currency: string }) {
+export function AccountsPanel(props: { venueId: string; money: (c: number) => string; currency: string; country: string }) {
     const t = useHospitalityT();
     const { accounts, failed, load } = useAccounts(props.venueId);
     const [editing, setEditing] = useState<AccountView | "new" | null>(null);
     const [settling, setSettling] = useState<AccountView | null>(null);
     return (
-        <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
             <div className="flex min-w-0 items-center gap-2">
-                <h3 className="min-w-0 flex-1 truncate font-medium">{t("accounts.title")}</h3>
+                <h3 className="min-w-0 flex-1 truncate text-base font-semibold">{t("accounts.title")}</h3>
                 <Button className={TOUCH} variant="outline" onClick={() => setEditing("new")}>
                     <Plus aria-hidden /> {t("accounts.new")}
                 </Button>
@@ -113,7 +115,7 @@ export function AccountsPanel(props: { venueId: string; money: (c: number) => st
                 )}
             />
             {editing ? <AccountDialog venueId={props.venueId} account={editing === "new" ? null : editing} money={props.money} onClose={() => setEditing(null)} onSaved={load} /> : null}
-            {settling ? <SettleDialog account={settling} money={props.money} onClose={() => setSettling(null)} onSaved={load} /> : null}
+            {settling ? <SettleDialog account={settling} money={props.money} bizum={offersBizum(props.country)} onClose={() => setSettling(null)} onSaved={load} /> : null}
         </div>
     );
 }
@@ -158,7 +160,7 @@ function AccountDialog(props: { venueId: string; account: AccountView | null; mo
                     <label className="flex flex-col gap-1 text-sm">
                         <span className="font-medium">{t("accounts.limit")}</span>
                         <Input value={limit} onChange={(e) => setLimit(e.target.value)} inputMode="decimal" placeholder={t("accounts.noLimit")} aria-invalid={limitCents === null} />
-                        {limitCents === null ? <span className="text-xs text-destructive">{t("errors.checkInput")}</span> : null}
+                        {limitCents === null ? <span className="text-xs text-danger">{t("errors.checkInput")}</span> : null}
                     </label>
                     <label className="flex flex-col gap-1 text-sm">
                         <span className="font-medium">{t("accounts.note")}</span>
@@ -180,7 +182,7 @@ function AccountDialog(props: { venueId: string; account: AccountView | null; mo
     );
 }
 
-function SettleDialog(props: { account: AccountView; money: (c: number) => string; onClose: () => void; onSaved: () => void }) {
+function SettleDialog(props: { account: AccountView; money: (c: number) => string; bizum: boolean; onClose: () => void; onSaved: () => void }) {
     const t = useHospitalityT();
     const toast = useToast();
     const format = useHospitalityFormat();
@@ -190,7 +192,7 @@ function SettleDialog(props: { account: AccountView; money: (c: number) => strin
     const ids = useRef(new Map<string, string>());
     const cents = parsePrice(amount);
     const ok = cents !== null && cents > 0 && cents <= props.account.owed;
-    const settle = (method: "cash" | "card") => {
+    const settle = (method: "cash" | "card" | "bizum") => {
         if (!ok || pending || cents === null) return;
         const key = `${method}:${cents}`;
         const id = ids.current.get(key) ?? crypto.randomUUID();
@@ -214,7 +216,7 @@ function SettleDialog(props: { account: AccountView; money: (c: number) => strin
                 <div className="flex flex-col gap-3">
                     <p className="text-sm text-muted-foreground">{t("accounts.owesNow", { amount: props.money(props.account.owed) })}</p>
                     <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" aria-label={t("till.amount")} aria-invalid={amount.trim() !== "" && !ok} />
-                    {amount.trim() !== "" && !ok ? <p className="text-xs text-destructive">{t("accounts.overpaid")}</p> : null}
+                    {amount.trim() !== "" && !ok ? <p className="text-xs text-danger">{t("accounts.overpaid")}</p> : null}
                     <div className="grid grid-cols-2 gap-2">
                         <Button className={TOUCH} disabled={!ok || pending} onClick={() => settle("cash")}>
                             <Banknote aria-hidden /> {t("pay.methods.cash")}
@@ -222,6 +224,11 @@ function SettleDialog(props: { account: AccountView; money: (c: number) => strin
                         <Button className={TOUCH} variant="outline" disabled={!ok || pending} onClick={() => settle("card")}>
                             <CreditCard aria-hidden /> {t("pay.methods.card")}
                         </Button>
+                        {props.bizum ? (
+                            <Button className={`${TOUCH} col-span-2`} variant="outline" disabled={!ok || pending} onClick={() => settle("bizum")}>
+                                <Smartphone aria-hidden /> {t("pay.methods.bizum")}
+                            </Button>
+                        ) : null}
                     </div>
                 </div>
             </DialogContent>

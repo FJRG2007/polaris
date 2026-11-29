@@ -13,7 +13,7 @@ import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
 import { TOUCH } from "./touch";
 import { Plus, X } from "lucide-react";
-import { Button, Input, Select, Switch } from "@polaris/ui";
+import { Button, Input, Select, Switch, cn } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
@@ -232,7 +232,7 @@ function ReasonsEditor(props: { label: string; value: string[]; onChange: (value
                     placeholder={t("reasons.new")}
                     aria-label={t("reasons.new")}
                 />
-                <Button type="button" className={TOUCH} variant="outline" disabled={!canAdd} aria-disabled={!canAdd} onClick={add}>
+                <Button type="button" className={cn("shrink-0", TOUCH)} variant="outline" disabled={!canAdd} aria-disabled={!canAdd} onClick={add}>
                     <Plus aria-hidden /> {t("managers.add")}
                 </Button>
             </div>

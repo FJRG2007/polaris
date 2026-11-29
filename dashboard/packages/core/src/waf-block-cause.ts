@@ -98,6 +98,10 @@ interface BlockCopy {
     readonly yourIp: string;
     readonly protectedBy: string;
     readonly signIn: string;
+    /** The button that takes a signed-in visitor to their other accounts. */
+    readonly switchAccount: string;
+    /** "What can I do", when that button is there. */
+    readonly switchHint: string;
     readonly tryAgain: string;
     /** The plain-text answer's first line. */
     readonly blocked: string;
@@ -125,6 +129,8 @@ const EN: BlockCopy = {
     yourIp: "Your IP",
     protectedBy: "Protected by Polaris",
     signIn: "Sign in",
+    switchAccount: "Switch account",
+    switchHint: "If another of your accounts has access, switch to it.",
     tryAgain: "Try again",
     blocked: "Blocked by the firewall.",
     unavailable: "unavailable",
@@ -163,6 +169,8 @@ const ES: BlockCopy = {
     yourIp: "Tu IP",
     protectedBy: "Protegido por Polaris",
     signIn: "Entrar",
+    switchAccount: "Cambiar de cuenta",
+    switchHint: "Si otra de tus cuentas tiene acceso, cambia a ella.",
     tryAgain: "Reintentar",
     blocked: "Bloqueado por el cortafuegos.",
     unavailable: "no disponible",
@@ -227,6 +235,13 @@ export function wafBlockChangeable(cause: WafBlockCause): boolean {
     return cause === "tor" || cause === "anonymizer" || cause === "hosting";
 }
 
+/** Whether a block is about the signed-in account rather than the connection: the
+ *  one kind another account on the same browser can get past, so the only one that
+ *  offers to switch. */
+export function wafBlockOffersSwitch(cause: WafBlockCause): boolean {
+    return cause === "account_refused" || cause === "account_not_admitted";
+}
+
 /** Whether the time a block lifts is worth telling: only for a timed ban. A
  *  reputation verdict also has an expiry, but it is when Polaris asks again, not
  *  when the visitor is let back in. */
@@ -248,7 +263,7 @@ export function wafBlockSentence(statement: WafBlockStatement, locale?: Locale):
 export function wafBlockAdvice(cause: WafBlockCause, locale?: Locale): string {
     const copy = wafBlockCopy(locale);
     // A signed-in account already knows who it is, and cannot review the rules.
-    if (wafBlockChangeable(cause) || cause === "account_refused" || cause === "account_not_admitted")
+    if (wafBlockChangeable(cause) || wafBlockOffersSwitch(cause))
         return copy.mistake;
     return copy.contactOwner;
 }

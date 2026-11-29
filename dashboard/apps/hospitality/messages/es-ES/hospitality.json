@@ -75,6 +75,7 @@
         "prices": "Precios",
         "newProduct": "Producto",
         "newCategory": "Familia",
+        "editCategory": "Editar {name}",
         "edit": "Editar",
         "soldOut": "Agotado",
         "backOn": "Hay",
@@ -83,7 +84,9 @@
         "exportFile": "carta.csv",
         "categoryNotEmpty": "Mueve o borra antes sus productos.",
         "exportXlsx": "carta.xlsx",
-        "exportCsv": "CSV"
+        "exportCsv": "CSV",
+        "moreActions": "Más acciones de carta",
+        "categories": "Categorías"
     },
     "setup": {
         "title": "Prepara tu local",
@@ -211,10 +214,12 @@
         "dirtyFor": "Por limpiar, {count} min",
         "markClean": "Ya limpia",
         "quick": "Acciones rápidas",
+        "moreQuick": "Ver más",
         "cleanTable": "Limpiar {name}",
         "closeTable": "Cerrar {name}",
         "mine": "Mis mesas",
-        "booked": "Reservada {time} a {name}, {count, plural, one {# comensal} other {# comensales}}"
+        "booked": "Reservada {time} a {name}, {count, plural, one {# comensal} other {# comensales}}",
+        "rooms": "Salas"
     },
     "order": {
         "back": "Volver a sala",
@@ -243,12 +248,26 @@
         "pick": "Elige {count}",
         "upTo": "Hasta {count}",
         "note": "Nota para cocina",
+        "quickNotes": "Notas rápidas",
+        "quickNote": {
+            "share": "Al centro",
+            "aside": "Aparte",
+            "noSalt": "Sin sal",
+            "noOnion": "Sin cebolla",
+            "noIce": "Sin hielo"
+        },
         "add": "Poner",
         "more": "Uno más",
         "change": "Cambiar {name}",
         "move": "Mover",
         "fewerGuests": "Menos personas",
-        "moreGuests": "Más personas"
+        "moreGuests": "Más personas",
+        "lines": "Platos de la cuenta",
+        "noLines": "Toca un producto para añadirlo.",
+        "lineActions": "Acciones de {name}",
+        "discounts": "Descuento",
+        "total": "Total",
+        "moreActions": "Más acciones de cuenta"
     },
     "orders": {
         "tableGone": "Esa mesa ya no está en la sala.",
@@ -256,18 +275,19 @@
         "closed": "Ese pedido ya está cerrado.",
         "soldOut": "Hay algo agotado en él.",
         "modifiers": "Elige las opciones que necesita.",
-        "paidBeforeClose": "Parte de esta mesa se cobro antes del cierre de caja y no puede unirse a otra cuenta. Mueve solo lo que falta por cobrar.",
-        "changed": "Otro dispositivo acaba de cambiar esta mesa. Ya esta al dia: revisala y vuelve a intentarlo.",
+        "paidBeforeClose": "Parte de esta mesa se cobró antes del cierre de caja y no puede unirse a otra cuenta. Mueve solo lo que falta por cobrar.",
+        "changed": "Otro dispositivo acaba de cambiar esta mesa. Ya está al día: revísala y vuelve a intentarlo.",
         "undoExpired": "Eso ya no se puede deshacer.",
         "removed": "{name} quitado",
         "undo": "Deshacer",
-        "lastChange": "Ultimo cambio: {name}",
+        "lastChange": "Último cambio: {name}",
         "tableBusy": "Una mesa que quitaste tiene una cuenta abierta.",
         "voidPaid": "Parte de la cuenta está pagada. Devuélvela antes de cerrarla.",
         "voidReason": "Di el motivo: cocina ya tiene parte de este pedido.",
         "lineReason": "Di por qué: la cocina ya tiene este producto.",
         "removeSent": "Quitar {name}",
-        "removeSentHint": "Cocina ya lo tiene. Un encargado aprueba quitarlo."
+        "removeSentHint": "Cocina ya lo tiene. Un encargado aprueba quitarlo.",
+        "soldOutNamed": "{name} está agotado. Quítalo y envía de nuevo."
     },
     "kitchen": {
         "station": "Puesto",
@@ -275,7 +295,9 @@
         "undo": "Deshacer",
         "empty": "Nada pendiente",
         "minutes": "{count} min",
-        "allReady": "Todo listo"
+        "allReady": "Todo listo",
+        "count": "{count, plural, one {# comanda} other {# comandas}}",
+        "emptyHint": "Los pedidos nuevos aparecen aquí al enviarse."
     },
     "till": {
         "openTitle": "Abrir la caja",
@@ -319,7 +341,18 @@
         "offlineRefused": "Rechazado al volver la red ({count})",
         "drop": "A caja fuerte",
         "drops": "A caja fuerte ({count})",
-        "tipsNobody": "Sin nombre"
+        "tipsNobody": "Sin nombre",
+        "carried": "Cuentas abiertas que pasan ({count})",
+        "zCopy": "Copia",
+        "zOpened": "Abierta",
+        "zClosed": "Cerrada",
+        "zPrinted": "Informe Z impreso.",
+        "zNotPrinted": "Informe Z sin imprimir.",
+        "zPrintAgain": "Reimprimir",
+        "openWarnTitle": "Cuentas abiertas",
+        "openWarnBody": "{count} cuentas abiertas ({due}) pasan al siguiente turno. No entran en esta Z.",
+        "closeAnyway": "Cerrar igual",
+        "goBack": "Volver"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -327,10 +360,12 @@
         "change": "Cambio: {amount}",
         "partial": "Quedan {amount}",
         "card": "Tarjeta {amount}",
+        "bizum": "Bizum {amount}",
         "done": "Cobrado. Ticket {ticket}",
         "methods": {
             "cash": "Efectivo",
             "card": "Tarjeta",
+            "bizum": "Bizum",
             "other": "Otro",
             "account": "A cuenta"
         },
@@ -350,7 +385,8 @@
         "taxIn": "Impuesto {rate} de {base}",
         "taxOn": "Impuesto {rate} s/ {base}",
         "cashRounded": "Efectivo {amount} (redondeo {rounding})",
-        "onAccount": "A cuenta {amount}"
+        "onAccount": "A cuenta {amount}",
+        "modeLabel": "Cómo dividir"
     },
     "discount": {
         "title": "Descuento",
@@ -368,8 +404,8 @@
     },
     "offline": {
         "queued": "Sin red: guardado aquí, se enviará",
-        "paymentQueued": "Sin red: el cobro queda guardado en este dispositivo y se enviara",
-        "waiting": "Sin conexion: {count} pendientes",
+        "paymentQueued": "Sin red: el cobro queda guardado en este dispositivo y se enviará",
+        "waiting": "Sin conexión: {count} pendientes",
         "waitingHint": "Guardado en este aparato; sale en cuanto vuelva la red",
         "pendingConfirmation": "Sin red: hecho aquí, pendiente de encargado",
         "pendingBadge": "Por confirmar"
@@ -391,33 +427,61 @@
     "devices": {
         "badCode": "Ese código no vale o ha caducado. Pide uno nuevo en el aparato.",
         "linkTitle": "Vincular equipo",
-        "linkHint": "Abre Hosteleria en la PDA, la caja o la pantalla de cocina y escribe el codigo que muestra.",
-        "code": "Codigo",
+        "linkHint": "Abre Hostelería en la PDA, la caja o la pantalla de cocina y escribe el código que muestra.",
+        "code": "Código",
         "name": "Nombre",
         "namePlaceholder": "PDA terraza",
         "link": "Vincular",
         "linked": "{name} vinculado",
         "none": "Sin dispositivos",
-        "noneHint": "Un dispositivo vinculado toma comandas y cobros de este local sin que nadie inicie sesion.",
-        "lastSeen": "Visto por ultima vez: {when}",
+        "noneHint": "Un dispositivo vinculado toma comandas y cobros de este local sin que nadie inicie sesión.",
+        "lastSeen": "Visto por última vez: {when}",
         "neverSeen": "nunca",
         "rename": "Renombrar",
         "save": "Guardar",
         "unlink": "Desvincular",
-        "unlinkTitle": "Desvincular {name}?",
-        "unlinkHint": "Deja de funcionar al momento y necesitara un codigo nuevo para volver a vincularse.",
-        "cancel": "Cancelar"
+        "unlinkTitle": "¿Desvincular {name}?",
+        "unlinkHint": "Deja de funcionar al momento y necesitará un código nuevo para volver a vincularse.",
+        "cancel": "Cancelar",
+        "notAllowed": "El rol de este dispositivo no lo incluye. Un encargado puede cambiarlo en Dispositivos.",
+        "role": "Rol",
+        "roleOf": "Rol de {name}",
+        "listTitle": "Vinculados",
+        "count": "{count, plural, one {# dispositivo} other {# dispositivos}}",
+        "actionsFor": "Acciones de {name}",
+        "columns": {
+            "device": "Equipo",
+            "role": "Rol",
+            "lastSeen": "Visto",
+            "linked": "Vinculado",
+            "actions": "Acciones"
+        },
+        "roles": {
+            "handheld": "PDA de camarero",
+            "pos": "Terminal TPV",
+            "kds": "Pantalla de cocina",
+            "customer": "Pantalla cliente"
+        },
+        "roleHints": {
+            "handheld": "Toma comandas en mesa y cobra. Sin cocina, tickets cobrados ni reservas.",
+            "pos": "La barra o la caja: comandas, cobros, tickets cobrados, recogida y reservas.",
+            "kds": "Una partida de cocina o barra: sus comandas y el aviso de recogida. No toma pedidos ni cobra.",
+            "customer": "De cara al cliente: muestra la cuenta y los números de recogida, nada más."
+        }
     },
     "link": {
         "title": "Vincular equipo",
-        "hint": "En la pestana Equipos de Hosteleria, escribe este codigo. La pantalla se abre en cuanto quede vinculado.",
-        "code": "Codigo",
-        "failed": "No se pudo pedir un codigo al servidor.",
-        "retry": "Reintentar"
+        "hint": "En la pestaña Equipos de Hostelería, escribe este código. La pantalla se abre en cuanto quede vinculado.",
+        "code": "Código",
+        "failed": "No se pudo pedir un código al servidor.",
+        "retry": "Reintentar",
+        "moving": "Pasando a la dirección local",
+        "movingHint": "Este dispositivo sigue vinculado y desde aquí funciona sin internet.",
+        "expires": "El código cambia cada 10 minutos hasta que se usa."
     },
     "degraded": {
-        "offline": "Sin conexion: {count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",
-        "offlineHint": "Sigue trabajando: todo queda guardado y se envia al volver",
+        "offline": "Sin conexión: {count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",
+        "offlineHint": "Sigue trabajando: todo queda guardado y se envía al volver",
         "syncing": "Enviando {count, plural, one {# cambio} other {# cambios}} guardados"
     },
     "accounts": {
@@ -697,7 +761,8 @@
         "seat": "Puesto {seat}",
         "short": "P{seat}",
         "split": "Pagar por puesto",
-        "move": "Puesto de {name}"
+        "move": "Puesto de {name}",
+        "moveTo": "Pasar a {seat}"
     },
     "courses": {
         "held": "espera",
@@ -715,8 +780,8 @@
         "notSent": "Solo se puede rehacer una línea ya enviada."
     },
     "lan": {
-        "title": "Sin internet",
-        "hint": "Vincula cajas y tablets en esta dirección para seguir sin internet.",
+        "title": "Direcciones",
+        "hint": "Abre esta dirección en el dispositivo. En la red del local pasa sola a la local, y el servicio sigue sin internet.",
         "copy": "Copiar",
         "copied": "Copiada",
         "reach": {
@@ -726,8 +791,8 @@
         },
         "certHint": "Cada equipo debe confiar una vez en el certificado del local: descárgalo en él y ábrelo.",
         "cert": "Certificado local",
-        "moveHint": "El servidor está en tu red. Vincula aquí para seguir sin internet.",
-        "move": "Usar dirección local"
+        "internet": "Internet",
+        "local": "Red local"
     },
     "calling": {
         "preparing": "Preparando",

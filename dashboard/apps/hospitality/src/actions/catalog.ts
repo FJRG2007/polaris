@@ -31,7 +31,7 @@ export async function readMenuAction(raw: unknown): Promise<Outcome<{ menu: cata
         const venueId = user.device ? (input.data.venueId ?? user.venueId ?? null) : input.data.venueId;
         if (user.device) ownVenue(user, venueId);
         return { menu: await catalog.readMenu(venueId) };
-    });
+    }, "menu");
 }
 
 export async function saveVenueAction(raw: unknown): Promise<Outcome<{ id: string }>> {
@@ -69,10 +69,8 @@ export async function setAvailabilityAction(raw: unknown): Promise<Outcome<objec
     const input = availabilityInput.safeParse(raw);
     if (!input.success) return invalid();
     const { productId, venueId, available } = input.data;
-    return outcome(venueId ? "hospitality.use" : "hospitality.manage", async (user) => {
-        await catalog.setAvailability(productId, venueId, available, user.id);
-        return {};
-    });
+    const work = async (user: { id: string }) => (await catalog.setAvailability(productId, venueId, available, user.id), {});
+    return venueId ? outcome("hospitality.use", work, "menu") : outcome("hospitality.manage", work);
 }
 
 export async function bulkPriceAction(raw: unknown): Promise<Outcome<{ changed: number }>> {
