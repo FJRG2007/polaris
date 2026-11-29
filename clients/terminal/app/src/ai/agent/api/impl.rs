@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use futures_util::StreamExt;
 use pterm_core::features::FeatureFlag;
@@ -8,14 +7,13 @@ use warp_multi_agent_api as api;
 use super::convert_to::convert_input;
 use super::{ConvertToAPITypeError, RequestParams, ResponseStream};
 use crate::ai::agent::redaction;
-use crate::server::server_api::{AIApiError, ServerApi};
 use crate::server::team_scope::RequestTeamScope;
 use crate::terminal::model::session::SessionType;
 
 pub async fn generate_multi_agent_output(
-    server_api: Arc<ServerApi>,
+    endpoint: Option<polar_agent::Endpoint>,
     mut params: RequestParams,
-    team_scope: RequestTeamScope,
+    _team_scope: RequestTeamScope,
     cancellation_rx: futures::channel::oneshot::Receiver<()>,
 ) -> Result<ResponseStream, ConvertToAPITypeError> {
     let supported_tools = params
@@ -142,51 +140,35 @@ pub async fn generate_multi_agent_output(
         mcp_context: params.mcp_context.map(Into::into),
     };
 
-    let response_stream = pterm_multi_agent_client::generate_multi_agent_output(
-        server_api.as_ref(),
-        &request,
-        team_scope.team_uid().map(|uid| uid.uid()),
-    )
-    .await;
-    match response_stream {
-        Ok(stream) => {
-            let output_stream = stream
-                .then(|result| async {
-                    match result {
-                        Ok(event) => Ok(event),
-                        Err(error) => Err(convert_multi_agent_client_error(error).await),
-                    }
-                })
-                .take_until(cancellation_rx);
-            Ok(Box::pin(output_stream))
-        }
-        Err(e) => {
-            let (tx, rx) = async_channel::unbounded();
-            let _ = tx
-                .send(Err(convert_multi_agent_client_error(e).await))
-                .await;
-            Ok(Box::pin(rx))
-        }
-    }
+    // The turn is answered by the signed-in Polaris (`polar_agent`); the
+    // terminal runs the tool calls and sends their results as the next turn.
+    let output_stream = polar_agent::run(polar_http_client(), endpoint, request)
+        .map(Ok)
+        .take_until(cancellation_rx);
+    Ok(Box::pin(output_stream))
 }
 
-async fn convert_multi_agent_client_error(
-    error: pterm_multi_agent_client::Error,
-) -> Arc<AIApiError> {
-    let error = match error {
-        pterm_multi_agent_client::Error::Authentication(error)
-        | pterm_multi_agent_client::Error::AmbientHeaders(error) => AIApiError::Other(error),
-        pterm_multi_agent_client::Error::Base64Decode(error) => {
-            AIApiError::Other(anyhow::Error::from(error))
-        }
-        pterm_multi_agent_client::Error::ProtobufDecode(error) => {
-            AIApiError::Other(anyhow::Error::from(error))
-        }
-        pterm_multi_agent_client::Error::EventSource(error) => {
-            AIApiError::from_stream_error("GenerateMultiAgentOutput", *error).await
-        }
-    };
-    Arc::new(error)
+/// One HTTP client for every turn, so connections to the instance are reused.
+fn polar_http_client() -> reqwest::Client {
+    static CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(reqwest::Client::new);
+    CLIENT.clone()
+}
+
+/// The instance and key the assistant's turns go to: the terminal's Polaris
+/// sign-in (Settings > Account). `None` signed out, and the turn says so.
+pub fn polar_endpoint(ctx: &ptermui::AppContext) -> Option<polar_agent::Endpoint> {
+    #[cfg(feature = "local_fs")]
+    {
+        crate::polaris_sign_in::PolarisSignIn::account(ctx).map(|account| polar_agent::Endpoint {
+            origin: account.origin,
+            key: account.key,
+        })
+    }
+    #[cfg(not(feature = "local_fs"))]
+    {
+        let _ = ctx;
+        None
+    }
 }
 
 fn api_keys_with_pterm_credit_fallback_setting(

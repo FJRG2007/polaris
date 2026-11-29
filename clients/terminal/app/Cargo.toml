@@ -269,6 +269,7 @@ pterm_ripgrep.workspace = true
 pterm_managed_secrets.workspace = true
 pterm_multi_agent_client.workspace = true
 local_control.workspace = true
+polar_agent.workspace = true
 polaris_relay.workspace = true
 gethostname = "1.1.0"
 hashbrown.workspace = true
