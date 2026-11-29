@@ -84,23 +84,7 @@
         "account_oauth_ip_rule_changed": "Se ha cambiado desde dónde puede conectarse un asistente de IA",
         "account_oauth_network_exception_changed": "Se ha cambiado la excepción a las reglas de red de tu cuenta en un asistente de IA conectado",
         "account_oauth_replay_detected": "Se ha desconectado un asistente porque su token se usó dos veces",
-        "advice": "Si no has sido tú, cambia tu contraseña y cierra la sesión en todos los demás dispositivos.",
-        "chat_recovery_requested": "Alguien ha pedido recuperar tus chats cifrados",
-        "chat_recovery_requested_body": "Tus administradores deben aprobarlo. Si no has sido tú, avísales y cambia la contraseña.",
-        "chat_recovery_waiting": "Una recuperación de cuenta espera tu aprobación",
-        "chat_recovery_waiting_body": "Compara el código con la persona antes de aprobarla en la página de seguridad.",
-        "chat_recovery_approved": "Un administrador ha aprobado recuperar tus chats cifrados",
-        "chat_recovery_approved_body": "Si no lo has pedido tú, avisa ahora a tus administradores.",
-        "chat_recovery_completed": "Tus chats cifrados se han recuperado en un dispositivo nuevo",
-        "chat_recovery_completed_body": "Lo aprobaron tus administradores. Si no has sido tú, cierra todas las sesiones en la página de sesiones.",
-        "chat_recovery_declined": "Se ha rechazado la recuperación de tus chats cifrados",
-        "chat_recovery_declined_body": "No la aprobaron suficientes administradores. Pídeles que confirmen que eres tú y vuelve a solicitarla.",
-        "chat_recovery_key_waiting": "Un administrador pide abrir una clave de recuperación",
-        "chat_recovery_key_waiting_body": "Compara el código con esa persona antes de aprobarlo en la página de seguridad.",
-        "chat_recovery_key_released": "La clave de recuperación ya se abre",
-        "chat_recovery_key_released_body": "Han aprobado suficientes administradores. Abre la página de seguridad en el dispositivo desde el que lo pediste.",
-        "chat_recovery_key_declined": "Se ha rechazado abrir la clave de recuperación",
-        "chat_recovery_key_declined_body": "No lo aprobaron suficientes administradores. Habla con ellos y vuelve a pedirlo."
+        "advice": "Si no has sido tú, cambia tu contraseña y cierra la sesión en todos los demás dispositivos."
     },
     "friends": {
         "somebody": "Alguien",
@@ -373,6 +357,11 @@
         "unreachableAnswering": "Polaris no pudo usar el almacenamiento {name}. Responde en {address}, pero no aceptó el archivo: revisa su inicio de sesión y su recurso compartido en los ajustes del almacenamiento. Mientras, las subidas nuevas se guardan en este servidor y pasan a él cuando las acepte.",
         "unreachableImpostor": "Polaris no pudo llegar al almacenamiento {name}. Otro dispositivo responde en {address} ({device}), así que la contraseña de {name} no se envía ahí, y {name} no aparece en ningún otro sitio de la red. Revisa la dirección en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
         "unreachableCandidates": "Polaris no pudo llegar al almacenamiento {name}. {count, plural, one {Un servidor SMB responde} other {# servidores SMB responden}} en la red, el primero en {address} ({device}), pero Polaris no sabe quién es {name}, así que no puede saber si es ese. Si lo es, elígelo en la pantalla de subidas. Mientras, las subidas nuevas se guardan en este servidor.",
+        "signInRefusedTitle": "Polaris no puede entrar en {name}",
+        "signInIdentityBody": "{name} responde en {address}, pero ahora se llama {device}, así que Polaris no le envía la contraseña. Si es tu dispositivo, abre Subidas y pulsa Es mi {device}.",
+        "signInUnverifiedBody": "{device} responde en {address}, pero Polaris no pudo comprobar que es {name}, así que no envía la contraseña. Si es el tuyo, abre Subidas y pulsa Es mi {device}.",
+        "signInAuthBody": "{name} responde, pero rechaza el usuario y la contraseña que Polaris tiene guardados. Escribe la contraseña actual en los ajustes de Drive del almacenamiento.",
+        "signInUnreachableBody": "{name} no responde en {address}, así que Polaris no puede entrar. Comprueba que el dispositivo está encendido y conectado: Polaris vuelve a entrar solo cuando responda.",
         "movedTitle": "{name} cambió de dirección",
         "movedBody": "{name} pasó de {from} a {to} en tu red, y Polaris lo sigue ahí. Para que no vuelva a cambiar, reserva {to} para el dispositivo {mac} en los ajustes DHCP del router.",
         "movedBodyNoMac": "{name} pasó de {from} a {to} en tu red, y Polaris lo sigue ahí. Para que no vuelva a cambiar, reserva {to} para él en los ajustes DHCP del router."
@@ -396,6 +385,7 @@
         "unreachableBody": "Polaris no llega a {storage}, donde están los volúmenes de {service} ({volumes}). El servicio sigue en marcha, pero no puede leer ni escribir esos archivos. Comprueba que el dispositivo está encendido y conectado: Polaris lo reconecta solo en cuanto responda.",
         "unreachableSharingOffBody": "{storage} responde, pero su uso compartido de archivos rechaza la conexión, así que {service} no puede usar sus volúmenes ({volumes}). El uso compartido está apagado en el NAS o se está reiniciando: vuelve a activar SMB en sus ajustes, o espera a que termine. Polaris se reconecta solo.",
         "unreachableHostDownBody": "Nada responde en la dirección de {storage}, donde están los volúmenes de {service} ({volumes}). El NAS está apagado, desconectado o en otra red. Enciéndelo o vuelve a conectarlo: Polaris se reconecta solo en cuanto responda.",
+        "unreachableNotConfirmedBody": "{storage} responde en su dirección, pero ahora se llama {device}, así que Polaris no le envía la contraseña y {service} no puede usar sus volúmenes ({volumes}). Si es tu dispositivo, un administrador puede confirmarlo en Subidas.",
         "detachedBody": "Los volúmenes de {service} ({volumes}) no responden dentro del servicio, aunque {storage} sí responde, y reiniciarlo no los ha recuperado. Vuelve a desplegar el servicio; si también falla, su registro de despliegue dice por qué.",
         "backTitle": "{service} vuelve a leer sus volúmenes NAS",
         "backBody": "Los volúmenes de {service} ({volumes}) en {storage} vuelven a responder.",
@@ -566,8 +556,8 @@
     },
     "lanAddress": {
         "movedTitle": "Polaris está ahora en {to}",
-        "movedBody": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o https://polaris.local; los enlaces a {from} ya no funcionan. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router.",
-        "movedBodyDns": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o https://polaris.local; los enlaces a {from} ya no funcionan. El filtro de red también se movió: los dispositivos que usan {from} como servidor DNS necesitan {to} ahora. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router."
+        "movedBody": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router.",
+        "movedBodyDns": "La dirección de este servidor en tu red cambió de {from} a {to}. Ábrelo en https://{to} o http://{name}; los enlaces a {from} ya no funcionan. El filtro de red también se movió: los dispositivos que usan {from} como servidor DNS necesitan {to} ahora. Para conservarla, reserva {to} para este servidor en los ajustes DHCP del router."
     },
     "deadContainers": {
         "title": "{count, plural, one {Polaris quitó un contenedor que no servía} other {Polaris quitó # contenedores que no servían}}",

@@ -7,12 +7,15 @@
  */
 
 import { z } from "zod";
+import * as core from "@polaris/core";
+import { randomUUID } from "node:crypto";
 import { requirePermission } from "@/lib/session";
 import { formatUserCode, readUserCode } from "@/lib/device-code";
 import { getTranslations } from "@/lib/i18n/request";
 import * as computers from "@/lib/computers/computer-service";
 import { lanHostsSchema } from "@/lib/computers/lan-hosts";
 import { sendToRunner } from "@/lib/computers/computer-commands";
+import { modelCatalogue } from "@/lib/polar/local-models/model-catalogue";
 
 const idSchema = z.string().uuid();
 
@@ -68,5 +71,30 @@ export async function setLanHostsAction(id: unknown, hosts: unknown): Promise<{ 
     if (!computer) return { error: t("computers.errors.gone") };
     if (!computer.online || !computer.localModels) return { error: t("computers.local.offline") };
     const sent = await sendToRunner(computer.id, { type: "local.config", lanHosts: parsedHosts.data });
+    return sent ? {} : { error: t("computers.local.offline") };
+}
+
+/** The models Polaris offers to install: the published catalogue, or the copy
+ *  in this build while that cannot be read. */
+export async function modelCatalogueAction(): Promise<core.ModelCatalogue> {
+    await requirePermission("agents.manage");
+    return modelCatalogue();
+}
+
+/** One step on a computer's own models: install the runtime, pull, pause,
+ *  cancel or remove a model, or remove the runtime. Only for an online
+ *  computer of the caller's whose runner installs models; it answers through
+ *  its capabilities, which the list reads again. */
+export async function localInstallAction(id: unknown, action: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("account");
+    const parsedId = idSchema.safeParse(id);
+    const parsedAction = core.localInstallActionSchema.safeParse(action);
+    if (!parsedId.success) return { error: t("computers.errors.gone") };
+    if (!parsedAction.success) return { error: t("computers.install.invalid") };
+    const computer = (await computers.listComputers(user.id)).find((one) => one.id === parsedId.data);
+    if (!computer) return { error: t("computers.errors.gone") };
+    if (!computer.online || !computer.localModels?.install) return { error: t("computers.local.offline") };
+    const sent = await sendToRunner(computer.id, { type: "local.install", requestId: randomUUID(), action: parsedAction.data });
     return sent ? {} : { error: t("computers.local.offline") };
 }

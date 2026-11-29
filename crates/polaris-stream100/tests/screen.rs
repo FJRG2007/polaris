@@ -12,10 +12,12 @@ use polaris_stream100::engine::{Command, Engine, Output};
 use polaris_stream100::plugin::Locale;
 use polaris_stream100::report::KnobMap;
 use polaris_stream100::screen::{
-    render, Call, Knob, NowPlaying, Painter, Person, Screen, TILE_EVERY,
+    render, Call, Idle, IdleRow, Knob, NowPlaying, Painter, Person, Screen, IDLE_HOLD, TILE_EVERY,
 };
 use polaris_stream100::session::KEEPALIVE_EVERY;
 use polaris_stream100::settings::{DisplayMode, Settings};
+use polaris_stream100::theme::{self, Look, Theme};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn hex(text: &str) -> Vec<u8> {
@@ -173,10 +175,13 @@ fn page(volume: u8) -> Screen {
             knob("Games", None, false),
             knob("A very long program name", Some(0), false),
         ],
+        buttons: Default::default(),
+        button_icons: Default::default(),
         locale: Locale::EnUs,
         call: None,
         playing: None,
         idle: None,
+        theme: Default::default(),
     }
 }
 
@@ -418,10 +423,11 @@ fn a_page_that_comes_in_mid_draw_supersedes_the_one_being_drawn() {
     painter.show(&page(50));
     painter.show(&page(60));
     let rest = run(&mut painter, start + TILE_EVERY * 4, TILE_EVERY * 80);
-    // Not the rest of the first page and then the newest whole: only what
-    // the newest still needs, and never a tile of the page in between.
+    // Not the rest of the first page and then the newest whole: the pass
+    // goes on with the newest page, one more pass at most fixes what the
+    // first tiles held, and never a tile of the page in between.
     let tiles = draws(&rest);
-    assert!(tiles.len() <= CHUNK_COUNT, "{} tiles", tiles.len());
+    assert!(tiles.len() <= 2 * CHUNK_COUNT, "{} tiles", tiles.len());
     for panel in [&mut filled, &mut sampled] {
         panel.apply(&begun);
         panel.apply(&rest);
@@ -455,6 +461,74 @@ fn a_turn_is_followed_live_and_the_panel_settles_on_the_last_volume() {
     filled.apply(&sent);
     sampled.apply(&sent);
     assert!(filled.shows(&page(59)) && sampled.shows(&page(59)));
+}
+
+/// BUG-0082: every new volume of a turn sent tile 0 again, and tile 0 fills
+/// an 8x4 block around each of its samples across the whole screen, so the
+/// panel stayed in blocks for as long as the turn lasted. A pass now runs on
+/// to the finest tiles before a coarse one goes out again.
+#[test]
+fn a_long_turn_never_keeps_the_whole_screen_in_coarse_blocks() {
+    let mut painter = Painter::default();
+    let start = Instant::now();
+    painter.show(&page(10));
+    let first = run(&mut painter, start, TILE_EVERY * 40);
+    let mut panel = Panel::new(true);
+    panel.apply(&first);
+    // Three seconds of turning: a new volume every 20 ms.
+    let mut at = start + TILE_EVERY * 41;
+    let mut during = Vec::new();
+    for step in 0..150u8 {
+        painter.show(&page(10 + step % 90));
+        during.extend(run(&mut painter, at, Duration::from_millis(19)));
+        at += Duration::from_millis(20);
+    }
+    let tiles: Vec<usize> = tiles_in(&during)
+        .into_iter()
+        .map(|(tile, _)| tile)
+        .collect();
+    // Before: 75 coarse tiles in a row, the finest never reached.
+    let coarse = tiles.iter().filter(|tile| **tile == 0).count();
+    assert!(coarse <= 3, "tile 0 sent {coarse} times in 3 s");
+    // Within a pass tiles only go finer, and every pass reaches the finest ones.
+    let passes: Vec<&[usize]> = tiles
+        .split_inclusive(|tile| *tile == CHUNK_COUNT - 1)
+        .collect();
+    assert!(passes.len() >= 2, "{tiles:?}");
+    for pass in &passes[..passes.len() - 1] {
+        assert!(
+            pass.windows(2)
+                .all(|pair| pair[0] < pair[1] || pair[1] == 0),
+            "{pass:?}"
+        );
+    }
+    // And it settles on the last volume under both firmware models.
+    let rest = run(&mut painter, at, TILE_EVERY * 80);
+    let mut sampled = Panel::new(false);
+    sampled.apply(&first);
+    for model in [&mut panel, &mut sampled] {
+        model.apply(&during);
+        model.apply(&rest);
+    }
+    let last = page(10 + 149 % 90);
+    assert!(panel.shows(&last) && sampled.shows(&last));
+    assert!(!painter.is_drawing());
+}
+
+/// The mixer page draws no frames of its own: no lines between the knobs.
+#[test]
+fn the_mixer_page_has_no_lines_between_the_knobs() {
+    let frame = render(&page(40)).unwrap();
+    let background = pixel(&frame, 2, 2);
+    for column in 1..4 {
+        let x = column * WIDTH / 4;
+        for y in 12..HEIGHT - 12 {
+            if (104..252).contains(&y) {
+                continue;
+            }
+            assert_eq!(pixel(&frame, x, y), background, "line at ({x}, {y})");
+        }
+    }
 }
 
 #[test]
@@ -596,9 +670,10 @@ fn spanish_accents_are_drawn_and_differ_from_the_plain_letters() {
     accented.knobs[1].label = "Música".to_owned();
     let (plain, accented) = (render(&plain).unwrap(), render(&accented).unwrap());
     assert_ne!(plain, accented);
-    // The label's letters start at row 18; the accent is drawn in 14..18 (x 120 is the divider).
-    assert_eq!(lit(&plain, 121..240, 14..18), 0);
-    assert!(lit(&accented, 121..240, 14..18) > 0);
+    // The label's capitals start at row 18; the accent is drawn above them,
+    // clear of the capitals' smoothed top edge (x 120 is the divider).
+    assert_eq!(lit(&plain, 121..240, 6..17), 0);
+    assert!(lit(&accented, 121..240, 6..17) > 0);
     // Every Spanish letter has a glyph of its own, none is the unknown box.
     let unknown = {
         let mut screen = page(50);
@@ -716,4 +791,292 @@ fn a_new_call_or_track_redraws_the_page() {
         Duration::from_secs(3),
     );
     assert_eq!(draws(&second).len(), 32);
+}
+
+fn idle_page(cpu: u8) -> Screen {
+    let mut screen = page(50);
+    screen.idle = Some(Idle {
+        clock: "12:34".to_owned(),
+        rows: vec![IdleRow {
+            label: "CPU".to_owned(),
+            value: format!("{cpu}%"),
+            percent: Some(cpu),
+        }],
+    });
+    screen
+}
+
+fn palettes_in(sent: &[Vec<u8>]) -> usize {
+    sent.iter()
+        .filter(|message| {
+            message[8..]
+                .windows(7)
+                .any(|w| w == [0x33, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00])
+        })
+        .count()
+}
+
+#[test]
+fn an_idle_page_that_changes_every_second_is_still_seen_whole() {
+    let mut painter = Painter::default();
+    let start = Instant::now();
+    painter.show(&idle_page(10));
+    let mut sent = run(&mut painter, start, TILE_EVERY * 10);
+    // A new reading mid-draw: the page being drawn is finished first, not
+    // restarted from its coarse tiles (which left the panel blocky for good).
+    painter.show(&idle_page(20));
+    sent.extend(run(&mut painter, start + TILE_EVERY * 11, TILE_EVERY * 40));
+    let first = tiles_in(&sent);
+    assert_eq!(first.len(), CHUNK_COUNT);
+    let tens = render(&idle_page(10)).unwrap();
+    for (tile, samples) in &first {
+        assert_eq!(
+            samples,
+            &tens.tile(*tile),
+            "tile {tile} is of the first page"
+        );
+    }
+    let mut panel = Panel::new(true);
+    panel.apply(&sent);
+    assert!(panel.shows(&idle_page(10)));
+    // It stays whole for the hold, then the newest reading is drawn, to the end.
+    let finished = start + TILE_EVERY * 51;
+    let held = run(&mut painter, finished, IDLE_HOLD - TILE_EVERY * 30);
+    assert!(draws(&held).is_empty());
+    let next = run(&mut painter, finished + IDLE_HOLD, TILE_EVERY * 40);
+    assert!(!draws(&next).is_empty());
+    panel.apply(&next);
+    assert!(panel.shows(&idle_page(20)));
+    assert!(!painter.is_drawing());
+}
+
+#[test]
+fn touching_a_control_leaves_the_idle_page_at_once() {
+    let mut painter = Painter::default();
+    let start = Instant::now();
+    painter.show(&idle_page(10));
+    let begun = run(&mut painter, start, TILE_EVERY * 5);
+    painter.show(&page(70));
+    let rest = run(
+        &mut painter,
+        start + TILE_EVERY * 6,
+        TILE_EVERY - Duration::from_millis(1),
+    );
+    let seventy = render(&page(70)).unwrap();
+    let tiles = tiles_in(&rest);
+    assert_eq!(tiles.len(), 1);
+    assert_eq!(tiles[0].1, seventy.tile(tiles[0].0));
+    let mut panel = Panel::new(true);
+    panel.apply(&begun);
+    panel.apply(&rest);
+    panel.apply(&run(&mut painter, start + TILE_EVERY * 8, TILE_EVERY * 40));
+    assert!(panel.shows(&page(70)));
+}
+
+fn themed(volume: u8, look: &Look) -> Screen {
+    let mut screen = page(volume);
+    screen.theme = Arc::new(Theme::new(look));
+    screen
+}
+
+#[test]
+fn a_new_look_sends_its_palette_once_and_redraws_the_whole_page() {
+    let mut painter = Painter::default();
+    let start = Instant::now();
+    painter.show(&page(40));
+    let first = run(&mut painter, start, TILE_EVERY * 40);
+    assert_eq!(palettes_in(&first), 1);
+    // The same look, another volume: never the palette again.
+    painter.show(&page(41));
+    let later = run(&mut painter, start + TILE_EVERY * 41, TILE_EVERY * 40);
+    assert_eq!(palettes_in(&later), 0);
+    // A new background colour: its palette rides on the first tile, and the
+    // page is drawn whole in it.
+    let look = Look {
+        background_color: "#203040".into(),
+        ..Look::default()
+    };
+    painter.show(&themed(41, &look));
+    let changed = run(&mut painter, start + TILE_EVERY * 82, TILE_EVERY * 40);
+    assert_eq!(palettes_in(&changed), 1);
+    assert_eq!(palettes_in(&[draws(&changed)[0].clone()]), 1);
+    assert_eq!(draws(&changed).len(), CHUNK_COUNT);
+    assert!(!painter.is_drawing());
+}
+
+#[test]
+fn letters_have_smooth_edges_in_the_palette_shades() {
+    let frame = render(&page(50)).unwrap();
+    let theme = Theme::default();
+    // The value "50%" under knob 1 (rows 52..80): more than the two flat
+    // colours a blown-up bitmap gives, and every one a palette colour.
+    let mut seen = std::collections::BTreeSet::new();
+    for y in 52..80 {
+        for x in 0..120 {
+            seen.insert(pixel(&frame, x, y));
+        }
+    }
+    assert!(seen.len() > 4, "{seen:?}");
+    assert!(seen
+        .iter()
+        .all(|index| usize::from(*index) < theme::PICTURE_SLOTS_FROM));
+    assert_eq!(frame.palette, theme.palette);
+}
+
+#[test]
+fn a_look_recolours_the_page_and_a_knob_picture_takes_the_top_of_its_column() {
+    let picture = {
+        let image = image_png(8, 8, [250, 200, 0, 255]);
+        format!("data:image/png;base64,{image}")
+    };
+    let look = Look {
+        background_color: "#ffffff".into(),
+        accent_color: "#00aa00".into(),
+        knob_images: [picture, String::new(), String::new(), String::new()],
+        ..Look::default()
+    };
+    let screen = themed(50, &look);
+    let frame = render(&screen).unwrap();
+    let rgb = |index: u8| frame.palette[usize::from(index)];
+    assert_eq!(rgb(pixel(&frame, 2, 2)), display::rgb565(255, 255, 255));
+    assert_eq!(rgb(pixel(&frame, 60, 250)), display::rgb565(0, 170, 0));
+    // The picture sits in a 40 px square at the top of knob 1's column.
+    assert_eq!(rgb(pixel(&frame, 60, 26)), display::rgb565(250, 200, 0));
+    // Knob 2 has none: its name is where it always was.
+    assert_ne!(rgb(pixel(&frame, 180, 26)), display::rgb565(250, 200, 0));
+}
+
+/// A solid PNG, base64.
+fn image_png(width: u32, height: u32, color: [u8; 4]) -> String {
+    use base64::Engine as _;
+    let picture = image::RgbaImage::from_pixel(width, height, image::Rgba(color));
+    let mut bytes = Vec::new();
+    picture
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// The four buttons' names sit in an action zone under the bars, as on
+/// Stream Control's screen; a page with none keeps the bars whole.
+#[test]
+fn named_buttons_get_an_action_zone_under_the_bars() {
+    let plain = render(&page(100)).unwrap();
+    let mut named = page(100);
+    named.buttons = ["Mute mic", "", "Camera", ""].map(String::from);
+    let zoned = render(&named).unwrap();
+    let background = pixel(&plain, 2, 2);
+    let zone = (252 - 34)..252;
+    // The first knob's bar (full) reaches the bottom without a zone, stops above it with one.
+    let bar_x = WIDTH / 8;
+    assert_ne!(pixel(&plain, bar_x, 248), background);
+    assert_eq!(pixel(&zoned, bar_x, zone.start + 2), background);
+    // Letters are drawn in the zone under a named button and nothing under one with no name.
+    let inked = |frame: &IndexedFrame, column: usize| {
+        zone.clone().any(|y| {
+            (column * WIDTH / 4 + 8..(column + 1) * WIDTH / 4 - 8)
+                .any(|x| pixel(frame, x, y) != background)
+        })
+    };
+    assert!(inked(&zoned, 0));
+    assert!(inked(&zoned, 2));
+    assert!(!inked(&zoned, 1));
+    assert!(!inked(&zoned, 3));
+}
+
+#[test]
+fn a_call_action_draws_its_icon_beside_its_name_and_alone_without_one() {
+    use polaris_stream100::screen::Glyph;
+    let background = pixel(&render(&page(100)).unwrap(), 2, 2);
+    let zone = (252 - 34)..252;
+    let inked = |frame: &IndexedFrame, columns: std::ops::Range<usize>| {
+        zone.clone()
+            .any(|y| columns.clone().any(|x| pixel(frame, x, y) != background))
+    };
+    // An icon with no name still opens the zone and is drawn in its column.
+    let mut icon_only = page(100);
+    icon_only.button_icons = [None, Some(Glyph::Mic), None, None];
+    let frame = render(&icon_only).unwrap();
+    assert!(inked(&frame, 120 + 50..120 + 70));
+    assert!(!inked(&frame, 8..112));
+    // With a name, the icon moves left of the centre to make room for it.
+    let mut named = page(100);
+    named.buttons = ["Mute mic", "", "", ""].map(String::from);
+    named.button_icons = [Some(Glyph::Mic), None, None, None];
+    let with_icon = render(&named).unwrap();
+    named.button_icons = [None; 4];
+    let without = render(&named).unwrap();
+    assert_ne!(with_icon.pixels, without.pixels);
+    assert!(inked(&with_icon, 12..32));
+}
+
+#[test]
+fn the_action_zone_style_draws_tiles_or_a_line_only_under_lit_buttons() {
+    use polaris_stream100::theme::ActionZone;
+    let styled = |zone: ActionZone| {
+        let mut screen = page(100);
+        screen.buttons = ["Mute mic", "", "", ""].map(String::from);
+        screen.theme = Arc::new(Theme::new(&Look {
+            action_zone: zone,
+            ..Look::default()
+        }));
+        render(&screen).unwrap()
+    };
+    let plain = styled(ActionZone::Plain);
+    let boxed = styled(ActionZone::Boxed);
+    let bar = styled(ActionZone::Bar);
+    let background = pixel(&plain, 2, 2);
+    let top = 252 - 34 + 4;
+    // A tile's corner under the named button, none under the empty one.
+    assert_eq!(pixel(&plain, 8, top + 1), background);
+    assert_ne!(pixel(&boxed, 8, top + 1), background);
+    assert_eq!(pixel(&boxed, 120 + 8, top + 1), background);
+    // The line sits at the zone's top, the accent colour, only under the lit button.
+    assert_ne!(pixel(&bar, 12, top), background);
+    assert_eq!(pixel(&bar, 120 + 12, top), background);
+}
+
+#[test]
+fn the_latest_page_is_a_png_of_the_panel_and_its_generation_moves_only_on_change() {
+    use polaris_stream100::screen::{generation, latest_png, post};
+    post(page(40));
+    let before = generation();
+    post(page(40));
+    assert_eq!(generation(), before);
+    post(page(41));
+    assert_ne!(generation(), before);
+    let url = latest_png().expect("a page was posted");
+    let png = url
+        .strip_prefix("data:image/png;base64,")
+        .expect("a PNG data URL");
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(png)
+        .unwrap();
+    let decoded = image::load_from_memory(&bytes).unwrap().to_rgb8();
+    assert_eq!(
+        (decoded.width() as usize, decoded.height() as usize),
+        (WIDTH, HEIGHT)
+    );
+    assert_eq!(decoded.into_raw(), render(&page(41)).unwrap().rgb());
+}
+
+#[test]
+fn the_meter_and_action_zone_styles_are_read_from_the_page_and_unknown_ones_fall_back() {
+    use polaris_stream100::plugin::look_from_plugin;
+    use polaris_stream100::theme::{ActionZone, MeterStyle};
+    let read = |zone: &str, meter: &str| {
+        let values = serde_json::json!({ "actionZoneStyle": zone, "meterStyle": meter });
+        let look = look_from_plugin(values.as_object().unwrap());
+        (look.action_zone, look.meter_style)
+    };
+    assert_eq!(
+        read("boxed", "segments"),
+        (ActionZone::Boxed, MeterStyle::Segments)
+    );
+    assert_eq!(read("bar", "off"), (ActionZone::Bar, MeterStyle::Off));
+    assert_eq!(read("fancy", ""), (ActionZone::Plain, MeterStyle::Bar));
 }

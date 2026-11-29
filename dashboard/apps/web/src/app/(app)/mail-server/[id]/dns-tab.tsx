@@ -43,7 +43,8 @@ import {
     DialogTitle,
     EmptyState,
     Input,
-    Skeleton
+    Skeleton,
+    useResetOnOpen
 } from "@polaris/ui";
 import * as polls from "../mail-server-polls";
 
@@ -298,6 +299,10 @@ function AddDomainDialog({
     const [name, setName] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setError(null);
+    });
     const parsed = mailDomainSchema.safeParse({ serverId, name });
     const fieldError =
         !parsed.success && name.trim() ? mailSchemaText(t, parsed.error.issues[0]?.message) : null;
@@ -373,6 +378,9 @@ function CatchAllDialog({
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [seen, setSeen] = useState<string | null>(null);
+    // Closed, it forgets which domain it showed, so opening the same one again
+    // starts from that domain's saved address rather than the last edit.
+    if (!domain && seen !== null) setSeen(null);
     if (domain && seen !== domain.id) {
         setSeen(domain.id);
         setAddress(domain.catchAll ?? "");
@@ -487,6 +495,11 @@ function PublishDialog({
     const [replace, setReplace] = useState(false);
     const [applying, setApplying] = useState(false);
     const [results, setResults] = useState<Applied | null>(null);
+    useResetOnOpen(domain !== null, () => {
+        setError(null);
+        setReplace(false);
+        setResults(null);
+    });
     const domainId = domain?.id ?? null;
 
     // A fresh plan every time the dialog opens: the zone may have changed since.

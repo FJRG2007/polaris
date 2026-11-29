@@ -25,3 +25,13 @@ export const ALLERGENS = [
 export type Allergen = (typeof ALLERGENS)[number]["key"];
 
 export const ALLERGEN_KEYS = ALLERGENS.map((a) => a.key) as [Allergen, ...Allergen[]];
+
+/** Allergen keys in the regulation's order, each once, unknown words dropped (a stored row read back). */
+export function allergenList(values: readonly unknown[]): Allergen[] {
+    return ALLERGEN_KEYS.filter((key) => values.includes(key));
+}
+
+/** What a dish contains that the guests at its check said they cannot eat, in the regulation's order. */
+export function allergenClash(contains: readonly string[], avoid: readonly string[]): Allergen[] {
+    return ALLERGEN_KEYS.filter((key) => contains.includes(key) && avoid.includes(key));
+}

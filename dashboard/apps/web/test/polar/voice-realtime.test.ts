@@ -185,6 +185,7 @@ function fakeEnv(routes: (url: string, init: RequestInit) => Response) {
     const channel = {
         readyState: "connecting",
         onopen: null as null | (() => void),
+        onclose: null as null | (() => void),
         onmessage: null as null | ((event: { data: string }) => void),
         send: (data: string) => sent.push(JSON.parse(data)),
         close: vi.fn()
@@ -327,5 +328,32 @@ describe("the realtime link", () => {
         };
         const link = openRealtimeLink({ binding: { sessionId: A, onOpen: () => undefined }, lang: null }, fake.env);
         await vi.waitFor(() => expect(link.snapshot().error).toBe("mic_denied"));
+    });
+
+    it("ends as failed when OpenAI closes the event channel, instead of showing a live call that hears nothing", async () => {
+        const fake = fakeEnv((url) =>
+            url === REALTIME_CALLS_URL ? new Response("v=0 answer") : Response.json({ value: "ek_fixture", expiresAt: 1 })
+        );
+        const link = openRealtimeLink({ binding: { sessionId: A, onOpen: () => undefined }, lang: null }, fake.env);
+        await vi.waitFor(() => expect(fake.peer.setRemoteDescription).toHaveBeenCalled());
+        fake.open();
+        expect(link.snapshot().phase).toBe("live");
+        fake.channel.readyState = "closed";
+        fake.channel.onclose?.();
+        expect(link.snapshot()).toMatchObject({ phase: "failed", error: "failed" });
+        expect(fake.track.stop).toHaveBeenCalled();
+    });
+
+    it("stays closed, not failed, when the person hangs up", async () => {
+        const fake = fakeEnv((url) =>
+            url === REALTIME_CALLS_URL ? new Response("v=0 answer") : Response.json({ value: "ek_fixture", expiresAt: 1 })
+        );
+        const link = openRealtimeLink({ binding: { sessionId: A, onOpen: () => undefined }, lang: null }, fake.env);
+        await vi.waitFor(() => expect(fake.peer.setRemoteDescription).toHaveBeenCalled());
+        fake.open();
+        const onclose = fake.channel.onclose;
+        link.close();
+        onclose?.();
+        expect(link.snapshot().phase).toBe("closed");
     });
 });

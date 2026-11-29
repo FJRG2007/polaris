@@ -87,6 +87,14 @@ jobs:
                 | while read -r sha; do
                     if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
                   done) || from=""
+              # A branch with no green run of its own yet (its first push) is
+              # compared with the newest green commit of main it contains, which
+              # main already checked, instead of building everything.
+              if [ -z "$from" ] && [ "$BRANCH" != "main" ]; then
+                from=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/rust-core.yml/runs"                   -f branch=main -f status=success -f per_page=50                   --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .head_sha' 2>/dev/null                   | while read -r sha; do
+                      if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
+                    done) || from=""
+              fi
               ;;
           esac
           if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then

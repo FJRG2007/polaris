@@ -6,7 +6,8 @@
  * Tried only where it can work and nobody is put out by it: the account has the
  * setting on (`User.openLinksInApp`, on unless they turned it off), it has signed
  * in to that app before, the page was reached from outside Polaris rather than
- * by moving around inside it, and this tab has not tried already. The link only
+ * by moving around inside it, it is not a sign-in or an approval, and it is the
+ * first Polaris page this tab has shown. The link only
  * names the page (`polaris://open?server=&path=`, read by both apps the same
  * way), and the app opens it only for a Polaris it already has, or after a yes.
  *
@@ -30,6 +31,22 @@ export const PHONE_APP_PACKAGE = "app.polaris.mobile";
 
 /** The paths never handed to an app: signing in, and anything that is not a screen. */
 const NEVER = /^\/(?:api|login|sign-in|sign-up|signup|register|auth|logout|oauth|invite|reset|verify|recover)(?:[/?#]|$)/i;
+
+/**
+ * The screens inside the app that approve a sign-in or a connection started
+ * somewhere else: a device flow (CLI, extension, Stream Deck, terminal, TV), the
+ * QR on a sign-in screen, the extension's way into the vault, a device joining
+ * the VPN. The thing waiting on that approval is in this browser - the
+ * extension's tab, the code on another screen - so the yes has to be given here;
+ * handing the page to an app leaves the request waiting on a tab that moved away.
+ */
+const APPROVAL =
+    /^\/(?:account\/(?:cli|extension|scan|streamdeck|terminal|tv)|vault\/authorize|vpn\/register)(?:[/?#]|$)/i;
+
+/** Whether a path is one never handed to an app. */
+export function staysInBrowser(path: string): boolean {
+    return NEVER.test(path) || APPROVAL.test(path);
+}
 
 /** Which app this browser's device would open the link in, or null for none. */
 export function appTarget(
@@ -66,8 +83,8 @@ export function arrivedFromOutside({
     /** Whether this tab already tried once. */
     tried: boolean;
 }): boolean {
-    if (tried || navigation !== "navigate" || NEVER.test(path)) return false;
-    if (landing !== undefined && NEVER.test(landing)) return false;
+    if (tried || navigation !== "navigate" || staysInBrowser(path)) return false;
+    if (landing !== undefined && staysInBrowser(landing)) return false;
     if (!referrer) return true;
     try {
         return new URL(referrer).origin !== origin;

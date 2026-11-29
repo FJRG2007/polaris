@@ -52,11 +52,11 @@ describe("Polar access", () => {
 
     it("does not let a wildcard allow use Polar or spend the deployment's keys", () => {
         const everything = polarGrantsOf([allow("*")]);
-        expect(everything).toEqual({ use: "implicit-deny", spend: "implicit-deny" });
+        expect(everything).toEqual({ use: "implicit-deny", spend: "implicit-deny", servers: "implicit-deny" });
         expect(decidePolarAccess(DEFAULT_POLAR_POLICY, { isAdmin: false, grants: everything }).spend).toBe(
             false
         );
-        expect(polarGrantsOf([allow("polar.*")])).toEqual({ use: "allow", spend: "allow" });
+        expect(polarGrantsOf([allow("polar.*")])).toEqual({ use: "allow", spend: "allow", servers: "allow" });
         // Something else allowed says nothing about Polar.
         expect(polarGrantsOf([allow("chat.use")]).use).toBe("implicit-deny");
     });

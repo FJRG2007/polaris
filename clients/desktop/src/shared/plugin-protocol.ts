@@ -40,11 +40,29 @@ const callSchema = z.object({
     params: z.unknown().optional()
 });
 
+/** One line a plugin shows under a settings group of its page: how it stands, in words already in the reader's language. */
+export const pluginNoteSchema = z.object({
+    group: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+    tone: z.enum(["ok", "busy", "warn", "error"]),
+    text: z.string().trim().min(1).max(200)
+});
+
 export const pluginMessageSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("ready") }),
     z.object({ type: z.literal("log"), level: z.enum(["info", "warn", "error"]), text: z.string().max(2_000) }),
     /** What it wants the plugin's Settings page header to say about its device. */
     z.object({ type: z.literal("status"), state: z.enum(["connected", "sleeping", "busy", "error"]), detail: z.string().max(200).optional(), code: PLUGIN_STATUS_CODE.optional() }),
+    /** What its device shows now, for the plugin's page to follow live: each knob's name, volume and mute. */
+    z.object({
+        type: z.literal("state"),
+        knobs: z.array(z.object({ label: z.string().max(80), volume: z.number().int().min(0).max(100).nullable(), muted: z.boolean() })).max(8),
+        /** A status line under one of its settings groups (a connection it keeps, say), in the app's language. */
+        notes: z.array(pluginNoteSchema).max(8).optional()
+    }),
+    /** What each channel plays now, 0-100 or null, sent only while a page watches (`watch`). */
+    z.object({ type: z.literal("levels"), levels: z.array(z.number().int().min(0).max(100).nullable()).max(8) }),
+    /** Its device's screen as the device shows it, a PNG data URL (null with the screen off), sent only while a page watches (`watch` with `frames`). */
+    z.object({ type: z.literal("frame"), png: z.string().max(4_000_000).startsWith("data:image/png;base64,").nullable() }),
     callSchema
 ]);
 
@@ -62,11 +80,12 @@ export const PLUGIN_PARAMS = {
 } as const satisfies Record<PluginMethod, z.ZodType>;
 
 export type AppMessage =
-    | { readonly type: "start"; readonly id: string; readonly version: string; readonly permissions: readonly PluginPermission[]; readonly devices: readonly UsbDevice[]; readonly settings: Record<string, PluginSettingValue>; readonly locale?: string; }
+    | { readonly type: "start"; readonly id: string; readonly version: string; readonly permissions: readonly PluginPermission[]; readonly devices: readonly UsbDevice[]; readonly settings: Record<string, PluginSettingValue>; readonly locale?: string; readonly live?: boolean; }
     | { readonly type: "devices"; readonly devices: readonly UsbDevice[]; }
     | { readonly type: "settings"; readonly settings: Record<string, PluginSettingValue>; }
     | { readonly type: "reply"; readonly id: number; readonly ok: true; readonly value: unknown; }
     | { readonly type: "reply"; readonly id: number; readonly ok: false; readonly error: "permission" | "unknown-method" | "bad-params" | "failed"; }
+    | { readonly type: "watch"; readonly on: boolean; readonly frames?: boolean; }
     | { readonly type: "stop"; };
 
 export type CallVerdict =
@@ -82,3 +101,6 @@ export function judgeCall(granted: readonly PluginPermission[], method: string, 
     const parsed = PLUGIN_PARAMS[known].safeParse(params);
     return parsed.success ? { ok: true, method: known, params: parsed.data } : { ok: false, error: "bad-params" };
 }
+
+/** A plugin's live values, as its newest `state` message carried them. */
+export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"]; readonly notes?: readonly z.infer<typeof pluginNoteSchema>[] };

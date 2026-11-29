@@ -189,8 +189,22 @@ impl Controller {
     /// `null` to go back to it: the plugin decides when nobody is touching.
     #[napi(catch_unwind)]
     pub fn set_idle(&mut self, idle: String) {
-        let idle = serde_json::from_str::<Option<screen::Idle>>(&idle).ok().flatten();
+        let idle = serde_json::from_str::<Option<screen::Idle>>(&idle)
+            .ok()
+            .flatten();
         if self.engine.set_idle(idle) {
+            self.repaint();
+        }
+    }
+
+    /// The names of the app's own actions, as JSON `{"custom:<id>": "name"}`
+    /// (`actions` in the app's `polaris.state` answer), for the action zone.
+    /// Anything not of that shape names nothing.
+    #[napi(catch_unwind)]
+    pub fn set_action_names(&mut self, names: String) {
+        let names = serde_json::from_str::<std::collections::HashMap<String, String>>(&names)
+            .unwrap_or_default();
+        if self.engine.set_action_names(names) {
             self.repaint();
         }
     }
@@ -205,6 +219,18 @@ impl Controller {
     #[napi(catch_unwind)]
     pub fn reset(&mut self) {
         self.engine.reset();
+    }
+
+    /// What each knob's channel plays at this instant, 0-100 or `null`, as
+    /// JSON (`[42,null,7,80]`): the operating system's peak meters, a cheap
+    /// read; the sessions behind them are the kept ones (a second old at most).
+    #[napi(catch_unwind)]
+    pub fn levels_json(&mut self) -> napi::Result<String> {
+        let mixer = self.mixer()?;
+        let sessions = mixer.sessions().map_err(audio_error)?;
+        let peaks = mixer.peaks().map_err(audio_error)?;
+        let output = mixer.output_peak().map_err(audio_error)?;
+        json(&self.engine.levels(&sessions, &peaks, output))
     }
 
     /// The apps playing audio now, as `Session[]` JSON.
@@ -246,10 +272,47 @@ impl Controller {
                     actions.push(id);
                     Ok(())
                 }
+                Command::Media { key } => {
+                    // Off the report thread: the media session can take a moment to answer.
+                    std::thread::spawn(move || {
+                        let _ = std::panic::catch_unwind(|| native::media::control(key));
+                    });
+                    Ok(())
+                }
             };
         }
         Ok(actions)
     }
+}
+
+/// What each knob shows on the screen now (`{"knobs":[{"label","volume","muted"}]}`),
+/// for the plugin's page to follow live; `null` before the first page.
+#[napi(catch_unwind)]
+pub fn latest_screen_json() -> String {
+    let Some(latest) = screen::latest() else {
+        return "null".to_owned();
+    };
+    let knobs: Vec<serde_json::Value> = latest
+        .knobs
+        .iter()
+        .map(|knob| serde_json::json!({ "label": knob.label, "volume": knob.volume, "muted": knob.muted }))
+        .collect();
+    serde_json::json!({ "knobs": knobs }).to_string()
+}
+
+/// Changes each time the device is handed a different page: the plugin
+/// draws its preview again only then.
+#[napi(catch_unwind)]
+pub fn screen_generation() -> f64 {
+    screen::generation() as f64
+}
+
+/// The device's page as its screen shows it, drawn by the device's own
+/// renderer, as a `data:image/png;base64,...` URL; "" before the first page
+/// and while the screen is off.
+#[napi(catch_unwind)]
+pub fn latest_screen_png() -> String {
+    screen::latest_png().unwrap_or_default()
 }
 
 /// One read of the system's media session, on a worker thread: the

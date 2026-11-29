@@ -15,7 +15,7 @@ export interface HospitalityChange {
     readonly venueId: string | null;
     readonly actorId: string;
     /** What moved, so a screen may skip a frame it does not draw. */
-    readonly topic: "menu" | "floor" | "orders" | "kitchen" | "cash";
+    readonly topic: "menu" | "floor" | "orders" | "kitchen" | "cash" | "display" | "devices";
 }
 
 type Listener = (change: HospitalityChange) => void;

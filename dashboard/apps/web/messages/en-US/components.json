@@ -350,7 +350,7 @@
                 "restart": "Restart",
                 "shutdown": "Shut down",
                 "logout": "Log out",
-                "empty-trash": "Empty the bin"
+                "empty-trash": "Empty the trash"
             }
         },
         "calculationCopied": "{value} copied to the clipboard",
@@ -358,6 +358,7 @@
         "calculationLabel": "Copy {value}",
         "calculationUse": "Use {value}. Ctrl+C or Cmd+C copies it.",
         "calculationCopy": "Copy the result",
+        "calculationRateMissing": "No {from} -> {to} rate right now",
         "clock": {
             "timer": "Start a {length} timer",
             "alarm": "Set an alarm for {time}",
@@ -368,6 +369,46 @@
             "seconds": "{count} s",
             "done": "Started in Calendar's Time area",
             "failed": "That could not be started. Try again."
+        },
+        "quickAi": {
+            "row": "Ask Polar \"{query}\"",
+            "rowHint": "Answers here - Tab",
+            "hint": "Ask Polar",
+            "label": "Polar's answer",
+            "followUp": "Ask a follow-up",
+            "thinking": "Thinking...",
+            "automatic": "Automatic",
+            "model": "Model: {model}",
+            "stop": "Stop",
+            "paste": "Paste",
+            "copy": "Copy",
+            "continue": "Continue in chat",
+            "regenerate": "Ask again",
+            "tryAgain": "Try again",
+            "openSettings": "Open Polar settings",
+            "copied": "Answer copied",
+            "copyFailed": "Could not copy the answer",
+            "pasteFailed": "Could not paste here, so the answer is on the clipboard",
+            "continueFailed": "Could not open it in a chat. Try again.",
+            "theProvider": "The provider",
+            "errors": {
+                "no_key": "No AI model is set up for you yet. Connect a provider in Polar settings.",
+                "unknown_model": "The model you picked in Polar is no longer offered. Pick another in Polar settings.",
+                "rate_limited": "Too many questions in a minute. Wait a moment and try again.",
+                "usage_limit": "You have used your AI allowance for now. Check your usage in Polar settings.",
+                "not_allowed": "Your account cannot use Polar. Ask an administrator for access.",
+                "offline": "Polaris could not be reached. Check the connection and try again.",
+                "failed": "Polar could not answer. Try again.",
+                "provider_key": "{provider} refused the key. Check it in Polar settings.",
+                "provider_credit": "{provider} has no credit left on this key. Top it up or pick another model.",
+                "provider_paid": "This model needs a paid plan with {provider}. Pick a free one in Polar settings.",
+                "provider_rate": "{provider} is limiting requests right now. Wait a minute and try again.",
+                "provider_busy": "{provider} is busy right now. Try again in a moment.",
+                "provider_down": "{provider} is having problems. Try again in a few minutes.",
+                "provider_model": "{provider} does not serve this model to your key. Pick another in Polar settings.",
+                "subscription": "Your Claude subscription could not answer. Open Polar to see why.",
+                "local": "The model on your own computer did not answer. Check that it is running."
+            }
         }
     },
     "editor": {
@@ -534,7 +575,9 @@
             "mine": "My files",
             "shared": "Shared with me",
             "upload": "Upload",
+            "select": "Select",
             "camera": "Camera",
+            "web": "Search the web",
             "url": "By address"
         },
         "kinds": {
@@ -578,6 +621,25 @@
             "starting": "Starting the camera",
             "denied": "The camera is blocked. Allow it in the browser to use it here.",
             "failed": "That could not be captured. Try again."
+        },
+        "web": {
+            "search": "Search for images",
+            "safe": "SafeSearch",
+            "results": "Images found on the web",
+            "result": "{title}, {license}",
+            "untitled": "Untitled image",
+            "by": "by {creator}",
+            "start": "Search openly licensed images",
+            "startHint": "Polaris fetches every image, so the sites they come from never see you.",
+            "none": "No images match \"{query}\"",
+            "noneHint": "Try other words, or fewer of them.",
+            "failed": "Image search is not answering",
+            "busy": "Too many searches for now",
+            "failedHint": "Try again in a moment.",
+            "retry": "Try again",
+            "fetching": "Fetching the image",
+            "fetchFailed": "That image could not be fetched. Choose another one.",
+            "wrongType": "This screen cannot take that kind of image. Choose another one."
         }
     },
     "transfers": {
@@ -660,10 +722,10 @@
     },
     "cropper": {
         "intro": "What is inside the frame is what everybody else sees. Drag it to move, and use the slider to zoom.",
-        "saveFailed": "{surface, select, app {This app could not save that picture} other {This browser could not save that picture}}",
+        "saveFailed": "{surface, select, app {This app could not save that image} other {This browser could not save that image}}",
         "unreadable": "That file could not be read as an image",
-        "title": "Frame the picture",
-        "move": "Move the picture inside the frame with the arrow keys",
+        "title": "Frame the image",
+        "move": "Move the image inside the frame with the arrow keys",
         "zoom": "Zoom",
         "save": "Save"
     },
@@ -674,11 +736,11 @@
         "play": "Play the video",
         "zoomOut": "Zoom out",
         "zoomIn": "Zoom in",
-        "more": "More for this picture",
+        "more": "More for this image",
         "moreVideo": "More for this video",
         "close": "Close",
-        "previous": "Previous picture",
-        "next": "Next picture",
+        "previous": "Previous image",
+        "next": "Next image",
         "position": "{index} of {count}"
     },
     "mutual": {
@@ -815,7 +877,7 @@
         "notePlaceholder": "Cleaner, Tuesdays",
         "share": "Share",
         "nearbyLabel": "Only near the place",
-        "nearbyMeters": "Within (metres)",
+        "nearbyMeters": "Within (meters)",
         "nearbyHint": "Each press asks the browser where it is. A browser location can be faked, so treat this as a convenience, not a lock.",
         "nearbyNoPlace": "The place has no location yet. Set it on the place first, or this will refuse every press.",
         "linkHint": "Anyone with the link can use it, within the limits above. It is shown once.",
@@ -984,11 +1046,11 @@
             },
             "livekit": {
                 "label": "Calls server",
-                "summary": "Carries the sound and the picture in a call."
+                "summary": "Carries the sound and the video in a call."
             },
             "mdns": {
                 "label": "Local DNS",
-                "summary": "Answers to polaris.local on the network."
+                "summary": "Gives this machine its .local name on the network."
             },
             "mcRouter": {
                 "label": "Minecraft router",
@@ -1046,7 +1108,8 @@
             "passkey": "Passkey",
             "emailLink": "Email link",
             "qrCode": "QR code",
-            "sso": "Single sign-on"
+            "sso": "Single sign-on",
+            "addressHandoff": "Moved from another address"
         },
         "secondFactors": {
             "totp": "Authenticator app",
@@ -1073,6 +1136,7 @@
         "unknownLocation": "Unknown location",
         "scannedBy": "Code scanned by",
         "allowedBy": "Allowed by",
+        "movedFrom": "Moved from",
         "thisDevice": "This device",
         "thisComputer": "This computer",
         "machineHint": "The computer this runs on",
@@ -1521,7 +1585,8 @@
             "macIntel": "macOS, Intel",
             "linux": "Linux",
             "chromium": "Chrome, Edge, Brave, Opera",
-            "firefox": "Firefox"
+            "firefox": "Firefox",
+            "macos": "macOS"
         },
         "notes": {
             "installer": "Installer",
@@ -1535,6 +1600,7 @@
         "unreachable": "GitHub did not answer just now, so the files cannot be listed here. Try again in a minute, or <link>open the release page</link>.",
         "whatChanged": "What changed",
         "noDesktopVersion": "Not available yet. To use Polaris in its own window today, install it as an app below.",
+        "noTerminalVersion": "Not available yet. The installers appear here, one per system, as soon as the first version is published.",
         "noExtensionVersion": "No version has been published yet. The files appear here, one per browser, as soon as one is."
     },
     "ruleList": {

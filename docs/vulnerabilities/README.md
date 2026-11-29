@@ -7,6 +7,9 @@ a regression. Entries are sorted open/regressed first, then by severity.
 
 | ID | Title | Severity | Status | Location | CWE | Discovered |
 |----|-------|----------|--------|----------|-----|------------|
+| VULN-0056 | Organisation administrators could open any member's sealed chats through quorum recovery | High | Fixed | dashboard/apps/web/src/lib/chat/e2ee/handlers.ts | CWE-639 | 2026-11-29 |
+| VULN-0057 | An account on OPAQUE still sent its password in the clear on any failed proof | Medium | Fixed | dashboard/apps/web/src/lib/chat/e2ee/password-flows-client.ts | CWE-757 | 2026-11-29 |
+| VULN-0055 | A document's text can close the fence Polar reads it in and speak as the person | Low | Fixed | dashboard/apps/web/src/lib/polar/attachments.ts | CWE-1427 | 2026-11-29 |
 | VULN-0003 | Game server player lookup exposes any user's session IP addresses | Medium | Fixed | dashboard/apps/game-servers/src/screens/installed/minecraft-actions.ts | CWE-359 | 2026-09-28 |
 | VULN-0044 | Password rules are client-enforced under OPAQUE | Low | Accepted risk | dashboard/apps/web/src/lib/chat/e2ee/password-rules.ts | CWE-602 | 2026-11-23 |
 | VULN-0037 | Any member connects a "Local folder" at the server's root and reads or writes everything the web process can | Critical | Fixed | dashboard/apps/web/src/app/(app)/drive/actions.ts | CWE-862 | 2026-11-12 |
@@ -28,6 +31,7 @@ a regression. Entries are sorted open/regressed first, then by severity.
 | VULN-0040 | A seat kept after losing access to a conversation goes on minting tickets for its call | High | Fixed | dashboard/apps/web/src/lib/chat/meetings.ts | CWE-863 | 2026-11-12 |
 | VULN-0041 | Vault access token and client key keep working after the extension is disconnected | High | Fixed | dashboard/apps/web/src/lib/vault/auth.ts | CWE-613 | 2026-11-12 |
 | VULN-0052 | An agent's live preview opened in its own desktop window gets the dashboard's desktop bridge | High | Fixed | clients/desktop/src/main/ipc.ts | CWE-346 | 2026-11-26 |
+| VULN-0053 | A call key message played again puts a browser back on a key somebody who left still holds | Medium | Fixed | dashboard/apps/web/src/app/(app)/chat/call-e2ee-session.ts | CWE-294 | 2026-11-28 |
 | VULN-0020 | Bind volumes of different accounts collide on the shared volume root (same project slug or typed path) | Medium | Fixed | dashboard/apps/web/src/lib/deploy-volume-service.ts | CWE-639 | 2026-09-28 |
 | VULN-0021 | Office link pass works forever and survives revoking the link | Medium | Fixed | dashboard/apps/web/src/lib/office/links.ts:295 | CWE-613 | 2026-09-28 |
 | VULN-0022 | SSRF through notification webhook destinations | Medium | Fixed | dashboard/apps/web/src/lib/notifications/webhook-sender.ts:127 | CWE-918 | 2026-09-28 |
@@ -47,6 +51,7 @@ a regression. Entries are sorted open/regressed first, then by severity.
 | VULN-0048 | Mention and account search matched colleagues by part of a hidden address | Low | Fixed | dashboard/apps/web/src/lib/rich-text/mention-service.ts | CWE-203 | 2026-11-23 |
 | VULN-0049 | Organization vault managers read every roster member's email | Low | Fixed | dashboard/apps/web/src/lib/vault/orgs.ts | CWE-359 | 2026-11-23 |
 | VULN-0050 | Public recovery form revealed whether an address has an account, and its security questions | Medium | Fixed | dashboard/apps/web/src/lib/account-recovery-service.ts | CWE-204 | 2026-11-23 |
+| VULN-0054 | Sealed and private chat text reaches Polar, the model provider and MCP chat tools | Medium | Fixed | dashboard/apps/web/src/lib/chat/apps-off.ts | CWE-359 | 2026-11-28 |
 | VULN-0051 | Security answers alone could set a new password, and could be guessed before any code was entered | Medium | Fixed | dashboard/apps/web/src/app/(app)/account/security/actions.ts | CWE-640 | 2026-11-23 |
 | VULN-0043 | A Minecraft player's allowed address can be forged by quoting a login line in chat | Medium | Fixed | dashboard/apps/game-servers/src/lib/minecraft/parse.ts | CWE-345 | 2026-11-19 |
 | VULN-0038 | An open terminal keeps running commands after its account is banned or signed out | Medium | Fixed | dashboard/apps/web/ws-server.mjs | CWE-613 | 2026-11-12 |

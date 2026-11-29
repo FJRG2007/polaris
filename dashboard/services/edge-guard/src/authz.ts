@@ -162,6 +162,10 @@ export type GuardDecision =
           /** For a ban the visitor can get out of: when it lifts by itself (epoch
            *  ms), and where to sign in to lift it now. Absent for every other block. */
           readonly release?: { readonly until: number | null; readonly signIn: string | null };
+          /** For a signed-in account the rule does not let in: where on Polaris the
+           *  visitor picks another account on their browser. Absent for every other
+           *  block, and while that Polaris is down. */
+          readonly switchAccount?: string;
       }
     | { readonly status: 302; readonly location: string; readonly setCookie?: string }
     | { readonly status: 503; readonly challenge: string; readonly bits: number }
@@ -558,8 +562,18 @@ function admits(
     const held = new Set([`user:${token.sub}`, ...token.prn]);
     const verdict = principalVerdict(rule, held, cfg.now);
     if (verdict === "admitted") return { status: 200 };
+    // The account is the cause, and another account on the same browser may be let in:
+    // the page links Polaris's own switch page, which holds the browser's sessions, and
+    // comes back here through the sign-in hop with whichever one is chosen. A link and
+    // nothing else, so a visitor who is admitted pays nothing for it.
+    const returnTo = originalUrl(req, proto);
+    const base = loginBase(cfg, rule);
     return {
         status: 403,
-        reason: verdict === "refused" ? "refused by this scope" : "not admitted by this scope"
+        reason: verdict === "refused" ? "refused by this scope" : "not admitted by this scope",
+        cause: verdict === "refused" ? "account_refused" : "account_not_admitted",
+        ...(returnTo && base && !signInDown(cfg, rule)
+            ? { switchAccount: `${base}/oauth/switch?redirect=${encodeURIComponent(returnTo)}` }
+            : {})
     };
 }

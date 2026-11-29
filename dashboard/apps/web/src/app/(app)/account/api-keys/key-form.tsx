@@ -20,8 +20,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { ScopePicker } from "./scope-picker";
+import { FormSection } from "@/components/form-section";
 import { holdReload } from "@/lib/reload-safety";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -81,22 +82,6 @@ function earliestExpiryDate(): string {
     const month = String(now.getMonth() + 1).padStart(2, "0");
     const day = String(now.getDate()).padStart(2, "0");
     return `${now.getFullYear()}-${month}-${day}`;
-}
-
-/** One titled block of the form. The sections are what a page buys over a
- *  dialog: each decision gets a heading and a sentence saying what it is for. */
-function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
-    return (
-        <Card>
-            <CardBody className="flex flex-col gap-3">
-                <div>
-                    <h2 className="text-sm font-medium">{title}</h2>
-                    <p className={settingType.hint}>{hint}</p>
-                </div>
-                {children}
-            </CardBody>
-        </Card>
-    );
 }
 
 export function KeyForm({
@@ -287,7 +272,7 @@ export function KeyForm({
                 </p>
             </div>
 
-            <Section title={t("apiKeys.form.what.title")} hint={t("apiKeys.form.what.hint")}>
+            <FormSection title={t("apiKeys.form.what.title")} hint={t("apiKeys.form.what.hint")}>
                 <div className="flex flex-col gap-4 sm:flex-row">
                     <label className={cn(settingType.body, "flex flex-1 flex-col gap-1")}>
                         {t("apiKeys.list.columns.name")}
@@ -321,9 +306,9 @@ export function KeyForm({
                     />
                 </label>
                 <p className={settingType.hint}>{t("apiKeys.form.environmentHint")}</p>
-            </Section>
+            </FormSection>
 
-            <Section title={t("apiKeys.list.expiryLabel")} hint={t("apiKeys.form.expiryHint")}>
+            <FormSection title={t("apiKeys.list.expiryLabel")} hint={t("apiKeys.form.expiryHint")}>
                 <div className="flex flex-col gap-2 sm:max-w-sm">
                     <Select
                         value={expiry}
@@ -354,22 +339,22 @@ export function KeyForm({
                         </label>
                     ) : null}
                 </div>
-            </Section>
+            </FormSection>
 
-            <Section
+            <FormSection
                 title={t("apiKeys.form.permissions.title")}
                 hint={t("apiKeys.form.permissions.hint")}
             >
                 <ScopePicker available={availableScopes} selected={scopes} onChange={setScopes} />
-            </Section>
+            </FormSection>
 
-            <Section title={t("apiKeys.form.where.title")} hint={t("apiKeys.form.where.hint")}>
+            <FormSection title={t("apiKeys.form.where.title")} hint={t("apiKeys.form.where.hint")}>
                 <AccessRulesEditor value={rules} groups={groups} onChange={setRules} />
-            </Section>
+            </FormSection>
 
-            <Section title={t("apiKeys.form.clients.title")} hint={t("apiKeys.form.clients.hint")}>
+            <FormSection title={t("apiKeys.form.clients.title")} hint={t("apiKeys.form.clients.hint")}>
                 <ClientRulesEditor value={clients} onChange={setClients} />
-            </Section>
+            </FormSection>
 
             {error ? (
                 <p role="alert" className={settingType.error}>

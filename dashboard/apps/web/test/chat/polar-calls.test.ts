@@ -4,7 +4,7 @@
  * approve or cancel - once.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ran: { tool: string; input: unknown }[] = [];
 const answered: unknown[][] = [];
@@ -12,8 +12,10 @@ let row: Record<string, unknown> | null = null;
 let claimed = 1;
 const created: Record<string, unknown>[] = [];
 const sealedCalls: { kind: string; args: unknown[] }[] = [];
-/** Whether Polar's device can still open the sealed question. */
-let sealedOpens = true;
+/** Why Polar and apps are off in a conversation, by id (`apps-off.ts`). */
+const appsOff = new Map<string, "sealed" | "shielded">();
+/** Conversations the asker may post in. */
+const postable = new Set<string>(["c1", "c2"]);
 
 function entry(name: string, category: string, writes: boolean) {
     return { name, category, writes };
@@ -34,7 +36,8 @@ vi.mock("@polaris/db", () => ({
             deleteMany: async () => ({ count: claimed })
         },
         chatMessage: {
-            findUnique: async () => ({
+            findUnique: async ({ where }: { where: { id: string } }) =>
+                where.id === "m1" ? { body: "Wants to tasks_create" } : {
                 id: "q1",
                 channelId: "c1",
                 authorId: "u1",
@@ -42,7 +45,7 @@ vi.mock("@polaris/db", () => ({
                 replyToId: null,
                 body: "@polar make a task",
                 deletedAt: null
-            })
+            }
         }
     }
 }));
@@ -81,13 +84,23 @@ vi.mock("@/lib/chat/polar-mention", () => ({
     }
 }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: Buffer.alloc(32, 7).toString("base64") }) }));
+vi.mock("@/lib/chat/apps-off", () => {
+    const refusal = (reason: string) =>
+        Object.assign(new Error(reason), { text: { key: reason === "sealed" ? "errors.sealedChatNoApps" : "errors.privateChatNoApps" } });
+    return {
+        appsOffIn: async (id: string) => appsOff.get(id) ?? null,
+        appsOffError: refusal,
+        requireAppsOn: async (id: string) => {
+            const off = appsOff.get(id);
+            if (off) throw refusal(off);
+        }
+    };
+});
+vi.mock("@/lib/chat/access", async (original) => ({
+    ...(await original<typeof import("@/lib/chat/access")>()),
+    channelAccess: async (_actor: unknown, id: string) => (postable.has(id) ? { channelId: id, mayPost: true } : null)
+}));
 vi.mock("@/lib/chat/e2ee/sealed-polar", () => ({
-    approveSealedPolar: async (question: unknown, answerId: string, run: () => Promise<unknown>) => {
-        if (!sealedOpens) return false;
-        const done = await run();
-        sealedCalls.push({ kind: "approve", args: [question, answerId, done] });
-        return done !== null;
-    },
     cancelSealedPolar: async (...args: unknown[]) => void sealedCalls.push({ kind: "cancel", args })
 }));
 vi.mock("@/lib/chat/text", () => ({
@@ -120,7 +133,7 @@ beforeEach(() => {
     answered.length = 0;
     created.length = 0;
     sealedCalls.length = 0;
-    sealedOpens = true;
+    appsOff.clear();
     claimed = 1;
     row = {
         id: "call1",
@@ -155,13 +168,56 @@ describe("the tools a mention offers", () => {
     });
 });
 
+describe("a message Polar sends from a mention", () => {
+    const send = async (conversationId: string) => {
+        const kit = await calls.mentionToolkit("u1", { channelId: "c1" });
+        const tools = kit!.tools as Record<string, { execute: (input: unknown) => Promise<{ text: string }> }>;
+        const answer = await tools.chat_send!.execute({ conversationId, body: "hola" });
+        return { answer, pending: kit!.pending() };
+    };
+    beforeEach(() => void catalogue.push(entry("chat_send", "chat", true)));
+    afterEach(() => void catalogue.splice(catalogue.findIndex((item) => item.name === "chat_send"), 1));
+
+    it("is offered for this conversation", async () => {
+        const { pending } = await send("c1");
+        expect(pending?.tool).toBe("chat_send");
+    });
+
+    it("is offered for another one the asker can post in", async () => {
+        const { pending } = await send("c2");
+        expect(pending?.input).toEqual({ conversationId: "c2", body: "hola" });
+    });
+
+    it("cannot target a conversation the asker cannot post in, nor one where apps are off (BUG-0079)", async () => {
+        const nowhere = await send("c9");
+        expect(nowhere.pending).toBeNull();
+        expect(nowhere.answer.text).toContain("cannot be written to from here");
+        appsOff.set("c2", "shielded");
+        const shielded = await send("c2");
+        expect(shielded.pending).toBeNull();
+        expect(ran).toHaveLength(0);
+    });
+});
+
 describe("approving a change", () => {
-    it("runs it as the asker and answers the mention again with what was done", async () => {
-        const { press } = pressed("u1");
+    it("runs it as the asker, closes the offer without an edit, and answers in a new message (BUG-0079)", async () => {
+        const { press, updates } = pressed("u1");
         await calls.approveCall(press as never);
         expect(ran).toEqual([{ tool: "tasks_create", input: { list: "Inbox", name: "Fix staging" } }]);
-        expect(answered[0]?.[1]).toBe("m1");
+        // The offer is settled in place, not an edit, and its buttons come off.
+        expect(updates).toEqual([{ body: "Wants to tasks_create\n\npolar.callApproved", components: [], edited: false }]);
+        // The follow-up is a new message: nothing is written over the offer.
+        expect(answered[0]?.[1]).toBeNull();
         expect(answered[0]?.[2]).toEqual([{ tool: "tasks_create", title: "tasks_create", ok: true, text: "tasks_create ran" }]);
+    });
+
+    it("runs nothing where advanced chat privacy was turned on since the offer (BUG-0079)", async () => {
+        appsOff.set("c1", "shielded");
+        const { press, updates } = pressed("u1");
+        await expect(calls.approveCall(press as never)).rejects.toMatchObject({ text: { key: "errors.privateChatNoApps" } });
+        expect(ran).toHaveLength(0);
+        expect(updates).toHaveLength(0);
+        expect(answered).toHaveLength(0);
     });
 
     it("is refused to anybody but the asker, and runs nothing", async () => {
@@ -199,7 +255,7 @@ describe("cancelling a change", () => {
         const { press, updates } = pressed("u1");
         await calls.cancelCall(press as never);
         expect(ran).toHaveLength(0);
-        expect(updates).toEqual([{ body: "polar.callCancelled", components: [] }]);
+        expect(updates).toEqual([{ body: "polar.callCancelled", components: [], edited: false }]);
     });
 });
 
@@ -243,32 +299,14 @@ describe("a change offered in a sealed conversation", () => {
         expect(calls.openHeld({ id: "call1", input: {}, done: { sealed: { ...done.sealed, ciphertext: bytes.toString("base64") } } })).toBeNull();
     });
 
-    it("runs on approval and is answered sealed, with the earlier changes", async () => {
+    it("never runs on approval: Polar does not act in a sealed conversation (BUG-0079)", async () => {
         await hold();
         row = { ...row, ...created[0], createdAt: new Date() };
-        const { press } = pressed("u1");
-        await calls.approveCall(press as never);
-        expect(ran).toEqual([{ tool: "tasks_create", input: call.input }]);
-        expect(answered).toHaveLength(0);
-        expect(sealedCalls).toEqual([
-            {
-                kind: "approve",
-                args: [
-                    { channelId: "c1", messageId: "q1", authorId: "u1", parentId: null, replyToId: null },
-                    "m1",
-                    [...earlier, { tool: "tasks_create", title: "tasks_create", ok: true, text: "tasks_create ran" }]
-                ]
-            }
-        ]);
-    });
-
-    it("runs nothing when Polar can no longer open the question", async () => {
-        await hold();
-        row = { ...row, ...created[0], createdAt: new Date() };
-        sealedOpens = false;
-        const { press } = pressed("u1");
-        await expect(calls.approveCall(press as never)).rejects.toMatchObject({ text: { key: "errors.componentGone" } });
+        const { press, updates } = pressed("u1");
+        await expect(calls.approveCall(press as never)).rejects.toMatchObject({ text: { key: "errors.sealedChatNoApps" } });
         expect(ran).toHaveLength(0);
+        expect(updates).toHaveLength(0);
+        expect(answered).toHaveLength(0);
     });
 
     it("runs nothing when the kept change no longer opens", async () => {

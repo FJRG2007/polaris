@@ -88,10 +88,12 @@ import {
     type PolarAccess
 } from "@/lib/polar/access";
 import { polarLimitReached } from "@/lib/polar/usage";
+import { openRouterCannotPay, openRouterFreeModels } from "@/lib/polar/openrouter-free";
 import { TRIED_MOST, type FailureKind } from "@/lib/polar/provider-failure";
 import { CLAUDE_SUBSCRIPTION_PROVIDER, subscriptionRunnerFor } from "@/lib/polar/claude-subscription/turns";
 import { subscriptionLanguageModel } from "@/lib/polar/claude-subscription/model";
 import * as localModels from "@/lib/polar/local-models/catalogue";
+import * as serverModels from "@/lib/polar/server-models/rows";
 
 /** How long one call to a person's own model endpoint may run, a streamed answer
  *  included: the guarded fetch bounds the whole exchange. */
@@ -201,14 +203,25 @@ export function subscriptionProvider(name = "Claude", note?: string): PolarProvi
 export async function withSubscription(
     userId: string,
     options: PolarProviderOption[],
-    words?: { name: string; note: string; local?: string }
+    words?: { name: string; note: string; local?: string; servers?: string },
+    access?: Pick<PolarAccess, "servers">
 ): Promise<PolarProviderOption[]> {
-    const [runner, local] = await Promise.all([
+    const [runner, local, servers] = await Promise.all([
         subscriptionRunnerFor(userId).catch(() => null),
-        localModels.localModelRunners(userId).catch(() => [])
+        localModels.localModelRunners(userId).catch(() => []),
+        // The models on the deployment's own servers, for whoever `polar.servers` lets in.
+        access?.servers
+            ? import("@/lib/polar/server-models/service").then((service) => service.serverModelEntries()).catch(() => [])
+            : Promise.resolve([])
     ]);
     const served = localModels.localModelsProvider(local, words?.local ?? "Your computers");
-    return [...options, ...(runner ? [subscriptionProvider(words?.name, words?.note)] : []), ...(served ? [served] : [])];
+    const onServers = serverModels.serverModelsProvider(servers, words?.servers ?? "Your servers");
+    return [
+        ...options,
+        ...(runner ? [subscriptionProvider(words?.name, words?.note)] : []),
+        ...(served ? [served] : []),
+        ...(onServers ? [onServers] : [])
+    ];
 }
 
 /**
@@ -228,7 +241,12 @@ export function subscriptionModelFor(
 
 /** Whether a provider is answered by the person's own computer, with no key. */
 function onComputer(provider: string): boolean {
-    return provider === CLAUDE_SUBSCRIPTION_PROVIDER || provider === localModels.LOCAL_MODELS_PROVIDER;
+    return (
+        provider === CLAUDE_SUBSCRIPTION_PROVIDER ||
+        provider === localModels.LOCAL_MODELS_PROVIDER ||
+        // Not a computer, but the same: no key, the deployment's own server answers.
+        provider === serverModels.SERVER_MODELS_PROVIDER
+    );
 }
 
 /** The stand-in credential the subscription is planned on: nothing is spent
@@ -387,6 +405,57 @@ shareCooldownsWith(persistCooldown);
  *  provider: a plan that leaves out one model may well include the next
  *  (OpenRouter's `models[]` fallback). */
 const SAME_PROVIDER_MORE = 3;
+
+/** A provider's free models planned behind a pick, so one shared free model
+ *  saturated upstream (OpenRouter's `:free` 429s) does not end the turn. */
+const FREE_BEHIND = 3;
+
+/**
+ * The options with OpenRouter's no-credit standing applied: when every
+ * OpenRouter key this person holds cannot pay (`openrouter-free.ts`), the
+ * provider is noted as without credit - Automatic then offers it only free
+ * models, and never sends a paid one a call it would refuse with a 402 - and
+ * its free models are OpenRouter's own live list of free models that call
+ * tools rather than the few the catalogue lists. Anything OpenRouter cannot
+ * answer leaves the options as they were.
+ */
+async function withOpenRouterStanding(
+    userId: string,
+    options: PolarProviderOption[],
+    keysOf: (provider: string) => Promise<ChatCredential[]>
+): Promise<PolarProviderOption[]> {
+    const at = options.findIndex((entry) => entry.provider === "openrouter");
+    if (at < 0) return options;
+    const keys = await keysOf("openrouter");
+    if (keys.length === 0) return options;
+    const standing = await Promise.all(keys.map((key) => openRouterCannotPay(key.secret)));
+    if (!standing.every((cannot) => cannot === true)) return options;
+    noteNoCredit(userId, "openrouter");
+    const live = await openRouterFreeModels();
+    if (!live || live.length === 0) return options;
+    const provider = options[at]!;
+    const listed = new Map(provider.models.map((model) => [model.model, model]));
+    const free: PolarModelOption[] = live.map(
+        (model) =>
+            listed.get(model.id) ?? {
+                provider: "openrouter",
+                providerName: provider.name,
+                model: model.id,
+                name: model.name,
+                reasoning: model.reasoning,
+                attachment: false,
+                contextTokens: model.contextTokens,
+                providerContextTokens: null,
+                costInput: 0,
+                costOutput: 0,
+                inputs: [],
+                releaseDate: model.releaseDate
+            }
+    );
+    const next = [...options];
+    next[at] = { ...provider, models: [...free, ...provider.models.filter((model) => !isFreeModel(model))] };
+    return next;
+}
 
 /**
  * A Copilot login's models: the catalogue's entries its own `/models` lists,
@@ -687,7 +756,7 @@ export async function resolvePolarModel(
     const listed = await polarModelOptions(userId, granted);
     // The subscription is planned like any model, as the first step or a
     // fallback, only while a computer that runs it is online.
-    const catalogue = await withSubscription(userId, listed);
+    const catalogue = await withSubscription(userId, listed, undefined, granted);
     const provider = catalogue.find((entry) => entry.provider === choice.provider);
     if (!provider) return "no_key";
     if (choice.payer && !provider.payers.includes(choice.payer)) return "no_key";
@@ -762,6 +831,23 @@ function credentialCache(userId: string, access: PolarAccess) {
     };
 }
 
+/** A model on one of the deployment's model servers, over its own transport
+ *  (`server-models/transport.ts`): the host here is a placeholder the fetch
+ *  replaces with the server's address. */
+function serverLanguageModel(id: string): LanguageModel {
+    const ref = serverModels.readServerModelId(id);
+    if (!ref) throw new Error("polar: not a server model");
+    return createOpenAICompatible({
+        name: "polaris-server",
+        baseURL: "http://engine/v1",
+        // Loaded on the first call: the transport reaches SSH and the database.
+        fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const transport = await import("@/lib/polar/server-models/transport");
+            return transport.engineFetch(ref.engineId)(input, init);
+        }) as typeof fetch
+    })(ref.tag);
+}
+
 /** A model to plan, on these keys. */
 function entryOf(
     userId: string,
@@ -776,7 +862,9 @@ function entryOf(
         credentials,
         reasoning,
         build: (credential) =>
-            option.provider === localModels.LOCAL_MODELS_PROVIDER
+            option.provider === serverModels.SERVER_MODELS_PROVIDER
+                ? serverLanguageModel(option.model)
+                : option.provider === localModels.LOCAL_MODELS_PROVIDER
                 ? subscriptionLanguageModel(userId, option.model, localModels.readLocalModelId(option.model))
                 : option.provider === CLAUDE_SUBSCRIPTION_PROVIDER
                 ? subscriptionLanguageModel(userId, option.model)
@@ -1003,7 +1091,9 @@ async function resolveAutomatic(
     access: PolarAccess,
     resolve: ResolveOptions = {}
 ): Promise<ResolvedModel | ModelRefusal> {
-    const [options] = await Promise.all([polarModelOptions(userId, access), hydrateCooldowns(userId)]);
+    const [listed] = await Promise.all([polarModelOptions(userId, access), hydrateCooldowns(userId)]);
+    const keysOf = credentialCache(userId, access);
+    const options = await withOpenRouterStanding(userId, listed, keysOf);
     const candidates = automaticCandidates(
         options,
         signals,
@@ -1013,7 +1103,6 @@ async function resolveAutomatic(
         unusableModels(userId)
     );
     const route = autoRoute(signals);
-    const keysOf = credentialCache(userId, access);
     for (const [index, option] of candidates.entries()) {
         const credentials = await keysOf(option.provider);
         if (credentials.length === 0) continue;
@@ -1021,7 +1110,7 @@ async function resolveAutomatic(
         // Same provider first: the turn's provider tools and options are that
         // provider's, and the purse its ceiling was checked against.
         const mine = later.filter((entry) => entry.provider === option.provider);
-        const free = mine.find(isFreeModel);
+        const free = mine.filter(isFreeModel).slice(0, FREE_BEHIND);
         // A key refused for credit keeps only its free steps (the router), so
         // the paid ones behind a pick cost nothing on an account without it.
         const paid = isFreeModel(option)
@@ -1032,7 +1121,7 @@ async function resolveAutomatic(
             entryOf(userId, option, credentials, options, resolve.reasoning),
             ...paid.map((entry) => entryOf(userId, entry, credentials, options)),
             ...(await sameModelEntries(userId, option, options, keysOf)),
-            ...(free ? [entryOf(userId, free, credentials, options)] : []),
+            ...free.map((entry) => entryOf(userId, entry, credentials, options)),
             ...(await fallbackEntries(userId, routing.fallbacks, options, keysOf))
         ];
         const seen = new Set([option.provider]);
@@ -1044,13 +1133,13 @@ async function resolveAutomatic(
             entries.push(entryOf(userId, entry, keys, options));
             // A key with no credit still answers with its provider's free
             // models - the router keeps only free steps on a key refused for
-            // credit - so a paid pick brings the provider's first free one
+            // credit - so a pick brings the provider's first few free ones
             // behind it. Without it an account with no credit that answered
             // yesterday on a free model fails the whole turn on a paid one.
-            const free = isFreeModel(entry)
-                ? undefined
-                : later.find((other) => other.provider === entry.provider && isFreeModel(other));
-            if (free) entries.push(entryOf(userId, free, keys, options));
+            const free = later
+                .filter((other) => other !== entry && other.provider === entry.provider && isFreeModel(other))
+                .slice(0, isFreeModel(entry) ? FREE_BEHIND - 1 : FREE_BEHIND);
+            for (const other of free) entries.push(entryOf(userId, other, keys, options));
         }
         await endOnZen(entries, userId, access, signals, options);
         const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));

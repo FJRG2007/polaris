@@ -38,6 +38,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/account/app/[category]", kind: null },
     { route: "/account/api-keys/[keyId]/usage", kind: "api key", id: "keyId" },
     { route: "/account/api-keys/[keyId]", kind: "api key", id: "keyId" },
+    { route: "/account/assistants/[id]", kind: "connection", id: "id" },
     { route: "/account/organizations/[slug]/[[...section]]", kind: "organization", id: "slug" },
     { route: "/admin/apps/[appId]/settings/[screen]", kind: "marketplace app", id: "appId" },
     { route: "/admin/apps/[appId]/settings", kind: "marketplace app", id: "appId" },
@@ -108,7 +109,9 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/telemetry/[project]/[[...rest]]", kind: "telemetry project", id: "project" },
     { route: "/translate/[[...path]]", kind: null },
     { route: "/wall/[id]", kind: "wall panel", id: "id" },
-    { route: "/watch/[kind]/[id]", kind: "watched resource", id: "id" }
+    { route: "/watch/[kind]/[id]", kind: "watched resource", id: "id" },
+    // An app the published catalogue delivered: its screens are its own, named by the app.
+    { route: "/x/[appId]/[[...path]]", kind: null }
 ];
 
 /** A route as the file tree spells it, as a pattern over real addresses, with

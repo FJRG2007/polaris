@@ -388,7 +388,7 @@ if [[ "$CARGO_PROFILE" == "dev" ]]; then
 fi
 
 if [[ $RELEASE_CHANNEL = "local" ]]; then
-    POLARIS_TERMINAL_BIN="polaris-terminal"
+    POLARIS_TERMINAL_BIN="polaris-terminal-local"
     BUNDLE_ID="dev.polaris.PolarisTerminal-Local"
     POLARIS_TERMINAL_APP_NAME="PolarisTerminalLocal"
     POLARIS_TERMINAL_SCHEME_NAME="polaris-terminal-local"

@@ -65,7 +65,7 @@ export default async function OrganizationSettingsPage({
         }),
         canManage ? tagOfOrg(org.id) : Promise.resolve(null),
         // Only while sealed chat is served: the limit means nothing otherwise.
-        canManage && sealedChatServed() ? inactiveDeviceDays() : Promise.resolve(null)
+        canManage && (await sealedChatServed()) ? inactiveDeviceDays() : Promise.resolve(null)
     ]);
 
     // The photo card is the account screens' own, and reads their namespace.

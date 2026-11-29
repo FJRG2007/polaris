@@ -305,6 +305,7 @@ winit = { workspace = true }
 wgpu.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+polaris_instance.workspace = true
 app-installation-detection.workspace = true
 async-io.workspace = true
 axum.workspace = true
@@ -1040,7 +1041,7 @@ shell_widget_handoff = []
 history_search_ranking_v2 = []
 stored_screenshots = []
 
-[package.metadata.bundle.bin.polaris-terminal-oss]
+[package.metadata.bundle.bin.polaris-terminal]
 category = "public.app-category.developer-tools"
 copyright = "© 2025, Denver Technologies, Inc"
 identifier = "dev.polaris.PolarisTerminal"
@@ -1082,7 +1083,7 @@ osx_frameworks = [
 resources = ["assets/onboarding"]
 short_description = "The cloud-backed terminal for individuals and teams, developer build."
 
-[package.metadata.bundle.bin.polaris-terminal]
+[package.metadata.bundle.bin.polaris-terminal-local]
 category = "public.app-category.developer-tools"
 copyright = "© 2025, Denver Technologies, Inc"
 identifier = "dev.polaris.PolarisTerminal-Local"

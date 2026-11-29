@@ -60,6 +60,21 @@ async function attempt<T>(run: () => Promise<T>): Promise<T> {
     }
 }
 
+/**
+ * Refuses a conversation the caller is not in, and one where Polar and apps
+ * are off - sealed, or advanced chat privacy on (`apps-off.ts`): no tool reads
+ * its messages or speaks in it (BUG-0079). Membership first, so the refusal
+ * says nothing about a conversation the caller cannot see.
+ */
+async function requireReachable(caller: McpCaller, channelId: string): Promise<void> {
+    const [{ channelAccess, ChatAccessError }, { requireAppsOn }] = await Promise.all([
+        import("@/lib/chat/access"),
+        import("@/lib/chat/apps-off")
+    ]);
+    if (!(await channelAccess(actorFor(caller), channelId))) throw new ChatAccessError();
+    await requireAppsOn(channelId);
+}
+
 const conversationId = z
     .string()
     .uuid()
@@ -176,6 +191,7 @@ const readMessagesTool: McpTool<z.infer<typeof readInput>> = {
     readOnly: true,
     async run(input, caller) {
         const { messages } = await services();
+        await attempt(() => requireReachable(caller, input.conversationId));
         const page = await attempt(() =>
             messages.readChannel(actorFor(caller), input.conversationId, input.before)
         );
@@ -251,6 +267,7 @@ const sendMessageTool: McpTool<z.infer<typeof sendInput>> = {
     destructive: false,
     async run(input, caller) {
         const { messages } = await services();
+        await attempt(() => requireReachable(caller, input.conversationId));
         const id = await attempt(() =>
             messages.send(
                 actorFor(caller),

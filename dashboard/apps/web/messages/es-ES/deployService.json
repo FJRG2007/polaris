@@ -238,7 +238,11 @@
         "auto": "auto",
         "tunnel": "túnel",
         "notRunning": "detenido",
-        "remove": "Eliminar el túnel"
+        "remove": "Eliminar el túnel",
+        "elsewhereTitle": "Este túnel ya está conectado en otro sitio",
+        "elsewhereBody": "Cloudflare ve {count, plural, one {# conector} other {# conectores}} en este túnel, desde {origins}. Si lo inicias aquí también, las visitas se reparten entre ambas máquinas y algunas llegan al servidor equivocado.",
+        "elsewhereUnknownOrigin": "otra máquina",
+        "elsewhereConfirm": "Conectar aquí igualmente"
     },
     "exposure": {
         "zone": "Tu dominio (subdominio de la zona)",

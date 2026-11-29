@@ -27,7 +27,7 @@ pub const ENTRY: &str = "main.cjs";
 pub const VIEW: &str = "view/index.html";
 
 /// The first desktop release with the plugin host.
-pub const MIN_APP_VERSION: &str = "0.1.75";
+pub const MIN_APP_VERSION: &str = "0.1.138";
 
 pub fn manifest() -> Value {
     let entries: serde_json::Map<String, Value> = PLATFORMS
@@ -52,9 +52,10 @@ pub fn manifest() -> Value {
         // Read the knobs and buttons; set the volume and mute of the apps
         // playing audio; run Polaris' call actions from the buttons. The
         // display is asked for once something is drawn on it.
-        "permissions": ["usb", "audio-sessions", "polaris-actions"],
+        "permissions": ["usb", "audio-sessions", "polaris-actions", "network"],
         "settings": crate::plugin::plugin_settings(),
         "groups": crate::plugin::plugin_groups(),
+        "actions": crate::device_actions::manifest_actions(),
         // The desktop keeps several sets of the grouped settings (`docs/device-plugins.md`, profiles).
         "profiles": true,
         // On Windows the desktop app puts Polaris' own WinUSB driver on the

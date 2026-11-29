@@ -20,7 +20,7 @@
  * its member list - and who is in it with a device but holds no leaf.
  */
 
-import { chatE2eeEnabled, sealedChatServed } from "./flag";
+import { chatE2eeState, sealedChatServed, sealingAllowed } from "./flag";
 import { NextResponse } from "next/server";
 import * as delivery from "./mls-delivery";
 import * as sealed from "./sealed-messages";
@@ -37,8 +37,8 @@ import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const PER_ACCOUNT = 1_200;
-/** The organisation recovery key's envelope recipient (proposal 3.5). */
-const ORG_RECIPIENT = "org";
+/** How a (retired, VULN-0056) organisation recovery key was named as a history-key recipient (`recoveryRecipient`). */
+const ORK_PREFIX = "ork:";
 /** Members per `member-account-keys` page. */
 const MEMBER_PAGE = 100;
 /** Accounts `roster` checks outside the list, and names to add, at most (a `claim-key-packages` call's worth). */
@@ -85,7 +85,7 @@ async function fitsCap(channelId: string): Promise<boolean> {
 }
 
 export async function handleMls(request: Request): Promise<Response> {
-    if (!sealedChatServed()) return json({ error: "Not found" }, 404);
+    if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);
@@ -107,7 +107,7 @@ export async function handleMls(request: Request): Promise<Response> {
  * route makes still holds - `channelAccess` answers a service account too.
  */
 export async function answerMls(userId: string, body: MlsBody): Promise<Response> {
-    if (!sealedChatServed()) return json({ error: "Not found" }, 404);
+    if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     try {
         return await run(userId, body);
     } catch (caught) {
@@ -178,6 +178,9 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
                 }))
             });
         }
+        case "recovery-keys":
+            // Organisation recovery is gone (VULN-0056): an older tab asking gets none to seal to.
+            return json({ recoveryKeys: [] });
         case "member-account-keys": {
             // The people in the conversation (the same list @ offers), by id, after the cursor.
             // A keyset page read in the database, not the whole list sliced in memory.
@@ -234,16 +237,19 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
         }
         case "group": {
             const [group, mode] = await Promise.all([delivery.groupState(body.channelId), channelEncryptionMode(body.channelId)]);
+            const sealedNow = mode === "open" ? false : group ? true : await conversationSealed(body.channelId);
             return json({
                 // Sealed with no group yet (the migration cut it): a send into it is sealed, also while held.
                 // A public channel keeps its group for what it sealed before, but seals nothing new.
-                sealed: mode === "open" ? false : group ? true : await conversationSealed(body.channelId),
+                sealed: sealedNow,
                 // The join rule's answer (`encryption-policy.ts`): an open channel is labelled and sends in the clear.
                 open: mode === "open",
                 // Whether a new send is sealed while sealed chat is on: never in a public channel, and a
                 // conversation with no group yet only while it fits the cap - one too large stays as it was,
                 // never sealed and then frozen (a newcomer past the tree would be left out of the group).
-                seals: mode === "open" ? false : group ? true : await fitsCap(body.channelId),
+                // In a pilot, a conversation nobody chose is not sealed and does not start to; held keeps the
+                // answer it always gave, since nothing new is started there anyway (`create-group` answers held).
+                seals: mode === "open" ? false : group ? true : (sealedNow || (await chatE2eeState()) !== "pilot") && (await fitsCap(body.channelId)),
                 group: group && {
                     groupId: text(group.groupId),
                     ciphersuite: group.ciphersuite,
@@ -272,7 +278,8 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
         }
         case "create-group":
             // Held (the kill switch): nothing new becomes sealed - only a conversation sealed already gets its group.
-            if (!chatE2eeEnabled() && !(await conversationSealed(body.channelId))) return json({ error: "held" }, 409);
+            // In a pilot, only a chosen conversation does (`sealingAllowed`).
+            if (!(await sealingAllowed(body.channelId)) && !(await conversationSealed(body.channelId))) return json({ error: "held" }, 409);
             // A public channel is not end-to-end encrypted (`encryption-policy.ts`): nobody makes it a group.
             if ((await channelEncryptionMode(body.channelId)) === "open") return json({ error: "openChannel" }, 409);
             if (!(await fitsCap(body.channelId))) return json({ error: "sealedGroupFull", cap: SEALED_MEMBER_CAP }, 409);
@@ -304,9 +311,11 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
             });
         }
         case "put-history-keys": {
-            const accounts = body.envelopes.map((e) => e.recipient).filter((r) => r !== ORG_RECIPIENT);
-            if (accounts.some((r) => !/^[0-9a-f-]{36}$/.test(r)) || !(await allReach(body.channelId, accounts))) return json(REFUSED, 403);
-            await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), body.envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
+            // Only the members' own copies: an `ork:` envelope from an older tab is dropped, never stored.
+            const envelopes = body.envelopes.filter((e) => !e.recipient.startsWith(ORK_PREFIX));
+            if (!(await allReach(body.channelId, envelopes.map((e) => e.recipient)))) return json(REFUSED, 403);
+            if (envelopes.length)
+                await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
             return json({ ok: true });
         }
         case "history-keys": {

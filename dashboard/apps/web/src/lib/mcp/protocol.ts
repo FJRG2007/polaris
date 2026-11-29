@@ -24,6 +24,7 @@ import { z } from "zod";
 import type { Icon } from "@modelcontextprotocol/sdk/types.js";
 import { toJsonSchema } from "./json-schema";
 import { scopeCategory, type McpCategory, type McpScope } from "./scope-table";
+import { answerServerFeature, NO_FEATURES, type McpServerFeatures } from "./resources";
 
 /** The revision of MCP this speaks. Sent back on initialize when the client asks
  *  for something else, which is the protocol's own way of saying "this is what I
@@ -258,6 +259,11 @@ function fail(id: JsonRpcId, code: number, message: string, data?: unknown): Jso
     };
 }
 
+/** A JSON-RPC error: the request could not be answered as asked. */
+export function rpcError(id: JsonRpcId, code: number, message: string): JsonRpcResponse {
+    return fail(id, code, message);
+}
+
 /**
  * A tool that refused, reported the way MCP wants it.
  *
@@ -315,7 +321,8 @@ export async function handleMcpMessage(
     message: unknown,
     tools: readonly McpTool<never>[],
     caller: McpCaller,
-    server: McpServerInfo
+    server: McpServerInfo,
+    features: McpServerFeatures = NO_FEATURES
 ): Promise<JsonRpcResponse | null> {
     const parsed = requestSchema.safeParse(message);
     if (!parsed.success) {
@@ -338,7 +345,12 @@ export async function handleMcpMessage(
             const version = SPOKEN_VERSIONS.has(asked) ? asked : MCP_PROTOCOL_VERSION;
             return ok(id, {
                 protocolVersion: version,
-                capabilities: { tools: { listChanged: false } },
+                capabilities: {
+                    tools: { listChanged: false },
+                    // Resources and prompts are offered once anything installed declares one.
+                    ...(features.resources.length ? { resources: { listChanged: false } } : {}),
+                    ...(features.prompts.length ? { prompts: { listChanged: false } } : {})
+                },
                 serverInfo: serverInfoFor(server, version),
                 instructions: server.instructions
             });
@@ -358,7 +370,29 @@ export async function handleMcpMessage(
         case "tools/call":
             return callTool(id, params ?? {}, tools, caller);
         default:
-            return fail(id, RPC_METHOD_NOT_FOUND, `Polaris does not answer ${method}`);
+            return answerFeature(id, method, params ?? {}, features, caller);
+    }
+}
+
+/** A resources or prompts method; any other is one this server does not answer. */
+async function answerFeature(
+    id: JsonRpcId,
+    method: string,
+    params: Record<string, unknown>,
+    features: McpServerFeatures,
+    caller: McpCaller
+): Promise<JsonRpcResponse> {
+    try {
+        const answer = await answerServerFeature(method, params, features, caller, (scope) =>
+            callerMayUse({ scope }, caller)
+        );
+        if (!answer) return fail(id, RPC_METHOD_NOT_FOUND, `Polaris does not answer ${method}`);
+        return "result" in answer ? ok(id, answer.result) : fail(id, answer.error.code, answer.error.message);
+    } catch (error) {
+        // As for a tool: a refusal reaches the caller as written, anything else is logged here.
+        if (error instanceof McpRefusal) return fail(id, RPC_INVALID_PARAMS, error.message);
+        console.error(`mcp: ${method} failed`, error);
+        return fail(id, RPC_INTERNAL_ERROR, `${method} could not be completed. Polaris has logged why.`);
     }
 }
 

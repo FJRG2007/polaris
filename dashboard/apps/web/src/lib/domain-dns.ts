@@ -19,6 +19,7 @@
  * people and stand the fallback tunnel down.
  */
 
+import { ownInstanceTag } from "@/lib/dns/instance-tag";
 import { prisma } from "@polaris/db";
 import { isPublicIpv4 } from "@polaris/core";
 import { isIP } from "node:net";
@@ -448,7 +449,7 @@ export async function provisionZoneDns(
                 continue;
             }
             await borrowRelayName(zone.id, name, ip);
-            const recordId = await upsertARecord(token, zone.id, name, ip);
+            const recordId = await upsertARecord(token, zone.id, name, ip, (await ownInstanceTag()) ?? undefined);
             await pruneDnsRecords(token, zone.id, recordId, existing);
             (existing.length > 0 ? result.replaced : result.created).push(name);
         } catch (caught) {
@@ -639,7 +640,7 @@ export async function provisionHostnameDns(
             };
         }
         await borrowRelayName(zone.id, name, ip);
-        const recordId = await upsertARecord(token, zone.id, name, ip);
+        const recordId = await upsertARecord(token, zone.id, name, ip, (await ownInstanceTag()) ?? undefined);
         await pruneDnsRecords(token, zone.id, recordId, existing);
         return { status: "created", ip, recordId, zoneId: zone.id };
     } catch (caught) {

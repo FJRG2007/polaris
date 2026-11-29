@@ -14,6 +14,8 @@ import { prisma, Prisma } from "@polaris/db";
 import * as keyLog from "./key-log";
 
 export const PASSWORD_LOCK_ID = "password";
+/** The one recovery-code lock of an account (chat-crypto `RECOVERY_CODE_LOCK_ID`). */
+export const RECOVERY_CODE_LOCK_ID = "recovery-code";
 
 export interface AccountKeyState {
     readonly akVersion: number;
@@ -21,6 +23,8 @@ export interface AccountKeyState {
     readonly hpkePublicKey: Uint8Array;
     readonly passkeyLocks: ReadonlyArray<{ lockId: string; akVersion: number; envelope: Uint8Array }>;
     readonly hasPasswordLock: boolean;
+    /** A recovery kit was saved for the account's current key version. */
+    readonly hasRecoveryCode: boolean;
 }
 
 export async function accountKeyState(userId: string): Promise<AccountKeyState | null> {
@@ -44,7 +48,8 @@ export async function accountKeyState(userId: string): Promise<AccountKeyState |
         passkeyLocks: locks
             .filter((lock) => lock.kind === "passkey-prf")
             .map((lock) => ({ lockId: lock.lockId, akVersion: lock.akVersion, envelope: lock.envelope })),
-        hasPasswordLock: locks.some((lock) => lock.kind === "password")
+        hasPasswordLock: locks.some((lock) => lock.kind === "password"),
+        hasRecoveryCode: locks.some((lock) => lock.kind === "recovery-code" && lock.akVersion === key.akVersion)
     };
 }
 
@@ -77,7 +82,7 @@ export async function createAccountKey(
 /** Store or replace one lock's envelope, for the account's current key version. */
 export async function putLock(
     userId: string,
-    lock: { kind: "password" | "passkey-prf"; lockId: string; akVersion: number; envelope: Uint8Array }
+    lock: { kind: "password" | "passkey-prf" | "recovery-code"; lockId: string; akVersion: number; envelope: Uint8Array }
 ): Promise<boolean> {
     const key = await prisma.chatAccountKey.findUnique({ where: { userId }, select: { akVersion: true } });
     if (!key || key.akVersion !== lock.akVersion) return false;
@@ -100,6 +105,19 @@ export async function passwordEnvelope(
 ): Promise<{ akVersion: number; envelope: Uint8Array } | null> {
     const row = await prisma.chatAccountKeyLock.findUnique({
         where: { userId_kind_lockId: { userId, kind: "password", lockId: PASSWORD_LOCK_ID } },
+        select: { akVersion: true, envelope: true }
+    });
+    return row ? { akVersion: row.akVersion, envelope: row.envelope } : null;
+}
+
+/**
+ * The recovery-code envelope, for the signed-in account itself. Handing it to
+ * that session is safe: it opens only with a 160-bit code nobody but its owner
+ * holds (chat-crypto `recovery-code`), so there is nothing to guess against.
+ */
+export async function recoveryCodeEnvelope(userId: string): Promise<{ akVersion: number; envelope: Uint8Array } | null> {
+    const row = await prisma.chatAccountKeyLock.findUnique({
+        where: { userId_kind_lockId: { userId, kind: "recovery-code", lockId: RECOVERY_CODE_LOCK_ID } },
         select: { akVersion: true, envelope: true }
     });
     return row ? { akVersion: row.akVersion, envelope: row.envelope } : null;

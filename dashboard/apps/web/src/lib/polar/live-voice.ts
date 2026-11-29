@@ -30,14 +30,22 @@ import { z } from "zod";
  *   browser opens `BidiGenerateContentConstrained` over a WebSocket with it and
  *   carries 16 kHz PCM in and 24 kHz PCM out itself; the server says
  *   `interrupted` when you talk over it, and function calling is supported.
- *
- * Researched, not wired yet: ElevenLabs Agents. A call opens on a signed URL
- * for an agent stored on the account; the key can make one
- * (`POST /v1/convai/agents/create`, `ask_polar` as a client tool) and find it
- * again (`GET /v1/convai/agents?search=`), so it needs no setup by the person,
- * but its socket protocol needs a client of its own.
+ * - ElevenLabs Agents (`elevenlabs`): a call opens on a signed URL for an
+ *   agent stored on the account, which the key sets up the first time
+ *   (`elevenlabs-live.ts`), so it needs no setup by the person; the browser
+ *   carries PCM over the socket itself (`elevenlabs-live-link.ts`), the server
+ *   says `interruption` when you talk over it, and `ask_polar` is a client tool.
+ *   Last: its key is a speech key, never the provider of the chat's model.
  */
-export const LIVE_VOICE_PROVIDERS = ["openai", "google-ai"] as const;
+export const LIVE_VOICE_PROVIDERS = ["openai", "google-ai", "elevenlabs"] as const;
+
+/**
+ * Longest an ElevenLabs call runs before ElevenLabs ends it. Its default is
+ * 600 s; 60-7200 are accepted
+ * (elevenlabs.io/docs/eleven-agents/customization/conversation-flow). An hour,
+ * as long as an OpenAI realtime session lasts, so the providers end alike.
+ */
+export const ELEVENLABS_CALL_SECONDS = 3600;
 export type LiveVoiceProvider = (typeof LIVE_VOICE_PROVIDERS)[number];
 
 /**
@@ -81,7 +89,11 @@ export type GeminiLiveSetup = Record<string, unknown> & { model: string };
 /** What opening a live call answers: which provider, and how to connect. */
 export type LiveGrant =
     | { provider: "openai"; value: string; expiresAt: number }
-    | { provider: "google-ai"; token: string; setup: GeminiLiveSetup; expiresAt: number };
+    | { provider: "google-ai"; token: string; setup: GeminiLiveSetup; expiresAt: number }
+    /** The socket address with its one-conversation signature, and what the
+     *  call overrides on the stored agent: its instructions, and its language
+     *  (an ISO 639-1 code) when the locale names one. */
+    | { provider: "elevenlabs"; signedUrl: string; prompt: string; language: string | null; expiresAt: number };
 
 /** Longest line of a live call saved into the thread. */
 export const LIVE_LINE_MAX = 8_000;
@@ -137,6 +149,16 @@ export interface LiveLedger {
 
 export const EMPTY_LEDGER: LiveLedger = { heard: [], said: null, skipNext: false };
 
+/** A side of an exchange within what the turn route accepts: a long monologue
+ *  is kept from its start instead of failing the whole save. Pure. */
+function fitLine(text: string): string {
+    return text.length <= LIVE_LINE_MAX ? text : `${text.slice(0, LIVE_LINE_MAX - 3).trimEnd()}...`;
+}
+
+function exchangeOf(user: string, assistant: string): { user: string; assistant: string } {
+    return { user: fitLine(user), assistant: fitLine(assistant) };
+}
+
 /**
  * Pairs what you said with what the model answered, so each exchange is saved
  * as a question and its reply. The transcript of what you said can land after
@@ -153,7 +175,7 @@ export function ledgerStep(
         if (!text) return { ledger, exchange: null };
         if (ledger.skipNext) return { ledger: { ...ledger, skipNext: false }, exchange: null };
         if (ledger.said !== null) {
-            return { ledger: { heard: [], said: null, skipNext: false }, exchange: { user: text, assistant: ledger.said } };
+            return { ledger: { heard: [], said: null, skipNext: false }, exchange: exchangeOf(text, ledger.said) };
         }
         return { ledger: { ...ledger, heard: [...ledger.heard, text] }, exchange: null };
     }
@@ -164,9 +186,20 @@ export function ledgerStep(
     }
     if (!text) return { ledger, exchange: null };
     if (ledger.heard.length > 0) {
-        return { ledger: { heard: [], said: null, skipNext: false }, exchange: { user: ledger.heard.join(" "), assistant: text } };
+        return { ledger: { heard: [], said: null, skipNext: false }, exchange: exchangeOf(ledger.heard.join(" "), text) };
     }
     // Said before anything was heard: kept for the transcript on its way, or
     // joined to the reply before it when the model spoke twice.
     return { ledger: { ...ledger, said: ledger.said ? `${ledger.said} ${text}` : text }, exchange: null };
+}
+
+/**
+ * The message a saved exchange hangs from: the reply this call saved last
+ * while the screen does not show it yet, else the newest message on screen.
+ * Two exchanges saved before a render would otherwise both hang from the same
+ * message and fork the thread. Pure.
+ */
+export function liveParentId(messages: readonly { id: string }[], lastSaved: string | null): string | null {
+    if (lastSaved && !messages.some((message) => message.id === lastSaved)) return lastSaved;
+    return messages.at(-1)?.id ?? null;
 }

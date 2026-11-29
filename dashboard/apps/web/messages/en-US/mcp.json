@@ -74,6 +74,7 @@
         "arcade_calls": "Play games in calls",
         "polar_use": "Talk to Polar",
         "polar_spend": "Spend the deployment's keys on Polar",
+        "polar_servers": "Use models on the deployment's servers",
         "terminal_control": "Control your terminals",
         "chat_meetings": "Create meeting links",
         "deploy_read": "See apps, deployments and logs",
@@ -97,7 +98,7 @@
         "places_read": "See the devices in your places",
         "places_control": "Operate devices: switch, lock, set",
         "places_routines": "See and run routines",
-        "places_cameras": "See a still picture from your cameras",
+        "places_cameras": "See a still image from your cameras",
         "tools_use": "Use the tools",
         "tools_manage": "Manage short links",
         "tasks_read": "Read spaces, lists and tasks",
@@ -110,7 +111,7 @@
         "system_manage": "Run updates and system operations",
         "translate_use": "Translate text",
         "alerts_topics": "Manage alert addresses",
-        "hospitality_use": "Take orders and use the till",
+        "hospitality_use": "Take orders and use the register",
         "hospitality_manage": "Run the venue's menu and floor"
     },
     "page": {
@@ -139,8 +140,7 @@
         "edit": "Change permissions",
         "editNamed": "Change permissions for {app}",
         "disconnectNamed": "Disconnect {app}",
-        "editTitle": "What {app} may do",
-        "editHint": "Changes apply on its next call. Anything it did not ask for is marked, and stays off until you tick it.",
+        "editHint": "Changes apply on its next call. Anything it did not ask for is marked, and stays off until you check it.",
         "notRequested": "Not asked for by this app",
         "save": "Save",
         "pickOne": "Choose at least one permission, or disconnect it.",
@@ -219,6 +219,21 @@
             "failed": "Which databases it may reach could not be changed. Reload and try again.",
             "summaryAll": "Databases: every one you can open",
             "summaryChosen": "{count, plural, =0 {Databases: none} one {Databases: # chosen} other {Databases: # chosen}}"
+        },
+        "page": {
+            "intro": "What this assistant may do, and where it may connect from. Changes apply on its next call.",
+            "what": {
+                "title": "What it is",
+                "hint": "The app as it named itself when you connected it.",
+                "name": "Name",
+                "returnsTo": "Returns to",
+                "website": "Website",
+                "connected": "Connected",
+                "lastUsed": "Last used",
+                "usedFrom": "{time} from {ip}"
+            },
+            "changeWhere": "Change where it may connect from",
+            "noneOffered": "You do not hold any of the permissions assistants can be given."
         }
     },
     "categories": {

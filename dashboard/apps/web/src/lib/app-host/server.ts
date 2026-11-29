@@ -41,6 +41,11 @@ import type {
     AppExtension,
     AppJob,
     AppWidgetDefinition,
+    AppStepHandler,
+    AppMcpToolHandler,
+    AppMcpSearchHandler,
+    AppMcpResourceHandler,
+    AppChatCommandHandler,
     AppWidgetView,
     AppSlot,
     CallActivityHost,
@@ -105,12 +110,15 @@ function once<M>(load: () => Promise<M>): () => Promise<M> {
 
 const load = {
     accessGrants: once(() => import("@/lib/access/grants")),
+    accessHolders: once(() => import("@/lib/access/holders")),
+    receiptPrinters: once(() => import("@/lib/receipt-print/printers")),
     accessForget: once(() => import("@/lib/access/forget")),
     activityLive: once(() => import("@/lib/presence-activity/live")),
     apiSession: once(() => import("@/lib/api-session")),
     automations: once(() => import("@/lib/automations/app-bridge")),
     automationsAppEvents: once(() => import("@/lib/automations/app-events")),
     automationsGameServerEvents: once(() => import("@/lib/automations/game-server-events")),
+    appBundleMigrations: once(() => import("@/lib/app-bundles/migrations")),
     appContainerMetrics: once(() => import("@/lib/app-container-metrics")),
     appsInstallAccess: once(() => import("@/lib/apps/install-access")),
     appsInstallConfig: once(() => import("@/lib/apps/install-config")),
@@ -186,6 +194,16 @@ const load = {
 };
 
 export const serverHost = {
+    // Who holds a permission now, for an app's alert to the people who can act on it.
+    accessHolders: {
+        usersWithPermission: later(load.accessHolders, "usersWithPermission")
+    },
+    receiptPrinters: {
+        listPrinters: later(load.receiptPrinters, "listPrinters"),
+        savePrinter: later(load.receiptPrinters, "savePrinter"),
+        removePrinter: later(load.receiptPrinters, "removePrinter"),
+        printTicket: later(load.receiptPrinters, "printTicket")
+    },
     accessGrants: {
         dropGrantsFor: later(load.accessGrants, "dropGrantsFor"),
         sweepOrphanGrants: later(load.accessForget, "sweepOrphanGrants"),
@@ -202,6 +220,11 @@ export const serverHost = {
     // player arriving on a server - so the screens drawing them ask again.
     activityLive: {
         announceActivity: later(load.activityLive, "announceActivity")
+    },
+    // Host API 1.3: an app's own tables, in the schema its migrations made
+    // (`app_<id>`), with parameters bound and the search path pinned to it.
+    appData: {
+        openAppDatabase: later(load.appBundleMigrations, "openAppDatabase")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")
@@ -583,6 +606,8 @@ export const serverHost = {
         announceGameServerEvent: later(load.automationsGameServerEvents, "announceGameServerEvent"),
         anyListening: later(load.automationsAppEvents, "anyListening"),
         emitAppEvent: later(load.automationsAppEvents, "emitAppEvent"),
+        // Host API 1.3: an app emits the events its own manifest declared.
+        emitOwnAppEvent: later(load.automationsAppEvents, "emitOwnAppEvent"),
         appTriggers: later(load.automations, "appTriggers"),
         automationForLegacy: later(load.automations, "automationForLegacy"),
         automationsForLegacy: later(load.automations, "automationsForLegacy"),
@@ -664,6 +689,11 @@ declare module "@polaris/app-host" {
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;
+        AppStepHandler: AppStepHandler;
+        AppMcpToolHandler: AppMcpToolHandler;
+        AppMcpSearchHandler: AppMcpSearchHandler;
+        AppMcpResourceHandler: AppMcpResourceHandler;
+        AppChatCommandHandler: AppChatCommandHandler;
         AppWidgetView: AppWidgetView;
         AppSlot: AppSlot;
         ConnectionsViewer: ConnectionsViewer;

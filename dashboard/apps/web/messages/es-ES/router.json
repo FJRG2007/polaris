@@ -133,6 +133,7 @@
         "unsupported": "Este sistema aún no es compatible. Usa Debian, Ubuntu o Raspberry Pi OS.",
         "missingPort": "Uno de esos puertos ya no está en esta máquina. Vuelve a elegirlo.",
         "lineOverlap": "Una red usa la misma subred que una línea. Elige otra subred.",
+        "otherDhcp": "Otro equipo ya reparte direcciones en la red de ese puerto, como el router de casa. Conecta el puerto a una red propia o elige otro puerto.",
         "notRadio": "Ese puerto no tiene radio, así que no puede emitir Wi-Fi.",
         "noPassword": "Una línea o red Wi-Fi no tiene contraseña. Edítala y escribe una.",
         "lockout": "Polaris llega a la máquina por ese puerto y la perdería. Elige otro o usa VLAN.",

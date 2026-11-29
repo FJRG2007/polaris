@@ -381,3 +381,91 @@ describe("remembering", () => {
         expect(row.deviceIdentity).toMatchObject({ ...NAS, address: "10.0.1.129" });
     });
 });
+
+describe("a NAS that renamed itself at the same address (BUG-0083)", () => {
+    /** A UniFi UNAS spells its own name into its GUID, zero-padded. */
+    const spelled = (name: string) => Buffer.from(name, "ascii").toString("hex").padEnd(32, "0");
+    const before: DeviceIdentity = {
+        mac: "00:00:5e:00:53:21",
+        serverGuid: spelled("unas-pro"),
+        netbiosName: "UNAS-PRO"
+    };
+    const after: DeviceIdentity = {
+        mac: "00:00:5e:00:53:21",
+        serverGuid: spelled("unas-63f86e5350"),
+        netbiosName: "UNAS-63F86E5350"
+    };
+
+    it("is signed in to by its hardware address, and its new name is remembered at once", async () => {
+        connection(before, "10.0.1.221");
+        // Seen a moment ago: only the rename can make it remember again now.
+        row.deviceIdentity = { ...(row.deviceIdentity as object), seenAt: new Date().toISOString() };
+        devices.set("10.0.1.221", after);
+        table.set("10.0.1.221", after.mac!);
+
+        await expect(follow.confirmBeforeCredentials(row)).resolves.toBeUndefined();
+        await follow.rememberAfterSuccess(row);
+
+        expect(row.deviceIdentity).toMatchObject({
+            mac: after.mac,
+            serverGuid: after.serverGuid,
+            netbiosName: "UNAS-63F86E5350"
+        });
+    });
+
+    it("is still refused when its hardware address is not the remembered one", async () => {
+        connection(before, "10.0.1.221");
+        devices.set("10.0.1.221", { ...after, mac: "00:00:5e:00:53:99" });
+        table.set("10.0.1.221", "00:00:5e:00:53:99");
+        await expect(follow.confirmBeforeCredentials(row)).rejects.toMatchObject({
+            name: "DeviceNotConfirmed",
+            refusal: "different",
+            label: "UNAS-63F86E5350"
+        });
+    });
+
+    it("is learned again when its working password is entered again at the same address", async () => {
+        connection(before, "10.0.1.221");
+        expect(
+            await follow.identityForEdit(row, { kind: "unifi-unas", host: "10.0.1.221" }, true)
+        ).toBeNull();
+    });
+
+    it("is offered to be confirmed from the screen, with who answers", async () => {
+        connection(before, "10.0.1.221");
+        devices.set("10.0.1.221", { ...after, mac: "00:00:5e:00:53:99" });
+        table.set("10.0.1.221", "00:00:5e:00:53:99");
+        const check = await follow.checkAddress(row, "10.0.1.221");
+        expect(check).toMatchObject({ kind: "different", label: "UNAS-63F86E5350" });
+        if (check.kind !== "different") return;
+        expect(await follow.moveToAddress(row, "10.0.1.221", check.identity)).toBe(true);
+        expect(row.deviceIdentity).toMatchObject({ mac: "00:00:5e:00:53:99" });
+        await expect(follow.confirmBeforeCredentials(row)).resolves.toBeUndefined();
+    });
+});
+
+describe("a known NAS while the host's neighbour table cannot be read (BUG-0101)", () => {
+    const spelled = (name: string) => Buffer.from(name, "ascii").toString("hex").padEnd(32, "0");
+    const unas: DeviceIdentity = {
+        mac: "00:00:5e:00:53:21",
+        serverGuid: spelled("unas-63f86e5350"),
+        netbiosName: "UNAS-63F86E5350"
+    };
+
+    it("is held as not checked, never called a different device", async () => {
+        connection(unas, "10.0.1.221");
+        devices.set("10.0.1.221", unas);
+        await expect(follow.confirmBeforeCredentials(row)).rejects.toMatchObject({
+            name: "DeviceNotConfirmed",
+            refusal: "unverified",
+            label: "UNAS-63F86E5350"
+        });
+    });
+
+    it("is signed in to again as soon as its hardware address can be read", async () => {
+        connection(unas, "10.0.1.221");
+        devices.set("10.0.1.221", unas);
+        table.set("10.0.1.221", unas.mac!);
+        await expect(follow.confirmBeforeCredentials(row)).resolves.toBeUndefined();
+    });
+});

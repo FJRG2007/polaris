@@ -169,6 +169,17 @@ describe("the security update policy", () => {
         expect(securityPolicyLowers({ critical: "quiet", high: "off" }, { critical: "immediate", high: "off" })).toBe(false);
         expect(securityPolicyLowers({ critical: "quiet", high: "quiet" }, { critical: "quiet", high: "off" })).toBe(true);
     });
+
+    it("keeps an all-quiet schedule only with its authorization", () => {
+        expect(DEFAULT_SECURITY_UPDATE.critical).toBe("immediate");
+        const quiet = { ...DEFAULT_SECURITY_UPDATE, critical: "quiet", high: "quiet" } as const;
+        // Moving critical and high to the quiet hour lowers them, so it needs
+        // the authorization, and a stored copy without one is the default again.
+        expect(securityPolicyLowers(DEFAULT_SECURITY_UPDATE, quiet)).toBe(true);
+        expect(parseSecurityUpdatePolicy(JSON.stringify(quiet))).toEqual(DEFAULT_SECURITY_UPDATE);
+        const authorized = { ...quiet, riskAccepted: { by: "admin-1", at: "2026-11-28T10:00:00.000Z" } };
+        expect(parseSecurityUpdatePolicy(JSON.stringify(authorized))).toEqual(authorized);
+    });
 });
 
 describe("changes that ship with a device plugin", () => {

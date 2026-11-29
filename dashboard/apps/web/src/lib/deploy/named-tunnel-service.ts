@@ -13,6 +13,7 @@
  * Mirrors quick-tunnel-service.ts for the sidecar lifecycle.
  */
 
+import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { HostdPorts } from "./ports-hostd";
@@ -21,13 +22,17 @@ import type { ComposeSpec } from "@polaris/deploy";
 import { connectorOrigin } from "../deploy-service";
 import { connectorNetworks } from "./service-networks";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
-import { requireCloudflareAccount } from "../integrations/cloudflare-account-service";
+import {
+    loadCloudflareToken,
+    requireCloudflareAccount
+} from "../integrations/cloudflare-account-service";
 import { CLOUDFLARED_IMAGE } from "@/lib/tunnel-images";
 import {
     createTunnel,
     deleteDnsRecord,
     deleteTunnel,
     getTunnelToken,
+    listTunnelConnectors,
     putTunnelIngress,
     putTunnelPlaceholder,
     resolveZoneForHostname,
@@ -188,6 +193,69 @@ function tunnelSpec(
 async function connectorSpec(appId: string, token: string): Promise<ComposeSpec> {
     const { project, service } = names(appId);
     return tunnelSpec(project, service, token, await connectorNetworks(appId, PROXY_NETWORK));
+}
+
+const PastedToken = z.object({
+    a: z.string().regex(/^[0-9a-f]{32}$/i),
+    t: z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)
+});
+
+/**
+ * The account and tunnel a pasted connector token runs. The token is cloudflared's
+ * `TunnelToken` - standard base64 of `{"a": account tag, "s": secret, "t": tunnel id}`
+ * (https://github.com/cloudflare/cloudflared/blob/master/connection/connection.go) - so
+ * reading it needs no API call. Null for anything else. Pure.
+ */
+export function tunnelOfToken(token: string): { accountId: string; tunnelId: string } | null {
+    const trimmed = token.trim();
+    if (!trimmed || trimmed.length > 4096) return null;
+    try {
+        const parsed = PastedToken.safeParse(JSON.parse(Buffer.from(trimmed, "base64").toString("utf8")));
+        return parsed.success ? { accountId: parsed.data.a, tunnelId: parsed.data.t } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Connectors already serving the tunnel a pasted token runs, from somewhere else. */
+export interface TunnelConnectedElsewhere {
+    readonly connectors: number;
+    /** Public addresses those connectors run from, as Cloudflare saw them. */
+    readonly origins: readonly string[];
+}
+
+/**
+ * Whether the tunnel behind `token` is already connected from another machine - a
+ * second Polaris given the same token, or a cloudflared the operator ran by hand.
+ * Starting here too makes Cloudflare spread visitors across both, so half of them
+ * reach the wrong server. Best-effort: null when it cannot be told (no connected
+ * Cloudflare token, one without Tunnel Read on that account, Cloudflare unreachable),
+ * and null for the token this app already runs, whose connectors are its own.
+ */
+export async function namedTunnelConnectedElsewhere(
+    appId: string,
+    ownerId: string,
+    token: string
+): Promise<TunnelConnectedElsewhere | null> {
+    await requireLocalApp(appId, ownerId);
+    const tunnel = tunnelOfToken(token);
+    if (!tunnel) return null;
+    if ((await loadToken(appId)) === token.trim()) return null;
+    // The manual path runs when no tunnel token is connected, so any connected token
+    // is tried against the account the pasted token names; one without Tunnel Read
+    // is refused by Cloudflare, which reads here as "cannot tell".
+    const apiToken = await loadCloudflareToken().catch(() => null);
+    if (!apiToken) return null;
+    const connectors = await listTunnelConnectors(
+        apiToken,
+        tunnel.accountId,
+        tunnel.tunnelId
+    ).catch(() => null);
+    if (!connectors || connectors.length === 0) return null;
+    return {
+        connectors: connectors.length,
+        origins: [...new Set(connectors.flatMap((connector) => connector.originIps))]
+    };
 }
 
 /**

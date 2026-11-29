@@ -16,7 +16,57 @@
         "basic": "Simple view"
     },
     "venue": {
-        "pick": "Venue"
+        "pick": "Venue",
+        "settings": "Taxes and currency",
+        "country": "Country",
+        "currency": "Currency",
+        "otherCountry": "Other country",
+        "noPreset": "No tax rates on file for this country. Type the rates your tax office uses.",
+        "rates": "Tax rates (%)",
+        "classes": {
+            "standard": "Standard",
+            "reduced": "Reduced",
+            "reduced2": "Second reduced",
+            "superReduced": "Super-reduced",
+            "zero": "Zero"
+        },
+        "unused": "Not used",
+        "badRate": "Not a rate",
+        "included": "Prices include tax",
+        "includedOn": "Menu prices already include the tax.",
+        "includedOff": "Tax is added on top at checkout.",
+        "rounding": "Cash rounding",
+        "roundNone": "To the cent",
+        "roundTo": "To {amount}",
+        "countries": {
+            "ES": "Spain",
+            "ES-CN": "Canary Islands",
+            "ES-CE": "Ceuta and Melilla",
+            "PT": "Portugal (mainland)",
+            "PT-30": "Madeira",
+            "PT-20": "Azores",
+            "FR": "France",
+            "IT": "Italy",
+            "DE": "Germany",
+            "AT": "Austria",
+            "NL": "Netherlands",
+            "BE": "Belgium",
+            "IE": "Ireland",
+            "SE": "Sweden",
+            "DK": "Denmark",
+            "FI": "Finland",
+            "NO": "Norway",
+            "CH": "Switzerland",
+            "GB": "United Kingdom",
+            "AU": "Australia",
+            "NZ": "New Zealand",
+            "US": "United States",
+            "CA": "Canada",
+            "MX": "Mexico"
+        },
+        "freeAfterPaying": "Free table when paid",
+        "freeOn": "A paid table is ready for guests at once.",
+        "freeOff": "A paid table waits until someone marks it clean."
     },
     "menu": {
         "title": "Menu",
@@ -26,6 +76,7 @@
         "prices": "Prices",
         "newProduct": "Product",
         "newCategory": "Category",
+        "editCategory": "Edit {name}",
         "edit": "Edit",
         "soldOut": "Sold out",
         "backOn": "Back on",
@@ -34,9 +85,11 @@
         "exportFile": "menu.csv",
         "categoryNotEmpty": "Move or delete its products first.",
         "exportXlsx": "menu.xlsx",
-        "exportCsv": "CSV (.csv)",
+        "exportCsv": "Export to CSV (.csv)",
         "duplicate": "A product like this is already on the menu. Open it, or confirm you want both.",
-        "exportExcel": "Excel (.xlsx)"
+        "exportExcel": "Export to Excel (.xlsx)",
+        "moreActions": "More menu actions",
+        "categories": "Categories"
     },
     "setup": {
         "title": "Set up your venue",
@@ -56,15 +109,16 @@
         "category": "Category",
         "description": "Description",
         "sku": "Code",
-        "image": "Picture link",
-        "allergens": "Allergens"
+        "image": "Image",
+        "allergens": "Allergens",
+        "fixedRate": "Fixed {rate}"
     },
     "category": {
         "new": "New category",
         "edit": "Edit category",
         "name": "Name",
         "station": "Made at",
-        "color": "Colour"
+        "color": "Color"
     },
     "stations": {
         "kitchen": "Kitchen",
@@ -223,8 +277,11 @@
         "service": "Service",
         "menu": "Menu",
         "kitchen": "Kitchen",
-        "till": "Till",
-        "devices": "Devices"
+        "till": "Register",
+        "devices": "Devices",
+        "calling": "Pickup",
+        "reservations": "Bookings",
+        "display": "Customer screen"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -239,21 +296,47 @@
         "roomName": "Room name",
         "addTable": "Table",
         "tableName": "Table name",
-        "fewerSeats": "Fewer seats",
-        "moreSeats": "More seats",
         "removeTable": "Remove table",
         "seats": "{count, plural, one {# seat} other {# seats}}",
         "state": {
             "free": "free",
             "open": "open",
             "pending": "not sent",
-            "billed": "bill asked"
+            "billed": "check asked",
+            "seated": "seated",
+            "kitchen": "in kitchen",
+            "served": "served",
+            "paying": "paying",
+            "dirty": "needs cleaning"
         },
         "shape": {
             "square": "Square",
             "round": "Round",
-            "long": "Long"
-        }
+            "long": "Long",
+            "label": "Shape"
+        },
+        "covers": "{count, plural, one {# guest} other {# guests}}",
+        "minutes": "{count} min",
+        "summary": "{free} free - {covers} guests",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fit": "Fit all",
+        "legend": "Table states",
+        "width": "Width",
+        "depth": "Depth",
+        "chairs": "Chairs",
+        "editHint": "Tap a table to change it, drag it to move it.",
+        "spaceOut": "Space out tables",
+        "overlap": "Some tables overlap. Move them apart or tap Space out tables.",
+        "dirtyFor": "Needs cleaning, {count} min",
+        "markClean": "Mark clean",
+        "quick": "Quick actions",
+        "moreQuick": "Show more",
+        "cleanTable": "Clean {name}",
+        "closeTable": "Close {name}",
+        "mine": "My tables",
+        "booked": "Booked {time} for {name}, {count, plural, one {# guest} other {# guests}}",
+        "rooms": "Rooms"
     },
     "order": {
         "back": "Back to the floor",
@@ -277,15 +360,31 @@
             "served": "served",
             "void": "void"
         },
-        "bill": "Bill",
+        "bill": "Check",
         "pay": "Pay",
         "pick": "Pick {count}",
         "upTo": "Up to {count}",
         "note": "Note for the kitchen",
+        "quickNotes": "One-tap notes",
+        "quickNote": {
+            "share": "To share",
+            "aside": "On the side",
+            "noSalt": "No salt",
+            "noOnion": "No onion",
+            "noIce": "No ice"
+        },
         "add": "Add",
         "more": "One more",
         "change": "Change {name}",
-        "move": "Move"
+        "move": "Move",
+        "fewerGuests": "Fewer guests",
+        "moreGuests": "More guests",
+        "lines": "Items on the check",
+        "noLines": "Tap a product to add it.",
+        "lineActions": "Actions for {name}",
+        "discounts": "Discount",
+        "total": "Total",
+        "moreActions": "More check actions"
     },
     "orders": {
         "tableGone": "That table is no longer on the floor.",
@@ -294,12 +393,18 @@
         "soldOut": "Something on it is sold out.",
         "modifiers": "Pick the options this one needs.",
         "tableBusy": "A table you removed still has an open order.",
-        "paidBeforeClose": "Part of this table was paid before the till was closed, so it cannot join another order. Move only the unpaid items instead.",
+        "paidBeforeClose": "Part of this table was paid before the register was closed, so it cannot join another order. Move only the unpaid items instead.",
         "changed": "Another device changed this table just now. It is up to date: check it and try again.",
         "undoExpired": "That can no longer be undone.",
         "removed": "{name} removed",
         "undo": "Put back",
-        "lastChange": "Last change: {name}"
+        "lastChange": "Last change: {name}",
+        "voidPaid": "Part of this check is paid. Refund it before closing the check.",
+        "voidReason": "Say why: the kitchen already has part of this order.",
+        "lineReason": "Say why: the kitchen already has this item.",
+        "removeSent": "Remove {name}",
+        "removeSentHint": "The kitchen already has it. A manager approves taking it off.",
+        "soldOutNamed": "{name} is sold out. Take it off and send again."
     },
     "kitchen": {
         "station": "Station",
@@ -307,20 +412,22 @@
         "undo": "Undo bump",
         "empty": "Nothing waiting",
         "minutes": "{count} min",
-        "allReady": "All ready"
+        "allReady": "All ready",
+        "count": "{count, plural, one {# ticket} other {# tickets}}",
+        "emptyHint": "New orders show up here as they are sent."
     },
     "till": {
-        "openTitle": "Open the till",
+        "openTitle": "Open the register",
         "float": "Float",
-        "open": "Open till",
-        "openSince": "Till opened by {name}",
+        "open": "Open register",
+        "openSince": "Register opened by {name}",
         "moveTitle": "Cash in or out",
         "in": "Cash in",
         "out": "Cash out",
         "amount": "Amount",
         "reason": "Reason",
         "record": "Record",
-        "closeTitle": "Close the till",
+        "closeTitle": "Close the register",
         "closeHint": "Count the drawer and type what is there.",
         "counted": "Counted",
         "close": "Close and print Z",
@@ -334,9 +441,35 @@
         "discounts": "Discounts",
         "tips": "Tips taken",
         "tax": "VAT {rate}",
-        "noShift": "Open the till first.",
-        "shiftOpen": "The till is already open.",
-        "overpaid": "That is more than is left to pay."
+        "noShift": "Open the register first.",
+        "shiftOpen": "The register is already open.",
+        "overpaid": "That is more than is left to pay.",
+        "checksTitle": "Open checks",
+        "checksEmpty": "No check is waiting to be paid.",
+        "noPlace": "No table",
+        "checkPaid": "{paid} already paid",
+        "collect": "Collect",
+        "rounding": "Cash rounding",
+        "settled": "Accounts settled ({method})",
+        "refunds": "Refunds, {method}",
+        "net": "Net sales",
+        "walkouts": "Walk-outs ({count})",
+        "unconfirmed": "Unconfirmed by a manager ({count})",
+        "offlineRefused": "Refused when back online ({count})",
+        "drop": "Drop to safe",
+        "drops": "Drops to safe ({count})",
+        "tipsNobody": "Not named",
+        "carried": "Open checks passed on ({count})",
+        "zCopy": "Copy",
+        "zOpened": "Opened",
+        "zClosed": "Closed",
+        "zPrinted": "Z report printed.",
+        "zNotPrinted": "Z report not printed.",
+        "zPrintAgain": "Print again",
+        "openWarnTitle": "Checks still open",
+        "openWarnBody": "{count} open checks ({due}) pass to the next shift. They are not in this Z.",
+        "closeAnyway": "Close anyway",
+        "goBack": "Go back"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -344,11 +477,14 @@
         "change": "Change: {amount}",
         "partial": "{amount} left to pay",
         "card": "Card {amount}",
+        "bizum": "Bizum {amount}",
         "done": "Paid. Ticket {ticket}",
         "methods": {
             "cash": "In cash",
             "card": "Card",
-            "other": "Other"
+            "bizum": "Bizum",
+            "other": "Other",
+            "account": "On account"
         },
         "modes": {
             "whole": "All",
@@ -361,20 +497,35 @@
         "more": "More people",
         "parts": "{count} people, {amount} each",
         "short": "{amount} short of the total",
-        "pickItems": "Tap what this person is paying for."
+        "pickItems": "Tap what this person is paying for.",
+        "subtotal": "Subtotal",
+        "taxIn": "Tax {rate} on {base}",
+        "taxOn": "Tax {rate} on {base}",
+        "cashRounded": "Cash {amount} (rounded {rounding})",
+        "onAccount": "On account {amount}",
+        "modeLabel": "How to split"
     },
     "discount": {
         "title": "Discount",
         "reason": "Reason",
         "remove": "Remove",
         "apply": "Apply",
-        "line": "Discount on {name}"
+        "line": "Discount on {name}",
+        "comp": "On the house",
+        "reasonHint": "Say why: it goes on the record.",
+        "pin": "Approval PIN",
+        "pinAbove": "Above {cap} a manager or a cashier types their PIN.",
+        "pinAlways": "A manager types their PIN to approve it.",
+        "needsApproval": "This discount needs someone senior. Ask them to type their PIN.",
+        "overLimit": "That PIN cannot approve this much. Ask a manager."
     },
     "offline": {
         "queued": "No network: saved on this device, it will be sent",
         "paymentQueued": "No network: the payment is saved on this device and will be sent",
         "waiting": "Offline: {count} waiting",
-        "waitingHint": "Saved on this device; sent as soon as the network is back"
+        "waitingHint": "Saved on this device; sent as soon as the network is back",
+        "pendingConfirmation": "No network: done here, pending manager confirmation",
+        "pendingBadge": "Pending confirmation"
     },
     "move": {
         "title": "Move to another table",
@@ -385,15 +536,15 @@
         "done": "Moved to {table}"
     },
     "picture": {
-        "choose": "Choose picture",
+        "choose": "Choose image",
         "remove": "Remove",
         "hint": "Or drop or paste one here",
-        "failed": "The picture could not be stored."
+        "failed": "The image could not be saved."
     },
     "devices": {
         "badCode": "That code is wrong or has expired. Ask the device for a new one.",
         "linkTitle": "Link a device",
-        "linkHint": "Open Hospitality on the handheld, till or kitchen screen and type the code it shows.",
+        "linkHint": "Open Hospitality on the handheld, register or kitchen screen and type the code it shows.",
         "code": "Code",
         "name": "Name",
         "namePlaceholder": "Terrace PDA",
@@ -408,14 +559,42 @@
         "unlink": "Unlink device",
         "unlinkTitle": "Unlink {name}?",
         "unlinkHint": "It stops working at once and needs a new code to be linked again.",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "notAllowed": "This device's role does not include that. A manager can change it on the Devices tab.",
+        "role": "Role",
+        "roleOf": "Role of {name}",
+        "listTitle": "Linked devices",
+        "count": "{count, plural, one {# device} other {# devices}}",
+        "actionsFor": "Actions for {name}",
+        "columns": {
+            "device": "Device",
+            "role": "Role",
+            "lastSeen": "Last seen",
+            "linked": "Linked",
+            "actions": "Actions"
+        },
+        "roles": {
+            "handheld": "Waiter handheld",
+            "pos": "POS terminal",
+            "kds": "Kitchen screen",
+            "customer": "Customer screen"
+        },
+        "roleHints": {
+            "handheld": "Takes orders at the table and the payment. No kitchen, paid checks or bookings.",
+            "pos": "The bar or front desk: orders, payments, paid checks, pickup and bookings.",
+            "kds": "A kitchen or bar station: its tickets and the pickup call. Takes no orders or payments.",
+            "customer": "Faces the guest: shows the bill and the pickup numbers, nothing else."
+        }
     },
     "link": {
         "title": "Link this device",
         "hint": "On the Devices tab of Hospitality, type this code. This screen opens the work as soon as it is linked.",
         "code": "Link code",
         "failed": "Could not get a code from the server.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "moving": "Moving to the local address",
+        "movingHint": "This device keeps its link and works without internet from here.",
+        "expires": "The code changes every 10 minutes until it is used."
     },
     "degraded": {
         "offline": "No connection to the server: {count, plural, =0 {nothing waiting} one {# waiting} other {# waiting}}",
@@ -446,5 +625,451 @@
         "clear": "Clear search",
         "none": "No product matches \"{query}\"",
         "count": "{count, plural, one {# product} other {# products}}"
+    },
+    "accounts": {
+        "title": "House accounts",
+        "new": "New account",
+        "edit": "Edit {name}",
+        "search": "Find an account",
+        "empty": "No accounts yet.",
+        "noMatch": "No account matches.",
+        "name": "Name",
+        "phone": "Phone",
+        "limit": "Credit limit",
+        "noLimit": "No limit",
+        "limitOf": "Limit {amount}",
+        "note": "Note",
+        "owesNow": "Owes {amount}",
+        "close": "Close account",
+        "stillOwesHint": "Settle what it owes first.",
+        "settle": "Settle",
+        "settleTitle": "Settle {name}",
+        "settledAll": "Account settled",
+        "settledPart": "{amount} still owed",
+        "pickHint": "Charge {amount} to:",
+        "charge": "Charge",
+        "full": "Over limit",
+        "back": "Back",
+        "gone": "That account is closed or no longer exists.",
+        "stillOwes": "This account still owes money. Settle it first.",
+        "overLimit": "This would take the account over its credit limit.",
+        "overpaid": "That is more than the account owes."
+    },
+    "approval": {
+        "reason": "Reason",
+        "pin": "Manager PIN",
+        "pinHint": "A manager types their PIN here.",
+        "needed": "This needs a manager. Ask one to type their PIN.",
+        "wrongPin": "That PIN is not a manager's. Try again.",
+        "locked": "Too many wrong PINs. Wait 10 minutes or ask a manager.",
+        "noManagers": "No manager has a PIN yet. A manager adds one in Taxes and currency.",
+        "notManager": "That PIN is not a manager's. Ask a manager."
+    },
+    "void": {
+        "close": "Close table",
+        "closed": "Table closed",
+        "title": "Void check",
+        "hint": "Sent items are voided and leave the kitchen screen.",
+        "confirm": "Void check"
+    },
+    "managers": {
+        "title": "Staff PINs",
+        "hint": "A manager's PIN approves voids, refunds, walk-outs and any discount; others approve discounts up to their cap.",
+        "empty": "No manager has a PIN yet.",
+        "name": "Name",
+        "pin": "PIN",
+        "pinHint": "4 to 8 digits.",
+        "pinWeak": "Too easy to guess. Avoid 1234 or 0000.",
+        "add": "Add",
+        "remove": "Remove {name}",
+        "role": "Role",
+        "roles": {
+            "manager": "Manager",
+            "cashier": "Cashier",
+            "waiter": "Waiter",
+            "bar": "Bar"
+        },
+        "pinTaken": "Someone here already has that PIN. Pick another."
+    },
+    "refund": {
+        "title": "Refund",
+        "reopen": "Reopen",
+        "reopenTitle": "Reopen check {ticket}",
+        "reopenHint": "Its money is given back and its items go onto an open check, to change and charge again.",
+        "reopened": "Check reopened. Charge it again when it is ready.",
+        "hint": "Money given back comes off this shift's report.",
+        "amount": "Amount",
+        "method": "Give back as",
+        "whole": "Whole check",
+        "byItem": "By item",
+        "confirm": "Give back",
+        "done": "Refunded {amount}",
+        "notPaid": "Only a paid check can be refunded or reopened.",
+        "tooMuch": "That is more than is left to give back that way.",
+        "lineGone": "That item is not on this check.",
+        "lineTwice": "That item was already refunded.",
+        "paidTitle": "Paid checks",
+        "paidEmpty": "No check paid in this shift yet.",
+        "find": "Ticket number",
+        "search": "Find",
+        "notFound": "No check with that number.",
+        "refunded": "Refunded {amount}",
+        "left": "{amount} can be given back",
+        "nothingLeft": "Everything was given back.",
+        "reopenedBadge": "Reopened",
+        "lastPaid": "Paid earlier: {ticket}, {amount}",
+        "walkoutBadge": "Walked out"
+    },
+    "managerAlert": {
+        "refund": {
+            "unconfirmed": "Refund on {ticket} at {venue} has no manager approval",
+            "refused": "Refund on {ticket} at {venue} was refused"
+        },
+        "reopen": {
+            "unconfirmed": "Reopen of {ticket} at {venue} has no manager approval",
+            "refused": "Reopen of {ticket} at {venue} was refused"
+        },
+        "noTicket": "a check",
+        "amount": "{amount} given back",
+        "by": "taken by {name} with no network",
+        "reason": "reason: {reason}"
+    },
+    "walkout": {
+        "title": "Walked out",
+        "hint": "What is not paid, {amount}, is written off as a loss on the shift report.",
+        "confirm": "Write off",
+        "done": "Written off {amount}",
+        "empty": "Nothing on this check. Close the table instead."
+    },
+    "reasons": {
+        "other": "Other reason",
+        "voidList": "Reasons to void",
+        "compList": "Reasons to comp",
+        "builtIn": "Using the built-in reasons.",
+        "new": "New reason",
+        "remove": "Remove {reason}",
+        "void": {
+            "mistake": "Ordered by mistake",
+            "changedMind": "Changed their mind",
+            "wrongItem": "Wrong item",
+            "tooLong": "Took too long",
+            "kitchen": "Kitchen error"
+        },
+        "comp": {
+            "complaint": "Complaint",
+            "tooLong": "Long wait",
+            "regular": "Regular guest",
+            "birthday": "Birthday",
+            "staff": "Staff meal"
+        },
+        "walkout": {
+            "left": "Left without paying",
+            "cardFailed": "Card declined, left",
+            "disputed": "Refused to pay",
+            "unknown": "Not seen leaving"
+        },
+        "remake": {
+            "sentBack": "Sent back",
+            "dropped": "Dropped",
+            "wrong": "Made wrong",
+            "cold": "Served cold"
+        }
+    },
+    "limits": {
+        "title": "Discount caps",
+        "hint": "How much each role may discount without a manager. Empty means none.",
+        "none": "Needs a manager",
+        "roles": {
+            "waiter": "Waiters",
+            "bar": "Bar",
+            "cashier": "Cashiers"
+        }
+    },
+    "handover": {
+        "title": "Hand over tables",
+        "short": "Hand over",
+        "me": "Me",
+        "whose": "Whose tables?",
+        "none": "No open tables.",
+        "nobody": "No name",
+        "tables": "{count, plural, one {# table} other {# tables}}",
+        "from": "{count, plural, one {# table} other {# tables}} of {name}. Who takes them?",
+        "done": "{count, plural, one {# table} other {# tables}} now with {name}",
+        "back": "Back",
+        "gone": "That person is no longer on staff here."
+    },
+    "print": {
+        "refund": {
+            "title": "REFUND TICKET",
+            "ofTicket": "Refund of ticket",
+            "date": "Date",
+            "by": "Given by",
+            "approvedBy": "Approved by",
+            "unconfirmed": "Pending manager",
+            "reason": "Reason",
+            "amountLine": "Amount given back",
+            "total": "REFUNDED"
+        },
+        "labels": {
+            "subtotal": "Subtotal",
+            "tip": "Tip given",
+            "change": "Change",
+            "voided": "VOID",
+            "taxBase": "{rate} base {base}"
+        },
+        "notFound": "That refund is not on this venue.",
+        "printerGone": "That printer was removed. Pick another one.",
+        "printers": {
+            "title": "Ticket printers",
+            "hint": "Type the address the printer shows on its self-test page (hold the feed button while turning it on).",
+            "empty": "No printer added yet.",
+            "name": "Name",
+            "address": "Address",
+            "addressInvalid": "Use the printer's address on this network, like 192.168.1.50.",
+            "paper": "Paper width",
+            "paperMm": "{mm} mm",
+            "add": "Add a printer",
+            "remove": "Remove {name}",
+            "till": "Printer at the till",
+            "tillNone": "No printer",
+            "problem": "Last seen: {problem}",
+            "station": "Printer for {station}",
+            "stationNone": "Do not print",
+            "backupTitle": "If a printer stops",
+            "backupHint": "Its tickets print on the one chosen here until it answers again.",
+            "backup": "When {name} cannot print, use",
+            "backupNone": "No backup"
+        },
+        "slip": {
+            "printed": "Refund ticket printed",
+            "noPrinter": "No ticket printer chosen for the till. Pick one in the venue settings.",
+            "busy": "The printer has too many tickets waiting. Try again in a moment.",
+            "again": "Print ticket",
+            "failed": "The ticket could not be printed.",
+            "backup": "Printed on the backup printer: the usual one is not answering."
+        },
+        "problems": {
+            "paper-out": "Out of paper",
+            "cover-open": "Cover open",
+            "error": "Printer error",
+            "offline": "Offline",
+            "unreachable": "Not answering",
+            "not-a-printer": "Not a printer"
+        },
+        "order": {
+            "receiptTitle": "SIMPLIFIED INVOICE",
+            "billTitle": "BILL",
+            "ticket": "Ticket",
+            "table": "Table",
+            "covers": "Guests",
+            "waiter": "Served by",
+            "note": "Note",
+            "paidSoFar": "Paid so far",
+            "due": "Still to pay",
+            "discount": "Discount",
+            "rounding": "Rounding",
+            "tax": "VAT {rate}",
+            "total": "TOTAL",
+            "receiptPrinted": "Receipt printed",
+            "billPrinted": "Bill printed",
+            "billAsked": "Bill asked for",
+            "receiptAgain": "Print receipt {ticket}",
+            "pickup": "Order",
+            "takeaway": "TAKEAWAY"
+        },
+        "notPaid": "That check is not paid yet.",
+        "test": {
+            "title": "PRINTER TEST PAGE",
+            "printer": "Printer",
+            "works": "If you can read this, the printer works.",
+            "sample": "Ñ ñ á é í ó ú ü ç € ¿ ¡",
+            "sent": "Test page sent",
+            "button": "Print a test page on {name}",
+            "short": "Test"
+        },
+        "kitchen": {
+            "notPrinted": "Order not printed at {stations}",
+            "notPrintedAny": "The order did not print at the stations",
+            "missing": "The printer chosen for it was removed. Pick another one in the venue settings.",
+            "failed": "The order could not be printed.",
+            "again": "Print again",
+            "backup": "Order for {stations} printed on the backup printer"
+        },
+        "backupSelf": "A printer cannot be its own backup."
+    },
+    "seats": {
+        "label": "Seat",
+        "shared": "Shared",
+        "seat": "Seat {seat}",
+        "short": "S{seat}",
+        "split": "Split by seat",
+        "move": "Seat for {name}",
+        "moveTo": "Move to {seat}"
+    },
+    "courses": {
+        "held": "held",
+        "fired": "{course} fired",
+        "fireNext": "Fire {course}"
+    },
+    "remake": {
+        "ticket": "REMAKE",
+        "badge": "Remake",
+        "line": "Remake {name}",
+        "title": "Remake",
+        "hint": "A new one goes to its station at no charge. The reason is kept on record.",
+        "confirm": "Remake",
+        "done": "{name} sent again",
+        "notSent": "Only a line already sent can be remade."
+    },
+    "lan": {
+        "title": "Addresses",
+        "hint": "Open this address on the device. On the venue network it moves to the local one by itself, so service goes on without internet.",
+        "copy": "Copy",
+        "copied": "Address copied",
+        "reach": {
+            "checking": "Checking",
+            "ok": "Works here",
+            "failed": "Not reached here"
+        },
+        "certHint": "Each device has to trust the venue certificate once: download it on the device and open it.",
+        "cert": "Venue certificate",
+        "internet": "Internet",
+        "local": "Local network"
+    },
+    "calling": {
+        "preparing": "Preparing",
+        "ready": "Ready to collect",
+        "nonePreparing": "Nothing being prepared.",
+        "noneReady": "No orders waiting to be collected.",
+        "collect": "Order {no} collected",
+        "collectHint": "Tap when it has been handed over",
+        "collected": "Order {no} collected."
+    },
+    "takeaway": {
+        "new": "Takeaway",
+        "no": "Takeaway {no}",
+        "readyNo": "Takeaway {no}, ready",
+        "call": "Call",
+        "uncall": "Not ready",
+        "collected": "Collected",
+        "sendPay": "Send and pay",
+        "paidNo": "Takeaway {no}, paid",
+        "paidReadyNo": "Takeaway {no}, paid and ready",
+        "paidTicket": "Paid {amount} - {ticket}",
+        "paidHint": "Paid. Call the number when it is ready.",
+        "paidReadyHint": "Called. Mark it collected when it is handed over.",
+        "receipt": "Print receipt"
+    },
+    "pickup": {
+        "notTakeaway": "This order has no pickup number."
+    },
+    "reservations": {
+        "newBooking": "New booking",
+        "addWaiting": "Add to waitlist",
+        "editTitle": "Edit party",
+        "waitlist": "Waitlist",
+        "today": "Today",
+        "later": "Coming up",
+        "done": "Seated and cancelled",
+        "noneWaiting": "Nobody is waiting.",
+        "noneToday": "No more bookings today.",
+        "noneLater": "No bookings coming up.",
+        "guests": "{count, plural, one {# guest} other {# guests}}",
+        "late": "Late",
+        "waited": "Waiting {count} min",
+        "left": "{count} min left",
+        "over": "{count} min over",
+        "seat": "Seat",
+        "edit": "Edit",
+        "noshow": "{name} did not come",
+        "cancel": "Cancel {name}",
+        "markedNoshow": "{name} marked as a no-show.",
+        "markedCancelled": "{name} cancelled.",
+        "seated": "{name} seated at {table}.",
+        "seatTitle": "Seat {name}, {count, plural, one {# guest} other {# guests}}",
+        "noTables": "No free table right now.",
+        "small": "Only {count} seats",
+        "name": "Name",
+        "party": "Guests",
+        "phone": "Phone",
+        "phoneInvalid": "Digits only, with an optional + first.",
+        "at": "Date and time",
+        "table": "Table",
+        "anyTable": "Any table",
+        "quote": "Quoted wait time",
+        "note": "Note",
+        "notePlaceholder": "Allergies, high chair, terrace...",
+        "status": {
+            "seated": "Seated",
+            "cancelled": "Cancelled",
+            "noshow": "No-show",
+            "booked": "Booked",
+            "waiting": "Waiting"
+        },
+        "gone": "This party is no longer on the list.",
+        "closed": "This party is already seated or cancelled.",
+        "wrongStatus": "That change does not apply to this party.",
+        "tableBusy": "Someone just sat at that table. Pick another."
+    },
+    "allergy": {
+        "button": "Allergies",
+        "title": "Guest allergies",
+        "hint": "Mark what someone at this table cannot eat. The kitchen sees it on every order.",
+        "banner": "Allergy: {list}",
+        "contains": "Contains {list}",
+        "ticket": "ALLERGY: {list}",
+        "change": "Change",
+        "save": "Save",
+        "cancel": "Cancel"
+    },
+    "receipt": {
+        "scan": "Scan for your receipt",
+        "title": "Your receipt",
+        "print": "Print",
+        "goneTitle": "Receipt not found",
+        "gone": "This link does not open a receipt. Ask the staff for a new one.",
+        "slowTitle": "Too many tries",
+        "slow": "Wait a minute and open the link again.",
+        "qr": "Receipt QR",
+        "qrTitle": "Receipt on the phone",
+        "qrTitleNo": "Receipt {ticket} on the phone",
+        "qrHint": "The customer scans this to keep the receipt.",
+        "copy": "Copy",
+        "copied": "Link copied",
+        "linkFailed": "The receipt link could not be made."
+    },
+    "display": {
+        "screen": "Screen {no}",
+        "screenLabel": "Screen number",
+        "welcome": "Welcome",
+        "toPay": "To pay now",
+        "total": "Total",
+        "paidSoFar": "Paid so far",
+        "thanks": "Thank you",
+        "paid": "Paid {amount}",
+        "change": "Your change",
+        "scan": "Scan for your receipt",
+        "tillScreen": "Customer screen",
+        "tillOff": "Off"
+    },
+    "overview": {
+        "label": "Service",
+        "hint": "Open tables, covers and what is waiting at the pass.",
+        "busy": "In service",
+        "quiet": "Quiet",
+        "open": "Open tables",
+        "covers": "Covers",
+        "waiting": "At the pass"
+    },
+    "automation": {
+        "productGone": "That product or venue is not on the menu any more",
+        "notAnOrder": "That is not an order id",
+        "orderGone": "There is no order with that id"
+    },
+    "chat": {
+        "tableWhich": "Say which table: /table 4",
+        "tableUnknown": "There is no table called {name}",
+        "tableFree": "{name} is free",
+        "tableOpen": "{name}: {covers} covers, {total} so far, served by {waiter}"
     }
 }

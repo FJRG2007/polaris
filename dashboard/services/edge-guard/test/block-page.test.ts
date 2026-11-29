@@ -135,4 +135,15 @@ describe("sendBlocked", () => {
         const reference = /Reference ID: (\S+)/.exec(written.body)?.[1] ?? "";
         expect(blockLog.find(reference)).toMatchObject({ reason: "rule: test", ip: "203.0.113.9" });
     });
+
+    it("links another account for an account cause, and only for one", () => {
+        const link = "https://polaris/oauth/switch?redirect=https%3A%2F%2Fapp.example.com%2F";
+        const account = capture();
+        sendBlocked(account.res, { accept: HTML, cause: "account_not_admitted", switchAccount: link });
+        expect(account.written.body).toContain(`href="${link}">Switch account</a>`);
+
+        const banned = capture();
+        sendBlocked(banned.res, { accept: HTML, cause: "ip_banned", switchAccount: link });
+        expect(banned.written.body).not.toContain("Switch account");
+    });
 });

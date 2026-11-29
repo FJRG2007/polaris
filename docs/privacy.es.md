@@ -22,6 +22,24 @@ La app de Android, cuando se instaló desde una descarga y no desde una tienda,
 pregunta a GitHub si hay una versión nueva. Esa consulta no lleva datos
 personales. Una copia instalada desde Google Play nunca la hace.
 
+## Chats cifrados
+
+Cuando el servidor tiene activado el cifrado de extremo a extremo, los mensajes
+directos, los grupos y los canales privados se sellan para que solo las personas
+de la conversación puedan leerlos. El
+servidor los guarda sellados y no puede abrirlos, ni tampoco quien lo administra
+ni los administradores de tu organización. No hay recuperación por parte de un
+administrador ni de la organización.
+
+Tu clave de chat se abre en un dispositivo nuevo con tu contraseña o tu llave de
+acceso, o desde un dispositivo que ya la tenga. Si olvidas la contraseña y
+pierdes todos los dispositivos, la única vuelta es tu kit de recuperación: un
+código que creas en Cuenta > Seguridad, que se muestra una sola vez y que
+imprimes, descargas o guardas en un gestor de contraseñas. El servidor solo
+guarda tu clave sellada con ese código; el código nunca se envía. Crear un kit
+nuevo hace que el código anterior deje de funcionar. Sin el código, un
+dispositivo o tu contraseña, nadie puede recuperar el historial cifrado.
+
 ## Qué se queda en el móvil
 
 La dirección de cada servidor que añades, su nombre y la sesión que te mantiene

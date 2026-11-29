@@ -150,6 +150,12 @@ pub struct Screen {
     pub mode: DisplayMode,
     pub brightness: u8,
     pub knobs: [Knob; 4],
+    /// What each lit button runs, by name, for the action zone under the
+    /// knobs (Stream Control's); empty for a button with nothing or with an
+    /// action nobody has named. All empty: no action zone.
+    pub buttons: [String; 4],
+    /// The icon beside each button's name, for the actions that have one.
+    pub button_icons: [Option<Glyph>; 4],
     /// The language its words are drawn in.
     pub locale: Locale,
     /// The call `Call` mode shows; with none it shows the knobs.
@@ -158,6 +164,8 @@ pub struct Screen {
     pub playing: Option<NowPlaying>,
     /// The idle page, shown instead of `mode`'s while it is set.
     pub idle: Option<Idle>,
+    /// How it looks: colours, label size and pictures.
+    pub theme: std::sync::Arc<Theme>,
 }
 
 impl Screen {
@@ -167,11 +175,238 @@ impl Screen {
 }
 
 static LATEST: Mutex<Option<Screen>> = Mutex::new(None);
+/// Counts the pages posted that differ from the one before.
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Hands the newest page to whichever session draws it.
 pub fn post(screen: Screen) {
     if let Ok(mut latest) = LATEST.lock() {
+        if latest.as_ref() != Some(&screen) {
+            GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         *latest = Some(screen);
+    }
+}
+
+/// Changes each time a different page is posted: a follower redraws only then.
+pub fn generation() -> u64 {
+    GENERATION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The newest page exactly as the panel shows it, as a `data:image/png`
+/// URL: drawn by [`render`] and put through the panel's palette, so the
+/// plugin's page shows what the device shows. `None` before the first page
+/// and while the screen is off.
+pub fn latest_png() -> Option<String> {
+    use base64::Engine as _;
+    let frame = render(&latest()?)?;
+    Some(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(frame.png()?)
+    ))
+}
+
+/// A small icon drawn beside an action's name in the action zone, stroked
+/// from lines and arcs on a 24-unit grid (the shape of the page's own
+/// icons), so it stays sharp at any size the screen asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glyph {
+    Mic,
+    Deafen,
+    Camera,
+    Share,
+    Hangup,
+    /// A speaker with a cross: mute all, mute some, hold to mute.
+    SpeakerOff,
+    /// Headphones: solo.
+    Solo,
+    /// A slider: a preset volume.
+    Slider,
+    /// Two sheets: the other page.
+    Pages,
+    Play,
+    Next,
+    Previous,
+    /// A filled dot: recording.
+    Record,
+    /// A dot with waves: going live.
+    Live,
+    /// A frame: a scene.
+    Scene,
+    /// A bolt: one of the app's custom actions.
+    Custom,
+    /// An arrow out of a box: a launcher entry.
+    Launch,
+}
+
+/// One stroke of a [`Glyph`], in grid units.
+enum Stroke {
+    /// From, to, width.
+    Line(f32, f32, f32, f32, f32),
+    /// Centre, radius, from and to angle (radians, clockwise from +x as the
+    /// screen's y grows down), width.
+    Arc(f32, f32, f32, f32, f32, f32),
+}
+
+impl Glyph {
+    fn strokes(self) -> Vec<Stroke> {
+        use std::f32::consts::PI;
+        use Stroke::{Arc, Line};
+        match self {
+            Glyph::Mic => vec![
+                Line(12.0, 5.5, 12.0, 11.0, 6.0),
+                Arc(12.0, 11.0, 6.5, 0.0, PI, 2.0),
+                Line(12.0, 17.5, 12.0, 21.0, 2.0),
+                Line(8.5, 21.0, 15.5, 21.0, 2.0),
+            ],
+            Glyph::Deafen => vec![
+                Arc(12.0, 13.0, 8.0, PI, 2.0 * PI, 2.0),
+                Line(5.0, 14.5, 5.0, 19.0, 4.0),
+                Line(19.0, 14.5, 19.0, 19.0, 4.0),
+            ],
+            Glyph::Camera => vec![
+                Line(3.0, 7.0, 15.0, 7.0, 2.0),
+                Line(15.0, 7.0, 15.0, 17.0, 2.0),
+                Line(15.0, 17.0, 3.0, 17.0, 2.0),
+                Line(3.0, 17.0, 3.0, 7.0, 2.0),
+                Line(15.0, 11.0, 21.0, 8.0, 2.0),
+                Line(21.0, 8.0, 21.0, 16.0, 2.0),
+                Line(21.0, 16.0, 15.0, 13.0, 2.0),
+            ],
+            Glyph::Share => vec![
+                Line(3.0, 4.0, 21.0, 4.0, 2.0),
+                Line(21.0, 4.0, 21.0, 16.0, 2.0),
+                Line(21.0, 16.0, 3.0, 16.0, 2.0),
+                Line(3.0, 16.0, 3.0, 4.0, 2.0),
+                Line(12.0, 16.0, 12.0, 20.0, 2.0),
+                Line(8.0, 20.0, 16.0, 20.0, 2.0),
+                Line(12.0, 13.0, 12.0, 7.5, 2.0),
+                Line(9.0, 10.0, 12.0, 7.0, 2.0),
+                Line(15.0, 10.0, 12.0, 7.0, 2.0),
+            ],
+            Glyph::Hangup => vec![
+                Arc(12.0, 17.0, 9.0, 1.15 * PI, 1.85 * PI, 3.0),
+                Line(4.0, 13.5, 5.5, 17.0, 4.0),
+                Line(20.0, 13.5, 18.5, 17.0, 4.0),
+            ],
+            Glyph::SpeakerOff => vec![
+                Line(3.0, 9.0, 7.0, 9.0, 2.0),
+                Line(3.0, 9.0, 3.0, 15.0, 2.0),
+                Line(3.0, 15.0, 7.0, 15.0, 2.0),
+                Line(7.0, 9.0, 12.0, 4.0, 2.0),
+                Line(12.0, 4.0, 12.0, 20.0, 2.0),
+                Line(7.0, 15.0, 12.0, 20.0, 2.0),
+                Line(15.0, 9.0, 21.0, 15.0, 2.0),
+                Line(21.0, 9.0, 15.0, 15.0, 2.0),
+            ],
+            Glyph::Solo => vec![
+                Arc(12.0, 13.0, 8.0, PI, 2.0 * PI, 2.0),
+                Line(4.0, 13.0, 4.0, 19.0, 2.0),
+                Line(20.0, 13.0, 20.0, 19.0, 2.0),
+                Line(5.5, 15.0, 5.5, 19.5, 3.0),
+                Line(18.5, 15.0, 18.5, 19.5, 3.0),
+            ],
+            Glyph::Slider => vec![
+                Line(4.0, 12.0, 20.0, 12.0, 2.0),
+                Line(14.0, 7.0, 14.0, 17.0, 4.0),
+            ],
+            Glyph::Pages => vec![
+                Line(7.0, 3.0, 19.0, 3.0, 2.0),
+                Line(19.0, 3.0, 19.0, 17.0, 2.0),
+                Line(4.0, 7.0, 15.0, 7.0, 2.0),
+                Line(15.0, 7.0, 15.0, 21.0, 2.0),
+                Line(15.0, 21.0, 4.0, 21.0, 2.0),
+                Line(4.0, 21.0, 4.0, 7.0, 2.0),
+            ],
+            Glyph::Play => vec![
+                Line(7.0, 5.0, 7.0, 19.0, 2.0),
+                Line(7.0, 5.0, 19.0, 12.0, 2.0),
+                Line(7.0, 19.0, 19.0, 12.0, 2.0),
+                Line(9.0, 9.0, 9.0, 15.0, 3.0),
+            ],
+            Glyph::Next => vec![
+                Line(5.0, 5.0, 15.0, 12.0, 2.0),
+                Line(5.0, 19.0, 15.0, 12.0, 2.0),
+                Line(5.0, 5.0, 5.0, 19.0, 2.0),
+                Line(19.0, 5.0, 19.0, 19.0, 2.0),
+            ],
+            Glyph::Previous => vec![
+                Line(19.0, 5.0, 9.0, 12.0, 2.0),
+                Line(19.0, 19.0, 9.0, 12.0, 2.0),
+                Line(19.0, 5.0, 19.0, 19.0, 2.0),
+                Line(5.0, 5.0, 5.0, 19.0, 2.0),
+            ],
+            Glyph::Record => vec![Arc(12.0, 12.0, 3.5, 0.0, 2.0 * PI, 7.0)],
+            Glyph::Live => vec![
+                Arc(12.0, 12.0, 1.5, 0.0, 2.0 * PI, 3.0),
+                Arc(12.0, 12.0, 5.5, 0.75 * PI, 1.25 * PI, 2.0),
+                Arc(12.0, 12.0, 5.5, -0.25 * PI, 0.25 * PI, 2.0),
+                Arc(12.0, 12.0, 9.5, 0.75 * PI, 1.25 * PI, 2.0),
+                Arc(12.0, 12.0, 9.5, -0.25 * PI, 0.25 * PI, 2.0),
+            ],
+            Glyph::Scene => vec![
+                Line(3.0, 5.0, 21.0, 5.0, 2.0),
+                Line(21.0, 5.0, 21.0, 19.0, 2.0),
+                Line(21.0, 19.0, 3.0, 19.0, 2.0),
+                Line(3.0, 19.0, 3.0, 5.0, 2.0),
+                Line(6.0, 16.0, 10.0, 11.0, 2.0),
+                Line(10.0, 11.0, 13.0, 14.0, 2.0),
+                Line(13.0, 14.0, 16.0, 10.0, 2.0),
+                Line(16.0, 10.0, 18.0, 16.0, 2.0),
+            ],
+            Glyph::Custom => vec![
+                Line(14.0, 2.5, 6.0, 13.5, 2.0),
+                Line(6.0, 13.5, 13.0, 13.5, 2.0),
+                Line(13.0, 13.5, 10.0, 21.5, 2.0),
+                Line(10.0, 21.5, 18.0, 10.5, 2.0),
+                Line(18.0, 10.5, 11.0, 10.5, 2.0),
+                Line(11.0, 10.5, 14.0, 2.5, 2.0),
+            ],
+            Glyph::Launch => vec![
+                Line(10.0, 5.0, 4.0, 5.0, 2.0),
+                Line(4.0, 5.0, 4.0, 20.0, 2.0),
+                Line(4.0, 20.0, 19.0, 20.0, 2.0),
+                Line(19.0, 20.0, 19.0, 14.0, 2.0),
+                Line(11.0, 13.0, 20.0, 4.0, 2.0),
+                Line(14.0, 4.0, 20.0, 4.0, 2.0),
+                Line(20.0, 4.0, 20.0, 10.0, 2.0),
+            ],
+        }
+    }
+}
+
+/// How far `(x, y)` is from the stroke's centre line, and the stroke's width, in grid units.
+fn stroke_distance(stroke: &Stroke, x: f32, y: f32) -> (f32, f32) {
+    match *stroke {
+        Stroke::Line(x1, y1, x2, y2, width) => {
+            let (dx, dy) = (x2 - x1, y2 - y1);
+            let length = dx * dx + dy * dy;
+            let t = if length == 0.0 {
+                0.0
+            } else {
+                (((x - x1) * dx + (y - y1) * dy) / length).clamp(0.0, 1.0)
+            };
+            let (px, py) = (x1 + t * dx - x, y1 + t * dy - y);
+            ((px * px + py * py).sqrt(), width)
+        }
+        Stroke::Arc(cx, cy, radius, from, to, width) => {
+            let mut angle = (y - cy).atan2(x - cx);
+            if angle < from {
+                angle += 2.0 * std::f32::consts::PI;
+            }
+            if angle >= from && angle <= to {
+                (
+                    (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - radius).abs(),
+                    width,
+                )
+            } else {
+                let end = |a: f32| {
+                    let (ex, ey) = (cx + radius * a.cos(), cy + radius * a.sin());
+                    ((ex - x).powi(2) + (ey - y).powi(2)).sqrt()
+                };
+                (end(from).min(end(to)), width)
+            }
+        }
     }
 }
 
@@ -180,117 +415,41 @@ pub fn latest() -> Option<Screen> {
     LATEST.lock().ok().and_then(|latest| latest.clone())
 }
 
-const BACKGROUND: u8 = 0;
-const TEXT: u8 = 1;
-const DIM: u8 = 2;
-const TRACK: u8 = 3;
-const FILL: u8 = 4;
-const MUTED: u8 = 5;
-const DIVIDER: u8 = 6;
+use crate::theme::{self, Theme};
 
-/// The page's colours as RGB, by palette index.
-const COLORS: [(u8, u8, u8); 7] = [
-    (16, 18, 22),
-    (240, 242, 245),
-    (140, 146, 156),
-    (48, 52, 60),
-    (64, 150, 255),
-    (235, 80, 80),
-    (36, 40, 46),
-];
+const BACKGROUND: u8 = theme::BACKGROUND as u8;
+const TEXT: u8 = theme::TEXT as u8;
+const DIM: u8 = theme::DIM as u8;
+const TRACK: u8 = theme::TRACK as u8;
+const FILL: u8 = theme::FILL as u8;
+const MUTED: u8 = theme::MUTED as u8;
 
-fn palette() -> [u16; PALETTE_COLORS] {
-    let mut palette = [0u16; PALETTE_COLORS];
-    for (entry, (red, green, blue)) in palette.iter_mut().zip(COLORS) {
-        *entry = display::rgb565(red, green, blue);
-    }
-    palette
+/// The page's letters: Roboto Medium (SIL Open Font License 1.1,
+/// `assets/Roboto-LICENSE.txt`), drawn from its outlines at the size each
+/// line asks for, with smooth edges, instead of a 5x7 bitmap blown up into
+/// blocks.
+static FONT_DATA: &[u8] = include_bytes!("../assets/Roboto-Medium.ttf");
+
+fn font() -> &'static ab_glyph::FontRef<'static> {
+    static FONT: std::sync::OnceLock<ab_glyph::FontRef<'static>> = std::sync::OnceLock::new();
+    FONT.get_or_init(|| {
+        ab_glyph::FontRef::try_from_slice(FONT_DATA).expect("the bundled font reads")
+    })
 }
 
-/// Rows above a letter's body, where an accent goes.
-const ACCENT_ROWS: usize = 2;
-/// A glyph's height in font dots: the accent rows, then a 5x7 body.
-const GLYPH_ROWS: usize = ACCENT_ROWS + 7;
-
-/// A 5x7 letter body, one row per byte, bit 4 the leftmost column.
-fn body(c: char) -> [u8; 7] {
-    match c {
-        '0' => [0x0e, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0e],
-        '1' => [0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e],
-        '2' => [0x0e, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1f],
-        '3' => [0x1f, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0e],
-        '4' => [0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02, 0x02],
-        '5' => [0x1f, 0x10, 0x1e, 0x01, 0x01, 0x11, 0x0e],
-        '6' => [0x06, 0x08, 0x10, 0x1e, 0x11, 0x11, 0x0e],
-        '7' => [0x1f, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
-        '8' => [0x0e, 0x11, 0x11, 0x0e, 0x11, 0x11, 0x0e],
-        '9' => [0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c],
-        'A' => [0x0e, 0x11, 0x11, 0x11, 0x1f, 0x11, 0x11],
-        'B' => [0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e],
-        'C' => [0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e],
-        'D' => [0x1c, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1c],
-        'E' => [0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f],
-        'F' => [0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10],
-        'G' => [0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f],
-        'H' => [0x11, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11],
-        'I' => [0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e],
-        'J' => [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0c],
-        'K' => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
-        'L' => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f],
-        'M' => [0x11, 0x1b, 0x15, 0x15, 0x11, 0x11, 0x11],
-        'N' => [0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11],
-        'O' => [0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e],
-        'P' => [0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10],
-        'Q' => [0x0e, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0d],
-        'R' => [0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11],
-        'S' => [0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e],
-        'T' => [0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
-        'U' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e],
-        'V' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0a, 0x04],
-        'W' => [0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0a],
-        'X' => [0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11],
-        'Y' => [0x11, 0x11, 0x11, 0x0a, 0x04, 0x04, 0x04],
-        'Z' => [0x1f, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1f],
-        '%' => [0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03],
-        '-' => [0x00, 0x00, 0x00, 0x1f, 0x00, 0x00, 0x00],
-        '+' => [0x00, 0x04, 0x04, 0x1f, 0x04, 0x04, 0x00],
-        '.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x0c, 0x0c],
-        ':' => [0x00, 0x0c, 0x0c, 0x00, 0x0c, 0x0c, 0x00],
-        '/' => [0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x00],
-        '&' => [0x0c, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0d],
-        '\'' => [0x0c, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00],
-        '(' => [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02],
-        ')' => [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08],
-        '_' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1f],
-        '!' => [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04],
-        '?' => [0x0e, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04],
-        '¡' => [0x04, 0x00, 0x04, 0x04, 0x04, 0x04, 0x04],
-        '¿' => [0x04, 0x00, 0x04, 0x08, 0x10, 0x11, 0x0e],
-        ',' => [0x00, 0x00, 0x00, 0x00, 0x0c, 0x04, 0x08],
-        '"' => [0x0a, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00],
-        '#' => [0x0a, 0x1f, 0x0a, 0x0a, 0x1f, 0x0a, 0x00],
-        ' ' => [0; 7],
-        // Anything the font has no letter for: a hollow box.
-        _ => [0x1f, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1f],
-    }
-}
-
-/// A letter with its accent: the accent rows, then the body.
-fn glyph(c: char) -> [u8; GLYPH_ROWS] {
-    let (base, accent) = match c {
-        'Á' => ('A', [0x02, 0x04]),
-        'É' => ('E', [0x02, 0x04]),
-        'Í' => ('I', [0x02, 0x04]),
-        'Ó' => ('O', [0x02, 0x04]),
-        'Ú' => ('U', [0x02, 0x04]),
-        'Ñ' => ('N', [0x0d, 0x16]),
-        'Ü' => ('U', [0x00, 0x0a]),
-        other => (other, [0, 0]),
-    };
-    let mut rows = [0u8; GLYPH_ROWS];
-    rows[..ACCENT_ROWS].copy_from_slice(&accent);
-    rows[ACCENT_ROWS..].copy_from_slice(&body(base));
-    rows
+/// Pixels per em for a capital letter `cap` pixels tall.
+fn em_for_cap(cap: f32) -> f32 {
+    use ab_glyph::Font;
+    static RATIO: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    let ratio = *RATIO.get_or_init(|| {
+        let font = font();
+        let glyph = font.glyph_id('H').with_scale(1000.0);
+        font.outline_glyph(glyph)
+            .map(|outline| outline.px_bounds().height() / 1000.0)
+            .filter(|ratio| *ratio > 0.1)
+            .unwrap_or(0.711)
+    });
+    cap / ratio
 }
 
 /// The text as the font can draw it: upper case; the Spanish accents kept
@@ -313,15 +472,58 @@ fn printable(text: &str) -> Vec<char> {
         .collect()
 }
 
-struct Canvas {
-    pixels: Vec<u8>,
+/// A page being drawn, in full colour at the panel's own 480x272: letters
+/// and pictures are blended here and only the finished page is put into
+/// the palette ([`Canvas::finish`]).
+struct Canvas<'a> {
+    pixels: Vec<(u8, u8, u8)>,
+    theme: &'a Theme,
 }
 
-impl Canvas {
-    fn rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: u8) {
+impl<'a> Canvas<'a> {
+    /// A page of the theme's background colour, or its picture.
+    fn new(theme: &'a Theme) -> Self {
+        let pixels = match &theme.background {
+            Some(picture) => picture
+                .rgba
+                .chunks_exact(4)
+                .map(|pixel| (pixel[0], pixel[1], pixel[2]))
+                .collect(),
+            None => vec![theme.colors[usize::from(BACKGROUND)]; WIDTH * HEIGHT],
+        };
+        Self { pixels, theme }
+    }
+
+    fn color(&self, role: u8) -> (u8, u8, u8) {
+        self.theme.colors[usize::from(role) % theme::ROLES]
+    }
+
+    fn rect(&mut self, x: usize, y: usize, width: usize, height: usize, role: u8) {
+        let color = self.color(role);
         for row in y.min(HEIGHT)..(y + height).min(HEIGHT) {
             let start = row * WIDTH;
             self.pixels[start + x.min(WIDTH)..start + (x + width).min(WIDTH)].fill(color);
+        }
+    }
+
+    fn rgb_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: (u8, u8, u8)) {
+        for row in y.min(HEIGHT)..(y + height).min(HEIGHT) {
+            let start = row * WIDTH;
+            self.pixels[start + x.min(WIDTH)..start + (x + width).min(WIDTH)].fill(color);
+        }
+    }
+
+    /// `picture` with its top-left corner at `(left, top)`, over what is there.
+    fn picture(&mut self, picture: &theme::Picture, left: usize, top: usize) {
+        for y in 0..picture.height.min(HEIGHT.saturating_sub(top)) {
+            let row = (top + y) * WIDTH;
+            for x in 0..picture.width.min(WIDTH.saturating_sub(left)) {
+                let at = (y * picture.width + x) * 4;
+                let source = &picture.rgba[at..at + 4];
+                let under = self.pixels[row + left + x];
+                self.pixels[row + left + x] =
+                    theme::mix(under, (source[0], source[1], source[2]), source[3]);
+            }
         }
     }
 
@@ -337,32 +539,144 @@ impl Canvas {
         chars
     }
 
-    /// Text from `left`, its letters' tops at `y` (accents sit above), at
-    /// `scale` pixels per font dot, cut to `max` characters.
-    fn text_at(&mut self, text: &str, left: usize, y: usize, scale: usize, max: usize, color: u8) {
-        let advance = 6 * scale;
-        let top = y.saturating_sub(ACCENT_ROWS * scale);
-        for (index, c) in Self::fit(text, max).iter().enumerate() {
-            for (row, bits) in glyph(*c).iter().enumerate() {
-                for column in 0..5 {
-                    if bits & (0x10 >> column) != 0 {
-                        let x = left + index * advance + column * scale;
-                        self.rect(x, top + row * scale, scale, scale, color);
-                    }
+    /// `chars` with capitals `cap` pixels tall, placed from x = 0 on the
+    /// baseline, and how wide they are.
+    fn layout(chars: &[char], cap: usize) -> (Vec<ab_glyph::Glyph>, f32) {
+        use ab_glyph::{Font, ScaleFont};
+        let font = font();
+        let scaled = font.as_scaled(em_for_cap(cap as f32));
+        let mut glyphs = Vec::with_capacity(chars.len());
+        let mut caret = 0.0f32;
+        let mut previous: Option<ab_glyph::GlyphId> = None;
+        for c in chars {
+            let id = font.glyph_id(*c);
+            if let Some(previous) = previous {
+                caret += scaled.kern(previous, id);
+            }
+            glyphs.push(id.with_scale_and_position(scaled.scale(), ab_glyph::point(caret, 0.0)));
+            caret += scaled.h_advance(id);
+            previous = Some(id);
+        }
+        (glyphs, caret)
+    }
+
+    /// How wide `text` is drawn at `scale` ([`Canvas::text_at`]), cut to `max` characters.
+    fn width(text: &str, scale: usize, max: usize) -> usize {
+        Self::layout(&Self::fit(text, max), 7 * scale).1.ceil() as usize
+    }
+
+    /// Text from `left`, its capitals' tops at `y` (accents sit above),
+    /// `cap` pixels tall, cut to `max` characters.
+    fn draw_text(&mut self, text: &str, left: usize, y: usize, cap: usize, max: usize, role: u8) {
+        use ab_glyph::Font;
+        let color = self.color(role);
+        let baseline = (y + cap) as f32;
+        let (glyphs, _) = Self::layout(&Self::fit(text, max), cap);
+        for mut glyph in glyphs {
+            glyph.position.x += left as f32;
+            glyph.position.y = baseline;
+            let Some(outline) = font().outline_glyph(glyph) else {
+                continue;
+            };
+            let bounds = outline.px_bounds();
+            let pixels = &mut self.pixels;
+            outline.draw(|gx, gy, coverage| {
+                let x = bounds.min.x as i64 + i64::from(gx);
+                let y = bounds.min.y as i64 + i64::from(gy);
+                if x < 0 || y < 0 || x as usize >= WIDTH || y as usize >= HEIGHT {
+                    return;
+                }
+                let at = y as usize * WIDTH + x as usize;
+                let amount = (coverage.clamp(0.0, 1.0) * 255.0).round() as u8;
+                pixels[at] = theme::mix(pixels[at], color, amount);
+            });
+        }
+    }
+
+    /// Text from `left`, its capitals' tops at `y`, `7 * scale` pixels tall
+    /// (the old 5x7 font's body at that scale, so every line keeps its
+    /// place), cut to `max` characters.
+    fn text_at(&mut self, text: &str, left: usize, y: usize, scale: usize, max: usize, role: u8) {
+        self.draw_text(text, left, y, 7 * scale, max, role);
+    }
+
+    /// Text centred on `center`, capitals `cap` pixels tall.
+    /// `glyph` in a `size`-pixel square from `(left, top)`, with smooth edges.
+    fn glyph(&mut self, glyph: Glyph, left: usize, top: usize, size: usize, role: u8) {
+        let color = self.color(role);
+        let strokes = glyph.strokes();
+        let unit = 24.0 / size as f32;
+        for row in 0..size.min(HEIGHT.saturating_sub(top)) {
+            for column in 0..size.min(WIDTH.saturating_sub(left)) {
+                let (x, y) = ((column as f32 + 0.5) * unit, (row as f32 + 0.5) * unit);
+                let coverage = strokes
+                    .iter()
+                    .map(|stroke| {
+                        let (distance, width) = stroke_distance(stroke, x, y);
+                        ((width / 2.0 - distance) / unit + 0.5).clamp(0.0, 1.0)
+                    })
+                    .fold(0.0f32, f32::max);
+                if coverage > 0.0 {
+                    let at = (top + row) * WIDTH + left + column;
+                    let amount = (coverage * 255.0).round() as u8;
+                    self.pixels[at] = theme::mix(self.pixels[at], color, amount);
                 }
             }
         }
     }
 
+    /// An action's name centred on `center`, after its icon when it has one.
+    fn action(
+        &mut self,
+        name: &str,
+        icon: Option<Glyph>,
+        center: usize,
+        y: usize,
+        cap: usize,
+        max: usize,
+    ) {
+        let Some(icon) = icon else {
+            self.text_cap(name, center, y, cap, max, TEXT);
+            return;
+        };
+        let side = cap + 6;
+        let gap = 4;
+        let text = if name.is_empty() {
+            0
+        } else {
+            Self::layout(&Self::fit(name, max), cap).1.ceil() as usize
+        };
+        let whole = side + if text == 0 { 0 } else { gap + text };
+        let left = center.saturating_sub(whole / 2);
+        self.glyph(icon, left, y.saturating_sub(3), side, TEXT);
+        if text > 0 {
+            self.draw_text(name, left + side + gap, y, cap, max, TEXT);
+        }
+    }
+
+    fn text_cap(&mut self, text: &str, center: usize, y: usize, cap: usize, max: usize, role: u8) {
+        let width = Self::layout(&Self::fit(text, max), cap).1.ceil() as usize;
+        self.draw_text(text, center.saturating_sub(width / 2), y, cap, max, role);
+    }
+
     /// Text centred on `center`, otherwise as [`Canvas::text_at`].
-    fn text(&mut self, text: &str, center: usize, y: usize, scale: usize, max: usize, color: u8) {
-        let count = Self::fit(text, max).len();
-        let width = (count * 6 * scale).saturating_sub(scale);
-        let left = center.saturating_sub(width / 2);
-        self.text_at(text, left, y, scale, max, color);
+    fn text(&mut self, text: &str, center: usize, y: usize, scale: usize, max: usize, role: u8) {
+        self.text_cap(text, center, y, 7 * scale, max, role);
+    }
+
+    /// The page in the theme's palette.
+    fn finish(self) -> IndexedFrame {
+        let theme = self.theme;
+        IndexedFrame {
+            palette: theme.palette,
+            pixels: self
+                .pixels
+                .iter()
+                .map(|color| theme.index_of(*color))
+                .collect(),
+        }
     }
 }
-
 /// Column width: one column under each knob.
 const COLUMN: usize = WIDTH / 4;
 const LABEL_Y: usize = 18;
@@ -380,37 +694,68 @@ pub fn render(screen: &Screen) -> Option<IndexedFrame> {
     if screen.is_off() {
         return None;
     }
-    let mut canvas = Canvas {
-        pixels: vec![BACKGROUND; WIDTH * HEIGHT],
-    };
+    let mut canvas = Canvas::new(&screen.theme);
     if let Some(idle) = &screen.idle {
         idle_page(&mut canvas, idle);
-        return Some(IndexedFrame {
-            palette: palette(),
-            pixels: canvas.pixels,
-        });
+        return Some(canvas.finish());
     }
     match (screen.mode, &screen.call, &screen.playing) {
         (DisplayMode::Call, Some(call), _) => call_page(&mut canvas, call, screen.locale),
         (DisplayMode::NowPlaying, _, Some(playing)) => {
             playing_page(&mut canvas, playing, screen.locale)
         }
-        _ => mixer_page(&mut canvas, &screen.knobs),
+        _ => mixer_page(
+            &mut canvas,
+            &screen.knobs,
+            &screen.buttons,
+            &screen.button_icons,
+        ),
     }
-    Some(IndexedFrame {
-        palette: palette(),
-        pixels: canvas.pixels,
-    })
+    Some(canvas.finish())
 }
 
-fn mixer_page(canvas: &mut Canvas, knobs: &[Knob; 4]) {
+/// The action zone's height at the bottom of the knobs page, when it has one.
+const ACTION_ZONE: usize = 34;
+/// The action names' cap height: small, as under Stream Control's knobs.
+const ACTION_CAP: usize = 10;
+
+fn mixer_page(
+    canvas: &mut Canvas<'_>,
+    knobs: &[Knob; 4],
+    buttons: &[String; 4],
+    icons: &[Option<Glyph>; 4],
+) {
+    // The bars give up the bottom of the screen to the four buttons' names
+    // only when one of them has a name or an icon to show.
+    let zone =
+        buttons.iter().any(|name| !name.trim().is_empty()) || icons.iter().any(Option::is_some);
+    let bar_height = if zone {
+        BAR_HEIGHT - ACTION_ZONE
+    } else {
+        BAR_HEIGHT
+    };
     for (index, knob) in knobs.iter().enumerate() {
         let left = index * COLUMN;
         let center = left + COLUMN / 2;
-        if index > 0 {
-            canvas.rect(left, 12, 1, HEIGHT - 24, DIVIDER);
-        }
-        canvas.text(&knob.label, center, LABEL_Y, 2, 9, TEXT);
+        // A knob's picture takes the top of its column; its name then moves
+        // under the value, into the room above the bar.
+        let theme = canvas.theme;
+        let cap = theme.label_size.cap_height();
+        let picture = if knob.muted {
+            theme.knob_off_images[index]
+                .as_ref()
+                .or(theme.knob_images[index].as_ref())
+        } else {
+            theme.knob_images[index].as_ref()
+        };
+        let label_top = match picture {
+            Some(picture) => {
+                canvas.picture(picture, center - theme::KNOB_IMAGE_SIDE / 2, 6);
+                VALUE_Y + 34
+            }
+            None => (LABEL_Y + 7).saturating_sub(cap / 2),
+        };
+        canvas.text_cap(&knob.label, center, label_top, cap, 9, TEXT);
         let (value, color) = match knob.volume {
             None => ("-".to_owned(), DIM),
             Some(volume) if knob.muted => (format!("{volume}%"), MUTED),
@@ -418,17 +763,49 @@ fn mixer_page(canvas: &mut Canvas, knobs: &[Knob; 4]) {
         };
         canvas.text(&value, center, VALUE_Y, 4, 4, color);
         let bar_left = center - BAR_WIDTH / 2;
-        canvas.rect(bar_left, BAR_TOP, BAR_WIDTH, BAR_HEIGHT, TRACK);
+        canvas.rect(bar_left, BAR_TOP, BAR_WIDTH, bar_height, TRACK);
         if let Some(volume) = knob.volume {
-            let filled = BAR_HEIGHT * usize::from(volume.min(100)) / 100;
-            let fill = if knob.muted { MUTED } else { FILL };
-            canvas.rect(
-                bar_left,
-                BAR_TOP + BAR_HEIGHT - filled,
-                BAR_WIDTH,
-                filled,
-                fill,
-            );
+            let filled = bar_height * usize::from(volume.min(100)) / 100;
+            if knob.muted || theme.gradient.is_empty() {
+                let fill = if knob.muted { MUTED } else { FILL };
+                canvas.rect(
+                    bar_left,
+                    BAR_TOP + bar_height - filled,
+                    BAR_WIDTH,
+                    filled,
+                    fill,
+                );
+            } else {
+                // Each row takes the color of its height on the whole bar, so a
+                // low volume stays the bar color and only a high one turns red.
+                for row in 0..filled {
+                    let step = row * theme.gradient.len() / bar_height.max(1);
+                    let color = theme.gradient[step.min(theme.gradient.len() - 1)];
+                    canvas.rgb_rect(
+                        bar_left,
+                        BAR_TOP + bar_height - 1 - row,
+                        BAR_WIDTH,
+                        1,
+                        color,
+                    );
+                }
+            }
+        }
+        if zone {
+            let zone_top = BAR_TOP + bar_height + 4;
+            let name = buttons[index].trim();
+            let lit = !name.is_empty() || icons[index].is_some();
+            match canvas.theme.look().action_zone {
+                theme::ActionZone::Boxed if lit => {
+                    canvas.rect(left + 6, zone_top, COLUMN - 12, ACTION_ZONE - 6, TRACK)
+                }
+                theme::ActionZone::Bar if lit => {
+                    canvas.rect(left + 10, zone_top, COLUMN - 20, 2, FILL)
+                }
+                _ => {}
+            }
+            let top = BAR_TOP + bar_height + (ACTION_ZONE - ACTION_CAP) / 2 + 2;
+            canvas.action(name, icons[index], center, top, ACTION_CAP, 12);
         }
     }
 }
@@ -438,18 +815,23 @@ const IDLE_ROW_HEIGHT: usize = 44;
 
 /// The clock large at the top, then one row per figure: its name on the
 /// left, its value on the right and a thin bar under it when it has one.
-fn idle_page(canvas: &mut Canvas, idle: &Idle) {
+fn idle_page(canvas: &mut Canvas<'_>, idle: &Idle) {
     canvas.text(&idle.clock, WIDTH / 2, 14, 7, 8, TEXT);
     for (index, row) in idle.rows.iter().take(IDLE_ROWS).enumerate() {
         let top = IDLE_ROW_TOP + index * IDLE_ROW_HEIGHT;
         canvas.text_at(&row.label, MARGIN, top, 3, 9, DIM);
-        let value = Canvas::fit(&row.value, 14).len();
-        let right = (WIDTH - MARGIN).saturating_sub((value * 18).saturating_sub(3));
+        let right = (WIDTH - MARGIN).saturating_sub(Canvas::width(&row.value, 3, 14));
         canvas.text_at(&row.value, right, top, 3, 14, TEXT);
         if let Some(percent) = row.percent {
             let width = WIDTH - 2 * MARGIN;
             canvas.rect(MARGIN, top + 28, width, 4, TRACK);
-            canvas.rect(MARGIN, top + 28, width * usize::from(percent.min(100)) / 100, 4, FILL);
+            canvas.rect(
+                MARGIN,
+                top + 28,
+                width * usize::from(percent.min(100)) / 100,
+                4,
+                FILL,
+            );
         }
     }
 }
@@ -461,7 +843,7 @@ const CALL_ROW_HEIGHT: usize = 30;
 
 /// The call: how many are in it, this computer's microphone and sound, and
 /// the people in it (who is speaking, who is muted).
-fn call_page(canvas: &mut Canvas, call: &Call, locale: Locale) {
+fn call_page(canvas: &mut Canvas<'_>, call: &Call, locale: Locale) {
     let count = call.participants.len();
     let header = format!("{} - {count}", locale.pick("In call", "En llamada"));
     canvas.text(&header, WIDTH / 2, 16, 3, 24, TEXT);
@@ -477,7 +859,6 @@ fn call_page(canvas: &mut Canvas, call: &Call, locale: Locale) {
     };
     canvas.text(mic, WIDTH / 4, 60, 2, 17, mic_color);
     canvas.text(sound, WIDTH * 3 / 4, 60, 2, 17, sound_color);
-    canvas.rect(MARGIN, 88, WIDTH - 2 * MARGIN, 1, DIVIDER);
     let shown = if count > CALL_ROWS {
         CALL_ROWS - 1
     } else {
@@ -502,7 +883,7 @@ fn call_page(canvas: &mut Canvas, call: &Call, locale: Locale) {
         } else {
             ""
         };
-        let width = state.chars().count() * 12;
+        let width = Canvas::width(state, 2, 11);
         canvas.text_at(state, WIDTH - MARGIN - width, y, 2, 11, MUTED);
     }
     if count > shown {
@@ -542,7 +923,7 @@ fn wrap(text: &str, width: usize, lines: usize) -> Vec<String> {
 }
 
 /// What is playing: playing or paused, the title (two lines) and the artist.
-fn playing_page(canvas: &mut Canvas, playing: &NowPlaying, locale: Locale) {
+fn playing_page(canvas: &mut Canvas<'_>, playing: &NowPlaying, locale: Locale) {
     let state = if playing.playing {
         locale.pick("Now playing", "Suena ahora")
     } else {
@@ -568,6 +949,11 @@ pub const TILE_EVERY: Duration = Duration::from_millis(40);
 /// the panel goes dark when that cadence stops (cont1nuity/hercules-stream-linux,
 /// `docs/PROTOCOL.md`).
 pub const HEARTBEAT_EVERY: Duration = Duration::from_millis(20);
+/// How long a finished idle page stays before the next one starts. A page
+/// takes 32 tiles, 1.3 s, and the firmware refines it coarse to fine, so an
+/// idle page redrawn every second (its CPU and memory figures change that
+/// often) was never finished: the panel sat in its blocky first passes.
+pub const IDLE_HOLD: Duration = Duration::from_secs(2);
 
 /// A pixel the panel holds that Polaris does not know (nothing drawn yet in
 /// this session, or the screen was switched off since).
@@ -578,8 +964,15 @@ const UNKNOWN: u16 = 256;
 /// It keeps a model of the panel and sends only the tiles whose pixels
 /// differ from the newest page, coarse to fine, one per [`TILE_EVERY`]. A
 /// page that comes in mid-draw replaces the one being drawn at once: the
-/// tiles still owed to the older page are never sent, and the next tile is
-/// the first one the newer page needs.
+/// tiles still owed to the older page are never sent, and every tile from
+/// then on is the newer page's.
+///
+/// A pass, once begun, runs on to the finest tiles before a coarse one goes
+/// out again. Every coarse tile fills a block around each of its samples
+/// across the whole screen (the official SDK's table, [`display::TILE_BLOCKS`]),
+/// so going back to tile 0 for each new volume of a turn kept the entire
+/// panel in 8x4 blocks for as long as anything kept changing; finishing the
+/// pass first leaves it sharp at least once every 32 tiles.
 ///
 /// The panel is modelled twice, because how the firmware treats a tile sent
 /// again after the whole picture is not documented: once as if it fills each
@@ -593,6 +986,13 @@ pub struct Painter {
     queue: VecDeque<Vec<u8>>,
     /// The newest page asked for.
     shown: Option<Screen>,
+    /// An idle page that waits for the one being drawn to finish and stay
+    /// [`IDLE_HOLD`]; only the newest is kept.
+    pending: Option<Screen>,
+    /// The palette the panel holds, once one went out.
+    palette: Option<[u16; PALETTE_COLORS]>,
+    /// The next tile carries the target's palette (the look changed).
+    palette_due: bool,
     /// Its picture, while the screen is on.
     target: Option<IndexedFrame>,
     /// The panel if the firmware fills each sample's block.
@@ -610,6 +1010,8 @@ pub struct Painter {
     last_keepalive: Option<Instant>,
     last_tile: Option<Instant>,
     last_sent: Option<Instant>,
+    /// The tile the pass in flight goes on from; 0 when none is.
+    cursor: usize,
 }
 
 impl Default for Painter {
@@ -618,6 +1020,9 @@ impl Default for Painter {
             sequence: Sequence::default(),
             queue: VecDeque::new(),
             shown: None,
+            pending: None,
+            palette: None,
+            palette_due: false,
             target: None,
             filled: vec![UNKNOWN; WIDTH * HEIGHT],
             sampled: vec![UNKNOWN; WIDTH * HEIGHT],
@@ -628,6 +1033,7 @@ impl Default for Painter {
             last_keepalive: None,
             last_tile: None,
             last_sent: None,
+            cursor: 0,
         }
     }
 }
@@ -644,10 +1050,34 @@ fn samples(tile: usize) -> impl Iterator<Item = usize> {
 impl Painter {
     /// Asks for `screen` to be drawn. Unchanged pages cost nothing; a page
     /// that comes in mid-draw supersedes the one being drawn.
+    ///
+    /// An idle page that follows another idle page does not: it waits for
+    /// the page on the panel to be finished and stay [`IDLE_HOLD`], so the
+    /// clock and figures are always seen whole. Anything somebody did (a
+    /// knob, a button, the idle page coming or going) still goes at once.
     pub fn show(&mut self, screen: &Screen) {
         if self.shown.as_ref() == Some(screen) {
+            self.pending = None;
             return;
         }
+        if self.pending.as_ref() == Some(screen) {
+            return;
+        }
+        let both_idle = screen.idle.is_some()
+            && self
+                .shown
+                .as_ref()
+                .is_some_and(|shown| shown.idle.is_some())
+            && self.set_up;
+        if both_idle {
+            self.pending = Some(screen.clone());
+            return;
+        }
+        self.pending = None;
+        self.apply(screen);
+    }
+
+    fn apply(&mut self, screen: &Screen) {
         let previous = self.shown.replace(screen.clone());
         let Some(frame) = render(screen) else {
             if self.set_up || previous.is_none() {
@@ -660,10 +1090,41 @@ impl Painter {
             self.set_up = true;
             self.setup_due = true;
             self.brightness_due = false;
-        } else if previous.is_some_and(|previous| previous.brightness != screen.brightness) {
+        } else if previous
+            .as_ref()
+            .is_some_and(|previous| previous.brightness != screen.brightness)
+        {
             self.brightness_due = true;
         }
+        if !self.setup_due && self.palette != Some(frame.palette) {
+            // Another look: every index on the panel means another colour
+            // now, so the new palette goes first and the page is drawn whole.
+            self.palette_due = true;
+            self.cursor = 0;
+            self.filled.fill(UNKNOWN);
+            self.sampled.fill(UNKNOWN);
+        }
+        let other_page = previous
+            .as_ref()
+            .is_none_or(|previous| kind(previous) != kind(screen));
+        if other_page || !self.is_drawing() {
+            // Nothing in flight, or another page altogether (most of the
+            // screen changes, so the tiles still owed would be painted over):
+            // a new pass starts from the coarsest tile.
+            self.cursor = 0;
+        }
         self.target = Some(frame);
+    }
+
+    /// Starts the waiting idle page once the panel has shown the last one,
+    /// whole, for [`IDLE_HOLD`].
+    fn promote(&mut self, now: Instant) {
+        if self.pending.is_none() || self.is_drawing() || !due(self.last_tile, now, IDLE_HOLD) {
+            return;
+        }
+        if let Some(screen) = self.pending.take() {
+            self.apply(&screen);
+        }
     }
 
     /// The screen went off: what it shows next is set up and drawn whole.
@@ -671,7 +1132,11 @@ impl Painter {
         self.set_up = false;
         self.setup_due = false;
         self.brightness_due = false;
+        self.palette_due = false;
+        self.palette = None;
+        self.pending = None;
         self.target = None;
+        self.cursor = 0;
         self.filled.fill(UNKNOWN);
         self.sampled.fill(UNKNOWN);
     }
@@ -681,16 +1146,20 @@ impl Painter {
         self.ack = true;
     }
 
-    /// The first tile, coarse to fine, whose samples the panel does not
-    /// show yet under either model.
+    /// The next tile whose samples the panel does not show yet under either
+    /// model: the rest of the pass in flight first, then a new pass from the
+    /// coarsest.
     fn next_tile(&self) -> Option<usize> {
         let target = self.target.as_ref()?;
-        (0..CHUNK_COUNT).find(|tile| {
+        let owed = |tile: &usize| {
             samples(*tile).any(|at| {
                 let want = u16::from(target.pixels[at]);
                 self.filled[at] != want || self.sampled[at] != want
             })
-        })
+        };
+        (self.cursor..CHUNK_COUNT)
+            .find(owed)
+            .or_else(|| (0..self.cursor).find(owed))
     }
 
     /// The panel after `tile` of the newest page went out.
@@ -698,6 +1167,7 @@ impl Painter {
         let Some(target) = self.target.as_ref() else {
             return;
         };
+        self.cursor = (tile + 1) % CHUNK_COUNT;
         let (width, height) = display::TILE_BLOCKS[tile];
         for at in samples(tile) {
             let value = u16::from(target.pixels[at]);
@@ -717,6 +1187,8 @@ impl Painter {
         let brightness = display::brightness_command(screen.brightness);
         if std::mem::take(&mut self.setup_due) {
             self.brightness_due = false;
+            self.palette_due = false;
+            self.palette = self.target.as_ref().map(|target| target.palette);
             let palette = self
                 .target
                 .as_ref()
@@ -730,10 +1202,17 @@ impl Painter {
             ]
             .concat();
         }
+        let mut out = Vec::new();
         if std::mem::take(&mut self.brightness_due) {
-            return brightness.to_vec();
+            out.extend_from_slice(&brightness);
         }
-        Vec::new()
+        if std::mem::take(&mut self.palette_due) {
+            if let Some(target) = self.target.as_ref() {
+                out.extend_from_slice(&target.palette_command());
+                self.palette = Some(target.palette);
+            }
+        }
+        out
     }
 
     /// The next drawing transfer's body, when one is owed.
@@ -742,7 +1221,7 @@ impl Painter {
             return Some(body);
         }
         let tile = self.next_tile();
-        if tile.is_none() && !self.setup_due && !self.brightness_due {
+        if tile.is_none() && !self.setup_due && !self.brightness_due && !self.palette_due {
             return None;
         }
         let prefix = self.prefix();
@@ -757,6 +1236,7 @@ impl Painter {
     /// The next transfer due at `now`, ready to write as is, or `None` when
     /// nothing is due yet ([`Painter::wait`] says for how long).
     pub fn next(&mut self, now: Instant) -> Option<Vec<u8>> {
+        self.promote(now);
         let draw_due = self.is_drawing() && due(self.last_tile, now, TILE_EVERY);
         let body = if std::mem::take(&mut self.ack) {
             vec![ACK, END]
@@ -787,18 +1267,33 @@ impl Painter {
         ));
         if self.is_drawing() {
             idle.min(remaining(self.last_tile, now, TILE_EVERY))
+        } else if self.pending.is_some() {
+            idle.min(remaining(self.last_tile, now, IDLE_HOLD))
         } else {
             idle
         }
     }
 
     /// Whether the panel does not show the newest page yet.
+    ///
+    /// An idle page waiting its turn ([`Painter::show`]) is not drawing yet.
     pub fn is_drawing(&self) -> bool {
         !self.queue.is_empty()
             || self.setup_due
             || self.brightness_due
+            || self.palette_due
             || self.next_tile().is_some()
     }
+}
+
+/// Which page a screen shows: the same one with new figures keeps the pass going.
+fn kind(screen: &Screen) -> (bool, DisplayMode, bool, bool) {
+    (
+        screen.idle.is_some(),
+        screen.mode,
+        screen.call.is_some(),
+        screen.playing.is_some(),
+    )
 }
 
 fn due(last: Option<Instant>, now: Instant, every: Duration) -> bool {

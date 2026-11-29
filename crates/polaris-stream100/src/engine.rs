@@ -8,13 +8,14 @@
 //! tested without a device.
 
 use crate::audio::{resolve, Session, Target};
+use crate::device_actions::DeviceAction;
 use crate::encoder::{apply, Encoder};
-use crate::plugin::{knob_value, screen_name, Locale};
+use crate::plugin::{action_name, knob_value, screen_name, Locale};
 use crate::report::{Decoder, Event, KnobMap, Report};
 use crate::screen::{Call, Idle, Knob, NowPlaying, Screen};
 use crate::settings::Settings;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -37,6 +38,10 @@ pub enum Command {
     Action {
         id: String,
     },
+    /// A media key for the system's media session.
+    Media {
+        key: crate::device_actions::MediaKey,
+    },
 }
 
 /// The default output's state, as the backend reports it.
@@ -45,6 +50,11 @@ pub struct Output {
     pub volume: u8,
     pub muted: bool,
 }
+
+/// Most names of the app's own actions kept.
+const MAX_ACTION_NAMES: usize = 256;
+/// Longest action name kept, in characters.
+const MAX_ACTION_NAME: usize = 40;
 
 #[derive(Debug)]
 pub struct Engine {
@@ -56,11 +66,20 @@ pub struct Engine {
     call: Option<Call>,
     playing: Option<NowPlaying>,
     idle: Option<Idle>,
+    /// The names the app gave its own actions (`custom:<id>`, `launcher:<entry>`).
+    action_names: HashMap<String, String>,
+    /// The look decoded once (pictures scaled, palette built), not per page.
+    theme: std::sync::Arc<crate::theme::Theme>,
+    /// The page shown: 0 the first, 1 the second (`device:page`).
+    page: usize,
+    /// The knob a held control mutes until it is let go: buttons 0-3, knob presses 4-7.
+    holding: [Option<usize>; 8],
 }
 
 impl Engine {
     pub fn new(settings: Settings, knobs: KnobMap) -> Self {
         Self {
+            theme: std::sync::Arc::new(crate::theme::Theme::new(&settings.look)),
             settings,
             decoder: Decoder::new(knobs),
             encoders: Default::default(),
@@ -69,6 +88,34 @@ impl Engine {
             call: None,
             playing: None,
             idle: None,
+            action_names: HashMap::new(),
+            page: 0,
+            holding: [None; 8],
+        }
+    }
+
+    /// The page shown now, 0 or 1.
+    pub fn page(&self) -> usize {
+        self.page
+    }
+
+    /// What `button` (0-3) runs on the page shown.
+    fn button_action(&self, button: usize) -> &str {
+        let second = self.settings.buttons2[button % 4].trim();
+        if self.page == 1 && !second.is_empty() {
+            second
+        } else {
+            self.settings.buttons[button % 4].trim()
+        }
+    }
+
+    /// What pressing `knob` runs on the page shown; empty mutes what it follows.
+    fn press_action(&self, knob: usize) -> &str {
+        let second = self.settings.knob_press2[knob % 4].trim();
+        if self.page == 1 && !second.is_empty() {
+            second
+        } else {
+            self.settings.knob_press[knob % 4].trim()
         }
     }
 
@@ -79,6 +126,9 @@ impl Engine {
     /// New settings apply from the next report; what was turned under the old
     /// ones is dropped rather than applied to a knob's new target.
     pub fn set_settings(&mut self, settings: Settings) {
+        if settings.look != *self.theme.look() {
+            self.theme = std::sync::Arc::new(crate::theme::Theme::new(&settings.look));
+        }
         self.settings = settings;
         self.encoders.iter_mut().for_each(Encoder::discard);
     }
@@ -131,6 +181,177 @@ impl Engine {
         true
     }
 
+    /// The names of the app's own actions, by the id a button holds
+    /// (`custom:<id>`, `launcher:<entry>`), for the action zone. Kept to
+    /// [`MAX_ACTION_NAMES`], each cut to [`MAX_ACTION_NAME`] characters with
+    /// control characters dropped. Answers whether it changed.
+    pub fn set_action_names(&mut self, names: impl IntoIterator<Item = (String, String)>) -> bool {
+        let names: HashMap<String, String> = names
+            .into_iter()
+            .filter(|(id, _)| id.len() <= 64)
+            .map(|(id, name)| {
+                let name: String = name
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(MAX_ACTION_NAME)
+                    .collect();
+                (id, name.trim().to_owned())
+            })
+            .filter(|(_, name)| !name.is_empty())
+            .take(MAX_ACTION_NAMES)
+            .collect();
+        if names == self.action_names {
+            return false;
+        }
+        self.action_names = names;
+        true
+    }
+
+    /// What each button shows in the action zone: a call action in the
+    /// screen's language, the app's own name for one of its actions, or
+    /// nothing (no action, or one the app has not named).
+    fn button_names(&self) -> [String; 4] {
+        std::array::from_fn(|index| {
+            let id = self.button_action(index);
+            if let Some((en, es)) = action_name(id) {
+                return self.locale.pick(en, es).to_owned();
+            }
+            if let Some((en, es)) = crate::device_actions::screen_name(id) {
+                return self.locale.pick(&en, &es).to_owned();
+            }
+            self.action_names.get(id).cloned().unwrap_or_default()
+        })
+    }
+
+    /// One action from a control (`control`: buttons 0-3, knob presses 4-7):
+    /// the device's own run here, anything else goes to the host.
+    fn run(
+        &mut self,
+        id: &str,
+        control: usize,
+        sessions: &[Session],
+        output: Output,
+        commands: &mut Vec<Command>,
+    ) {
+        let Some(action) = DeviceAction::parse(id) else {
+            commands.push(Command::Action { id: id.to_owned() });
+            return;
+        };
+        match action {
+            DeviceAction::MuteAll => self.mute_knobs([true; 4], sessions, output, commands),
+            DeviceAction::MuteSelected => {
+                let chosen = self.settings.mute_selected;
+                self.mute_knobs(chosen, sessions, output, commands)
+            }
+            DeviceAction::Solo(knob) => {
+                let others_muted = (0..4)
+                    .filter(|other| *other != knob)
+                    .all(|other| self.knob_muted(other, sessions, output) != Some(false));
+                let soloed = others_muted && self.knob_muted(knob, sessions, output) == Some(false);
+                for other in 0..4 {
+                    let muted = !soloed && other != knob;
+                    self.set_knob_muted(other, muted, sessions, output, commands);
+                }
+            }
+            DeviceAction::HoldToMute(knob) => {
+                self.holding[control % 8] = Some(knob);
+                self.set_knob_muted(knob, true, sessions, output, commands);
+            }
+            DeviceAction::Preset(knob) => {
+                let volume = self.settings.preset_volume.min(100);
+                match self.targets(knob, sessions) {
+                    None => commands.push(Command::SetOutputVolume { volume }),
+                    Some(ids) => {
+                        for session in sessions.iter().filter(|s| ids.contains(&s.id.as_str())) {
+                            commands.push(Command::SetVolume {
+                                id: session.id.clone(),
+                                volume,
+                            });
+                        }
+                    }
+                }
+            }
+            DeviceAction::Page => {
+                self.page = 1 - self.page.min(1);
+            }
+            DeviceAction::Media(key) => commands.push(Command::Media { key }),
+            DeviceAction::Stream(_) => commands.push(Command::Action { id: id.to_owned() }),
+        }
+    }
+
+    /// A control let go: what it held muted is unmuted.
+    fn release(
+        &mut self,
+        control: usize,
+        sessions: &[Session],
+        output: Output,
+        commands: &mut Vec<Command>,
+    ) {
+        if let Some(knob) = self.holding[control % 8].take() {
+            self.set_knob_muted(knob, false, sessions, output, commands);
+        }
+    }
+
+    /// Whether everything `knob` follows is muted; `None` when it follows nothing playing.
+    fn knob_muted(&self, knob: usize, sessions: &[Session], output: Output) -> Option<bool> {
+        match self.targets(knob, sessions) {
+            None => Some(output.muted),
+            Some(ids) => {
+                let followed: Vec<&Session> = sessions
+                    .iter()
+                    .filter(|s| ids.contains(&s.id.as_str()))
+                    .collect();
+                (!followed.is_empty()).then(|| followed.iter().all(|s| s.muted))
+            }
+        }
+    }
+
+    fn set_knob_muted(
+        &self,
+        knob: usize,
+        muted: bool,
+        sessions: &[Session],
+        output: Output,
+        commands: &mut Vec<Command>,
+    ) {
+        match self.targets(knob, sessions) {
+            None => {
+                let command = Command::SetOutputMuted { muted };
+                if output.muted != muted && !commands.contains(&command) {
+                    commands.push(command);
+                }
+            }
+            Some(ids) => {
+                for session in sessions.iter().filter(|s| ids.contains(&s.id.as_str())) {
+                    let command = Command::SetMuted {
+                        id: session.id.clone(),
+                        muted,
+                    };
+                    if session.muted != muted && !commands.contains(&command) {
+                        commands.push(command);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Mutes the `chosen` knobs, or unmutes them when all of them already are.
+    fn mute_knobs(
+        &self,
+        chosen: [bool; 4],
+        sessions: &[Session],
+        output: Output,
+        commands: &mut Vec<Command>,
+    ) {
+        let knobs: Vec<usize> = (0..4).filter(|knob| chosen[*knob]).collect();
+        let all_muted = knobs
+            .iter()
+            .all(|knob| self.knob_muted(*knob, sessions, output) != Some(false));
+        for knob in knobs {
+            self.set_knob_muted(knob, !all_muted, sessions, output, commands);
+        }
+    }
+
     /// Forgets the decoder baseline and pending counts (reconnect, lock).
     pub fn reset(&mut self) {
         self.decoder.reset();
@@ -168,26 +389,59 @@ impl Engine {
                     knob,
                     pressed: true,
                 } => {
-                    let id = self.settings.knob_press[usize::from(knob) % 4].trim();
+                    let id = self.press_action(usize::from(knob)).to_owned();
                     if id.is_empty() {
                         self.press(usize::from(knob), sessions, output, &mut commands);
                     } else {
-                        commands.push(Command::Action { id: id.to_owned() });
+                        let control = 4 + usize::from(knob) % 4;
+                        self.run(&id, control, sessions, output, &mut commands);
                     }
                 }
                 Event::Button {
                     button,
                     pressed: true,
                 } => {
-                    let id = self.settings.buttons[usize::from(button) % 4].trim();
+                    let id = self.button_action(usize::from(button)).to_owned();
                     if !id.is_empty() {
-                        commands.push(Command::Action { id: id.to_owned() });
+                        let control = usize::from(button) % 4;
+                        self.run(&id, control, sessions, output, &mut commands);
                     }
                 }
+                Event::KnobPress {
+                    knob,
+                    pressed: false,
+                } => {
+                    let control = 4 + usize::from(knob) % 4;
+                    self.release(control, sessions, output, &mut commands)
+                }
+                Event::Button {
+                    button,
+                    pressed: false,
+                } => self.release(usize::from(button) % 4, sessions, output, &mut commands),
                 _ => {}
             }
         }
         commands
+    }
+
+    /// What each knob's channel plays now, 0-100: the loudest of the sessions
+    /// it follows, the output's own meter for the output knob, `None` when
+    /// it follows nothing playing or the backend has no meters.
+    pub fn levels(
+        &self,
+        sessions: &[Session],
+        peaks: &[(String, f32)],
+        output: Option<f32>,
+    ) -> [Option<u8>; 4] {
+        let level = |peak: f32| (peak.clamp(0.0, 1.0) * 100.0).round() as u8;
+        std::array::from_fn(|knob| match self.targets(knob, sessions) {
+            None => output.map(level),
+            Some(ids) => peaks
+                .iter()
+                .filter(|(id, _)| ids.contains(&id.as_str()))
+                .map(|(_, peak)| level(*peak))
+                .max(),
+        })
     }
 
     fn targets<'a>(&self, knob: usize, sessions: &'a [Session]) -> Option<Vec<&'a str>> {
@@ -253,11 +507,16 @@ impl Engine {
                 }
                 Command::SetOutputVolume { volume } => output.volume = *volume,
                 Command::SetOutputMuted { muted } => output.muted = *muted,
-                Command::Action { .. } => {}
+                Command::Action { .. } | Command::Media { .. } => {}
             }
         }
         let knobs = std::array::from_fn(|knob| {
-            let label = knob_label(&self.settings.knobs[knob], self.locale);
+            let typed = &self.settings.knob_names[knob];
+            let label = if typed.is_empty() {
+                knob_label(&self.settings.knobs[knob], self.locale)
+            } else {
+                typed.clone()
+            };
             match self.targets(knob, &sessions) {
                 None => Knob {
                     label,
@@ -281,10 +540,15 @@ impl Engine {
             mode: self.settings.display,
             brightness: self.settings.brightness,
             knobs,
+            buttons: self.button_names(),
+            button_icons: std::array::from_fn(|index| {
+                crate::plugin::action_glyph(self.button_action(index))
+            }),
             locale: self.locale,
             call: self.call.clone(),
             playing: self.playing.clone(),
             idle: self.idle.clone(),
+            theme: self.theme.clone(),
         }
     }
 
@@ -366,6 +630,36 @@ mod tests {
         let mut engine = Engine::new(Settings::default(), KnobMap::default());
         engine.feed(&report(0, [0; 4]), 0, &[], Output::default());
         engine
+    }
+
+    #[test]
+    fn each_knob_meters_the_loudest_of_what_it_follows_and_the_output_its_own() {
+        let mut engine = engine();
+        let mut knobs = Settings::default().knobs;
+        knobs[0] = Target::Program {
+            program: "spotify.exe".into(),
+        };
+        engine.set_settings(Settings {
+            knobs,
+            ..Default::default()
+        });
+        let sessions = [
+            session("a", "Spotify.exe", 50, false),
+            session("b", "spotify.exe", 50, false),
+            session("c", "notepad.exe", 50, false),
+        ];
+        let peaks = [
+            ("a".to_owned(), 0.2),
+            ("b".to_owned(), 0.654),
+            ("c".to_owned(), 1.0),
+        ];
+        let levels = engine.levels(&sessions, &peaks, Some(0.3));
+        assert_eq!(levels[0], Some(65));
+        assert_eq!(levels[3], Some(30));
+        // Nothing it follows is playing: no meter, not a silent one.
+        assert_eq!(levels[2], None);
+        // A backend without meters draws none.
+        assert_eq!(engine.levels(&sessions, &[], None), [None; 4]);
     }
 
     #[test]
@@ -452,6 +746,151 @@ mod tests {
     }
 
     #[test]
+    fn the_action_zone_names_call_actions_and_the_apps_own() {
+        let settings = Settings {
+            buttons: ["call.mic", "custom:obs", "launcher:x", ""].map(String::from),
+            ..Settings::default()
+        };
+        let mut engine = engine();
+        engine.set_settings(settings);
+        assert!(engine.set_action_names([
+            ("custom:obs".to_owned(), "Start\u{7}stream".to_owned()),
+            ("launcher:y".to_owned(), "Other".to_owned()),
+        ]));
+        assert!(!engine.set_action_names([
+            ("custom:obs".to_owned(), "Startstream".to_owned()),
+            ("launcher:y".to_owned(), "Other".to_owned()),
+        ]));
+        let screen = engine.screen(&[], Output::default(), &[]);
+        // An action nobody named shows nothing rather than its id.
+        assert_eq!(
+            screen.buttons,
+            ["Mute mic", "Startstream", "", ""].map(String::from)
+        );
+        engine.set_locale(Locale::EsEs);
+        assert_eq!(
+            engine.screen(&[], Output::default(), &[]).buttons[0],
+            "Silenciar"
+        );
+    }
+
+    #[test]
+    fn the_device_actions_mute_solo_hold_preset_and_turn_the_page() {
+        let mut settings = Settings::default();
+        settings.knobs = [
+            Target::Program {
+                program: "a.exe".into(),
+            },
+            Target::Program {
+                program: "b.exe".into(),
+            },
+            Target::Output,
+            Target::Program {
+                program: "c.exe".into(),
+            },
+        ];
+        settings.buttons = [
+            "device:muteAll",
+            "device:solo2",
+            "device:hold4",
+            "device:page",
+        ]
+        .map(String::from);
+        settings.buttons2 = [
+            "device:preset1",
+            "device:media.next",
+            "device:stream.record",
+            "",
+        ]
+        .map(String::from);
+        settings.preset_volume = 30;
+        let mut engine = Engine::new(settings, KnobMap::default());
+        let sessions = vec![
+            session("1", "a.exe", 50, false),
+            session("2", "b.exe", 50, false),
+            session("3", "c.exe", 50, false),
+        ];
+        let output = Output {
+            volume: 40,
+            muted: false,
+        };
+        let base = report(0, [0; 4]);
+        engine.feed(&base, 0, &sessions, output);
+        let press = |engine: &mut Engine, bit: u8, sessions: &[Session], output: Output| {
+            let commands = engine.feed(&report(bit, [0; 4]), 10, sessions, output);
+            let mut all = commands;
+            all.extend(engine.feed(&base, 20, sessions, output));
+            all
+        };
+        let mute_all = press(&mut engine, BUTTON_BITS[0], &sessions, output);
+        assert_eq!(mute_all.len(), 4, "{mute_all:?}");
+        assert!(mute_all.contains(&Command::SetOutputMuted { muted: true }));
+        let solo = press(&mut engine, BUTTON_BITS[1], &sessions, output);
+        assert!(solo.contains(&Command::SetMuted {
+            id: "1".into(),
+            muted: true
+        }));
+        assert!(!solo
+            .iter()
+            .any(|c| matches!(c, Command::SetMuted { id, .. } if id == "2")));
+        // Held: muted on press, unmuted on release.
+        let held = engine.feed(&report(BUTTON_BITS[2], [0; 4]), 30, &sessions, output);
+        assert_eq!(
+            held,
+            vec![Command::SetMuted {
+                id: "3".into(),
+                muted: true
+            }]
+        );
+        let mut muted = sessions.clone();
+        muted[2].muted = true;
+        let released = engine.feed(&base, 40, &muted, output);
+        assert_eq!(
+            released,
+            vec![Command::SetMuted {
+                id: "3".into(),
+                muted: false
+            }]
+        );
+        // The second page.
+        assert_eq!(engine.page(), 0);
+        press(&mut engine, BUTTON_BITS[3], &sessions, output);
+        assert_eq!(engine.page(), 1);
+        let names = engine.screen(&sessions, output, &[]).buttons;
+        assert_eq!(names[0], "Preset 1");
+        assert_eq!(names[3], "Page", "a button empty on page 2 keeps page 1's");
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[0], &sessions, output),
+            vec![Command::SetVolume {
+                id: "1".into(),
+                volume: 30
+            }]
+        );
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[1], &sessions, output),
+            vec![Command::Media {
+                key: crate::device_actions::MediaKey::Next
+            }]
+        );
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[2], &sessions, output),
+            vec![Command::Action {
+                id: "device:stream.record".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_typed_knob_name_replaces_what_it_follows() {
+        let mut settings = Settings::default();
+        settings.knob_names[1] = "Spotify".into();
+        let engine = Engine::new(settings, KnobMap::default());
+        let screen = engine.screen(&[], Output::default(), &[]);
+        assert_eq!(screen.knobs[1].label, "Spotify");
+        assert_ne!(screen.knobs[0].label, "");
+    }
+
+    #[test]
     fn a_lit_button_runs_its_action() {
         let mut engine = engine();
         let commands = engine.feed(&report(BUTTON_BITS[1], [0; 4]), 10, &[], Output::default());
@@ -475,14 +914,31 @@ mod tests {
         engine.set_settings(settings);
         let _ = engine.feed(&report(0, [0; 4]), 0, &[], Output::default());
         let bit = KnobMap::default().0[1];
-        let commands = engine.feed(&report(bit, [0; 4]), 10, &[session("a", "Spotify.exe", 50, false)], Output::default());
-        assert_eq!(commands, vec![Command::Action { id: "custom:obs".into() }]);
+        let commands = engine.feed(
+            &report(bit, [0; 4]),
+            10,
+            &[session("a", "Spotify.exe", 50, false)],
+            Output::default(),
+        );
+        assert_eq!(
+            commands,
+            vec![Command::Action {
+                id: "custom:obs".into()
+            }]
+        );
     }
 
     #[test]
     fn the_idle_page_replaces_the_chosen_one_until_it_is_cleared() {
         let mut engine = Engine::new(Settings::default(), KnobMap::default());
-        let idle = Idle { clock: "12:30".into(), rows: vec![crate::screen::IdleRow { label: "CPU".into(), value: "12%".into(), percent: Some(12) }] };
+        let idle = Idle {
+            clock: "12:30".into(),
+            rows: vec![crate::screen::IdleRow {
+                label: "CPU".into(),
+                value: "12%".into(),
+                percent: Some(12),
+            }],
+        };
         assert!(engine.set_idle(Some(idle.clone())));
         assert!(!engine.set_idle(Some(idle)));
         assert!(engine.screen(&[], Output::default(), &[]).idle.is_some());

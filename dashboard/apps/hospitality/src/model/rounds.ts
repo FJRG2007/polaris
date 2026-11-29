@@ -14,6 +14,10 @@ interface FiredLine {
     readonly status: string;
     readonly sentAt: string | null;
     readonly modifiers: ReadonlyArray<{ readonly name: string }>;
+    /** The guest it was for; the repeat goes to the same seat. */
+    readonly seat?: number;
+    /** Set on a remake, which is never a round of its own. */
+    readonly remakeOf?: string | null;
 }
 
 interface Orderable {
@@ -27,12 +31,13 @@ export interface RepeatedLine<P> {
     readonly quantity: number;
     readonly course: number;
     readonly note: string;
+    readonly seat: number;
     readonly modifierIds: string[];
 }
 
-/** The lines of the most recent send, voided ones left out. */
+/** The lines of the most recent send, voided ones and remakes left out. */
 export function lastRound<L extends FiredLine>(lines: readonly L[]): L[] {
-    const fired = lines.filter((l) => l.sentAt !== null && l.status !== "void");
+    const fired = lines.filter((l) => l.sentAt !== null && l.status !== "void" && !l.remakeOf);
     const last = fired.reduce<string | null>((at, l) => (at === null || l.sentAt! > at ? l.sentAt : at), null);
     return last === null ? [] : fired.filter((l) => l.sentAt === last);
 }
@@ -54,7 +59,7 @@ export function repeatRound<P extends Orderable>(lines: readonly FiredLine[], pr
         }
         const names = new Set(line.modifiers.map((m) => m.name));
         const modifierIds = product.modifiers.flatMap((g) => g.options.filter((o) => names.has(o.name)).map((o) => o.id));
-        out.push({ product, quantity: line.quantity, course: line.course, note: line.note, modifierIds });
+        out.push({ product, quantity: line.quantity, course: line.course, note: line.note, seat: line.seat ?? 0, modifierIds });
     }
     return { lines: out, missing };
 }

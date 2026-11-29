@@ -77,6 +77,10 @@ and resends whatever an earlier run committed and never sent. Then:
   send (never sent in the clear instead); a failed add is logged and
   tried again on the next send, and the newcomer still joins by its own
   external commit when it opens the conversation.
+  A send asks the roster beside reading the log (used only when the log
+  left the group at the same epoch, else asked again), passes the migrated
+  history on beside the message, and asks a link card beside both: two round
+  trips in a row per send (BUG-0094).
 - A rejoin (external commit) first drops the device's own copy of the group
   (`forgetGroup`): a forked copy, one too far behind, or the previous attempt's
   join the server refused for a lost epoch race. A device that kept its key has
@@ -187,7 +191,11 @@ relabelled as another revision does not verify. A device remembers the
 highest revision it has seen of each edited message (its notes, keyed by
 conversation and message; an opened history version raises it past that
 version), and from then on refuses a lower one as the message - it opens to
-nothing, and its author's device does not edit over it. What no client can
+nothing, and its author's device does not edit over it. A seal does not
+bind the row the server keeps it in, so a server could store a sealed message
+again under a second id and show it twice; a device remembers which row each
+message id opened as on the page (50,000 at most, oldest first) and opens a
+copy under any other row to nothing (audit, 2026-11-28). What no client can
 tell is an edit it has never seen at all: a device that saw only an earlier
 version is shown that one until the server hands it the latest, as with any
 message the server holds back.
@@ -317,6 +325,16 @@ on the device, through `openSealed`, with the same page cache.
   while sealed chat is on in that browser (`rewritable.ts`).
 
 ## Server-run members: the design (decided; access built)
+
+**Polar is no longer one of them (2026-11-28, BUG-0079 / VULN-0054).** At the
+owner's request this reverses the earlier decision below: Polar and app
+commands (`/polar`, `/task`) are off in every sealed conversation, as with
+advanced chat privacy, through one check (`lib/chat/apps-off.ts`). Polar's
+device never opens a question there, it cannot be added to a sealed
+conversation (removing it where it was added before still works, and "Cancel"
+under an old sealed offer still seals the cancelled line), and the composer
+hides the commands with the reason. Webhooks and the game bridge keep their
+devices as described. What follows about Polar is kept as history.
 
 Polar and webhooks take part as MLS members the server runs (proposal 7),
 through the Node binding and `mls-store.ts`:
@@ -534,7 +552,7 @@ Owner decision 2026-11-27. Code: `lib/chat/e2ee/encryption-mode.ts` (the rule an
 
 **Member cap.** `SEALED_MEMBER_CAP = 10,000` (owner-confirmed), with a fifth of margin under the measured ceiling of row 12 (64 tree parts at about 2.66 KB per member with filled paths, some 12,600 members). Counted as the group's audience: a group or a private channel by its member rows, a channel open to its space by the space's members plus the owner. Behaviour matches Signal and WhatsApp: a join past the cap is refused before anything is written, with `errors.sealedGroupFull` ("This private conversation is full. An end-to-end encrypted one holds 10,000 people, so someone has to leave first."), in `addSpaceMembers`, `addChannelMembers` (groups and private channels; groups are also capped at 25 by `MAX_GROUP_MEMBERS`), `acceptInvite` (before the link's use is spent) and `answerJoinRequest` (before the request is claimed, so it stays waiting). A private conversation is never turned public and never stops sealing for its size, and the refusal offers no conversion (owner, 2026-11-27). The join that crosses 8,000 (`SEALED_WARN_AT`, 80%) writes a line in the conversation (or the space's notice channel) for whoever runs it. The cap applies only while sealed chat is served. Before sealing, the size is checked too (scale audit finding (c)): a conversation with no group that is already past the cap answers `seals: false` and `create-group` refuses `sealedGroupFull`, so it stays as it was instead of being sealed and then freezing, and a newcomer is never left silently outside a group that cannot grow (finding (a); the client's `reconcile` still only warns in the console for an add that fails for other reasons).
 
-**Not built / not run.** Removal-freeze test (audit finding (b)): removals already go in batches of 100 halved until they fit (row 12), but no test drives a removal at the cap; not added in this round. Calls: built since, see "Call encryption" below.
+**Not built / not run.** Removal freeze (audit finding (b)), checked 2026-11-28: a removal batch past the route's 1 MiB is halved until it fits, and one leaf still too large holds the send as not delivered yet (503 `commitTooLarge`, retried by the outbox, never sealed past the removal), then goes once it fits - tested in `mls-delivery.test.ts` ("splits a removal the route would refuse, and holds the send for later when one leaf is still too large", which landed with row 12's path fill after this section was first written). Not measured: a removal at the 10,000 cap with the real binding (the size harness has been run to 500 with fills, row 12). Still open, from row 12: a blank region of more than some 870 never-opened members has no commit under 1 MiB, so sends in that conversation stay held until a rebuild (ReInit) or a larger commit limit exists; neither is built. Calls: built since, see "Call encryption" below.
 
 ## Call encryption (written 2026-11-27, not yet run in a call between two devices)
 
@@ -544,7 +562,7 @@ Owner decision 2026-11-27: every voice and video call is end-to-end encrypted - 
 
 **Which calls.** `callEncrypted(stage) = !stage`. A stage (`ChatChannel.stage` on a voice channel) is a broadcast to an audience of any size, as in DAVE; it shows "Not encrypted" with the reason in its title.
 
-**The key.** LiveKit's frame cryptor in shared-key mode, one key per *generation*, kept in key-ring slot `gen % 16` so frames of the previous generation still open while a change goes round (`ExternalE2EEKeyProvider` only ever sets slot 0, so Polaris has its own `BaseKeyProvider`). The *leader* - the lowest participant identity present - draws 32 random bytes whenever the set of participants (with their per-call public keys) changes, and sends each participant its own copy over a reliable data message addressed to that participant alone: ECDH P-256 between the leader's and the recipient's per-call key pairs (made for the call, private half not exportable), HKDF-SHA-256, AES-GCM, with the room, generation, leader, recipient and epoch in both the HKDF info and the AEAD data. So a join or a leave is a new key, a participant who left never receives the key the call continues under, and one who joined never held the one before. When the leader leaves, the next lowest identity becomes leader and draws the next generation.
+**The key.** LiveKit's frame cryptor in shared-key mode, one key per *generation*, kept in key-ring slot `gen % 16` so frames of the previous generation still open while a change goes round (`ExternalE2EEKeyProvider` only ever sets slot 0, so Polaris has its own `BaseKeyProvider`). The *leader* - the lowest participant identity present - draws 32 random bytes whenever the set of participants (with their per-call public keys) changes, and sends each participant its own copy over a reliable data message addressed to that participant alone: ECDH P-256 between the leader's and the recipient's per-call key pairs (made for the call, private half not exportable), HKDF-SHA-256, AES-GCM, with the room, generation, leader, recipient and epoch in both the HKDF info and the AEAD data. So a join or a leave is a new key, a participant who left never receives the key the call continues under, and one who joined never held the one before. When the leader leaves, the next lowest identity becomes leader and draws the next generation. A browser takes a key message only when it was wrapped with the public key its sender announced for the call and its generation is above the last one taken from that key pair (audit, 2026-11-28): setting a key also makes the frame cryptor encrypt with it, so before this the media server could play an earlier key message again and put a browser back on a generation somebody who has since left still holds. A leader who leaves and comes back has a new key pair and counts from 1 again.
 
 **Bound to the conversation's MLS group where there is one.** Deriving the call key straight from the conversation's MLS exporter was the first choice and is not enough on its own: the conversation's group is everyone in the conversation, not everyone in the call, so a key derived from it alone cannot change when somebody leaves the call and stays in the conversation (DAVE avoids this with a group of the call's members only, which needs every participant to hold an MLS identity). And it is not always there: sealed chat is off by default (`CHAT_E2EE_DEFAULT_ON = false`), a public channel has no group under the encryption policy, and a guest has no account. So the exporter secret is used where both ends have it: `MlsDevice.callSecret` exports `polaris/call/v1` with the room as context (RFC 9420 section 8.5) at the current epoch, each participant announces its epoch, and the leader salts the wrap with that secret for every recipient at the same epoch. A server that substituted its own public keys during the exchange still cannot open those wraps. Without a shared epoch the wrap rests on the per-call key pairs alone: the media server and Polaris never receive the media keys, but an actively malicious server that swapped public keys during the exchange would not be detected. The call shows which: the title says "with this conversation's own keys" only when every wrap this browser made or received was bound.
 
@@ -565,13 +583,13 @@ Owner decision 2026-11-27: every voice and video call is end-to-end encrypted - 
 | Data messages (reactions, combine, game, drawing) | Not end-to-end encrypted, as before | `e2ee` rather than `encryption` is passed, because the key messages travel on data messages a browser must read before it holds the key; the key messages are wrapped on their own. |
 | Names, attributes, who is in the call | Not end-to-end encrypted | LiveKit signalling is TLS only. |
 
-**Tests.** `test/chat/call-e2ee.test.ts` (stage exclusion, downgrade refusal, leader, generations, wrap and unwrap including the wrong recipient, room, leader, MLS secret and a stripped binding) and `test/chat/call-e2ee-session.test.ts` (several browsers over an in-memory room: one key for all, a new one on join and on leave, the departed never holding the next, leader hand-over, bound only when every epoch matches). **Never run:** a real call between two devices, the worker in a browser, Safari/WebKit's `RTCRtpScriptTransform` path, Android WebView and iOS WKWebView.
+**Tests.** `test/chat/call-e2ee.test.ts` (stage exclusion, downgrade refusal, leader, generations, wrap and unwrap including the wrong recipient, room, leader, MLS secret and a stripped binding) and `test/chat/call-e2ee-session.test.ts` (several browsers over an in-memory room: one key for all, a new one on join and on leave, the departed never holding the next, leader hand-over, bound only when every epoch matches, a replayed key message refused, a key wrapped with an unannounced public key refused, a returning leader taken again). **Never run:** a real call between two devices, the worker in a browser, Safari/WebKit's `RTCRtpScriptTransform` path, Android WebView and iOS WKWebView.
 
 ## Not built yet
 
-- The `org` history-key envelope. The organisation recovery key (proposal 3.5)
-  has no public key stored anywhere yet - its custodian setup is not built - so
-  nothing can serve it and no `org` envelope can be sealed until it is.
+- The `org` / `ork:` history-key envelope: removed 2026-11-29 with the rest of
+  organisation recovery (VULN-0056, see "Recovery"). No history key is sealed to
+  anybody but the conversation's own members.
 - Server-run members (Polar, webhooks): who they are, where they reach and the
   service device are built (`service-device.ts`: the Node binding's member
   through `nativeMlsMember`, its store, outbox, notes and history keys in
@@ -592,20 +610,20 @@ share of the work, not of the code.
 | 2 | **Sealed only, enforced by the server.** Built: once a conversation has an `MlsGroup` (and sealed chat is on), every write in the clear from a person is refused with `errors.sealedOnly` - `messages.send` without sealed columns (so `sendAction`, replies from a notice, forwards, polls, attachments and saved media, locations, forum posts, the HTTP API, MCP tools, invite and game cards), a plain `edit`, and `scheduleMessage` at scheduling time (`refusePlainIfSealed`, `lib/chat/e2ee/sealed-conversation.ts`; see "Sealed only"). A page loaded before sealed chat was on is told to reload instead (`errors.sealedOnlyReload`, see "Sealed only"). A conversation the migration cut is sealed only before any browser has made its group (`conversationSealed` reads `ChatMigration`). Left: a sealed form for editing an old plain message in a sealed conversation. | Yes | ~85% |
 | 3 | **Message kinds that are still plain.** Built (2026-11-25): attachments, see "Sealed files"; polls, see "Sealed polls" (question and answers sealed; votes sealed with the tally in each browser, see "Sealed votes"; public or anonymous chosen at creation, see "Public and anonymous votes"); forum post titles, see "Sealed forum posts"; reactions, and the clear reactions and votes left from before a conversation was sealed, written 2026-11-26 (rounds 32-33, see "Sealed reactions") but not yet built, tested or run. Written 2026-11-26 (track E, not yet run): translations of a sealed message stay on the device, see "Sealed translations"; a file picked from a Drive is copied into the browser and sealed, see "Sealed files". Voice notes ride the sealed-file path (length and waveform are inside the seal, from the recorder's `RecordedSound`), checked in the code but not in a browser. Written 2026-11-26 (track E, not yet run): scheduled messages are sealed in the writer's browser and sent by the server only at the epoch they were sealed in, sealed again by the writer's device after a rekey, see "Sealed scheduled messages"; link cards are looked up for the sender and travel inside the seal, without a picture, see "Sealed link cards". Left: files sent to be seen once, blocked on the Android viewer, which cannot open a sealed file (see "Sealed view-once files: blocked"; refused in a sealed conversation, nothing sent in the clear); link card pictures. Until each has its sealed form a sealed conversation cannot send it. | Yes | ~66% (text, edits, replies, threads, Polar, webhooks, files - with the gallery, forum list and video stills - poll questions, answers and votes, forum post titles are sealed) |
 | 4 | **Default-on switch.** Built (2026-11-25): `chatE2eeEnabled()` is `chatE2eeFrom(env, CHAT_E2EE_DEFAULT_ON)` in `flag.ts` - `1` on, `0` off, anything else the default - so turning it on is changing `CHAT_E2EE_DEFAULT_ON` to `true` in a release, on with nothing set and `0` kept as the kill switch, as `passwordLockEnabled()` does, because existing installs never get new `.env` keys (repo CLAUDE.md); tested in `test/chat/e2ee/flag.test.ts`. The kill switch never locks anybody out (built 2026-11-25, see "The kill switch"): `0` holds sealed chat - nothing new becomes sealed, every conversation already sealed keeps opening, sending sealed and refusing plain writes. Left: the flip itself (last); a held page in a browser. | Yes | ~70% |
-| 5 | **Migration of existing chats** (proposal 8): built (2026-11-25, see "Migration of existing chats"): the per-conversation state (`ChatMigration`), the server-side migrator sealing every plain text message and its edit history under a one-time `HK(c, legacy)` sealed to each member's account key, verification of every row before the cut (M3), the cut (sealed only, plain text moved to `ChatMigrationRollback`), resume after a crash, the backup gate, a pass every 10 minutes from the dashboard itself. Verified against a real PostgreSQL. Built 2026-11-25 (round 26, see "Rollback, purge and late members"): the admin line (Management > Security), the per-conversation rollback from `ChatMigrationRollback` and "Seal it again", the purge after 30 days (decision 4), and members whose account key came after the cut getting the legacy key from a member's browser (`legacy-key-gaps`). Left: attachments/polls/system rows (row 3), a "history before [date]" label, members nobody holding the key ever meets again (the migrator also seals the legacy key to the `ORK` of each keyless member's scope, and a quorum of custodians opens it for them, row 6; not run against PostgreSQL or in a browser). Not verified: the admin line and rollback in a browser and against a real PostgreSQL. | Yes (owner: every existing chat migrated) | ~65% |
-| 6 | **Recovery.** Password lock, passkey PRF lock, device lock and the QR hand-over exist. Written 2026-11-26, typechecked and unit-tested against an in-memory database, not yet run against PostgreSQL or in a browser (see "Recovery"): quorum recovery of the account key - each account's browser splits its own `AK` with Shamir (2 of 3 custodians by default, 1 of 1 with a warning for a single administrator, 2 of 2 for two) and seals each share to a custodian's account key with hybrid HPKE; re-split on any custodian change; custodian keys checked against the key log before any split (fails closed); a request (open 7 days) only after an administrator-approved account recovery was used or the forgotten password was reset on the Security page, with a 12-digit code the custodians compare; custodians approve or decline; at the quorum the account's new browser rebuilds its key, checks it against the key log and gets its history back; audit rows and notices on every step; the Security page line "Your organization can recover your account (N of M admins)"; the People screen says approving also opens chat recovery. Shamir is the vendored, audited `shamir-secret-sharing` 0.0.4 (lookup tables, not constant time - accepted, see "Recovery"). `ORK` reduced to sealing history for members with no account key: a custodian's browser creates it and splits its seed under the same key-log check, and the migrator seals legacy history to it as an extra copy. Admin reset vs OPAQUE checked: sign-in keeps working. Built 2026-11-26 (round 4): opening the `ORK` with a quorum for returning members, re-splitting it when custodians change, replacing a key no quorum can open, declines on the card, a unit test of `sealToRecoveryKeys`. Left: running it against PostgreSQL and in a browser with two custodians and one requester. | Yes, for "nobody loses history" | ~90% |
+| 5 | **Migration of existing chats** (proposal 8): built (2026-11-25, see "Migration of existing chats"): the per-conversation state (`ChatMigration`), the server-side migrator sealing every plain text message and its edit history under a one-time `HK(c, legacy)` sealed to each member's account key, verification of every row before the cut (M3), the cut (sealed only, plain text moved to `ChatMigrationRollback`), resume after a crash, the backup gate, a pass every 10 minutes from the dashboard itself. Verified against a real PostgreSQL. Built 2026-11-25 (round 26, see "Rollback, purge and late members"): the admin line (Management > Security), the per-conversation rollback from `ChatMigrationRollback` and "Seal it again", the purge after 30 days (decision 4), and members whose account key came after the cut getting the legacy key from a member's browser (`legacy-key-gaps`). Left: attachments/polls/system rows (row 3), a "history before [date]" label, members nobody holding the key ever meets again (organisation recovery, which sealed the legacy key to an `ORK` for them, was removed 2026-11-29, VULN-0056; they get it only from a member's browser). Not verified: the admin line and rollback in a browser and against a real PostgreSQL. | Yes (owner: every existing chat migrated) | ~65% |
+| 6 | **Recovery.** Password lock, passkey PRF lock, device lock and the QR hand-over exist. Organisation (quorum) recovery was built 2026-11-26 and removed 2026-11-29 as escrow (VULN-0056): nobody but a conversation's participants can read it. Built 2026-11-29 instead (see "Recovery"): the personal recovery kit - a 160-bit code shown once (copy, download, print), the account key sealed under it as a `recovery-code` lock, restore on a browser with no key, a new code replacing the old, a once-only line in chat asking for it. Unit-tested; left: the card and restore in a browser, the escrow-removal migration against PostgreSQL. | Yes, for "a way back without anybody else" | ~85% |
 | 7 | **Key transparency** (proposal 4.6): built (2026-11-25, see "Safety numbers"): the 60-digit safety number and its QR in a one-to-one conversation's info; scanning the other person's QR in the app; the verified mark; the key-change line in the conversation (per browser, trust on first use). Built 2026-11-26, not yet run (see "Account key log"): the append-only key log (RFC 6962 tree, signed head), the browser checking the signature, consistency with the last head it saw and inclusion of every key before the QR hand-over, a safety number, a remembered peer key or a sealed history key trusts it; each account's browsers monitoring their own entries; the group form of the key-change line (first 100 members); the log's own key recorded with a signed hand-over or an unsigned reset, browsers following a signed chain and asking the user before trusting a reset key (exactly that key, still consistency-checked); a key that rotated between asks rechecked before it is reported; a dismissed notice coming back for a different problem; the append lock as a bounded try-lock. Left: no test (written, not run), typecheck or build has run on it, nor a real PostgreSQL or browser; nothing calls `rotateLogKey`, so a master key change, the only way the log key changes today, always shows the reset notice and rests on the user's judgement; no gossip between browsers and no third-party auditor, so a fork shown to one browser alone is caught only when its own later heads meet it; no non-membership proofs (own-entry monitoring trusts the server to list every entry); the pinned log key and the last head are per browser. | Yes, for "government-grade" | ~70% |
 | 8 | **Device hygiene**: built (2026-11-25, see "Device hygiene"): a signed-out browser's device is retired and its leaf leaves every group at the next member's send; a device unseen for 30 days (decision 7) likewise, and it rejoins on its own when back; retired devices are handed out to nobody; the instance limit on /admin/privacy ("Sealed chat devices", 7 to 90 days, shown while sealed chat is on, audited). Built 2026-11-26 (code and unit tests, not yet run in a browser or against a real Postgres): the organisation's own limit (only tighter, organisation settings, strictest of instance and every organisation applies per account), a "new device" security notice when an account with another device registers one, and a device list with remove on /account/sessions. Left: seeing the three screens rendered, the migration applied on a real database. | Yes, for post-compromise security | ~85% |
 | 9 | **Server features that read chat text**: built (2026-11-25): moderation reports of a sealed message with its files, and the sealed lines of a whole-conversation or person report, see "Sealed reports". Built 2026-11-26 (round 30): moving a whole Polaris (Settings transfer) now re-seals the bare envelopes it used to miss - the MLS store of server-run members (Polar, webhooks), the OPAQUE server setup, automation secrets - and carries each OPAQUE record's password tag as the hash it fingerprints, keyed again on arrival (before, the setup failed to open on the new instance, every OPAQUE record was deleted, and accounts whose password was set over OPAQUE could not sign in nor open their account key or sealed history). Sealed rows, `ChatHistoryKey` and account-key envelopes travel as they are, so a sealed conversation opens after the move. Not carried by the transfer at all (every file, sealed or not): attachment and Drive bytes on disk or a storage connection; a Polar change waiting for Approve is answered as gone; a Polaris database backup is not restorable from the screen and only opens on the instance with the same master key. Confirmed 2026-11-26 (round 31), see "Other places a message is shown": retention (`lib/retention-service.ts`: activity, audit log, notices) and the compliance evidence export (`lib/compliance/*`: accounts, domains, certificates, backups, bans) read no chat table at all; disappearing messages go by `expiresAt` alone, so they expire and are kept the same sealed or not; automations get "New chat message" for a sealed message with an empty body (they are told it was sent, by whom and where, not what), and post into a sealed conversation through a webhook's own MLS device; game chat shows a sealed message as "Sent a message". Written 2026-11-27 (r9, unit-tested, not run against PostgreSQL, a game server or a browser): the game bridge, a member the server runs, so a sealed conversation a game shows to everybody playing shows words again, see "Game chat" under "Other places a message is shown". A reader's own in-game copy of a sealed message stays word-less. Checked 2026-11-26 (round 34): the transfer carries every model it does not leave behind, so `ChatSealedReaction`, `ChatPollBallot`, the sweep's `ChatHistoryKey` envelopes and the `reaction`/`vote` rollback copies travel as they are (round trip in `test/instance-transfer/round-trip.test.ts`). | Partly (export/import must round-trip) | ~65% |
 | 10 | **Search on a new browser** (proposal 6.1, encrypted shared index segments): the device index finds only what this browser opened. Designed 2026-11-26 (round 31), built 2026-11-27 (r10, unit-tested against an in-memory database, not run against PostgreSQL or in a browser), see "Shared search segments": the format and its key (`search-segment.ts`), the tables `ChatSearchSegment` and `ChatSearchLease` (migration `20290107000200_chat_search_segments`), the route ops (`claim-index-build`, `index-stretch`, `put-index-segment`, `index-segments`, `index-segment`), the builder a browser runs after opening a conversation's messages, corrections after a sealed edit and the new base past a quarter of them, rebuilding a base that misses a message, the migrator indexing migrated history, and the Worker that opens and searches them, merged into the chat panel's and the launcher's sealed search with every hit opened and checked first. Phase 0 measured in Node (see the section). Gaps closed 2026-11-27 (r10b): the reader checks each segment's signature against the builder's leaf in its own copy of the group and leaves out any that fail; a hit opened at a newer version is kept under that version; the migration's indexing after the cut is tested end to end; the Worker ran in headless Chromium; and the shared device's synchronous calls no longer come back as promises (BUG-0066). Left: a run against PostgreSQL and of the whole flow (MLS binding, build, read) in a browser; the panel shows segment hits found within 2 seconds of the search and the rest on the next search, not live as they arrive; a browser with no copy of the group checks against the server's registered device key (see the section). | No (documented limit) | ~90% |
 | 11 | **Web code trust** (proposal 4.7): published hash of the crypto bundle, extension and desktop checking it, strict CSP and Trusted Types on message rendering. | No for default-on; yes for intelligence deployments | ~10% |
-| 12 | **Large channels**: built (2026-11-25): `reconcile` adds at most 100 newcomers per send (`ADD_BATCH`, one `claim-key-packages` call's worth); the roster's pages together could name more, which the claim refused, so every add in a channel past 1,000 leaves failed and was retried forever. The rest are added by later sends or join by their own external commit on open (decision 9). Removals go at most 100 per commit (`REMOVE_BATCH`), as many commits as it takes, all before anything is sealed: every removed leaf blanks its path and the committer then encrypts to each node left under a blank, so one commit taking out thousands could pass the 1 MiB commit limit and never land (tested: five leaving with a batch of two take three commits, and none of them opens what is sealed after). Built and run 2026-11-26: the tree apart from the Welcome and GroupInfo (RFC 9420, 12.4.3.3, as OpenMLS documents it). Past `INLINE_TREE_BYTES` (64 KiB of tree; the hybrid suite's tree weighs about 1.4 KiB per member as measured, so some 45 members) `polaris_core::mls::Member` builds every commit's Welcome and GroupInfo without the `ratchet_tree` extension and hands the new epoch's tree back beside them (`CommitOutput::ratchet_tree`; `ratchetTree` in both bindings); smaller groups keep the tree inline, which is what every older device expects. The device uploads the tree in 512 KiB parts (`put-tree-part`, staged for the epoch its commit moves into, at most 64 parts, some 23,000 members at the measured 1.4 KiB each), then the commit naming the count (`treeParts`); the commit promotes them in its transaction or is refused whole (`treeMissing`), drops every other staged part, and the server keeps trees for the last 4 epochs (`MlsTreePart`, migration `20281230000000_chat_mls_tree_parts`, cascade with the group). A joiner whose Welcome left the tree out gets `MlsMissingTree`, fetches that epoch's parts (`ratchet-tree`, members only) and joins again with them; an external joiner sees `treeParts` on `group` and does the same; OpenMLS checks the tree against the tree hash the signed GroupInfo commits to (and the GroupInfo's signature against the signer's leaf), so the server cannot swap it. A Welcome that waited past the 4 epochs is skipped and its device joins by external commit. Tests (passing): `crates/polaris-core/tests/mls_large_tree.rs` (64 members: inline below the limit, Welcome a quarter of the tree or less, missing / wrong-epoch / cut tree refused, the right tree joins and reads, removals and updates hand the tree back, external join from the bare GroupInfo) and a route case in `mls-delivery.test.ts` (staging, refusal, promotion, serving, pruning). Measured with the Node binding (`apps/web/test/chat/e2ee/mls-commit-size.test.ts`, skipped unless `POLARIS_MLS_MEASURE` names sizes; one device adds everyone in batches of 100, nobody else commits, bytes as decoded, route limit 1 MiB = 1,048,576), as members: tree (parts); GroupInfo with tree / bare; last add batch commit / Welcome; one leaves, commit; one joins, commit / Welcome; 100 leave, commit. **100**: 149,059 (1); 150,494 / 1,427; 276,644 / 272,157 (tree inline: that batch's group was still small); 123,693; 127,598 / 1,467; 4,676. **500**: 712,765 (2); 714,200 / 1,427; 747,503 / 123,087; 594,537; 598,442 / 1,467; 473,198. **1,000**: 1,415,518 (3); 1,416,953 / 1,427; 1,334,225 / 123,087; **1,181,259**; **1,185,164** / 1,467; **1,059,920**. So the split does what it is for: past the limit a Welcome stays at ~120 KB for a batch of 100 and ~1.5 KB for one, and an external joiner's GroupInfo at 1.4 KB, where both would carry the 1.4 MB tree. **What it does not fix, found by this run:** the commits themselves grow by about 1.2 KB per member, because a group built by one device's adds has every parent node blank but that device's own path, so each commit encrypts its path secret to every leaf under a blank. Past some 880 members a single leave or join commit is over the 1 MiB the route takes and cannot land (the 1,000 case fails its assertions on that, not on the tree). Written 2026-11-26 (round 2 of this track), NOT yet compiled or run: the tree filled the way MLS expects (RFC 9420, 4.2: a blank node is encrypted to through every leaf under it, an unmerged leaf costs one more; 12.4: an Add needs no path, a Remove or Update does; RFC 9750, 5.1: update leaf keys as early as possible; how Wire or Webex schedule it was not verified). `Member::blank_path` counts the blank nodes on a member's filtered direct path (binding `blankPath`); a device in a group of 32 or more (`FILL_MIN_MEMBERS`) with any commits its own path once (`fillPath`, run by every `sync`): a random while after it first sees them (at most 2 minutes, 100 ms per member, so one add batch's hundred joiners do not race for one epoch), at most once a minute per conversation, and it reaches groups built before this. Only open devices fill; an offline member's blanks stay in its own subtree. Commits past `MAX_COMMIT_BYTES` (the route's 1 MiB) are refused before they are staged (`MlsCommitTooLarge`); an add over it is rebuilt without its optional path; a removal batch over it is halved until it fits, and one leaf still too large fails the send as not delivered yet (503 `commitTooLarge`, so the outbox sends it again once fills shrink it) - never sealed past the removal. Tests written: `crates/polaris-core/tests/mls_path_fill.rs` (64 members: a joiner's blanks and its fill, the adder at zero, filled commits a third or less of sparse ones, refusal unstaged, path-less add joins and reads) and two route cases in `mls-delivery.test.ts` (one fill, once, whichever leaf; a removal split and held). The harness now fills each batch as devices do (`POLARIS_MLS_SPARSE=1` measures the old way) and also fails on a fill, an add batch or a removal batch past the limit; Measured with fills (2026-11-27, `POLARIS_MLS_MEASURE=100,500`, both pass; same columns as above, then fills: count, largest / last commit): **100**: 265,168 (1); 266,603 / 1,427; 276,644 / 272,157; 15,951; 19,858 / 1,467; 4,676; 49 fills, 124,906 / 11,162. **500**: 1,330,968 (3); 1,332,403 / 1,427; 289,632 / 123,087; 20,737; 24,642 / 1,467; 12,985; 249 fills, 134,372 / 18,339. So filling cuts a steady-state leave or join commit at 500 members from ~595 KB to ~21-25 KB and the largest fill stays near 135 KB, but a filled tree weighs about 2.66 KB per member, not the 1.4 KB of a sparse one, so the 64 tree parts reach some 12,600 members rather than 23,000. The 1,000 case has not been rerun with fills, so whether it passes, and what 2,000 or 5,000 cost, is unmeasured. Not covered, and not fixable inside TreeKEM: a commit's path is encrypted to the resolution of each node on its copath, and only a member's own commit fills its ancestors - no member, the adder included, can fill another's path (RFC 9420, 4.2). In a tree whose parents are blank the first device to fill in a blank half encrypts to about every occupied leaf in that half (n/4 + n/8 + ... at the levels it does not share with the adder's path), so a blank region holding more than some 870 members at ~1.2 KB per ciphertext has no fill under 1 MiB, and every later commit through it is refused (`MlsCommitTooLarge`, retried by the outbox, never sealed past). Groups built before this cannot reach that size: their adds carried a path and the route refused them past ~880 members, and from ~880 a first fill costs about half a sparse commit (estimated, not measured). What can reach it is a group that grows past that through path-less adds while its newcomers' devices stay closed, since only an open device fills. The way out is a rebuild into a new group grown in filled batches (ReInit, RFC 9420, 12.1.5, then re-adding) or a larger commit limit; neither is built, because both change the protocol a deployed device speaks and need their own track. Known costs: a commit in a large group uploads the whole tree (1.42 MB per thousand members, measured); an add batch's one Welcome is still copied once per invited device in the request and the log (`welcomes`); 64 part uploads count against the per-account rate limit. Instance transfer carries `MlsTreePart` (every model in the schema is exported unless it is in `LEFT_BEHIND`, and it is not; its `BigInt` epoch and `Bytes` part go through the transfer codec). Not exercised: a real PostgreSQL migration run, the tree path through two browsers or the desktop and extension builds. | For big spaces | ~60% |
+| 12 | **Large channels**: built (2026-11-25): `reconcile` adds at most 100 newcomers per send (`ADD_BATCH`, one `claim-key-packages` call's worth); the roster's pages together could name more, which the claim refused, so every add in a channel past 1,000 leaves failed and was retried forever. The rest are added by later sends or join by their own external commit on open (decision 9). Removals go at most 100 per commit (`REMOVE_BATCH`), as many commits as it takes, all before anything is sealed: every removed leaf blanks its path and the committer then encrypts to each node left under a blank, so one commit taking out thousands could pass the 1 MiB commit limit and never land (tested: five leaving with a batch of two take three commits, and none of them opens what is sealed after). Built and run 2026-11-26: the tree apart from the Welcome and GroupInfo (RFC 9420, 12.4.3.3, as OpenMLS documents it). Past `INLINE_TREE_BYTES` (64 KiB of tree; the hybrid suite's tree weighs about 1.4 KiB per member as measured, so some 45 members) `polaris_core::mls::Member` builds every commit's Welcome and GroupInfo without the `ratchet_tree` extension and hands the new epoch's tree back beside them (`CommitOutput::ratchet_tree`; `ratchetTree` in both bindings); smaller groups keep the tree inline, which is what every older device expects. The device uploads the tree in 512 KiB parts (`put-tree-part`, staged for the epoch its commit moves into, at most 64 parts, some 23,000 members at the measured 1.4 KiB each), then the commit naming the count (`treeParts`); the commit promotes them in its transaction or is refused whole (`treeMissing`), drops every other staged part, and the server keeps trees for the last 4 epochs (`MlsTreePart`, migration `20281230000000_chat_mls_tree_parts`, cascade with the group). A joiner whose Welcome left the tree out gets `MlsMissingTree`, fetches that epoch's parts (`ratchet-tree`, members only) and joins again with them; an external joiner sees `treeParts` on `group` and does the same; OpenMLS checks the tree against the tree hash the signed GroupInfo commits to (and the GroupInfo's signature against the signer's leaf), so the server cannot swap it. A Welcome that waited past the 4 epochs is skipped and its device joins by external commit. Tests (passing): `crates/polaris-core/tests/mls_large_tree.rs` (64 members: inline below the limit, Welcome a quarter of the tree or less, missing / wrong-epoch / cut tree refused, the right tree joins and reads, removals and updates hand the tree back, external join from the bare GroupInfo) and a route case in `mls-delivery.test.ts` (staging, refusal, promotion, serving, pruning). Measured with the Node binding (`apps/web/test/chat/e2ee/mls-commit-size.test.ts`, skipped unless `POLARIS_MLS_MEASURE` names sizes; one device adds everyone in batches of 100, nobody else commits, bytes as decoded, route limit 1 MiB = 1,048,576), as members: tree (parts); GroupInfo with tree / bare; last add batch commit / Welcome; one leaves, commit; one joins, commit / Welcome; 100 leave, commit. **100**: 149,059 (1); 150,494 / 1,427; 276,644 / 272,157 (tree inline: that batch's group was still small); 123,693; 127,598 / 1,467; 4,676. **500**: 712,765 (2); 714,200 / 1,427; 747,503 / 123,087; 594,537; 598,442 / 1,467; 473,198. **1,000**: 1,415,518 (3); 1,416,953 / 1,427; 1,334,225 / 123,087; **1,181,259**; **1,185,164** / 1,467; **1,059,920**. So the split does what it is for: past the limit a Welcome stays at ~120 KB for a batch of 100 and ~1.5 KB for one, and an external joiner's GroupInfo at 1.4 KB, where both would carry the 1.4 MB tree. **What it does not fix, found by this run:** the commits themselves grow by about 1.2 KB per member, because a group built by one device's adds has every parent node blank but that device's own path, so each commit encrypts its path secret to every leaf under a blank. Past some 880 members a single leave or join commit is over the 1 MiB the route takes and cannot land (the 1,000 case fails its assertions on that, not on the tree). Written 2026-11-26 (round 2 of this track), NOT yet compiled or run: the tree filled the way MLS expects (RFC 9420, 4.2: a blank node is encrypted to through every leaf under it, an unmerged leaf costs one more; 12.4: an Add needs no path, a Remove or Update does; RFC 9750, 5.1: update leaf keys as early as possible; how Wire or Webex schedule it was not verified). `Member::blank_path` counts the blank nodes on a member's filtered direct path (binding `blankPath`); a device in a group of 32 or more (`FILL_MIN_MEMBERS`) with any commits its own path once (`fillPath`, run by every `sync`): a random while after it first sees them (at most 2 minutes, 100 ms per member, so one add batch's hundred joiners do not race for one epoch), at most once a minute per conversation, and it reaches groups built before this. Only open devices fill; an offline member's blanks stay in its own subtree. Commits past `MAX_COMMIT_BYTES` (the route's 1 MiB) are refused before they are staged (`MlsCommitTooLarge`); an add over it is rebuilt without its optional path; a removal batch over it is halved until it fits, and one leaf still too large fails the send as not delivered yet (503 `commitTooLarge`, so the outbox sends it again once fills shrink it) - never sealed past the removal. Tests written: `crates/polaris-core/tests/mls_path_fill.rs` (64 members: a joiner's blanks and its fill, the adder at zero, filled commits a third or less of sparse ones, refusal unstaged, path-less add joins and reads) and two route cases in `mls-delivery.test.ts` (one fill, once, whichever leaf; a removal split and held). The harness now fills each batch as devices do (`POLARIS_MLS_SPARSE=1` measures the old way) and also fails on a fill, an add batch or a removal batch past the limit; Measured with fills (2026-11-27, `POLARIS_MLS_MEASURE=100,500`, both pass; same columns as above, then fills: count, largest / last commit): **100**: 265,168 (1); 266,603 / 1,427; 276,644 / 272,157; 15,951; 19,858 / 1,467; 4,676; 49 fills, 124,906 / 11,162. **500**: 1,330,968 (3); 1,332,403 / 1,427; 289,632 / 123,087; 20,737; 24,642 / 1,467; 12,985; 249 fills, 134,372 / 18,339. So filling cuts a steady-state leave or join commit at 500 members from ~595 KB to ~21-25 KB and the largest fill stays near 135 KB, but a filled tree weighs about 2.66 KB per member, not the 1.4 KB of a sparse one, so the 64 tree parts reach some 12,600 members rather than 23,000. The 1,000 case has not been rerun with fills, so whether it passes, and what 2,000 or 5,000 cost, is unmeasured. Not covered, and not fixable inside TreeKEM: a commit's path is encrypted to the resolution of each node on its copath, and only a member's own commit fills its ancestors - no member, the adder included, can fill another's path (RFC 9420, 4.2). In a tree whose parents are blank the first device to fill in a blank half encrypts to about every occupied leaf in that half (n/4 + n/8 + ... at the levels it does not share with the adder's path), so a blank region holding more than some 870 members at ~1.2 KB per ciphertext has no fill under 1 MiB, and every later commit through it is refused (`MlsCommitTooLarge`, retried by the outbox, never sealed past). **Fixed 2026-11-29 (add headroom):** `Member::exposed_nodes` counts the tree's resolution atoms (non-blank nodes under a blank parent), an upper bound on the path ciphertexts of any member's commit, fill or external join (RFC 9420, 4.2: resolutions of one copath are disjoint; heavily blanked trees reach N-1 nodes); `add_headroom` is `exposure_budget(limit)` (limit / 2,400 bytes, 436 at 1 MiB) less that, and `reconcile` adds at most that many newcomers per send. Whoever it leaves out joins by its own external commit on first open (decision 9), which fills its path, and reads the past from the account envelopes. So the group never holds enough never-opened members to freeze. Tested: `crates/polaris-core/tests/mls_add_headroom.rs` at a twentieth of the limit with 110 never-opened members (unbounded: fill and removal refused, the freeze reproduced; bounded: every add, external join, fill and removal under the limit) and a route case in `mls-delivery.test.ts`. Not covered: a group already past the budget before this (still needs ReInit), unmerged leaves (not exposed by OpenMLS; the budget keeps half the limit for them), the wasm build not rebuilt or run here. Groups built before this cannot reach that size: their adds carried a path and the route refused them past ~880 members, and from ~880 a first fill costs about half a sparse commit (estimated, not measured). What can reach it is a group that grows past that through path-less adds while its newcomers' devices stay closed, since only an open device fills. The way out is a rebuild into a new group grown in filled batches (ReInit, RFC 9420, 12.1.5, then re-adding) or a larger commit limit; neither is built, because both change the protocol a deployed device speaks and need their own track. Known costs: a commit in a large group uploads the whole tree (1.42 MB per thousand members, measured); an add batch's one Welcome is still copied once per invited device in the request and the log (`welcomes`); 64 part uploads count against the per-account rate limit. Instance transfer carries `MlsTreePart` (every model in the schema is exported unless it is in `LEFT_BEHIND`, and it is not; its `BigInt` epoch and `Bytes` part go through the transfer codec). Not exercised: a real PostgreSQL migration run, the tree path through two browsers or the desktop and extension builds. | For big spaces | ~60% |
 | 13 | **Client readiness**: built (2026-11-26, see "Client readiness"): an app too old for sealed chat is refused a device and told to update; Android's sealed notices read "New message" in the reader's language; a live location ends once its conversation is sealed. Left: iOS 0.1.4 (the first with the native key store) released in the App Store. | Yes (iOS release) | ~85% |
 
 Rough overall to "on by default, every existing chat migrated, recoverable":
 about 44%. Text messaging between people on the web, with edits, Polar and
 webhooks, is built and covered by tests against the real MLS binding; the
-migration, the plain-write cut, the other message kinds, `ORK` and
+migration, the plain-write cut, the other message kinds, the recovery kit in a browser and
 transparency are the bulk of what is left.
 
 Real-browser run (2026-11-24): `next build` served with `next start` against a
@@ -676,6 +694,49 @@ plain). A message queued as sealed and delivered while held into a
 conversation that never got a group goes plain, since that conversation is
 not sealed. Tests: `flag.test.ts`, `mls-delivery.test.ts` (held),
 `sealed-only.test.ts` (held), `sealed-held.test.ts`.
+
+## Pilot: chosen chats first (written 2026-11-28, not yet run against PostgreSQL or in a browser)
+
+The owner's decision: off by default, tested on their own install in one or a
+few chosen chats, and released to everyone only once it works. So sealed chat
+has a fourth state, `pilot`, beside `on`, `held` and `off` (`flag.ts`).
+
+- **Where it lives.** Two `Setting` rows, written from Admin > Security, "End-to-end
+  encrypted chat": `chat.e2ee.rollout` (`pilot`, `held`, or unset for off) and
+  `chat.e2ee.pilotChannels` (a JSON list of channel ids, at most 50). No `.env`
+  key: an install that never received one turns it on from the screen. The
+  default in code is off; nothing is migrated or seeded.
+- **Order.** `POLARIS_INTERNAL_CHAT_E2EE` first, as before (`1` on, `0` held),
+  then `CHAT_E2EE_DEFAULT_ON`, then the stored choice. Read through a 5-second
+  in-process cache that a write here drops; a failed read keeps the last answer.
+- **What a pilot runs.** Everything per account (`sealedChatServed()` and
+  `chatE2eeAccounts()` are true): account keys and their OPAQUE and passkey
+  locks, device enrollment and key packages, the key log, the QR hand-over.
+  Every chat screen opens its device, as it would when on.
+- **What a pilot seals.** Only a chosen conversation (`sealingAllowed(channelId)`):
+  `create-group` answers `held` (409) for any other one, the `group` op tells
+  the browser `seals: false` there, the migration pass reads only the chosen
+  ids (`nextConversations` filters on them; an empty list reads nothing), and
+  the reaction sweep skips the rest. `conversationSealed` - the one check the
+  plain message paths, Polar (`lib/chat/apps-off.ts`) and every other
+  server-side reader ask - is true for a chosen chat from the moment it is
+  chosen, so nothing reads it in the clear while its group is being made, and
+  false for every other one, so their plain writes go on as before.
+- **Who chooses.** An instance admin (`mayRunSealedPilot`, `user.isAdmin`), the
+  same check the conversation details row and both server actions make. The row
+  ("Encrypt this chat end-to-end (test)") shows only for an admin, in a chat
+  they are in, while the pilot is on.
+- **Leaving.** A chat leaves the pilot only while nothing in it is sealed
+  (`sealedAlready`: no group, no cut). Once sealed, its sealed messages have no
+  plain copy, so it stays; its migrated past can still be put back for 30 days
+  with the existing per-conversation rollback (`rollBackConversation`), which
+  restores what the migrator sealed and leaves messages written sealed since then
+  sealed. Switching the pilot off with anything sealed stores `held` - the kill
+  switch - never `off`, so nothing sealed stops opening.
+- **Phase 14.** Launching for everyone is still the release that turns
+  `CHAT_E2EE_DEFAULT_ON` on (docs/chat-e2ee-proposal.md, phase 14). Once it is,
+  the stored pilot is outranked: every conversation may seal and the migration
+  takes all of them. The pilot list needs no clean-up; it is simply no longer read.
 
 ## Safety numbers (built 2026-11-25)
 
@@ -1629,237 +1690,71 @@ Flip checklist:
    `SEALED_CHAT_MINIMUM`, and is released before the flip.
 6. Then `CHAT_E2EE_DEFAULT_ON = true` (`flag.ts:7`).
 
-## Recovery (written 2026-11-26, not yet run)
+## Recovery (rewritten 2026-11-29: organisation recovery removed, personal recovery kit)
 
-The last way back to a history when the password is forgotten and every device
-is gone (owner decisions 1-2: quorum of organisation administrators, or of the
-instance's for an account in no organisation; every use logged and the account
-told; no opt-out). Nothing here needs a new `.env` key.
+**Nobody but a conversation's participants can ever read it.** There is no
+organisation, administrator or instance recovery of a sealed chat. The quorum
+recovery written 2026-11-26 (each account's key split with Shamir among its
+organisation's administrators, and every history key also sealed to an
+organisation recovery key, `ORK`) was escrow in practice - two of three
+administrators, or one of one, could open any member's chats - and was removed
+on 2026-11-29 (VULN-0056). Its route ops answer 410 "retired", `recovery-keys`
+answers an empty list, `put-history-keys` drops any `ork:` recipient, and
+migration `20290120000000_chat_recovery_escrow_removed` deletes every share,
+`ORK`, open request and `ork:` history key (DELETEs only, safe to run twice; no
+table or column dropped, so an older image still boots). The members' own
+envelopes and account keys are untouched. The old tables stay empty until a
+later release drops them.
 
-**Defaults, owner may change** (`recovery-policy.ts`): up to 3 custodians and 2
-of them recover; an organisation with a single administrator recovers with 1 of
-1 and that administrator sees "You are the only administrator who can recover N
-accounts" on the Security page; 2 administrators make 2 of 2. A request stays
-open 7 days. Custodians are the administrators (owner first, then admins by
-seniority) of the organisation the account joined first; an account in no
-organisation uses the instance administrators (`users.manage`). Only accounts
-with an account key can be custodians.
+**The ways back into an account's key**, in the order a person meets them:
 
-**Per-account shares, not one organisation key.** The proposal above sealed
-every `AK` to one `ORK` and rebuilt `ORK` in the recovering browser. That hands
-the recovering browser (or whichever browser combines) the key to every account
-in the organisation, so it is not what was built. Instead each account's own
-browser splits its own `AK` M of N with Shamir and seals one share to each
-custodian's account key (hybrid HPKE, X25519 + ML-KEM-768, `hybrid-envelope.ts`,
-bound to owner, key version, split id, custodian and custodian key version).
-Recovery rebuilds that one `AK` in that one account's new browser and nowhere
-else. Shares are sealed to custodians' **account keys**, not to their device
-keys: devices are retired after 30 days unseen (decision 7), which would
-silently destroy recovery, while a custodian's account key survives their own
-device changes. Custodian changes re-share without any quorum: the account's
-browser compares the stored shares with the policy (`needsSplit`) whenever it
-holds its key (sign-in, the MLS device asking for it, at most every 10 minutes
-per tab) and replaces every share with a fresh split.
+1. **A device that still holds it** (the device lock), or the **QR hand-over**
+   from such a device to a new one.
+2. **The password lock** (OPAQUE) and the **passkey PRF lock**: a new browser
+   opens the key with the password or the passkey alone.
+3. **The personal recovery kit**, for when the password is forgotten and every
+   device is gone.
 
-Prior art: Apple's recovery contact (a contact holds a piece of one account and
-reads a code to the person); 1Password recovery groups (an administrator's client
-re-encrypts to the person's new keys, the server cannot); Wire legal hold (visible, logged access in an organisation); Keybase's
-paper keys as the opposite end (no recovery without the person's own key);
-the share layout and GF(2^8) arithmetic of privy-io/shamir-secret-sharing and
-HashiCorp Vault's `shamir`. **Shamir implementation choice:** the splitting is
-`shamir-secret-sharing` 0.0.4 (privy-io, Apache-2.0, audited by Cure53 and
-Zellic), vendored source-for-source into
-`chat-crypto/src/vendor/shamir-secret-sharing/` (tarball integrity checked
-against the registry's; the only change is the import of its random source, see
-`VENDOR.md`), behind the thin wrapper `src/shamir.ts` (which adds the 1-of-1
-split the package does not take). It is vendored rather than installed because
-this track could not add a dependency, and because the repo's Rust core has no
-secret-sharing crate, which is where the rule above ("a vetted implementation in
-`core-rs`") would put it. **Not constant time:** the package multiplies in
-GF(2^8) with log/exp lookup tables, so its timing depends on secret bytes. That
-was accepted: an audited implementation was preferred over a hand-written
-constant-time one nobody has reviewed, the split and the combine run only in the
-owner's or the requester's own browser, once per split or recovery, on a 32-byte
-secret, with no remote party able to time them repeatedly; the threat a table
-lookup opens (a co-resident cache-timing attacker in the same browser) already
-reads the key itself. Tests check its arithmetic against FIPS 197 field vectors
-and a reference Lagrange on every subset. A vetted constant-time Rust crate
-through the wasm build would replace it with nothing stored changing.
+Lose all three and the sealed history is gone. That is the design, and the
+Security page and the chat notice say so.
 
-**The flow.**
+**The kit** (chat-crypto `recovery-code.ts`, `lib/chat/e2ee/recovery-kit-client.ts`,
+the Security page's "Recovery kit" card `account/security/chat-recovery-card.tsx`,
+the once-only chat line `chat/recovery-kit-notice.tsx`):
 
-1. The person proves who they are once: an administrator approves the account
-   recovery (`account-recovery-service`, unchanged; the People screen says that
-   approving also opens chat recovery for 7 days) and they set a new password
-   with the ticket, or, signed in (an email link), they reset the forgotten
-   password on the Security page (`recoverPasswordAction`: an authenticator
-   code, or the recovery questions with a code sent to their email or phone),
-   which records `account.password.recovered`.
-2. On the Security page the "Encrypted chat recovery" card offers "Recover
-   encrypted chats" only while either happened in the last 7 days
-   (`eligibleRecovery`; the request's audit row says `via: admin | self`). The
-   browser makes a one-off X-Wing pair (private
-   half non-extractable, kept in IndexedDB for the request's life), publishes
-   the public half on a `ChatRecoveryRequest`, and shows a 12-digit code made
-   from the request id and that key.
-3. Each custodian is notified; their Security page lists the request. Before
-   approving they compare the code with the person (phone or in person) - this
-   is what stops a server that swaps the requester's key. Their browser opens
-   their share with their account key and seals it to the request key.
-4. At M approvals the request is `released`; the requester's browser combines
-   `AK`, keeps it only if it is the published and logged key
-   (`publishedKeyVerifier`, the QR hand-over's check), stores a device lock,
-   closes the request (released shares deleted) and splits again. The next
-   password sign-in seals the password lock to the new password from that
-   device copy, as for any device.
+    code      = 160 random bits, 32 Crockford base32 characters in 8 groups of 4
+    lockKey   = PBKDF2-HMAC-SHA256(code, salt = label || userId, 600 000 iterations, 256 bits)
+    envelope  = sealAccountKey(AK, lockKey, { userId, "recovery-code", akVersion })
 
-Every request, approval and completion is an audit row (`chat.recovery.*`) and
-a security notice to the account; custodians get a notice per request.
+- **Create** runs only in a browser that holds the account key the account
+  published (checked against the key log, `publishedKeyVerifier`). The code is
+  shown once, with copy, download and print (a self-contained page with the code
+  and its QR; nothing loaded from anywhere). The server stores only the envelope,
+  as an ordinary lock (`ChatAccountKeyLock`, kind `recovery-code`, lock id
+  `recovery-code`, op `put-recovery-code`), for the current key version only (a
+  stale version answers 409).
+- **Create a new one** replaces the envelope, so the previous code opens nothing.
+- **Restore** runs on a browser that holds no key: the code typed or pasted
+  (normalized, so case, spaces and look-alike characters do not matter), the
+  envelope fetched by the signed-in account itself (`recovery-code-envelope`),
+  opened in the tab, and the key kept only through `adoptRecoveredKey`, which
+  refuses a key that is not the one the account published and logged. An
+  envelope for an older key version reads as "no kit".
+- The code never leaves the tab; the envelope alone is nothing to guess against
+  (160 bits, with the stretching as a second margin). `state` answers
+  `hasRecoveryCode` so the card and the notice know whether a kit exists.
 
-A custodian can also **decline**: the share is never opened, and once so many
-have declined that the rest cannot reach the threshold the request closes as
-`declined` and the account is told.
+Prior art: Signal's recovery key, Threema Safe, WhatsApp's 64-digit backup key,
+1Password's Emergency Kit, Keybase's paper keys.
 
-**Custodian keys are checked against the key log** before anything is sealed
-to them: the browser asks the log's `proofs` with `recovery: true` (answered
-only for the caller's custodians, the custodians its shares were sealed to, the
-owners whose shares it holds, and its fellow custodians of an `ORK`) and splits
-only if every custodian's exact key version and public key are under the
-log's inclusion proofs and signed head (`vouchedCustodians`); otherwise it
-splits nothing and asks again in a minute.
+**The password is never the server's.** Once an account is on OPAQUE, a proof
+that fails sends nothing, and the server refuses a clear password for any
+account that has an account key (VULN-0057, with its two residual cases: the
+first sign-in on a new browser and a refused lock-screen proof).
 
-**API** (`/api/e2ee/keys`, signed-in account only): `recovery-state`,
-`put-recovery-shares` (refused unless it matches the policy now),
-`recovery-own`, `recovery-open` (rate limited), `recovery-inbox`,
-`recovery-approve`, `recovery-decline`, `recovery-complete`,
-`recovery-key-state`, `put-recovery-key`. **Tables** (migration
-`20281231000000_chat_recovery_quorum`, additive): `ChatRecoveryShare`,
-`ChatRecoveryRequest`, `ChatRecoveryApproval`, and `ChatRecoveryKey` /
-`ChatRecoveryKeyShare` for the `ORK` below.
-
-**`ORK` keeps one job: history for members with no account key.** The
-migration's legacy key for a member who has none, and a conversation where no
-member has one (proposal 8.4), still need a public key to seal to at migration
-time. `recoveryKeyPair(seed)` derives that X-Wing pair. **Creation:** the
-first custodian of a scope whose browser holds its key (the same 10-minute
-check that keeps its own shares current) and finds no live key creates one
-(`createRecoveryKey`): a fresh 32-byte seed, its public key, and the seed split
-to the scope's custodians - the same chooser and threshold as an account's
-shares, the custodian included - bound to `ork:<id>`, after the same key-log
-check (`vouchedCustodians`). The seed is zeroed at once. The server stores the
-key only from one of those custodians and only if the split matches the policy
-now (`putRecoveryKey`); two custodians creating at once keep the older key and
-retire the newer. **Sealing:** the migrator, after sealing `HK(c, legacy)` to
-every member with an account key, also seals it to the live `ORK` of the scope
-of every member with none (recipient `ork:<id>`, `sealToRecoveryKeys`). It is an
-extra copy, never a replacement: a conversation where no member has an account
-key still waits (`noAccountKey`), because sealing it only to an `ORK` would lock
-its members out until a quorum opened it.
-
-**Opening it (2026-11-26, `recovery-opening.ts`).** The Security page tells each
-custodian holding a share how many members came back with an account key and
-still have no copy of a history key only the `ORK` holds (`waiting`, counted
-from the conversations' own members, capped at 1000), or that the custodians
-changed (`current` false). One of them presses "Open with administrators": their
-browser makes a one-off X-Wing pair (private half non-extractable, kept in
-IndexedDB for the opening's 7 days), raises a `ChatRecoveryKeyOpening`, and
-releases its own seed share to it. The other holders see the request with the
-same 12-digit code (`requestCode(openingId, requesterKey)`) and compare it with
-the opener before releasing their share (`openingBinding`: bound to the opening
-and to `ork:<id>`) or declining; at the key's threshold the opening is
-`released`, and once the rest cannot reach it, `declined`. Only today's
-custodians whose share is sealed to the account key version they have now count
-as holders (`keyHolders`). The opener's browser then (`finishOpening`, on the
-Security page or the 10-minute refresh) combines the shares, checks the seed
-against the key's stored public half (`openRecoveryKey`: shares of another split
-or a swapped key are refused), splits the seed again to today's custodians when
-they changed (`resplitKey`: new `splitId`, old shares deleted - shares of two
-splits never combine - same public key, so nothing sealed to it moves), zeroes
-the seed, and pages through every history key sealed to `ork:<id>` by whole
-conversations (`openingWork`), sealing each to the audience members with an
-account key and no copy whose key the log vouches for (`vouchedRecoveryAccounts`;
-while the opening is released the scope's members are the opener's `recovery`
-key-log peers). The server stores a copy only for a conversation and epoch the
-key holds and only to a member still missing it (`putOpenedKeys`), then the
-opening is completed and the released shares deleted. A guest from outside the
-scope is not vouched for and gets the history from any member holding it, as
-before. A key no quorum of today's custodians can open any more (too many left or
-rotated their keys) is replaced: a custodian's browser creates a new one, the old
-is retired with what was sealed to it (`putRecoveryKey`, `replaced`).
-
-**Administrator reset and OPAQUE (checked, 2026-11-26).** An administrator's
-recovery or the Security page reset writes a real password hash
-(`resetUserPassword`). On an OPAQUE-adopted account the stored `OpaqueRecord`'s
-password tag then no longer matches, the record retires itself
-(`opaque-service.ts`, header and `commitPassword`), the next sign-in goes the
-classic path with the new password and adopts OPAQUE again; covered by
-`opaque-sign-in.test.ts` ("a password reset retires the record..."). Sign-in
-keeps working. What the new password does not do is reopen the account key's
-password lock, which was sealed under the old one: that is exactly what this
-quorum, a device that still holds the key or the QR hand-over is for.
-
-**Left / not verified.** Typechecked and unit-tested (`recovery-service.test.ts`
-runs the server half against an in-memory database, `seal-to-recovery-keys.test.ts`
-and the `chat-crypto` recovery tests the browser half); not run against
-PostgreSQL (the `waiting` count is raw SQL) or seen in a browser. The Security
-card shows how many custodians declined a request or an opening. A self-reset only counts
-if its audit row was written (`recordAudit` swallows a failed write, so a lost
-row means the account needs the administrator route; it never opens recovery
-wrongly).
-
-## Proposal: the organisation recovery key (superseded in part by "Recovery")
-
-Goal: an account that loses every factor of its own gets its account key and
-history back without the server ever being able to do it alone (proposal 3.4
-mode A). Nothing below needs a new `.env` key.
-
-- **The key.** `ORK` is an X-Wing HPKE pair (the account key's suite,
-  `@hpke/hybridkem-x-wing`, its own label), one per organisation and one for
-  the instance (the shared chat), each with a version. It is generated in a
-  custodian's browser, never on the server.
-- **Custodians and quorum.** The admin who sets it up names N custodians among
-  the organisation's admins and a threshold M (proposal: 2 of 3; 1 of 1 allowed
-  on a single-admin instance with the security screen saying so). The private
-  key is split with Shamir M-of-N over GF(256) in the browser, through a vetted
-  implementation in `core-rs` and the existing wasm build, never a hand-rolled
-  one; each share is HPKE-sealed to that custodian's account key
-  (`hybrid-envelope.ts`) and the whole key is wiped. The server stores only the
-  public key and the sealed shares.
-- **Why the server cannot swap it.** The public key goes out inside a statement
-  `{orgId, version, publicKey, custodians, M}` signed by every custodian's
-  account signing key. A client seals to `ORK` only after checking at least M
-  signatures from admins of that organisation whose account keys it has
-  verified (with 4.6, through the transparency log). A statement it cannot
-  verify means nothing is sealed to `ORK`, never a fallback.
-- **What is sealed to it.** (a) The `org` history-key envelope:
-  `sealHistoryKey` adds one envelope per epoch for the conversation's `ORK`
-  (the organisation's for an organisation conversation, the instance's for the
-  shared chat, one per organisation for a DM across organisations), bound to
-  channel, epoch and `ORK` version. (b) An `org` account-key lock: the account
-  key sealed to its organisation's `ORK`, written by the account's own browser
-  after sign-in like the other locks. (c) Legacy history the migration seals for
-  members with no account key.
-- **Recovery.** After a full sign-in (with the second factor if the account has
-  one), the recovering browser opens a request carrying a fresh ephemeral HPKE
-  key. Each approving custodian's browser opens its share with its own account
-  key and reseals it to that ephemeral key; the server only relays sealed
-  shares. With M shares the recovering browser rebuilds the private key in
-  memory, opens the account's `org` lock, re-creates its own locks and wipes
-  `ORK`. Every request and approval goes into the chained audit log and
-  notifies the account and every custodian; requests expire and are rate
-  limited per account.
-- **Rotation.** A custodian change makes a new version. Old versions stay valid
-  for what was sealed under them until a custodian's browser, with the quorum,
-  rebuilds the old key and reseals its envelopes to the new version in batches;
-  then the old shares are deleted. A departing custodian's share alone opens
-  nothing below M.
-- **No-intervention delegation** (proposal 3.5) stays a separate,
-  off-by-default setting that the security screen labels as server custody for
-  the accounts it covers.
-- **Schema (additive).** `ChatRecoveryKey` (`orgId` null for the instance,
-  `version`, `publicKey`, `statement`, `signatures`, `threshold`, `createdAt`,
-  `retiredAt`), `ChatRecoveryShare` (`keyId`, `custodianId`, `envelope`),
-  `ChatRecoveryRequest` and `ChatRecoveryApproval` (sealed share, expiry). The
-  `org` envelope reuses `ChatHistoryKey` with a recipient kind.
-- **Owner decisions.** Default threshold, whether mode B (no `ORK`) is offered
-  per organisation, and the request expiry.
+Tests: chat-crypto `test/recovery-code.test.ts`; apps/web
+`test/chat/e2ee/recovery-kit-client.test.ts` (create, restore on a fresh browser,
+wrong, malformed, replaced and stale codes, the code never sent) and
+`test/chat/e2ee/opaque-password-flows.test.ts` ("the personal recovery kit ops",
+and the password fallbacks). Not run: the card and the restore form in a
+browser, the migration against PostgreSQL.

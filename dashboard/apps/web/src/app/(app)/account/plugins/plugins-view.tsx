@@ -12,8 +12,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatBytes, initialsInk, tintFor } from "@polaris/core";
-import { Loader2, Package, Trash2 } from "lucide-react";
+import { CircleCheck, CircleX, Loader2, Package, Trash2, TriangleAlert } from "lucide-react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { ChoiceThumbnails, ColorSettingControl, ImageSettingControl, THUMBNAIL_CHOICES } from "./plugin-look";
 import { StoreCard, StatusBadge, StorePreview } from "@polaris/ui/store-card";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
@@ -23,6 +24,7 @@ import {
     Button,
     cn,
     ControlSlider,
+    Input,
     SegmentedControl,
     Select,
     settingType,
@@ -31,7 +33,6 @@ import {
     useToast
 } from "@polaris/ui";
 import {
-    PLUGIN_ACTIONS,
     PLUGIN_CATEGORIES,
     pluginReleases,
     pluginRequirements,
@@ -62,13 +63,18 @@ import {
     PERMISSION_KEY,
     type PluginListing,
     type PluginOffer,
+    type PluginLive,
     type PluginsBridge,
-    type PluginsState
+    type PluginsState,
+    usePluginFrame,
+    usePluginLevels,
+    usePluginLive
 } from "@/lib/device-plugins-client";
 import { pageIsDark } from "@/lib/page-theme";
 import { OfficialSoftware } from "./official-software";
 import { PluginProfiles } from "./plugin-profiles";
-import { PluginActions, useDeviceActionOptions } from "./plugin-actions";
+import { PluginActions, PluginOwnActionsContext, useDeviceActionOptions } from "./plugin-actions";
+import { actionOptions, actionPickValue, actionStoreValue, DeviceReplica, replicaLayout } from "./device-replica";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { ScreenshotGallery } from "@/app/(app)/apps/marketplace/[appId]/screenshot-gallery";
 import { DetailBack, DetailFacts, DetailHeader, DetailReleases, DetailSection, Fact } from "@/components/store-detail";
@@ -78,9 +84,6 @@ import { pluginViewHeight, pluginViewHello, pluginViewUrl, readPluginViewMessage
 type Words = ReturnType<typeof useTranslations<"account">>;
 type Tab = "browse" | "installed" | "updates";
 type Category = "" | (typeof PLUGIN_CATEGORIES)[number];
-
-/** The picker's list: `call.leave` reads as hang up, so it is offered once, as `call.hangup`. */
-const PICKABLE_ACTIONS = PLUGIN_ACTIONS.filter((action) => action !== "call.leave");
 
 function say(t: Words, key: string, values?: Record<string, string | number>): string {
     return (t as unknown as (key: string, values?: Record<string, string | number>) => string)(`plugins.${key}`, values);
@@ -146,7 +149,7 @@ function OfferButton({ offer, href, onInstall, size = "sm" }: { offer: PluginOff
             );
         case "installed":
             return (
-                <Button asChild size={size} variant="secondary">
+                <Button asChild size={size}>
                     <Link href={href}>{say(t, "card.open")}</Link>
                 </Button>
             );
@@ -628,6 +631,18 @@ function SettingControl({ setting, value, locale, onChange, width }: SettingProp
             control = <Switch checked={value === true} onChange={onChange} aria-label={label} />;
             break;
         case "choice":
+            if (THUMBNAIL_CHOICES.has(setting.key)) {
+                control = (
+                    <ChoiceThumbnails
+                        settingKey={setting.key}
+                        value={typeof value === "string" ? value : setting.default}
+                        label={label}
+                        options={setting.options.map((option) => ({ value: option.value, label: pluginText(option.label, locale) }))}
+                        onChange={onChange}
+                    />
+                );
+                break;
+            }
             control = (
                 <Select
                     value={typeof value === "string" ? value : setting.default}
@@ -654,22 +669,54 @@ function SettingControl({ setting, value, locale, onChange, width }: SettingProp
         case "action":
             control = (
                 <Select
-                    value={typeof value === "string" ? (value === "call.leave" ? "call.hangup" : value) : "none"}
-                    onValueChange={(next) => onChange(next === "none" ? null : next)}
+                    value={actionPickValue(value)}
+                    onValueChange={(next) => onChange(actionStoreValue(next))}
                     aria-label={label}
                     className={width}
-                    options={[
-                        { value: "none", label: say(t, "action.none") },
-                        ...PICKABLE_ACTIONS.map((action) => ({ value: action, label: say(t, `action.${action.slice("call.".length)}`) })),
-                        ...extraActions,
-                        // A custom action deleted since, or one this page has not heard of yet: shown, not silently swapped.
-                        ...(typeof value === "string" && value !== "call.leave" && !(PICKABLE_ACTIONS as readonly string[]).includes(value) && !extraActions.some((option) => option.value === value) ? [{ value, label: say(t, "action.missing") }] : [])
-                    ]}
+                    options={actionOptions(t, extraActions, value)}
                 />
             );
             break;
+        case "color":
+            control = <ColorSettingControl setting={setting} value={value} label={label} onChange={onChange} width={width} />;
+            break;
+        case "image":
+            control = <ImageSettingControl setting={setting} value={value} label={label} onChange={onChange} width={width} />;
+            break;
+        case "text":
+            control = <TextSettingControl setting={setting} value={value} label={label} onChange={onChange} width={width} />;
+            break;
     }
     return control;
+}
+
+/** A typed line, kept on leaving the field or Enter rather than on every key, so one name is one write. */
+function TextSettingControl({ setting, value, label, onChange, width }: { setting: Extract<PluginSetting, { kind: "text" }>; value: PluginSettingValue; label: string; onChange: (value: PluginSettingValue) => void; width: string }) {
+    const stored = typeof value === "string" ? value : setting.default;
+    const [draft, setDraft] = useState(stored);
+    useEffect(() => setDraft(stored), [stored]);
+    const commit = () => {
+        // The same rule the stored value is read with: no control characters, trimmed, at most maxLength.
+        const next = draft.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, setting.maxLength);
+        setDraft(next);
+        if (next !== stored) onChange(next);
+    };
+    return (
+        <Input
+            type={setting.secret ? "password" : "text"}
+            value={draft}
+            maxLength={setting.maxLength}
+            aria-label={label}
+            autoComplete="off"
+            spellCheck={false}
+            className={width}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+                if (event.key === "Enter") commit();
+            }}
+        />
+    );
 }
 
 /** One declared setting as a row: its name and hint, then its control. */
@@ -689,45 +736,39 @@ function SettingRow(props: SettingProps) {
     );
 }
 
-/** The device's own part above a tile: a knob with its pointer, or a button lit while it does something. */
-function TileShape({ look, lit }: { look: "dials" | "buttons"; lit: boolean }) {
-    if (look === "dials") {
-        return (
-            <span aria-hidden className="relative block size-11 shrink-0 rounded-full border-2 border-border bg-muted">
-                <span className="absolute left-1/2 top-1 h-3 w-0.5 -translate-x-1/2 rounded-full bg-primary" />
-            </span>
-        );
-    }
-    return <span aria-hidden className={`block h-8 w-11 shrink-0 rounded-md border-2 ${lit ? "border-primary bg-primary/30" : "border-border bg-muted"}`} />;
-}
+/** A titled group of settings, as rows. */
+type GroupNote = NonNullable<PluginLive["notes"]>[number];
 
-/** One setting as a tile of the device (a knob, a button): its shape, its name, its control. */
-function SettingTile({ look, ...props }: SettingProps & { look: "dials" | "buttons" }) {
-    const label = pluginText(props.setting.label, props.locale);
-    const lit = props.value !== null && props.value !== false && props.value !== "none";
+const NOTE_TONE: Record<GroupNote["tone"], { icon: typeof CircleCheck; className: string }> = {
+    ok: { icon: CircleCheck, className: "text-success" },
+    busy: { icon: Loader2, className: "text-muted-foreground [&>svg]:animate-spin" },
+    warn: { icon: TriangleAlert, className: "text-warning" },
+    error: { icon: CircleX, className: "text-danger" }
+};
+
+/** What the running plugin says about a group now (a connection it keeps, say), live. */
+function GroupNoteLine({ note }: { note: GroupNote }) {
+    const tone = NOTE_TONE[note.tone];
+    const Icon = tone.icon;
     return (
-        <div id={pluginSettingAnchor(props.setting.key)} className="flex min-w-0 scroll-mt-24 flex-col items-center gap-2 rounded-md border border-border p-3">
-            <TileShape look={look} lit={lit} />
-            <p className={cn(settingType.hint, "max-w-full truncate")} title={label}>
-                {label}
-            </p>
-            <SettingControl {...props} width="w-full" />
-        </div>
+        <p role="status" className={cn(settingType.hint, "flex min-w-0 items-start gap-1.5", tone.className)}>
+            <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 break-words">{note.text}</span>
+        </p>
     );
 }
 
-/** A titled group of settings, as rows or as the device's tiles. */
-function SettingGroup({ group, locale, children }: { group: PluginSettingGroup | null; locale: string; children: ReactNode }) {
+function SettingGroup({ group, locale, note = null, children }: { group: PluginSettingGroup | null; locale: string; note?: GroupNote | null; children: ReactNode }) {
     if (!group) return <div className="flex min-w-0 flex-col divide-y divide-border">{children}</div>;
     const hint = group.hint ? pluginText(group.hint, locale) : null;
-    const tiles = group.look === "dials" || group.look === "buttons";
     return (
         <section id={pluginGroupAnchor(group.key)} className="flex min-w-0 scroll-mt-24 flex-col gap-2" aria-label={pluginText(group.label, locale)}>
-            <div className="min-w-0">
+            <div className="flex min-w-0 flex-col gap-1">
                 <h3 className="truncate text-sm font-medium">{pluginText(group.label, locale)}</h3>
                 {hint ? <p className={settingType.hint}>{hint}</p> : null}
+                {note ? <GroupNoteLine note={note} /> : null}
             </div>
-            <div className={tiles ? "grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4" : "flex min-w-0 flex-col divide-y divide-border"}>{children}</div>
+            <div className="flex min-w-0 flex-col divide-y divide-border">{children}</div>
         </section>
     );
 }
@@ -739,7 +780,11 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
     const toast = useToast();
     // What was kept from the last visit draws at once; the app's answer replaces it only when it differs.
     const values = usePluginSettings(bridge, manifest);
+    const live = usePluginLive(bridge, manifest.id);
+    const levels = usePluginLevels(bridge, manifest.id);
+    const frame = usePluginFrame(bridge, manifest.id);
     const setValues = (next: Record<string, PluginSettingValue>) => changePluginSettings(manifest.id, manifest.version, next);
+    const ownActions = useMemo(() => (manifest.actions ?? []).map((action) => ({ value: action.value, label: pluginText(action.label, locale) })), [manifest.actions, locale]);
 
     // A search result names one setting or group (`#setting-<key>`, `#group-<key>`); they are drawn only once the values arrive.
     const loaded = values !== null;
@@ -750,39 +795,77 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
     }, [loaded]);
 
     if (manifest.settings.length === 0) return <p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "detail.noSettings")}</p>;
-    if (!values) return <Skeleton className="h-24 w-full" />;
+    // Only a first visit waits (later ones draw the kept values at once); a device's drawing is tall, so its wait is too, and nothing jumps when it lands.
+    if (!values) return <Skeleton className={cn("w-full", replicaLayout(manifest) ? "h-[28rem]" : "h-24")} />;
 
-    const change = (key: string, value: PluginSettingValue) => {
-        if (values[key] === value) return;
+    /**
+     * Several settings at once (a swap on the device is two), saved one after
+     * another; when the app refuses one, the ones it took are put back too.
+     */
+    const change = (patch: Record<string, PluginSettingValue>) => {
+        const keys = Object.keys(patch).filter((key) => values[key] !== patch[key]);
+        if (keys.length === 0) return;
         const before = values;
-        setValues({ ...values, [key]: value });
-        void bridge
-            .setSetting(manifest.id, key, value)
-            .then((after) => {
-                if (!after) throw new Error("refused");
-                keepPluginSettings(manifest.id, manifest.version, readPluginSettingValues(manifest.settings, after));
-            })
+        setValues({ ...values, ...patch });
+        const taken: string[] = [];
+        void keys
+            .reduce<Promise<unknown>>(
+                (previous, key) =>
+                    previous.then(async () => {
+                        const after = await bridge.setSetting(manifest.id, key, patch[key] ?? null);
+                        if (!after) throw new Error("refused");
+                        taken.push(key);
+                        return after;
+                    }),
+                Promise.resolve(null)
+            )
+            .then((after) => keepPluginSettings(manifest.id, manifest.version, readPluginSettingValues(manifest.settings, after)))
             .catch(() => {
+                for (const key of taken) void bridge.setSetting(manifest.id, key, before[key] ?? null).catch(() => null);
                 setValues(before);
                 toast.show({ title: say(t, "detail.saveFailed") });
             });
     };
 
+    const layout = replicaLayout(manifest);
+    const onDevice = (group: PluginSettingGroup | null) => layout !== null && group !== null && (group.look === "dials" || group.look === "buttons");
+    let replicaDrawn = false;
+
     return (
+        <PluginOwnActionsContext.Provider value={ownActions}>
         <div className="flex min-w-0 flex-col gap-5">
-            {pluginSettingSections(manifest).map(({ group, settings }) => (
-                <SettingGroup key={group?.key ?? ""} group={group} locale={locale}>
-                    {settings.map((setting) => {
-                        const props: SettingProps = { setting, value: values[setting.key] ?? null, locale, onChange: (value) => change(setting.key, value) };
-                        return group && (group.look === "dials" || group.look === "buttons") ? <SettingTile key={setting.key} look={group.look} {...props} /> : (
+            {pluginSettingSections(manifest).map(({ group, settings }) => {
+                if (onDevice(group)) {
+                    // Every knob and button is drawn once, on the device, where the first of their groups sits.
+                    if (replicaDrawn || !layout) return null;
+                    replicaDrawn = true;
+                    return (
+                        <DeviceReplica
+                            key="device"
+                            manifest={manifest}
+                            layout={layout}
+                            values={values}
+                            live={live}
+                            levels={levels}
+                            frame={frame}
+                            locale={locale}
+                            onChange={change}
+                            control={(setting) => <SettingControl setting={setting} value={values[setting.key] ?? null} locale={locale} onChange={(value) => change({ [setting.key]: value })} width="w-full" />}
+                        />
+                    );
+                }
+                return (
+                    <SettingGroup key={group?.key ?? ""} group={group} locale={locale} note={group ? (live?.notes?.find((item) => item.group === group.key) ?? null) : null}>
+                        {settings.map((setting) => (
                             <div key={setting.key} id={pluginSettingAnchor(setting.key)} className="min-w-0 scroll-mt-24">
-                                <SettingRow {...props} />
+                                <SettingRow setting={setting} value={values[setting.key] ?? null} locale={locale} onChange={(value) => change({ [setting.key]: value })} />
                             </div>
-                        );
-                    })}
-                </SettingGroup>
-            ))}
+                        ))}
+                    </SettingGroup>
+                );
+            })}
         </div>
+        </PluginOwnActionsContext.Provider>
     );
 }
 

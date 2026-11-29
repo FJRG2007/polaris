@@ -9,6 +9,7 @@
 
 import { Prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
+import type { DeviceRole } from "../model/device-roles";
 
 export interface Actor {
     readonly id: string;
@@ -17,6 +18,8 @@ export interface Actor {
     readonly device?: boolean;
     /** The one venue a linked device may touch. */
     readonly venueId?: string;
+    /** What a linked device is for (`model/device-roles`). */
+    readonly role?: DeviceRole;
 }
 
 /**
@@ -72,4 +75,14 @@ export async function touchOrder(tx: Prisma.TransactionClient, orderId: string, 
         if (!now) throw new HospitalityRefusal("orders.gone");
         throw new HospitalityRefusal(LIVE.includes(now.status) ? "orders.changed" : "orders.closed");
     }
+}
+
+/** The next number of a venue's counter (tickets, Z reports, pickup numbers), taken inside the caller's transaction. */
+export async function nextNumber(tx: Prisma.TransactionClient, key: string): Promise<number> {
+    const row = await tx.hospitalityCounter.upsert({
+        where: { key },
+        create: { key, value: 1 },
+        update: { value: { increment: 1 } }
+    });
+    return row.value;
 }

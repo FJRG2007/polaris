@@ -9,7 +9,12 @@
 
 /** A file that opens the guide once its download has started. */
 export type GuideItem =
-    "streamdeck" | "companion" | "extension-chromium" | "extension-firefox" | "desktop";
+    | "streamdeck"
+    | "companion"
+    | "extension-chromium"
+    | "extension-firefox"
+    | "desktop"
+    | "terminal";
 
 /** Every item, in the order the catalogs list them. */
 export const GUIDE_ITEMS: readonly GuideItem[] = [
@@ -17,7 +22,8 @@ export const GUIDE_ITEMS: readonly GuideItem[] = [
     "companion",
     "extension-chromium",
     "extension-firefox",
-    "desktop"
+    "desktop",
+    "terminal"
 ];
 
 /** The three steps every guide has, in order. */

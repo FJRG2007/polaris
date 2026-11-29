@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 /**
- * Which databases a connected app may reach, in the dialog its permissions
- * are changed in: offered only while it holds a database permission, every
+ * Which databases a connected app may reach, on the page its permissions are
+ * changed on: offered only while it holds a database permission, every
  * database until the person narrows it, saved through its own action without
  * touching the permissions, and listed by name and engine only.
  */
@@ -21,9 +21,11 @@ const actions = vi.hoisted(() => ({
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/app/(app)/account/assistants/connected-app-actions", () => actions);
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const { ConnectedApps } = await import("@/app/(app)/account/assistants/connected-apps");
+const { ConnectionForm } = await import("@/app/(app)/account/assistants/connection-form");
 
 const SHOP = "0190a5b8-0000-7000-8000-00000000c0de";
 const LOGS = "0190a5b8-0000-7000-8000-0000000010f5";
@@ -64,10 +66,15 @@ function app(scopes: string[], databaseIds: string[] | null = null) {
 function draw(row: ReturnType<typeof app>) {
     render(
         <MessagesWrapper>
-            <ConnectedApps apps={[row]} databases={DATABASES} />
+            <ConnectionForm
+                app={row}
+                databases={DATABASES}
+                abilities={{}}
+                restricted={false}
+                canExcept={false}
+            />
         </MessagesWrapper>
     );
-    fireEvent.click(screen.getByRole("button", { name: "Change permissions for Claude" }));
 }
 
 beforeEach(() => {
@@ -88,7 +95,7 @@ describe("the databases an app may reach", () => {
     it("says on the row what an app with a database permission reaches", () => {
         render(
             <MessagesWrapper>
-                <ConnectedApps apps={[app(["databases.read"], [LOGS])]} databases={DATABASES} />
+                <ConnectedApps apps={[app(["databases.read"], [LOGS])]} />
             </MessagesWrapper>
         );
         expect(screen.getByText("Databases: 1 chosen")).toBeTruthy();
@@ -101,7 +108,7 @@ describe("the databases an app may reach", () => {
             "checked",
             true
         );
-        const save = screen.getByRole("button", { name: "Save" });
+        const save = screen.getByRole("button", { name: "Save changes" });
         expect(save).toHaveProperty("disabled", true);
 
         fireEvent.click(screen.getByRole("radio", { name: "Only the ones I choose" }));
@@ -118,16 +125,18 @@ describe("the databases an app may reach", () => {
             databaseIds: [LOGS]
         });
         expect(actions.changeAppScopesAction).not.toHaveBeenCalled();
+        expect(router.push).toHaveBeenCalledWith("/account/assistants");
     });
 
-    it("puts the row back and says so when the server refuses", async () => {
+    it("stays on the page and says so when the server refuses", async () => {
         actions.setAppDatabasesAction.mockResolvedValue({ error: "Could not change it." });
         draw(app(["databases.read"]));
         fireEvent.click(screen.getByRole("radio", { name: "Only the ones I choose" }));
         await act(async () => {
-            fireEvent.click(screen.getByRole("button", { name: "Save" }));
+            fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
         });
         expect(screen.getByRole("alert").textContent).toBe("Could not change it.");
-        expect(screen.getByText("Databases: every one you can open")).toBeTruthy();
+        expect(router.push).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", false);
     });
 });

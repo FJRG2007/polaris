@@ -1,7 +1,7 @@
 ---
 id: BUG-0007
 title: Polar's side panel opens on the old chat, then on an empty one when opened again
-status: regressed
+status: fixed-watching
 area: polar / side panel
 location: dashboard/apps/web/src/components/polar/polar-panel.tsx
 related:
@@ -11,11 +11,14 @@ fixed: 2026-11-21
 fix_commit: "fix(polar): Polar opened again in the same tab stays on the chat it was last in"
 ---
 
-## Regressed
+## Regressed, then fixed
 
 This fix made the old chat come back on every opening within a tab, which
 is what was reported again as BUG-0016. The cause and the fix that replaced
 this one are there.
+
+The regression was fixed under BUG-0016, whose fix is the one in place; this
+entry stays for the history of the first fix.
 
 ## What was seen
 

@@ -104,8 +104,9 @@ describe("GET /api/instance", () => {
         };
         expect(body.addresses).toEqual([
             "https://polaris.example.com",
-            "https://polaris.local",
-            "https://192.168.1.20"
+            // The LAN address before the `.local` name: with two boxes on one network the name may be the other one's.
+            "https://192.168.1.20",
+            "https://polaris.local"
         ]);
         expect(body.publicKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
     });
@@ -219,6 +220,6 @@ describe("POST /api/instance/challenge", () => {
             fetch: fetchImpl
         });
         expect((await failover.request("/api/v1/me")).status).toBe(200);
-        expect(failover.status().origin).toBe("https://polaris.local");
+        expect(failover.status().origin).toBe("https://192.168.1.20");
     });
 });

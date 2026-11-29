@@ -1,259 +1,242 @@
 "use client";
 
 /**
- * The Security page's line on quorum recovery of encrypted chats: who can
- * recover this account, the single administrator's warning, a request this
- * browser raised (its code, approvals and declines), the requests waiting on
- * this account as a custodian, and - for a custodian - each organisation
- * recovery key: opening it with the other administrators when members came
- * back for history only it holds or the administrators changed, and approving
- * another administrator's opening. See lib/chat/e2ee/recovery-client.ts.
+ * The Security page's recovery kit for encrypted chats: the personal code that
+ * is the only way back into this account's chat key once every device is lost.
+ * There is no administrator or organisation recovery - nobody but the people in
+ * a conversation can read it. Create (shown once, with copy, download and
+ * print), create a new one (the old code stops working), and, on a device that
+ * lacks the key, restore from the code alone. See lib/chat/e2ee/recovery-kit-client.ts.
  */
 
+import { QRCodeSVG } from "qrcode.react";
 import { SettingCard, Feedback } from "./setting-card";
-import { useCallback, useEffect, useState } from "react";
-import * as recovery from "@/lib/chat/e2ee/recovery-client";
+import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { adoptRecoveredKey, deviceAccountHpke, keyState } from "@/lib/chat/e2ee/account-key-client";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@polaris/ui";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
 
-const POLL_MS = 15_000;
+const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
 
-interface Loaded {
-    userId: string;
-    state: recovery.RecoveryState;
-    own: recovery.OwnRequest | null;
-    heldRequest: string | null;
-    inbox: recovery.InboxItem[];
-    keys: recovery.RecoveryKeyScope[];
-    /** Openings of this account that this browser raised (and so shows the code of). */
-    heldOpenings: Record<string, string>;
+/** The printable page of a kit: self-contained, nothing loaded from anywhere. */
+export function kitPage(words: { title: string; account: string; created: string; instructions: string }, code: string, qrSvg: string): string {
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(words.title)}</title><style>
+body{font-family:system-ui,sans-serif;margin:48px;color:#111;background:#fff}
+h1{font-size:22px;margin:0 0 8px}p{font-size:14px;line-height:1.5;max-width:560px}
+.code{font:600 22px/1.6 ui-monospace,monospace;letter-spacing:.08em;margin:24px 0;padding:16px;border:1px solid #999;border-radius:8px;display:inline-block;word-break:break-all}
+svg{width:180px;height:180px}</style></head><body>
+<h1>${escapeHtml(words.title)}</h1><p>${escapeHtml(words.account)}<br>${escapeHtml(words.created)}</p>
+<div class="code">${escapeHtml(code)}</div><div>${qrSvg}</div><p>${escapeHtml(words.instructions)}</p></body></html>`;
 }
-
-type Approving =
-    | { kind: "account"; item: recovery.InboxItem; code: string }
-    | { kind: "key"; entry: recovery.RecoveryKeyScope; opening: recovery.KeyOpening; code: string };
 
 export function ChatRecoveryCard() {
     const t = useTranslations("accountSecurity");
-    const [loaded, setLoaded] = useState<Loaded | null>(null);
-    const [code, setCode] = useState<string | null>(null);
-    const [approving, setApproving] = useState<Approving | null>(null);
-    const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+    const [status, setStatus] = useState<kit.KitStatus | null>(null);
+    const [shown, setShown] = useState<string | null>(null);
+    const [confirming, setConfirming] = useState(false);
+    const [restoring, setRestoring] = useState(false);
+    const [typed, setTyped] = useState("");
+    const [copied, setCopied] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+    const qrRef = useRef<HTMLDivElement>(null);
+    const inputId = useId();
 
-    const load = useCallback(async () => {
-        const [keys, state, own, inbox, scopes] = await Promise.all([
-            keyState(),
-            recovery.recoveryState(),
-            recovery.ownRequest(),
-            recovery.custodianInbox(),
-            recovery.recoveryKeyState()
-        ]);
-        if (!keys || !state) return;
-        const heldRequest = await recovery.heldRequest(keys.userId);
-        const heldOpenings: Record<string, string> = {};
-        for (const entry of scopes ?? [])
-            for (const opening of entry.openings) {
-                if (!opening.mine || !(await recovery.holdsOpening(opening.id))) continue;
-                if (opening.status === "released") {
-                    const sealed = await recovery.finishOpening(keys.userId, entry, opening).catch(() => null);
-                    if (sealed !== null) setMessage({ tone: "ok", text: t("chatRecovery.keyFinished", { count: sealed }) });
-                } else heldOpenings[opening.id] = await recovery.codeOf(opening.id, opening.requesterKey);
-            }
-        setLoaded({ userId: keys.userId, state, own, heldRequest, inbox, keys: scopes ?? [], heldOpenings });
-        if (own?.request && heldRequest === own.request.id) {
-            setCode(await recovery.codeOf(own.request.id, own.request.requesterKey));
-            if (own.request.status === "released") {
-                const done = await recovery.finishRequest(keys.userId, own, (key, version) =>
-                    adoptRecoveredKey(keys.userId, key, version)
-                );
-                setMessage(done ? { tone: "ok", text: t("chatRecovery.recovered") } : { tone: "error", text: t("chatRecovery.failed") });
-            }
-        }
-    }, [t]);
-
+    const load = useCallback(async () => setStatus(await kit.kitStatus()), []);
     useEffect(() => {
         void load();
-        const timer = setInterval(() => {
-            if (document.visibilityState === "visible") void load();
-        }, POLL_MS);
-        return () => clearInterval(timer);
     }, [load]);
 
-    const start = async () => {
-        if (!loaded) return;
+    const create = async () => {
+        setConfirming(false);
         setBusy(true);
-        const started = await recovery.startRequest(loaded.userId).catch(() => null);
+        const code = await kit.createKit().catch(() => null);
         setBusy(false);
-        if (!started) return setMessage({ tone: "error", text: t("chatRecovery.refused") });
-        setCode(started.code);
+        if (!code) return setMessage({ tone: "error", text: t("recoveryKit.createFailed") });
+        setMessage(null);
+        setCopied(false);
+        setShown(code);
+        if (status && status.kind !== "none") kit.markPrompted(status.userId);
         await load();
     };
 
-    const openApproval = async (item: recovery.InboxItem) =>
-        setApproving({ kind: "account", item, code: await recovery.codeOf(item.id, item.requesterKey) });
-
-    const openKeyApproval = async (entry: recovery.RecoveryKeyScope, opening: recovery.KeyOpening) =>
-        setApproving({ kind: "key", entry, opening, code: await recovery.codeOf(opening.id, opening.requesterKey) });
-
-    const startOpening = async (entry: recovery.RecoveryKeyScope) => {
-        if (!loaded) return;
-        setBusy(true);
-        const started = await recovery.startOpening(loaded.userId, entry, deviceAccountHpke).catch(() => null);
-        setBusy(false);
-        if (!started) setMessage({ tone: "error", text: t("chatRecovery.keyOpenFailed") });
-        await load();
+    const openRestore = () => {
+        setTyped("");
+        setMessage(null);
+        setRestoring(true);
     };
 
-    const confirmApproval = async () => {
-        if (!loaded || !approving) return;
+    const restore = async () => {
         setBusy(true);
-        const ok = await (approving.kind === "account"
-            ? recovery.approve(loaded.userId, approving.item, deviceAccountHpke)
-            : recovery.approveOpening(loaded.userId, approving.entry, approving.opening, deviceAccountHpke)
-        ).catch(() => false);
+        const result = await kit.restoreWithCode(typed).catch((): kit.RestoreResult => "failed");
         setBusy(false);
-        setApproving(null);
-        setMessage(ok ? { tone: "ok", text: t("chatRecovery.approved") } : { tone: "error", text: t("chatRecovery.approveFailed") });
-        await load();
+        if (result === "restored") {
+            setRestoring(false);
+            setTyped("");
+            setMessage({ tone: "ok", text: t("recoveryKit.restored") });
+            return load();
+        }
+        const key = { invalid: "invalid", wrong: "wrong", "no-kit": "noKit", failed: "restoreFailed" } as const;
+        setMessage({ tone: "error", text: t(`recoveryKit.${key[result]}`) });
     };
 
-    const declineApproval = async () => {
-        if (!approving) return;
-        setBusy(true);
-        const ok = await (approving.kind === "account" ? recovery.decline(approving.item) : recovery.declineOpening(approving.opening)).catch(
-            () => false
-        );
-        setBusy(false);
-        setApproving(null);
-        setMessage(ok ? { tone: "ok", text: t("chatRecovery.declined") } : { tone: "error", text: t("chatRecovery.declineFailed") });
-        await load();
+    const page = () =>
+        shown
+            ? kitPage(
+                  {
+                      title: t("recoveryKit.kitHeading"),
+                      account: t("recoveryKit.kitAccount", { account: status && status.kind !== "none" ? (status.email ?? "") : "" }),
+                      created: t("recoveryKit.kitCreated", { date: new Date().toLocaleDateString() }),
+                      instructions: t("recoveryKit.kitInstructions")
+                  },
+                  shown,
+                  qrRef.current?.innerHTML ?? ""
+              )
+            : "";
+
+    const download = () => {
+        const url = URL.createObjectURL(new Blob([page()], { type: "text/html" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "polaris-recovery-kit.html";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
-    // Nothing while the keys route is off (sealed chat not served) or not read yet.
-    if (!loaded) return null;
-    const state = loaded?.state;
-    const holders = state?.shares.length ?? 0;
-    const threshold = state?.shares[0]?.threshold ?? state?.threshold ?? 0;
-    const description = !state
-        ? t("chatRecovery.loading")
-        : holders > 0
-          ? state.orgName
-              ? t("chatRecovery.org", { threshold, count: holders, org: state.orgName })
-              : t("chatRecovery.instance", { threshold, count: holders })
-          : state.custodians.length > 0
-            ? t("chatRecovery.pending")
-            : t("chatRecovery.nobody");
-    const request = loaded?.own?.request;
-    const mine = request && loaded?.heldRequest === request.id;
-    const orgOf = (entry: recovery.RecoveryKeyScope) => entry.orgName ?? t("chatRecovery.keyInstance");
-    const approvingName =
-        approving?.kind === "account"
-            ? (approving.item.ownerName ?? approving.item.ownerEmail ?? "")
-            : (approving?.opening.openerName ?? approving?.opening.openerEmail ?? "");
+    const print = () => {
+        const frame = document.createElement("iframe");
+        frame.style.position = "fixed";
+        frame.style.width = "0";
+        frame.style.height = "0";
+        frame.style.border = "0";
+        frame.srcdoc = page();
+        frame.onload = () => {
+            frame.contentWindow?.print();
+            setTimeout(() => frame.remove(), 1000);
+        };
+        document.body.appendChild(frame);
+    };
 
+    const copy = async () => {
+        if (!shown) return;
+        try {
+            await navigator.clipboard.writeText(shown);
+            setCopied(true);
+        } catch {
+            setCopied(false);
+        }
+    };
+
+    // Nothing while sealed chat is not served here or the account has no key yet.
+    if (!status || status.kind === "none") return null;
+    const description = status.kind === "missing" ? t("recoveryKit.restoreHint") : status.saved ? t("recoveryKit.saved") : t("recoveryKit.missing");
     return (
         <>
-            <SettingCard
-                title={t("chatRecovery.title")}
-                description={description}
-                status={holders > 0 ? t("chatRecovery.on") : undefined}
-                statusTone="on"
-            >
-                {loaded?.own?.eligible && !mine ? (
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void start()}>
-                        {t("chatRecovery.start")}
-                    </Button>
-                ) : null}
-            </SettingCard>
-            {state && state.soleCustodianOf > 0 ? (
-                <Feedback error={t("chatRecovery.soleCustodian", { count: state.soleCustodianOf })} />
-            ) : null}
-            {mine && code ? (
-                <Feedback ok={t("chatRecovery.waiting", { code, approvals: request.approvals, threshold: request.threshold })} />
-            ) : null}
-            {mine && request.declines > 0 ? (
-                <Feedback error={t("chatRecovery.declines", { count: request.declines, threshold: request.threshold })} />
-            ) : null}
-            {loaded.keys.map((entry) => {
-                const key = entry.key;
-                if (!key?.share || !key.openable) return null;
-                const own = entry.openings.find((opening) => opening.mine && loaded.heldOpenings[opening.id]);
-                const others = entry.openings.filter((opening) => !opening.mine && opening.status === "pending" && !opening.ownReleased);
-                const needed = entry.waiting > 0 || !key.current;
-                return (
-                    <div key={entry.scope} className="flex flex-col gap-3">
-                        {needed && !own ? (
-                            <SettingCard
-                                title={t("chatRecovery.keyTitle", { org: orgOf(entry) })}
-                                description={entry.waiting > 0 ? t("chatRecovery.keyWaiting", { count: entry.waiting }) : t("chatRecovery.keyResplit")}
-                            >
-                                <Button size="sm" variant="outline" disabled={busy} onClick={() => void startOpening(entry)}>
-                                    {t("chatRecovery.keyOpen")}
-                                </Button>
-                            </SettingCard>
-                        ) : null}
-                        {own ? (
-                            <Feedback
-                                ok={t("chatRecovery.keyOpening", {
-                                    code: loaded.heldOpenings[own.id] ?? "",
-                                    released: own.released,
-                                    threshold: own.threshold
-                                })}
-                            />
-                        ) : null}
-                        {own && own.declined > 0 ? (
-                            <Feedback error={t("chatRecovery.declines", { count: own.declined, threshold: own.threshold })} />
-                        ) : null}
-                        {others.map((opening) => (
-                            <SettingCard
-                                key={opening.id}
-                                title={t("chatRecovery.keyInboxTitle", { name: opening.openerName ?? opening.openerEmail ?? "", org: orgOf(entry) })}
-                                description={t("chatRecovery.keyInboxBody", { threshold: opening.threshold })}
-                            >
-                                <Button size="sm" onClick={() => void openKeyApproval(entry, opening)}>
-                                    {t("chatRecovery.review")}
-                                </Button>
-                            </SettingCard>
-                        ))}
-                    </div>
-                );
-            })}
-            {loaded?.inbox.map((item) => (
+            <div id="recovery-kit">
                 <SettingCard
-                    key={item.id}
-                    title={t("chatRecovery.inboxTitle", { name: item.ownerName ?? item.ownerEmail ?? "" })}
-                    description={t("chatRecovery.inboxBody", { email: item.ownerEmail ?? "", threshold: item.threshold })}
+                    title={t("recoveryKit.title")}
+                    description={description}
+                    status={status.saved ? t("recoveryKit.statusSaved") : undefined}
+                    statusTone="on"
                 >
-                    <Button size="sm" onClick={() => void openApproval(item)}>
-                        {t("chatRecovery.review")}
-                    </Button>
+                    {status.kind === "missing" ? (
+                        <Button size="sm" variant="outline" disabled={busy} onClick={openRestore}>
+                            {t("recoveryKit.restore")}
+                        </Button>
+                    ) : (
+                        <Button size="sm" variant="outline" disabled={busy} onClick={() => (status.saved ? setConfirming(true) : void create())}>
+                            {status.saved ? t("recoveryKit.regenerate") : t("recoveryKit.create")}
+                        </Button>
+                    )}
                 </SettingCard>
-            ))}
-            {message ? <Feedback error={message.tone === "error" ? message.text : null} ok={message.tone === "ok" ? message.text : null} /> : null}
-            <Dialog open={approving !== null} onOpenChange={(open) => !open && setApproving(null)}>
-                <DialogContent className="max-w-sm">
+            </div>
+            {message && !restoring ? <Feedback {...(message.tone === "ok" ? { ok: message.text } : { error: message.text })} /> : null}
+
+            <Dialog open={confirming} onOpenChange={setConfirming}>
+                <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>{t(approving?.kind === "key" ? "chatRecovery.keyConfirmTitle" : "chatRecovery.confirmTitle")}</DialogTitle>
-                        <DialogDescription>
-                            {t(approving?.kind === "key" ? "chatRecovery.keyConfirmBody" : "chatRecovery.confirmBody", { name: approvingName })}
-                        </DialogDescription>
+                        <DialogTitle>{t("recoveryKit.regenerateTitle")}</DialogTitle>
+                        <DialogDescription>{t("recoveryKit.regenerateBody")}</DialogDescription>
                     </DialogHeader>
-                    <div className="flex flex-col gap-4">
-                        <p className="text-center font-mono text-lg tracking-widest">{approving?.code}</p>
-                        <div className="flex justify-end gap-2">
-                            <Button variant="outline" onClick={() => setApproving(null)}>
-                                {t("chatRecovery.cancel")}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setConfirming(false)}>
+                            {t("recoveryKit.cancel")}
+                        </Button>
+                        <Button disabled={busy} onClick={() => void create()}>
+                            {t("recoveryKit.regenerateConfirm")}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={shown !== null} onOpenChange={(open) => (open ? undefined : setShown(null))}>
+                <DialogContent>
+                    <div className="flex min-w-0 flex-col gap-4">
+                        <DialogHeader>
+                            <DialogTitle>{t("recoveryKit.shownTitle")}</DialogTitle>
+                            <DialogDescription>{t("recoveryKit.shownBody")}</DialogDescription>
+                        </DialogHeader>
+                        <p className="select-all break-all rounded-md border border-border bg-background px-3 py-2 text-center font-mono text-base tracking-wider">
+                            {shown}
+                        </p>
+                        <div ref={qrRef} className="flex justify-center rounded-md bg-white p-3" role="img" aria-label={t("recoveryKit.qrLabel")}>
+                            {shown ? <QRCodeSVG value={shown} size={160} level="M" /> : null}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <Button size="sm" variant="outline" onClick={() => void copy()}>
+                                {copied ? t("recoveryKit.copied") : t("recoveryKit.copy")}
                             </Button>
-                            <Button variant="outline" disabled={busy} onClick={() => void declineApproval()}>
-                                {t("chatRecovery.decline")}
+                            <Button size="sm" variant="outline" onClick={download}>
+                                {t("recoveryKit.download")}
                             </Button>
-                            <Button disabled={busy} onClick={() => void confirmApproval()}>
-                                {t("chatRecovery.confirm")}
+                            <Button size="sm" variant="outline" onClick={print}>
+                                {t("recoveryKit.print")}
                             </Button>
                         </div>
+                        <DialogFooter>
+                            <Button onClick={() => setShown(null)}>{t("recoveryKit.done")}</Button>
+                        </DialogFooter>
                     </div>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={restoring} onOpenChange={setRestoring}>
+                <DialogContent>
+                    <form
+                        className="flex min-w-0 flex-col gap-4"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void restore();
+                        }}
+                    >
+                        <DialogHeader>
+                            <DialogTitle>{t("recoveryKit.restoreTitle")}</DialogTitle>
+                            <DialogDescription>{t("recoveryKit.restoreBody")}</DialogDescription>
+                        </DialogHeader>
+                        <div className="flex flex-col gap-1.5">
+                            <label htmlFor={inputId} className={`${settingType.body} font-medium`}>
+                                {t("recoveryKit.codeLabel")}
+                            </label>
+                            <Input
+                                id={inputId}
+                                value={typed}
+                                autoComplete="off"
+                                spellCheck={false}
+                                className="font-mono"
+                                onChange={(event) => setTyped(event.target.value)}
+                            />
+                        </div>
+                        {message?.tone === "error" ? <Feedback error={message.text} /> : null}
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setRestoring(false)}>
+                                {t("recoveryKit.cancel")}
+                            </Button>
+                            <Button type="submit" disabled={busy || typed.trim().length === 0}>
+                                {busy ? t("recoveryKit.restoring") : t("recoveryKit.restoreConfirm")}
+                            </Button>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
         </>

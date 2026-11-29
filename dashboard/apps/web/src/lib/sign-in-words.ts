@@ -18,7 +18,8 @@ const OWN_METHODS: Readonly<Record<string, NamespaceKey<"components">>> = {
     passkey: "signIn.methods.passkey",
     "email-link": "signIn.methods.emailLink",
     "qr-code": "signIn.methods.qrCode",
-    sso: "signIn.methods.sso"
+    sso: "signIn.methods.sso",
+    "address-handoff": "signIn.methods.addressHandoff"
 };
 
 const SECOND_FACTORS: Readonly<Record<SecondFactor, NamespaceKey<"components">>> = {

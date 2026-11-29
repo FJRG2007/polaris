@@ -11,7 +11,7 @@
  * runtime.
  */
 
-import { ARK_MAPS, DEFAULT_ARK_MAP, MINECRAFT_SOFTWARE, gameOfServer } from "@polaris/core";
+import { ARK_MAPS, DEFAULT_ARK_MAP, MINECRAFT_SOFTWARE, OLLAMA_VERSION, gameOfServer } from "@polaris/core";
 import { DNS_BLOCKER_KEYWORDS, GAME_SERVERS_BASE, INSTALLED_BASE, VPN_KEYWORDS } from "@/lib/apps";
 import { NATIVE_APPS, isNativeApp } from "@/lib/apps/native-apps";
 import {
@@ -162,6 +162,9 @@ export interface AppComposeTemplate {
     env?: TemplateEnvVar[];
     volumes?: TemplateVolume[];
     ports?: TemplatePort[];
+    /** Handed the machine's NVIDIA cards when the server it lands on has any,
+     *  and run on the CPU where it has none. */
+    gpu?: boolean;
 }
 
 export interface AppManifest {
@@ -259,6 +262,13 @@ export interface AppManifest {
      * is migrated to its successor the next time its owner opens the app.
      */
     legacy?: boolean;
+    /**
+     * The Polaris release an app from the published catalogue needs, when this
+     * dashboard is older: listed, not installable, with "needs Polaris X - Update".
+     */
+    needsPolaris?: string;
+    /** Came from the published catalogue (`runtime-catalog-schema.ts`), not this image. */
+    runtime?: { readonly version: string };
 }
 
 // i18n-ignore (marked per line below): manifest words are data; screens draw them through `app-words.ts` and the `catalog` namespace.
@@ -281,7 +291,7 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         opensAt: "/tools",
         summary: "Convert, resize, optimize, trim and translate - without leaving Polaris.",
         description:
-            "The jobs people open a random website for, and hand somebody else's server their files to do: turning a PDF into a Word document, an image into another format, a spreadsheet into a CSV. Resize and optimize pictures, read what a file actually contains, trim and mute a video, shorten a link, translate a passage. The files stay on your own machine, and nothing is uploaded anywhere it was not already.", // i18n-ignore
+            "The jobs people open a random website for, and hand somebody else's server their files to do: turning a PDF into a Word document, an image into another format, a spreadsheet into a CSV. Resize and optimize images, read what a file actually contains, trim and mute a video, shorten a link, translate a passage. The files stay on your own machine, and nothing is uploaded anywhere it was not already.", // i18n-ignore
         installMethod: "builtin",
         capabilities: ["tool"],
         dashboard: "builtin",
@@ -603,6 +613,32 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
             // The database of users and devices, and the server's noise key: what
             // lets every device sign back in after Turn off and Turn on.
             volumes: [{ name: "data", mountPath: "/var/lib/headscale", label: "Devices" }] // i18n-ignore
+        }
+    },
+    {
+        // The model server behind Polar's server models: Ollama, one per server an
+        // administrator turns it on for under Servers > that server. Never offered
+        // on its own. Its port is published on a private address only - the
+        // Docker gateway on this machine, loopback on another server, reached over
+        // SSH - because Ollama answers anybody who can reach it.
+        id: "polar-models-engine",
+        name: "Polar model server",
+        internal: true,
+        category: "AI",
+        icon: Bot,
+        summary: "Runs open models on one of your servers for Polar.",
+        description:
+            "Ollama, run on a server of yours so Polar can answer with the models downloaded to it. Nothing leaves that server.", // i18n-ignore
+        docsUrl: "https://github.com/ollama/ollama",
+        installMethod: "compose-template",
+        capabilities: ["ai-assistant"],
+        dashboard: "generic",
+        template: {
+            // The same release the desktop installs (`toolchain/ollama.ts`).
+            image: `ollama/ollama:${OLLAMA_VERSION}`,
+            ports: [{ container: 11434, protocol: "http", label: "Models API" }], // i18n-ignore
+            volumes: [{ name: "models", mountPath: "/root/.ollama", label: "Models" }], // i18n-ignore
+            gpu: true
         }
     },
     {
@@ -1590,7 +1626,7 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         icon: ScanFace,
         summary: "Watches for movement, then looks properly at what it was.",
         description:
-            "The part of Places that looks at pixels. It reads the small stream from the relay - never the camera - and while nothing is happening that is all it does. When something moves in a part of the picture you care about, it looks properly: full frames through a detection model, following whatever it found for as long as it is there, so one arrival is one event with one good picture of it. It sits idle the rest of the time, and it runs on the machine you chose rather than on the one Polaris is on.", // i18n-ignore
+            "The part of Places that looks at pixels. It reads the small stream from the relay - never the camera - and while nothing is happening that is all it does. When something moves in a part of the image you care about, it looks properly: full frames through a detection model, following whatever it found for as long as it is there, so one arrival is one event with one good image of it. It sits idle the rest of the time, and it runs on the machine you chose rather than on the one Polaris is on.", // i18n-ignore
         installMethod: "compose-template",
         capabilities: ["tool"],
         dashboard: "generic",
@@ -1653,14 +1689,45 @@ export function installedAppHref(
     return tab ? `${base}/${install.id}/${tab}` : `${base}/${install.id}`;
 }
 
+/**
+ * Kept on the process (and the window), not in this module: Next evaluates a
+ * module once per bundle layer, and the server action that installs an app must
+ * see the apps the page listing it registered.
+ */
+const runtime = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.apps.runtime")] ??= {
+    apps: [],
+    all: null
+}) as { apps: readonly AppManifest[]; all: readonly AppManifest[] | null };
+
+/**
+ * Apps from the published catalogue, beside the ones this image carries. An id
+ * this image already has stays the image's, so an app baked in keeps working
+ * exactly as it did. Called on the server when the catalogue is read and in the
+ * browser by `RuntimeAppsRegistrar`.
+ */
+export function setRuntimeApps(apps: readonly AppManifest[]): void {
+    const baked = new Set(POLARIS_APP_CATALOG.map((app) => app.id));
+    runtime.apps = apps.filter((app) => !baked.has(app.id));
+    runtime.all = runtime.apps.length ? [...POLARIS_APP_CATALOG, ...runtime.apps] : null;
+}
+
+/** The apps registered from the published catalogue. */
+export function catalogRuntimeApps(): readonly AppManifest[] {
+    return runtime.apps;
+}
+
+function everyApp(): readonly AppManifest[] {
+    return runtime.all ?? POLARIS_APP_CATALOG;
+}
+
 /** Every app manifest, offered or not. */
 export function catalogApps(): readonly AppManifest[] {
-    return POLARIS_APP_CATALOG;
+    return everyApp();
 }
 
 /** Look up an app manifest by id. */
 export function findApp(id: string): AppManifest | undefined {
-    return POLARIS_APP_CATALOG.find((app) => app.id === id);
+    return everyApp().find((app) => app.id === id);
 }
 
 /** Whether an app is one the marketplace still offers at all. Everything else
@@ -1672,7 +1739,7 @@ export function isOffered(app: AppManifest): boolean {
 
 /** Apps that are installable now (declared, not coming soon). */
 export function installableApps(): readonly AppManifest[] {
-    return POLARIS_APP_CATALOG.filter((app) => !app.comingSoon && isOffered(app));
+    return everyApp().filter((app) => !app.comingSoon && isOffered(app));
 }
 
 /** Whether an app provides a given capability. */
@@ -1684,7 +1751,7 @@ export function appHasCapability(app: AppManifest, capability: AppCapability): b
  *  image (build-only apps need their image published first) and not coming soon.
  *  Pure and client-safe, so the marketplace UI and the install service agree. */
 export function isInstallable(app: AppManifest): boolean {
-    if (app.comingSoon || app.legacy) return false;
+    if (app.comingSoon || app.legacy || app.needsPolaris) return false;
     // Part of every Polaris: there is nothing to install.
     if (isNativeApp(app.id)) return false;
     // A builtin app has nothing to run: installing it records that this Polaris
@@ -1767,6 +1834,6 @@ const CATEGORY_ORDER: readonly AppCategory[] = [
 export function appsByCategory(): ReadonlyArray<{ category: AppCategory; apps: AppManifest[] }> {
     return CATEGORY_ORDER.map((category) => ({
         category,
-        apps: POLARIS_APP_CATALOG.filter((app) => app.category === category && isOffered(app))
+        apps: everyApp().filter((app) => app.category === category && isOffered(app))
     })).filter((group) => group.apps.length > 0);
 }

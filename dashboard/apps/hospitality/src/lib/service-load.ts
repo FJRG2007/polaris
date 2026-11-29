@@ -10,12 +10,37 @@
  */
 
 import { readMenu, type MenuView } from "./catalog";
-import { readService, type ServiceView } from "./orders";
+import { remainingDue } from "../model/pricing";
+import { readService, type OrderView, type ServiceView } from "./orders";
 
 export interface ServiceScreenView {
     readonly menu: MenuView;
     /** Null when there is no venue yet: there is no floor to draw. */
     readonly service: ServiceView | null;
+    /** The signed-in waiter, for "My tables"; null on a shared device, where tables are nobody's in particular. */
+    readonly me?: string | null;
+}
+
+export interface OpenCheck {
+    readonly order: OrderView;
+    /** The table's name, or the order's own label (bar, takeaway). */
+    readonly place: string;
+    readonly left: number;
+}
+
+/**
+ * Every check still open at a venue with what is left to collect, part-paid
+ * ones first: the register settles a table that left it for later, and closes
+ * one that never ordered anything.
+ */
+export async function readOpenChecks(venueId: string): Promise<OpenCheck[]> {
+    const service = await readService(venueId);
+    const names = new Map(service.rooms.flatMap((r) => r.tables.map((t) => [t.id, t.name] as const)));
+    return service.orders
+        .map((order) => ({ order, place: (order.tableId && names.get(order.tableId)) || order.label, left: remainingDue(order.totals.total, order.paid) }))
+        // An empty check (a table opened by mistake, guests who left) is listed too, so it can be closed.
+        .filter((check) => check.left > 0 || check.order.lines.every((l) => l.status === "void"))
+        .sort((a, b) => Number(b.order.paid > 0) - Number(a.order.paid > 0) || a.order.openedAt.localeCompare(b.order.openedAt));
 }
 
 export async function readServiceScreen(venueId: string | null): Promise<ServiceScreenView> {

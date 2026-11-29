@@ -327,6 +327,16 @@ export interface PolarisDesktop {
         actions?(request: unknown): Promise<unknown>;
         onChange(listener: () => void): () => void;
         onOpen(listener: (id: string) => void): () => void;
+        /** A running plugin's newest live values (`{ knobs }`), or null. Absent from an app older than them. */
+        live?(id: string): Promise<unknown>;
+        /** Called with a plugin's id and its live values each time they change. Absent from an app older than them. */
+        onLive?(listener: (id: string, live: unknown) => void): () => void;
+        /** Whether this page watches a plugin's live values now: its channels are metered only meanwhile. Absent from an app older than them. */
+        watchLive?(id: string, on: boolean): Promise<boolean>;
+        /** Called with a plugin's id and each channel's level (0-100 or null) while it is watched. Absent from an app older than them. */
+        onLevels?(listener: (id: string, levels: unknown) => void): () => void;
+        /** Called with a plugin's id and its device's screen as the device shows it (a PNG data URL, or null) while it is watched. Absent from an app older than it. */
+        onFrame?(listener: (id: string, png: unknown) => void): () => void;
     };
     /** @deprecated `plugins` by its name in desktop apps from before the rename. Removable once no supported desktop app or host predates the rename (desktop 0.1.124). */
     addons?: PolarisDesktop["plugins"];

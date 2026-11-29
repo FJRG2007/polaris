@@ -20,6 +20,7 @@ import { networkInterfaces } from "node:os";
 import { X509Certificate } from "node:crypto";
 import { execFile } from "node:child_process";
 import { getHostLanIps } from "@/lib/host-address";
+import { configuredLocalName, getLocalName } from "@/lib/local-name";
 import { dynamicDir, writeDynamicFile } from "@/lib/traefik-dynamic";
 import { mkdir, readFile, writeFile, access } from "node:fs/promises";
 
@@ -72,15 +73,21 @@ async function exists(path: string): Promise<boolean> {
  * worth pinning without generating a certificate to read it back out of.
  */
 export async function subjectAltNames(): Promise<string[]> {
-    const host =
-        process.env.POLARIS_MDNS_HOSTNAME || process.env.POLARIS_LOCAL_HOSTNAME || "polaris";
+    const configured = configuredLocalName();
+    // The name the responder won on the network (`polaris-2.local` when another box
+    // had the first), beside the configured one an older responder still advertises.
+    const local = await getLocalName().catch(() => configured);
     const dns = new Set<string>([
-        host,
-        `${host}.local`,
+        configured.host,
+        configured.fqdn,
+        local.host,
+        local.fqdn,
         "polaris",
         "polaris.local",
         "plr.local",
         "*.plr.local",
+        local.appDomain,
+        `*.${local.appDomain}`,
         "localhost"
     ]);
     const publicDomain = process.env.POLARIS_PUBLIC_DOMAIN;

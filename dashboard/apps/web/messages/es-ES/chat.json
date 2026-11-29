@@ -111,6 +111,8 @@
         "onlyAdminsSend": "Solo quien lleva esta conversación puede escribir en ella",
         "directThreadsOff": "Aquí los hilos están desactivados en directos y grupos",
         "privateChatNoForward": "Ahí está activa la privacidad avanzada, sus mensajes no se reenvían",
+        "privateChatNoApps": "Aquí está activa la privacidad avanzada, Polar y los comandos están desactivados",
+        "sealedChatNoApps": "Este chat está cifrado de extremo a extremo, Polar y los comandos están desactivados",
         "privateChatNoDownload": "Aquí está activa la privacidad avanzada, los archivos no se descargan",
         "groupFull": "Un grupo admite {count} personas. Crea un canal en su lugar.",
         "chatOff": "Alguien de ahí no tiene el chat activado",
@@ -882,7 +884,7 @@
         "copyLink": "Copiar URL",
         "nickname": "Apodo",
         "nameThisGroup": "Poner nombre",
-        "groupPicture": "Imagen del grupo",
+        "groupPicture": "Foto del grupo",
         "groupSettings": "Ajustes del grupo",
         "leaveThisGroup": "Salir del grupo",
         "reopenChannel": "Reabrir canal",
@@ -1876,7 +1878,7 @@
     },
     "picture": {
         "spacePicture": "Imagen de espacio",
-        "groupPicture": "Imagen del grupo",
+        "groupPicture": "Foto del grupo",
         "shownInTheColumnOn": "Se muestra en la columna de la izquierda, en lugar de las iniciales.",
         "shownWhereverThisConversationAppears": "Se muestra donde aparezca esta conversación. Sin ella, las caras de quienes están.",
         "pngJpegWebpOrGif": "PNG, JPEG, WebP o GIF. Tú eliges qué parte se usa.",
@@ -2643,6 +2645,14 @@
         "wantsTo": "**{action}** - pendiente de tu aprobación:",
         "approve": "Aprobar",
         "cancel": "Cancelar",
+        "thisConversation": "{name} (esta conversación)",
+        "otherConversation": "{name} (otra conversación)",
+        "field": {
+            "conversation": "Conversación",
+            "message": "Mensaje",
+            "replyTo": "En respuesta a"
+        },
+        "callApproved": "Aprobado.",
         "callCancelled": "Cancelado. No se ha cambiado nada."
     },
     "gameServerCard": {
@@ -2906,14 +2916,20 @@
         "mediaRetry": "Reintentar",
         "mediaOpening": "Abriendo",
         "polar": "Polar en este chat",
-        "polarHint": "Polar lee lo que se diga aquí a partir de ahora, igual que quien gestiona Polaris y el proveedor del modelo. Pregúntale con @polar.",
+        "polarRemoveHint": "Polar ya no lee chats cifrados. Desactívalo para retirar sus claves.",
         "polarNotYours": "Solo quien puede añadir gente aquí puede cambiarlo.",
         "gameBridge": "Se muestra en {servers}",
         "gameBridgeHint": "Quien juegue allí ve lo que se diga aquí, así que un puente del juego lo lee desde ahora, igual que quien gestiona Polaris.",
         "safetyNumber": "Código seguro",
         "safetyHint": "Compara estos números con los de la pantalla de {name}, en persona o en una llamada. Si coinciden, nadie lee en medio.",
         "safetyNoKey": "{name} aún no ha abierto el chat cifrado, así que no hay número que comparar.",
-        "safetyFailed": "No se pudo calcular el número de seguridad.",
+        "safetyFailed": "No se pudo calcular el número de seguridad ahora. Revisa tu conexión y reinténtalo.",
+        "safetyOff": "El cifrado de extremo a extremo está desactivado en este servidor, así que no hay número que comparar.",
+        "safetyUpdateApp": "Esta aplicación es demasiado antigua para el chat cifrado. Actualízala para ver el número.",
+        "safetyBusy": "Demasiadas comprobaciones en poco tiempo. Reinténtalo en un minuto.",
+        "safetyOwnNoKey": "Tu cuenta aún no tiene clave de cifrado, así que no hay número que comparar. Crea una {surface, select, app {en esta aplicación} other {en este navegador}} para verlo.",
+        "safetySetUp": "Crear clave",
+        "safetySetUpFailed": "No se pudo crear la clave. Reinténtalo en un momento.",
         "safetyRetry": "Reintentar",
         "safetyCopy": "Copiar número",
         "safetyCopied": "Número copiado",
@@ -3189,5 +3205,36 @@
         "infoRow": "Cifrado",
         "publicLabel": "Canal público - sin cifrado de extremo a extremo",
         "publicBody": "Cualquiera de aquí puede unirse a este canal, así que sus mensajes van cifrados en tránsito y en el servidor, no de extremo a extremo. La moderación y la búsqueda siguen."
+    },
+    "sealedPilot": {
+        "title": "Prueba: cifrado extremo a extremo",
+        "encrypt": "Cifrar este chat de extremo a extremo (prueba)",
+        "confirmTitle": "¿Cifrar este chat de extremo a extremo?",
+        "confirmBody": "Solo se cifra este chat; el resto sigue igual. Todos aquí necesitan el cifrado preparado en sus dispositivos: cada dispositivo se prepara la próxima vez que abran el chat, y uno nuevo se desbloquea con su contraseña, una llave de acceso o un dispositivo ya conectado. Las apps de Polaris antiguas tienen que actualizarse para leerlo. Los mensajes anteriores también se cifran, con una copia sin cifrar guardada {days} días para poder restaurarlos desde Seguridad en Administración.",
+        "confirm": "Cifrar este chat",
+        "stop": "Quitar de la prueba",
+        "stopTitle": "¿Quitar este chat de la prueba?",
+        "stopBody": "Aún no se había cifrado nada, así que sigue exactamente igual.",
+        "stateOff": "Sin cifrar. Pruébalo aquí antes de que llegue a todos los chats.",
+        "stateWaiting": "Elegido para la prueba. El cifrado empieza con el próximo mensaje que se envíe aquí.",
+        "stateSealed": "Cifrado de extremo a extremo como parte de la prueba.",
+        "rollbackHint": "Durante {days} días, sus mensajes anteriores se pueden restaurar desde Seguridad en Administración.",
+        "chosen": "Chat añadido a la prueba",
+        "stopped": "Chat quitado de la prueba",
+        "errors": {
+            "notPilot": "Activa primero Probar en chats elegidos.",
+            "notFound": "Ese chat ya no existe.",
+            "openChannel": "Los canales públicos no tienen cifrado de extremo a extremo.",
+            "full": "Se pueden probar hasta 50 chats a la vez.",
+            "sealedAlready": "Este chat ya está cifrado, así que sigue en la prueba. Sus mensajes anteriores aún se pueden restaurar desde Seguridad en Administración.",
+            "envSet": "El cifrado de esta instalación lo fija un ajuste interno, así que no se puede cambiar aquí.",
+            "failed": "No se ha guardado. Inténtalo de nuevo.",
+            "notAllowed": "Solo un administrador de la instancia puede cambiar esto."
+        }
+    },
+    "recoveryKitNotice": {
+        "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats cifrados si pierdes todos tus dispositivos.",
+        "action": "Guardarlo ya",
+        "later": "Ahora no"
     }
 }

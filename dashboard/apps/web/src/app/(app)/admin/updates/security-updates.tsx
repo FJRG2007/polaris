@@ -9,6 +9,10 @@
  * allowed, but it is accepting a known hole, so the change is not saved until
  * the administrator ticks that they accept it - in RiskAcceptanceDialog, not a
  * native confirm - and the server refuses it without that, too.
+ *
+ * No answer is recommended over another: staying up through a restart is the
+ * job of each app's own degraded mode (Hospitality keeps taking orders offline),
+ * not of the hour an administrator picks.
  */
 
 import { ShieldAlert } from "lucide-react";

@@ -35,7 +35,10 @@ export const TICKET_KINDS = [
     // A shift report: X (mid-shift, nothing closes) or Z (closes the shift).
     "report",
     // A cash movement slip: money put into or taken out of the drawer.
-    "cash-movement"
+    "cash-movement",
+    // Money given back on a paid check: what went back, how, and who approved it.
+    // Its amounts are negative, as the Z counts them.
+    "refund"
 ] as const;
 export type TicketKind = (typeof TICKET_KINDS)[number];
 

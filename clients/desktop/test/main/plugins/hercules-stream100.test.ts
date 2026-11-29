@@ -13,6 +13,7 @@ const entry = createRequire(import.meta.url)(fileURLToPath(new URL("any/main.cjs
     describe(error: string, ownership: unknown): { state: string; detail?: string; code?: string; };
     connectedStatus(access: string): { state: string; detail?: string; code?: string; };
     gamesOf(value: unknown): string[] | null;
+    actionNamesOf(value: unknown): string | null;
 };
 
 type Read = { report?: Uint8Array; error?: string; };
@@ -24,6 +25,7 @@ function fakeNative(reads: Read[], actions: string[][] = [], playing: () => Prom
     const setCall = vi.fn();
     const setNowPlaying = vi.fn();
     const setGames = vi.fn();
+    const setActionNames = vi.fn();
     const nowPlaying = vi.fn(playing);
     const setSettings = vi.fn();
     const reset = vi.fn();
@@ -45,12 +47,13 @@ function fakeNative(reads: Read[], actions: string[][] = [], playing: () => Prom
             setCall = setCall;
             setNowPlaying = setNowPlaying;
             setGames = setGames;
+            setActionNames = setActionNames;
         },
         nowPlaying,
         settingsFromPlugin: (values: string) => `full:${values}`,
         ownershipJson: () => JSON.stringify({ observed: {}, ownership: { state: "herculesSdk" } })
     };
-    return { native, feed, setSettings, reset, close, setLocale, setCall, setNowPlaying, setGames, nowPlaying };
+    return { native, feed, setSettings, reset, close, setLocale, setCall, setNowPlaying, setGames, setActionNames, nowPlaying };
 }
 
 function fakePort() {
@@ -201,6 +204,44 @@ describe("Hercules Stream 100 plugin", () => {
         expect(entry.gamesOf({ games: "eldenring.exe" })).toBeNull();
     });
 
+    it("names a button's custom action on the screen from the app's answer, and asks only while a button holds one", async () => {
+        const fake = fakeNative([]);
+        const { port, sent, deliver } = fakePort();
+        const ticks: (() => void)[] = [];
+        let clock = 0;
+        entry.run({ port, native: fake.native, now: () => clock, every: (tick: () => void) => ticks.push(tick), exit: vi.fn() });
+        deliver({ type: "start", id: "hercules-stream100", version: "0.1.0", permissions: ["polaris-actions"], devices: [], settings: { button2: "custom:obs" } });
+        const asked = () => sent.filter((message) => (message as { method?: string; }).method === "polaris.state") as { id: number; }[];
+        expect(asked()).toHaveLength(1);
+        deliver({ type: "reply", id: asked()[0]!.id, ok: true, value: { call: null, actions: { "custom:obs": "Start stream", "launcher:x": 7 } } });
+        await flush();
+        expect(fake.setActionNames).toHaveBeenLastCalledWith(JSON.stringify({ "custom:obs": "Start stream" }));
+        // A call page is not drawn for a names-only read.
+        expect(fake.setCall).not.toHaveBeenCalled();
+
+        // Not asked again within ten seconds; a renamed action shows after them.
+        ticks[0]!();
+        await flush();
+        expect(asked()).toHaveLength(1);
+        clock = 10_000;
+        ticks[0]!();
+        expect(asked()).toHaveLength(2);
+        // An app older than `actions` leaves the names alone.
+        deliver({ type: "reply", id: asked()[1]!.id, ok: true, value: { call: null } });
+        await flush();
+        expect(fake.setActionNames).toHaveBeenCalledTimes(1);
+
+        // A button newly given one asks at once; only call actions: never asked.
+        deliver({ type: "settings", settings: { button1: "launcher:system:lock" } });
+        expect(asked()).toHaveLength(3);
+        deliver({ type: "settings", settings: { button1: "call.mic" } });
+        clock = 60_000;
+        ticks[0]!();
+        await flush();
+        expect(asked()).toHaveLength(3);
+        expect(entry.actionNamesOf({ actions: ["x"] })).toBeNull();
+    });
+
     it("shows what the system says is playing on the now-playing page, and nothing when it cannot say", async () => {
         const answers = [async () => JSON.stringify({ title: "Canción", artist: "Rosalía", playing: true }), async () => { throw new Error("no bus"); }];
         const fake = fakeNative([], [], () => answers.shift()!());
@@ -250,7 +291,7 @@ describe("Hercules Stream 100 plugin", () => {
         const manifest = readPluginManifest(JSON.parse(readFileSync(new URL("manifest.json", folder), "utf8")))!;
         const root = fileURLToPath(new URL("any/", folder));
         const view = createRequire(import.meta.url)(fileURLToPath(new URL("any/view/view.js", folder))) as {
-            wordsFor(locale: string): { categories: Record<string, string>; displays: Record<string, string>; caption: string; driver: Record<string, unknown> & { failed: Record<string, string> } };
+            wordsFor(locale: string): { categories: Record<string, string>; displays: Record<string, string>; labelSizes: Record<string, string>; fits: Record<string, string>; caption: string; driver: Record<string, unknown> & { failed: Record<string, string> } };
             readDriver(value: unknown): { state: string; hercules: boolean; installed: boolean; failure: string | null } | null;
             driverSentence(driver: unknown): string | null;
             DRIVER_FAILURES: readonly string[];
@@ -272,11 +313,15 @@ describe("Hercules Stream 100 plugin", () => {
         });
 
         it("names exactly the choices the manifest declares, and starts from its defaults", () => {
+            const PICKED_FROM_THUMBNAILS = new Set(["actionZoneStyle", "meterStyle"]);
             const words = view.wordsFor("en-US");
             for (const setting of manifest.settings) {
-                if (setting.kind === "choice") {
-                    const labels = setting.key === "display" ? words.displays : words.categories;
-                    expect(Object.keys(labels).sort(), setting.key).toEqual(setting.options.map((option) => option.value).sort());
+                // The look styles are picked from the device's own thumbnails on the page,
+                // labelled by the manifest; the preview script draws none of them.
+                if (setting.kind === "choice" && !PICKED_FROM_THUMBNAILS.has(setting.key)) {
+                    // Only the choices the preview draws: what a knob follows, the page, the name size and the fits.
+                    const labels = setting.key === "display" ? words.displays : setting.key === "labelSize" ? words.labelSizes : setting.key.endsWith("Fit") ? words.fits : /^knob\d$/.test(setting.key) ? words.categories : null;
+                    if (labels) expect(Object.keys(labels).sort(), setting.key).toEqual(setting.options.map((option) => option.value).sort());
                 }
                 if (setting.key in view.DEFAULTS) expect(view.DEFAULTS[setting.key], setting.key).toBe(setting.default);
             }
@@ -338,7 +383,8 @@ describe("Hercules Stream 100 plugin", () => {
         });
         it("lays its settings out as the controller: knobs as dials, buttons as buttons", () => {
             const looks = Object.fromEntries(manifest.groups.map((group) => [group.key, group.look]));
-            for (const setting of manifest.settings) {
+            // The look's pictures and fits name a knob too, but they are the screen's, drawn as rows.
+            for (const setting of manifest.settings.filter((item) => item.group !== "look")) {
                 if (setting.key.startsWith("knob")) expect(looks[setting.group!], setting.key).toBe("dials");
                 if (setting.key.startsWith("button")) expect(looks[setting.group!], setting.key).toBe("buttons");
             }

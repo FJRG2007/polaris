@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * A box per thing a connected app may do: the consent screen's list, and the
- * same list when somebody changes an app's permissions afterwards.
+ * A box per thing a connected app may do: the consent screen's list. Changing
+ * an app's permissions afterwards happens on its own page, in the API key
+ * page's list (`components/permission-picker.tsx`).
  *
  * The boxes are filed under their category (`groupByCategory`), one folding
  * section each with a count and a box of its own. The section's box ticks or

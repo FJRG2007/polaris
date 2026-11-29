@@ -1,12 +1,11 @@
 "use client";
 
 /**
- * "Polar in this chat" in a sealed conversation's info: the switch that adds
- * Polar as a member or takes it out, with what adding it means said under it -
- * what reaches Polar is read by whoever runs Polaris and the model provider.
+ * "Polar in this chat" in a sealed conversation's info, drawn only where Polar
+ * was added before it stopped reading sealed conversations (`apps-off.ts`):
+ * the switch takes it out, and its keys with it. Polar is never added again.
  *
- * Drawn only while sealed chat is on (`sealedChatActive`): anywhere else Polar
- * answers a mention without being a member, and the switch would mean nothing.
+ * Drawn only while sealed chat is on (`sealedChatActive`).
  * The last answer is drawn at once from this page's memory and asked again in
  * the background; the switch moves on the spot and goes back if refused.
  */
@@ -51,7 +50,7 @@ export function PolarMemberRow({ channelId, rowClass }: { channelId: string; row
         };
     }, [active, channelId]);
 
-    if (!active || !membership) return null;
+    if (!active || !membership || !membership.added) return null;
 
     const toggle = async (on: boolean) => {
         const before = membership;
@@ -93,7 +92,7 @@ export function PolarMemberRow({ channelId, rowClass }: { channelId: string; row
                 />
             </label>
             <p id={hintId} className="px-3 pb-2 text-xs text-muted-foreground">
-                {t("info.polarHint")}
+                {t("info.polarRemoveHint")}
                 {!membership.mayChange && ` ${t("info.polarNotYours")}`}
             </p>
         </div>

@@ -74,6 +74,19 @@ export const pluginClaimSchema = z.object({
 
 export type PluginClaim = z.infer<typeof pluginClaimSchema>;
 
+/** A colour setting's value: `#rrggbb`. */
+export const PLUGIN_COLOR = /^#[0-9a-fA-F]{6}$/;
+/** The longest picture a setting holds, as `data:` URL text: a screen-sized photo is far under it. */
+export const PLUGIN_IMAGE_MAX_TEXT = 2 * 1024 * 1024;
+/** The largest side a picture setting may ask for. */
+export const PLUGIN_IMAGE_MAX_SIDE = 4096;
+const PLUGIN_IMAGE_URL = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** Whether a value is a picture a setting may hold: a PNG or JPEG `data:` URL no longer than the ceiling. */
+export function isPluginImageValue(value: unknown): value is string {
+    return typeof value === "string" && value.length <= PLUGIN_IMAGE_MAX_TEXT && PLUGIN_IMAGE_URL.test(value);
+}
+
 /** Text a plugin shows, in English and any other language it ships ("es-ES": "..."). */
 const pluginTextSchema = z.object({ "en-US": z.string().trim().min(1).max(120) }).catchall(z.string().trim().min(1).max(120));
 const settingKeySchema = z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/);
@@ -89,6 +102,10 @@ const pluginSentenceSchema = z.object({ "en-US": z.string().trim().min(1).max(20
  * One setting a plugin declares. Polaris draws it with its own controls on the
  * plugin's page in Settings, so an ordinary setting needs no plugin HTML.
  */
+/** The longest `text` setting a plugin may declare. */
+export const PLUGIN_TEXT_MAX_LENGTH = 200;
+const PLUGIN_TEXT_CONTROL = /[\u0000-\u001f\u007f]/;
+
 export const pluginSettingSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("toggle"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.boolean() }),
     z.object({
@@ -112,8 +129,63 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         default: z.number()
     }),
     /** A Polaris action picked from the client's own list (mute, deafen, ...), or none. */
-    z.object({ kind: z.literal("action"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.string().max(64).nullable() })
+    z.object({ kind: z.literal("action"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.string().max(64).nullable() }),
+    /**
+     * A colour, `#rrggbb`, or "" for the plugin's own; `fallback` is that own
+     * colour, so the page can show it while nothing is picked.
+     */
+    z.object({
+        kind: z.literal("color"),
+        key: settingKeySchema,
+        label: pluginTextSchema,
+        hint: pluginTextSchema.optional(),
+        group: settingKeySchema.optional(),
+        fallback: z.string().regex(PLUGIN_COLOR).optional(),
+        default: z.union([z.literal(""), z.string().regex(PLUGIN_COLOR)])
+    }),
+    /**
+     * A picture, as a PNG or JPEG `data:` URL, or "" for none. The page scales
+     * what is picked to fit `width` x `height` (the size the device draws it at)
+     * before it is stored, so a photo never travels at camera size.
+     */
+    z.object({
+        kind: z.literal("image"),
+        key: settingKeySchema,
+        label: pluginTextSchema,
+        hint: pluginTextSchema.optional(),
+        group: settingKeySchema.optional(),
+        width: z.number().int().min(1).max(PLUGIN_IMAGE_MAX_SIDE),
+        height: z.number().int().min(1).max(PLUGIN_IMAGE_MAX_SIDE),
+        default: z.literal("")
+    }),
+    /**
+     * A line of text typed on the page (a knob's name, an address), at most
+     * `maxLength` characters, no control characters. `secret` draws it as a
+     * password field. It stays in the plugin's settings on this computer.
+     */
+    z.object({
+        kind: z.literal("text"),
+        key: settingKeySchema,
+        label: pluginTextSchema,
+        hint: pluginTextSchema.optional(),
+        group: settingKeySchema.optional(),
+        maxLength: z.number().int().min(1).max(PLUGIN_TEXT_MAX_LENGTH),
+        secret: z.boolean().optional(),
+        default: z.string().max(PLUGIN_TEXT_MAX_LENGTH)
+    })
 ]);
+
+/**
+ * The kinds an app before desktop 0.1.138 reads. A catalog entry lists only
+ * these (`clients/device-plugins/scripts/publish.mjs`): one unknown kind made
+ * those apps refuse the whole signed catalog. A manifest read here drops a
+ * setting of a kind this build does not know instead, so the next new kind
+ * costs nothing.
+ */
+export const PLUGIN_SETTING_KINDS_BEFORE_LOOK = ["toggle", "choice", "range", "action"] as const;
+const PLUGIN_SETTING_KINDS: readonly string[] = [...PLUGIN_SETTING_KINDS_BEFORE_LOOK, "color", "image", "text"];
+const knownSettingKinds = (value: unknown): unknown =>
+    Array.isArray(value) ? value.filter((item) => !(item && typeof item === "object" && "kind" in item && typeof item.kind === "string" && !PLUGIN_SETTING_KINDS.includes(item.kind))) : value;
 
 export type PluginSetting = z.infer<typeof pluginSettingSchema>;
 
@@ -179,11 +251,15 @@ export const pluginManifestSchema = z.object({
         .default([])
         .refine((list) => new Set(list).size === list.length, "repeated permission"),
     settings: z
-        .array(pluginSettingSchema)
-        .max(64)
-        .default([])
-        .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "repeated setting")
-        .refine((list) => list.every(settingDefaultFits), "default outside its setting"),
+        .preprocess(
+            knownSettingKinds,
+            z
+                .array(pluginSettingSchema)
+                .max(64)
+                .refine((list) => new Set(list.map((item) => item.key)).size === list.length, "repeated setting")
+                .refine((list) => list.every(settingDefaultFits), "default outside its setting")
+        )
+        .default([]),
     /** Sections the settings are drawn in, in this order after the settings that name none (or a group not listed here). */
     groups: z
         .array(pluginSettingGroupSchema)
@@ -215,7 +291,17 @@ export const pluginManifestSchema = z.object({
      * by hand, like Stream Deck's. Settings that name no group stay one for all
      * profiles. An app older than profiles ignores it and keeps one set.
      */
-    profiles: z.boolean().optional()
+    profiles: z.boolean().optional(),
+    /**
+     * The plugin's own actions an `action` setting may pick beside the app's
+     * (`device:` ids it runs itself: mute all, a media key, a streaming app's
+     * record), each with its name and the section of the list it sits in.
+     * An app older than this ignores it and lists only its own.
+     */
+    actions: z
+        .array(z.object({ value: z.string().regex(/^device:[A-Za-z0-9.]{1,57}$/), label: pluginTextSchema, group: settingKeySchema.optional() }))
+        .max(48)
+        .optional()
 });
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
@@ -270,10 +356,26 @@ export const pluginCatalogSchema = z.preprocess(
         schema: z.literal(1),
         /** When it was signed: a client never trades the catalog it has for an older one. */
         issued: z.string().datetime(),
+        /**
+         * Read one entry at a time: an entry this build cannot read (a category,
+         * permission or setting kind from a newer catalog) is left out on its own,
+         * so a new plugin never hides every other one from a client that predates
+         * it. The first of a repeated id is kept.
+         */
         plugins: z
-            .array(pluginEntrySchema)
+            .array(z.unknown())
             .max(500)
-            .refine((list) => new Set(list.map((entry) => entry.id)).size === list.length, "repeated id")
+            .transform((list) => {
+                const seen = new Set<string>();
+                const entries: z.infer<typeof pluginEntrySchema>[] = [];
+                for (const raw of list) {
+                    const entry = pluginEntrySchema.safeParse(raw);
+                    if (!entry.success || seen.has(entry.data.id)) continue;
+                    seen.add(entry.data.id);
+                    entries.push(entry.data);
+                }
+                return entries;
+            })
     })
 );
 
@@ -412,6 +514,7 @@ export function pluginsClaiming(catalog: PluginCatalog, devices: readonly UsbDev
 function settingDefaultFits(setting: PluginSetting): boolean {
     if (setting.kind === "choice") return setting.options.some((option) => option.value === setting.default);
     if (setting.kind === "range") return setting.min < setting.max && setting.default >= setting.min && setting.default <= setting.max;
+    if (setting.kind === "text") return setting.default.length <= setting.maxLength && !PLUGIN_TEXT_CONTROL.test(setting.default);
     return true;
 }
 
@@ -425,6 +528,12 @@ function settingValue(setting: PluginSetting, value: unknown): PluginSettingValu
             return typeof value === "number" && Number.isFinite(value) && value >= setting.min && value <= setting.max ? value : undefined;
         case "action":
             return value === null || (typeof value === "string" && value.length > 0 && value.length <= 64) ? value : undefined;
+        case "color":
+            return value === "" || (typeof value === "string" && PLUGIN_COLOR.test(value)) ? value : undefined;
+        case "image":
+            return value === "" || isPluginImageValue(value) ? value : undefined;
+        case "text":
+            return typeof value === "string" && value.length <= setting.maxLength && !PLUGIN_TEXT_CONTROL.test(value) ? value : undefined;
     }
 }
 

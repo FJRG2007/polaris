@@ -24040,7 +24040,7 @@ impl Workspace {
             // App not installed - redirect to download page
             ctx.open_url("https://fjrg2007.github.io/polaris");
             // In webapp code we cannot distinguish between
-            // the localhost:9277/install_detection endpoint not running (not installed) vs
+            // the local install_detection endpoint not running (not installed) vs
             // the browser blocking Local Network Access which results in CORS error;
             // the browser intentionally obscures the error root cause for privacy reasons.
             // Many users' browser settings will block Local Network Access so this will end up redirecting to download page,
@@ -24310,6 +24310,23 @@ impl TypedActionView for Workspace {
                     None,
                     *hide_homepage,
                     DefaultSessionModeBehavior::Ignore,
+                    ctx,
+                );
+                ctx.notify();
+            }
+            AddTerminalTabRunning { command, shell } => {
+                self.add_tab_with_pane_layout(
+                    PanesLayout::Template(
+                        crate::launch_configs::launch_config::PaneTemplateType::PaneTemplate {
+                            cwd: dirs::home_dir().unwrap_or_default(),
+                            commands: vec![command.as_str().into()],
+                            is_focused: Some(true),
+                            pane_mode: crate::launch_configs::launch_config::PaneMode::Terminal,
+                            shell: shell.clone(),
+                        },
+                    ),
+                    Arc::new(HashMap::new()),
+                    None,
                     ctx,
                 );
                 ctx.notify();

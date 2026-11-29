@@ -25,8 +25,9 @@ import { clientIp } from "@/lib/request-context";
 import { principalsOfUser } from "@polaris/auth";
 import { projectAccess } from "@/lib/deploy-project-access";
 import { PRIVATE_TOKEN_TTL_SECONDS, privateHostVerdict } from "@/lib/deploy/private-domain";
-import { deployAppIdForHost, privateDomainsForHost } from "@/lib/deploy-service";
+import { privateDomainsForHost } from "@/lib/deploy-service";
 import { edgeSigningKey } from "@/lib/edge-signing-key";
+import { edgeAuthorizePath, edgeSwitchPath, routedEdgeTarget } from "@/lib/edge-switch";
 import {
     EDGE_TOKEN_TTL_SECONDS,
     principalVerdict,
@@ -50,26 +51,16 @@ export async function GET(request: Request): Promise<Response> {
     // The target must be an absolute http(s) URL for a host this instance actually
     // routes; reject anything else so this endpoint can never be turned into an open
     // redirector or a token oracle that leaks a signed token to an arbitrary site.
-    let appOrigin: URL;
-    try {
-        appOrigin = new URL(target ?? "");
-        if (appOrigin.protocol !== "https:" && appOrigin.protocol !== "http:") {
-            throw new Error("unsupported scheme");
-        }
-    } catch {
-        return new Response("Invalid redirect", { status: 400 });
-    }
-    const applicationId = await deployAppIdForHost(appOrigin.host);
-    if (!applicationId) {
-        return new Response("Invalid redirect", { status: 400 });
-    }
+    const routed = await routedEdgeTarget(target);
+    if (!routed) return new Response("Invalid redirect", { status: 400 });
+    const { url: appOrigin, applicationId } = routed;
 
     const session = await resolveSession();
     if (!session) {
         // Not signed in: send to the Polaris login, preserving the return trip. A
         // relative Location resolves against the public URL (request.url is the
         // internal upstream behind the reverse proxy).
-        const back = `/edge/authorize?redirect=${encodeURIComponent(target as string)}`;
+        const back = edgeAuthorizePath(target as string);
         return redirect(`/oauth/login?redirect=${encodeURIComponent(back)}`);
     }
 
@@ -118,13 +109,16 @@ export async function GET(request: Request): Promise<Response> {
     if (verdict !== "admitted") {
         // The same page the guard serves, because it is the same visitor and the same
         // refusal - only this one can say what it was about, since the account is signed
-        // in and already knows who it is.
+        // in and already knows who it is. It is also the only one that can offer the other
+        // accounts on this browser: a link to this same host, which holds their sessions,
+        // and nothing the page loads or runs - an admitted visitor never sees it.
         const { locale, dir } = wafBlockLocale(request.headers.get("accept-language"));
         const page = wafBlockPage({
             reference: randomUUID(),
             host: appOrigin.host,
             ip: await clientIp(),
             cause: verdict === "refused" ? "account_refused" : "account_not_admitted",
+            switchAccount: edgeSwitchPath(target as string),
             locale,
             dir
         });

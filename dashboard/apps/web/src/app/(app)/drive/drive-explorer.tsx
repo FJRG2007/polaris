@@ -103,7 +103,8 @@ import {
     Skeleton,
     cn,
     Checkbox,
-    DateInput
+    DateInput,
+    useResetOnOpen
 } from "@polaris/ui";
 import * as polls from "./drive-reads";
 import { canKeepForLater } from "@/lib/offline/try-now";
@@ -211,8 +212,14 @@ export function DriveExplorer({
     const [accessTarget, setAccessTarget] = useState<AccessTarget | null>(null);
     const [newFolderOpen, setNewFolderOpen] = useState(false);
     const [newFolderName, setNewFolderName] = useState("");
+    useResetOnOpen(newFolderOpen, () => {
+        setNewFolderName("");
+    });
     const [newFileOpen, setNewFileOpen] = useState(false);
     const [newFileName, setNewFileName] = useState("Untitled.txt");
+    useResetOnOpen(newFileOpen, () => {
+        setNewFileName("Untitled.txt");
+    });
     const [deleteTargets, setDeleteTargets] = useState<DriveEntry[] | null>(null);
     const [confirmTrash, setConfirmTrash] = useState(askBeforeTrash);
     const [stopAsking, setStopAsking] = useState(false);
@@ -471,7 +478,8 @@ export function DriveExplorer({
                         hint: typeof body.hint === "string" ? body.hint : null,
                         detail: typeof body.detail === "string" ? body.detail : null,
                         retryable: body.retryable !== false,
-                        noRoot: body.noRoot === true
+                        noRoot: body.noRoot === true,
+                        notConfirmed: notConfirmedOf(body.notConfirmed, connectionId)
                     });
                 } else {
                     // Keep the current array (no re-render) when nothing actually
@@ -2022,4 +2030,31 @@ function UnasSmbSetup({ connectionId, onSaved }: { connectionId: string; onSaved
             </CardBody>
         </Card>
     );
+}
+
+/** The listing's "a different device answers there", read back from the body.
+ *  Absent when it is not that, or not in the shape the route writes. */
+function notConfirmedOf(raw: unknown, connectionId: string): ListingFailure["notConfirmed"] {
+    if (!raw || typeof raw !== "object") return undefined;
+    const said = raw as {
+        canConfirm?: unknown;
+        device?: unknown;
+        address?: unknown;
+        admins?: unknown;
+        unverified?: unknown;
+    };
+    const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+    if (said.canConfirm === true) {
+        return {
+            canConfirm: true,
+            connectionId,
+            device: text(said.device),
+            address: text(said.address),
+            unverified: said.unverified === true
+        };
+    }
+    const admins = Array.isArray(said.admins)
+        ? said.admins.filter((name): name is string => typeof name === "string" && name.length > 0)
+        : [];
+    return { canConfirm: false, admins };
 }

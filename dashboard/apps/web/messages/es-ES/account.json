@@ -439,7 +439,13 @@
                 "family": "Familia",
                 "administration": "Administración",
                 "polar": "Polar",
-                "terminal": "Terminal"
+                "terminal": "Terminal",
+                "automations": "Automatismos",
+                "translate": "Traducir",
+                "statusPages": "Estado",
+                "hospitality": "Hostelería",
+                "games": "Juegos",
+                "databases": "Datos"
             },
             "levelOf": "Acceso a {group}",
             "level": {
@@ -1753,6 +1759,14 @@
             "description": "Polaris en tu ordenador, para Windows, macOS y Linux. Despliega desde tu propia máquina y vigila tus servicios en su propia ventana.",
             "antivirus": "¿Lo bloquea el antivirus?"
         },
+        "terminal": {
+            "title": "Polaris Terminal",
+            "description": "Una terminal para Windows, macOS y Linux. Conéctala a este Polaris y llega a sus sesiones desde tus otros dispositivos, incluso tras un router doméstico.",
+            "app": "Instaladores",
+            "signIn": "Entrar",
+            "signInHint": "En Polaris Terminal, abre Settings > Account, escribe esta dirección y pulsa Sign in. Lo apruebas aquí, o en la app de escritorio si está abierta.",
+            "unsigned": "Windows y macOS avisan la primera vez que la abres, porque aún no tiene firma de código."
+        },
         "cards": {
             "install": "Instalar",
             "installIn": "Instalar en {name}"
@@ -1812,6 +1826,11 @@
                     "open": "Abre {file} desde la lista de descargas.",
                     "install": "Sigue el instalador hasta que diga que ha acabado.",
                     "use": "Abre Polaris e inicia sesión en tu servidor."
+                },
+                "terminal": {
+                    "open": "Abre {file} desde la lista de descargas.",
+                    "install": "Sigue el instalador hasta que diga que ha acabado.",
+                    "use": "Abre Polaris Terminal e inicia sesión desde Settings > Account."
                 }
             }
         },
@@ -2457,6 +2476,106 @@
                 "vllm": "vLLM",
                 "llamacpp": "llama.cpp"
             }
+        },
+        "install": {
+            "title": "Instalar modelos",
+            "update": "Actualiza Polaris Desktop en este equipo para instalar modelos desde aquí.",
+            "invalid": "Ese paso no está disponible para este modelo.",
+            "measuring": "Comprobando la memoria y la tarjeta gráfica de este equipo...",
+            "memory": "{size} de memoria",
+            "gpu": "{name} ({size})",
+            "noGpu": "Sin GPU útil",
+            "disk": "{size} libres",
+            "runtime": {
+                "none": "Ollama se instala con el primer modelo.",
+                "ready": "Ollama {version} está en marcha.",
+                "stopped": "Ollama {version} está instalado, sin arrancar.",
+                "own": "Se usa el Ollama que ya tiene este equipo.",
+                "removing": "Quitando Ollama...",
+                "remove": "Quitar Ollama",
+                "removeHint": "Se borran de este equipo Ollama y los modelos que descargó Polaris."
+            },
+            "steps": {
+                "download": "Descargando Ollama...",
+                "verify": "Comprobando la descarga...",
+                "install": "Instalando Ollama...",
+                "pull": "Descargando...",
+                "paused": "En pausa.",
+                "failed": "Ha fallado.",
+                "done": "Listo."
+            },
+            "failures": {
+                "offline": "La descarga se detuvo. Revisa la conexión de este equipo y vuelve a intentarlo.",
+                "checksum": "La descarga llegó dañada. Vuelve a intentarlo.",
+                "disk": "No hay espacio libre suficiente en este equipo.",
+                "unsupported": "Ollama no funciona en el sistema de este equipo.",
+                "blocked": "Algo en este equipo bloqueó la instalación, como un antivirus.",
+                "install": "Ollama no arrancó en este equipo. Vuelve a intentarlo.",
+                "registry": "La biblioteca de modelos no respondió. Inténtalo más tarde.",
+                "not-found": "Este modelo ya no está publicado."
+            },
+            "fit": {
+                "fits": "Va bien",
+                "slow": "Va lento",
+                "no": "Muy grande"
+            },
+            "placement": {
+                "gpu": "En la GPU",
+                "split": "GPU y CPU",
+                "cpu": "En la CPU"
+            },
+            "uses": {
+                "chat": "Chat",
+                "code": "Código",
+                "reasoning": "Razonamiento",
+                "vision": "Imágenes"
+            },
+            "tools": "Usa funciones",
+            "speed": "unos {rate} tokens/s",
+            "params": "{count}B parámetros",
+            "download": "{size} de descarga",
+            "tooLarge": "Demasiado grande para la memoria de este equipo.",
+            "install": "Instalar",
+            "resume": "Reanudar",
+            "retry": "Reintentar",
+            "use": "Usar en Polar",
+            "pause": "Pausar {name}",
+            "cancel": "Cancelar {name}",
+            "remove": "Borrar {name}",
+            "keep": "Dejar",
+            "delete": "Borrar",
+            "installed": "Instalado",
+            "paused": "En pausa",
+            "starting": "Iniciando...",
+            "showAll": "Ver los {count} modelos",
+            "showFitting": "Solo lo que va aquí",
+            "server": {
+                "measuring": "Comprobando la memoria y la tarjeta gráfica de este servidor...",
+                "tooLarge": "Demasiado grande para la memoria de este servidor.",
+                "turnOn": "Encender",
+                "runtime": {
+                    "none": "El servidor de modelos está apagado. Enciéndelo para descargar modelos aquí.",
+                    "remove": "Quitar servidor",
+                    "removeHint": "El servidor de modelos y sus modelos se borran de este servidor."
+                },
+                "failures": {
+                    "offline": "La descarga se detuvo. Revisa la conexión de este servidor y vuelve a intentarlo.",
+                    "disk": "No hay espacio libre suficiente en este servidor.",
+                    "unsupported": "Ollama no funciona en el sistema de este servidor.",
+                    "blocked": "Algo en este servidor bloqueó la instalación.",
+                    "install": "El servidor de modelos no arrancó en este servidor. Vuelve a intentarlo."
+                },
+                "errors": {
+                    "gone": "Este servidor ya no está conectado.",
+                    "public": "La dirección de este servidor es pública y el servidor de modelos no pide inicio de sesión, así que no se encendió. Polaris necesita una dirección privada para él.",
+                    "unknown": "Polaris aún no conoce la dirección de esta máquina. Vuelve a intentarlo en un minuto.",
+                    "swarm": "Este servidor ejecuta los servicios como pila de swarm, que publicaría el servidor de modelos en todas las direcciones. No se encendió.",
+                    "exists": "El servidor de modelos ya está encendido.",
+                    "absent": "Enciende primero el servidor de modelos.",
+                    "disk": "No hay espacio libre suficiente en este servidor.",
+                    "unreachable": "El servidor de modelos no responde. Vuelve a intentarlo en un momento."
+                }
+            }
         }
     },
     "openInApp": {
@@ -2532,7 +2651,7 @@
         "card": {
             "install": "Instalar",
             "update": "Actualizar a {version}",
-            "open": "Configurar",
+            "open": "Abrir",
             "installing": "Instalando {percent}%",
             "preparing": "Instalando",
             "updating": "Actualizando",
@@ -2683,7 +2802,12 @@
             "share": "Compartir pantalla",
             "hangup": "Colgar",
             "leave": "Colgar",
-            "missing": "Acción no encontrada"
+            "missing": "Acción no encontrada",
+            "source": {
+                "device": "En el aparato",
+                "custom": "Propia",
+                "launcher": "Lanzador"
+            }
         },
         "update": {
             "title": "¿Actualizar {name} a {version}?",
@@ -2838,6 +2962,40 @@
                 "title": "¿Borrar \"{name}\"?",
                 "hint": "Los botones que la ejecutan no harán nada.",
                 "confirm": "Borrar"
+            }
+        },
+        "replica": {
+            "library": "Acciones",
+            "libraryHint": "Arrástrala a una rueda o un botón, o elige un control y pulsa una.",
+            "find": "Buscar una acción",
+            "volume": "Volumen",
+            "call": "En llamada",
+            "device": "En el aparato",
+            "more": "Más acciones",
+            "noMatch": "Ninguna acción coincide.",
+            "press": "Pulsar",
+            "swap": "Cambiar con",
+            "holds": "{name}: {value}"
+        },
+        "look": {
+            "choose": "Elegir imagen",
+            "replace": "Cambiar",
+            "remove": "Quitar imagen",
+            "defaultColor": "Por defecto",
+            "useDefault": "Usar el color por defecto",
+            "unreadable": "No se pudo leer esa imagen",
+            "preview": "Vista previa de la pantalla",
+            "icons": "Iconos",
+            "findIcon": "Buscar un icono",
+            "noIcon": "Sin coincidencias",
+            "iconColor": "Color icono",
+            "iconFor": "Icono de {name}",
+            "category": {
+                "audio": "Audio",
+                "calls": "Llamadas",
+                "media": "Medios",
+                "apps": "Apps",
+                "system": "Sistema"
             }
         }
     }

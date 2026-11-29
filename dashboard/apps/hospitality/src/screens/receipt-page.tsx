@@ -1,0 +1,73 @@
+/**
+ * `/hospitality-link/r/<token>`: the receipt a customer opens from the QR on
+ * the paper. No sign-in: the token is the only key, and it opens one paid
+ * check's receipt and nothing else. Limited per address, since anybody can ask.
+ */
+
+import { cn } from "@polaris/ui";
+import { host } from "@polaris/app-host";
+import { hospitalityT } from "../lib/i18n";
+import { PrintPageButton } from "./print-page-button";
+import { readReceiptLayout, type ReceiptBlock } from "../lib/printing";
+
+/** Receipt pages one address may open per minute: a phone opens one, maybe twice. */
+const PER_MINUTE = 30;
+
+async function allowed(): Promise<boolean> {
+    const ip = (await host.requestContext.clientIp()) ?? "unknown";
+    return (await host.rateLimitService.rateLimit(`hospitality.receipt:${ip}`, PER_MINUTE, 60_000)).ok;
+}
+
+export async function ReceiptPage({ token }: { token: string }) {
+    const t = await hospitalityT();
+    if (!(await allowed())) return <Gone title={t("receipt.slowTitle")} body={t("receipt.slow")} />;
+    const blocks = await readReceiptLayout(token);
+    if (!blocks) return <Gone title={t("receipt.goneTitle")} body={t("receipt.gone")} />;
+    return (
+        <main className="flex min-h-dvh justify-center bg-muted/40 px-4 py-6 print:bg-background print:p-0">
+            <div className="flex w-full max-w-sm min-w-0 flex-col gap-4">
+                <h1 className="sr-only">{t("receipt.title")}</h1>
+                <article className="min-w-0 rounded-lg border bg-background p-4 font-mono text-sm shadow-sm print:border-0 print:shadow-none">
+                    {blocks.map((block, index) => <Block key={index} block={block} />)}
+                </article>
+                <div className="flex justify-center">
+                    <PrintPageButton label={t("receipt.print")} />
+                </div>
+            </div>
+        </main>
+    );
+}
+
+function Block({ block }: { block: ReceiptBlock }) {
+    const big = "size" in block && (block.size === "large" || block.size === "tall" || block.size === "wide");
+    switch (block.type) {
+        case "rule":
+            return <hr className="my-2 border-dashed" />;
+        case "feed":
+            return <div aria-hidden className="h-3" />;
+        case "text":
+            return (
+                <p className={cn("break-words whitespace-pre-wrap", block.align === "center" && "text-center", block.align === "right" && "text-end", block.bold && "font-bold", big && "text-lg")}>
+                    {block.text}
+                </p>
+            );
+        case "row":
+            return (
+                <div className={cn("flex min-w-0 items-baseline gap-3", block.bold && "font-bold", big && "text-lg")}>
+                    <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">{block.left}</span>
+                    <span className="shrink-0 tabular-nums">{block.right}</span>
+                </div>
+            );
+    }
+}
+
+function Gone({ title, body }: { title: string; body: string }) {
+    return (
+        <main className="flex min-h-dvh items-center justify-center bg-background px-4">
+            <div className="flex max-w-sm min-w-0 flex-col gap-2 text-center">
+                <h1 className="text-lg font-semibold">{title}</h1>
+                <p className="text-sm text-muted-foreground">{body}</p>
+            </div>
+        </main>
+    );
+}

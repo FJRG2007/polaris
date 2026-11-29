@@ -185,10 +185,15 @@
             "ownKey": "Check your key",
             "tryWith": "Try with {model}",
             "retry": "Try again",
-            "allTried": "None of the {count} models Polar tried could answer. Try again in a few minutes, or check your keys.",
+            "allTried": "None of the {count} models Polar tried could answer. Each one says why below, with what fixes it.",
             "triedList": "What each one said",
             "triedEntry": "{provider} - {model}: {reason}",
             "triedEntryKey": "{provider} - {model} (key {key}): {reason}",
+            "fixes": {
+                "key": "Check the key",
+                "credit": "Add credit or change the key",
+                "paid": "Add credit or change the key"
+            },
             "reasons": {
                 "key": "refused the key",
                 "credit": "out of credit",
@@ -203,6 +208,8 @@
         "branchFailed": "Could not branch this chat. Try again in a moment.",
         "usageLimit": "You have used {used} of the {amount} tokens this Polaris allows you on its shared key per {period}. Add your own key, or ask an administrator to raise the limit.",
         "fileUnreadable": "{name} cannot be read by this model and no text could be taken from it. Pick a model that reads this kind of file, or attach it as PDF or text.",
+        "fileMissing": "{name} could not be read from storage, so nothing was sent. Try again once your storage is reachable, or attach the file again.",
+        "fileOverTurn": "{name} did not fit: one message carries up to 24 MB of files. Send it in a message of its own.",
         "tooManyRuns": "{max} of your chats are answering already. Wait for one to finish, or stop one, and try again.",
         "running": "This chat is still answering. Try again once it finishes."
     },
@@ -530,8 +537,9 @@
             "retry": "Try again",
             "useTranscribed": "Use voice by transcription",
             "failed": "Live voice didn't connect. Try again, or use voice by transcription.",
-            "noKey": "Live voice needs a key of your own that can talk live, such as OpenAI or Google.",
-            "notSaved": "Part of this call couldn't be saved to the chat."
+            "noKey": "Live voice needs a key of your own that can talk live, such as OpenAI, Google or ElevenLabs.",
+            "notSaved": "Part of this call couldn't be saved to the chat.",
+            "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking."
         },
         "transcribed": {
             "label": "Voice by transcription: slower. Connect a provider with live voice for a real conversation.",
@@ -642,7 +650,7 @@
             "title": "Extras",
             "intro": "Small jobs around your chats, on a model of their own.",
             "suggestions": "Suggest a next message",
-            "suggestionsHint": "After each answer, press Tab to use the greyed suggestion.",
+            "suggestionsHint": "After each answer, press Tab to use the grayed suggestion.",
             "model": "Model for titles and suggestions",
             "modelHint": "Automatic uses the fastest model you have.",
             "unavailable": "That model is not available now, so Automatic is used.",
@@ -2033,7 +2041,7 @@
             "hint": "Files the agent delivers in .polaris/deliverables",
             "capture": "Check for changes",
             "failed": "The artifacts could not be read.",
-            "empty": "Nothing delivered yet. Ask the agent to put a report, page or picture in .polaris/deliverables.",
+            "empty": "Nothing delivered yet. Ask the agent to put a report, page or image in .polaris/deliverables.",
             "pick": "Pick a file to see it",
             "meta": "v{version} - {size}",
             "full": "This session holds as much as it may keep; newer changes were not saved.",
@@ -2937,5 +2945,8 @@
         "read": "Read {path}",
         "search": "Searched {repo} for {query}",
         "commits": "Checked commits in {repo}"
+    },
+    "serverModels": {
+        "label": "Your servers"
     }
 }

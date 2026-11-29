@@ -57,6 +57,8 @@ mod platform;
 #[cfg(feature = "local_fs")]
 mod polaris_account;
 #[cfg(feature = "local_fs")]
+mod polaris_cli;
+#[cfg(feature = "local_fs")]
 mod polaris_sign_in;
 mod prefix;
 #[cfg(target_os = "macos")]
@@ -1507,12 +1509,18 @@ pub(crate) fn initialize_app(
         cfg_if::cfg_if! {
             if #[cfg(feature = "integration_tests")] {
                 ptermui_extras::secure_storage::register_noop(&secure_storage_service_name, ctx);
-            } else if #[cfg(any(target_os = "linux", target_os = "freebsd"))] {
-                ptermui_extras::secure_storage::register_with_fallback(&secure_storage_service_name, pterm_core::paths::state_dir(), ctx)
-            } else if #[cfg(target_os = "windows")] {
-                ptermui_extras::secure_storage::register_with_dir(&secure_storage_service_name, pterm_core::paths::state_dir(), ctx)
             } else {
-                ptermui_extras::secure_storage::register(&secure_storage_service_name, ctx);
+                // A computer that had Rook keeps its secrets under Rook's
+                // service name; the released GUI reads each one once from there.
+                let legacy_service_name = matches!(launch_mode, LaunchMode::App { .. })
+                    .then(pterm_core::rook_migration::rook_secure_storage_service)
+                    .flatten();
+                ptermui_extras::secure_storage::register_native(
+                    &secure_storage_service_name,
+                    legacy_service_name,
+                    pterm_core::paths::state_dir(),
+                    ctx,
+                );
             }
         }
     }
@@ -1979,12 +1987,18 @@ pub(crate) fn initialize_app(
                 .set_has_lower_power_gpu(ptermui::rendering::is_low_power_gpu_available(), ctx);
         });
 
+        // Only a window holding a workspace has a settings view; one still on
+        // sign-in or onboarding does not, and builds its view later with the
+        // GPU state already set.
         for window_id in ctx.window_ids().collect_vec() {
-            SettingsPaneManager::handle(ctx)
+            let Some(settings_view) = SettingsPaneManager::handle(ctx)
                 .read(ctx, |model, _| model.settings_view(window_id))
-                .update(ctx, |settings, ctx| {
-                    settings.refresh_preferred_graphics_backend_dropdown(ctx);
-                })
+            else {
+                continue;
+            };
+            settings_view.update(ctx, |settings, ctx| {
+                settings.refresh_preferred_graphics_backend_dropdown(ctx);
+            });
         }
 
         if user_is_logged_in {

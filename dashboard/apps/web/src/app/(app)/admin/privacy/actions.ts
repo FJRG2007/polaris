@@ -113,7 +113,7 @@ export async function setLinkPreviewsAction(allowed: unknown): Promise<{ error?:
 export async function setSealedDeviceDaysAction(days: unknown): Promise<{ error?: string }> {
     const admin = await requireAdmin();
     const parsed = z.number().int().min(INACTIVE_DEVICE_DAYS.min).max(INACTIVE_DEVICE_DAYS.max).safeParse(days);
-    if (!parsed.success || !sealedChatServed()) {
+    if (!parsed.success || !(await sealedChatServed())) {
         return { error: (await getTranslations("admin"))("privacy.errors.checkSettings") };
     }
     await setSetting(INACTIVE_DEVICE_DAYS_SETTING, String(parsed.data));

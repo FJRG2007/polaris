@@ -69,6 +69,27 @@ export function lanAddresses(interfaces, routeTable) {
     return [...new Set(ordered.map((entry) => entry.address))];
 }
 
+/**
+ * The IPv4 networks the LAN addresses sit on, as `address/prefix` - what the
+ * firewall needs to tell "somebody on this box's own network" from a stranger,
+ * since behind hairpin NAT a LAN client arrives as the router. Same filtering as
+ * `lanAddresses`.
+ */
+export function lanNetworks(interfaces) {
+    const found = [];
+    for (const [name, addrs] of Object.entries(interfaces ?? {})) {
+        if (VIRTUAL.test(name)) continue;
+        for (const addr of addrs ?? []) {
+            if (addr.family !== "IPv4" && addr.family !== 4) continue;
+            if (addr.internal || String(addr.address).startsWith("169.254.")) continue;
+            if (typeof addr.cidr === "string" && /^[\d.]+\/\d{1,2}$/.test(addr.cidr)) {
+                found.push(addr.cidr);
+            }
+        }
+    }
+    return [...new Set(found)];
+}
+
 /** Kernel address flags, as /proc/net/if_inet6 prints them (`ifa_flags`, low byte). */
 const IFA_F_TEMPORARY = 0x01;
 const IFA_F_DADFAILED = 0x08;

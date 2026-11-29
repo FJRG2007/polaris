@@ -55,11 +55,11 @@ describe("hospitality device principal", () => {
 
     it("refuses another venue's order, line and payment, and writes nothing", async () => {
         const refused = { key: "orders.gone" };
-        await expect(orders.addLines({ orderId: "o-b", lines: [{ id: line, productId: "p", quantity: 1, course: 0, modifierIds: [], note: "" }] }, device)).rejects.toMatchObject(refused);
+        await expect(orders.addLines({ orderId: "o-b", lines: [{ id: line, productId: "p", quantity: 1, course: 0, seat: 0, modifierIds: [], note: "" }] }, device)).rejects.toMatchObject(refused);
         await expect(orders.sendLines("o-b", null, device)).rejects.toMatchObject(refused);
         await expect(orders.removeLine("l-b", device)).rejects.toMatchObject(refused);
         await expect(orders.moveOrder("o-b", "t", device)).rejects.toMatchObject(refused);
-        await expect(orders.openOrder({ id: line, venueId: "venue-b", tableId: null, label: "", covers: 1 }, device)).rejects.toMatchObject(refused);
+        await expect(orders.openOrder({ id: line, venueId: "venue-b", tableId: null, label: "", covers: 1, takeaway: false }, device)).rejects.toMatchObject(refused);
         await expect(till.pay({ orderId: "o-b", payments: [] }, device)).rejects.toMatchObject(refused);
         await expect(till.markLines(["l-b"], true, device)).rejects.toMatchObject(refused);
         await expect(till.markBilled("o-b", device)).rejects.toMatchObject(refused);
@@ -67,14 +67,14 @@ describe("hospitality device principal", () => {
     });
 
     it("lets a signed-in person reach any venue they may use", async () => {
-        db.transaction.mockResolvedValueOnce(0);
+        db.transaction.mockResolvedValueOnce([]);
         await expect(orders.sendLines("o-b", null, { id: "user-1", name: "Ana" })).resolves.toBe(0);
         expect(db.transaction).toHaveBeenCalledOnce();
     });
 
     it("takes the device from its cookie for use, never for manage", async () => {
         db.cookie = "token";
-        const seen = await outcome("hospitality.use", async (actor) => ({ actor }));
+        const seen = await outcome("hospitality.use", async (actor) => ({ actor }), "service");
         expect(seen).toMatchObject({ ok: true, actor: { id: "dev-1", device: true, venueId: "venue-a" } });
         expect(db.requirePermission).not.toHaveBeenCalled();
         const managed = await outcome("hospitality.manage", async (actor) => ({ actor }));
@@ -84,7 +84,7 @@ describe("hospitality device principal", () => {
 
     it("answers a refused device in words, not internals", async () => {
         db.cookie = "token";
-        const answer = await outcome("hospitality.use", async (actor) => (await orders.sendLines("o-b", null, actor), {}));
+        const answer = await outcome("hospitality.use", async (actor) => (await orders.sendLines("o-b", null, actor), {}), "service");
         expect(answer).toEqual({ ok: false, error: "orders.gone" });
     });
 });

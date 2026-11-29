@@ -70,8 +70,12 @@ export function PolarFailureNotice({
     const failure: PolarFailure | null = stored?.code === "provider" ? stored : null;
     const alternative = failure && onTryWith ? standIn(failure, failedModel, providers) : null;
     // Only a key problem is somebody's to fix: a limit or an outage passes.
-    const keyProblem =
-        failure?.kind === "key" || failure?.kind === "credit" || failure?.kind === "paid";
+    const fixable = (kind: string | undefined): kind is "key" | "credit" | "paid" =>
+        kind === "key" || kind === "credit" || kind === "paid";
+    const keyProblem = fixable(failure?.kind) || !!failure?.tried?.some((entry) => fixable(entry.kind));
+    const keysHref =
+        failure?.payer === "own" ? "/polar/settings/providers" : "/admin/apps/polar/settings/providers";
+    const mayFix = !!failure && (failure.payer === "own" || isAdmin);
     const sentence =
         stored?.code === "usage_limit"
             ? t("errors.usageLimit", {
@@ -80,7 +84,11 @@ export function PolarFailureNotice({
                   period: t(`usage.periods.${stored.period}`)
               })
             : stored?.code === "file_unreadable"
-              ? t("errors.fileUnreadable", { name: stored.name })
+              ? stored.reason === "missing"
+                  ? t("errors.fileMissing", { name: stored.name })
+                  : stored.reason === "budget"
+                    ? t("errors.fileOverTurn", { name: stored.name })
+                    : t("errors.fileUnreadable", { name: stored.name })
               : stored?.code === "too_many_runs"
                 ? t("errors.tooManyRuns", { max: stored.max })
                 : stored?.code === "running"
@@ -96,9 +104,13 @@ export function PolarFailureNotice({
                     : failure
                       ? t(`errors.provider.${failure.kind}`, { provider: failure.provider })
                       : t("errors.failed");
-    // A limit or a file is not fixed by asking again.
+    // A limit or a file is not fixed by asking again; storage that was away may
+    // be back.
     const retry =
-        stored?.code === "usage_limit" || stored?.code === "file_unreadable" ? undefined : onRetry;
+        stored?.code === "usage_limit" ||
+        (stored?.code === "file_unreadable" && stored.reason !== "missing")
+            ? undefined
+            : onRetry;
 
     return (
         <div
@@ -107,7 +119,7 @@ export function PolarFailureNotice({
         >
             <p>{sentence}</p>
             {failure?.tried && failure.tried.length > 1 ? (
-                <details className="min-w-0">
+                <details className="min-w-0" open>
                     <summary className="cursor-pointer font-medium">
                         {t("errors.provider.triedList")}
                     </summary>
@@ -126,6 +138,14 @@ export function PolarFailureNotice({
                                           model: entry.model,
                                           reason: t(`errors.provider.reasons.${entry.kind}`)
                                       })}
+                                {mayFix && fixable(entry.kind) ? (
+                                    <>
+                                        {" "}
+                                        <Link href={keysHref} className="font-medium underline">
+                                            {t(`errors.provider.fixes.${entry.kind}`)}
+                                        </Link>
+                                    </>
+                                ) : null}
                             </li>
                         ))}
                     </ul>
@@ -135,15 +155,8 @@ export function PolarFailureNotice({
                 <p>{t("errors.provider.askAdmin", { provider: failure.provider })}</p>
             ) : null}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {failure && keyProblem && (failure.payer === "own" || isAdmin) ? (
-                    <Link
-                        href={
-                            failure.payer === "own"
-                                ? "/polar/settings/providers"
-                                : "/admin/apps/polar/settings/providers"
-                        }
-                        className="font-medium underline"
-                    >
+                {failure && keyProblem && mayFix ? (
+                    <Link href={keysHref} className="font-medium underline">
                         {failure.payer === "own"
                             ? t("errors.provider.ownKey")
                             : t("errors.provider.openKey")}

@@ -4,6 +4,7 @@ import {
     DESKTOP_TAG_PREFIX,
     EXTENSION_TAG_PREFIX,
     STREAMDECK_TAG_PREFIX,
+    TERMINAL_TAG_PREFIX,
     TV_TAG_PREFIX,
     appLookup,
     desktopDownload,
@@ -38,6 +39,12 @@ const release = (over: Partial<ReleaseListing> = {}): ReleaseListing => ({
     published_at: "2026-07-20T10:00:00Z",
     ...over
 });
+
+/** Let a refresh started in the background finish: past its freshness a held
+ *  list is served at once and replaced behind the read, never waited for. */
+async function settle(): Promise<void> {
+    for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+}
 
 describe("pickRelease", () => {
     it("offers nothing when there are no releases at all", () => {
@@ -79,6 +86,42 @@ describe("pickRelease", () => {
         expect(pickRelease(releases, STREAMDECK_TAG_PREFIX)?.version).toBe("0.1.5");
         expect(pickRelease(releases, COMPANION_TAG_PREFIX)?.version).toBe("1.0.7");
         expect(pickRelease(releases, EXTENSION_TAG_PREFIX)?.version).toBe("0.3.0");
+    });
+
+    it("finds Polaris Terminal by its terminal-v tag, with the installers it attached", () => {
+        // The shape `clients/terminal/script/release_tag` prints, and the files
+        // `terminal-release.yml` uploads. The release is never marked "latest",
+        // so it is found by its prefix, not by GitHub's latest release.
+        const tag = "terminal-v0.2026.11.29.11.14.oss_00";
+        const asset = (name: string) => ({
+            name,
+            browser_download_url: `https://github.com/example/polaris/releases/download/${tag}/${name}`
+        });
+        const releases = [
+            release({ tag_name: "dashboard-v0.9.0", published_at: "2026-11-29T12:00:00Z" }),
+            release({
+                tag_name: tag,
+                html_url: `https://github.com/example/polaris/releases/tag/${tag}`,
+                published_at: "2026-11-29T11:50:00Z",
+                assets: [
+                    asset("PolarisTerminalSetup.exe"),
+                    asset("PolarisTerminal.dmg"),
+                    asset("PolarisTerminal-x86_64.AppImage")
+                ]
+            }),
+            release({ tag_name: "desktop-v0.1.70", published_at: "2026-11-28T10:00:00Z" })
+        ];
+        const terminal = pickRelease(releases, TERMINAL_TAG_PREFIX);
+        expect(terminal?.version).toBe("0.2026.11.29.11.14.oss_00");
+        expect(terminal?.files.map((file) => file.name)).toEqual([
+            "PolarisTerminalSetup.exe",
+            "PolarisTerminal.dmg",
+            "PolarisTerminal-x86_64.AppImage"
+        ]);
+        expect(pickRelease(releases, DESKTOP_TAG_PREFIX)?.version).toBe("0.1.70");
+        // The terminal is never mistaken for the desktop app, or the reverse.
+        expect(pickRelease([releases[2]!], TERMINAL_TAG_PREFIX)).toBeNull();
+        expect(pickRelease([releases[1]!], DESKTOP_TAG_PREFIX)).toBeNull();
     });
 
     it("never offers a draft, which only the repository's editors can open", () => {
@@ -396,6 +439,9 @@ describe("appDownload", () => {
             try {
                 expect(await extensionDownload("example/cut-short")).toBeNull();
                 vi.advanceTimersByTime(121_000);
+                // Served at once from what was held, refreshed behind the read.
+                expect(await extensionDownload("example/cut-short")).toBeNull();
+                await settle();
                 expect((await extensionDownload("example/cut-short"))?.version).toBe("0.1.10");
                 const [, init] = fetching.mock.calls[2] as [string, RequestInit];
                 expect((init.headers as Record<string, string>)["if-none-match"]).toBeUndefined();
@@ -415,6 +461,10 @@ describe("appDownload", () => {
             try {
                 await extensionDownload("example/published");
                 vi.advanceTimersByTime(121_000);
+                // The reader past the two minutes is not kept waiting: the list
+                // held answers, and the one after sees the new release.
+                expect((await extensionDownload("example/published"))?.version).toBe("0.1.10");
+                await settle();
                 expect((await extensionDownload("example/published"))?.version).toBe("0.1.12");
             } finally {
                 vi.unstubAllGlobals();
@@ -480,6 +530,7 @@ describe("a release every member is offered", () => {
             expect(later.download?.version).toBe("0.1.19");
             expect(pickFile(later.download?.files ?? [], [".exe"])?.name).toBe("Polaris-Setup.exe");
             // Tried again soon, not two minutes later.
+            await settle();
             vi.advanceTimersByTime(31_000);
             await desktopDownload("example/members");
             expect(fetching).toHaveBeenCalledTimes(3);

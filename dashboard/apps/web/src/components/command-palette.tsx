@@ -20,7 +20,8 @@
  */
 
 import * as core from "@polaris/core";
-import { Compass, Loader2, Search, X } from "lucide-react";
+import { Compass, CornerDownRight, Loader2, Search, X } from "lucide-react";
+import { launcherCommandEntries } from "@/lib/search/launcher-commands";
 import { useTourEntries } from "@/components/tours/guided-tours";
 import * as recentStore from "@/lib/search/recent";
 import { dropSnapshots } from "@/lib/snapshot-cache";
@@ -67,8 +68,10 @@ import {
     hostActionEntries,
     HostResultRow,
     RecentRow,
+    AskRow,
     type HostActionEntry
 } from "@/components/search-rows";
+import { QuickAiFooter, QuickAiView, useQuickAi } from "@/components/polar/quick-ai";
 import { useToast } from "@polaris/ui";
 import { groupRows, stepActive } from "@polaris/ui/search-match";
 import {
@@ -104,6 +107,7 @@ import {
 import * as polls from "./shared-polls";
 import { readHostRows, readHostVersion, type HostRow, type SearchHost } from "@/lib/search/search-host";
 import { usePluginEntries } from "@/lib/search/use-plugin-entries";
+import { useCurrencyRates } from "@/lib/search/use-currency-rates";
 import { keepUnlockProofs } from "@/app/(app)/chat/lock-session";
 import { openLockedChatsAction, searchLockAction } from "@/app/(app)/chat/lock-actions";
 import { maybeLockCode, revealLockedChats } from "@/app/(app)/chat/lock-reveal";
@@ -189,7 +193,8 @@ type Row =
     | { kind: "hit"; id: string; group: string; hit: SearchHit }
     | { kind: "recent"; id: string; group: string; entry: core.RecentSearch }
     | { kind: "host"; id: string; group: string; row: HostRow }
-    | { kind: "link"; id: string; group: string; link: core.TypedUrl };
+    | { kind: "link"; id: string; group: string; link: core.TypedUrl }
+    | { kind: "ask"; id: string; group: string; question: string };
 
 /** The row's id in the document, for `aria-activedescendant` to point at. */
 function rowElementId(row: Row): string {
@@ -289,6 +294,56 @@ export function CommandPalette({
         (href: string) => (host ? host.navigate(href) : router.push(href)),
         [host, router]
     );
+
+    /** Polar is one of this person's apps: Quick AI is offered (the route asks again). */
+    const polarOn = appIds.includes("polar");
+    const quick = useQuickAi(
+        useMemo(
+            () => ({
+                paste: host?.paste,
+                navigate: (href: string) => {
+                    openedRef.current = true;
+                    navigate(href);
+                    setOpen(false);
+                },
+                notify: (title: string) => toast.show({ key: "search-quick-ai", title })
+            }),
+            [host, navigate, toast]
+        )
+    );
+    const quickActive = quick.active;
+    const quickEscape = quick.escape;
+    const quickResetRef = useRef(quick.reset);
+    quickResetRef.current = quick.reset;
+    // A closed panel ends the conversation, and the answer being written with
+    // it. On the change only, so a re-render while closed never resets again.
+    useEffect(() => {
+        if (!open) quickResetRef.current();
+    }, [open]);
+    // Escape inside Quick AI stops the answer, then goes back to the search,
+    // as Raycast's does; it never closes the panel. Taken before the dialog's
+    // own Escape (a capture listener on the document) can see it.
+    useEffect(() => {
+        if (!open || !quickActive) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            quickEscape();
+            fieldRef.current?.focus();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [open, quickActive, quickEscape]);
+
+    /** Ask what was typed, here in the panel. */
+    function startQuick(question: string): void {
+        if (!question.trim()) return;
+        setHostPanel(null);
+        quick.ask(question);
+        setQuery("");
+        fieldRef.current?.focus();
+    }
 
     // The host brings the panel back up; each time is a fresh open.
     useEffect(() => {
@@ -493,6 +548,11 @@ export function CommandPalette({
 
     /** Typing, with the command taken off the front once it is complete. */
     function onFieldChange(value: string): void {
+        // A follow-up being typed is a question, never a command.
+        if (quick.active) {
+            setQuery(value);
+            return;
+        }
         if (!scope) {
             const command = detectCommand(value);
             if (command && scopeOffered(command.scope, appIds)) {
@@ -738,13 +798,36 @@ export function CommandPalette({
         [scope, query, appKey]
     );
 
-    // "2 * (3 + 4)", "539€ + 21%": answered as it is typed, and Enter copies the
-    // answer. Never inside a command, where what is typed is a search of that one thing.
-    const calculation = useMemo(() => (scope ? null : core.calculation(query)), [scope, query]);
-    const answer = useMemo(
-        () => (calculation === null ? null : core.formatCalculation(calculation, locale)),
-        [calculation, locale]
+    // "2 * (3 + 4)", "539€ + 21%", "5 km in mi", "time in tokyo": answered as it
+    // is typed, and Enter puts the answer in place. Never inside a command, where
+    // what is typed is a search of that one thing.
+    const readerZone =
+        display.preferences.timeZone && display.preferences.timeZone !== core.AUTOMATIC_TIME_ZONE
+            ? display.preferences.timeZone
+            : undefined;
+    const [wantsRates, setWantsRates] = useState(false);
+    const rates = useCurrencyRates(wantsRates);
+    const calculation = useMemo(
+        () =>
+            scope
+                ? null
+                : core.calculation(query, { locale, now: Date.now(), timeZone: readerZone, rates }),
+        [scope, query, locale, readerZone, rates]
     );
+    // Rates are asked for once money is typed, never for a search without it.
+    useEffect(() => {
+        if (calculation !== null && (calculation.currency !== null || calculation.unavailable)) setWantsRates(true);
+    }, [calculation]);
+    const answer = useMemo(() => {
+        if (calculation === null) return null;
+        if (calculation.unavailable) {
+            return t("search.calculationRateMissing", {
+                from: calculation.from ?? "",
+                to: calculation.currency ?? ""
+            });
+        }
+        return core.formatCalculation(calculation, locale);
+    }, [calculation, locale, t]);
 
     // The answer drawn after what is typed, in the field itself. It is hidden,
     // not removed, when it does not fit, so measuring it never flips it back.
@@ -859,6 +942,8 @@ export function CommandPalette({
         // A sum is already the palette's own; the host's copy of it would say it twice.
         const hosted: Row[] = hostRows
             .filter((row) => !(row.kind === "answer" && calculation !== null))
+            // Asked here instead (Quick AI): the host's row only opened Polar.
+            .filter((row) => !(row.kind === "polar" && polarOn))
             .map((row) => ({
                 kind: "host",
                 id: `host:${row.id}`,
@@ -877,8 +962,22 @@ export function CommandPalette({
               ? [{ kind: "link", id: "link", group: hostGroup(t, "url"), link: typed }]
               : [];
         const others = hosted.filter((row) => !hostLinks.includes(row));
+        const ask: Row[] =
+            polarOn && trimmed && !scope
+                ? [{ kind: "ask", id: "ask", group: hostGroup(t, "polar"), question: trimmed }]
+                : [];
 
-        return [...links, ...sum, ...clock, ...remembered, ...commands, ...found, ...others];
+        // "table 4": an app's command that takes a value leads, under the app's name.
+        const opened: Row[] = scope
+            ? []
+            : launcherCommandEntries(trimmed, navigation, CornerDownRight).map((entry) => ({
+                  kind: "entry",
+                  id: `entry:${entry.id}`,
+                  group: entry.group,
+                  entry
+              }));
+
+        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...ask, ...others];
     }, [
         host,
         hostRows,
@@ -893,7 +992,8 @@ export function CommandPalette({
         navigation,
         t,
         navLabel,
-        clockCommand
+        clockCommand,
+        polarOn
     ]);
 
     const groups = useMemo(() => groupRows(rows, (row) => row.group), [rows]);
@@ -902,6 +1002,23 @@ export function CommandPalette({
         () => rows.filter((row) => row.kind === "hit" || row.kind === "entry").length,
         [rows]
     );
+
+    // The highlight belongs to a row, not to a position. Results stream in and
+    // re-sort the list under the reader; the row they saw highlighted stays
+    // highlighted wherever it lands, so Enter runs what was on screen. A new
+    // query or scope starts over at the top instead.
+    const pinRef = useRef<{ id: string | null; rows: Row[]; key: string }>({ id: null, rows, key: "" });
+    useLayoutEffect(() => {
+        const pin = pinRef.current;
+        const key = `${scope?.id ?? ""}:${query}`;
+        const at = pin.rows !== rows && pin.key === key && pin.id ? rows.findIndex((row) => row.id === pin.id) : -1;
+        if (at >= 0 && at !== active) {
+            setActive(at);
+            pinRef.current = { ...pin, rows };
+            return;
+        }
+        pinRef.current = { id: rows[active]?.id ?? null, rows, key };
+    }, [rows, active, scope, query]);
 
     // A shorter result list must not leave the highlight past its end.
     useEffect(() => {
@@ -962,8 +1079,14 @@ export function CommandPalette({
     /** The answer takes the place of the sum, caret at the end, to go on working
      *  with it. The field keeps focus, so a phone keeps its keyboard up. */
     function applyCalculation(result: core.Calculation): void {
-        // Money stays money, so "652.19 EUR - 10%" goes on in euros.
-        const digits = core.calculationText(result.value, result.currency);
+        // Nothing to go on working with: a missing rate, or a moment, which is copied instead.
+        if (result.unavailable) return;
+        if (result.time) {
+            copyCalculation(result);
+            return;
+        }
+        // Money stays money, so "652.19 EUR - 10%" goes on in euros; "3.1 mi" stays miles.
+        const digits = core.calculationCopy(result, locale);
         const text = result.currency === null ? digits : `${digits} ${result.currency}`;
         setQuery(text);
         setActive(0);
@@ -975,7 +1098,19 @@ export function CommandPalette({
     /** Put the answer on the clipboard, and say so - or that it could not be. The
      *  panel stays open: copying is a side step, not the end of the sum. */
     function copyCalculation(result: core.Calculation): void {
-        const text = core.calculationText(result.value, result.currency);
+        const text = core.calculationCopy(result, locale);
+        if (!text) return;
+        // A copied answer joins the recent searches, with its result, so it can
+        // be found again and worked out anew (Raycast's calculator history).
+        if (trimmed) {
+            remember({
+                kind: "query",
+                scope: null,
+                term: trimmed.slice(0, core.SEARCH_TERM_MAX),
+                label: `${trimmed} = ${core.formatCalculation(result, locale)}`.slice(0, 200),
+                href: null
+            });
+        }
         void navigator.clipboard
             .writeText(text)
             .then(() =>
@@ -997,6 +1132,10 @@ export function CommandPalette({
         }
         if (row.kind === "clock") {
             runClock(row.command);
+            return;
+        }
+        if (row.kind === "ask") {
+            startQuick(row.question);
             return;
         }
         if (row.kind === "host") {
@@ -1113,6 +1252,10 @@ export function CommandPalette({
     }
 
     function onFieldKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+        if (quick.active) {
+            quick.onKey(event, query, () => setQuery(""));
+            return;
+        }
         if (hostPanel) return onHostPanelKeyDown(event, hostPanel);
         if (actionable && isActionsKey(event)) {
             event.preventDefault();
@@ -1124,6 +1267,8 @@ export function CommandPalette({
             event.preventDefault();
             setActive(next);
         } else if (event.key === "Enter") {
+            // Enter that confirms an IME candidate is not a command to run.
+            if (event.nativeEvent.isComposing) return;
             event.preventDefault();
             go(rows[active]);
         } else if (event.key === "Tab" && calculation !== null && !event.shiftKey) {
@@ -1145,6 +1290,10 @@ export function CommandPalette({
             setScope(suggestions[0]!);
             setQuery("");
             setActive(0);
+        } else if (event.key === "Tab" && !event.shiftKey && polarOn && trimmed && !scope) {
+            // Tab asks Polar what was typed, as Raycast's Tab opens Quick AI.
+            event.preventDefault();
+            startQuick(trimmed);
         } else if (event.key === "Backspace" && scope && !query) {
             // Backing out of a command is backspace, where it was typed.
             event.preventDefault();
@@ -1195,13 +1344,13 @@ export function CommandPalette({
                 query={query}
                 onQueryChange={onFieldChange}
                 onFieldKeyDown={onFieldKeyDown}
-                placeholder={scope ? scopeWords(t, scope.id).placeholder : t("search.placeholder")}
-                fieldLabel={scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
+                placeholder={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.placeholder")}
+                fieldLabel={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
                 fieldRef={fieldRef}
                 fieldProps={{ enterKeyHint: "go" }}
-                activeId={hostPanel ? hostEntryId(hostPanel.active) : rows[active] ? rowElementId(rows[active]!) : undefined}
+                activeId={quick.active ? undefined : hostPanel ? hostEntryId(hostPanel.active) : rows[active] ? rowElementId(rows[active]!) : undefined}
                 listId="polaris-search-results"
-                listLabel={t("search.results")}
+                listLabel={quick.active ? t("search.quickAi.label") : t("search.results")}
                 listRef={listRef}
                 lead={
                     scope && ScopeIcon ? (
@@ -1223,7 +1372,7 @@ export function CommandPalette({
                     ) : null
                 }
                 overlay={
-                    answer !== null ? (
+                    answer !== null && !calculation?.unavailable ? (
                         <div
                             ref={ghostRef}
                             aria-hidden="true"
@@ -1272,6 +1421,9 @@ export function CommandPalette({
                     ) : null
                 }
                 footer={
+                    quick.active ? (
+                        <QuickAiFooter quick={quick} />
+                    ) : (
                     <>
                         <span className={cn("flex min-w-0 items-center gap-3", scope && "hidden sm:flex")}>
                             <KeyHint
@@ -1318,12 +1470,16 @@ export function CommandPalette({
                                 />
                             ) : (
                                 <>
+                                    {polarOn && trimmed ? (
+                                        <KeyHint keys={[{ cap: "Tab", name: t("search.keyTab") }]} label={t("search.quickAi.hint")} />
+                                    ) : null}
                                     <KeyHint keys={[{ cap: "/", name: t("search.keySlash") }]} label={t("search.hintCommands")} />
                                     <KeyHint keys={[{ cap: "@", name: t("search.keyAt") }]} label={t("search.hintPeople")} />
                                 </>
                             )}
                         </span>
                     </>
+                    )
                 }
             >
                 {/* A column read by scanning it for one match, which is
@@ -1332,7 +1488,9 @@ export function CommandPalette({
                     their own names - somebody searching for a person
                     types the name that account is under. */}
                 <PlainNames>
-                    {hostPanel ? (
+                    {quick.active ? (
+                        <QuickAiView quick={quick} onSettings={quick.navigateTo} />
+                    ) : hostPanel ? (
                         <SearchGroup label={t("search.rowActions.of", { title: hostPanel.row.title })}>
                             {hostActionEntries(hostPanel.row).map((entry, position) => (
                                 <HostActionRow
@@ -1448,6 +1606,18 @@ export function CommandPalette({
                                                 id={rowElementId(row)}
                                                 row={{ id: row.id, kind: "url", title: row.link.host, subtitle: row.link.url }}
                                                 query={trimmed}
+                                                selected={selected}
+                                                onSelect={select}
+                                                onHover={hover}
+                                            />
+                                        );
+                                    }
+                                    if (row.kind === "ask") {
+                                        return (
+                                            <AskRow
+                                                key={row.id}
+                                                id={rowElementId(row)}
+                                                question={row.question}
                                                 selected={selected}
                                                 onSelect={select}
                                                 onHover={hover}

@@ -12,11 +12,11 @@
 
 import { useConfirm } from "@/components/confirm-dialog";
 import type { PluginsBridge } from "@/lib/device-plugins-client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ArrowDown, ArrowUp, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { CodeEditor } from "@/components/json-view";
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, settingType, Switch, useToast } from "@polaris/ui";
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, settingType, Switch, useToast, useResetOnOpen } from "@polaris/ui";
 import {
     CUSTOM_ACTION_PREFIX,
     DEVICE_ACTION_KEYS,
@@ -60,8 +60,24 @@ async function reload(bridge: PluginsBridge): Promise<void> {
     if (answer.ok && answer.value) publish(answer.value as DeviceActionsView);
 }
 
-/** The custom actions and launcher entries an `action` setting can pick, as select options. */
-export function useDeviceActionOptions(): { value: string; label: string }[] {
+/** The plugin's own actions (its manifest's `actions`), named in the reader's language, for the pickers under it. */
+export const PluginOwnActionsContext = createContext<readonly { value: string; label: string }[]>([]);
+
+/** Where a pickable action comes from: the device itself, the person's custom actions, or the launcher. */
+export type DeviceActionSource = "device" | "custom" | "launcher";
+
+/** One pickable action; `hint` names its source in the picker's list, so the device's own read apart from the custom ones. */
+export interface DeviceActionOption {
+    readonly value: string;
+    readonly label: string;
+    readonly source: DeviceActionSource;
+    readonly hint: string;
+}
+
+/** The plugin's own actions, then the custom actions and launcher entries an `action` setting can pick, as select options. */
+export function useDeviceActionOptions(): DeviceActionOption[] {
+    const t = useTranslations("account");
+    const own = useContext(PluginOwnActionsContext);
     const current = useSyncExternalStore(
         (listener) => {
             listeners.add(listener);
@@ -70,10 +86,13 @@ export function useDeviceActionOptions(): { value: string; label: string }[] {
         () => view,
         () => null
     );
-    if (!current) return [];
+    const source = (key: DeviceActionSource) => (t as unknown as (key: string) => string)(`plugins.action.source.${key}`);
+    const device = own.map((action) => ({ ...action, source: "device" as const, hint: source("device") }));
+    if (!current) return device;
     return [
-        ...current.actions.map((action) => ({ value: `${CUSTOM_ACTION_PREFIX}${action.id}`, label: action.name })),
-        ...current.launcher.map((item) => ({ value: `${LAUNCHER_ACTION_PREFIX}${item.entry}`, label: item.label }))
+        ...device,
+        ...current.actions.map((action) => ({ value: `${CUSTOM_ACTION_PREFIX}${action.id}`, label: action.name, source: "custom" as const, hint: source("custom") })),
+        ...current.launcher.map((item) => ({ value: `${LAUNCHER_ACTION_PREFIX}${item.entry}`, label: item.label, source: "launcher" as const, hint: source("launcher") }))
     ];
 }
 
@@ -220,6 +239,9 @@ function ActionDialog({ bridge, draft, onClose, launcher, hotkeys }: { bridge: P
     const t = useTranslations("account");
     const toast = useToast();
     const [edit, setEdit] = useState<Draft | null>(draft);
+    useResetOnOpen(edit !== null, () => {
+
+    });
     const [saving, setSaving] = useState(false);
     useEffect(() => setEdit(draft), [draft]);
     const parsed = edit ? deviceActionSchema.safeParse({ id: edit.id, name: edit.name, steps: edit.steps, ...(edit.off ? { off: edit.off } : {}) }) : null;

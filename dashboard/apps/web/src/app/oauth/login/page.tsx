@@ -142,7 +142,7 @@ export default async function LoginPage({
             signedIn={signedIn}
             phoneCountry={phoneCountry}
             opaqueSignIn={passwordLockEnabled()}
-            chatKeys={sealedChatServed()}
+            chatKeys={(await sealedChatServed())}
         />
     );
 }

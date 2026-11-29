@@ -27,6 +27,7 @@ import { DomainSetupWizard } from "./setup-wizard";
 import { DnsRecordsCard } from "./dns-records-card";
 import { AddressFollowCard } from "./address-follow-card";
 import { LanSignInCard } from "./lan-sign-in-card";
+import { LanNameCheckCard } from "./lan-name-check-card";
 import { AddressList } from "@/components/address-list";
 import { OwnerDomainsCard } from "./owner-domains-card";
 import { PageSection } from "@/components/page-section";
@@ -53,7 +54,8 @@ import {
     Input,
     Select,
     settingType,
-    Skeleton
+    Skeleton,
+    useResetOnOpen
 } from "@polaris/ui";
 import {
     CheckCircle2,
@@ -193,6 +195,8 @@ export function DomainsView() {
                 view={overview?.lanSignIn}
                 onSaved={(lanSignIn) => apply({ lanSignIn })}
             />
+
+            <LanNameCheckCard />
 
             <AddressFollowCard />
 
@@ -486,6 +490,10 @@ function DashboardDomains({
     const [adding, setAdding] = useState(false);
     const [open, setOpen] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setDraft("");
+        setError(null);
+    });
 
     const candidate = draft
         .trim()
@@ -646,12 +654,12 @@ function ErrorNote({ message }: { message: string }) {
 
 /** The root certificate that makes the LAN hostname trusted, once, per device.
  *  Drawn on the Certificates page, beside the public certificate's contact. */
-export function LocalCertificate() {
+export function LocalCertificate({ localName = "polaris.local" }: { localName?: string }) {
     const t = useTranslations("admin");
     return (
-        <PageSection title={t("domains.certificate.title")}>
+        <PageSection title={t("domains.certificate.title", { name: localName })}>
             <p className={settingType.hint}>
-                {t.rich("domains.certificate.body", { code })}
+                {t.rich("domains.certificate.body", { code, name: localName })}
             </p>
             <a
                 href="/api/system/local-ca"

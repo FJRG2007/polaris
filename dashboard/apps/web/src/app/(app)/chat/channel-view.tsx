@@ -56,6 +56,7 @@ import type { PollDraft } from "./poll-dialog";
 import { draftMessage, stillPending } from "./draft-message";
 import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
+import { RecoveryKitNotice } from "./recovery-kit-notice";
 import { SealedNotice } from "./sealed-notice";
 import { sealedChatActive, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
@@ -2568,6 +2569,25 @@ export function ChannelView({
     const [shieldedPending, setShieldedPending] = useState<boolean | null>(null);
     const shielded = shieldedPending ?? channel?.advancedPrivacy ?? false;
     useEffect(() => setShieldedPending(null), [channel?.advancedPrivacy]);
+    // Sealed here: what is said never reaches the server in words, so Polar
+    // and app commands are off, as with advanced chat privacy - the rule the
+    // server refuses by (`lib/chat/apps-off.ts`). Not knowing counts as sealed.
+    const [sealedHere, setSealedHere] = useState(false);
+    useEffect(() => {
+        let live = true;
+        sealsSendsIn(channelId).then(
+            (sealed) => live && setSealedHere(sealed),
+            () => live && setSealedHere(true)
+        );
+        return () => {
+            live = false;
+        };
+    }, [channelId]);
+    const appsOff = sealedHere
+        ? t("errors.sealedChatNoApps")
+        : shielded
+          ? t("errors.privateChatNoApps")
+          : undefined;
     const shield = async (on: boolean) => {
         setShieldedPending(on);
         const result = await runAction(
@@ -2885,6 +2905,7 @@ export function ChannelView({
                 <GroupKeyChangeBar channelId={channel.id} viewerId={viewerId} members={channel.others} />
             )}
             {sealedChatActive() && <KeyLogNotice viewerId={viewerId} />}
+            {sealedChatActive() && <RecoveryKitNotice />}
             {error && (
                 <p role="alert" className="px-4 pb-1 text-xs text-danger">
                     {error}
@@ -2984,7 +3005,9 @@ export function ChannelView({
                         draftKey={channelDraftKey(channelId)}
                         roomMentions={channel.mayMentionRoom}
                         // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
-                        commands={[...appCommands, ...channel.gameLinks.flatMap((link) => link.commands)]
+                        // Neither `/polar` nor `/task` nor `@polar` where apps are off.
+                        appsOff={appsOff}
+                        commands={[...(appsOff ? [] : appCommands), ...channel.gameLinks.flatMap((link) => link.commands)]
                             .filter(
                                 (command, at, all) =>
                                     all.findIndex((one) => one.name === command.name) === at

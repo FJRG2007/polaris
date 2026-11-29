@@ -32,7 +32,12 @@ import { DownloadsPage as DownloadsView } from "@polaris/ui/account-downloads/do
 import { requireUser } from "@/lib/session";
 import { publicAppUrl } from "@/lib/domain-service";
 import { InstallAppOffer, NativeAppOffer } from "@/components/installed-app";
-import { AndroidFiles, DesktopFiles, ExtensionFiles } from "@/components/app-download";
+import {
+    AndroidFiles,
+    DesktopFiles,
+    ExtensionFiles,
+    TerminalFiles
+} from "@/components/app-download";
 import { FIREFOX_PACKAGE_ROUTE } from "@/lib/extension-package";
 import { signedFirefoxFile } from "@polaris/ui/account-downloads/extension-install";
 import {
@@ -145,6 +150,11 @@ export default async function DownloadsPage() {
             mobileFiles={
                 <Suspense fallback={<FilesSkeleton />}>
                     <AndroidFiles repo={repo} />
+                </Suspense>
+            }
+            terminalFiles={
+                <Suspense fallback={<FilesSkeleton />}>
+                    <TerminalFiles repo={repo} />
                 </Suspense>
             }
             desktopFiles={

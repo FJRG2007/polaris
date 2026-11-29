@@ -75,6 +75,33 @@ describe("when a load is handed over", () => {
     });
 });
 
+describe("an approval started somewhere else", () => {
+    const base = { origin: "https://polaris.example.com", referrer: "", navigation: "navigate", tried: false };
+
+    // BUG-0084: the extension opens these in a tab of its own (no referrer, a
+    // plain navigation), which read as a link followed from outside.
+    it.each([
+        "/account/extension?code=ABCD-EFGH",
+        "/vault/authorize?code=ABCD-EFGH",
+        "/account/cli?code=ABCD-EFGH",
+        "/account/streamdeck?code=ABCD-EFGH",
+        "/account/terminal?code=ABCD-EFGH",
+        "/account/tv?code=ABCD-EFGH",
+        "/account/scan?code=ABCD-EFGH",
+        "/vpn/register/nodekey-abc"
+    ])("is never handed over: %s", (path) => {
+        expect(arrivedFromOutside({ ...base, path })).toBe(false);
+        // Nor the page it moves on to without a page load.
+        expect(arrivedFromOutside({ ...base, path: "/vault", landing: path })).toBe(false);
+    });
+
+    it("leaves the neighbouring screens alone", () => {
+        expect(arrivedFromOutside({ ...base, path: "/vault" })).toBe(true);
+        expect(arrivedFromOutside({ ...base, path: "/account/extensions" })).toBe(true);
+        expect(arrivedFromOutside({ ...base, path: "/account/terminals" })).toBe(true);
+    });
+});
+
 describe("the link", () => {
     it("names only the page, in the form both apps read", () => {
         expect(appLink("desktop", "https://polaris.example.com", "/chat/general?m=1")).toBe(

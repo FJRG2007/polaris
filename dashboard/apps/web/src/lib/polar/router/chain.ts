@@ -45,6 +45,7 @@ import {
 import { coolingOf, noteAnswered, noteRefusal, retryAfterMs } from "@/lib/polar/router/health";
 import { reasoningForRoute, type RouteReasoning, type SdkReasoning } from "@/lib/polar/routing";
 import { effortCallOptions, mergeProviderOptions } from "@/lib/polar/effort";
+import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import {
     MAX_CONTINUATIONS,
     continuable,
@@ -450,6 +451,9 @@ function ruleOut(ruled: Ruled, step: RouteStep, kind: FailureKind): void {
     const key = step.keyId ?? `${step.provider}#`;
     if (kind === "key") ruled.keys.add(key);
     else if (kind === "down") ruled.providers.add(step.provider);
+    // A free model refused for payment (OpenRouter on a negative balance)
+    // leaves nothing on that key to ask.
+    else if ((kind === "credit" || kind === "paid") && step.free) ruled.keys.add(key);
     else if (kind === "credit" || kind === "paid") ruled.unpaid.add(key);
     else if (kind === "busy") ruled.providerModels.add(`${step.provider}/${step.modelId}`);
     else ruled.keyModels.add(`${key}/${step.modelId}`);
@@ -511,7 +515,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             ruleOut(settled, step, failure.kind);
             settledError = error;
         }
-        void noteRefusal(subjectOf(step), failure.kind, error);
+        void noteRefusal(subjectOf(step), failure.kind, error, Date.now(), step.free);
         console.warn(refusalLogLine(step.provider, step.modelId, failure, error));
         hooks.onRefused?.(failure.kind, index);
     };
@@ -718,10 +722,16 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         throw new NoRouteError(lastKind);
     }
 
+    // A tool call stored without its result - a turn stopped mid-tool - is
+    // refused by every provider on every later turn (`tool-pairing.ts`).
+    const paired = (params: CallParams): CallParams => {
+        const prompt = withPairedToolCalls(params.prompt);
+        return prompt === params.prompt ? params : { ...params, prompt };
+    };
     return {
         wrapGenerate: ({ params }) =>
-            call(params, (model, adjusted) => model.doGenerate(adjusted), false),
-        wrapStream: ({ params }) => call(params, (model, adjusted) => model.doStream(adjusted), true)
+            call(paired(params), (model, adjusted) => model.doGenerate(adjusted), false),
+        wrapStream: ({ params }) => call(paired(params), (model, adjusted) => model.doStream(adjusted), true)
     };
 }
 

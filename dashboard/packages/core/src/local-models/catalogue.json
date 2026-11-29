@@ -1,0 +1,637 @@
+{
+    "version": 1,
+    "updated": "2026-11-28",
+    "runtime": "ollama",
+    "models": [
+        {
+            "id": "gemma3-1b",
+            "name": "Gemma 3 1B",
+            "publisher": "Google",
+            "uses": [
+                "chat"
+            ],
+            "tools": false,
+            "thinking": false,
+            "params": 1,
+            "variants": [
+                {
+                    "tag": "gemma3:1b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 806067267
+                },
+                {
+                    "tag": "gemma3:1b-it-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 1069315395
+                }
+            ]
+        },
+        {
+            "id": "gemma3-4b",
+            "name": "Gemma 3 4B",
+            "publisher": "Google",
+            "uses": [
+                "chat",
+                "vision"
+            ],
+            "tools": false,
+            "thinking": false,
+            "params": 3.9,
+            "variants": [
+                {
+                    "tag": "gemma3:4b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 3350272259
+                },
+                {
+                    "tag": "gemma3:4b-it-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 4990741347
+                }
+            ]
+        },
+        {
+            "id": "gemma3-12b",
+            "name": "Gemma 3 12B",
+            "publisher": "Google",
+            "uses": [
+                "chat",
+                "vision"
+            ],
+            "tools": false,
+            "thinking": false,
+            "params": 11.8,
+            "variants": [
+                {
+                    "tag": "gemma3:12b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 8164039587
+                },
+                {
+                    "tag": "gemma3:12b-it-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 13373415235
+                }
+            ]
+        },
+        {
+            "id": "gemma3-27b",
+            "name": "Gemma 3 27B",
+            "publisher": "Google",
+            "uses": [
+                "chat",
+                "vision"
+            ],
+            "tools": false,
+            "thinking": false,
+            "params": 27,
+            "variants": [
+                {
+                    "tag": "gemma3:27b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 17413409507
+                },
+                {
+                    "tag": "gemma3:27b-it-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 29574610947
+                }
+            ]
+        },
+        {
+            "id": "qwen3-0-6b",
+            "name": "Qwen3 0.6B",
+            "publisher": "Alibaba",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 0.75,
+            "variants": [
+                {
+                    "tag": "qwen3:0.6b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 522653277
+                },
+                {
+                    "tag": "qwen3:0.6b-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 832291421
+                }
+            ]
+        },
+        {
+            "id": "qwen3-1-7b",
+            "name": "Qwen3 1.7B",
+            "publisher": "Alibaba",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 2,
+            "variants": [
+                {
+                    "tag": "qwen3:1.7b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 1359292957
+                },
+                {
+                    "tag": "qwen3:1.7b-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 2220102173
+                }
+            ]
+        },
+        {
+            "id": "qwen3-4b",
+            "name": "Qwen3 4B",
+            "publisher": "Alibaba",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 4,
+            "variants": [
+                {
+                    "tag": "qwen3:4b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 2497293444
+                },
+                {
+                    "tag": "qwen3:4b-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 4368891453
+                }
+            ]
+        },
+        {
+            "id": "qwen3-8b",
+            "name": "Qwen3 8B",
+            "publisher": "Alibaba",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 8.2,
+            "variants": [
+                {
+                    "tag": "qwen3:8b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 5225387677
+                },
+                {
+                    "tag": "qwen3:8b-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 8851089053
+                }
+            ]
+        },
+        {
+            "id": "qwen3-14b",
+            "name": "Qwen3 14B",
+            "publisher": "Alibaba",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 14.8,
+            "variants": [
+                {
+                    "tag": "qwen3:14b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 9276198077
+                },
+                {
+                    "tag": "qwen3:14b-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 15895154877
+                }
+            ]
+        },
+        {
+            "id": "qwen3-30b",
+            "name": "Qwen3 30B",
+            "publisher": "Alibaba",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 30.5,
+            "activeParams": 3,
+            "variants": [
+                {
+                    "tag": "qwen3:30b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 18556698820
+                },
+                {
+                    "tag": "qwen3:30b-a3b-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 32531130749
+                }
+            ]
+        },
+        {
+            "id": "qwen3-32b",
+            "name": "Qwen3 32B",
+            "publisher": "Alibaba",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 32.8,
+            "variants": [
+                {
+                    "tag": "qwen3:32b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 20201253341
+                },
+                {
+                    "tag": "qwen3:32b-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 35132304861
+                }
+            ]
+        },
+        {
+            "id": "llama3-2-1b",
+            "name": "Llama 3.2 1B",
+            "publisher": "Meta",
+            "uses": [
+                "chat"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 1.2,
+            "variants": [
+                {
+                    "tag": "llama3.2:1b",
+                    "quant": "Q8_0",
+                    "sizeBytes": 1321097844
+                }
+            ]
+        },
+        {
+            "id": "llama3-2-3b",
+            "name": "Llama 3.2 3B",
+            "publisher": "Meta",
+            "uses": [
+                "chat"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 3.2,
+            "variants": [
+                {
+                    "tag": "llama3.2:3b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 2019392628
+                },
+                {
+                    "tag": "llama3.2:3b-instruct-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 3421914228
+                }
+            ]
+        },
+        {
+            "id": "llama3-1-8b",
+            "name": "Llama 3.1 8B",
+            "publisher": "Meta",
+            "uses": [
+                "chat"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 8,
+            "variants": [
+                {
+                    "tag": "llama3.1:8b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 4920752841
+                },
+                {
+                    "tag": "llama3.1:8b-instruct-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 8540789449
+                }
+            ]
+        },
+        {
+            "id": "llama3-1-70b",
+            "name": "Llama 3.1 70B",
+            "publisher": "Meta",
+            "uses": [
+                "chat"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 70.6,
+            "variants": [
+                {
+                    "tag": "llama3.1:70b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 42520412073
+                }
+            ]
+        },
+        {
+            "id": "mistral-7b",
+            "name": "Mistral 7B",
+            "publisher": "Mistral AI",
+            "uses": [
+                "chat"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 7.2,
+            "variants": [
+                {
+                    "tag": "mistral:7b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 4372823897
+                },
+                {
+                    "tag": "mistral:7b-instruct-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 7696805637
+                }
+            ]
+        },
+        {
+            "id": "deepseek-r1-1-5b",
+            "name": "DeepSeek-R1 1.5B",
+            "publisher": "DeepSeek",
+            "uses": [
+                "reasoning"
+            ],
+            "tools": false,
+            "thinking": true,
+            "params": 1.8,
+            "variants": [
+                {
+                    "tag": "deepseek-r1:1.5b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 1117322281
+                }
+            ]
+        },
+        {
+            "id": "deepseek-r1-7b",
+            "name": "DeepSeek-R1 7B",
+            "publisher": "DeepSeek",
+            "uses": [
+                "reasoning"
+            ],
+            "tools": false,
+            "thinking": true,
+            "params": 7.6,
+            "variants": [
+                {
+                    "tag": "deepseek-r1:7b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 4683074953
+                }
+            ]
+        },
+        {
+            "id": "deepseek-r1-8b",
+            "name": "DeepSeek-R1 8B",
+            "publisher": "DeepSeek",
+            "uses": [
+                "reasoning"
+            ],
+            "tools": false,
+            "thinking": true,
+            "params": 8.2,
+            "variants": [
+                {
+                    "tag": "deepseek-r1:8b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 5225375560
+                }
+            ]
+        },
+        {
+            "id": "deepseek-r1-14b",
+            "name": "DeepSeek-R1 14B",
+            "publisher": "DeepSeek",
+            "uses": [
+                "reasoning"
+            ],
+            "tools": false,
+            "thinking": true,
+            "params": 14.8,
+            "variants": [
+                {
+                    "tag": "deepseek-r1:14b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 8988111721
+                }
+            ]
+        },
+        {
+            "id": "deepseek-r1-32b",
+            "name": "DeepSeek-R1 32B",
+            "publisher": "DeepSeek",
+            "uses": [
+                "reasoning"
+            ],
+            "tools": false,
+            "thinking": true,
+            "params": 32.8,
+            "variants": [
+                {
+                    "tag": "deepseek-r1:32b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 19851337321
+                }
+            ]
+        },
+        {
+            "id": "deepseek-r1-70b",
+            "name": "DeepSeek-R1 70B",
+            "publisher": "DeepSeek",
+            "uses": [
+                "reasoning"
+            ],
+            "tools": false,
+            "thinking": true,
+            "params": 70.6,
+            "variants": [
+                {
+                    "tag": "deepseek-r1:70b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 42520397385
+                }
+            ]
+        },
+        {
+            "id": "phi4-14b",
+            "name": "Phi-4 14B",
+            "publisher": "Microsoft",
+            "uses": [
+                "chat"
+            ],
+            "tools": false,
+            "thinking": false,
+            "params": 14.7,
+            "variants": [
+                {
+                    "tag": "phi4:14b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 9053115905
+                },
+                {
+                    "tag": "phi4:14b-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 15580501505
+                }
+            ]
+        },
+        {
+            "id": "qwen2-5-coder-1-5b",
+            "name": "Qwen2.5 Coder 1.5B",
+            "publisher": "Alibaba",
+            "uses": [
+                "code"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 1.5,
+            "variants": [
+                {
+                    "tag": "qwen2.5-coder:1.5b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 986061602
+                },
+                {
+                    "tag": "qwen2.5-coder:1.5b-instruct-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 1646586146
+                }
+            ]
+        },
+        {
+            "id": "qwen2-5-coder-7b",
+            "name": "Qwen2.5 Coder 7B",
+            "publisher": "Alibaba",
+            "uses": [
+                "code"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 7.6,
+            "variants": [
+                {
+                    "tag": "qwen2.5-coder:7b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 4683087074
+                },
+                {
+                    "tag": "qwen2.5-coder:7b-instruct-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 8098538722
+                }
+            ]
+        },
+        {
+            "id": "qwen2-5-coder-14b",
+            "name": "Qwen2.5 Coder 14B",
+            "publisher": "Alibaba",
+            "uses": [
+                "code"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 14.8,
+            "variants": [
+                {
+                    "tag": "qwen2.5-coder:14b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 8988123810
+                },
+                {
+                    "tag": "qwen2.5-coder:14b-instruct-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 15701611170
+                }
+            ]
+        },
+        {
+            "id": "qwen2-5-coder-32b",
+            "name": "Qwen2.5 Coder 32B",
+            "publisher": "Alibaba",
+            "uses": [
+                "code"
+            ],
+            "tools": true,
+            "thinking": false,
+            "params": 32.8,
+            "variants": [
+                {
+                    "tag": "qwen2.5-coder:32b",
+                    "quant": "Q4_K_M",
+                    "sizeBytes": 19851349410
+                },
+                {
+                    "tag": "qwen2.5-coder:32b-instruct-q8_0",
+                    "quant": "Q8_0",
+                    "sizeBytes": 34820898210
+                }
+            ]
+        },
+        {
+            "id": "gpt-oss-20b",
+            "name": "gpt-oss 20B",
+            "publisher": "OpenAI",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 20.9,
+            "variants": [
+                {
+                    "tag": "gpt-oss:20b",
+                    "quant": "MXFP4",
+                    "sizeBytes": 13793441427
+                }
+            ]
+        },
+        {
+            "id": "gpt-oss-120b",
+            "name": "gpt-oss 120B",
+            "publisher": "OpenAI",
+            "uses": [
+                "chat",
+                "reasoning"
+            ],
+            "tools": true,
+            "thinking": true,
+            "params": 116.8,
+            "variants": [
+                {
+                    "tag": "gpt-oss:120b",
+                    "quant": "MXFP4",
+                    "sizeBytes": 65369819443
+                }
+            ]
+        }
+    ]
+}

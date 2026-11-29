@@ -150,6 +150,13 @@ pub static SKILL_PROVIDER_DEFINITIONS: LazyLock<Vec<SkillProviderDefinition>> =
                 provider: SkillProvider::Kiro,
                 skills_path: PathBuf::from(".kiro").join("skills"),
             },
+            // A repository set up for Rook keeps its project skills. Last, so a
+            // skill of the same name under `.polaris/terminal/skills` wins.
+            // Only read: nothing is ever created here.
+            SkillProviderDefinition {
+                provider: SkillProvider::Pterm,
+                skills_path: PathBuf::from(".rook").join("skills"),
+            },
         ]
     });
 

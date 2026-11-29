@@ -14,7 +14,23 @@
 //!   not do that, so the page says macOS does not let apps read it and the
 //!   screen shows the knobs.
 
+use crate::device_actions::MediaKey;
 use crate::screen::NowPlaying;
+
+/// Presses a media key on the system's media session: the current session
+/// on Windows, the playing MPRIS player (else the first) on Linux. macOS has
+/// no public way to reach the player, so it answers an error there.
+pub fn control(key: MediaKey) -> Result<(), String> {
+    #[cfg(windows)]
+    return windows::control(key).map_err(|error| error.message());
+    #[cfg(target_os = "linux")]
+    return linux::control(key).map_err(|error| error.to_string());
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = key;
+        Err("media keys are not reachable on this system".to_owned())
+    }
+}
 
 /// What is playing now, `None` when nothing is (or the system cannot say).
 pub fn now_playing() -> Result<Option<NowPlaying>, String> {
@@ -33,6 +49,20 @@ mod windows {
         GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
     };
+
+    pub fn control(key: crate::device_actions::MediaKey) -> windows::core::Result<()> {
+        use crate::device_actions::MediaKey;
+        let manager = Manager::RequestAsync()?.join()?;
+        let Ok(session) = manager.GetCurrentSession() else {
+            return Ok(());
+        };
+        let _ = match key {
+            MediaKey::PlayPause => session.TryTogglePlayPauseAsync()?.join()?,
+            MediaKey::Next => session.TrySkipNextAsync()?.join()?,
+            MediaKey::Previous => session.TrySkipPreviousAsync()?.join()?,
+        };
+        Ok(())
+    }
 
     pub fn now_playing() -> windows::core::Result<Option<NowPlaying>> {
         let manager = Manager::RequestAsync()?.join()?;
@@ -81,6 +111,39 @@ mod linux {
             *bus = None;
         }
         read
+    }
+
+    pub fn control(key: crate::device_actions::MediaKey) -> zbus::Result<()> {
+        use crate::device_actions::MediaKey;
+        let connection = Connection::session()?;
+        let method = match key {
+            MediaKey::PlayPause => "PlayPause",
+            MediaKey::Next => "Next",
+            MediaKey::Previous => "Previous",
+        };
+        let mut first = None;
+        for name in DBusProxy::new(&connection)?.list_names()? {
+            if !name.as_str().starts_with(PREFIX) {
+                continue;
+            }
+            // Owned, so the first player found outlives this name.
+            let Ok(player) = Proxy::new(&connection, name.to_string(), PATH, PLAYER) else {
+                continue;
+            };
+            if player
+                .get_property::<String>("PlaybackStatus")
+                .ok()
+                .as_deref()
+                == Some("Playing")
+            {
+                return player.call_method(method, &()).map(|_| ());
+            }
+            first = first.or(Some(player));
+        }
+        match first {
+            Some(player) => player.call_method(method, &()).map(|_| ()),
+            None => Ok(()),
+        }
     }
 
     fn read(connection: &Connection) -> zbus::Result<Option<NowPlaying>> {

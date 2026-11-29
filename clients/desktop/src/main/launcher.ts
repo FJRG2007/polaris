@@ -40,11 +40,12 @@ import { CLIPBOARD_KEEP, ClipboardStore } from "@/shared/clipboard-store";
 import * as settings from "./settings";
 import { openExternal } from "./open-external";
 import { holdGlobalKey } from "./call-hotkeys";
-import { runningPrograms } from "./game-detect";
-import { quickAnswer } from "@/shared/quick-answer";
+import { listedGame, runningPrograms, storeGameFolders, type StoreGame } from "./game-detect";
+import { answerWithRates } from "./currency-rates";
+import type { QuickAnswer } from "@/shared/quick-answer";
 import type { LauncherStatus } from "@/shared/bridge";
 import { takeFocus } from "./window-front";
-import { installedApps, installedAppsRead, listedApps, openListedApp, type InstalledApp } from "./launcher-apps";
+import { installedApps, installedAppsRead, installedGames, listedApps, openListedApp, type InstalledApp } from "./launcher-apps";
 import { gameExe, iconCandidates, PICTURE_FILE } from "./launcher-icons";
 import { readdir, stat } from "node:fs/promises";
 import { CLIPBOARD_LIMIT, isConcealed, withClip, type ClipEntry } from "@/shared/clipboard-history";
@@ -52,6 +53,7 @@ import { DEFAULT_LAUNCHER_BINDING, displayAccelerator, launcherAccelerator } fro
 import { conflictSentence, findLaunchers, likelyHolders, type FoundLauncher } from "@/shared/launcher-conflicts";
 import { execFile } from "node:child_process";
 import { showNotice } from "./notices";
+import { FOCUS_BACK_MS, PASTE_MAX, pressPaste } from "./launcher-paste";
 import { recordLauncherUse, usageScores } from "./launcher-usage";
 import { gameKinds, setGameKind } from "./game-kinds";
 import { ACTION_KIND, kindAction, LAUNCHER_ROW_ACTIONS, treatedAsGame } from "@/shared/game-kinds";
@@ -245,7 +247,7 @@ export function followClipboardKeep(): void {
  * The rows for `text`. `hostOnly` is the dashboard's palette asking: it has
  * Polaris's own rows already, so only what it cannot find is listed.
  */
-function rowsFor(text: string, hostOnly = false): LauncherAnswer {
+function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): LauncherAnswer {
     const query = text.trim();
     const next = new Map<string, () => void>();
     const paths = new Map<string, InstalledApp>();
@@ -263,7 +265,9 @@ function rowsFor(text: string, hostOnly = false): LauncherAnswer {
     const appKey = (app: { path: string; }) => `app:${app.path}`;
     const kinds = gameKinds();
     // What somebody said a program is wins over what it is found to be (Raycast's Treat as Game / Treat as Application).
-    const isGame = (app: InstalledApp) => treatedAsGame(gameStore(app) !== null, kinds.get(app.path));
+    const folders = gameFolderList();
+    // Found by the store that lists it, or by living in an installed game's folder whichever shortcut or entry listed it.
+    const isGame = (app: InstalledApp) => treatedAsGame(gameStore(app) !== null || listedGame(app, folders) !== null, kinds.get(app.path));
     const addApp = (app: InstalledApp) => {
         const game = isGame(app);
         const store = game ? gameStore(app) : null;
@@ -280,8 +284,9 @@ function rowsFor(text: string, hostOnly = false): LauncherAnswer {
     // works the sum out itself (the same `@polaris/core` calculator), so a sum is
     // never listed twice, and a palette from an older Polaris that cannot work
     // out "539€ + 21%" or a conversion still shows the answer from here.
-    const answer = quickAnswer(query);
-    if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it` }, () => void clipboard.writeText(answer.copy ?? answer.value));
+    // An answer waiting on a rate says so, and has nothing to copy.
+    if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label }, () => undefined);
+    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it` }, () => void clipboard.writeText(answer.copy ?? answer.value));
 
     if (/^clip(\s|$)/i.test(query) && settings.toggle("launcherClipboard")) {
         const rest = query.slice(4).trim();
@@ -444,6 +449,14 @@ async function upgradeOwnPanel(kept: BrowserWindow): Promise<void> {
 function appSubtitle(app: { path: string; launch?: { kind: string; }; updating?: boolean; }): string {
     const source = app.launch && app.launch.kind !== "open" ? appSource(app.path) : "Application";
     return app.updating ? `${source} - updating` : source;
+}
+
+let folderMemo: { games: readonly StoreGame[]; folders: StoreGame[]; } | null = null;
+/** The installed games' folders, made ready to compare once per listing. */
+function gameFolderList(): StoreGame[] {
+    const games = installedGames();
+    if (!folderMemo || folderMemo.games !== games) folderMemo = { games, folders: storeGameFolders(games) };
+    return folderMemo.folders;
 }
 
 /** The store a listed program is a game of, or null for an application (a shortcut, a packaged app, a store's own client). */
@@ -906,10 +919,11 @@ export function startLauncher(given: LauncherHost): void {
     ipcMain.handle(LAUNCHER_CHANNELS.query, async (event, raw: unknown, rawMode: unknown) => {
         const text = z.string().max(500).safeParse(raw);
         if (!fromLauncher(event) || !text.success) return { rows: [], notice: null };
-        if (rawMode === "host-only") return withIcons(rowsFor(text.data, true));
+        const answer = await answerWithRates(text.data);
+        if (rawMode === "host-only") return withIcons(rowsFor(text.data, answer, true));
         // The first keystrokes after opening wait for the index once, briefly.
         if (indexing) await Promise.race([indexing, new Promise((resolve) => setTimeout(resolve, 1500))]);
-        return withIcons(rowsFor(text.data));
+        return withIcons(rowsFor(text.data, answer));
     });
     ipcMain.handle(LAUNCHER_CHANNELS.open, (event, raw: unknown) => {
         // A path of the instance, from its own palette; never another address.
@@ -949,6 +963,16 @@ export function startLauncher(given: LauncherHost): void {
     });
     ipcMain.handle(LAUNCHER_CHANNELS.clearClipboard, (event) => {
         if (fromLauncher(event)) clearClipboardHistory();
+    });
+    // Quick AI's answer into the program in front: the instance's palette only,
+    // since only it answers questions. The clipboard keeps the text either way.
+    ipcMain.handle(LAUNCHER_CHANNELS.paste, async (event, raw: unknown) => {
+        const text = z.string().min(1).max(PASTE_MAX).safeParse(raw);
+        if (!fromLauncher(event) || !remote || !text.success) return false;
+        clipboard.writeText(text.data);
+        hide();
+        await new Promise((done) => setTimeout(done, FOCUS_BACK_MS));
+        return pressPaste();
     });
     holdKey();
     watchClipboard();

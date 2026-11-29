@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convert, evaluate, quickAnswer } from "@/shared/quick-answer";
-import { DEFAULT_SEARCH_ENGINE, isGameLauncher, isGamesQuery, LAUNCHER_QUERY_MAX, launcherEngineOf, launcherQuery, matchScore, rankedMatches, SEARCH_ENGINE_IDS, topMatches, useBoost, USE_BOOST_MAX, webSearchUrl } from "@/shared/launcher";
+import { DEFAULT_SEARCH_ENGINE, highlightAfter, isGameLauncher, isGamesQuery, LAUNCHER_QUERY_MAX, launcherEngineOf, launcherQuery, matchScore, rankedMatches, SEARCH_ENGINE_IDS, topMatches, useBoost, USE_BOOST_MAX, webSearchUrl } from "@/shared/launcher";
 import { conflictSentence, findLaunchers, likelyHolders } from "@/shared/launcher-conflicts";
 import { CLIPBOARD_LIMIT, isConcealed, withClip, type ClipboardProbe } from "@/shared/clipboard-history";
 import { bindingFromPress, DEFAULT_LAUNCHER_BINDING, displayAccelerator, launcherAccelerator, type KeyPress } from "@/shared/launcher-hotkey";
@@ -169,6 +169,29 @@ describe("quick answers", () => {
         expect(convert("5 km to kg")).toBeNull();
         expect(convert("5 parsecs to m")).toBeNull();
     });
+
+    it("answers what the dashboard's panel answers: rates, times, units with their symbol", () => {
+        const rates = { base: "EUR", date: "2026-11-28", rates: { EUR: 1, USD: 1.1, GBP: 0.85 } };
+        const money = quickAnswer("100 usd in gbp", { rates });
+        expect(money).toMatchObject({ value: "£77.27", copy: "77.27", money: true });
+        expect(quickAnswer("10 usd + 5 eur", { rates })?.copy).toBe("15.50");
+        expect(quickAnswer("5 km to mi")).toEqual({ value: "3.106855961 mi", label: "5 km to mi" });
+        expect(quickAnswer("time in tokyo")).toBeNull();
+        expect(quickAnswer("time in tokyo", { now: Date.UTC(2026, 10, 29, 12, 0) })?.value).toMatch(/9:00\sPM/);
+    });
+
+    it("says a rate is missing instead of making one up, and has nothing to copy", () => {
+        const missing = quickAnswer("100 usd in gbp", { rates: null });
+        expect(missing).toMatchObject({ value: "No USD -> GBP rate right now", unavailable: true, money: true });
+        expect(missing?.copy).toBeUndefined();
+        expect(quickAnswer("2 + 2")?.money).toBeUndefined();
+    });
+
+    it("writes fractions and rounds in words, as the panel does", () => {
+        expect(quickAnswer("1.75 as fraction")?.value).toBe("7/4");
+        expect(quickAnswer("3.14159 to nearest hundredth")).toEqual({ value: "3.14", label: "3.14159 to nearest hundredth" });
+        expect(quickAnswer("1234 rounded to the nearest hundred")).toMatchObject({ value: "1,200", copy: "1200" });
+    });
 });
 
 describe("the launcher's list", () => {
@@ -292,5 +315,21 @@ describe("the games command", () => {
     it("knows the stores' own clients from the games they start", () => {
         for (const label of ["Steam", "Epic Games Launcher", "Battle.net", "EA app", "Riot Client", "GOG GALAXY"]) expect(isGameLauncher(label)).toBe(true);
         for (const label of ["Steam Deck Tools", "Fortnite", "EAsy Notes"]) expect(isGameLauncher(label)).toBe(false);
+    });
+});
+
+describe("the highlight when the list is drawn again", () => {
+    const rows = (...ids: string[]) => ids.map((id) => ({ id }));
+
+    it("stays on the row the reader had, wherever a late answer put it", () => {
+        expect(highlightAfter(rows("new", "a", "b"), "b", true, 0)).toBe(2);
+        expect(highlightAfter(rows("a", "b"), "a", true, 0)).toBe(0);
+    });
+
+    it("starts at the top for a new text or when the row is gone, clamped to the list", () => {
+        expect(highlightAfter(rows("a", "b"), "b", false, 0)).toBe(0);
+        expect(highlightAfter(rows("a", "b"), "gone", true, 0)).toBe(0);
+        expect(highlightAfter(rows("a", "b"), null, true, 5)).toBe(1);
+        expect(highlightAfter([], "a", true, 3)).toBe(0);
     });
 });

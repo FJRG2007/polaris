@@ -1,10 +1,8 @@
 /**
- * Server-run members in a sealed conversation: Polar, added there, opens a
- * sealed question with its own MLS device, reads the sealed conversation
- * before it, and answers sealed - never in the clear, with no draft streamed
- * while it writes; a change it offers is sealed in the answer, and Approve and
- * Cancel seal what follows over it; a webhook's post there is sealed by the
- * webhook's device. Against a person's device over the route. Skipped where
+ * Server-run members in a sealed conversation: Polar never opens a sealed
+ * question nor answers one, even where it was added before it stopped
+ * (BUG-0079); a change it offered before is still cancelled sealed; a
+ * webhook's post there is sealed by the webhook's device. Against a person's device over the route. Skipped where
  * the Node binding is not built (CI's MLS job requires it).
  */
 
@@ -106,7 +104,7 @@ const { handleMls } = await import("@/lib/chat/e2ee/mls-handler");
 const { MlsDevice, MlsRequestError } = await import("@/lib/chat/e2ee/mls-client");
 const { IndexedDbMlsStore } = await import("@polaris/core-rs/mls-store");
 const { forgetServiceDevice, withServiceDevice } = await import("@/lib/chat/e2ee/service-device");
-const { answerSealedPolar, approveSealedPolar, cancelSealedPolar } = await import("@/lib/chat/e2ee/sealed-polar");
+const { cancelSealedPolar } = await import("@/lib/chat/e2ee/sealed-polar");
 const { postThroughWebhook } = await import("@/lib/chat/webhooks");
 const { pressComponent } = await import("@/lib/chat/component-actions");
 const { encodeSealedContent, decodeSealedContent } = await import("@/lib/chat/e2ee/sealed-chat");
@@ -123,7 +121,6 @@ const nativeDir = join(dirname(fileURLToPath(import.meta.url)), "../../../../../
 const nativeFile = existsSync(nativeDir) ? readdirSync(nativeDir).find((f) => f.startsWith(`polaris-core.${process.platform}-${process.arch}`)) : undefined;
 if (process.env.POLARIS_REQUIRE_CORE_RS_NATIVE && !nativeFile) throw new Error(`no Node binding of @polaris/core-rs for ${process.platform}-${process.arch} in ${nativeDir}`);
 
-const QUESTION = { channelId: CHANNEL, authorId: ALICE, parentId: null, replyToId: null };
 
 beforeEach(() => {
     process.env.POLARIS_INTERNAL_CHAT_E2EE = "1";
@@ -135,20 +132,6 @@ beforeEach(() => {
     state.updates = [];
     state.held = [];
     state.members = new Set([`${ALICE}:${CHANNEL}`]);
-});
-
-describe("Polar in a sealed conversation, before anything is opened", () => {
-    it("does nothing while sealed chat is off", async () => {
-        delete process.env.POLARIS_INTERNAL_CHAT_E2EE;
-        expect(await answerSealedPolar({ ...QUESTION, messageId: crypto.randomUUID() })).toBeNull();
-        expect(state.tables.mlsStoreEntry ?? []).toEqual([]);
-    });
-
-    it("does not open its device where nobody added it", async () => {
-        expect(await answerSealedPolar({ ...QUESTION, messageId: crypto.randomUUID() })).toBeNull();
-        expect(state.tables.mlsStoreEntry ?? []).toEqual([]);
-        expect(state.asked).toEqual([]);
-    });
 });
 
 describe.skipIf(!nativeFile)("Polar and a webhook against a person's device", () => {
@@ -186,118 +169,31 @@ describe.skipIf(!nativeFile)("Polar and a webhook against a person's device", ()
         await withServiceDevice("polar", CHANNEL, async (device) => void (await device.ensureGroup(CHANNEL)), { MlsMember });
     };
 
-    it("opens a sealed question, reads the sealed conversation, and answers sealed", async () => {
+    it("never opens nor answers a sealed @polar, even where Polar was added before (BUG-0079)", async () => {
         const person = await alice();
         await addPolar();
         await say(person, "the build is green");
-        // Answered in the background of the send; the next steps wait for it.
         const asked = await say(person, "@polar what did I say?");
-        await vi.waitFor(() => expect(state.tables.chatMessage?.some((r) => r.agent === "polar")).toBe(true), { timeout: 15_000 });
-
-        expect(state.asked).toHaveLength(1);
-        const input = state.asked[0] as { prompt: string; toolkit: unknown; draft?: unknown };
-        expect(input.prompt).toContain("Alice: the build is green");
-        expect(input.prompt).toContain("what did I say?");
-        // The asker's tools, as in a plain conversation.
-        expect(input.toolkit).toEqual({ tools: {} });
-        expect(input.draft).toBeUndefined();
-        expect(state.posted).toBe(0);
-
-        const answer = state.tables.chatMessage?.find((r) => r.agent === "polar") as Row;
-        expect(answer).toMatchObject({ authorId: null, body: "", replyToId: asked, e2eeDevice: serviceDevice(CHANNEL) });
-        expect(answer.e2eeCiphertext).toBeInstanceOf(Uint8Array);
-        expect(await opened(person, answer.id as string)).toBe("You said the build is green.");
+        // Nothing runs in the background of the send any more: Approve and Try
+        // again refuse a sealed question (test/chat/polar-calls.test.ts).
+        expect(asked).toBeTruthy();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(state.asked).toEqual([]);
+        expect(state.tables.chatMessage?.some((r) => r.agent === "polar") ?? false).toBe(false);
     }, 30_000);
 
-    it("puts \"Try again\" under a sealed answer that is not one, and seals the new answer over it", async () => {
+    it("seals a cancellation over an offer Polar made before, and takes its buttons off", async () => {
         const person = await alice();
         await addPolar();
-        state.answers.push({ text: "Polar could not answer.", problem: "failed" });
-        const asked = await say(person, "@polar what is the plan?");
-        await vi.waitFor(() => expect(state.updates).toHaveLength(1), { timeout: 15_000 });
-        const answer = state.tables.chatMessage?.find((r) => r.agent === "polar") as Row;
-        // The button goes on after the sealed post, which is not an edit of it.
-        expect(state.updates[0]).toMatchObject({ messageId: answer.id, edited: false, components: [{ type: "button", action: "polar.retry", for: ALICE }] });
-        expect(answer.components).toHaveLength(1);
-        expect(answer.body).toBe("");
-        expect(await opened(person, answer.id as string)).toBe("Polar could not answer.");
-
-        await pressComponent({ id: ALICE, isAdmin: false }, { messageId: answer.id as string, index: 0 });
-        expect(state.asked).toHaveLength(2);
-        expect((state.asked[1] as { prompt: string }).prompt).toContain("what is the plan?");
-        // The same row, its next revision, sealed by Polar's device; nothing posted beside it, nothing in the clear.
-        expect(state.tables.chatMessage?.filter((r) => r.agent === "polar")).toHaveLength(1);
-        expect(answer).toMatchObject({ body: "", replyToId: asked, e2eeRevision: 1, e2eeDevice: serviceDevice(CHANNEL), components: null });
-        expect(state.posted).toBe(0);
-        const [read] = await person.readSealed(CHANNEL, [answer.id as string]);
-        expect(read?.revision).toBe(1);
-        expect(await opened(person, answer.id as string)).toBe("You said the build is green.");
-        // The failed version is kept, sealed as it was.
-        expect(state.tables.chatMessageEdit?.find((r) => r.messageId === answer.id)).toMatchObject({ body: "", e2eeRevision: null });
-    }, 30_000);
-
-    it("moves the provider link of a sealed answer to its button", async () => {
-        const person = await alice();
-        await addPolar();
-        state.answers.push({ text: "Polar has no provider. [Set one up](/polar/settings/providers)", problem: "noProvider" });
-        await say(person, "@polar hello");
-        await vi.waitFor(() => expect(state.updates).toHaveLength(1), { timeout: 15_000 });
-        const answer = state.tables.chatMessage?.find((r) => r.agent === "polar") as Row;
-        expect(state.updates[0]).toMatchObject({ components: [{ type: "link", href: "/polar/settings/providers" }], edited: false });
-        expect(await opened(person, answer.id as string)).toBe("Polar has no provider.");
-    }, 30_000);
-
-    const offer = async () => {
-        const person = await alice();
-        await addPolar();
-        state.answers.push({ text: "I will make it.", problem: null, pending: { tool: "tasks_create", title: "Create task", input: { name: "Fix staging" } } });
-        const asked = await say(person, "@polar make a task called Fix staging");
-        await vi.waitFor(() => expect(state.held).toHaveLength(1), { timeout: 15_000 });
-        const answer = state.tables.chatMessage?.find((r) => r.agent === "polar") as Row;
-        return { person, asked, answer };
-    };
-
-    it("offers a change sealed, its buttons after, and keeps it sealed for the approval", async () => {
-        const { person, answer } = await offer();
-        expect(answer.body).toBe("");
-        const text = await opened(person, answer.id as string);
-        expect(text).toContain("I will make it.");
-        expect(text).toContain("Fix staging");
-        const callId = (state.held[0] as { id: string }).id;
-        expect(state.held[0]).toMatchObject({ messageId: answer.id, ownerId: ALICE, sealed: true });
-        expect(state.updates[0]).toMatchObject({ messageId: answer.id, edited: false, components: [{ action: "polar.approve", value: callId, for: ALICE }] });
-        expect(state.posted).toBe(0);
-    }, 30_000);
-
-    it("answers an approval sealed over the offer, with what was done", async () => {
-        const { person, asked, answer } = await offer();
-        state.answers.push({ text: "Made the task Fix staging.", problem: null });
-        const done = [{ tool: "tasks_create", title: "Create task", ok: true, text: "made it" }];
-        const question = { ...QUESTION, messageId: asked };
-        expect(await approveSealedPolar(question, answer.id as string, async () => done)).toBe(true);
-        expect((state.asked[1] as { prompt: string }).prompt).toContain("made it");
-        expect(state.tables.chatMessage?.filter((r) => r.agent === "polar")).toHaveLength(1);
+        const offer = await withServiceDevice("polar", CHANNEL, (device) => device.sendSealed(CHANNEL, encodeSealedContent({ body: "Wants to Create task" })), { MlsMember });
+        const answer = state.tables.chatMessage?.find((r) => r.id === offer) as Row;
+        answer.agent = "polar";
+        answer.components = [{ type: "button", action: "polar.approve" }];
+        await cancelSealedPolar(CHANNEL, offer, "Cancelled.");
         expect(answer).toMatchObject({ body: "", e2eeRevision: 1, components: null });
-        expect(await opened(person, answer.id as string)).toBe("Made the task Fix staging.");
-    }, 30_000);
-
-    it("runs nothing on an approval once Polar is taken out", async () => {
-        const { asked, answer } = await offer();
-        state.tables.chatServiceMember = [];
-        let ran = false;
-        const result = await approveSealedPolar({ ...QUESTION, messageId: asked }, answer.id as string, async () => {
-            ran = true;
-            return [];
-        });
-        expect(result).toBe(false);
-        expect(ran).toBe(false);
-    }, 30_000);
-
-    it("seals a cancellation over the offer and takes its buttons off", async () => {
-        const { person, answer } = await offer();
-        await cancelSealedPolar(CHANNEL, answer.id as string, "Cancelled.");
-        expect(answer).toMatchObject({ body: "", e2eeRevision: 1, components: null });
-        expect(await opened(person, answer.id as string)).toBe("Cancelled.");
+        // Polar joined by its own commit after the person's device last read the log; it reads that epoch first.
+        await person.sync(CHANNEL);
+        expect(await opened(person, offer)).toBe("Cancelled.");
     }, 30_000);
 
     it("edits nothing of a person's with Polar's device", async () => {
@@ -307,22 +203,6 @@ describe.skipIf(!nativeFile)("Polar and a webhook against a person's device", ()
         const refused = withServiceDevice("polar", CHANNEL, (device) => device.editSealed(CHANNEL, mine, encodeSealedContent({ body: "Polar's words" })));
         await expect(refused).rejects.toMatchObject({ reason: "notSealed" });
         expect(state.tables.chatMessage?.find((r) => r.id === mine)?.e2eeRevision ?? null).toBeNull();
-    }, 30_000);
-
-    it("leaves a sealed message that does not ask it alone", async () => {
-        const person = await alice();
-        await addPolar();
-        const id = await say(person, "nothing for the bot here");
-        expect(await answerSealedPolar({ ...QUESTION, messageId: id })).toBeNull();
-        expect(state.asked).toEqual([]);
-    }, 30_000);
-
-    it("cannot open what was said before it was added", async () => {
-        const person = await alice();
-        const before = await say(person, "@polar this was before you");
-        await addPolar();
-        expect(await answerSealedPolar({ ...QUESTION, messageId: before })).toBeNull();
-        expect(state.tables.mlsStoreEntry?.some((r) => r.device === POLAR_ADDRESS)).toBe(true);
     }, 30_000);
 
     it("keeps nothing of Polar's device once it is taken out", async () => {

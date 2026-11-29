@@ -7,12 +7,23 @@ import { z } from "zod";
 import { ALLERGEN_KEYS } from "./allergens";
 import { ROUNDING_RULES } from "./bulk-price";
 import { IMPORT_FIELDS, IMPORT_SOURCES } from "./catalog-import";
+import { TAX_CLASSES } from "./tax-presets";
+import { limitsSchema } from "./discount-limits";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
 const id = z.string().uuid();
 
 export const CATEGORY_COLORS = ["slate", "red", "orange", "amber", "lime", "green", "teal", "sky", "blue", "violet", "pink"] as const;
+
+/** "ES", "ES-CN" (a region with its own tax), or "" (not set). */
+export const COUNTRY = /^([A-Z]{2}(-[A-Z0-9]{1,3})?)?$/;
+
+/** A venue's own reasons, one tap each on the void and comp dialogs: trimmed, no repeats, at most 12. */
+export const reasonList = z
+    .array(z.string().trim().min(1).max(60))
+    .max(12)
+    .transform((all) => all.filter((r, i) => all.findIndex((x) => x.toLowerCase() === r.toLowerCase()) === i));
 
 export const venueInput = z.object({
     id: id.nullable(),
@@ -22,7 +33,16 @@ export const venueInput = z.object({
     address: z.string().trim().max(240).default(""),
     currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default("EUR"),
     footer: z.string().trim().max(240).default(""),
-    ticketPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/).default("T")
+    ticketPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/).default("T"),
+    // Left out by an older screen: the venue keeps what it has.
+    country: z.string().trim().toUpperCase().regex(COUNTRY).optional(),
+    taxRates: z.record(z.enum(TAX_CLASSES), z.number().int().min(0).max(10_000)).optional(),
+    pricesIncludeTax: z.boolean().optional(),
+    cashRoundingCents: z.union([z.literal(0), z.literal(5), z.literal(10), z.literal(50), z.literal(100)]).optional(),
+    freeAfterPaying: z.boolean().optional(),
+    voidReasons: reasonList.optional(),
+    compReasons: reasonList.optional(),
+    discountLimits: limitsSchema.optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 
@@ -50,6 +70,8 @@ export const productInput = z.object({
     description: z.string().trim().max(500).default(""),
     price: cents,
     taxRateBp: z.number().int().min(0).max(10_000),
+    /** The venue's class ("reduced"...) it pays; null keeps the fixed `taxRateBp`. */
+    taxClass: z.enum(TAX_CLASSES).nullable().default(null),
     allergens: z.array(z.enum(ALLERGEN_KEYS)).max(14).default([]),
     sku: z.string().trim().max(64).nullable().default(null).transform((v) => v || null),
     station: z.string().trim().max(40).nullable().default(null).transform((v) => v || null),

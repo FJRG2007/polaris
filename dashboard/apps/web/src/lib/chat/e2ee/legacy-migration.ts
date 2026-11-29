@@ -32,12 +32,11 @@
 
 import { openChannelWhere } from "./encryption-policy";
 import * as core from "@polaris/core";
-import { chatE2eeEnabled } from "./flag";
+import { chatE2eeAccounts, chatE2eeRollout, sealingAllowed } from "./flag";
 import { prisma, Prisma } from "@polaris/db";
 import { conversationAudience } from "@/lib/chat/access";
 import * as content from "@polaris/chat-crypto/message-content";
 import { accountPublicKeys, putHistoryKeys } from "./mls-delivery";
-import { liveRecoveryKeysFor, recoveryRecipient } from "./recovery-keys";
 import { encodeSealedContent, decodeSealedContent, type SealedContent } from "./sealed-chat";
 
 import { LEGACY_EPOCH } from "./mls-history-keys";
@@ -132,34 +131,6 @@ export async function sealToMembers(channelId: string, audience: readonly string
         sealedTo += envelopes.length;
     }
     return sealedTo;
-}
-
-/**
- * Seal `HK` also to the organisation recovery key (`ORK`) of every scope a
- * member with no account key belongs to (recipient `ork:<id>`), so their
- * history survives even if nobody who holds `HK` ever meets them again. An
- * addition to the members' copies, never instead of them: a conversation where
- * nobody has an account key still waits, because sealing it only to an `ORK`
- * would lock its members out until a quorum opened it. How many it sealed to.
- */
-export async function sealToRecoveryKeys(channelId: string, audience: readonly string[], historyKey: Uint8Array, epoch: bigint = LEGACY_EPOCH): Promise<number> {
-    const keyless: string[] = [];
-    for (let at = 0; at < audience.length; at += KEY_PAGE) {
-        const page = audience.slice(at, at + KEY_PAGE);
-        const keyed = new Set((await accountPublicKeys(page)).map((key) => key.userId));
-        keyless.push(...page.filter((userId) => !keyed.has(userId)));
-    }
-    const recoveryKeys = new Map<string, Uint8Array>();
-    for (let at = 0; at < keyless.length; at += KEY_PAGE)
-        for (const key of await liveRecoveryKeysFor(keyless.slice(at, at + KEY_PAGE))) recoveryKeys.set(key.id, key.hpkePublicKey);
-    const envelopes = await Promise.all(
-        [...recoveryKeys].map(async ([id, publicKey]) => {
-            const recipient = recoveryRecipient(id);
-            return { recipient, envelope: await content.sealHistoryKey(publicKey, historyKey, { recipient, conversationId: channelId, epoch }) };
-        })
-    );
-    if (envelopes.length) await putHistoryKeys(channelId, epoch, envelopes);
-    return envelopes.length;
 }
 
 /** Undo an interrupted run: its rows still hold their plain text, so clearing the seal loses nothing. */
@@ -302,10 +273,11 @@ async function verifyRows(channelId: string, historyKey: Uint8Array, signer: Sig
 /**
  * Migrate one conversation (see the header). Answers where it ended: `cut`,
  * `pending` (nobody to seal it to yet), `failed` (a version did not verify or
- * cannot be sealed; it stays plain), or `off` when sealed chat is off.
+ * cannot be sealed; it stays plain), or `off` when sealed chat is off - or,
+ * in a pilot, when the conversation is not one of the chats under test.
  */
 export async function migrateConversation(channelId: string): Promise<MigrationOutcome> {
-    if (!chatE2eeEnabled()) return "off";
+    if (!(await sealingAllowed(channelId))) return "off";
     const state = await prisma.chatMigration.upsert({ where: { channelId }, create: { channelId }, update: {}, select: { state: true } });
     // A cut never goes back: its history key is gone, so nothing could seal under it again.
     if (state.state === "cut") return "cut";
@@ -324,7 +296,6 @@ export async function migrateConversation(channelId: string): Promise<MigrationO
     try {
         // Sealed to the members before anything is sealed under it: a crash in between leaves envelopes, never orphaned rows.
         if (!(await sealToMembers(channelId, audience, historyKey))) return settle("pending", "noAccountKey");
-        await sealToRecoveryKeys(channelId, audience, historyKey);
         const signer = await newSigner();
         await prisma.chatMigration.update({ where: { channelId }, data: { state: "converting", reason: null, signKey: owned(signer.publicKey) } });
 
@@ -376,12 +347,15 @@ export async function backupReady(now = new Date()): Promise<boolean> {
     return Boolean(point);
 }
 
-/** Conversations with plain history the migrator has not cut, a page at a time. */
-async function nextConversations(after: string | null, take: number): Promise<string[]> {
+/**
+ * Conversations with plain history the migrator has not cut, a page at a time;
+ * in a pilot (`scope`), only the chats under test - no other one is read.
+ */
+async function nextConversations(after: string | null, take: number, scope: readonly string[] | null): Promise<string[]> {
     const open = openChannelWhere();
     const rows = await prisma.chatChannel.findMany({
         where: {
-            ...(after ? { id: { gt: after } } : {}),
+            ...(after || scope ? { id: { ...(after ? { gt: after } : {}), ...(scope ? { in: [...scope] } : {}) } } : {}),
             messages: { some: { kind: "text", body: { not: "" }, e2eeCiphertext: null } },
             // A cut conversation's history key is gone; one kept with stragglers is reported, not retried.
             // One rolled back stays plain until an admin migrates it again.
@@ -398,17 +372,21 @@ async function nextConversations(after: string | null, take: number): Promise<st
 /**
  * One pass over every conversation with plain history, one at a time with a
  * pause between them so a busy instance keeps answering. Nothing runs while
- * sealed chat is off or there is no recent backup.
+ * sealed chat is off or held, or there is no recent backup; in a pilot, only
+ * the chats under test are taken.
  */
 export async function runLegacyMigration(options: { pauseMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<Record<MigrationOutcome, number>> {
     const counts: Record<MigrationOutcome, number> = { cut: 0, pending: 0, failed: 0, off: 0 };
-    if (!chatE2eeEnabled()) return counts;
+    if (!(await chatE2eeAccounts())) return counts;
     await purgeRollbackCopies();
+    const rollout = await chatE2eeRollout();
+    const scope = rollout.state === "pilot" ? [...rollout.pilot] : null;
+    if (scope && !scope.length) return counts;
     if (!(await backupReady())) return counts;
     const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     let after: string | null = null;
     for (;;) {
-        const page = await nextConversations(after, 50);
+        const page = await nextConversations(after, 50, scope);
         if (!page.length) return counts;
         for (const channelId of page) {
             try {
@@ -424,14 +402,24 @@ export async function runLegacyMigration(options: { pauseMs?: number; sleep?: (m
     }
 }
 
-/** What the admin line shows: how many conversations with history are cut, and why the rest are not. */
+/**
+ * What the admin line shows: how many conversations with history are cut, and
+ * why the rest are not - in a pilot, counted over the chats under test only.
+ */
 export async function migrationProgress(): Promise<{ cut: number; remaining: number; failed: number; rolledBack: number; waitingOnBackup: boolean }> {
+    const rollout = await chatE2eeRollout();
+    const scope = rollout.state === "pilot" ? [...rollout.pilot] : null;
+    const inScope = scope ? { channelId: { in: scope } } : {};
     const [cut, failed, rolledBack, remaining, ready] = await Promise.all([
-        prisma.chatMigration.count({ where: { state: "cut" } }),
-        prisma.chatMigration.count({ where: { state: "failed" } }),
-        prisma.chatMigration.count({ where: { state: "rolledBack" } }),
+        prisma.chatMigration.count({ where: { state: "cut", ...inScope } }),
+        prisma.chatMigration.count({ where: { state: "failed", ...inScope } }),
+        prisma.chatMigration.count({ where: { state: "rolledBack", ...inScope } }),
         prisma.chatChannel.count({
-            where: { messages: { some: { kind: "text", body: { not: "" }, e2eeCiphertext: null } }, NOT: { migration: { state: "rolledBack" } } }
+            where: {
+                ...(scope ? { id: { in: scope } } : {}),
+                messages: { some: { kind: "text", body: { not: "" }, e2eeCiphertext: null } },
+                NOT: { migration: { state: "rolledBack" } }
+            }
         }),
         backupReady()
     ]);

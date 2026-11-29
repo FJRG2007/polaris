@@ -190,6 +190,11 @@ export async function passwordOpensHashlessAccount(hash: string, password: strin
             select: { userId: true }
         });
         if (!row) return false;
+        // Never for an account with an account key (VULN-0057): the server holds
+        // the OPRF key and the password envelope, so a password it is handed in
+        // the clear is all it needs to open that key. Such an account proves its
+        // password over OPAQUE or not at all.
+        if (await prisma.chatAccountKey.findUnique({ where: { userId: row.userId }, select: { userId: true } })) return false;
         // Re-read through the tag of the account's CURRENT hash, so a record
         // retired by a later password write is never tried.
         const usable = await usableRecord(row.userId, "sign-in");

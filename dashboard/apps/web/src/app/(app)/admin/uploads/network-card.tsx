@@ -22,15 +22,19 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useDisplayFormat } from "@/components/display-format";
 import { findStorageAgainAction, setStorageAddressAction } from "./actions";
 import type { SearchOutcome, WhereaboutsView } from "@/lib/storage-whereabouts/follow";
+import type { SignInState } from "@/lib/storage-alert";
 
 /** What the last look found, in a sentence. */
 function Outcome({
     outcome,
     onUse,
+    onConfirm,
     busy
 }: {
     outcome: SearchOutcome;
     onUse: (address: string) => void;
+    /** "This is my device": remember who answers at the storage's own address. */
+    onConfirm: (address: string) => void;
     busy: boolean;
 }) {
     const t = useTranslations("admin");
@@ -57,13 +61,30 @@ function Outcome({
                 </p>
             );
         case "impostor":
+            // A NAS that renamed itself or was reset reads as somebody else; the
+            // person who knows the box is the one who can say it is theirs.
             return (
-                <p className={settingType.error}>
-                    {t("uploads.network.impostor", {
-                        address: outcome.address,
-                        device: outcome.label ?? outcome.address
-                    })}
-                </p>
+                <div className="flex flex-col items-start gap-2">
+                    <p className={settingType.error}>
+                        {t("uploads.network.impostor", {
+                            address: outcome.address,
+                            device: outcome.label ?? outcome.address
+                        })}
+                    </p>
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        className="max-w-full"
+                        onClick={() => onConfirm(outcome.address)}
+                    >
+                        <span className="truncate">
+                            {t("uploads.network.thisIsMine", {
+                                device: outcome.label ?? outcome.address
+                            })}
+                        </span>
+                    </Button>
+                </div>
             );
         case "gone":
             return (
@@ -117,6 +138,58 @@ function Outcome({
                 </div>
             );
     }
+}
+
+/**
+ * Whether the storage signs in, from the refusal still open on the bell - so it
+ * is on screen right after a restart, before any search has run. The confirm
+ * is offered here too, unless the last search's answer already offers it.
+ */
+function SignInLine({
+    state,
+    address,
+    offerConfirm,
+    onConfirm,
+    busy
+}: {
+    state: SignInState | null;
+    address: string;
+    offerConfirm: boolean;
+    onConfirm: (address: string) => void;
+    busy: boolean;
+}) {
+    const t = useTranslations("admin");
+    if (!state) return <p className={settingType.hint}>{t("uploads.network.signInOk")}</p>;
+    const at = state.address ?? address;
+    const device = state.device ?? at;
+    const sentence =
+        state.cause === "identity"
+            ? t("uploads.network.signInIdentity", { device, address: at })
+            : state.cause === "unverified"
+              ? t("uploads.network.signInUnverified", { device, address: at })
+              : state.cause === "auth"
+              ? t("uploads.network.signInAuth")
+              : t("uploads.network.signInUnreachable", { address: at });
+    return (
+        <div className="flex flex-col items-start gap-2">
+            <p className={settingType.error}>
+                {sentence} <RelativeTime iso={state.at} />
+            </p>
+            {(state.cause === "identity" || state.cause === "unverified") && offerConfirm ? (
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    className="max-w-full"
+                    onClick={() => onConfirm(address)}
+                >
+                    <span className="truncate">
+                        {t("uploads.network.thisIsMine", { device })}
+                    </span>
+                </Button>
+            ) : null}
+        </div>
+    );
 }
 
 function StorageRow({ initial }: { initial: WhereaboutsView }) {
@@ -229,6 +302,14 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
                 </Button>
             </div>
 
+            <SignInLine
+                state={view.signIn}
+                address={view.address}
+                offerConfirm={view.last?.outcome.kind !== "impostor"}
+                busy={busy}
+                onConfirm={(at) => void save(at, true)}
+            />
+
             {searching ? (
                 <p className={settingType.hint}>{t("uploads.network.searching")}</p>
             ) : view.last ? (
@@ -236,6 +317,7 @@ function StorageRow({ initial }: { initial: WhereaboutsView }) {
                     outcome={view.last.outcome}
                     busy={busy}
                     onUse={(next) => void save(next, false)}
+                    onConfirm={(at) => void save(at, true)}
                 />
             ) : null}
 

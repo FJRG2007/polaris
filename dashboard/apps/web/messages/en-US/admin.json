@@ -397,7 +397,7 @@
             "threshold": "Different people",
             "windowDays": "Within days",
             "hours": "Restricted for hours",
-            "autoDownload": "Pictures that load on their own",
+            "autoDownload": "Images that load on their own",
             "autoDownloadHint": "For anybody who has not chosen. Others wait behind a button.",
             "autoDownloadChoice": {
                 "all": "From everyone",
@@ -562,8 +562,8 @@
             "cancel": "Cancel"
         },
         "certificate": {
-            "title": "Trust this device (polaris.local)",
-            "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://polaris.local</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
+            "title": "Trust this device ({name})",
+            "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://{name}</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
             "download": "Download root certificate"
         },
         "duckdns": {
@@ -634,11 +634,22 @@
         },
         "lanSignIn": {
             "title": "Sign in by local IP",
-            "description": "Lets people sign in on this machine's own address on your network, for devices where polaris.local does not open. Only this machine's private addresses are accepted.",
+            "description": "Lets people sign in on this machine's own address on your network, for devices where its .local name does not open. Only this machine's private addresses are accepted.",
             "toggle": "Allow sign-in by local IP",
             "onHint": "Sign-in works on these addresses:",
             "offHint": "Turn it on to sign in on these addresses:",
             "noAddress": "This machine has not reported an address on your network yet. It appears here within a few minutes of starting."
+        },
+        "lanNameCheck": {
+            "title": "Check this device",
+            "description": "Whether this device keeps working on your network when the domain stops answering.",
+            "run": "Check now",
+            "running": "Checking...",
+            "works": "This device reaches {host}. If the domain stops answering, it moves there by itself and stays signed in.",
+            "none": "This Polaris has no local name yet. It gets one once a deploy domain with a Cloudflare token is set up.",
+            "blocked": "This device could not reach {host}. If it is on the same network as Polaris, your router is refusing the name. In the router's DNS settings, do one of these, then check again:",
+            "rebind": "Add {base} as an exception to DNS rebinding protection (also called rebind protection or private domains).",
+            "record": "Or add a local DNS record: name {host}, address {ip}."
         },
         "owner": {
             "title": "Domains of their own",
@@ -988,7 +999,7 @@
         "call": {
             "title": "Call ports",
             "description": "Setting a call up goes through 443 with everything else. The sound does not: it arrives on the two ports below. Most calls need neither forwarded: the call server reaches out first and the reply comes back the way it went. Forward them for the networks where that does not hold.",
-            "checking": "Checked while this page is open: the TCP port is ticked as soon as it answers from outside.",
+            "checking": "Checked while this page is open: the TCP port gets a check mark as soon as it answers from outside.",
             "notAnswering": "The call server is not answering, so nothing here can be checked yet.",
             "unprobeableTitle": "Nothing answers an unsolicited packet on this port, so it cannot be tested from here. Calls do not depend on it: the call server reaches out first, and forwarding it only helps on networks where that does not work",
             "unprobeable": "Cannot be checked",
@@ -1006,13 +1017,14 @@
             "askedAt": "It last asked on {time}.",
             "repairFailed": "That could not be done from here.",
             "restarting": "Restarting...",
-            "repair": "Ask for this network's address again"
+            "repair": "Ask for this network's address again",
+            "otherMachine": "Something answers on the call ports from outside, but not this Polaris: the router sends them to another machine. Point the rules below at {lanIp}."
         },
         "game": {
             "title": "Game server ports",
             "description": "Ports 80 and 443 carry every website Polaris serves and not one game client. Each server below answers on its own port, on its own transport, and nothing above this opens them.",
             "range": "Polaris keeps them inside <tcp>TCP {tcpRange}</tcp> and <udp>UDP {udpRange}</udp>, so forwarding those two ranges covers the servers you have and the ones you have not created yet.",
-            "checking": "Checked while this page is open, on the servers that are running: a port is ticked as soon as it answers from outside, or as soon as somebody joins on it.",
+            "checking": "Checked while this page is open, on the servers that are running: a port gets a check mark as soon as it answers from outside, or as soon as somebody joins on it.",
             "stoppedTitle": "A stopped server answers nothing, so its port cannot be checked from here",
             "stopped": "Checked once it starts",
             "outside": "{count, plural, one {One server answers} other {# servers answer}} outside those ranges - {names} - so {count, plural, one {it keeps} other {they keep}} a rule of their own above. Widening a range does not move a server that is already running; recreating it does."
@@ -1133,7 +1145,7 @@
             "fritzbox": {
                 "signIn": "The FRITZ!Box password on the label or on the card that came with it. There is no user name.",
                 "reserve": {
-                    "action": "open this server with the pencil button and tick \"Always assign this network device the same IPv4 address\""
+                    "action": "open this server with the pencil button and check \"Always assign this network device the same IPv4 address\""
                 },
                 "caution": "It shares ports per device: pick this server, then add one sharing for 80 and one for 443. Turn on the advanced view if the menu is not there."
             },
@@ -1241,7 +1253,7 @@
                 }
             },
             "nokia": {
-                "label": "Nokia (fibre ONT)",
+                "label": "Nokia (fiber ONT)",
                 "signIn": "The user and password on the label underneath the router - on most boxes this is not the WiFi password. If it was changed and is lost, a factory reset is the only way back in.",
                 "forwardEnable": "If the rule has an Enable or Status switch, turn it on - some firmware saves a new rule switched off.",
                 "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
@@ -1272,7 +1284,7 @@
             },
             "linksys": {
                 "signIn": "The user and password on the label underneath the router - on most boxes this is not the WiFi password. If it was changed and is lost, a factory reset is the only way back in.",
-                "forwardEnable": "Tick \"Enabled\" on each rule, then press Apply - Save alone does not put it in force.",
+                "forwardEnable": "Check \"Enabled\" on each rule, then press Apply - Save alone does not put it in force.",
                 "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
                 "reserve": {
                     "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
@@ -1311,7 +1323,7 @@
             },
             "tenda": {
                 "signIn": "The password you set, or `admin` on a router never set up.",
-                "forwardEnable": "Tick \"Enable\" on the rule, then press Apply or OK.",
+                "forwardEnable": "Check \"Enable\" on the rule, then press Apply or OK.",
                 "remotePath": "Look for Remote management, Web access from WAN or Remote administration.",
                 "reserve": {
                     "path": "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
@@ -1684,15 +1696,15 @@
             "descriptionHint": "Shown in an empty chat with the bot.",
             "shortDescription": "Short description",
             "shortDescriptionHint": "Shown on the bot's profile and in shared links.",
-            "picture": "Picture",
+            "picture": "Image",
             "pictureSet": "Set",
             "pictureNone": "None",
             "usePolaris": "Use Polaris branding",
-            "usePolarisHint": "Sets the Polaris name and picture, and descriptions in English and Spanish.",
+            "usePolarisHint": "Sets the Polaris name and photo, and descriptions in English and Spanish.",
             "save": "Save to Telegram",
             "updated": "Changed",
             "offerTitle": "Brand your bot",
-            "offerDescription": "Give the bot the Polaris name and picture on Telegram. You can change them later.",
+            "offerDescription": "Give the bot the Polaris name and photo on Telegram. You can change them later.",
             "done": "Done",
             "retry": "Try again",
             "errors": {
@@ -2338,7 +2350,7 @@
                     },
                     "1": {
                         "label": "Create a client, and register the redirect URI on it",
-                        "help": "Product settings -> Clients -> New client. Policy type Custom with 'User required' ticked, which is what a client that signs a person in needs; leave every feature disabled, since Polaris only reads who authorized. Paste this into its redirect URLs."
+                        "help": "Product settings -> Clients -> New client. Policy type Custom with 'User required' checked, which is what a client that signs a person in needs; leave every feature disabled, since Polaris only reads who authorized. Paste this into its redirect URLs."
                     },
                     "2": {
                         "label": "Create the application and link the client to it",
@@ -2402,7 +2414,7 @@
                 "links": {
                     "0": {
                         "label": "Create an app",
-                        "help": "Copy each value below into the field of the same name - the home page URL goes in Website - and tick Web API where it asks which APIs the app uses."
+                        "help": "Copy each value below into the field of the same name - the home page URL goes in Website - and check Web API where it asks which APIs the app uses."
                     },
                     "1": {
                         "label": "Add the people who will link",
@@ -2440,7 +2452,7 @@
             },
             "tenor": {
                 "summary": "Search GIFs and stickers from the chat composer.",
-                "description": "Adds a GIF and sticker search to the picker in Chat. Without it the picker still works - emoji, the pictures each person has kept, and anything sent by pasting its address - and only the search tab is missing. A chosen GIF is fetched once and stored here like any other attachment, so a conversation never asks Tenor for anything and nobody is told who read what.",
+                "description": "Adds a GIF and sticker search to the picker in Chat. Without it the picker still works - emoji, the images each person has kept, and anything sent by pasting its address - and only the search tab is missing. A chosen GIF is fetched once and stored here like any other attachment, so a conversation never asks Tenor for anything and nobody is told who read what.",
                 "apiKeyLabel": "API key",
                 "apiKeyHelp": "A Google Cloud API key with the Tenor API enabled on its project.",
                 "links": {
@@ -2530,7 +2542,7 @@
                 "links": {
                     "0": {
                         "label": "Create the key",
-                        "help": "Certificates, Identifiers & Profiles > Keys > +, with Apple Push Notifications service (APNs) ticked. Note its Key ID and download the .p8 file."
+                        "help": "Certificates, Identifiers & Profiles > Keys > +, with Apple Push Notifications service (APNs) checked. Note its Key ID and download the .p8 file."
                     },
                     "1": {
                         "label": "Find your Team ID",
@@ -3044,7 +3056,7 @@
         },
         "create": {
             "title": "New role",
-            "description": "A role with nothing ticked is still useful: the account exists and can sign in, but reaches no app.",
+            "description": "A role with nothing checked is still useful: the account exists and can sign in, but reaches no app.",
             "name": "Name",
             "namePlaceholder": "contractor",
             "submit": "Create role",
@@ -3185,7 +3197,8 @@
             },
             "polar": {
                 "use": "Talk to Polar",
-                "spend": "Run Polar on this deployment's keys"
+                "spend": "Run Polar on this deployment's keys",
+                "servers": "Use the models on this deployment's servers"
             },
             "terminal": {
                 "control": "Control your terminals from another device"
@@ -3194,7 +3207,7 @@
                 "topics": "Receive alerts from other systems"
             },
             "hospitality": {
-                "use": "Take orders and use the till",
+                "use": "Take orders and use the register",
                 "manage": "Run the menu, the floor and the reports"
             }
         }
@@ -3360,6 +3373,41 @@
                 "no-manifest": "No signed record exists for this version, or GitHub could not be reached. Versions from before records were published cannot be checked.",
                 "nothing-loaded": "No files of code were found to check."
             }
+        },
+        "chatE2ee": {
+            "title": "End-to-end encrypted chat",
+            "hint": "Try it in a few chats before it reaches everyone. Every other chat stays exactly as it is.",
+            "off": "Off",
+            "pilot": "Test in chosen chats",
+            "pilotTitle": "Test end-to-end encrypted chat?",
+            "pilotBody": "Nothing changes in any chat yet. Open a chat, then its details, and choose Encrypt this chat end-to-end (test). People's devices get ready for encryption the next time they open chat.",
+            "pilotConfirm": "Start testing",
+            "offTitle": "Stop testing end-to-end encrypted chat?",
+            "offBody": "No new chat is encrypted. Chats already encrypted stay encrypted and keep working, since their messages have no plain copy to go back to.",
+            "offConfirm": "Stop testing",
+            "heldNote": "Paused. Chats already encrypted keep working; nothing new is encrypted.",
+            "fixedOn": "On for every chat on this install.",
+            "fixedHeld": "Paused for every chat on this install. Chats already encrypted keep working.",
+            "howToChoose": "To add a chat, open it, then its details, and choose Encrypt this chat end-to-end (test).",
+            "waitingOnBackup": "Earlier messages in these chats are encrypted once a backup of Polaris's database from the last day exists. Until then only new messages are.",
+            "empty": "No chat is being tested yet.",
+            "direct": "Direct or group message",
+            "stateSealed": "Encrypted",
+            "stateWaiting": "Chosen, not encrypted yet",
+            "stateFailed": "Earlier messages could not be encrypted and stay as they were; tried again on the next pass",
+            "stateRolledBack": "Earlier messages put back as they were",
+            "remove": "Remove",
+            "rollBackTitle": "Put this chat's earlier messages back?",
+            "rollBackBody": "Messages encrypted when the chat joined the test get their plain text back from the copy kept for 30 days. Messages written encrypted since then stay encrypted, and new ones keep being encrypted.",
+            "errors": {
+                "notPilot": "Turn on Test in chosen chats first.",
+                "notFound": "That chat no longer exists.",
+                "openChannel": "Public channels are not end-to-end encrypted.",
+                "full": "Up to 50 chats can be tested at once.",
+                "sealedAlready": "This chat is already encrypted, so it stays in the test. Its earlier messages can still be put back from Security in Admin.",
+                "envSet": "Encryption on this install is fixed by an internal flag, so it cannot be changed here.",
+                "failed": "That did not save. Try again."
+            }
         }
     },
     "uploads": {
@@ -3408,7 +3456,7 @@
         },
         "photos": {
             "title": "Profile photos",
-            "intro": "The picture on somebody’s account. Capped at 2 MB and squared by the browser before it is sent, so these stay small wherever they go.",
+            "intro": "The photo on somebody’s account. Capped at 2 MB and squared by the browser before it is sent, so these stay small wherever they go.",
             "hint": "Photos already uploaded stay where they were written; this decides where the next ones go.",
             "gravatar": "Use Gravatar",
             "gravatarHint": "For accounts with no photo of their own, show the one their email address has on Gravatar. Polaris asks for it, not the browser, so no address leaves this server and nobody is told who is looking. Off means initials until somebody uploads a photo."
@@ -3434,7 +3482,7 @@
         },
         "footage": {
             "title": "Camera footage",
-            "intro": "Recordings and the pictures that go with what the cameras notice. A NAS is the right answer if you have one: this is the only thing here that grows whether or not anybody uses it.",
+            "intro": "Recordings and the images that go with what the cameras notice. A NAS is the right answer if you have one: this is the only thing here that grows whether or not anybody uses it.",
             "where": "Where to keep it",
             "hint": "Footage already recorded stays where it was written. A camera can override this on its own settings."
         },
@@ -3459,6 +3507,12 @@
             "followedNoMac": "Moved from {from} to {to}, and Polaris follows it. Reserve {to} for it in your router so it stays there.",
             "gone": "Not at {address} and not anywhere else on the network: it is off or disconnected.",
             "impostor": "A different device answers at {address} ({device}), so its password is not sent there, and it was not found anywhere else on the network.",
+            "thisIsMine": "This is my {device}",
+            "signInOk": "No sign-in problems.",
+            "signInIdentity": "Sign-in refused: {device} answers at {address}, and it is not the device Polaris knows.",
+            "signInUnverified": "Sign-in held: {device} answers at {address}, but Polaris could not check that it is the device it knows.",
+            "signInAuth": "Sign-in refused: it turned down the saved password. Change it in this storage's settings in Drive.",
+            "signInUnreachable": "Sign-in failed: nothing answered at {address}.",
             "unsupported": "It could not be looked for just now. Try again in a moment.",
             "candidates": "Polaris has no record of who this device is, so it cannot tell which of these it is. These SMB servers answer on the network:",
             "unnamed": "No name given",
@@ -3573,7 +3627,7 @@
         },
         "recovery": {
             "title": "Locked out",
-            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. For 7 days they can also ask their administrators to recover their encrypted chats. Make sure you know who is asking.",
+            "hint": "Approving lets them set a new password themselves and signs out everything already on the account. Their encrypted chats open only with their own recovery kit or a device that still has them. Make sure you know who is asking.",
             "verified": "answered their questions",
             "unverified": "nothing verified",
             "asked": "Asked {asked} - expires {expires}",

@@ -6,11 +6,28 @@
  */
 
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { PortableImportMetaUrl } from "./scripts/portable-import-meta.mjs";
 
 const workspaceRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** @polaris/core's source, and an exact alias from each export to its file there
+ *  (`./dist/x.js` -> `src/x.ts`), for the browser build (see `webpack`). */
+const coreRoot = join(workspaceRoot, "packages", "core");
+const coreSourceTest = new RegExp(`${join(coreRoot, "src").replace(/[\\/]/g, "[\\\\/]")}[\\\\/]`);
+const coreSourceAliases = Object.fromEntries(
+    Object.entries(JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8")).exports).flatMap(
+        ([subpath, target]) => {
+            const built = typeof target === "string" ? target : target?.import;
+            const match = typeof built === "string" ? /^\.\/dist\/(.+)\.js$/.exec(built) : null;
+            const source = match ? join(coreRoot, "src", `${match[1]}.ts`) : null;
+            if (!source || !existsSync(source)) return [];
+            return [[`@polaris/core${subpath.slice(1)}$`, source]];
+        }
+    )
+);
 
 /** Every path except a published calendar's embed, a shared analytics link's
  *  embed and Polar's embed, in the matcher syntax Next uses for `headers()`. */
@@ -477,6 +494,18 @@ const nextConfig = {
         // the package is a native build nobody should be compiling to serve a
         // .pptx. Resolved to nothing so the optional require stays optional.
         config.resolve.alias = { ...config.resolve.alias, canvas: false };
+        // @polaris/core's built `dist/index.js` is one 1.5 MB module, and a
+        // module cannot be split between pages: every tab downloaded all of it
+        // (1 MB, 348 KB gzipped) before the sign-in screen could run, whatever
+        // that page used. Browsers get the package's TypeScript source instead,
+        // one module per file, which webpack drops page by page when unused -
+        // the source is pure and imports nothing for its side effects. Every
+        // subpath goes to its source too, so a page importing both `@polaris/core`
+        // and `@polaris/core/launcher` still has one copy of each value.
+        if (!isServer) {
+            Object.assign(config.resolve.alias, coreSourceAliases);
+            config.module.rules.push({ test: coreSourceTest, sideEffects: false });
+        }
         // A bare `import.meta.url` would otherwise ship this machine's absolute
         // path to every browser (scripts/portable-import-meta.mjs), and the
         // postbuild check fails the build if any path still gets through.

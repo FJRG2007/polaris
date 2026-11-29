@@ -53,6 +53,39 @@ impl Locale {
     }
 }
 
+/// A call action's name on the screen's action zone, in English and Spanish
+/// (the plugin page's words, shortened where a column would cut them), or
+/// `None` for anything that is not one.
+pub fn action_name(id: &str) -> Option<(&'static str, &'static str)> {
+    Some(match id {
+        "call.mic" => ("Mute mic", "Silenciar"),
+        "call.deafen" => ("Deafen", "Sin audio"),
+        "call.camera" => ("Camera", "Cámara"),
+        "call.share" => ("Share screen", "Compartir"),
+        "call.hangup" | "call.leave" => ("Hang up", "Colgar"),
+        _ => return None,
+    })
+}
+
+/// The icon drawn beside a call action's name in the action zone; the app's
+/// own actions get one per kind (custom, launcher), the device's its own.
+pub fn action_glyph(id: &str) -> Option<crate::screen::Glyph> {
+    use crate::screen::Glyph;
+    Some(match id {
+        "call.mic" => Glyph::Mic,
+        "call.deafen" => Glyph::Deafen,
+        "call.camera" => Glyph::Camera,
+        "call.share" => Glyph::Share,
+        "call.hangup" | "call.leave" => Glyph::Hangup,
+        other if other.starts_with("custom:") => Glyph::Custom,
+        other if other.starts_with("launcher:") => Glyph::Launch,
+        other => {
+            return crate::device_actions::DeviceAction::parse(other)
+                .map(crate::device_actions::glyph)
+        }
+    })
+}
+
 /// A knob choice's name on the controller's screen, where a column fits nine
 /// characters: the page's own label where it fits, a shorter word where not.
 pub fn screen_name(value: &str) -> (&'static str, &'static str) {
@@ -135,6 +168,10 @@ pub fn plugin_groups() -> Value {
         { "key": "buttons", "label": label("Lit buttons", "Botones iluminados"), "hint": label("What each button does in a Polaris call.", "Lo que hace cada botón en una llamada de Polaris."), "look": "buttons" },
         { "key": "turning", "label": label("How the knobs turn", "Cómo giran las ruedas"), "look": "rows" },
         { "key": "screen", "label": label("Screen", "Pantalla"), "hint": label("What the controller's screen shows with Polaris' driver.", "Lo que muestra la pantalla del controlador con el driver de Polaris."), "look": "rows" },
+        { "key": "look", "label": label("Look", "Aspecto"), "hint": label("Colors and images on the screen, like Stream Control's graphic settings.", "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."), "look": "rows" },
+        { "key": "page2", "label": label("Second page", "Segunda página"), "hint": label("What the buttons and knob presses do after a button set to switch pages. Nothing keeps the first page's.", "Lo que hacen los botones y las ruedas al pulsar tras cambiar de página. Nada mantiene lo de la primera."), "look": "rows" },
+        { "key": "deviceActions", "label": label("Mute and volume actions", "Acciones de silencio y volumen"), "look": "rows" },
+        { "key": "stream", "label": label("OBS Studio or Streamlabs", "OBS Studio o Streamlabs"), "hint": label("For the record, live, scene and source actions.", "Para las acciones de grabar, emitir, escena y fuente."), "look": "rows" },
     ])
 }
 
@@ -197,7 +234,187 @@ pub fn plugin_settings() -> Value {
     list.push(json!({ "kind": "choice", "key": "display", "group": "screen", "label": label("Screen shows", "La pantalla muestra"), "hint": label("With no call or nothing playing it shows the knobs. macOS does not let apps read what is playing.", "Sin llamada o sin nada sonando muestra las ruedas. macOS no deja a las apps leer lo que suena."), "options": options(DISPLAY_CHOICES), "default": "mixer" }));
     list.push(json!({ "kind": "range", "key": "idleAfter", "group": "screen", "label": label("Show this computer's stats after (seconds, 0 = never)", "Mostrar datos del ordenador tras (segundos, 0 = nunca)"), "hint": label("Clock, CPU, memory, disk and Linux network until a control is touched. GPU load is left out: no light way to read it.", "Hora, CPU, memoria, disco y red en Linux hasta tocar un control. Sin carga de GPU: no hay forma ligera de leerla."), "min": 0, "max": 600, "step": 5, "default": 0 }));
     list.push(json!({ "kind": "range", "key": "brightness", "group": "screen", "label": label("Screen brightness", "Brillo de la pantalla"), "min": 10, "max": 100, "step": 5, "default": defaults.brightness }));
+    list.push(json!({ "kind": "choice", "key": "labelSize", "group": "screen", "label": label("Knob name size", "Tamaño del nombre de cada rueda"), "options": [
+        { "value": "small", "label": label("Small", "Pequeño") },
+        { "value": "medium", "label": label("Medium", "Mediano") },
+        { "value": "large", "label": label("Large", "Grande") }
+    ], "default": "medium" }));
+    list.extend(look_settings());
+    list.extend(page_two_settings());
+    list.extend(device_action_settings(&defaults));
+    list.extend(stream_settings());
     Value::Array(list)
+}
+
+/// The knobs `muteSelected` can name, as the page offers them: every set of
+/// two or more knobs, and each one alone.
+pub const MUTE_SELECTED_CHOICES: &[&str] = &[
+    "1", "2", "3", "4", "12", "13", "14", "23", "24", "34", "123", "124", "134", "234", "1234",
+];
+
+fn mute_selected_label(value: &str) -> (String, String) {
+    let knobs: Vec<String> = value.chars().map(String::from).collect();
+    match knobs.as_slice() {
+        [one] => (format!("Knob {one}"), format!("Rueda {one}")),
+        [rest @ .., last] => (
+            format!("Knobs {} and {last}", rest.join(", ")),
+            format!("Ruedas {} y {last}", rest.join(", ")),
+        ),
+        [] => (String::new(), String::new()),
+    }
+}
+
+fn mute_selected_value(chosen: [bool; 4]) -> String {
+    (0..4)
+        .filter(|knob| chosen[*knob])
+        .map(|knob| char::from(b'1' + knob as u8))
+        .collect()
+}
+
+/// Page 2's buttons and knob presses (`device:page` turns to it).
+fn page_two_settings() -> Vec<Value> {
+    let mut list = Vec::new();
+    for index in 1..=4 {
+        list.push(json!({ "kind": "action", "key": format!("page2Button{index}"), "group": "page2", "label": label(&format!("Button {index}"), &format!("Botón {index}")), "default": Value::Null }));
+    }
+    for index in 1..=4 {
+        list.push(json!({ "kind": "action", "key": format!("page2Press{index}"), "group": "page2", "label": label(&format!("Press knob {index}"), &format!("Pulsar rueda {index}")), "default": Value::Null }));
+    }
+    list
+}
+
+fn device_action_settings(defaults: &Settings) -> Vec<Value> {
+    let options: Vec<Value> = MUTE_SELECTED_CHOICES
+        .iter()
+        .map(|value| {
+            let (en, es) = mute_selected_label(value);
+            json!({ "value": value, "label": label(&en, &es) })
+        })
+        .collect();
+    vec![
+        json!({ "kind": "choice", "key": "muteSelected", "group": "deviceActions", "label": label("\"Mute the selected knobs\" mutes", "\"Silenciar las ruedas elegidas\" silencia"), "options": options, "default": mute_selected_value(defaults.mute_selected) }),
+        json!({ "kind": "range", "key": "presetVolume", "group": "deviceActions", "label": label("Preset volume", "Volumen fijado"), "hint": label("What \"to the preset volume\" sets a knob to.", "Lo que pone en una rueda \"al volumen fijado\"."), "min": 0, "max": 100, "step": 5, "default": defaults.preset_volume }),
+    ]
+}
+
+/// The streaming app the `device:stream.*` actions drive, read by the plugin's JavaScript.
+fn stream_settings() -> Vec<Value> {
+    let text = |key: &str,
+                en: &str,
+                es: &str,
+                max: u32,
+                secret: bool,
+                hint: Option<(&str, &str)>| {
+        let mut setting = json!({ "kind": "text", "key": key, "group": "stream", "label": label(en, es), "maxLength": max, "default": "" });
+        if secret {
+            setting["secret"] = json!(true);
+        }
+        if let Some((en, es)) = hint {
+            setting["hint"] = label(en, es);
+        }
+        setting
+    };
+    vec![
+        json!({ "kind": "choice", "key": "streamApp", "group": "stream", "label": label("App", "Aplicación"), "options": [
+            { "value": "obs", "label": label("OBS Studio", "OBS Studio") },
+            { "value": "streamlabs", "label": label("Streamlabs Desktop", "Streamlabs Desktop") }
+        ], "default": "obs" }),
+        text(
+            "streamAddress",
+            "Address on this computer or network",
+            "Dirección en este equipo o la red",
+            120,
+            false,
+            Some((
+                "Empty: this computer, OBS on port 4455, Streamlabs on 59650.",
+                "Vacía: este equipo, OBS en el puerto 4455, Streamlabs en el 59650.",
+            )),
+        ),
+        text(
+            "streamSecret",
+            "Password or API token",
+            "Contraseña o token de la API",
+            200,
+            true,
+            Some((
+                "OBS: Tools > WebSocket Server Settings. Streamlabs: Settings > Remote Control, the API token.",
+                "OBS: Herramientas > Ajustes del servidor WebSocket. Streamlabs: Ajustes > Control remoto, el token.",
+            )),
+        ),
+        text("streamScene1", "Scene 1", "Escena 1", 100, false, None),
+        text("streamScene2", "Scene 2", "Escena 2", 100, false, None),
+        text(
+            "streamSource",
+            "Source to mute",
+            "Fuente que silenciar",
+            100,
+            false,
+            Some((
+                "As OBS or Streamlabs names it, like Mic/Aux.",
+                "Como la llama OBS o Streamlabs, por ejemplo Mic/Aux.",
+            )),
+        ),
+    ]
+}
+
+/// Today's colours as `#rrggbb`, shown by the page while nothing is picked.
+fn default_color(role: usize) -> String {
+    let (red, green, blue) = crate::theme::DEFAULT_COLORS[role];
+    format!("#{red:02x}{green:02x}{blue:02x}")
+}
+
+/// The screen's look (`look_from_plugin`): every value empty or today's by default.
+fn look_settings() -> Vec<Value> {
+    use crate::theme::{BACKGROUND, FILL, KNOB_IMAGE_SIDE, TEXT};
+    let fit = |key: &str, en: &str, es: &str, default: &str| {
+        json!({ "kind": "choice", "key": key, "group": "look", "label": label(en, es), "options": [
+            { "value": "cover", "label": label("Fill the space", "Llenar el espacio") },
+            { "value": "contain", "label": label("Show it whole", "Mostrarla entera") }
+        ], "default": default })
+    };
+    let mut list = vec![
+        json!({ "kind": "color", "key": "backgroundColor", "group": "look", "label": label("Background color", "Color de fondo"), "fallback": default_color(BACKGROUND), "default": "" }),
+        json!({ "kind": "color", "key": "textColor", "group": "look", "label": label("Text color", "Color del texto"), "fallback": default_color(TEXT), "default": "" }),
+        json!({ "kind": "color", "key": "accentColor", "group": "look", "label": label("Volume bar color", "Color de la barra de volumen"), "fallback": default_color(FILL), "default": "" }),
+        json!({ "kind": "image", "key": "backgroundImage", "group": "look", "label": label("Background image", "Imagen de fondo"), "hint": label("Drawn behind everything at 480 x 272, like Stream Control's background.", "Se dibuja detrás de todo a 480 x 272, como el fondo de Stream Control."), "width": crate::display::WIDTH, "height": crate::display::HEIGHT, "default": "" }),
+        fit(
+            "backgroundFit",
+            "Background image fit",
+            "Ajuste de la imagen de fondo",
+            "cover",
+        ),
+    ];
+    for knob in 1..=4 {
+        list.push(json!({ "kind": "image", "key": format!("knob{knob}Image"), "group": "look", "label": label(&format!("Knob {knob} icon"), &format!("Icono de la rueda {knob}")), "width": KNOB_IMAGE_SIDE, "height": KNOB_IMAGE_SIDE, "default": "" }));
+    }
+    for knob in 1..=4 {
+        list.push(json!({ "kind": "image", "key": format!("knob{knob}OffImage"), "group": "look", "label": label(&format!("Knob {knob} icon while muted"), &format!("Icono de la rueda {knob} silenciada")), "width": KNOB_IMAGE_SIDE, "height": KNOB_IMAGE_SIDE, "default": "" }));
+    }
+    for knob in 1..=4 {
+        list.push(json!({ "kind": "text", "key": format!("knob{knob}Name"), "group": "look", "label": label(&format!("Knob {knob} name"), &format!("Nombre de la rueda {knob}")), "hint": label("Up to 10 characters. Empty shows what it follows.", "Hasta 10 caracteres. Vacío muestra lo que sigue."), "maxLength": crate::settings::MAX_KNOB_NAME, "default": "" }));
+    }
+    list.push(json!({ "kind": "choice", "key": "barFill", "group": "look", "label": label("Volume bars", "Barras de volumen"), "options": [
+        { "value": "solid", "label": label("Solid", "Sólidas") },
+        { "value": "gradient", "label": label("Gradient, bar color to red", "Degradado, del color de la barra al rojo") }
+    ], "default": "solid" }));
+    list.push(fit(
+        "knobImageFit",
+        "Knob icon fit",
+        "Ajuste de los iconos",
+        "contain",
+    ));
+    list.push(json!({ "kind": "choice", "key": "actionZoneStyle", "group": "look", "label": label("Button names", "Nombres de los botones"), "options": [
+        { "value": "plain", "label": label("Plain", "Sencillos") },
+        { "value": "boxed", "label": label("On tiles", "En recuadros") },
+        { "value": "bar", "label": label("Under a line", "Bajo una línea") }
+    ], "default": "plain" }));
+    list.push(json!({ "kind": "choice", "key": "meterStyle", "group": "look", "label": label("Level meters", "Medidores de nivel"), "hint": label("What each channel plays now, beside its volume.", "Lo que suena en cada canal, junto a su volumen."), "options": [
+        { "value": "bar", "label": label("Bar", "Barra") },
+        { "value": "segments", "label": label("Segments", "Segmentos") },
+        { "value": "peak", "label": label("Bar with peak", "Barra con pico") },
+        { "value": "off", "label": label("None", "Ninguno") }
+    ], "default": "bar" }));
+    list
 }
 
 fn number(values: &Map<String, Value>, key: &str) -> Option<u8> {
@@ -271,7 +488,70 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
         // layout (`Settings::from_json`).
         pages: Vec::new(),
         profiles: Vec::new(),
+        look: look_from_plugin(values),
+        knob_names: std::array::from_fn(|knob| {
+            values
+                .get(&format!("knob{}Name", knob + 1))
+                .and_then(Value::as_str)
+                .map(crate::settings::knob_name)
+                .unwrap_or_default()
+        }),
+        buttons2: std::array::from_fn(|index| {
+            action_value(values, &format!("page2Button{}", index + 1))
+        }),
+        knob_press2: std::array::from_fn(|index| {
+            action_value(values, &format!("page2Press{}", index + 1))
+        }),
+        mute_selected: values
+            .get("muteSelected")
+            .and_then(Value::as_str)
+            .filter(|value| MUTE_SELECTED_CHOICES.contains(value))
+            .map(|value| std::array::from_fn(|knob| value.contains(char::from(b'1' + knob as u8))))
+            .unwrap_or(defaults.mute_selected),
+        preset_volume: number(values, "presetVolume")
+            .unwrap_or(defaults.preset_volume)
+            .min(100),
     }
+}
+
+/// A stored action id, or none when it is missing, empty or too long.
+fn action_value(values: &Map<String, Value>, key: &str) -> String {
+    match values.get(key) {
+        Some(Value::String(id)) if id.len() <= 64 => id.clone(),
+        _ => String::new(),
+    }
+}
+
+/// The screen's look from its flat values (`backgroundColor`, `textColor`,
+/// `accentColor`, `labelSize`, `backgroundImage`, `backgroundFit`,
+/// `knob1Image`..`knob4Image`, `knobImageFit`); anything missing or that
+/// does not read keeps today's look.
+pub fn look_from_plugin(values: &Map<String, Value>) -> crate::theme::Look {
+    use crate::theme::{ActionZone, Fit, LabelSize, Look, MeterStyle};
+    let text = |key: &str| {
+        values
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let defaults = Look::default();
+    Look {
+        background_color: text("backgroundColor"),
+        text_color: text("textColor"),
+        accent_color: text("accentColor"),
+        label_size: LabelSize::from_value(&text("labelSize")).unwrap_or(defaults.label_size),
+        background_image: text("backgroundImage"),
+        background_fit: Fit::from_value(&text("backgroundFit")).unwrap_or(defaults.background_fit),
+        knob_images: std::array::from_fn(|knob| text(&format!("knob{}Image", knob + 1))),
+        knob_image_fit: Fit::from_value(&text("knobImageFit")).unwrap_or(defaults.knob_image_fit),
+        knob_off_images: std::array::from_fn(|knob| text(&format!("knob{}OffImage", knob + 1))),
+        bar_fill: crate::theme::BarFill::from_value(&text("barFill")).unwrap_or(defaults.bar_fill),
+        action_zone: ActionZone::from_value(&text("actionZoneStyle"))
+            .unwrap_or(defaults.action_zone),
+        meter_style: MeterStyle::from_value(&text("meterStyle")).unwrap_or(defaults.meter_style),
+    }
+    .clamped()
 }
 
 #[cfg(test)]

@@ -133,6 +133,35 @@ pub struct Settings {
     /// Control (`clients/desktop/src/main/plugins/hercules-official.ts`, `Layout`).
     pub pages: Vec<Page>,
     pub profiles: Vec<Profile>,
+    /// How the screen looks; every value defaults to today's page.
+    pub look: crate::theme::Look,
+    /// A name typed for each knob, at most [`MAX_KNOB_NAME`] characters; empty
+    /// shows what it follows.
+    pub knob_names: [String; 4],
+    /// The second page's buttons and knob presses (`device:page` turns to it).
+    pub buttons2: [ActionId; 4],
+    pub knob_press2: [ActionId; 4],
+    /// The knobs `device:muteSelected` mutes.
+    pub mute_selected: [bool; 4],
+    /// The volume `device:presetN` sets, 0-100.
+    pub preset_volume: u8,
+}
+
+/// The longest knob name, as Stream Control's track name.
+pub const MAX_KNOB_NAME: usize = 10;
+
+/// A typed knob name kept to what the screen draws: no control characters,
+/// trimmed, at most [`MAX_KNOB_NAME`] characters.
+pub fn knob_name(text: &str) -> String {
+    let name: String = text
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(MAX_KNOB_NAME)
+        .collect();
+    name.trim_end().to_owned()
 }
 
 impl Default for Settings {
@@ -147,6 +176,12 @@ impl Default for Settings {
             brightness: 80,
             pages: Vec::new(),
             profiles: Vec::new(),
+            look: crate::theme::Look::default(),
+            knob_names: Default::default(),
+            buttons2: Default::default(),
+            knob_press2: Default::default(),
+            mute_selected: [true, true, false, false],
+            preset_volume: 50,
         }
     }
 }
@@ -188,6 +223,17 @@ impl Settings {
             .retain(|profile| usize::from(profile.page) < settings.pages.len().max(1));
         settings.tuning = settings.tuning.clamped();
         settings.brightness = settings.brightness.clamp(10, 100);
+        set(&mut settings.look, stored.get("look"));
+        settings.look = settings.look.clone().clamped();
+        each(&mut settings.knob_names, stored.get("knobNames"));
+        for name in settings.knob_names.iter_mut() {
+            *name = knob_name(name);
+        }
+        each(&mut settings.buttons2, stored.get("buttons2"));
+        each(&mut settings.knob_press2, stored.get("knobPress2"));
+        each(&mut settings.mute_selected, stored.get("muteSelected"));
+        set(&mut settings.preset_volume, stored.get("presetVolume"));
+        settings.preset_volume = settings.preset_volume.min(100);
         settings
     }
 }

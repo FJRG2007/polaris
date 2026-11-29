@@ -113,7 +113,7 @@
     },
     "deviceCache": {
         "title": "This device",
-        "body": "{surface, select, app {Polaris keeps a few things in this app so screens open faster - pictures, how loud each person is in a call, playback speed. Clear them if something looks out of date and a reload has not fixed it. Your other devices are not affected, and you stay signed in.} other {Polaris keeps a few things in this browser so screens open faster - pictures, how loud each person is in a call, playback speed. Clear them if something looks out of date and a reload has not fixed it. Your other devices are not affected, and you stay signed in.}}",
+        "body": "{surface, select, app {Polaris keeps a few things in this app so screens open faster - images, how loud each person is in a call, playback speed. Clear them if something looks out of date and a reload has not fixed it. Your other devices are not affected, and you stay signed in.} other {Polaris keeps a few things in this browser so screens open faster - images, how loud each person is in a call, playback speed. Clear them if something looks out of date and a reload has not fixed it. Your other devices are not affected, and you stay signed in.}}",
         "clear": "Clear cached data",
         "clearing": "Clearing"
     },
@@ -391,7 +391,7 @@
             "endOfDay": "Works through the end of the chosen day.",
             "permissions": {
                 "title": "Permissions",
-                "hint": "A key can never do more than you can, whatever is ticked here."
+                "hint": "A key can never do more than you can, whatever is checked here."
             },
             "where": {
                 "title": "Where it may be used",
@@ -439,7 +439,13 @@
                 "family": "Family",
                 "administration": "Administration",
                 "polar": "Polar",
-                "terminal": "Terminal"
+                "terminal": "Terminal",
+                "automations": "Automations",
+                "translate": "Translate",
+                "statusPages": "Status pages",
+                "hospitality": "Hospitality",
+                "games": "Games",
+                "databases": "Databases"
             },
             "levelOf": "Access to {group}",
             "level": {
@@ -971,11 +977,11 @@
             "closed": "Nothing is opened until you press it, and it closes when you leave this screen.",
             "inCall": "This is the camera your call is sending, background and all.",
             "background": "Background",
-            "pictures": "Pictures",
-            "changePicture": "Change your picture",
-            "ownPicture": "Use a picture of your own",
-            "pictureStays": "{surface, select, app {A picture of your own stays in this app and is sent nowhere.} other {A picture of your own stays in this browser and is sent nowhere.}}",
-            "pictureFailed": "Polaris could not use that picture.",
+            "pictures": "Images",
+            "changePicture": "Change your image",
+            "ownPicture": "Use an image of your own",
+            "pictureStays": "{surface, select, app {An image of your own stays in this app and is sent nowhere.} other {An image of your own stays in this browser and is sent nowhere.}}",
+            "pictureFailed": "Polaris could not use that image.",
             "starting": "Starting. The first one on a machine downloads the model.",
             "failed": "It could not start, so nothing is applied to your camera: {problem}",
             "running": "Running. This is what a call sends."
@@ -1228,20 +1234,20 @@
         "errors": {
             "notSaved": "Could not save that",
             "unreachable": "Could not reach the server",
-            "reopen": "Could not open that picture again",
-            "animated": "A moving picture cannot be reframed - replace it to change how it sits"
+            "reopen": "Could not open that image again",
+            "animated": "A moving image cannot be reframed - replace it to change how it sits"
         },
         "reframe": "Reframe",
         "reframeNote": "Move and scale what is already there",
         "replace": "Replace",
         "upload": "Upload {kind, select, banner {banner} other {photo}}",
-        "uploadNote": "Choose a picture from this device - a GIF keeps moving",
+        "uploadNote": "Choose an image from this device - a GIF keeps moving",
         "remove": "Remove",
         "removeNote": "Go back to the default {kind, select, banner {banner} other {photo}}",
         "edit": "Edit {kind, select, banner {banner} other {photo}}",
         "title": "{kind, select, banner {Banner} other {Photo}}",
         "cardTitle": "Photo and banner",
-        "personHint": "How your profile looks to everybody else. Without a photo, Polaris uses the picture your email address has on Gravatar and your initials if it has none; without a banner, a color taken from your photo.",
+        "personHint": "How your profile looks to everybody else. Without a photo, Polaris uses the photo your email address has on Gravatar and your initials if it has none; without a banner, a color taken from your photo.",
         "orgHint": "How this organization looks wherever it appears - the switcher, its people's rosters, and its own page. Without a photo, Polaris draws its initials; without a banner, a color taken from the photo."
     },
     "appearance": {
@@ -1254,7 +1260,7 @@
         "clearAll": "Clear it all",
         "banner": {
             "label": "Banner",
-            "hint": "The band across the top of your profile, under your banner picture.",
+            "hint": "The band across the top of your profile, under your banner image.",
             "fromPhoto": "From your photo",
             "oneColour": "One color",
             "twoColours": "Two colors",
@@ -1264,7 +1270,7 @@
         },
         "decoration": {
             "label": "Avatar decoration",
-            "hint": "Drawn on your picture wherever you're introduced - your profile, messages, member lists - not in pickers or tables. Every one of them is free.",
+            "hint": "Drawn on your photo wherever you're introduced - your profile, messages, member lists - not in pickers or tables. Every one of them is free.",
             "moves": "Moves"
         },
         "nameplate": {
@@ -1350,13 +1356,13 @@
     "companies": {
         "title": "Where you work",
         "seePage": "See your page",
-        "description": "Who sees any of this is one setting on your privacy screen. Nothing here is shown until you tick it.",
-        "organizations": "Organizations here. These carry a tick on your page: Polaris holds the roster and you are on it.",
+        "description": "Who sees any of this is one setting on your privacy screen. Nothing here is shown until you check it.",
+        "organizations": "Organizations here. These carry a check mark on your page: Polaris holds the roster and you are on it.",
         "elsewhere": "Somewhere else",
         "addAnother": "Add another",
         "company": "Company {number}",
         "remove": "Remove {name}",
-        "typedHint": "Drawn without a tick, because Polaris knows nothing about these beyond that you typed them."
+        "typedHint": "Drawn without a check mark, because Polaris knows nothing about these beyond that you typed them."
     },
     "emails": {
         "title": "Email addresses",
@@ -1598,7 +1604,7 @@
             "unreachable": "Could not reach {name}. Try again in a moment.",
             "noDeployments": "No deployments found. Type their names to add them.",
             "badPaste": "That isn't the address DigitalOcean returned to. Sign in again.",
-            "denied": "The sign-in was cancelled.",
+            "denied": "The sign-in was canceled.",
             "gone": "That sign-in has expired. Start again.",
             "invalid": "Some details are missing or not valid."
         }
@@ -1753,6 +1759,14 @@
             "description": "Polaris on your computer, for Windows, macOS and Linux. Deploy from your own machine and keep an eye on your services in their own window.",
             "antivirus": "Antivirus blocking it?"
         },
+        "terminal": {
+            "title": "Polaris Terminal",
+            "description": "A terminal for Windows, macOS and Linux. Sign it in to this Polaris and reach its sessions from your other devices, even behind a home router.",
+            "app": "Installers",
+            "signIn": "Sign in",
+            "signInHint": "In Polaris Terminal, open Settings > Account, enter this address and press Sign in. You approve it here, or in the desktop app if it is open.",
+            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet."
+        },
         "cards": {
             "install": "Install",
             "installIn": "Install in {name}"
@@ -1812,6 +1826,11 @@
                     "open": "Open {file} from your browser's download list.",
                     "install": "Follow the installer until it says it is done.",
                     "use": "Start Polaris and sign in to your server."
+                },
+                "terminal": {
+                    "open": "Open {file} from your browser's download list.",
+                    "install": "Follow the installer until it says it is done.",
+                    "use": "Start Polaris Terminal and sign in from Settings > Account."
                 }
             }
         },
@@ -1875,7 +1894,7 @@
                     "before": "Before you start, on the TV: open {about} and press OK on {press} {presses} times, then in {developer} turn on {switches}.",
                     "carriesOn": "The install carries on by itself once it is on.",
                     "pairing": "If the TV only offers Wireless debugging, turn it on and press Install: this window then asks for its code.",
-                    "prompt": "On the TV, choose Allow. Tick Always allow from this computer so it does not ask again.",
+                    "prompt": "On the TV, choose Allow. Check Always allow from this computer so it does not ask again.",
                     "list": "{items} and {last}",
                     "stop": "Stop"
                 },
@@ -2457,6 +2476,106 @@
                 "vllm": "vLLM",
                 "llamacpp": "llama.cpp"
             }
+        },
+        "install": {
+            "title": "Install models",
+            "update": "Update Polaris Desktop on this computer to install models from here.",
+            "invalid": "That step is not available for this model.",
+            "measuring": "Checking this computer's memory and graphics card...",
+            "memory": "{size} memory",
+            "gpu": "{name} ({size})",
+            "noGpu": "No usable GPU",
+            "disk": "{size} free",
+            "runtime": {
+                "none": "Ollama is installed with the first model.",
+                "ready": "Ollama {version} is running.",
+                "stopped": "Ollama {version} is installed, not running.",
+                "own": "Using the Ollama already on this computer.",
+                "removing": "Removing Ollama...",
+                "remove": "Remove Ollama",
+                "removeHint": "Ollama and the models Polaris downloaded are deleted from this computer."
+            },
+            "steps": {
+                "download": "Downloading Ollama...",
+                "verify": "Checking the download...",
+                "install": "Installing Ollama...",
+                "pull": "Downloading...",
+                "paused": "Paused.",
+                "failed": "Failed.",
+                "done": "Done."
+            },
+            "failures": {
+                "offline": "The download stopped. Check this computer's connection and try again.",
+                "checksum": "The download arrived damaged. Try again.",
+                "disk": "Not enough free disk on this computer.",
+                "unsupported": "Ollama does not run on this computer's system.",
+                "blocked": "Something on this computer blocked the install, such as an antivirus.",
+                "install": "Ollama did not start on this computer. Try again.",
+                "registry": "The model library did not answer. Try again later.",
+                "not-found": "This model is no longer published."
+            },
+            "fit": {
+                "fits": "Runs well",
+                "slow": "Runs slowly",
+                "no": "Too large"
+            },
+            "placement": {
+                "gpu": "On the GPU",
+                "split": "GPU and CPU",
+                "cpu": "On the CPU"
+            },
+            "uses": {
+                "chat": "Chat",
+                "code": "Code",
+                "reasoning": "Reasoning",
+                "vision": "Images"
+            },
+            "tools": "Uses tools",
+            "speed": "about {rate} tokens/s",
+            "params": "{count}B parameters",
+            "download": "{size} download",
+            "tooLarge": "Too large for this computer's memory.",
+            "install": "Install",
+            "resume": "Resume",
+            "retry": "Try again",
+            "use": "Use in Polar",
+            "pause": "Pause {name}",
+            "cancel": "Cancel {name}",
+            "remove": "Delete {name}",
+            "keep": "Keep",
+            "delete": "Delete",
+            "installed": "Installed",
+            "paused": "Paused",
+            "starting": "Starting...",
+            "showAll": "Show all {count} models",
+            "showFitting": "Only what runs here",
+            "server": {
+                "measuring": "Checking this server's memory and graphics card...",
+                "tooLarge": "Too large for this server's memory.",
+                "turnOn": "Turn on",
+                "runtime": {
+                    "none": "The model server is off. Turn it on to download models here.",
+                    "remove": "Remove model server",
+                    "removeHint": "The model server and its models are deleted from this server."
+                },
+                "failures": {
+                    "offline": "The download stopped. Check this server's connection and try again.",
+                    "disk": "Not enough free disk on this server.",
+                    "unsupported": "Ollama does not run on this server's system.",
+                    "blocked": "Something on this server blocked the install.",
+                    "install": "The model server did not start on this server. Try again."
+                },
+                "errors": {
+                    "gone": "This server is no longer connected.",
+                    "public": "This server's address is public, and the model server has no sign-in, so it was not turned on. Polaris needs a private address for it.",
+                    "unknown": "Polaris does not know this machine's address yet. Try again in a minute.",
+                    "swarm": "This server runs services as a swarm stack, which would publish the model server on every address. It was not turned on.",
+                    "exists": "The model server is already on.",
+                    "absent": "Turn on the model server first.",
+                    "disk": "Not enough free disk on this server.",
+                    "unreachable": "The model server is not answering. Try again in a moment."
+                }
+            }
         }
     },
     "openInApp": {
@@ -2532,7 +2651,7 @@
         "card": {
             "install": "Install",
             "update": "Update to {version}",
-            "open": "Configure",
+            "open": "Open",
             "installing": "Installing {percent}%",
             "preparing": "Installing",
             "updating": "Updating",
@@ -2683,7 +2802,12 @@
             "share": "Share your screen",
             "hangup": "Hang up",
             "leave": "Hang up",
-            "missing": "Action not found"
+            "missing": "Action not found",
+            "source": {
+                "device": "On the device",
+                "custom": "Custom",
+                "launcher": "Launcher"
+            }
         },
         "update": {
             "title": "Update {name} to {version}?",
@@ -2742,7 +2866,7 @@
             },
             "cancel": "Cancel",
             "failure": {
-                "uninstallerRefused": "Polaris does not recognise that uninstaller, so nothing was changed.",
+                "uninstallerRefused": "Polaris does not recognize that uninstaller, so nothing was changed.",
                 "nothingToUninstall": "The official app is not installed anymore.",
                 "stopProcess": "The official app could not be closed. Close it and try again.",
                 "removeAutostart": "It could not be taken out of start-up. Try again.",
@@ -2838,6 +2962,40 @@
                 "title": "Delete \"{name}\"?",
                 "hint": "Buttons that run it will do nothing.",
                 "confirm": "Delete"
+            }
+        },
+        "replica": {
+            "library": "Actions",
+            "libraryHint": "Drag one onto a knob or button, or select a control and press one.",
+            "find": "Find an action",
+            "volume": "Volume",
+            "call": "In a call",
+            "device": "On the device",
+            "more": "More actions",
+            "noMatch": "No action matches.",
+            "press": "Press",
+            "swap": "Swap with",
+            "holds": "{name}: {value}"
+        },
+        "look": {
+            "choose": "Choose image",
+            "replace": "Replace",
+            "remove": "Remove image",
+            "defaultColor": "Default color",
+            "useDefault": "Use the default color",
+            "unreadable": "That image could not be read",
+            "preview": "Preview of the device's screen",
+            "icons": "Icons",
+            "findIcon": "Find an icon",
+            "noIcon": "No icon matches",
+            "iconColor": "Icon color",
+            "iconFor": "Icon for {name}",
+            "category": {
+                "audio": "Audio",
+                "calls": "Calls",
+                "media": "Media",
+                "apps": "Apps",
+                "system": "System"
             }
         }
     }
