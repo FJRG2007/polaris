@@ -278,7 +278,8 @@
         "voidReason": "Say why: the kitchen already has part of this order.",
         "lineReason": "Say why: the kitchen already has this item.",
         "removeSent": "Remove {name}",
-        "removeSentHint": "The kitchen already has it. A manager approves taking it off."
+        "removeSentHint": "The kitchen already has it. A manager approves taking it off.",
+        "soldOutNamed": "{name} is sold out. Take it off and send again."
     },
     "kitchen": {
         "station": "Station",
@@ -332,7 +333,18 @@
         "offlineRefused": "Refused when back online ({count})",
         "drop": "Drop to safe",
         "drops": "Drops to safe ({count})",
-        "tipsNobody": "Not named"
+        "tipsNobody": "Not named",
+        "carried": "Open checks passed on ({count})",
+        "zCopy": "Copy",
+        "zOpened": "Opened",
+        "zClosed": "Closed",
+        "zPrinted": "Z report printed.",
+        "zNotPrinted": "Z report not printed.",
+        "zPrintAgain": "Print again",
+        "openWarnTitle": "Checks still open",
+        "openWarnBody": "{count} open checks ({due}) pass to the next shift. They are not in this Z.",
+        "closeAnyway": "Close anyway",
+        "goBack": "Go back"
     },
     "pay": {
         "title": "Pay {amount}",

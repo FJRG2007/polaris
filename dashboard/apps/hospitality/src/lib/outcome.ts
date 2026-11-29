@@ -27,7 +27,7 @@ export type Outcome<T> =
 export type HospitalityPermission = "hospitality.use" | "hospitality.manage";
 
 export class HospitalityRefusal extends Error {
-    constructor(readonly key: HospitalityKey) {
+    constructor(readonly key: HospitalityKey, readonly values?: Record<string, string | number>) {
         super(key);
     }
 }
@@ -48,7 +48,7 @@ export async function outcome<T extends object>(
         return { ok: true, ...(await work(await actorFor(permission, capability))) };
     } catch (caught) {
         if (caught instanceof HospitalityRefusal) {
-            return { ok: false, error: (await hospitalityT())(caught.key) };
+            return { ok: false, error: (await hospitalityT())(caught.key, caught.values) };
         }
         if (caught instanceof Error && /NEXT_(REDIRECT|NOT_FOUND)/.test(caught.message)) throw caught;
         console.error("polaris: a hospitality action failed:", caught);

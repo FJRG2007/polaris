@@ -114,3 +114,5 @@ Security findings are not kept here; they live in
 | BUG-0112 | The kitchen ticket cuts off allergies and mixes courses | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/kitchen-screen.tsx | 2026-11-29 |
 | BUG-0113 | Hospitality Spanish copy without accents | Hospitality | Fixed, watching | dashboard/apps/hospitality/messages/es-ES/hospitality.json | 2026-11-29 |
 | BUG-0114 | Hospitality targets are 28-32 px unless the screen reports a touch pointer | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-29 |
+| BUG-0115 | Closing the till prints no Z and says nothing about open checks | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/lib/till.ts | 2026-11-29 |
+| BUG-0116 | An item sold out while in the round loses the whole round | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |

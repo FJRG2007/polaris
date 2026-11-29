@@ -41,7 +41,7 @@ import { ArrowLeft, ArrowRightLeft, Ban, BellRing, Euro, PackageCheck, ShoppingB
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceView, TableView } from "../lib/orders";
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
-import { sendOrQueue, useOfflineQueue } from "./offline";
+import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
 
 const COURSES = COURSE_KEYS;
@@ -347,6 +347,8 @@ function OrderPanel(props: {
     const allergies = chosenAllergies ?? props.order?.allergies ?? [];
     const storedAllergies = (props.order?.allergies ?? []).join(",");
     useEffect(() => setChosenAllergies((c) => (c && c.join(",") === storedAllergies ? null : c)), [storedAllergies]);
+    // Sold out since it went on the screen (86'd on another device): marked on the round, refused before it is sent.
+    const soldOut = useMemo(() => new Set(props.menu.products.filter((p) => !p.available).map((p) => p.id)), [props.menu.products]);
     const containsOf = useMemo(() => new Map(props.menu.products.map((p) => [p.id, p.allergens])), [props.menu.products]);
     const clashOf = (productId: string | null) => allergenClash((productId && containsOf.get(productId)) || [], allergies);
     const saveAllergies = (next: Allergen[]) => {
@@ -415,6 +417,8 @@ function OrderPanel(props: {
      */
     const send = async () => {
         if (sending || (drafts.length === 0 && !firesSomething)) return;
+        const gone = drafts.find((d) => soldOut.has(d.product.id));
+        if (gone) return toast.show({ title: t("orders.soldOutNamed", { name: gone.product.name }) });
         setSending(true);
         try {
             const orderId = props.order?.id ?? props.takeaway ?? crypto.randomUUID();
@@ -433,7 +437,8 @@ function OrderPanel(props: {
                 { id: `send:${crypto.randomUUID()}`, kind: "send", payload: { orderId, course: null, hold: true } }
             ];
             const result = await queue.submit(ops);
-            setDrafts([]);
+            // Refused (an item ran out while it was on the screen): the round stays, to take that one off and send again.
+            if (!refusedAny(result, ops.filter((op) => op.kind !== "send").map((op) => op.id))) setDrafts([]);
             if (result.left > 0) toast.show({ title: t("offline.queued") });
             else if (result.refused.length === 0) toast.show({ title: t("order.sent") });
         } catch (caught) {
@@ -736,6 +741,7 @@ function OrderPanel(props: {
                         <button type="button" className="flex min-w-0 flex-1 text-start" aria-label={t("order.change", { name: d.product.name })} onClick={() => setPicking({ product: d.product, draft: d })}>
                             <LineName name={d.product.name} extras={[...draftModifiers(d).map((m) => m.name), d.note]} clash={allergenClash(d.product.allergens, allergies)} />
                         </button>
+                        {soldOut.has(d.product.id) ? <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-xs font-semibold text-destructive">{t("menu.soldOut")}</span> : null}
                         {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
                         <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>
                         <span className="w-20 shrink-0 text-end tabular-nums">{money(lineTotal({ unitPrice: d.product.price, quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: draftModifiers(d) }))}</span>

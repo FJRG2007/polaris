@@ -278,7 +278,8 @@
         "voidReason": "Di el motivo: cocina ya tiene parte de este pedido.",
         "lineReason": "Di por qué: la cocina ya tiene este producto.",
         "removeSent": "Quitar {name}",
-        "removeSentHint": "Cocina ya lo tiene. Un encargado aprueba quitarlo."
+        "removeSentHint": "Cocina ya lo tiene. Un encargado aprueba quitarlo.",
+        "soldOutNamed": "{name} está agotado. Quítalo y envía de nuevo."
     },
     "kitchen": {
         "station": "Puesto",
@@ -332,7 +333,18 @@
         "offlineRefused": "Rechazado al volver la red ({count})",
         "drop": "A caja fuerte",
         "drops": "A caja fuerte ({count})",
-        "tipsNobody": "Sin nombre"
+        "tipsNobody": "Sin nombre",
+        "carried": "Cuentas abiertas que pasan ({count})",
+        "zCopy": "Copia",
+        "zOpened": "Abierta",
+        "zClosed": "Cerrada",
+        "zPrinted": "Informe Z impreso.",
+        "zNotPrinted": "Informe Z sin imprimir.",
+        "zPrintAgain": "Reimprimir",
+        "openWarnTitle": "Cuentas abiertas",
+        "openWarnBody": "{count} cuentas abiertas ({due}) pasan al siguiente turno. No entran en esta Z.",
+        "closeAnyway": "Cerrar igual",
+        "goBack": "Volver"
     },
     "pay": {
         "title": "Cobrar {amount}",
