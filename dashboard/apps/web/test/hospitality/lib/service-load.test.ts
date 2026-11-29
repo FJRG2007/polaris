@@ -10,7 +10,8 @@ const db = vi.hoisted(() => ({
     started: [] as string[],
     venues: [{ id: "v-1" }] as Array<{ id: string }>,
     gate: null as null | Promise<void>,
-    open: () => undefined as void
+    open: () => undefined as void,
+    shift: null as null | { id: string }
 }));
 
 /** Every query records that it started, then waits on one gate. */
@@ -32,7 +33,8 @@ vi.mock("@polaris/db", () => ({
         hospitalityOrderLine: { groupBy: query("sales", () => []) },
         hospitalityRoom: { findMany: query("rooms", () => []) },
         hospitalityOrder: { findMany: query("orders", () => []) },
-        hospitalityReservation: { findMany: query("bookings", () => []) }
+        hospitalityReservation: { findMany: query("bookings", () => []) },
+        hospitalityShift: { findFirst: query("shift", () => db.shift) }
     }
 }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
@@ -40,14 +42,15 @@ vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChan
 const { readServiceScreen } = await import("@polaris-app/hospitality/src/lib/service-load");
 
 // "orders" three times: the open checks, each table's last paid one, and paid takeaways not collected;
-// "bookings": the bookings that hold a table now.
-const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders", "orders", "bookings"];
+// "bookings": the bookings that hold a table now; "shift": whether the till is open, so Pay can offer to open it.
+const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders", "orders", "bookings", "shift"];
 
 describe("hospitality service first load", () => {
     beforeEach(() => {
         db.started = [];
         db.venues = [{ id: "v-1" }];
         db.gate = new Promise<void>((resolve) => (db.open = resolve));
+        db.shift = null;
     });
 
     it("starts every query at once for the venue this device used last", async () => {
@@ -58,8 +61,15 @@ describe("hospitality service first load", () => {
         db.open();
         const view = await answer;
         expect(view.menu.venueId).toBe("v-1");
-        expect(view.service).toEqual({ rooms: [], orders: [], pickups: [] });
+        expect(view.service).toEqual({ rooms: [], orders: [], pickups: [], tillOpen: false });
         expect(db.started).toHaveLength(ALL.length);
+    });
+
+    it("says the till is open when a shift is", async () => {
+        db.shift = { id: "s-1" };
+        db.open();
+        const view = await readServiceScreen("v-1");
+        expect(view.service?.tillOpen).toBe(true);
     });
 
     it("falls back to the first venue when the remembered one is gone, reading its floor once", async () => {

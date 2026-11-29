@@ -9,6 +9,7 @@ import { ROUNDING_RULES } from "./bulk-price";
 import { IMPORT_FIELDS, IMPORT_SOURCES } from "./catalog-import";
 import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
+import { tenderList, tipPercentList } from "./tenders";
 import { STAFF_MODES } from "./staff-mode";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
@@ -44,7 +45,11 @@ export const venueInput = z.object({
     voidReasons: reasonList.optional(),
     compReasons: reasonList.optional(),
     discountLimits: limitsSchema.optional(),
-    staffMode: z.enum(STAFF_MODES).optional()
+    staffMode: z.enum(STAFF_MODES).optional(),
+    // Left out by an older screen: the venue keeps its tenders and tip settings.
+    tenders: tenderList.optional(),
+    tipsEnabled: z.boolean().optional(),
+    tipPercents: tipPercentList.optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 

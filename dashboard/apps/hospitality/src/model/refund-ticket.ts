@@ -31,12 +31,16 @@ export interface RefundTicketInput {
     readonly refund: {
         readonly method: string;
         readonly amount: number;
+        /** The tip given back with it, printed apart from the sale. */
+        readonly tip?: number;
         readonly reason: string;
         readonly byName: string;
         readonly approvedByName: string;
         readonly confirmation: string;
         readonly createdAt: Date;
     };
+    /** The money left the drawer (cash, or a tender kept there): the drawer opens. Cash alone when not said. */
+    readonly drawer?: boolean;
     /** The lines given back with their totals, empty when it was an amount. */
     readonly lines: ReadonlyArray<{ readonly name: string; readonly quantity: number; readonly unitPrice: number; readonly total: number }>;
     readonly locale: string;
@@ -70,6 +74,7 @@ export function refundTicket(input: RefundTicketInput): TicketDocumentInput {
         ? input.lines.map((l) => ({ quantity: l.quantity, name: l.name, unitPrice: -Math.abs(l.unitPrice), total: -Math.abs(l.total) }))
         : [{ quantity: 1, name: words.amountLine, unitPrice: -refund.amount, total: -refund.amount }];
     const amount = -Math.abs(refund.amount);
+    const tip = -Math.abs(refund.tip ?? 0);
     return {
         version: 1,
         kind: "refund",
@@ -77,10 +82,10 @@ export function refundTicket(input: RefundTicketInput): TicketDocumentInput {
         locale: input.locale,
         header,
         meta,
-        lines,
-        totals: { subtotal: amount, total: amount },
-        payments: [{ method: paymentMethod(refund.method), label: words.method, amount }],
+        lines: refund.amount === 0 ? [] : lines,
+        totals: { subtotal: amount, ...(tip !== 0 ? { tip } : {}), total: amount + tip },
+        payments: [{ method: paymentMethod(refund.method), label: words.method, amount: amount + tip }],
         footer: venue.footer ? venue.footer.split("\n").filter(Boolean).slice(0, 6).map((text) => ({ text })) : [],
-        openDrawer: refund.method === "cash"
+        openDrawer: input.drawer ?? refund.method === "cash"
     };
 }

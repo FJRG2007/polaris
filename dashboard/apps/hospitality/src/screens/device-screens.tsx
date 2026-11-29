@@ -10,6 +10,7 @@
 import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
+import { DEVICE_FRAME, TAB_STRIP, WorkArea } from "./frame";
 import { useHospitalityT } from "./i18n";
 import { ServiceScreen } from "./service-screen";
 import { KitchenScreen } from "./kitchen-screen";
@@ -148,8 +149,8 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
     return (
         <ToastProvider>
             <DeviceGrants role={props.role}>
-            <div className={`flex h-dvh min-w-0 flex-col bg-background ${TOUCH_PAGE}`}>
-                <nav className="flex min-w-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label={t("tabs.label")}>
+            <div className={`${DEVICE_FRAME} ${TOUCH_PAGE}`}>
+                <nav className={TAB_STRIP} aria-label={t("tabs.label")}>
                     {works.length > 1 ? works.map((x) => (
                         <Button key={x} className={TOUCH} variant={x === work ? "secondary" : "ghost"} aria-pressed={x === work} onClick={() => choose(x)}>
                             {t(`tabs.${x}`)}
@@ -160,16 +161,21 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                     </span>
                 </nav>
                 <DegradedBanner />
-                {/* The screen is the window: the order's total and Send never scroll out of it; other work scrolls inside. */}
-                {work === "service" ? (
-                    <StaffGate>
-                        <ServiceScreen manager={false} />
-                    </StaffGate>
-                ) : (
-                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                        {work === "kitchen" ? <KitchenScreen /> : work === "calling" ? <CallingScreen /> : work === "reservations" ? <ReservationsScreen /> : <CustomerDisplay />}
-                    </div>
-                )}
+                <WorkArea tab={work}>
+                    {work === "kitchen" ? (
+                        <KitchenScreen />
+                    ) : work === "calling" ? (
+                        <CallingScreen />
+                    ) : work === "reservations" ? (
+                        <ReservationsScreen />
+                    ) : work === "display" ? (
+                        <CustomerDisplay />
+                    ) : (
+                        <StaffGate>
+                            <ServiceScreen manager={false} />
+                        </StaffGate>
+                    )}
+                </WorkArea>
             </div>
             </DeviceGrants>
         </ToastProvider>

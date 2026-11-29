@@ -5,6 +5,7 @@
 import { useMemo } from "react";
 import { hostUi } from "@polaris/app-host/client";
 import { formatMoney, formatRate, typedAmount } from "../model/money-format";
+import { detectCountry } from "../model/tax-presets";
 
 export function useHospitalityFormat() {
     const format = hostUi.displayFormat.useDisplayFormat();
@@ -17,4 +18,13 @@ export function useHospitalityFormat() {
         }),
         [format]
     );
+}
+
+/** The country this device suggests: the Polaris time zone preference, else the browser's, else the language. */
+export function useDetectedCountry(): string {
+    const format = useHospitalityFormat();
+    const preferred = format.preferences.timeZone;
+    const zone = preferred && preferred !== "auto" ? preferred : Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const locales = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? []), navigator.language];
+    return detectCountry({ timeZone: zone, locales });
 }

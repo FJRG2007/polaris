@@ -38,11 +38,11 @@ import {
     readMenuAction,
     saveCategoryAction,
     saveProductAction,
-    seedSampleAction,
     setAvailabilityAction
 } from "../actions/catalog";
 import { PictureField } from "./picture-field";
-import { useDetectedCountry, VenueSettingsDialog } from "./venue-settings";
+import { VenueSettingsDialog } from "./venue-settings";
+import { SetupStart } from "./states";
 import { TAX_CLASSES, type TaxRates } from "../model/tax-presets";
 import { parsePrice } from "../model/catalog-csv";
 import { csvToXlsx } from "../model/catalog-xlsx";
@@ -91,7 +91,6 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const [editingCategory, setEditingCategory] = useState<CategoryView | "new" | null>(null);
     const [pricing, setPricing] = useState(false);
     const [importing, setImporting] = useState(false);
-    const [seeding, setSeeding] = useState(false);
     const [query, setQuery] = useState("");
 
     const load = useCallback(() => {
@@ -108,7 +107,6 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 
     const venue = menu?.venues.find((v) => v.id === menu.venueId) ?? null;
     const money = useMoney(venue?.currency ?? "EUR");
-    const detected = useDetectedCountry();
     const [venueSettings, setVenueSettings] = useState(false);
     const basic = mode === "basic";
     const categories = menu?.categories ?? [];
@@ -141,14 +139,6 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             });
     };
 
-    const seed = () => {
-        setSeeding(true);
-        unwrap(() => seedSampleAction({ country: detected }), t("errors.saveFailed"))
-            .then(load)
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
-            .finally(() => setSeeding(false));
-    };
-
     const exportCatalog = (format: "csv" | "xlsx") =>
         unwrap(() => exportCatalogAction(), t("errors.loadFailed"))
             .then(async (answer) =>
@@ -177,7 +167,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                             />
                         ) : null}
                         {manager && menu && menu.venues.length > 0 ? (
-                            <Button className={TOUCH} onClick={() => setEditing("new")} disabled={!menu.categories.length}>
+                            // With no category yet a product has nowhere to go: the button opens the category first instead of sitting disabled.
+                            <Button className={TOUCH} onClick={() => (menu.categories.length ? setEditing("new") : setEditingCategory("new"))}>
                                 <Plus aria-hidden /> {t("menu.newProduct")}
                             </Button>
                         ) : null}
@@ -230,38 +221,54 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                     {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Skeleton key={i} className="h-24 w-full" />)}
                 </div>
             ) : menu.venues.length === 0 ? (
-                <EmptyState
-                    title={t("setup.title")}
-                    description={manager ? t("setup.description") : t("setup.askManager")}
-                    action={manager ? <Button size="lg" className={TOUCH} onClick={seed} disabled={seeding}>{t("setup.start")}</Button> : undefined}
-                />
+                manager ? <SetupStart onReady={load} /> : <EmptyState title={t("setup.title")} description={t("setup.askManager")} />
             ) : (
                 <>
-                    <ProductSearch value={query} onChange={setQuery} large={basic} className="mb-3 sm:max-w-md" />
-                    <div className="mb-4 flex min-w-0 gap-2 overflow-x-auto pb-1" role="group" aria-label={t("menu.categories")}>
-                        <CategoryChip label={t("menu.all")} active={category === null} basic={basic} onClick={() => setCategory(null)} />
-                        {menu.categories.map((c) => (
-                            <CategoryChip
-                                key={c.id}
-                                label={c.name}
-                                color={c.color}
-                                active={category === c.id}
-                                basic={basic}
-                                onClick={() => setCategory(c.id)}
-                                onEdit={manager ? () => setEditingCategory(c) : undefined}
-                                editLabel={t("menu.editCategory", { name: c.name })}
-                            />
-                        ))}
-                        {manager ? (
-                            <Button variant="ghost" className={cn("shrink-0", TOUCH)} onClick={() => setEditingCategory("new")} aria-label={t("menu.newCategory")}>
-                                <Plus aria-hidden /> {basic ? null : t("menu.newCategory")}
-                            </Button>
-                        ) : null}
+                    {/* Pinned while the products scroll under it: with 200 products the search and the way to another category are never a long swipe back up. */}
+                    <div className="sticky top-0 z-10 -mx-4 mb-4 flex min-w-0 flex-col gap-2 bg-background px-4 py-2 sm:-mx-6 sm:px-6">
+                        <ProductSearch value={query} onChange={setQuery} large={basic} className="sm:max-w-md" />
+                        <div className="flex min-w-0 gap-2 overflow-x-auto pb-1" role="group" aria-label={t("menu.categories")}>
+                            <CategoryChip label={t("menu.all")} active={category === null} basic={basic} onClick={() => setCategory(null)} />
+                            {menu.categories.map((c) => (
+                                <CategoryChip
+                                    key={c.id}
+                                    label={c.name}
+                                    color={c.color}
+                                    active={category === c.id}
+                                    basic={basic}
+                                    onClick={() => setCategory(c.id)}
+                                    onEdit={manager ? () => setEditingCategory(c) : undefined}
+                                    editLabel={t("menu.editCategory", { name: c.name })}
+                                />
+                            ))}
+                            {manager ? (
+                                <Button variant="ghost" className={cn("shrink-0", TOUCH)} onClick={() => setEditingCategory("new")} aria-label={t("menu.newCategory")}>
+                                    <Plus aria-hidden /> {t("menu.newCategory")}
+                                </Button>
+                            ) : null}
+                        </div>
                     </div>
-                    {shown.length === 0 && searching ? (
+                    {menu.categories.length === 0 ? (
+                        <EmptyState
+                            title={t("menu.noCategories")}
+                            description={manager ? t("menu.noCategoriesHint") : undefined}
+                            action={manager ? <Button size="lg" className={TOUCH} onClick={() => setEditingCategory("new")}><Plus aria-hidden /> {t("menu.newCategory")}</Button> : undefined}
+                        />
+                    ) : shown.length === 0 && searching ? (
                         <NoMatch query={query} onClear={() => { setQuery(""); setCategory(null); }} />
                     ) : shown.length === 0 ? (
-                        <EmptyState title={t("menu.empty")} description={manager ? t("menu.emptyManager") : undefined} />
+                        <EmptyState
+                            title={t("menu.empty")}
+                            description={manager ? t("menu.emptyManager") : undefined}
+                            action={
+                                manager ? (
+                                    <div className="flex min-w-0 flex-wrap justify-center gap-2">
+                                        <Button size="lg" className={TOUCH} onClick={() => setEditing("new")}><Plus aria-hidden /> {t("menu.newProduct")}</Button>
+                                        <Button size="lg" variant="outline" className={TOUCH} onClick={() => setImporting(true)}><Upload aria-hidden /> {t("menu.import")}</Button>
+                                    </div>
+                                ) : undefined
+                            }
+                        />
                     ) : (
                         <div className="flex min-w-0 flex-col gap-6">
                             {searching ? (

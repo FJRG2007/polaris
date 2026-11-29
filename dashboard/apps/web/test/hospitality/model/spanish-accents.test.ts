@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import es from "@polaris-app/hospitality/messages/es-ES/hospitality.json";
 
-const PLAIN = /\b(codigo|Codigo|sesion|conexion|Hosteleria|ultima|Ultimo|necesitara|pestana|enviara|telefono|tambien|despues|numero|aqui|todavia|automaticamente)\b/;
+const PLAIN = /\b(codigo|Codigo|sesion|conexion|Hosteleria|ultima|Ultimo|necesitara|pestana|enviara|telefono|tambien|despues|numero|aqui|todavia|automaticamente|esta[nr]? en la carta|no esta|no estan)\b/;
 
 function values(node: unknown, at: string, out: Array<[string, string]>): Array<[string, string]> {
     if (typeof node === "string") out.push([at, node]);

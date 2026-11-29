@@ -8,7 +8,6 @@
  * before any request has left.
  */
 
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { host } from "@polaris/app-host";
 import { hospitalityT } from "../../../lib/i18n";
@@ -20,8 +19,7 @@ import { ReservationsScreen } from "../../../screens/reservations-screen";
 import { CustomerDisplay } from "../../../screens/customer-display";
 import { TillScreen } from "../../../screens/till-screen";
 import { DevicesScreen } from "../../../screens/devices-screen";
-import { DegradedBanner } from "../../../screens/connection";
-import { TOUCH_PAGE } from "../../../screens/touch";
+import { TabFrame } from "../../../screens/frame";
 
 export const dynamic = "force-dynamic";
 
@@ -51,25 +49,13 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
     const manager = await host.session.sessionCan(user, "hospitality.manage");
     // The till is a manager's: a waiter is not offered the tab at all.
     if (MANAGER_ONLY.has(tab) && !manager) notFound();
+    const tabs = TABS.filter((x) => manager || !MANAGER_ONLY.has(x.path)).map((x) => ({
+        href: x.path ? `/hospitality/${x.path}` : "/hospitality",
+        label: t(x.key),
+        current: x.path === tab
+    }));
     return (
-        <div className={`flex h-full min-h-0 min-w-0 flex-col ${TOUCH_PAGE}`}>
-            <nav className="flex min-w-0 gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label={t("tabs.label")}>
-                {TABS.filter((x) => manager || !MANAGER_ONLY.has(x.path)).map((x) => (
-                    <Link
-                        key={x.path}
-                        href={x.path ? `/hospitality/${x.path}` : "/hospitality"}
-                        aria-current={x.path === tab ? "page" : undefined}
-                        className={
-                            x.path === tab
-                                ? "flex min-h-11 shrink-0 items-center rounded-md bg-muted px-3 text-sm font-medium"
-                                : "flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm text-muted-foreground hover:bg-muted"
-                        }
-                    >
-                        {t(x.key)}
-                    </Link>
-                ))}
-            </nav>
-            <DegradedBanner />
+        <TabFrame label={t("tabs.label")} tab={tab} tabs={tabs}>
             {tab === "menu" ? (
                 <HospitalityScreen manager={manager} />
             ) : tab === "kitchen" ? (
@@ -87,6 +73,6 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
             ) : (
                 <ServiceScreen manager={manager} />
             )}
-        </div>
+        </TabFrame>
     );
 }

@@ -39,6 +39,8 @@ vi.mock("@polaris/db", () => ({
         hospitalityCashMove: { findMany: vi.fn(async () => []) },
         hospitalityAccountSettlement: { findMany: vi.fn(async () => []) },
         hospitalityRefund: { findMany: vi.fn(async () => []) },
+        // The venue's own ways to pay, read for the drawer rules: none here.
+        hospitalityVenue: { findUnique: vi.fn(async () => ({ tenders: null })) },
         hospitalityAuditEvent: { count: vi.fn(async () => 0), findFirst: vi.fn(async () => db.closing) },
         $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityShift: { updateMany: db.shiftClosed }, hospitalityOrder: { update: db.orderWrites, updateMany: db.orderWrites } }))
     }
