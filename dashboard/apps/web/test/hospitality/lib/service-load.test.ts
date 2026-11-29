@@ -34,6 +34,8 @@ vi.mock("@polaris/db", () => ({
         hospitalityRoom: { findMany: query("rooms", () => []) },
         hospitalityOrder: { findMany: query("orders", () => []) },
         hospitalityReservation: { findMany: query("bookings", () => []) },
+        hospitalityArea: { findMany: query("areas", () => []) },
+        hospitalityPromotion: { findMany: query("offers", () => []) },
         hospitalityShift: { findFirst: query("shift", () => db.shift) }
     }
 }));
@@ -42,8 +44,8 @@ vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChan
 const { readServiceScreen } = await import("@polaris-app/hospitality/src/lib/service-load");
 
 // "orders" three times: the open checks, each table's last paid one, and paid takeaways not collected;
-// "bookings": the bookings that hold a table now; "shift": whether the till is open, so Pay can offer to open it.
-const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders", "orders", "bookings", "shift"];
+// "bookings": the bookings that hold a table now; "areas" and "offers": area prices and manual offers; "shift": whether the till is open.
+const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders", "orders", "bookings", "areas", "offers", "shift"];
 
 describe("hospitality service first load", () => {
     beforeEach(() => {
@@ -61,7 +63,7 @@ describe("hospitality service first load", () => {
         db.open();
         const view = await answer;
         expect(view.menu.venueId).toBe("v-1");
-        expect(view.service).toEqual({ rooms: [], orders: [], pickups: [], tillOpen: false });
+        expect(view.service).toEqual({ rooms: [], orders: [], areas: [], manualOffers: [], offerCodes: false, pickups: [], tillOpen: false });
         expect(db.started).toHaveLength(ALL.length);
     });
 

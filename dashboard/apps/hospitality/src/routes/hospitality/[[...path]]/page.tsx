@@ -3,7 +3,8 @@
  * `/hospitality/kitchen` the kitchen display, `/hospitality/calling` the takeaway calling screen,
  * `/hospitality/reservations` the host stand (bookings and waitlist), `/hospitality/display` the screen the
  * customer faces at the till, `/hospitality/till` the till and
- * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices. The server hands over the frame and nothing
+ * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices, `/hospitality/reports` the
+ * owner's sales reports. The server hands over the frame and nothing
  * else; the screens read their data in the browser, so the tabs are on screen
  * before any request has left.
  */
@@ -19,6 +20,7 @@ import { ReservationsScreen } from "../../../screens/reservations-screen";
 import { CustomerDisplay } from "../../../screens/customer-display";
 import { TillScreen } from "../../../screens/till-screen";
 import { DevicesScreen } from "../../../screens/devices-screen";
+import { ReportsScreen } from "../../../screens/reports-screen";
 import { TabFrame } from "../../../screens/frame";
 
 export const dynamic = "force-dynamic";
@@ -30,12 +32,13 @@ const TABS = [
     { path: "reservations", key: "tabs.reservations" },
     { path: "display", key: "tabs.display" },
     { path: "till", key: "tabs.till" },
+    { path: "reports", key: "tabs.reports" },
     { path: "menu", key: "tabs.menu" },
     { path: "devices", key: "tabs.devices" }
 ] as const;
 
 /** Tabs only a manager is offered at all. */
-const MANAGER_ONLY: ReadonlySet<string> = new Set(["till", "devices"]);
+const MANAGER_ONLY: ReadonlySet<string> = new Set(["till", "reports", "devices"]);
 
 export default async function HospitalityPage({ params }: { params: Promise<Record<string, string | string[]>> }) {
     const [user, raw, t] = await Promise.all([
@@ -68,6 +71,8 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
                 <CustomerDisplay />
             ) : tab === "till" ? (
                 <TillScreen manager={manager} />
+            ) : tab === "reports" ? (
+                <ReportsScreen manager={manager} />
             ) : tab === "devices" ? (
                 <DevicesScreen />
             ) : (
