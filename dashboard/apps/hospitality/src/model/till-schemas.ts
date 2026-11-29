@@ -10,24 +10,34 @@ const cents = z.number().int().min(0).max(100_000_000);
 
 export const kitchenInput = z.object({ venueId: id, station: z.string().trim().min(1).max(40).nullable().default(null) });
 
+/** A screen's own load: the venue it used last (null: none yet), resolved on the server. */
+export const kitchenScreenInput = kitchenInput.extend({ venueId: id.nullable() });
+
+export const tillScreenInput = z.object({ venueId: id.nullable() });
+
 export const markInput = z.object({ lineIds: z.array(id).min(1).max(200), ready: z.boolean() });
 
 export const discountInput = z.object({
     orderId: id,
+    /** The order version the device showed; a change on a stale view is refused. */
+    version: z.number().int().min(0).optional(),
     lineId: id.nullable().default(null),
     discount: z
         .object({
             kind: z.enum(["percent", "amount"]),
             /** Basis points for percent (up to 100 %), cents for amount. */
             value: z.number().int().min(1).max(100_000_000),
-            reason: z.string().trim().max(80).default("")
+            /** Why: every discount and every comp says so, for the audit and the Z. */
+            reason: z.string().trim().min(1).max(80)
         })
         .refine((d) => d.kind !== "percent" || d.value <= 10_000, { path: ["value"] })
-        .nullable()
+        .nullable(),
+    /** A senior PIN, when the discount is more than the waiters may give alone. */
+    pin: z.string().trim().regex(/^\d{4,8}$/).optional()
 });
 export type DiscountInput = z.infer<typeof discountInput>;
 
-export const PAYMENT_METHODS = ["cash", "card", "other"] as const;
+export const PAYMENT_METHODS = ["cash", "card", "other", "account"] as const;
 
 export const payInput = z.object({
     orderId: id,
@@ -42,9 +52,13 @@ export const payInput = z.object({
                     /** Cash handed over; 0 for card. Never less than what it pays. */
                     tendered: cents.default(0),
                     /** The lines it covers, when the bill is split by item. */
-                    lineIds: z.array(id).max(200).default([])
+                    lineIds: z.array(id).max(200).default([]),
+                    /** The tab it is charged to: set exactly when the method is "account". */
+                    accountId: id.nullable().default(null)
                 })
                 .refine((p) => p.method !== "cash" || p.tendered === 0 || p.tendered >= p.amount + p.tip, { path: ["tendered"] })
+                .refine((p) => (p.method === "account") === (p.accountId !== null), { path: ["accountId"] })
+                .refine((p) => p.method !== "account" || (p.tip === 0 && p.tendered === 0), { path: ["tip"] })
         )
         .min(1)
         .max(20)
@@ -57,11 +71,67 @@ export const shiftOpenInput = z.object({ venueId: id, float: cents });
 
 export const shiftCloseInput = z.object({ venueId: id, counted: cents });
 
+export const accountInput = z.object({
+    id,
+    venueId: id,
+    name: z.string().trim().min(1).max(120),
+    phone: z.string().trim().max(40).default(""),
+    note: z.string().trim().max(500).default(""),
+    limit: cents.default(0),
+    /** True closes it; refused while it owes anything. */
+    closed: z.boolean().default(false)
+});
+export type AccountInput = z.infer<typeof accountInput>;
+
+export const settleInput = z.object({
+    id,
+    accountId: id,
+    method: z.enum(["cash", "card"]),
+    amount: cents.min(1)
+});
+export type SettleInput = z.infer<typeof settleInput>;
+
 export const cashMoveInput = z.object({
     id,
     venueId: id,
-    kind: z.enum(["in", "out"]),
+    // A drop: notes taken to the safe, so the drawer does not hold too much.
+    kind: z.enum(["in", "out", "drop"]),
     amount: cents.min(1),
     reason: z.string().trim().max(120).default("")
 });
 export type CashMoveInput = z.infer<typeof cashMoveInput>;
+
+const approvalReason = z.string().trim().min(1).max(120);
+const approvalPin = z.string().trim().regex(/^\d{4,8}$/).optional();
+/** When a device with no network took the step; the server confirms the approval when it arrives. */
+const offlineAt = z.number().int().positive().optional();
+
+/**
+ * Money given back on a paid check, by amount or by the lines it covers. The
+ * id is the device's, so a retry gives back once. Always a reason and a
+ * manager (signed in, or a PIN on this device).
+ */
+export const refundInput = z
+    .object({
+        id,
+        orderId: id,
+        method: z.enum(["cash", "card", "other", "account"]),
+        /** The tab it comes off: set exactly when the method is "account". */
+        accountId: id.nullable().default(null),
+        amount: cents.min(1),
+        lineIds: z.array(id).max(200).default([]),
+        reason: approvalReason,
+        pin: approvalPin,
+        offlineAt
+    })
+    .refine((r) => (r.method === "account") === (r.accountId !== null), { path: ["accountId"] });
+export type RefundInput = z.infer<typeof refundInput>;
+
+/** A paid check opened again: its money given back, its lines on a new check (`newOrderId`, the device's). */
+export const reopenInput = z.object({ orderId: id, newOrderId: id, reason: approvalReason, pin: approvalPin, offlineAt });
+export type ReopenInput = z.infer<typeof reopenInput>;
+
+/** A table that left without paying (or paying part): what is left is written off. */
+export const walkOutInput = z.object({ orderId: id, version: z.number().int().min(0).optional(), reason: approvalReason, pin: approvalPin });
+export type WalkOutInput = z.infer<typeof walkOutInput>;
+

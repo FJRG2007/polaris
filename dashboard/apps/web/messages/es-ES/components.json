@@ -358,6 +358,7 @@
         "calculationLabel": "Copiar {value}",
         "calculationUse": "Usar {value}. Ctrl+C o Cmd+C lo copia.",
         "calculationCopy": "Copiar resultado",
+        "calculationRateMissing": "Sin tipo de cambio {from} -> {to} ahora",
         "clock": {
             "timer": "Iniciar un temporizador de {length}",
             "alarm": "Poner una alarma a las {time}",

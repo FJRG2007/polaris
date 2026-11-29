@@ -31,6 +31,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import * as nextNavigation from "next/navigation";
 import * as hostClient from "@polaris/app-host/client";
 import { fromWire, toWire } from "@/lib/app-bundles/wire";
+import * as receiptPrint from "@polaris/core/receipt-print";
 import * as catalogSearch from "@polaris/core/catalog-search";
 
 type Router = { push: (href: string) => void; refresh: () => void };
@@ -39,6 +40,7 @@ const MODULES: Record<string, object> = {
     "@polaris/app-host/client": hostClient,
     "@polaris/core": core,
     "@polaris/core/catalog-search": catalogSearch,
+    "@polaris/core/receipt-print": receiptPrint,
     "@polaris/ui": ui,
     "@polaris/ui/zoom": zoom,
     "@polaris/ui/use-zoom-pan": useZoomPan,

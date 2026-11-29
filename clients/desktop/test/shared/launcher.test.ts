@@ -169,6 +169,29 @@ describe("quick answers", () => {
         expect(convert("5 km to kg")).toBeNull();
         expect(convert("5 parsecs to m")).toBeNull();
     });
+
+    it("answers what the dashboard's panel answers: rates, times, units with their symbol", () => {
+        const rates = { base: "EUR", date: "2026-11-28", rates: { EUR: 1, USD: 1.1, GBP: 0.85 } };
+        const money = quickAnswer("100 usd in gbp", { rates });
+        expect(money).toMatchObject({ value: "£77.27", copy: "77.27", money: true });
+        expect(quickAnswer("10 usd + 5 eur", { rates })?.copy).toBe("15.50");
+        expect(quickAnswer("5 km to mi")).toEqual({ value: "3.106855961 mi", label: "5 km to mi" });
+        expect(quickAnswer("time in tokyo")).toBeNull();
+        expect(quickAnswer("time in tokyo", { now: Date.UTC(2026, 10, 29, 12, 0) })?.value).toMatch(/9:00\sPM/);
+    });
+
+    it("says a rate is missing instead of making one up, and has nothing to copy", () => {
+        const missing = quickAnswer("100 usd in gbp", { rates: null });
+        expect(missing).toMatchObject({ value: "No USD -> GBP rate right now", unavailable: true, money: true });
+        expect(missing?.copy).toBeUndefined();
+        expect(quickAnswer("2 + 2")?.money).toBeUndefined();
+    });
+
+    it("writes fractions and rounds in words, as the panel does", () => {
+        expect(quickAnswer("1.75 as fraction")?.value).toBe("7/4");
+        expect(quickAnswer("3.14159 to nearest hundredth")).toEqual({ value: "3.14", label: "3.14159 to nearest hundredth" });
+        expect(quickAnswer("1234 rounded to the nearest hundred")).toMatchObject({ value: "1,200", copy: "1200" });
+    });
 });
 
 describe("the launcher's list", () => {

@@ -57,3 +57,32 @@ describe("the drawer", () => {
         expect(report.expected).toBe(12_800);
     });
 });
+
+describe("cash drops and tips per person", () => {
+    const payments = [
+        { method: "cash", amount: 2000, tip: 200, staff: "Ana" },
+        { method: "card", amount: 3000, tip: 300, staff: "Luis" },
+        { method: "card", amount: 1000, tip: 150, staff: "Ana" },
+        { method: "cash", amount: 500, tip: 50 },
+        { method: "cash", amount: 800, tip: 0, staff: "Luis" }
+    ];
+
+    it("takes a drop out of the drawer without counting it as spent", () => {
+        const moves = [{ kind: "drop", amount: 5000 }, { kind: "out", amount: 300 }];
+        const report = shiftReport({ float: 10_000, orders: [], payments, moves });
+        expect(report.expected).toBe(10_000 + 2200 + 550 + 800 - 5000 - 300);
+        expect(report.drops).toEqual({ count: 1, amount: 5000 });
+        expect(report.cashOut).toBe(300);
+        expect(expectedCash(10_000, payments, moves)).toBe(report.expected);
+    });
+
+    it("adds each person's tips, largest first, with the unnamed apart", () => {
+        const report = shiftReport({ float: 0, orders: [], payments, moves: [] });
+        expect(report.tipsBy).toEqual([
+            { name: "Ana", amount: 350, count: 2 },
+            { name: "Luis", amount: 300, count: 1 },
+            { name: "", amount: 50, count: 1 }
+        ]);
+        expect(report.tipsBy.reduce((s, x) => s + x.amount, 0)).toBe(report.tips);
+    });
+});

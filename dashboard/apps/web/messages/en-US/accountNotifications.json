@@ -450,6 +450,10 @@
             "label": "An alert you wrote went off",
             "description": "Something one of your alerts asked about happened."
         },
+        "hospitalityOfflineStep": {
+            "label": "A refund or reopen needs a manager",
+            "description": "A refund or reopen taken with no network came back without a manager's approval, or was refused."
+        },
         "placesTamper": {
             "label": "A camera was interfered with",
             "description": "A camera reported being covered, moved or unplugged."
@@ -707,6 +711,7 @@
         "security": "Security",
         "drive": "Drive",
         "places": "Places",
+        "hospitality": "Hospitality",
         "mail": "Mail",
         "network": "Network",
         "people": "People",
