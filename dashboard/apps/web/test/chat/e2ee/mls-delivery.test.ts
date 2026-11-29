@@ -28,7 +28,13 @@ const state = vi.hoisted(() => ({
     deviceNotices: [] as string[]
 }));
 
-vi.mock("@/lib/session", () => ({ backgroundUser: async () => state.user }));
+// Each call's own session, as a real request has: two calls in flight at once
+// (two devices committing) must not read each other's user from `state`.
+const requestSession = await vi.hoisted(async () => {
+    const { AsyncLocalStorage } = await import("node:async_hooks");
+    return new AsyncLocalStorage<{ user: { id: string } | null }>();
+});
+vi.mock("@/lib/session", () => ({ backgroundUser: async () => (requestSession.getStore() ?? state).user }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/notifications/security-events", () => ({
     notifySealedDeviceAdded: async (userId: string) => void state.deviceNotices.push(userId)
@@ -92,7 +98,8 @@ const blob = (fill: number, length = 40) => Buffer.alloc(length, fill).toString(
 async function call(body: unknown, as: string | null = ALICE, userAgent?: string) {
     state.user = as ? { id: as } : null;
     const headers: Record<string, string> = { "content-type": "application/json", ...(userAgent ? { "user-agent": userAgent } : {}) };
-    const response = await handleMls(new Request("http://x/api/e2ee/mls", { method: "POST", headers, body: JSON.stringify(body) }));
+    const user = state.user;
+    const response = await requestSession.run({ user }, () => handleMls(new Request("http://x/api/e2ee/mls", { method: "POST", headers, body: JSON.stringify(body) })));
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 

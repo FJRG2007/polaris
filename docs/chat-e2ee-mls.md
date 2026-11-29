@@ -677,6 +677,49 @@ conversation that never got a group goes plain, since that conversation is
 not sealed. Tests: `flag.test.ts`, `mls-delivery.test.ts` (held),
 `sealed-only.test.ts` (held), `sealed-held.test.ts`.
 
+## Pilot: chosen chats first (written 2026-11-28, not yet run against PostgreSQL or in a browser)
+
+The owner's decision: off by default, tested on their own install in one or a
+few chosen chats, and released to everyone only once it works. So sealed chat
+has a fourth state, `pilot`, beside `on`, `held` and `off` (`flag.ts`).
+
+- **Where it lives.** Two `Setting` rows, written from Admin > Security, "End-to-end
+  encrypted chat": `chat.e2ee.rollout` (`pilot`, `held`, or unset for off) and
+  `chat.e2ee.pilotChannels` (a JSON list of channel ids, at most 50). No `.env`
+  key: an install that never received one turns it on from the screen. The
+  default in code is off; nothing is migrated or seeded.
+- **Order.** `POLARIS_INTERNAL_CHAT_E2EE` first, as before (`1` on, `0` held),
+  then `CHAT_E2EE_DEFAULT_ON`, then the stored choice. Read through a 5-second
+  in-process cache that a write here drops; a failed read keeps the last answer.
+- **What a pilot runs.** Everything per account (`sealedChatServed()` and
+  `chatE2eeAccounts()` are true): account keys and their OPAQUE and passkey
+  locks, device enrollment and key packages, the key log, the QR hand-over.
+  Every chat screen opens its device, as it would when on.
+- **What a pilot seals.** Only a chosen conversation (`sealingAllowed(channelId)`):
+  `create-group` answers `held` (409) for any other one, the `group` op tells
+  the browser `seals: false` there, the migration pass reads only the chosen
+  ids (`nextConversations` filters on them; an empty list reads nothing), and
+  the reaction sweep skips the rest. `conversationSealed` - the one check the
+  plain message paths, Polar (`lib/chat/apps-off.ts`) and every other
+  server-side reader ask - is true for a chosen chat from the moment it is
+  chosen, so nothing reads it in the clear while its group is being made, and
+  false for every other one, so their plain writes go on as before.
+- **Who chooses.** An instance admin (`mayRunSealedPilot`, `user.isAdmin`), the
+  same check the conversation details row and both server actions make. The row
+  ("Encrypt this chat end-to-end (test)") shows only for an admin, in a chat
+  they are in, while the pilot is on.
+- **Leaving.** A chat leaves the pilot only while nothing in it is sealed
+  (`sealedAlready`: no group, no cut). Once sealed, its sealed messages have no
+  plain copy, so it stays; its migrated past can still be put back for 30 days
+  with the existing per-conversation rollback (`rollBackConversation`), which
+  restores what the migrator sealed and leaves messages written sealed since then
+  sealed. Switching the pilot off with anything sealed stores `held` - the kill
+  switch - never `off`, so nothing sealed stops opening.
+- **Phase 14.** Launching for everyone is still the release that turns
+  `CHAT_E2EE_DEFAULT_ON` on (docs/chat-e2ee-proposal.md, phase 14). Once it is,
+  the stored pilot is outranked: every conversation may seal and the migration
+  takes all of them. The pilot list needs no clean-up; it is simply no longer read.
+
 ## Safety numbers (built 2026-11-25)
 
 A one-to-one conversation's info has a "Safety number" row while sealed chat is

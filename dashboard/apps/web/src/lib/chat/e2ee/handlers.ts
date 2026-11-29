@@ -238,13 +238,13 @@ async function handleGatedProof(request: Request, switchedOn: boolean): Promise<
  * (reading the state, creating the key, the OPAQUE unlock) with the password
  * lock's own.
  */
-function opEnabled(op: KeysBody["op"], onOpaque: boolean): boolean {
-    if (op === "put-passkey-lock" || op === "delete-passkey-lock") return sealedChatServed();
-    return passwordLockEnabled() || sealedChatServed() || onOpaque;
+async function opEnabled(op: KeysBody["op"], onOpaque: boolean): Promise<boolean> {
+    if (op === "put-passkey-lock" || op === "delete-passkey-lock") return (await sealedChatServed());
+    return passwordLockEnabled() || (await sealedChatServed()) || onOpaque;
 }
 
 export async function handleKeys(request: Request): Promise<Response> {
-    const switchedOn = passwordLockEnabled() || sealedChatServed();
+    const switchedOn = passwordLockEnabled() || (await sealedChatServed());
     const user = await backgroundUser();
     // With every switch off, the route exists only for an account already on
     // OPAQUE (its password may live nowhere else); the rest get the 404 as before.
@@ -254,7 +254,7 @@ export async function handleKeys(request: Request): Promise<Response> {
     const parsed = keysBody.safeParse(await readBody(request));
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const body = parsed.data;
-    if (!opEnabled(body.op, onOpaque)) return json(NOT_FOUND, 404);
+    if (!(await opEnabled(body.op, onOpaque))) return json(NOT_FOUND, 404);
     try {
         switch (body.op) {
             case "state": {

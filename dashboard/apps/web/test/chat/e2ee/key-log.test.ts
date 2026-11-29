@@ -120,7 +120,7 @@ async function freshKey(): Promise<{ privateKey: unknown; publicKey: string }> {
     const { privateKey } = generate("ed25519");
     return { privateKey, publicKey: (publicOf(privateKey).export({ format: "jwk" }) as { x: string }).x };
 }
-vi.mock("@/lib/chat/e2ee/flag", () => ({ chatE2eeEnabled: () => true }));
+vi.mock("@/lib/chat/e2ee/flag", () => ({ chatE2eeEnabled: async () => true, chatE2eeAccounts: async () => true, sealingAllowed: async () => true }));
 vi.mock("@/lib/session", () => ({ backgroundUser: async () => state.user }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/chat/access", () => ({
