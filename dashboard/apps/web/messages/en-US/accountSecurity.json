@@ -669,6 +669,7 @@
         "declineFailed": "Could not decline. Reload the page and try again.",
         "declines": "Declined by {count, plural, one {# administrator} other {# administrators}}. {threshold} approvals are still needed.",
         "keyTitle": "Recovery key of {org}",
+        "keyEarlierTitle": "Earlier recovery key of {org}",
         "keyInstance": "this instance",
         "keyWaiting": "{count, plural, one {# member is} other {# members are}} back and waiting for chat history only this key holds.",
         "keyResplit": "The administrators changed. Open the key with the others to share it among today's administrators.",

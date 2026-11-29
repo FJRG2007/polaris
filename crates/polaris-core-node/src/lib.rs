@@ -579,6 +579,18 @@ impl MlsMember {
         polaris_core::mls::Member::blank_path(&self.inner, &group_id).map_err(mls_error)
     }
 
+    /// Non-blank nodes under a blank parent: the most path ciphertexts any commit in the group carries.
+    #[napi(catch_unwind)]
+    pub fn exposed_nodes(&self, group_id: Uint8Array) -> napi::Result<u32, ErrorClass> {
+        polaris_core::mls::Member::exposed_nodes(&self.inner, &group_id).map_err(mls_error)
+    }
+
+    /// Members this device may still add before a commit in the group could pass the limit.
+    #[napi(catch_unwind)]
+    pub fn add_headroom(&self, group_id: Uint8Array) -> napi::Result<u32, ErrorClass> {
+        polaris_core::mls::Member::add_headroom(&self.inner, &group_id).map_err(mls_error)
+    }
+
     #[napi(catch_unwind)]
     pub fn members(&self, group_id: Uint8Array) -> napi::Result<Vec<MlsGroupMember>, ErrorClass> {
         polaris_core::mls::Member::members(&self.inner, &group_id)

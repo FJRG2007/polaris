@@ -493,41 +493,67 @@ export async function recoveryKeyState(userId: string) {
             threshold: true,
             splitId: true,
             hpkePublicKey: true,
+            signature: true,
+            supersededAt: true,
             shares: { select: { custodianId: true, custodianAkVersion: true, envelope: true }, take: 16 }
         },
         take: 100
     });
-    return scopes.map((entry) => {
-        const live = keys.find((key) => key.scope === entry.scope) ?? null;
-        const current =
-            live !== null &&
-            live.threshold === entry.threshold &&
-            live.shares.length === entry.custodians.length &&
-            entry.custodians.every((custodian) =>
-                live.shares.some((share) => share.custodianId === custodian.userId && share.custodianAkVersion === custodian.akVersion)
-            );
-        const holders = live ? keyHolders(live.shares, entry.custodians) : [];
-        const own = live && holders.includes(userId) ? (live.shares.find((share) => share.custodianId === userId) ?? null) : null;
-        return {
-            scope: entry.scope,
-            orgName: entry.orgName,
-            threshold: entry.threshold,
-            custodians: entry.custodians,
-            key: live
-                ? {
-                      id: live.id,
-                      current,
-                      splitId: live.splitId ?? live.id,
-                      keyThreshold: live.threshold,
-                      hpkePublicKey: new Uint8Array(live.hpkePublicKey),
-                      holders: holders.length,
-                      // A quorum of today's custodians still holds the seed: it can be opened and split again.
-                      openable: holders.length >= live.threshold,
-                      share: own ? { custodianAkVersion: own.custodianAkVersion, envelope: new Uint8Array(own.envelope) } : null
-                  }
-                : null
-        };
+    // The scope's key, then each unsigned key a signed one replaced: still openable for the history it holds.
+    return scopes.flatMap((entry) => {
+        const current = keys.find((key) => key.scope === entry.scope && !key.supersededAt) ?? null;
+        const earlier = keys.filter((key) => key.scope === entry.scope && key.supersededAt);
+        return [scopeKey(userId, entry, current, false), ...earlier.map((key) => scopeKey(userId, entry, key, true))];
     });
+}
+
+type CustodianScope = Awaited<ReturnType<typeof custodianScopes>>[number];
+
+function scopeKey(
+    userId: string,
+    entry: CustodianScope,
+    live: {
+        id: string;
+        threshold: number;
+        splitId: string | null;
+        hpkePublicKey: Uint8Array;
+        signature: Uint8Array | null;
+        shares: ReadonlyArray<{ custodianId: string; custodianAkVersion: number; envelope: Uint8Array }>;
+    } | null,
+    superseded: boolean
+) {
+    const current =
+        live !== null &&
+        live.threshold === entry.threshold &&
+        live.shares.length === entry.custodians.length &&
+        entry.custodians.every((custodian) =>
+            live.shares.some((share) => share.custodianId === custodian.userId && share.custodianAkVersion === custodian.akVersion)
+        );
+    const holders = live ? keyHolders(live.shares, entry.custodians) : [];
+    const own = live && holders.includes(userId) ? (live.shares.find((share) => share.custodianId === userId) ?? null) : null;
+    return {
+        scope: entry.scope,
+        orgName: entry.orgName,
+        threshold: entry.threshold,
+        custodians: entry.custodians,
+        key: live
+            ? {
+                  id: live.id,
+                  current,
+                  splitId: live.splitId ?? live.id,
+                  keyThreshold: live.threshold,
+                  hpkePublicKey: new Uint8Array(live.hpkePublicKey),
+                  // Unsigned (made before statements): devices seal no history to it, so a custodian replaces it.
+                  signed: Boolean(live.signature),
+                  // Replaced by a signed key: nothing new is sealed to it, it is opened only for what it holds.
+                  superseded,
+                  holders: holders.length,
+                  // A quorum of today's custodians still holds the seed: it can be opened and split again.
+                  openable: holders.length >= live.threshold,
+                  share: own ? { custodianAkVersion: own.custodianAkVersion, envelope: new Uint8Array(own.envelope) } : null
+              }
+            : null
+    };
 }
 
 /**
@@ -546,7 +572,7 @@ export function keyHolders(
 
 /**
  * Store a scope's first `ORK` (or the one replacing a key no quorum of today's
- * custodians can open): its public key and its seed's shares, one per
+ * custodians can open, or an unsigned one: `supersededAt`): its public key and its seed's shares, one per
  * custodian, only from one of those custodians and only if the split matches
  * the policy now. Two custodians creating at once both succeed here; the older
  * key stays live and the newer is retired at once, so a scope has one.
@@ -558,6 +584,7 @@ export async function putRecoveryKey(
         scope: string;
         hpkePublicKey: Uint8Array;
         threshold: number;
+        signature?: Uint8Array | undefined;
         shares: ReadonlyArray<{ custodianId: string; custodianAkVersion: number; envelope: Uint8Array }>;
     },
     now = new Date()
@@ -577,23 +604,28 @@ export async function putRecoveryKey(
         );
     if (!matches) throw new RecoveryRefusal("stale");
     const existing = await prisma.chatRecoveryKey.findFirst({
-        where: { scope: input.scope, retiredAt: null },
+        where: { scope: input.scope, retiredAt: null, supersededAt: null },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { id: true, threshold: true, shares: { select: { custodianId: true, custodianAkVersion: true }, take: 16 } }
+        select: { id: true, threshold: true, signature: true, shares: { select: { custodianId: true, custodianAkVersion: true }, take: 16 } }
     });
     // A live key is replaced only once no quorum of today's custodians can open it any more:
     // the history already sealed to it stays with it, new history goes to the new one.
     const replaced = existing && keyHolders(existing.shares, wanted.custodians).length < existing.threshold ? existing.id : null;
-    if (existing && !replaced) throw new RecoveryRefusal("stale");
+    // Or, while a quorum still opens it, when it carries no statement and the new one does: devices seal
+    // nothing to an unsigned key, so it is superseded - sealed to no more, still openable for what it holds.
+    const superseded = existing && !replaced && !existing.signature && input.signature ? existing.id : null;
+    if (existing && !replaced && !superseded) throw new RecoveryRefusal("stale");
     await prisma.$transaction([
         ...(replaced ? [prisma.chatRecoveryKey.updateMany({ where: { id: replaced, retiredAt: null }, data: { retiredAt: now } })] : []),
+        ...(superseded ? [prisma.chatRecoveryKey.updateMany({ where: { id: superseded, supersededAt: null }, data: { supersededAt: now } })] : []),
         prisma.chatRecoveryKey.create({
             data: {
                 id: input.id,
                 scope: input.scope,
                 hpkePublicKey: Buffer.from(input.hpkePublicKey),
                 threshold: input.threshold,
-                createdById: userId
+                createdById: userId,
+                ...(input.signature ? { signature: Buffer.from(input.signature) } : {})
             }
         }),
         prisma.chatRecoveryKeyShare.createMany({
@@ -606,7 +638,7 @@ export async function putRecoveryKey(
         })
     ]);
     const live = await prisma.chatRecoveryKey.findMany({
-        where: { scope: input.scope, retiredAt: null },
+        where: { scope: input.scope, retiredAt: null, supersededAt: null },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true },
         take: 2
@@ -616,7 +648,7 @@ export async function putRecoveryKey(
     await recordAudit({
         actorId: userId,
         action: "chat.recovery.key-created",
-        metadata: { keyId: input.id, scope: input.scope, threshold: input.threshold, custodians: input.shares.length, kept, replaced }
+        metadata: { keyId: input.id, scope: input.scope, threshold: input.threshold, custodians: input.shares.length, kept, replaced, superseded }
     });
     return { kept };
 }

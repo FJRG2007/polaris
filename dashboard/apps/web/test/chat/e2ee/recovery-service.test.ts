@@ -475,6 +475,27 @@ describe("the organisation recovery key", () => {
         expect((await liveRecoveryKeysFor(["ana", "stranger"])).map((k) => k.id)).toEqual([KEY_ID]);
         expect(await liveRecoveryKeysFor(["stranger"])).toEqual([]);
     });
+
+    it("supersedes an unsigned key with a signed one: sealed to no more, still listed to open for what it holds", async () => {
+        acme();
+        const SIGNED_ID = "0190a000-0000-7000-8000-000000000003";
+        await service.putRecoveryKey("a1", orkInput(), NOW);
+        expect((await service.recoveryKeyState("own"))[0]!.key).toMatchObject({ id: KEY_ID, signed: false, superseded: false });
+        // Another unsigned key does not replace it; a signed one does.
+        await expect(service.putRecoveryKey("own", orkInput("0190a000-0000-7000-8000-000000000002"), NOW)).rejects.toMatchObject({ code: "stale" });
+        expect(await service.putRecoveryKey("own", orkInput(SIGNED_ID, { signature: bytes(64) }), NOW)).toEqual({ kept: true });
+        expect(db.keys.find((k) => k.id === KEY_ID)).toMatchObject({ supersededAt: NOW });
+        expect(db.keys.find((k) => k.id === KEY_ID)!.retiredAt ?? null).toBeNull();
+        const state = await service.recoveryKeyState("own");
+        expect(state.map((entry) => [entry.scope, entry.key?.id, entry.key?.signed, entry.key?.superseded, entry.key?.openable])).toEqual([
+            ["org:acme", SIGNED_ID, true, false, true],
+            ["org:acme", KEY_ID, false, true, true]
+        ]);
+        const { liveRecoveryKeysFor } = await import("@/lib/chat/e2ee/recovery-keys");
+        expect((await liveRecoveryKeysFor(["ana"])).map((k) => k.id)).toEqual([SIGNED_ID]);
+        // The signed key is replaced only as any key is: once no quorum opens it.
+        await expect(service.putRecoveryKey("a2", orkInput("0190a000-0000-7000-8000-000000000004", { signature: bytes(64) }), NOW)).rejects.toMatchObject({ code: "stale" });
+    });
 });
 describe("opening the organisation recovery key", () => {
     const KEY_ID = "0190a000-0000-7000-8000-000000000001";

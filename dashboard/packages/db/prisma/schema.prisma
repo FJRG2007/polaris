@@ -19740,6 +19740,13 @@ model ChatRecoveryKey {
     // The split the shares are of; null for the first one, named by the key's
     // id. A new split (custodians changed) gets a fresh id.
     splitId       String?
+    // The creator's Ed25519 signature over `recoveryKeyStatement` (chat-crypto):
+    // devices seal a conversation's history key to this key only under it. Null
+    // for keys created before; those get no `ork:` envelope from a device.
+    signature     Bytes?
+    // Set when a signed key replaced this unsigned one (`putRecoveryKey`): no
+    // history is sealed to it any more, and it stays openable for what it holds.
+    supersededAt  DateTime?
     retiredAt     DateTime?
     createdAt     DateTime  @default(now())
 

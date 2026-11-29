@@ -32,13 +32,15 @@ import { backgroundUser } from "@/lib/session";
 import { sealedAppOutdated } from "./client-version";
 import { mlsBody, type MlsBody } from "./schemas";
 import { LEGACY_EPOCH } from "./mls-history-keys";
+import { conversationRecoveryKeys, recoveryRecipient } from "./recovery-keys";
 import { channelAccess, conversationAudience, conversationAudiencePage, type ChatAccessError } from "@/lib/chat/access";
 import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const PER_ACCOUNT = 1_200;
 /** The organisation recovery key's envelope recipient (proposal 3.5). */
-const ORG_RECIPIENT = "org";
+/** How an organisation recovery key is named as a history-key recipient (`recoveryRecipient`). */
+const ORK_PREFIX = "ork:";
 /** Members per `member-account-keys` page. */
 const MEMBER_PAGE = 100;
 /** Accounts `roster` checks outside the list, and names to add, at most (a `claim-key-packages` call's worth). */
@@ -178,6 +180,24 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
                 }))
             });
         }
+        case "recovery-keys": {
+            const keys = await conversationRecoveryKeys(userId, body.channelId);
+            return json({
+                recoveryKeys: keys.map((key) => ({
+                    id: key.id,
+                    scope: key.scope,
+                    threshold: key.threshold,
+                    hpkePublicKey: text(key.hpkePublicKey),
+                    signature: text(key.signature),
+                    signer: {
+                        userId: key.signer.userId,
+                        akVersion: key.signer.akVersion,
+                        signPublicKey: text(key.signer.signPublicKey),
+                        hpkePublicKey: text(key.signer.hpkePublicKey)
+                    }
+                }))
+            });
+        }
         case "member-account-keys": {
             // The people in the conversation (the same list @ offers), by id, after the cursor.
             // A keyset page read in the database, not the whole list sliced in memory.
@@ -308,8 +328,14 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
             });
         }
         case "put-history-keys": {
-            const accounts = body.envelopes.map((e) => e.recipient).filter((r) => r !== ORG_RECIPIENT);
-            if (accounts.some((r) => !/^[0-9a-f-]{36}$/.test(r)) || !(await allReach(body.channelId, accounts))) return json(REFUSED, 403);
+            const accounts = body.envelopes.map((e) => e.recipient).filter((r) => !r.startsWith(ORK_PREFIX));
+            const recoveryKeys = body.envelopes.map((e) => e.recipient).filter((r) => r.startsWith(ORK_PREFIX));
+            if (!(await allReach(body.channelId, accounts))) return json(REFUSED, 403);
+            // An `ork:` envelope only for a signed key of the scopes this conversation's members belong to.
+            if (recoveryKeys.length) {
+                const allowed = new Set((await conversationRecoveryKeys(userId, body.channelId)).map((key) => recoveryRecipient(key.id)));
+                if (recoveryKeys.some((r) => !allowed.has(r))) return json(REFUSED, 403);
+            }
             await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), body.envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
             return json({ ok: true });
         }

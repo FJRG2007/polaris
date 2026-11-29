@@ -518,6 +518,7 @@ async function recoveryOp(userId: string, body: RecoveryBody): Promise<NextRespo
                 await recovery.putRecoveryKey(userId, {
                     ...body,
                     hpkePublicKey: bytes(body.hpkePublicKey),
+                    signature: body.signature ? bytes(body.signature) : undefined,
                     shares: body.shares.map((share) => ({ ...share, envelope: bytes(share.envelope) }))
                 })
             );
