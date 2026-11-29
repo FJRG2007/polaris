@@ -45,10 +45,31 @@ async function fetchChallenge(identifier: string | undefined, withoutToken: bool
         .catch(() => null);
 }
 
+type DeriveKey = typeof deriveKey;
+
+/**
+ * PBKDF2 without Web Crypto, which a browser only offers on a secure page: a
+ * Polaris opened by its LAN address over plain http has no `crypto.subtle`, and
+ * its sign-in must still earn a proof. Slower, so loaded only there.
+ */
+const portableDeriveKey: DeriveKey = async (parameters, salt, password) => {
+    const [{ pbkdf2Async }, sha2] = await Promise.all([import("@noble/hashes/pbkdf2.js"), import("@noble/hashes/sha2.js")]);
+    const hashes = { "PBKDF2/SHA-256": sha2.sha256, "PBKDF2/SHA-384": sha2.sha384, "PBKDF2/SHA-512": sha2.sha512 } as const;
+    const hash = hashes[parameters.algorithm as keyof typeof hashes];
+    if (!hash) throw new Error(`unsupported algorithm ${parameters.algorithm}`);
+    const derivedKey = await pbkdf2Async(hash, password, salt, { c: parameters.cost, dkLen: parameters.keyLength ?? 32 });
+    return { parameters: {}, derivedKey };
+};
+
+/** The key derivation this page can run: Web Crypto when it has it. */
+export function pageDeriveKey(scope: { crypto?: Crypto } = globalThis): DeriveKey {
+    return scope.crypto?.subtle ? deriveKey : portableDeriveKey;
+}
+
 async function solve(challenge: CaptchaChallengeResponse) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), SOLVE_TIMEOUT_MS);
-    return solveChallenge({ challenge: challenge.pow, deriveKey, controller })
+    return solveChallenge({ challenge: challenge.pow, deriveKey: pageDeriveKey(), controller })
         .catch(() => null)
         .finally(() => clearTimeout(timer));
 }

@@ -79,4 +79,21 @@ describe("proof of work", () => {
         const stored = JSON.parse(harness.settings.get("captcha.pow.secrets") ?? "{}");
         expect(stored.current).toMatchObject({ c: expect.any(String), n: expect.any(String), k: expect.any(String) });
     });
+
+    it("is earned on a page without Web Crypto (a LAN address over plain http), and verifies the same", async () => {
+        const { solveChallenge } = await import("altcha-lib");
+        const client = await import("@/lib/captcha/client");
+        const webDerive = client.pageDeriveKey(globalThis);
+        const portable = client.pageDeriveKey({});
+        expect(portable).not.toBe(webDerive);
+        const parameters = { algorithm: "PBKDF2/SHA-256", cost: 1000, keyLength: 32 } as never;
+        const salt = new TextEncoder().encode("fixture-salt");
+        const password = new TextEncoder().encode("fixture-password");
+        expect((await portable(parameters, salt, password)).derivedKey).toEqual((await webDerive(parameters, salt, password)).derivedKey);
+
+        const challenge = await pow.createPowChallenge(0);
+        const solution = await solveChallenge({ challenge: challenge as never, deriveKey: portable });
+        expect(solution).not.toBeNull();
+        expect(await pow.verifyPow({ challenge, solution } as never, 0)).toBe("ok");
+    });
 });
