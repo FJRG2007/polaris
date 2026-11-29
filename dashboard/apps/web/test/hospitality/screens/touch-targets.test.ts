@@ -21,8 +21,24 @@ describe("hospitality touch targets", () => {
     it("lifts fields and the dialog close on every hospitality page", () => {
         expect(TOUCH_PAGE).toContain("[body:has(&)_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-11");
         expect(TOUCH_PAGE).toContain("[body:has(&)_[role=dialog]>button.absolute]:size-11");
-        for (const page of ["src/routes/hospitality/[[...path]]/page.tsx", "src/screens/device-screens.tsx"])
+        // The dashboard page draws through TabFrame, which carries it; a linked device carries it itself.
+        for (const page of ["src/screens/frame.tsx", "src/screens/device-screens.tsx"])
             expect(fs.readFileSync(path.join(app, page), "utf8")).toContain("TOUCH_PAGE}");
+        expect(fs.readFileSync(path.join(app, "src/routes/hospitality/[[...path]]/page.tsx"), "utf8")).toContain("<TabFrame");
+    });
+
+    it("never scrolls the window: one frame, one pane, overscroll contained", () => {
+        // Before: every tab scrolled the whole dashboard page (tabs included) and the
+        // kitchen/reservations scrolled the document on a linked device.
+        const frame = fs.readFileSync(path.join(app, "src/screens/frame.tsx"), "utf8");
+        expect(frame).toContain("PAGE_BLEED");
+        expect(frame).toContain("h-dvh");
+        expect(frame).toContain("min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain");
+        expect(fs.readFileSync(path.join(app, "src/screens/device-screens.tsx"), "utf8")).toContain("<WorkArea");
+        expect(fs.readFileSync(path.join(app, "src/screens/service-screen.tsx"), "utf8")).not.toContain("100dvh");
+        expect(fs.readFileSync(path.join(app, "src/screens/paid-checks.tsx"), "utf8")).not.toContain("max-h-96");
+        expect(TOUCH_PAGE).toContain("[html:has(&)]:overscroll-none");
+        expect(TOUCH_PAGE).toContain("[&_*]:overscroll-contain");
     });
 
     it("never edits a category by double-click alone", () => {
