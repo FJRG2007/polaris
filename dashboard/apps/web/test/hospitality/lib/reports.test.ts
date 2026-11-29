@@ -160,6 +160,27 @@ describe("the sales report", () => {
         expect(report.voids).toEqual([{ reason: "Wrong table", by: "Luis", count: 1, quantity: 1, amount: 250 }]);
     });
 
+    it("names what offers took off and what surcharges and the service charge added, apart from the discounts", async () => {
+        const big = (n: number) => BigInt(n);
+        const all = { allComps: big(250), allDiscounts: big(450), allPromotions: big(600), allSurcharges: big(120), allService: big(380) };
+        db.answers[2] = [
+            { kind: "promotion", reason: "2x1 cañas", staff: "Ana", count: 3, amount: big(600), ...all },
+            { kind: "discount", reason: "Happy hour", staff: "", count: 2, amount: big(450), ...all },
+            { kind: "service", reason: "", staff: "Ana", count: 2, amount: big(380), ...all },
+            { kind: "comp", reason: "Regular", staff: "Ana", count: 1, amount: big(250), ...all },
+            { kind: "surcharge", reason: "", staff: "Ana", count: 4, amount: big(120), ...all }
+        ];
+        const report = (await readReport({ venueId: VENUE, preset: "today" }, new Date("2026-07-17T19:00:00Z")))!;
+        expect(report.totals).toMatchObject({ discounts: 450, comps: 250, promotions: 600, surcharges: 120, service: 380 });
+        expect(report.adjustments.map((a) => a.kind)).toEqual(["promotion", "discount", "service", "comp", "surcharge"]);
+        expect(report.adjustments[0]).toMatchObject({ reason: "2x1 cañas", by: "Ana", amount: 600 });
+        const adjustments = db.queries[2]!.sql;
+        // The offer comes off after the line's own discount, the service charge on top of the check's.
+        expect(adjustments).toContain(`"promoOff"`);
+        expect(adjustments).toContain(`"serviceBp"`);
+        expect(adjustments).toContain("lt.gross - lt.off - lt.promo + lt.added");
+    });
+
     it("keeps the totals whole when a list is cut", async () => {
         // Only the first comp group came back, but the database counted every one.
         db.answers[2] = [{ kind: "comp", reason: "Regular", staff: "Ana", count: 1, amount: BigInt(250), allComps: BigInt(900), allDiscounts: BigInt(1450) }];

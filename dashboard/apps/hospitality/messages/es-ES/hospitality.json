@@ -1397,7 +1397,10 @@
             "refunds": "Devuelto",
             "reopened": "Tickets reabiertos",
             "walkouts": "Sin pagar",
-            "remakes": "Repetidos"
+            "remakes": "Repetidos",
+            "promotions": "Ofertas",
+            "surcharges": "Suplementos",
+            "service": "Servicio"
         },
         "sections": {
             "hours": "Por hora",
@@ -1429,7 +1432,10 @@
             "comp": "Invitado",
             "discount": "Descuento",
             "refund": "Devuelto",
-            "reopen": "Reabierto"
+            "reopen": "Reabierto",
+            "promotion": "Oferta",
+            "surcharge": "Suplemento",
+            "service": "Servicio"
         },
         "none": {
             "table": "Sin mesa",

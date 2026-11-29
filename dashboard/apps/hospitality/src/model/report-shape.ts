@@ -4,8 +4,8 @@
  * sum is the database's; this only names them, fills the hours and days that
  * had no sales with zeros, and works out the averages.
  *
- * What adds up: `gross - discounts - comps` is what the checks charged before
- * any tax added on top, `sales` is what the paid checks totalled, and `net` is
+ * What adds up: `gross - discounts - comps - promotions + surcharges + service`
+ * is what the checks charged before any tax added on top, `sales` is what the paid checks totalled, and `net` is
  * `sales` less the money given back in the period (refunds and reopened
  * checks, which are charged again as a new check).
  *
@@ -33,8 +33,11 @@ export interface ProductRow {
     readonly gross: number;
 }
 
+/** Taken off (comp, discount, promotion) or added on top (surcharge, service). */
+export const ADJUSTMENT_KINDS = ["comp", "discount", "promotion", "surcharge", "service"] as const;
+
 export interface AdjustmentRow {
-    readonly kind: "comp" | "discount";
+    readonly kind: (typeof ADJUSTMENT_KINDS)[number];
     readonly reason: string;
     readonly by: string;
     readonly count: number;
@@ -115,6 +118,12 @@ export interface SalesReport {
         readonly gross: number;
         readonly discounts: number;
         readonly comps: number;
+        /** What offers took off. */
+        readonly promotions: number;
+        /** Area surcharges added to the lines. */
+        readonly surcharges: number;
+        /** The service charge added to the checks. */
+        readonly service: number;
         readonly tips: number;
         readonly refunds: number;
         readonly reopened: number;
@@ -188,6 +197,9 @@ export function foldReport(
             gross: sum(rows.products, (p) => p.gross),
             discounts: sum(rows.adjustments.filter((a) => a.kind === "discount"), (a) => a.amount),
             comps: sum(rows.adjustments.filter((a) => a.kind === "comp"), (a) => a.amount),
+            promotions: sum(rows.adjustments.filter((a) => a.kind === "promotion"), (a) => a.amount),
+            surcharges: sum(rows.adjustments.filter((a) => a.kind === "surcharge"), (a) => a.amount),
+            service: sum(rows.adjustments.filter((a) => a.kind === "service"), (a) => a.amount),
             tips: sum(rows.methods, (m) => m.tips),
             refunds,
             reopened,

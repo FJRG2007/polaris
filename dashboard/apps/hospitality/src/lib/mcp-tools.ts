@@ -103,6 +103,8 @@ const sales: AppMcpToolHandler = async (input) => {
             tips: totals.tips,
             discounts: totals.discounts,
             comps: totals.comps,
+            promotions: totals.promotions,
+            serviceCharge: totals.service,
             voids: totals.voids.amount,
             refunds: totals.refunded,
             previousSales: report.previous.sales,

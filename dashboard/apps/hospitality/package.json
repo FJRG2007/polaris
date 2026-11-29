@@ -340,8 +340,8 @@
                         "es-ES": "Ver ventas"
                     },
                     "description": {
-                        "en-US": "Sales at one venue over a period, on the venue's own clock: sales, net after refunds, checks, covers, average check, tips, discounts, comps, voids and refunds in cents, what the same stretch before made, and the best sellers. Read only.",
-                        "es-ES": "Ventas de un local en un periodo, con la hora del local: ventas, neto tras devoluciones, tickets, cubiertos, ticket medio, bote, descuentos, invitaciones, anulaciones y devoluciones en céntimos, lo del periodo anterior y lo más vendido. Solo lectura."
+                        "en-US": "Sales at one venue over a period, on the venue's own clock: sales, net after refunds, checks, covers, average check, tips, discounts, comps, offers, service charge, voids and refunds in cents, what the same stretch before made, and the best sellers. Read only.",
+                        "es-ES": "Ventas de un local en un periodo, con la hora del local: ventas, neto tras devoluciones, tickets, cubiertos, ticket medio, bote, descuentos, invitaciones, ofertas, servicio, anulaciones y devoluciones en céntimos, lo del periodo anterior y lo más vendido. Solo lectura."
                     },
                     "permission": "hospitality.manage",
                     "readOnly": true,
@@ -457,6 +457,8 @@
                         "tips": "number",
                         "discounts": "number",
                         "comps": "number",
+                        "promotions": "number",
+                        "serviceCharge": "number",
                         "voids": "number",
                         "refunds": "number",
                         "previousSales": "number",

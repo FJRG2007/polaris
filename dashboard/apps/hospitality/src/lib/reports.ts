@@ -13,8 +13,9 @@
  *
  * A line's money is worked out the way model/pricing.ts does it - unit price
  * plus modifiers, times quantity; a percent discount rounded half away from
- * zero and never more than the line - so the report and the tickets agree to
- * the cent. Sales are the totals stored on the checks when they were paid.
+ * zero and never more than the line, then the offer, never more than what is
+ * left, then the area surcharge; the check's discount, then its service
+ * charge - so the report and the tickets agree to the cent. Sales are the totals stored on the checks when they were paid.
  *
  * Called by actions that already checked `hospitality.manage`. Server-only.
  */
@@ -23,7 +24,7 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { venueZone } from "../model/availability";
 import { resolveRange, type ReportInput, type ReportRange } from "../model/report-ranges";
-import { foldReport, type AdjustmentRow, type MethodRow, type OrderGroupRow, type ProductRow, type RefundRow, type ReportRows, type SalesReport, type VoidRow } from "../model/report-shape";
+import { ADJUSTMENT_KINDS, foldReport, type AdjustmentRow, type MethodRow, type OrderGroupRow, type ProductRow, type RefundRow, type ReportRows, type SalesReport, type VoidRow } from "../model/report-shape";
 
 /** The longest lists one report returns; their totals are counted before the cut. */
 export const LIST_CAP = { products: 500, groups: 200 } as const;
@@ -83,12 +84,13 @@ function orderGroups(venueId: string, range: ReportRange): Prisma.Sql {
 function lines(venueId: string, range: ReportRange): Prisma.Sql {
     return Prisma.sql`
         o AS (
-            SELECT o.id, o.status, o."waiterName", o.discount FROM "HospitalityOrder" o
+            SELECT o.id, o.status, o."waiterName", o.discount, o."serviceBp" FROM "HospitalityOrder" o
             WHERE ${closed(venueId, ["paid", "walkout", "void"], range.start, range.end)}
         ),
         l AS (
             SELECT l.id, l."orderId", l."productId", l.name, l.quantity, l.status, l."remakeOf", l."sentAt", l.discount,
-                   o.status AS "orderStatus", o."waiterName" AS waiter, o.discount AS "orderDiscount",
+                   l."promoOff", l."promoName", l.surcharge,
+                   o.status AS "orderStatus", o."waiterName" AS waiter, o.discount AS "orderDiscount", o."serviceBp",
                    ((l."unitPrice" + COALESCE((
                        SELECT SUM(CASE WHEN jsonb_typeof(m->'price') = 'number' THEN (m->>'price')::numeric ELSE 0 END)
                        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(l.modifiers) = 'array' THEN l.modifiers ELSE '[]'::jsonb END) m
@@ -112,30 +114,50 @@ function products(venueId: string, range: ReportRange): Prisma.Sql {
         LIMIT ${LIST_CAP.products}`;
 }
 
-/** Discounts and comps (a discount that took the whole line or the whole check), by reason and waiter. */
+/**
+ * What changed a check from its lines' gross: discounts and comps (a discount
+ * that took the whole line or the whole check) by reason and waiter, offers by
+ * name, and what was added on top - area surcharges and the service charge.
+ */
 function adjustments(venueId: string, range: ReportRange): Prisma.Sql {
     return Prisma.sql`
         WITH ${lines(venueId, range)},
-        lt AS (
+        lo AS (
             SELECT l.*, CASE WHEN l.status = 'void' THEN 0 ELSE ${discountSql(Prisma.raw("l.gross"), Prisma.raw("l.discount"))} END AS off
             FROM l WHERE l."orderStatus" = 'paid'
         ),
+        lt AS (
+            SELECT lo.*,
+                   CASE WHEN lo.status = 'void' OR lo.gross <= 0 THEN 0 ELSE LEAST(GREATEST(lo."promoOff", 0), lo.gross - lo.off) END AS promo,
+                   CASE WHEN lo.status = 'void' THEN 0 ELSE GREATEST(lo.surcharge, 0) END AS added
+            FROM lo
+        ),
         ot AS (
-            SELECT lt."orderId", lt.waiter, lt."orderDiscount" AS discount,
-                   COALESCE(SUM(lt.gross - lt.off) FILTER (WHERE lt.status <> 'void'), 0) AS subtotal
-            FROM lt GROUP BY lt."orderId", lt.waiter, lt."orderDiscount"
+            SELECT lt."orderId", lt.waiter, lt."orderDiscount" AS discount, lt."serviceBp",
+                   COALESCE(SUM(lt.gross - lt.off - lt.promo + lt.added) FILTER (WHERE lt.status <> 'void'), 0) AS subtotal
+            FROM lt GROUP BY lt."orderId", lt.waiter, lt."orderDiscount", lt."serviceBp"
         ),
         oo AS (SELECT ot.*, ${discountSql(Prisma.raw("ot.subtotal"), Prisma.raw("ot.discount"))} AS off FROM ot),
+        os AS (SELECT oo.*, GREATEST(0, round((oo.subtotal - oo.off) * LEAST(GREATEST(oo."serviceBp", 0), 10000) / 10000.0)) AS service FROM oo),
         a AS (
             SELECT CASE WHEN lt.off = lt.gross THEN 'comp' ELSE 'discount' END AS kind, COALESCE(lt.discount->>'reason', '') AS reason, lt.waiter AS staff, lt.off AS amount
             FROM lt WHERE lt.off > 0
             UNION ALL
-            SELECT CASE WHEN oo.off = oo.subtotal THEN 'comp' ELSE 'discount' END, COALESCE(oo.discount->>'reason', ''), oo.waiter, oo.off
-            FROM oo WHERE oo.off > 0
+            SELECT 'promotion', lt."promoName", lt.waiter, lt.promo FROM lt WHERE lt.promo > 0
+            UNION ALL
+            SELECT 'surcharge', '', lt.waiter, lt.added FROM lt WHERE lt.added > 0
+            UNION ALL
+            SELECT CASE WHEN os.off = os.subtotal THEN 'comp' ELSE 'discount' END, COALESCE(os.discount->>'reason', ''), os.waiter, os.off
+            FROM os WHERE os.off > 0
+            UNION ALL
+            SELECT 'service', '', os.waiter, os.service FROM os WHERE os.service > 0
         )
         SELECT a.kind, a.reason, a.staff, COUNT(*)::int AS count, SUM(a.amount)::bigint AS amount,
                SUM(CASE WHEN a.kind = 'comp' THEN SUM(a.amount) ELSE 0 END) OVER ()::bigint AS "allComps",
-               SUM(CASE WHEN a.kind = 'discount' THEN SUM(a.amount) ELSE 0 END) OVER ()::bigint AS "allDiscounts"
+               SUM(CASE WHEN a.kind = 'discount' THEN SUM(a.amount) ELSE 0 END) OVER ()::bigint AS "allDiscounts",
+               SUM(CASE WHEN a.kind = 'promotion' THEN SUM(a.amount) ELSE 0 END) OVER ()::bigint AS "allPromotions",
+               SUM(CASE WHEN a.kind = 'surcharge' THEN SUM(a.amount) ELSE 0 END) OVER ()::bigint AS "allSurcharges",
+               SUM(CASE WHEN a.kind = 'service' THEN SUM(a.amount) ELSE 0 END) OVER ()::bigint AS "allService"
         FROM a GROUP BY a.kind, a.reason, a.staff
         ORDER BY amount DESC
         LIMIT ${LIST_CAP.groups}`;
@@ -221,6 +243,9 @@ export interface ReportTotalsBeforeCap {
     readonly gross: number;
     readonly discounts: number;
     readonly comps: number;
+    readonly promotions: number;
+    readonly surcharges: number;
+    readonly service: number;
     readonly voidCount: number;
     readonly voidAmount: number;
     readonly refunds: number;
@@ -259,7 +284,7 @@ export function readRows(raw: {
         gross: num(row.gross)
     }));
     const adjustments: AdjustmentRow[] = raw.adjustments.map((row) => ({
-        kind: row.kind === "comp" ? "comp" : "discount",
+        kind: ADJUSTMENT_KINDS.find((kind) => kind === row.kind) ?? "discount",
         reason: text(row.reason),
         by: text(row.staff),
         count: num(row.count),
@@ -288,6 +313,9 @@ export function readRows(raw: {
             gross: num(raw.products[0]?.allGross),
             discounts: num(raw.adjustments[0]?.allDiscounts),
             comps: num(raw.adjustments[0]?.allComps),
+            promotions: num(raw.adjustments[0]?.allPromotions),
+            surcharges: num(raw.adjustments[0]?.allSurcharges),
+            service: num(raw.adjustments[0]?.allService),
             voidCount: num(voidRows[0]?.allCount),
             voidAmount: num(voidRows[0]?.allAmount),
             refunds: num(raw.refunds[0]?.allRefunds),
@@ -305,6 +333,9 @@ export function withSums(report: SalesReport, sums: ReportTotalsBeforeCap): Sale
             gross: sums.gross,
             discounts: sums.discounts,
             comps: sums.comps,
+            promotions: sums.promotions,
+            surcharges: sums.surcharges,
+            service: sums.service,
             refunds: sums.refunds,
             reopened: sums.reopened,
             refunded: sums.refunds + sums.reopened,

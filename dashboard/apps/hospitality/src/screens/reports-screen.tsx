@@ -213,6 +213,9 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                             <dl className="grid min-w-0 grid-cols-1 gap-x-6 sm:grid-cols-2">
                                 <Line label={t("reports.totals.discounts")} value={money(s.discounts)} />
                                 <Line label={t("reports.totals.comps")} value={money(s.comps)} />
+                                {s.promotions ? <Line label={t("reports.totals.promotions")} value={money(s.promotions)} /> : null}
+                                {s.surcharges ? <Line label={t("reports.totals.surcharges")} value={money(s.surcharges)} /> : null}
+                                {s.service ? <Line label={t("reports.totals.service")} value={money(s.service)} /> : null}
                                 <Line label={t("reports.totals.voids")} value={`${format.number(s.voids.count)} - ${money(s.voids.amount)}`} />
                                 <Line label={t("reports.totals.refunds")} value={money(s.refunds)} />
                                 <Line label={t("reports.totals.reopened")} value={money(s.reopened)} />
@@ -281,7 +284,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
  */
 function hourBars(report: SalesReport) {
     const first = report.hours.findIndex((h) => h.orders > 0);
-    const last = report.hours.findLastIndex((h) => h.orders > 0);
+    const last = report.hours.length - 1 - [...report.hours].reverse().findIndex((h) => h.orders > 0);
     const shown = first < 0 ? report.hours : report.hours.slice(first, last + 1);
     return shown.map((h) => ({ label: `${String(h.hour).padStart(2, "0")}:00`, value: h.sales, count: h.orders }));
 }

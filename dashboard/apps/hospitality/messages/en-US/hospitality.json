@@ -1397,7 +1397,10 @@
             "refunds": "Refunds",
             "reopened": "Reopened checks",
             "walkouts": "Walkouts",
-            "remakes": "Remakes"
+            "remakes": "Remakes",
+            "promotions": "Offers",
+            "surcharges": "Area surcharges",
+            "service": "Service charge"
         },
         "sections": {
             "hours": "By hour",
@@ -1429,7 +1432,10 @@
             "comp": "Comped",
             "discount": "Discount",
             "refund": "Refund",
-            "reopen": "Reopened"
+            "reopen": "Reopened",
+            "promotion": "Offer",
+            "surcharge": "Area surcharge",
+            "service": "Service charge"
         },
         "none": {
             "table": "No table",
