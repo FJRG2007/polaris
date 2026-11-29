@@ -8,7 +8,7 @@ import * as core from "@polaris/core";
 import { getSettings } from "@/lib/setting-store";
 import { PUBLIC_KEY } from "@/lib/profile-service";
 import { LINK_PREVIEWS_KEY } from "@/lib/chat/link-preview-policy";
-import { sealedChatServed } from "@/lib/chat/e2ee/flag";
+import { CHAT_E2EE_ROLLOUT_SETTING, sealedChatServedWith } from "@/lib/chat/e2ee/flag";
 import { INACTIVE_DEVICE_DAYS_SETTING, inactiveDaysFrom } from "@/lib/chat/e2ee/mls-delivery";
 import { isLockValue, privacyDefaultKey, privacyLockKey } from "@/lib/privacy-service";
 import { DISCOVERY_POLICY_KEY, readDiscoveryPolicy, type DiscoveryPolicy } from "@/lib/discovery-policy";
@@ -32,13 +32,14 @@ export async function readPrivacy(): Promise<PrivacyData> {
         DISCOVERY_POLICY_KEY,
         LINK_PREVIEWS_KEY,
         INACTIVE_DEVICE_DAYS_SETTING,
+        CHAT_E2EE_ROLLOUT_SETTING,
         ...core.PRIVACY_FIELDS.map(privacyDefaultKey),
         ...core.PRIVACY_FIELDS.map(privacyLockKey)
     ]);
     return {
         publicProfiles: stored.get(PUBLIC_KEY) === "true",
         linkPreviews: stored.get(LINK_PREVIEWS_KEY) !== "off",
-        sealedDeviceDays: sealedChatServed() ? inactiveDaysFrom(stored.get(INACTIVE_DEVICE_DAYS_SETTING)) : null,
+        sealedDeviceDays: sealedChatServedWith(stored.get(CHAT_E2EE_ROLLOUT_SETTING) ?? null) ? inactiveDaysFrom(stored.get(INACTIVE_DEVICE_DAYS_SETTING)) : null,
         defaults: Object.fromEntries(
             core.PRIVACY_FIELDS.map((field) => [
                 field,

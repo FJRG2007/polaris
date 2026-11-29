@@ -28,7 +28,13 @@ const state = vi.hoisted(() => ({
     deviceNotices: [] as string[]
 }));
 
-vi.mock("@/lib/session", () => ({ backgroundUser: async () => state.user }));
+// Each call's own session, as a real request has: two calls in flight at once
+// (two devices committing) must not read each other's user from `state`.
+const requestSession = await vi.hoisted(async () => {
+    const { AsyncLocalStorage } = await import("node:async_hooks");
+    return new AsyncLocalStorage<{ user: { id: string } | null }>();
+});
+vi.mock("@/lib/session", () => ({ backgroundUser: async () => (requestSession.getStore() ?? state).user }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/notifications/security-events", () => ({
     notifySealedDeviceAdded: async (userId: string) => void state.deviceNotices.push(userId)
@@ -92,7 +98,8 @@ const blob = (fill: number, length = 40) => Buffer.alloc(length, fill).toString(
 async function call(body: unknown, as: string | null = ALICE, userAgent?: string) {
     state.user = as ? { id: as } : null;
     const headers: Record<string, string> = { "content-type": "application/json", ...(userAgent ? { "user-agent": userAgent } : {}) };
-    const response = await handleMls(new Request("http://x/api/e2ee/mls", { method: "POST", headers, body: JSON.stringify(body) }));
+    const user = state.user;
+    const response = await requestSession.run({ user }, () => handleMls(new Request("http://x/api/e2ee/mls", { method: "POST", headers, body: JSON.stringify(body) })));
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
@@ -620,6 +627,26 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect((await late.readSealed(CHANNEL, [id]))[0]!.opened).toBeNull();
         row.deletedAt = new Date();
         expect(await bob.readSealed(CHANNEL, [id])).toEqual([]);
+    });
+
+    it("opens a sealed message in one row only: a copy the server stores under another id is refused", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await bob.sync(CHANNEL);
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("say it once"));
+        const row = state.tables.chatMessage!.find((r) => r.id === id)!;
+        const copy = crypto.randomUUID();
+        state.tables.chatMessage!.push({ ...row, id: copy, createdAt: new Date(Date.now() + 1000) });
+        const read = await bob.readSealed(CHANNEL, [id, copy]);
+        const opened = read.filter((entry) => entry.opened);
+        expect(opened).toHaveLength(1);
+        expect(new TextDecoder().decode(opened[0]!.opened!)).toBe("say it once");
+        // The row it opened as keeps opening.
+        const again = await bob.readSealed(CHANNEL, [opened[0]!.id]);
+        expect(new TextDecoder().decode(again[0]!.opened!)).toBe("say it once");
     });
 
     it("adds at most one claim's worth of newcomers per send, however many the roster answers", async () => {

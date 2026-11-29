@@ -3,7 +3,10 @@
  * default is on, on with nothing set and `0` as the kill switch.
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// No stored rollout choice: the environment flag and the default alone.
+vi.mock("@/lib/setting-store", () => ({ getSettings: async () => new Map() }));
 import * as flag from "@/lib/chat/e2ee/flag";
 
 const before = process.env.POLARIS_INTERNAL_CHAT_E2EE;
@@ -14,17 +17,17 @@ afterEach(() => {
 });
 
 describe("chatE2eeEnabled", () => {
-    it("stays off by default until the release that turns it on", () => {
+    it("stays off by default until the release that turns it on", async () => {
         expect(flag.CHAT_E2EE_DEFAULT_ON).toBe(false);
         delete process.env.POLARIS_INTERNAL_CHAT_E2EE;
-        expect(flag.chatE2eeEnabled()).toBe(false);
+        expect(await flag.chatE2eeEnabled()).toBe(false);
     });
 
-    it("is on with 1 and off with 0", () => {
+    it("is on with 1 and off with 0", async () => {
         process.env.POLARIS_INTERNAL_CHAT_E2EE = "1";
-        expect(flag.chatE2eeEnabled()).toBe(true);
+        expect(await flag.chatE2eeEnabled()).toBe(true);
         process.env.POLARIS_INTERNAL_CHAT_E2EE = "0";
-        expect(flag.chatE2eeEnabled()).toBe(false);
+        expect(await flag.chatE2eeEnabled()).toBe(false);
     });
 });
 
@@ -48,21 +51,21 @@ describe("chatE2eeFrom, the default-on shape", () => {
 });
 
 describe("chatE2eeState, the kill switch", () => {
-    it("holds with 0 rather than switching off, whatever the default", () => {
+    it("holds with 0 rather than switching off, whatever the default", async () => {
         expect(flag.chatE2eeStateFrom("0", true)).toBe("held");
         expect(flag.chatE2eeStateFrom(" 0\n", false)).toBe("held");
         process.env.POLARIS_INTERNAL_CHAT_E2EE = "0";
-        expect(flag.chatE2eeState()).toBe("held");
-        expect(flag.sealedChatServed()).toBe(true);
-        expect(flag.chatE2eeEnabled()).toBe(false);
+        expect(await flag.chatE2eeState()).toBe("held");
+        expect(await flag.sealedChatServed()).toBe(true);
+        expect(await flag.chatE2eeEnabled()).toBe(false);
     });
 
-    it("is on with 1 or the default on, and off only when unset with the default off", () => {
+    it("is on with 1 or the default on, and off only when unset with the default off", async () => {
         expect(flag.chatE2eeStateFrom("1", false)).toBe("on");
         expect(flag.chatE2eeStateFrom(undefined, true)).toBe("on");
         expect(flag.chatE2eeStateFrom(undefined, false)).toBe("off");
         expect(flag.chatE2eeStateFrom("yes", false)).toBe("off");
         delete process.env.POLARIS_INTERNAL_CHAT_E2EE;
-        expect(flag.sealedChatServed()).toBe(false);
+        expect(await flag.sealedChatServed()).toBe(false);
     });
 });

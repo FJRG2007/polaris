@@ -40,6 +40,7 @@ import type { DirectRulesView } from "@/lib/chat/vanish";
 import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PolarMemberRow } from "./polar-member-row";
+import { SealedPilotRow } from "./sealed-pilot-row";
 import { GameBridgeRow } from "./game-link-badge";
 import { SafetyNumberView, usePeerVerified } from "./safety-number";
 import { useConversationPublic, useConversationSealed } from "./sealed-notice";
@@ -625,6 +626,7 @@ function InfoBody({
                         onClick={() => setView("sealed")}
                     />
                 ) : null}
+                {!publicChannel ? <SealedPilotRow channelId={channel.id} /> : null}
                 {safetyPeer ? (
                     <SettingRow
                         icon={<KeyRound />}

@@ -175,7 +175,7 @@ export async function setOrgSealedDeviceDaysAction(
     if (!parsed.success) return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
     try {
         await orgs.requireOrgPermission(caller, orgId, "settings.manage");
-        if (!sealedChatServed()) return { error: (await getTranslations("accountOrgs"))("errors.sealedChatOff") };
+        if (!(await sealedChatServed())) return { error: (await getTranslations("accountOrgs"))("errors.sealedChatOff") };
         if (parsed.data !== null && parsed.data >= (await inactiveDeviceDays()))
             return { error: (await getTranslations("accountOrgs"))("errors.sealedDevicesNotShorter") };
         await orgs.setOrgSealedDeviceDays(orgId, parsed.data);
