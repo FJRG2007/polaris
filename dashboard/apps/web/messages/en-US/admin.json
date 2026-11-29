@@ -1017,7 +1017,8 @@
             "askedAt": "It last asked on {time}.",
             "repairFailed": "That could not be done from here.",
             "restarting": "Restarting...",
-            "repair": "Ask for this network's address again"
+            "repair": "Ask for this network's address again",
+            "otherMachine": "Something answers on the call ports from outside, but not this Polaris: the router sends them to another machine. Point the rules below at {lanIp}."
         },
         "game": {
             "title": "Game server ports",

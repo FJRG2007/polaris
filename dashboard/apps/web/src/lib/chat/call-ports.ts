@@ -87,4 +87,7 @@ export interface CallPortsReading {
     /** Whether callers reach the media through the relay, which `publicIp` is
      *  then the address of: its firewall decides, and no router here plays a part. */
     readonly relayed: boolean;
+    /** Whether the call port answered from outside but the address led to a
+     *  machine that could not sign as this Polaris: the forward points elsewhere. */
+    readonly otherMachine: boolean;
 }

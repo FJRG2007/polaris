@@ -1017,7 +1017,8 @@
             "askedAt": "La pidió por última vez el {time}.",
             "repairFailed": "No se ha podido hacer desde aquí.",
             "restarting": "Reiniciando...",
-            "repair": "Volver a pedir la dirección de esta red"
+            "repair": "Volver a pedir la dirección de esta red",
+            "otherMachine": "Algo responde en los puertos de llamada desde fuera, pero no este Polaris: el router los envía a otra máquina. Dirige las reglas de abajo a {lanIp}."
         },
         "game": {
             "title": "Puertos de juegos",
