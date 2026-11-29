@@ -278,3 +278,105 @@ fn status_words_name_what_to_do() {
     assert!(status_words(401).contains("Sign in again"));
     assert!(status_words(500).contains("500"));
 }
+
+#[test]
+fn model_list_shows_each_model_once_under_its_plain_id() {
+    // The shape of dashboard `modelList()`: a tier id, then for a reasoning
+    // model the gateway id, the no-thinking id and the plain id.
+    let listing = json!({
+        "object": "list",
+        "data": [
+            {"id": "claude-opus-5-5", "display_name": "Claude Opus 5.5", "owned_by": "polaris"},
+            {"id": "anthropic/openai/gpt-x", "display_name": "GPT X (OpenAI)", "owned_by": "openai"},
+            {"id": "claude-3-freecc-no-thinking/openai/gpt-x", "display_name": "GPT X (OpenAI) (no thinking)", "owned_by": "openai"},
+            {"id": "openai/gpt-x", "display_name": "GPT X (OpenAI)", "owned_by": "openai"},
+            {"id": "  ", "display_name": "blank"},
+            {"display_name": "no id"}
+        ]
+    });
+    let models = parse_models(&listing);
+    let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
+    assert_eq!(ids, ["claude-opus-5-5", "openai/gpt-x"]);
+    assert_eq!(models[1].name, "GPT X (OpenAI)");
+    assert_eq!(models[1].owner, "openai");
+    assert!(parse_models(&json!({"error": "nope"})).is_empty());
+}
+
+fn custom_request(selected: &str, base_url: &str, schema: i32) -> api::Request {
+    use api::request::settings::{CustomModelProviders, custom_model_providers as custom};
+    let mut request = query_request("hi", vec![], &[]);
+    let settings = request.settings.as_mut().unwrap();
+    settings.model_config = Some(api::request::settings::ModelConfig {
+        base: selected.to_owned(),
+        ..Default::default()
+    });
+    settings.custom_model_providers = Some(CustomModelProviders {
+        providers: vec![custom::CustomModelProvider {
+            base_url: base_url.to_owned(),
+            api_key: "sk-test".to_owned(),
+            models: vec![custom::CustomModel {
+                slug: "llama-3".to_owned(),
+                config_key: "key-1".to_owned(),
+                ..Default::default()
+            }],
+            schema,
+        }],
+    });
+    request
+}
+
+#[test]
+fn a_custom_model_goes_to_its_own_endpoint() {
+    use api::request::settings::custom_model_providers::CustomEndpointSchema as Schema;
+    let chat = Schema::OpenaiChatCompletions as i32;
+    let route = custom_route(&custom_request(
+        "key-1",
+        "https://llm.example.test/v1/",
+        chat,
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(route.url, "https://llm.example.test/v1/chat/completions");
+    assert_eq!(route.key, "sk-test");
+    assert_eq!(route.slug, "llama-3");
+    let full = "https://llm.example.test/v1/chat/completions";
+    assert_eq!(
+        custom_route(&custom_request("key-1", full, chat))
+            .unwrap()
+            .unwrap()
+            .url,
+        full
+    );
+    // Another selection is Polar's.
+    assert_eq!(
+        custom_route(&custom_request("openai/gpt-x", full, chat)).unwrap(),
+        None
+    );
+    assert_eq!(
+        custom_route(&custom_request(
+            "key-1",
+            full,
+            Schema::AnthropicMessages as i32
+        )),
+        Err(UNSUPPORTED_SCHEMA)
+    );
+}
+
+#[test]
+fn an_unsupported_custom_endpoint_says_so_even_signed_out() {
+    use api::request::settings::custom_model_providers::CustomEndpointSchema as Schema;
+    let request = custom_request(
+        "key-1",
+        "https://llm.example.test/v1",
+        Schema::OpenaiResponses as i32,
+    );
+    let events: Vec<api::ResponseEvent> =
+        futures::executor::block_on(run(reqwest::Client::new(), None, request).collect());
+    let Some(EventType::Finished(finished)) = &events.last().unwrap().r#type else {
+        panic!()
+    };
+    assert!(matches!(
+        &finished.reason,
+        Some(api::response_event::stream_finished::Reason::InternalError(e)) if e.message == UNSUPPORTED_SCHEMA
+    ));
+}

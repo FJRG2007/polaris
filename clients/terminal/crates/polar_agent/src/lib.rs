@@ -9,9 +9,13 @@
 //! the next request, which comes back here.
 
 mod chat;
+mod custom;
+mod models;
 mod turn;
 
 pub use chat::{body, model, render_result, tools};
+pub use custom::{CustomRoute, UNSUPPORTED_SCHEMA, custom_route};
+pub use models::{Model, list_models, parse_models};
 pub use turn::{Turn, failed, tool};
 
 use futures::StreamExt as _;
@@ -83,15 +87,29 @@ pub fn run(client: reqwest::Client, endpoint: Option<Endpoint>, request: api::Re
         };
         return futures::stream::iter([finished]).boxed();
     }
-    let (turn, opening, body) = Turn::start(&request);
-    let Some(endpoint) = endpoint else {
-        return futures::stream::iter(opening.into_iter().chain([failed(SIGNED_OUT)])).boxed();
+    let (turn, opening, mut body) = Turn::start(&request);
+    // A model on the person's own endpoint goes there; every other one to Polar.
+    let (url, key) = match custom_route(&request) {
+        Err(words) => {
+            return futures::stream::iter(opening.into_iter().chain([failed(words)])).boxed();
+        }
+        Ok(Some(route)) => {
+            body["model"] = serde_json::Value::String(route.slug);
+            (route.url, route.key)
+        }
+        Ok(None) => {
+            let Some(endpoint) = endpoint else {
+                return futures::stream::iter(opening.into_iter().chain([failed(SIGNED_OUT)]))
+                    .boxed();
+            };
+            let url = format!(
+                "{}/api/v1/chat/completions",
+                endpoint.origin.trim_end_matches('/')
+            );
+            (url, endpoint.key)
+        }
     };
-    let url = format!(
-        "{}/api/v1/chat/completions",
-        endpoint.origin.trim_end_matches('/')
-    );
-    let builder = client.post(url).bearer_auth(&endpoint.key).json(&body);
+    let builder = client.post(url).bearer_auth(&key).json(&body);
     let source = match EventSource::new(builder) {
         Ok(source) => source,
         Err(_) => {
