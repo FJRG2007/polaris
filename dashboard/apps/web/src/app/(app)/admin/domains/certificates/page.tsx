@@ -6,7 +6,8 @@
  * Awaits nothing but the admin check: the contact card asks the host daemon about the edge, and the wildcard card reads its state, after the first paint.
  */
 
-import { PageHeader } from "@polaris/ui";
+import { Suspense } from "react";
+import { PageHeader, Skeleton } from "@polaris/ui";
 import { requireAdmin } from "@/lib/session";
 import { getLocalName } from "@/lib/local-name";
 import { getTranslations } from "@/lib/i18n/request";
@@ -15,6 +16,11 @@ import { CertificateContactCard } from "@/app/(app)/admin/domains/certificate-co
 import { WildcardCertificateCard } from "@/app/(app)/admin/domains/wildcard-certificate-card";
 
 export const dynamic = "force-dynamic";
+
+/** Reads the `.local` name the responder won, after the page has painted. */
+async function LocalCertificateCard() {
+    return <LocalCertificate localName={(await getLocalName()).fqdn} />;
+}
 
 export default async function CertificatesPage() {
     await requireAdmin();
@@ -27,7 +33,9 @@ export default async function CertificatesPage() {
                 description={t("domains.pages.certificates.description")}
             />
             <div className="flex w-full flex-col gap-6">
-                <LocalCertificate localName={(await getLocalName()).fqdn} />
+                <Suspense fallback={<Skeleton className="h-40 w-full rounded-lg" />}>
+                    <LocalCertificateCard />
+                </Suspense>
                 <WildcardCertificateCard />
                 <CertificateContactCard />
             </div>
