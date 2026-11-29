@@ -180,3 +180,14 @@ export function ledgerStep(
     // joined to the reply before it when the model spoke twice.
     return { ledger: { ...ledger, said: ledger.said ? `${ledger.said} ${text}` : text }, exchange: null };
 }
+
+/**
+ * The message a saved exchange hangs from: the reply this call saved last
+ * while the screen does not show it yet, else the newest message on screen.
+ * Two exchanges saved before a render would otherwise both hang from the same
+ * message and fork the thread. Pure.
+ */
+export function liveParentId(messages: readonly { id: string }[], lastSaved: string | null): string | null {
+    if (lastSaved && !messages.some((message) => message.id === lastSaved)) return lastSaved;
+    return messages.at(-1)?.id ?? null;
+}

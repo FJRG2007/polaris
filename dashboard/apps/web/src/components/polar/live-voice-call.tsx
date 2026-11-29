@@ -32,6 +32,7 @@ import {
     askPolarArgsSchema,
     EMPTY_LEDGER,
     ledgerStep,
+    liveParentId,
     type LiveEvent
 } from "@/lib/polar/live-voice";
 
@@ -105,6 +106,9 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
 
     /** Exchanges heard while a delegated turn is under way, saved after it. */
     const held = useRef<Array<{ user: string; assistant: string }>>([]);
+    /** The reply this call saved last, and the saves still on their way. */
+    const lastSaved = useRef<string | null>(null);
+    const saving = useRef<Promise<void>>(Promise.resolve());
     const busyTurn = () => asked.current !== null || latest.current.status === "submitted" || latest.current.status === "streaming";
     const save = useCallback((user: string, assistant: string) => {
         if (busyTurn()) {
@@ -114,23 +118,26 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
         const { threadId, temporary, projectId, messages } = latest.current;
         const question: UIMessage = { id: newId(), role: "user", parts: [{ type: "text", text: user }] };
         const reply: UIMessage = { id: newId(), role: "assistant", parts: [{ type: "text", text: assistant }] };
+        const parentId = liveParentId(messages, lastSaved.current);
+        lastSaved.current = reply.id;
         latest.current.onSaved([question, reply]);
-        void fetch("/api/polar/voice/live/turn", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                threadId,
-                temporary,
-                projectId,
-                parentId: messages.at(-1)?.id ?? null,
-                user: { id: question.id, text: user },
-                assistant: { id: reply.id, text: assistant }
-            })
-        })
-            .then((response) => {
-                if (!response.ok) setNotSaved(true);
-            })
-            .catch(() => setNotSaved(true));
+        const body = JSON.stringify({
+            threadId,
+            temporary,
+            projectId,
+            parentId,
+            user: { id: question.id, text: user },
+            assistant: { id: reply.id, text: assistant }
+        });
+        // One at a time: an exchange is stored after the one it hangs from,
+        // and a chat the call started is made once.
+        saving.current = saving.current.then(() =>
+            fetch("/api/polar/voice/live/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body })
+                .then((response) => {
+                    if (!response.ok) setNotSaved(true);
+                })
+                .catch(() => setNotSaved(true))
+        );
     }, []);
 
     const onLive = useCallback(
