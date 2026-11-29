@@ -1,6 +1,6 @@
 /**
  * A second Polaris plugged into the network of the first must not take anything
- * from it (BUG-0090): its `.local` name, its public DNS records, its firewall's
+ * from it (BUG-0091): its `.local` name, its public DNS records, its firewall's
  * view of the LAN, its DHCP, its Philips account session.
  */
 

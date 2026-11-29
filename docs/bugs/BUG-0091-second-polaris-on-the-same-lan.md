@@ -1,4 +1,4 @@
-# BUG-0090: A second Polaris on the same network can take things from the first
+# BUG-0091: A second Polaris on the same network can take things from the first
 
 - Area: Network / mDNS / DNS follow / firewall / router / Places
 - Status: Partly fixed, watching
