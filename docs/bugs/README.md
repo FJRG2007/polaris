@@ -108,3 +108,4 @@ Security findings are not kept here; they live in
 | BUG-0099 | Every page, the sign-in screen included, downloads all of the shared domain code before it can run | Performance | Fixed, watching | dashboard/apps/web/next.config.mjs | 2026-11-29 |
 | BUG-0100 | A session moved to the local address reads "Sign-in not recorded" | Account | Fixed, watching | dashboard/apps/web/src/app/api/instance/handoff/redeem/route.ts | 2026-11-29 |
 | BUG-0101 | A known NAS is refused as "not the device Polaris knows" after an update | Storage | Fixed, watching | dashboard/mdns/Dockerfile | 2026-11-29 |
+| BUG-0109 | An app's block page offers no way to another account on the same browser | Deploy | Fixed, watching | dashboard/apps/web/src/app/oauth/switch/page.tsx | 2026-11-29 |
