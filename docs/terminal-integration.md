@@ -202,6 +202,27 @@ vocabulary, `XWarpPointer`) carries over unchanged.
   too. Model lists come from `/api/v1/models`. Remove the server-only surfaces
   (credits, billing, Oz/cloud agents, ambient agents) rather than leaving them
   pointed at `.invalid`. Keep `agent_sdk`'s CLI-agent harness as it is.
+- **Built (first part):** the built-in agent's turns go to the signed-in
+  Polaris. `generate_multi_agent_output` (`app/src/ai/agent/api/impl.rs`) no
+  longer calls the vendor server: it hands the same multi-agent request to
+  `crates/polar_agent`, which rebuilds the conversation from the request's
+  tasks plus its new inputs as a Chat Completions body, posts it streaming to
+  `<origin>/api/v1/chat/completions` with the terminal key from Settings >
+  Account, and turns the answer back into the events the terminal applies
+  (`Init`, `CreateTask` for a new conversation, the inputs echoed into the
+  task, text appended to one message, reasoning, the tool calls at the end,
+  `Finished`). The loop is the terminal's own: it runs the calls, with its
+  usual approvals, and sends the results as the next turn. Tools offered are
+  the five it runs without a server, each only when the request lists it:
+  `run_shell_command`, `read_files`, `grep`, `file_glob`, `apply_file_diffs`.
+  The model id is the one picked in the terminal; Polar routes an id it does
+  not serve to the account's default. Signed out, or on a 401/403/404/429,
+  the turn ends with a sentence saying what to do. Prompt suggestions finish
+  with nothing to suggest. Tests: `cargo test -p polar_agent`.
+  **Not built yet:** the model list from `/api/v1/models`, the instance
+  failover of the relay's `dial()` for these requests, "custom endpoints"
+  pointed at the same loop, and removing the server-only surfaces (credits,
+  billing, Oz/cloud and ambient agents).
 
 ### Remote control (`rookctrl`, local control, `remote_server`)
 
@@ -477,7 +498,7 @@ vocabulary, `XWarpPointer`) carries over unchanged.
 | `plr terminal list` / `run`, `GET /api/terminal/instances`, `terminal.control` in `CLI_SCOPES` | `packages/cli/src/commands/terminal.ts`, `packages/cli/src/terminal-local.ts`, `app/api/terminal/instances/` |
 | Desktop shared sign-in, `POST /api/terminal/authorize/describe` and `/answer` | `clients/desktop/src/main/native-host/terminal-sign-in.ts`, `lib/cli/approval.ts` |
 
-Not built, with the design above: terminal objects (`/api/terminal/objects`).
+Not built, with the design above: terminal objects (`/api/terminal/objects`). Not started: no route, model or terminal-side sync exists.
 
 ## Import-time checklist (owner)
 
@@ -538,6 +559,8 @@ side before the tree exists. In order:
    - Polar: the assistant's provider is the instance's compatible endpoints
      (`/api/v1/chat/completions`, `/api/v1/messages`, `/api/v1/responses`,
      `/api/v1/models`) with the terminal key.
+     *Built:* turns through `/api/v1/chat/completions` (`crates/polar_agent`);
+     model list, failover and custom endpoints not yet (see "AI providers").
    - Telemetry: remove RudderStack and the Sentry DSN.
    - User data: the one-time copy from `~/.rook-oss` / `~/.rook` and the
      `dev.rook.RookOss` data directory, with a marker.

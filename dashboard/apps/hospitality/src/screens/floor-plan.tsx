@@ -25,16 +25,19 @@ import { FOOTPRINT_GAP, clip, collisions, fitLabel, freeSpot, planLayout, spread
 import { Armchair, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
-    // Light mode first (venues work in daylight): 600/700 strokes on a pale tint, and the
-    // state is always paired with its own icon, so color is never the only cue.
-    free: { table: "fill-background stroke-foreground/50", chair: "fill-muted stroke-foreground/50", icon: Armchair },
-    dirty: { table: "fill-stone-500/20 stroke-stone-600", chair: "fill-stone-500 stroke-stone-700", icon: SprayCan },
-    seated: { table: "fill-sky-500/15 stroke-sky-600", chair: "fill-sky-600 stroke-sky-700", icon: Users },
-    pending: { table: "fill-amber-500/25 stroke-amber-600", chair: "fill-amber-600 stroke-amber-700", icon: Hourglass },
-    kitchen: { table: "fill-orange-500/20 stroke-orange-600", chair: "fill-orange-600 stroke-orange-700", icon: ChefHat },
-    served: { table: "fill-emerald-500/20 stroke-emerald-600", chair: "fill-emerald-600 stroke-emerald-700", icon: UtensilsCrossed },
-    billed: { table: "fill-violet-500/25 stroke-violet-600", chair: "fill-violet-600 stroke-violet-700", icon: Receipt },
-    paying: { table: "fill-fuchsia-500/25 stroke-fuchsia-600", chair: "fill-fuchsia-600 stroke-fuchsia-700", icon: CreditCard }
+    // One hue per step of the service, opaque so it stays clean on both themes:
+    // waiting (amber), with the kitchen (blue), served (green), bill (violet),
+    // paying (fuchsia). Chairs stay neutral - a seat taken is ink, not more
+    // colour - so the state is read from the table alone. The state is always
+    // paired with its own icon too, so colour is never the only cue.
+    free: { table: "fill-background stroke-foreground/40", chair: "fill-foreground/45 stroke-foreground/45", icon: Armchair },
+    dirty: { table: "fill-stone-200 stroke-stone-500 dark:fill-stone-500/30 dark:stroke-stone-400", chair: "fill-foreground/45 stroke-foreground/45", icon: SprayCan },
+    seated: { table: "fill-sky-100 stroke-sky-600 dark:fill-sky-500/25 dark:stroke-sky-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Users },
+    pending: { table: "fill-amber-100 stroke-amber-500 dark:fill-amber-400/25 dark:stroke-amber-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Hourglass },
+    kitchen: { table: "fill-blue-100 stroke-blue-600 dark:fill-blue-500/25 dark:stroke-blue-400", chair: "fill-foreground/45 stroke-foreground/45", icon: ChefHat },
+    served: { table: "fill-emerald-100 stroke-emerald-600 dark:fill-emerald-500/25 dark:stroke-emerald-400", chair: "fill-foreground/45 stroke-foreground/45", icon: UtensilsCrossed },
+    billed: { table: "fill-violet-100 stroke-violet-600 dark:fill-violet-500/30 dark:stroke-violet-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Receipt },
+    paying: { table: "fill-fuchsia-100 stroke-fuchsia-600 dark:fill-fuchsia-500/30 dark:stroke-fuchsia-400", chair: "fill-foreground/45 stroke-foreground/45", icon: CreditCard }
 };
 
 type Box = Pick<TableView, "x" | "y" | "width" | "height" | "shape">;
@@ -126,12 +129,19 @@ const TableMark = memo(function TableMark(props: {
             <title>{label}</title>
             {chairs.map((c, i) => (
                 // Chairs with someone on them (covers) are filled, the rest outlined.
-                <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className={i < covers ? style.chair : "fill-background stroke-foreground/50"} />
+                <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className={i < covers ? style.chair : "fill-background stroke-foreground/30"} />
             ))}
             {props.selected ? (
                 <TableShape table={{ ...table, x: table.x - 0.18, y: table.y - 0.18, width: table.width + 0.36, height: table.height + 0.36 }} className="fill-none stroke-primary" />
             ) : null}
             <TableShape table={table} className={style.table} />
+            {late ? (
+                table.shape === "round" ? (
+                    <ellipse cx={table.x + table.width / 2} cy={table.y + table.height / 2} rx={table.width / 2 - 0.1} ry={table.height / 2 - 0.1} strokeWidth={0.08} className="pointer-events-none fill-none stroke-red-600 dark:stroke-red-400" />
+                ) : (
+                    <rect x={table.x + 0.1} y={table.y + 0.1} width={table.width - 0.2} height={table.height - 0.2} rx={0.18} strokeWidth={0.08} className="pointer-events-none fill-none stroke-red-600 dark:stroke-red-400" />
+                )
+            ) : null}
             {fitted.map((row) => (
                 <g key={row.key} data-label-row={row.key}>
                     {row.iconSize > 0 ? (
