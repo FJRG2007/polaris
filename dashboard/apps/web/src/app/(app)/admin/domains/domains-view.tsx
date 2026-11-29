@@ -27,6 +27,7 @@ import { DomainSetupWizard } from "./setup-wizard";
 import { DnsRecordsCard } from "./dns-records-card";
 import { AddressFollowCard } from "./address-follow-card";
 import { LanSignInCard } from "./lan-sign-in-card";
+import { LanNameCheckCard } from "./lan-name-check-card";
 import { AddressList } from "@/components/address-list";
 import { OwnerDomainsCard } from "./owner-domains-card";
 import { PageSection } from "@/components/page-section";
@@ -53,7 +54,8 @@ import {
     Input,
     Select,
     settingType,
-    Skeleton
+    Skeleton,
+    useResetOnOpen
 } from "@polaris/ui";
 import {
     CheckCircle2,
@@ -193,6 +195,8 @@ export function DomainsView() {
                 view={overview?.lanSignIn}
                 onSaved={(lanSignIn) => apply({ lanSignIn })}
             />
+
+            <LanNameCheckCard />
 
             <AddressFollowCard />
 
@@ -486,6 +490,10 @@ function DashboardDomains({
     const [adding, setAdding] = useState(false);
     const [open, setOpen] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setDraft("");
+        setError(null);
+    });
 
     const candidate = draft
         .trim()

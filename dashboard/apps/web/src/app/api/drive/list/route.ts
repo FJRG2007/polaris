@@ -30,6 +30,8 @@ import { sweepDueDeletions } from "@/lib/scheduled-deletion-service";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { hostRootAccess } from "@/lib/drive-root";
 import { StorageError } from "@polaris/storage";
+import { prisma, VISIBLE_USER } from "@polaris/db";
+import { DeviceNotConfirmed } from "@/lib/storage-whereabouts/follow";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -167,6 +169,18 @@ async function failed(
     at: "connect" | "list"
 ): Promise<Response> {
     console.error(`drive: ${at} failed`, caught);
+    if (caught instanceof DeviceNotConfirmed && caught.refusal === "different") {
+        return Response.json(
+            {
+                error: storageFailure(caught).reason,
+                hint: null,
+                retryable: true,
+                detail: null,
+                notConfirmed: await notConfirmedFor(user, caught)
+            },
+            { status: 502 }
+        );
+    }
     const failure = storageFailure(caught);
     const detail = (await canManageDriveConnection(user.id, user.isAdmin, connectionId))
         ? storageFailureDetail(caught)
@@ -181,6 +195,39 @@ async function failed(
         },
         { status: 502 }
     );
+}
+
+/** How many administrators a reader is pointed at by name. */
+const ASK_ADMINS = 3;
+
+/**
+ * What the screen needs about a storage whose device answers as somebody else.
+ *
+ * An administrator - the one the confirm on the uploads screen requires - is
+ * told who answers, at which address, so they can say it is theirs. Anybody
+ * else is told nothing about the device behind the folder, only who can.
+ */
+async function notConfirmedFor(
+    user: { isAdmin: boolean },
+    refusal: DeviceNotConfirmed
+): Promise<
+    | { canConfirm: true; device: string | null; address: string | null }
+    | { canConfirm: false; admins: string[] }
+> {
+    if (user.isAdmin) {
+        return { canConfirm: true, device: refusal.label, address: refusal.address };
+    }
+    try {
+        const admins = await prisma.user.findMany({
+            where: { isAdmin: true, ...VISIBLE_USER },
+            orderBy: { createdAt: "asc" },
+            take: ASK_ADMINS,
+            select: { name: true }
+        });
+        return { canConfirm: false, admins: admins.map((admin) => admin.name) };
+    } catch {
+        return { canConfirm: false, admins: [] };
+    }
 }
 
 /**

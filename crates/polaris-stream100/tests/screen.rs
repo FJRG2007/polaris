@@ -176,6 +176,7 @@ fn page(volume: u8) -> Screen {
             knob("A very long program name", Some(0), false),
         ],
         buttons: Default::default(),
+        button_icons: Default::default(),
         locale: Locale::EnUs,
         call: None,
         playing: None,
@@ -462,7 +463,7 @@ fn a_turn_is_followed_live_and_the_panel_settles_on_the_last_volume() {
     assert!(filled.shows(&page(59)) && sampled.shows(&page(59)));
 }
 
-/// BUG-0076: every new volume of a turn sent tile 0 again, and tile 0 fills
+/// BUG-0082: every new volume of a turn sent tile 0 again, and tile 0 fills
 /// an 8x4 block around each of its samples across the whole screen, so the
 /// panel stayed in blocks for as long as the turn lasted. A pass now runs on
 /// to the finest tiles before a coarse one goes out again.
@@ -984,4 +985,98 @@ fn named_buttons_get_an_action_zone_under_the_bars() {
     assert!(inked(&zoned, 2));
     assert!(!inked(&zoned, 1));
     assert!(!inked(&zoned, 3));
+}
+
+#[test]
+fn a_call_action_draws_its_icon_beside_its_name_and_alone_without_one() {
+    use polaris_stream100::screen::Glyph;
+    let background = pixel(&render(&page(100)).unwrap(), 2, 2);
+    let zone = (252 - 34)..252;
+    let inked = |frame: &IndexedFrame, columns: std::ops::Range<usize>| {
+        zone.clone()
+            .any(|y| columns.clone().any(|x| pixel(frame, x, y) != background))
+    };
+    // An icon with no name still opens the zone and is drawn in its column.
+    let mut icon_only = page(100);
+    icon_only.button_icons = [None, Some(Glyph::Mic), None, None];
+    let frame = render(&icon_only).unwrap();
+    assert!(inked(&frame, 120 + 50..120 + 70));
+    assert!(!inked(&frame, 8..112));
+    // With a name, the icon moves left of the centre to make room for it.
+    let mut named = page(100);
+    named.buttons = ["Mute mic", "", "", ""].map(String::from);
+    named.button_icons = [Some(Glyph::Mic), None, None, None];
+    let with_icon = render(&named).unwrap();
+    named.button_icons = [None; 4];
+    let without = render(&named).unwrap();
+    assert_ne!(with_icon.pixels, without.pixels);
+    assert!(inked(&with_icon, 12..32));
+}
+
+#[test]
+fn the_action_zone_style_draws_tiles_or_a_line_only_under_lit_buttons() {
+    use polaris_stream100::theme::ActionZone;
+    let styled = |zone: ActionZone| {
+        let mut screen = page(100);
+        screen.buttons = ["Mute mic", "", "", ""].map(String::from);
+        screen.theme = Arc::new(Theme::new(&Look {
+            action_zone: zone,
+            ..Look::default()
+        }));
+        render(&screen).unwrap()
+    };
+    let plain = styled(ActionZone::Plain);
+    let boxed = styled(ActionZone::Boxed);
+    let bar = styled(ActionZone::Bar);
+    let background = pixel(&plain, 2, 2);
+    let top = 252 - 34 + 4;
+    // A tile's corner under the named button, none under the empty one.
+    assert_eq!(pixel(&plain, 8, top + 1), background);
+    assert_ne!(pixel(&boxed, 8, top + 1), background);
+    assert_eq!(pixel(&boxed, 120 + 8, top + 1), background);
+    // The line sits at the zone's top, the accent colour, only under the lit button.
+    assert_ne!(pixel(&bar, 12, top), background);
+    assert_eq!(pixel(&bar, 120 + 12, top), background);
+}
+
+#[test]
+fn the_latest_page_is_a_png_of_the_panel_and_its_generation_moves_only_on_change() {
+    use polaris_stream100::screen::{generation, latest_png, post};
+    post(page(40));
+    let before = generation();
+    post(page(40));
+    assert_eq!(generation(), before);
+    post(page(41));
+    assert_ne!(generation(), before);
+    let url = latest_png().expect("a page was posted");
+    let png = url
+        .strip_prefix("data:image/png;base64,")
+        .expect("a PNG data URL");
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(png)
+        .unwrap();
+    let decoded = image::load_from_memory(&bytes).unwrap().to_rgb8();
+    assert_eq!(
+        (decoded.width() as usize, decoded.height() as usize),
+        (WIDTH, HEIGHT)
+    );
+    assert_eq!(decoded.into_raw(), render(&page(41)).unwrap().rgb());
+}
+
+#[test]
+fn the_meter_and_action_zone_styles_are_read_from_the_page_and_unknown_ones_fall_back() {
+    use polaris_stream100::plugin::look_from_plugin;
+    use polaris_stream100::theme::{ActionZone, MeterStyle};
+    let read = |zone: &str, meter: &str| {
+        let values = serde_json::json!({ "actionZoneStyle": zone, "meterStyle": meter });
+        let look = look_from_plugin(values.as_object().unwrap());
+        (look.action_zone, look.meter_style)
+    };
+    assert_eq!(
+        read("boxed", "segments"),
+        (ActionZone::Boxed, MeterStyle::Segments)
+    );
+    assert_eq!(read("bar", "off"), (ActionZone::Bar, MeterStyle::Off));
+    assert_eq!(read("fancy", ""), (ActionZone::Plain, MeterStyle::Bar));
 }

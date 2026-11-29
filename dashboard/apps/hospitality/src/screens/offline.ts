@@ -8,7 +8,8 @@
  * anything waits.
  *
  * A server action that gets no answer rejects; one the server refused answers
- * `{ ok: false }`. That is the line between "keep it" and "tell the waiter".
+ * `{ ok: false }`, and one the server failed on answers `{ ok: false, retry }`.
+ * `deliveryOf` draws the line between "keep it" and "tell the waiter".
  */
 
 import { markLinesAction, moveCashAction, payAction, refundAction, reopenOrderAction } from "../actions/till";
@@ -16,7 +17,7 @@ import { reportReach, reportWaiting } from "./connection";
 import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addLinesAction, openOrderAction, sendLinesAction } from "../actions/orders";
-import { enqueue, flush, memoryStore, type Delivery, type QueuedOp, type QueueStore } from "../model/offline-queue";
+import { deliveryOf, enqueue, flush, memoryStore, type ActionAnswer, type Delivery, type QueuedOp, type QueueStore } from "../model/offline-queue";
 
 const DB = "polaris-hospitality";
 const STORE = "queue";
@@ -109,7 +110,7 @@ if (typeof window !== "undefined") {
  */
 const heldPins = new Map<string, string>();
 
-type Answer = { ok: boolean; error?: string };
+type Answer = ActionAnswer;
 
 /** What the server answered a delivered operation, for a screen that reads more than ok (a send's printing). */
 export type Answered = (op: QueuedOp, answer: Answer & Record<string, unknown>) => void;
@@ -141,7 +142,7 @@ async function deliver(op: QueuedOp, answered?: Answered): Promise<Delivery> {
     reportReach(true);
     heldPins.delete(op.id);
     if (answer.ok) answered?.(op, answer);
-    return answer.ok ? { status: "ok" } : { status: "refused", error: answer.error ?? "" };
+    return deliveryOf(answer, op);
 }
 
 export interface OfflineQueue {

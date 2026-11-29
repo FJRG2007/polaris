@@ -10,6 +10,9 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { notifyMentions } from "@/lib/rich-text/mention-notify";
 
+/** How many ancestors a page's breadcrumb shows. */
+const BREADCRUMB_DEPTH = 10;
+
 export interface DocNode {
     readonly id: string;
     readonly title: string;
@@ -76,6 +79,22 @@ export async function docTree(spaceIds: string[], folderIds: string[] = []): Pro
     return roots;
 }
 
+/**
+ * A page's ancestors, root first, in one round trip. Bounded rather than
+ * unbounded: a tree deeper than this is a loop somebody made.
+ */
+async function docAncestors(parentId: string): Promise<{ id: string; title: string }[]> {
+    return prisma.$queryRaw<{ id: string; title: string }[]>`
+        WITH RECURSIVE chain AS (
+            SELECT "id", "title", "parentId", 1 AS depth FROM "TaskDoc" WHERE "id" = ${parentId}::uuid
+            UNION ALL
+            SELECT d."id", d."title", d."parentId", chain.depth + 1
+            FROM "TaskDoc" d JOIN chain ON d."id" = chain."parentId"
+            WHERE chain.depth < ${BREADCRUMB_DEPTH}
+        )
+        SELECT "id"::text AS "id", "title" FROM chain ORDER BY depth DESC`;
+}
+
 export async function getDoc(docId: string): Promise<DocView | null> {
     const doc = await prisma.taskDoc.findUnique({
         where: { id: docId },
@@ -93,23 +112,12 @@ export async function getDoc(docId: string): Promise<DocView | null> {
     });
     if (!doc) return null;
 
-    // Walk up to the root so the reader always knows where a page sits. Bounded
-    // rather than recursive: a tree deeper than this is a loop somebody made.
-    const breadcrumb: { id: string; title: string }[] = [];
-    let parentId = doc.parentId;
-    for (let depth = 0; depth < 10 && parentId; depth += 1) {
-        const parent: { id: string; title: string; parentId: string | null } | null = await prisma.taskDoc.findUnique({
-            where: { id: parentId },
-            select: { id: true, title: true, parentId: true }
-        });
-        if (!parent) break;
-        breadcrumb.unshift({ id: parent.id, title: parent.title });
-        parentId = parent.parentId;
-    }
-
-    const author = doc.updatedById
-        ? await prisma.user.findUnique({ where: { id: doc.updatedById }, select: { name: true } })
-        : null;
+    const [breadcrumb, author] = await Promise.all([
+        doc.parentId ? docAncestors(doc.parentId) : Promise.resolve([]),
+        doc.updatedById
+            ? prisma.user.findUnique({ where: { id: doc.updatedById }, select: { name: true } })
+            : Promise.resolve(null)
+    ]);
 
     return {
         id: doc.id,

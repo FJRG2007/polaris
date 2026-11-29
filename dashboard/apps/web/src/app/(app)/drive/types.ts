@@ -143,4 +143,15 @@ export interface ListingFailure {
     /** A registered server refused the folder to its login, and the reader
      *  manages servers but the server was enrolled without root access. */
     readonly noRoot?: boolean;
+    /** A different device answers at the storage's address, so its password was
+     *  not sent. An administrator gets who answers and the confirm; anybody else
+     *  gets who to ask. */
+    readonly notConfirmed?:
+        | {
+              readonly canConfirm: true;
+              readonly connectionId: string;
+              readonly device: string | null;
+              readonly address: string | null;
+          }
+        | { readonly canConfirm: false; readonly admins: readonly string[] };
 }

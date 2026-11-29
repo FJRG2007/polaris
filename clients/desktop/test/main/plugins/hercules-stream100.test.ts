@@ -313,9 +313,12 @@ describe("Hercules Stream 100 plugin", () => {
         });
 
         it("names exactly the choices the manifest declares, and starts from its defaults", () => {
+            const PICKED_FROM_THUMBNAILS = new Set(["actionZoneStyle", "meterStyle"]);
             const words = view.wordsFor("en-US");
             for (const setting of manifest.settings) {
-                if (setting.kind === "choice") {
+                // The look styles are picked from the device's own thumbnails on the page,
+                // labelled by the manifest; the preview script draws none of them.
+                if (setting.kind === "choice" && !PICKED_FROM_THUMBNAILS.has(setting.key)) {
                     const labels = setting.key === "display" ? words.displays : setting.key === "labelSize" ? words.labelSizes : setting.key.endsWith("Fit") ? words.fits : words.categories;
                     expect(Object.keys(labels).sort(), setting.key).toEqual(setting.options.map((option) => option.value).sort());
                 }

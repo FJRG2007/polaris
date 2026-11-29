@@ -661,7 +661,10 @@ function AliasEditor({
                         size="sm"
                         variant="outline"
                         className="shrink-0"
-                        onClick={() => setAdding(true)}
+                        onClick={() => {
+                            setDraft("");
+                            setAdding(true);
+                        }}
                     >
                         <Plus /> {t("addAliasButton")}
                     </Button>

@@ -95,6 +95,8 @@ export interface ManagerOptions {
     readonly onLive?: (id: string, live: PluginLive) => void;
     /** A running plugin's channel levels, while a page watches it. */
     readonly onLevels?: (id: string, levels: readonly (number | null)[]) => void;
+    /** A running plugin's device screen as it shows it, while a page watches it. */
+    readonly onFrame?: (id: string, png: string | null) => void;
     /** Tell the person about an update: put in, waiting for them, or rolled back. Once per version. */
     readonly notify?: (id: string, news: UpdateNews) => void;
     /** Run `work` after `ms`; answers how to cancel it. A real timer by default. */
@@ -175,6 +177,7 @@ export function createPluginManager(options: ManagerOptions) {
         onChange: runChanged,
         ...(options.onLive ? { onLive: options.onLive } : {}),
         ...(options.onLevels ? { onLevels: options.onLevels } : {}),
+        ...(options.onFrame ? { onFrame: options.onFrame } : {}),
         log: options.log,
         ...(options.locale ? { locale: options.locale } : {}),
         ...(options.restartTimer ? { setTimer: options.restartTimer } : {})

@@ -101,7 +101,7 @@ describe("the device's screen on its page", () => {
         expect(watched).toEqual([true]);
         expect(view.container.querySelector("[data-meter]")).toBeNull();
         act(() => listeners.forEach((listener) => listener("stream", [42, null, 0, 100])));
-        const meter = (index: number) => (view.container.querySelector(`[data-meter="${index}"] > span`) as HTMLElement).style.height;
+        const meter = (index: number) => (view.container.querySelector(`[data-meter="${index}"] > span > span`) as HTMLElement).style.height;
         expect([meter(0), meter(1), meter(3)]).toEqual(["42%", "0%", "100%"]);
         // A hidden tab stops the metering; seen again, it starts again.
         const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");

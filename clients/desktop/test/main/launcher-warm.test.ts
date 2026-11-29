@@ -79,9 +79,10 @@ vi.mock("../../src/main/launcher-apps", () => ({
     installedApps: vi.fn(() => []),
     listedApps: vi.fn(() => []),
     installedAppsRead: vi.fn(() => Promise.resolve()),
-    openListedApp: vi.fn(() => false)
+    openListedApp: vi.fn(() => false),
+    installedGames: vi.fn(() => [])
 }));
-vi.mock("../../src/main/game-detect", () => ({ runningPrograms: vi.fn(() => Promise.resolve([])) }));
+vi.mock("../../src/main/game-detect", async (original) => ({ ...(await original<typeof import("../../src/main/game-detect")>()), runningPrograms: vi.fn(() => Promise.resolve([])) }));
 vi.mock("../../src/main/open-external", () => ({ openExternal: vi.fn() }));
 
 const launcher = await import("../../src/main/launcher");

@@ -16,9 +16,14 @@ const notify = vi.fn(async () => undefined);
 const resolveCondition = vi.fn(async () => 1);
 let locale: "en-US" | "es-ES" = "en-US";
 
+const openRows = vi.fn(async (): Promise<unknown[]> => []);
+
 vi.mock("@polaris/db", () => ({
     VISIBLE_USER: {},
-    prisma: { user: { findMany: vi.fn(async () => [{ id: "admin-1" }]) } }
+    prisma: {
+        user: { findMany: vi.fn(async () => [{ id: "admin-1" }]) },
+        notification: { findMany: openRows }
+    }
 }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify }));
 vi.mock("@/lib/notification-service", () => ({ resolveCondition }));
@@ -95,5 +100,63 @@ describe("a storage that refuses to sign in", () => {
         await alert.storageSignedIn(storage.id);
         expect(resolveCondition).toHaveBeenCalledOnce();
         expect(resolveCondition).toHaveBeenCalledWith(alert.signInCondition(storage.id));
+    });
+});
+
+describe("the refusal a screen reads back after a restart", () => {
+    it("is read from the open condition, one per connection, newest first", async () => {
+        openRows.mockResolvedValueOnce([
+            {
+                conditionKey: alert.signInCondition(`${ID}-x`),
+                metadata: JSON.stringify({
+                    cause: "identity",
+                    address: "192.0.2.21",
+                    device: "UNAS-63F86E5350"
+                }),
+                createdAt: new Date("2026-11-28T23:31:00.000Z"),
+                updatedAt: new Date("2026-11-28T23:41:00.000Z")
+            },
+            {
+                // An older administrator's copy of the same condition.
+                conditionKey: alert.signInCondition(`${ID}-x`),
+                metadata: JSON.stringify({ cause: "unreachable" }),
+                createdAt: new Date("2026-11-28T23:00:00.000Z"),
+                updatedAt: null
+            },
+            {
+                conditionKey: alert.signInCondition(`${ID}-y`),
+                metadata: "not json",
+                createdAt: new Date(),
+                updatedAt: null
+            }
+        ]);
+        const states = await alert.openSignInRefusals([`${ID}-x`, `${ID}-y`, `${ID}-z`]);
+        expect(openRows).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: {
+                    conditionKey: {
+                        in: [`${ID}-x`, `${ID}-y`, `${ID}-z`].map(alert.signInCondition)
+                    }
+                },
+                take: expect.any(Number)
+            })
+        );
+        expect(states.get(`${ID}-x`)).toEqual({
+            cause: "identity",
+            address: "192.0.2.21",
+            device: "UNAS-63F86E5350",
+            at: "2026-11-28T23:41:00.000Z"
+        });
+        expect(states.has(`${ID}-y`)).toBe(false);
+        expect(states.has(`${ID}-z`)).toBe(false);
+    });
+
+    it("asks nothing for no connections, and is empty when the read fails", async () => {
+        expect((await alert.openSignInRefusals([])).size).toBe(0);
+        expect(openRows).not.toHaveBeenCalled();
+        openRows.mockRejectedValueOnce(new Error("database down"));
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        expect((await alert.openSignInRefusals([ID])).size).toBe(0);
+        quiet.mockRestore();
     });
 });

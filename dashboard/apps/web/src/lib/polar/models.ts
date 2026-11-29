@@ -92,6 +92,7 @@ import { TRIED_MOST, type FailureKind } from "@/lib/polar/provider-failure";
 import { CLAUDE_SUBSCRIPTION_PROVIDER, subscriptionRunnerFor } from "@/lib/polar/claude-subscription/turns";
 import { subscriptionLanguageModel } from "@/lib/polar/claude-subscription/model";
 import * as localModels from "@/lib/polar/local-models/catalogue";
+import * as serverModels from "@/lib/polar/server-models/rows";
 
 /** How long one call to a person's own model endpoint may run, a streamed answer
  *  included: the guarded fetch bounds the whole exchange. */
@@ -201,14 +202,25 @@ export function subscriptionProvider(name = "Claude", note?: string): PolarProvi
 export async function withSubscription(
     userId: string,
     options: PolarProviderOption[],
-    words?: { name: string; note: string; local?: string }
+    words?: { name: string; note: string; local?: string; servers?: string },
+    access?: Pick<PolarAccess, "servers">
 ): Promise<PolarProviderOption[]> {
-    const [runner, local] = await Promise.all([
+    const [runner, local, servers] = await Promise.all([
         subscriptionRunnerFor(userId).catch(() => null),
-        localModels.localModelRunners(userId).catch(() => [])
+        localModels.localModelRunners(userId).catch(() => []),
+        // The models on the deployment's own servers, for whoever `polar.servers` lets in.
+        access?.servers
+            ? import("@/lib/polar/server-models/service").then((service) => service.serverModelEntries()).catch(() => [])
+            : Promise.resolve([])
     ]);
     const served = localModels.localModelsProvider(local, words?.local ?? "Your computers");
-    return [...options, ...(runner ? [subscriptionProvider(words?.name, words?.note)] : []), ...(served ? [served] : [])];
+    const onServers = serverModels.serverModelsProvider(servers, words?.servers ?? "Your servers");
+    return [
+        ...options,
+        ...(runner ? [subscriptionProvider(words?.name, words?.note)] : []),
+        ...(served ? [served] : []),
+        ...(onServers ? [onServers] : [])
+    ];
 }
 
 /**
@@ -228,7 +240,12 @@ export function subscriptionModelFor(
 
 /** Whether a provider is answered by the person's own computer, with no key. */
 function onComputer(provider: string): boolean {
-    return provider === CLAUDE_SUBSCRIPTION_PROVIDER || provider === localModels.LOCAL_MODELS_PROVIDER;
+    return (
+        provider === CLAUDE_SUBSCRIPTION_PROVIDER ||
+        provider === localModels.LOCAL_MODELS_PROVIDER ||
+        // Not a computer, but the same: no key, the deployment's own server answers.
+        provider === serverModels.SERVER_MODELS_PROVIDER
+    );
 }
 
 /** The stand-in credential the subscription is planned on: nothing is spent
@@ -687,7 +704,7 @@ export async function resolvePolarModel(
     const listed = await polarModelOptions(userId, granted);
     // The subscription is planned like any model, as the first step or a
     // fallback, only while a computer that runs it is online.
-    const catalogue = await withSubscription(userId, listed);
+    const catalogue = await withSubscription(userId, listed, undefined, granted);
     const provider = catalogue.find((entry) => entry.provider === choice.provider);
     if (!provider) return "no_key";
     if (choice.payer && !provider.payers.includes(choice.payer)) return "no_key";
@@ -762,6 +779,23 @@ function credentialCache(userId: string, access: PolarAccess) {
     };
 }
 
+/** A model on one of the deployment's model servers, over its own transport
+ *  (`server-models/transport.ts`): the host here is a placeholder the fetch
+ *  replaces with the server's address. */
+function serverLanguageModel(id: string): LanguageModel {
+    const ref = serverModels.readServerModelId(id);
+    if (!ref) throw new Error("polar: not a server model");
+    return createOpenAICompatible({
+        name: "polaris-server",
+        baseURL: "http://engine/v1",
+        // Loaded on the first call: the transport reaches SSH and the database.
+        fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const transport = await import("@/lib/polar/server-models/transport");
+            return transport.engineFetch(ref.engineId)(input, init);
+        }) as typeof fetch
+    })(ref.tag);
+}
+
 /** A model to plan, on these keys. */
 function entryOf(
     userId: string,
@@ -776,7 +810,9 @@ function entryOf(
         credentials,
         reasoning,
         build: (credential) =>
-            option.provider === localModels.LOCAL_MODELS_PROVIDER
+            option.provider === serverModels.SERVER_MODELS_PROVIDER
+                ? serverLanguageModel(option.model)
+                : option.provider === localModels.LOCAL_MODELS_PROVIDER
                 ? subscriptionLanguageModel(userId, option.model, localModels.readLocalModelId(option.model))
                 : option.provider === CLAUDE_SUBSCRIPTION_PROVIDER
                 ? subscriptionLanguageModel(userId, option.model)

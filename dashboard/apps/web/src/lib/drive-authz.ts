@@ -19,11 +19,11 @@ import { prisma } from "@polaris/db";
 import { cookies } from "next/headers";
 import { loadEnv } from "@polaris/config";
 import type { StorageDriver } from "@polaris/storage";
-import type { DriveAction, Permission } from "@polaris/core";
+import type { AuthzDecision, DriveAction, Permission } from "@polaris/core";
 import { effectiveCan, effectiveIsAdmin } from "@/lib/effective-access";
 import { getLocalHostId } from "@/lib/local-server";
 import { managesServers, reachesLocalHost } from "@/lib/drive-root";
-import { canAccessDrive, resolveDriveDecision } from "@/lib/drive-acl-service";
+import { driveDecider } from "@/lib/drive-acl-service";
 import {
     CONTAINER_CONNECTION_PREFIX,
     getDriverForConnection,
@@ -182,9 +182,21 @@ type PathCheck =
     | { readonly kind: "settled" }
     /** An organization's Drive: the folder rules decide, with membership as the
      *  fallback when they say nothing. */
-    | { readonly kind: "org"; readonly memberAllowed: boolean }
+    | { readonly kind: "org"; readonly memberAllowed: boolean; readonly decide: Decide }
     /** Somebody who is not the owner: they need an explicit allow for the path. */
-    | { readonly kind: "acl" };
+    | { readonly kind: "acl"; readonly decide: Decide };
+
+/** The folder rules' answer for one path. */
+type Decide = (path: string, action: DriveAction) => Promise<AuthzDecision>;
+
+/**
+ * The reader's rules, read on the first path asked about and kept for the rest
+ * of this check, so a walk over many paths does not re-read them per path.
+ */
+function deciderFor(userId: string, connectionId: string): Decide {
+    let decider: ReturnType<typeof driveDecider> | null = null;
+    return async (path, action) => (await (decider ??= driveDecider(userId, connectionId)))(path, action);
+}
 
 /**
  * Who this is and what this connection allows them, before any path is named.
@@ -264,7 +276,8 @@ async function resolveReader(
         // alongside them rather than instead of them.
         return {
             kind: "org",
-            memberAllowed: await allowedInOrgDrive(userId, connection.orgId, action)
+            memberAllowed: await allowedInOrgDrive(userId, connection.orgId, action),
+            decide: deciderFor(userId, connectionId)
         };
     }
     if (connection.ownerId === userId) {
@@ -273,26 +286,24 @@ async function resolveReader(
         return { kind: "settled" };
     }
     // Non-owner: needs an explicit ACL/policy allow, and that is per path.
-    return { kind: "acl" };
+    return { kind: "acl", decide: deciderFor(userId, connectionId) };
 }
 
 /** The part of the check that is about this path, given what the reader is. */
 async function checkPath(
     check: PathCheck,
-    userId: string,
-    connectionId: string,
     path: string,
     action: DriveAction
 ): Promise<void> {
     if (check.kind === "org") {
-        const rules = await resolveDriveDecision(userId, connectionId, path, action);
+        const rules = await check.decide(path, action);
         if (rules === "deny") throw new DriveAccessError();
         // An allow is still the other way in, for somebody the roster does not
         // reach at all: a contractor given one directory.
         if (rules !== "allow" && !check.memberAllowed) throw new DriveAccessError();
         return;
     }
-    if (check.kind === "acl" && !(await canAccessDrive(userId, connectionId, path, action))) {
+    if (check.kind === "acl" && (await check.decide(path, action)) !== "allow") {
         throw new DriveAccessError();
     }
 }
@@ -324,7 +335,7 @@ export async function authorizeDrivePaths(
     // request, so they are read once and matched in memory.
     const gate = await lockGate(userId, connectionId);
     for (const path of paths) {
-        await checkPath(check, userId, connectionId, path, action);
+        await checkPath(check, path, action);
         const locked = gate(path);
         if (locked) throw new DriveLockedError(locked);
     }
@@ -350,7 +361,7 @@ export async function drivePathFilter(
     if (check.kind === "settled") return async () => true;
     return async (path) => {
         try {
-            await checkPath(check, userId, connectionId, path, action);
+            await checkPath(check, path, action);
             return true;
         } catch (caught) {
             if (caught instanceof DriveAccessError) return false;
@@ -379,7 +390,7 @@ export async function drivePathRefusal(
     const gate = await lockGate(userId, connectionId);
     return async (path) => {
         try {
-            await checkPath(check, userId, connectionId, path, action);
+            await checkPath(check, path, action);
         } catch (caught) {
             if (caught instanceof DriveAccessError) return "permission";
             throw caught;
@@ -401,7 +412,7 @@ export async function authorizeDrive(
     opts?: { skipLock?: boolean }
 ): Promise<void> {
     const check = await resolveReader(userId, connectionId, action);
-    await checkPath(check, userId, connectionId, path, action);
+    await checkPath(check, path, action);
     if (!opts?.skipLock) {
         const locked = await lockedGate(userId, connectionId, path);
         if (locked) throw new DriveLockedError(locked);

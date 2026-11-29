@@ -159,9 +159,20 @@ export async function listRunnerRepos(
         orderBy: { createdAt: "asc" }
     });
 
+    // Every pool's stored policies in one read rather than one per pool.
+    const configs = await prisma.runnerRepoConfig.findMany({
+        where: { poolId: { in: pools.map((pool) => pool.id) } }
+    });
+    const byPool = new Map<string, Map<string, RunnerRepoPolicy>>();
+    for (const row of configs) {
+        const policies = byPool.get(row.poolId) ?? new Map<string, RunnerRepoPolicy>();
+        policies.set(row.key, policyOf(row));
+        byPool.set(row.poolId, policies);
+    }
+
     const results = [];
     for (const pool of pools) {
-        const policies = await policiesForPool(pool.id);
+        const policies = byPool.get(pool.id) ?? new Map<string, RunnerRepoPolicy>();
         results.push({
             poolId: pool.id,
             poolName: pool.name,

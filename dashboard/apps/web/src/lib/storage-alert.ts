@@ -282,3 +282,71 @@ export async function storageSignedIn(id: string): Promise<void> {
     refused.delete(id);
     await resolveCondition(signInCondition(id));
 }
+
+/** A refusal still open on the bell for one connection, as a screen shows it. */
+export interface SignInState {
+    readonly cause: SignInRefusal;
+    readonly address: string | null;
+    readonly device: string | null;
+    /** ISO time it was last said. */
+    readonly at: string;
+}
+
+/** The most rows one read takes: the condition is one row per administrator,
+ *  and a handful of connections times a handful of administrators is far under. */
+const OPEN_REFUSALS_TAKE = 500;
+
+/**
+ * The sign-in refusals still open for these connections, keyed by connection id.
+ * A connection that is absent has none open: its last sign-in worked, or it has
+ * not been refused since this was recorded.
+ *
+ * Read from the condition the refusal raised, so it is there right after a
+ * restart, before anything has tried the storage again. One bounded read on the
+ * condition key index. Never throws: an empty map is "nothing known".
+ */
+export async function openSignInRefusals(
+    ids: readonly string[]
+): Promise<Map<string, SignInState>> {
+    const states = new Map<string, SignInState>();
+    if (ids.length === 0) return states;
+    try {
+        const rows = await prisma.notification.findMany({
+            where: { conditionKey: { in: ids.map(signInCondition) } },
+            orderBy: { id: "desc" },
+            take: OPEN_REFUSALS_TAKE,
+            select: { conditionKey: true, metadata: true, createdAt: true, updatedAt: true }
+        });
+        for (const row of rows) {
+            const id = row.conditionKey?.slice(signInCondition("").length);
+            if (!id || states.has(id)) continue;
+            const state = signInStateOf(row.metadata, row.updatedAt ?? row.createdAt);
+            if (state) states.set(id, state);
+        }
+    } catch (error) {
+        console.error("storage: could not read the open sign-in refusals:", error);
+    }
+    return states;
+}
+
+const CAUSES: readonly SignInRefusal[] = ["identity", "auth", "unreachable"];
+
+/** A refusal's stored metadata, read back. Null when it does not say a cause. */
+function signInStateOf(metadata: string | null, at: Date): SignInState | null {
+    let parsed: unknown;
+    try {
+        parsed = metadata ? JSON.parse(metadata) : null;
+    } catch {
+        return null;
+    }
+    if (!parsed || typeof parsed !== "object") return null;
+    const fields = parsed as { cause?: unknown; address?: unknown; device?: unknown };
+    const cause = CAUSES.find((one) => one === fields.cause);
+    if (!cause) return null;
+    return {
+        cause,
+        address: typeof fields.address === "string" ? fields.address : null,
+        device: typeof fields.device === "string" ? fields.device : null,
+        at: at.toISOString()
+    };
+}

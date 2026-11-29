@@ -2,9 +2,9 @@
 //!
 //!   cargo run -q -p polaris-stream100 --example screen_png -- <out.png>
 
-use polaris_stream100::display::{IndexedFrame, HEIGHT, WIDTH};
+use polaris_stream100::display::{HEIGHT, WIDTH};
 use polaris_stream100::plugin::Locale;
-use polaris_stream100::screen::{render, Knob, Screen};
+use polaris_stream100::screen::{render, Glyph, Knob, Screen};
 use polaris_stream100::settings::DisplayMode;
 
 fn knob(label: &str, volume: Option<u8>, muted: bool) -> Knob {
@@ -13,25 +13,6 @@ fn knob(label: &str, volume: Option<u8>, muted: bool) -> Knob {
         volume,
         muted,
     }
-}
-
-/// The RGB the panel shows for each pixel of `frame`.
-fn rgb(frame: &IndexedFrame) -> Vec<u8> {
-    frame
-        .pixels
-        .iter()
-        .flat_map(|index| {
-            let color = frame.palette[usize::from(*index)];
-            let red = ((color >> 11) & 0x1f) as u8;
-            let green = ((color >> 5) & 0x3f) as u8;
-            let blue = (color & 0x1f) as u8;
-            [
-                red << 3 | red >> 2,
-                green << 2 | green >> 4,
-                blue << 3 | blue >> 2,
-            ]
-        })
-        .collect()
 }
 
 fn main() {
@@ -46,6 +27,12 @@ fn main() {
             knob("Output", Some(35), false),
         ],
         buttons: ["Mute mic", "Deafen", "Camera", "Hang up"].map(String::from),
+        button_icons: [
+            Some(Glyph::Mic),
+            Some(Glyph::Deafen),
+            Some(Glyph::Camera),
+            Some(Glyph::Hangup),
+        ],
         locale: Locale::EnUs,
         call: None,
         playing: None,
@@ -53,7 +40,7 @@ fn main() {
         theme: Default::default(),
     };
     let frame = render(&screen).expect("the mixer page draws");
-    image::RgbImage::from_raw(WIDTH as u32, HEIGHT as u32, rgb(&frame))
+    image::RgbImage::from_raw(WIDTH as u32, HEIGHT as u32, frame.rgb())
         .expect("a whole frame")
         .save(out)
         .expect("the PNG is written");
