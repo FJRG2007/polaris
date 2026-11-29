@@ -40,6 +40,7 @@ import * as nextNavigation from "next/navigation";
 import { markRevalidated } from "./action-context";
 import * as hostdClient from "@polaris/hostd-client";
 import * as linkPassword from "@polaris/core/link-password";
+import * as receiptPrint from "@polaris/core/receipt-print";
 import * as catalogSearch from "@polaris/core/catalog-search";
 
 type Modules = Record<string, object>;
@@ -72,6 +73,7 @@ const MODULES: Modules = {
     "@polaris/core": core,
     "@polaris/core/catalog-search": catalogSearch,
     "@polaris/core/link-password": linkPassword,
+    "@polaris/core/receipt-print": receiptPrint,
     "@polaris/db": db,
     "@polaris/deploy": deploy,
     "@polaris/hostd-client": hostdClient,
