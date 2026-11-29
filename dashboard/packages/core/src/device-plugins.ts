@@ -977,7 +977,9 @@ export const pluginProfilesViewSchema = z.object({
     /** What this computer can tell; a rule on what it cannot tell never matches. */
     reads: z.object({ meeting: z.boolean(), front: z.boolean() }),
     /** Whether the app saves a profile to a file and reads one back (`pluginProfileTransferSchema`); absent from an older app. */
-    transfer: z.boolean().optional()
+    transfer: z.boolean().optional(),
+    /** Whether the app hands its profiles to the page to keep on the account (`pluginProfileSyncRequestSchema`); absent from an older app. */
+    sync: z.boolean().optional()
 });
 
 export type PluginProfilesView = z.infer<typeof pluginProfilesViewSchema>;
@@ -1254,4 +1256,221 @@ export function importPluginProfile(
     while (id === DEFAULT_PLUGIN_PROFILE || profiles.list.some((item) => item.id === id) || !profileIdSchema.safeParse(id).success) id = newId();
     const profile: PluginProfile = { id, name, rules: file.rules, values: readPluginSettingValues(profiled, values) };
     return { ok: true, profiles: { ...profiles, list: [...profiles.list, profile] }, id, actions };
+}
+/*
+ * Profiles kept on the account, so every computer signed in to it has the
+ * same ones. The page in the desktop app carries them: it reads the
+ * computer's profiles (`sync-read`), compares them with the account's, sends
+ * what changed here and hands back what changed elsewhere (`sync-apply`).
+ * Default stays on each computer: it is that computer's own setup.
+ *
+ * Every profile has a revision on the account. A change is sent with the
+ * revision it was made from and refused when the account moved on since, so
+ * one computer never writes over another's change it has not seen. When the
+ * same profile changed on both, this computer's version is sent (the last
+ * write) and the account's comes down beside it as a copy: nothing is lost.
+ */
+
+/** A profile file on the account: the look's pictures make up most of it. */
+export const MAX_SYNCED_PLUGIN_PROFILE_BYTES = 8 * 1024 * 1024;
+
+/** What the computer last agreed with the account about one profile. */
+export const pluginProfileSyncMarkSchema = z.object({
+    revision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    hash: z.string().regex(/^[0-9a-f]{16}$/)
+});
+
+export type PluginProfileSyncMark = z.infer<typeof pluginProfileSyncMarkSchema>;
+
+const namedProfileIdSchema = profileIdSchema.refine((id) => id !== DEFAULT_PLUGIN_PROFILE);
+
+export const pluginProfileSyncMarksSchema = z.record(namedProfileIdSchema, pluginProfileSyncMarkSchema);
+
+export type PluginProfileSyncMarks = z.infer<typeof pluginProfileSyncMarksSchema>;
+
+export const syncedPluginProfileSchema = z.object({ id: namedProfileIdSchema, file: pluginProfileFileSchema });
+
+export type SyncedPluginProfile = z.infer<typeof syncedPluginProfileSchema>;
+
+/** The page asking the app for its profiles, or handing it what changed on the account. */
+export const pluginProfileSyncRequestSchema = z.discriminatedUnion("op", [
+    z.object({ op: z.literal("sync-read") }),
+    z.object({
+        op: z.literal("sync-apply"),
+        /** Profiles to add or replace under the id they have on the account. */
+        profiles: z.array(syncedPluginProfileSchema).max(MAX_PLUGIN_PROFILES),
+        /** Profiles that changed here and on the account: kept as new profiles beside this computer's. */
+        copies: z.array(pluginProfileFileSchema).max(MAX_PLUGIN_PROFILES),
+        /** Profiles deleted on another computer and unchanged here. */
+        remove: z.array(namedProfileIdSchema).max(MAX_PLUGIN_PROFILES),
+        /** Every mark after this round, replacing the ones the app keeps. */
+        marks: pluginProfileSyncMarksSchema
+    })
+]);
+
+export type PluginProfileSyncRequest = z.infer<typeof pluginProfileSyncRequestSchema>;
+
+/** The app's answer to `sync-read`. */
+export const pluginProfileSyncReadSchema = z.object({
+    ok: z.literal(true),
+    profiles: z.array(syncedPluginProfileSchema).max(MAX_PLUGIN_PROFILES),
+    marks: pluginProfileSyncMarksSchema.catch({})
+});
+
+export type PluginProfileSyncRead = z.infer<typeof pluginProfileSyncReadSchema>;
+
+/** One profile on the account; `file` is null once it was deleted (kept so the other computers delete it too). */
+export const accountPluginProfileSchema = z.object({
+    id: namedProfileIdSchema,
+    revision: z.number().int().min(1),
+    file: pluginProfileFileSchema.nullable()
+});
+
+export type AccountPluginProfile = z.infer<typeof accountPluginProfileSchema>;
+
+/** One change sent to the account: a profile, or null to delete it, made from `baseRevision` (0 for a new one). */
+export const accountPluginProfileChangeSchema = z.object({
+    plugin: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/),
+    id: namedProfileIdSchema,
+    baseRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    file: pluginProfileFileSchema.nullable()
+});
+
+export type AccountPluginProfileChange = z.infer<typeof accountPluginProfileChangeSchema>;
+
+/** The account's answer to a change: its new revision, or the profile as the account has it when it moved on. */
+export type AccountPluginProfileOutcome = { readonly ok: true; readonly revision: number; } | { readonly ok: false; readonly current: AccountPluginProfile | null; };
+
+/** Keys in a fixed order, so the same profile always reads the same. */
+function canonicalJson(value: unknown): string {
+    if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+    if (value && typeof value === "object") {
+        const entries = Object.entries(value as Record<string, unknown>)
+            .filter(([, item]) => item !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+        return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
+    }
+    return JSON.stringify(value ?? null);
+}
+
+/** A short fingerprint of a profile file (two FNV-1a passes), to tell whether it changed since the last round. Not a security check. */
+export function pluginProfileFileHash(file: PluginProfileFile): string {
+    const text = canonicalJson(file);
+    let a = 0x811c9dc5;
+    let b = (0x01000193 ^ text.length) >>> 0;
+    for (let index = 0; index < text.length; index++) {
+        const code = text.charCodeAt(index);
+        a = Math.imul(a ^ code, 0x01000193) >>> 0;
+        b = Math.imul(b ^ code ^ (index & 0xff), 0x01000193) >>> 0;
+    }
+    return `${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
+}
+
+export interface PluginProfileSyncPlan {
+    /** Changes to send to the account; `hash` is the mark kept once it is accepted. */
+    readonly send: readonly { readonly id: string; readonly baseRevision: number; readonly file: PluginProfileFile | null; readonly hash: string | null; }[];
+    /** Profiles to take from the account under their own id. */
+    readonly take: readonly SyncedPluginProfile[];
+    /** The account's version of a profile that also changed here (`id`), to keep as a copy once this computer's is accepted. */
+    readonly copies: readonly { readonly id: string; readonly file: PluginProfileFile }[];
+    /** Profiles deleted on another computer and unchanged here. */
+    readonly remove: readonly string[];
+    /** Marks that hold already (both sides the same), and those of what is taken. */
+    readonly marks: PluginProfileSyncMarks;
+}
+
+/**
+ * What one round does, from the computer's profiles, its marks and the
+ * account's profiles. Pure: the caller sends, then applies, then keeps the
+ * marks of what the account accepted.
+ */
+export function planPluginProfileSync(local: readonly SyncedPluginProfile[], marks: PluginProfileSyncMarks, remote: readonly AccountPluginProfile[]): PluginProfileSyncPlan {
+    const send: { id: string; baseRevision: number; file: PluginProfileFile | null; hash: string | null; }[] = [];
+    const take: SyncedPluginProfile[] = [];
+    const copies: { id: string; file: PluginProfileFile }[] = [];
+    const remove: string[] = [];
+    const kept: Record<string, PluginProfileSyncMark> = {};
+    const takeFrom = (id: string, revision: number, file: PluginProfileFile) => {
+        take.push({ id, file });
+        kept[id] = { revision, hash: pluginProfileFileHash(file) };
+    };
+    const remoteById = new Map(remote.map((item) => [item.id, item]));
+    const localIds = new Set<string>();
+    for (const { id, file } of local) {
+        localIds.add(id);
+        const hash = pluginProfileFileHash(file);
+        const mark = marks[id];
+        const there = remoteById.get(id);
+        if (!there) {
+            send.push({ id, baseRevision: 0, file, hash });
+            continue;
+        }
+        if (there.file && pluginProfileFileHash(there.file) === hash) {
+            kept[id] = { revision: there.revision, hash };
+            continue;
+        }
+        const changedHere = !mark || mark.hash !== hash;
+        const changedThere = !mark || mark.revision !== there.revision;
+        if (!changedThere) send.push({ id, baseRevision: there.revision, file, hash });
+        else if (!changedHere) {
+            if (there.file) takeFrom(id, there.revision, there.file);
+            else remove.push(id);
+        } else {
+            // Both changed: this computer's goes up, the account's stays here as a copy.
+            send.push({ id, baseRevision: there.revision, file, hash });
+            if (there.file) copies.push({ id, file: there.file });
+        }
+    }
+    for (const there of remote) {
+        if (localIds.has(there.id) || !there.file) continue;
+        const mark = marks[there.id];
+        // Deleted here since the last round: deleted on the account too, unless it changed there meanwhile.
+        if (mark && mark.revision === there.revision) send.push({ id: there.id, baseRevision: there.revision, file: null, hash: null });
+        else takeFrom(there.id, there.revision, there.file);
+    }
+    return { send, take, copies, remove, marks: kept };
+}
+
+/**
+ * The profiles after taking the account's (pure): each replaces the one with
+ * its id or is added, its values refitted. A button that runs a custom action
+ * this computer has keeps it; one the file carries is added, turned off; one
+ * neither has is left empty.
+ */
+export function applySyncedPluginProfiles(
+    plugin: string,
+    settings: readonly PluginSetting[],
+    profiles: PluginProfiles,
+    take: readonly SyncedPluginProfile[],
+    remove: readonly string[],
+    have: ReadonlySet<string>
+): { readonly profiles: PluginProfiles; readonly actions: readonly DeviceAction[]; } {
+    const profiled = profiledPluginSettings(settings);
+    let list = profiles.list.filter((item) => !remove.includes(item.id));
+    const actions: DeviceAction[] = [];
+    for (const { id, file } of take) {
+        if (file.plugin !== plugin) continue;
+        const values: Record<string, unknown> = { ...file.values };
+        for (const setting of profiled) {
+            const value = values[setting.key];
+            if (setting.kind !== "action" || typeof value !== "string") continue;
+            const ref = readActionRef(value);
+            if (ref?.kind !== "custom" || have.has(ref.id)) continue;
+            const carried = file.actions.find((action) => action.id === ref.id);
+            if (!carried) values[setting.key] = null;
+            else if (!actions.some((action) => action.id === carried.id)) actions.push(carried);
+        }
+        const clash = (name: string) => list.some((item) => item.id !== id && item.name.trim().toLowerCase() === name.trim().toLowerCase());
+        let name = file.name;
+        for (let count = 2; clash(name); count++) {
+            const suffix = ` (${count})`;
+            name = `${file.name.slice(0, 40 - suffix.length).trimEnd()}${suffix}`;
+        }
+        const profile: PluginProfile = { id, name, rules: file.rules, values: readPluginSettingValues(profiled, values) };
+        const at = list.findIndex((item) => item.id === id);
+        if (at >= 0) list = list.map((item, index) => (index === at ? profile : item));
+        else if (list.length < MAX_PLUGIN_PROFILES) list = [...list, profile];
+    }
+    const manual = profiles.manual && profiles.manual !== DEFAULT_PLUGIN_PROFILE && !list.some((item) => item.id === profiles.manual) ? null : profiles.manual;
+    return { profiles: { manual, list }, actions };
 }
