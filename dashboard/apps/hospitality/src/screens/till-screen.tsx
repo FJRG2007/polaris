@@ -143,7 +143,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             .catch(fail)
                     }
                 />
-                <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} />
+                <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} tenders={venue.tenders ?? []} />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} country={venue.country ?? ""} />
             </section>
             {collecting && venue ? (
