@@ -48,6 +48,33 @@ describe("Retry-After", () => {
         expect(health.retryAfterMs(new Error("no headers"), now)).toBeNull();
     });
 
+    it("reads OpenRouter's X-RateLimit-Reset when no Retry-After came with the 429", () => {
+        // https://openrouter.ai/docs/api-reference/limits: free-model 429s carry
+        // X-RateLimit-Reset in milliseconds since the epoch; Retry-After only
+        // when every provider tried sent one.
+        const now = Date.parse("2026-11-10T10:00:00Z");
+        expect(
+            health.retryAfterMs(withHeaders({ "X-RateLimit-Reset": String(now + 40_000) }), now)
+        ).toBe(40_000);
+        // Seconds since the epoch, as other APIs write it.
+        expect(
+            health.retryAfterMs(withHeaders({ "x-ratelimit-reset": String(now / 1000 + 5) }), now)
+        ).toBe(5_000);
+        // A daily allowance hours away is still capped at an hour.
+        expect(
+            health.retryAfterMs(withHeaders({ "x-ratelimit-reset": String(now + 8 * 3_600_000) }), now)
+        ).toBe(3_600_000);
+        // Retry-After wins; a reset in the past or unreadable says nothing.
+        expect(
+            health.retryAfterMs(
+                withHeaders({ "retry-after": "3", "x-ratelimit-reset": String(now + 40_000) }),
+                now
+            )
+        ).toBe(3_000);
+        expect(health.retryAfterMs(withHeaders({ "x-ratelimit-reset": String(now - 1) }), now)).toBeNull();
+        expect(health.retryAfterMs(withHeaders({ "x-ratelimit-reset": "1s" }), now)).toBeNull();
+    });
+
     it("lets a provider's own wait decide a rate limit, never a refused key", () => {
         expect(health.coolingMs("rate", 5_000)).toBe(5_000);
         expect(health.coolingMs("rate", null)).toBe(health.COOLING_MS.rate);
@@ -81,6 +108,17 @@ describe("what a refusal cools, and for whom", () => {
         await health.noteRefusal(subject, "credit", new Error("x"), now);
         expect(health.coolingOf({ ...subject, model: "paid" }, false, now + 1)?.kind).toBe("credit");
         expect(health.coolingOf({ ...subject, model: "free" }, true, now + 1)).toBeNull();
+    });
+
+    it("keeps a key out for free models too once a free model said it cannot pay", async () => {
+        // OpenRouter: a negative balance answers 402 even for :free models
+        // (https://openrouter.ai/docs/api-reference/limits).
+        await health.noteRefusal({ ...subject, model: "free-a" }, "credit", new Error("x"), now, true);
+        expect(health.coolingOf({ ...subject, model: "free-b" }, true, now + 1)?.kind).toBe("credit");
+        expect(health.coolingOf({ ...subject, model: "paid" }, false, now + 1)?.kind).toBe("credit");
+        expect(
+            health.coolingOf({ ...subject, model: "free-b" }, true, now + health.COOLING_MS.credit + 1)
+        ).toBeNull();
     });
 
     it("keeps a used-up daily allowance out until 00:00 UTC, free models too", async () => {
