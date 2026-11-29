@@ -20,7 +20,7 @@ vi.mock("@polaris/db", () => ({
             findUnique: vi.fn(async () => ({ id: "o-1", venueId: "v", status: "open" })),
             findFirst: vi.fn(async () => db.target)
         },
-        hospitalityTable: { findFirst: vi.fn(async () => ({ id: "t-2" })) },
+        hospitalityTable: { findFirst: vi.fn(async () => ({ id: "t-2" })), findUnique: vi.fn(async () => null) },
         hospitalityPayment: { findMany: vi.fn(async () => [{ shiftId: "s-old" }]) },
         hospitalityShift: { count: vi.fn(async () => db.closedShifts) },
         $transaction: db.transaction

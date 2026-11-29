@@ -321,7 +321,7 @@ export async function walkOut(input: WalkOutInput, actor: Actor, approve: Approv
         await touchOrder(tx, head.id, actor, input.version);
         const order = await tx.hospitalityOrder.findUniqueOrThrow({ where: { id: head.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } } });
         const lines = linesOf(order);
-        const totals = orderTotals(lines, readDiscount(order.discount), order.taxIncluded);
+        const totals = orderTotals(lines, readDiscount(order.discount), order.taxIncluded, order.serviceBp);
         if (lines.every((l) => l.status === "void")) throw new HospitalityRefusal("walkout.empty");
         const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
         const left = Math.max(0, totals.total - paid);

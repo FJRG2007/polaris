@@ -94,7 +94,9 @@ describe("chat display settings", () => {
             sessionEngine: null,
             codeTheme: "polaris",
             codeSteps: null,
-            codeSuggestions: true
+            codeSuggestions: true,
+            workflowSize: null,
+            maxConcurrentAgents: null
         });
     });
 
@@ -115,7 +117,9 @@ describe("chat display settings", () => {
             sessionEngine: "opencode",
             codeTheme: "nord",
             codeSteps: null,
-            codeSuggestions: false
+            codeSuggestions: false,
+            workflowSize: "small",
+            maxConcurrentAgents: 6
         };
         expect(await (await preferences.GET()).json()).toEqual(state.preference);
     });
@@ -180,6 +184,18 @@ describe("chat display settings", () => {
         expect((await patch({ codeSteps: "detailed" })).status).toBe(200);
         expect(state.upserts.at(-1)?.update).toEqual({ codeSteps: "detailed" });
         expect((await patch({ codeSteps: "loud" })).status).toBe(400);
+        expect(state.upserts).toHaveLength(2);
+    });
+
+    it("store the subagent size and agents at once, back to the default with null, and refuse others", async () => {
+        expect((await patch({ workflowSize: "large", maxConcurrentAgents: 8 })).status).toBe(200);
+        expect(state.upserts.at(-1)?.update).toEqual({ workflowSize: "large", maxConcurrentAgents: 8 });
+        expect((await patch({ workflowSize: null, maxConcurrentAgents: null })).status).toBe(200);
+        expect(state.upserts.at(-1)?.update).toEqual({ workflowSize: null, maxConcurrentAgents: null });
+        expect((await patch({ workflowSize: "huge" })).status).toBe(400);
+        expect((await patch({ maxConcurrentAgents: 0 })).status).toBe(400);
+        expect((await patch({ maxConcurrentAgents: 21 })).status).toBe(400);
+        expect((await patch({ maxConcurrentAgents: 2.5 })).status).toBe(400);
         expect(state.upserts).toHaveLength(2);
     });
 

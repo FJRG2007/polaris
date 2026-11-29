@@ -93,6 +93,7 @@ import {
     Zap,
     Sparkles,
     RotateCw,
+    SlidersHorizontal,
     X
 } from "lucide-react";
 import * as polarGoal from "@/components/polar/polar-goal";
@@ -110,6 +111,7 @@ import * as polarRuns from "@/components/polar/polar-runs";
 import * as polarCompare from "@/components/polar/polar-compare";
 import * as polarSubagents from "@/components/polar/polar-subagents";
 import * as subagentShared from "@/lib/polar/subagents/shared";
+import * as subagentSizing from "@/lib/polar/subagents/sizing";
 import * as polarShared from "@/lib/polar/shared";
 import * as polarSlash from "@/lib/polar/slash";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
@@ -142,7 +144,8 @@ import {
     AnswerSpendLine,
     answerSpendOf,
     polarDisplayStore,
-    usePolarDisplay
+    usePolarDisplay,
+    runConfigCommand
 } from "@/components/polar/polar-display";
 import {
     compactionOf,
@@ -750,11 +753,12 @@ const CONTROL_ICONS: Record<Control, SuggestionListItem["icon"]> = {
     copy: Copy,
     btw: MessageCircleQuestion,
     recap: ScrollText,
+    config: SlidersHorizontal,
     help: CircleHelp
 };
 /** Control commands that take words after them, so picking one from the list
  *  puts it in the box instead of running it. */
-const TAKES_TEXT = new Set<Control>(["rename", "goal", "btw"]);
+const TAKES_TEXT = new Set<Control>(["rename", "goal", "btw", "config"]);
 
 /** One row of the "/" list: a command of Polar's, one that acts on the chat
  *  itself, or one of the person's own. */
@@ -1193,6 +1197,24 @@ export function PolarChat({
     // The chat's subagents: read again when a turn starts or ends, and while
     // any of them works (`polar-subagents.tsx`).
     const subagentState = polarSubagents.useThreadSubagents(threadId, busy ? 1 : 0);
+    // The newest answer's subagent budget, for the counter over the composer.
+    const agentBudget = useMemo(() => {
+        for (let index = chat.messages.length - 1; index >= 0; index -= 1) {
+            const part = chat.messages[index]!.parts.find((entry) => entry.type === subagentSizing.BUDGET_PART);
+            if (part) return subagentSizing.readBudgetPart("data" in part ? part.data : null);
+        }
+        return null;
+    }, [chat.messages]);
+    const stopAllSubagents = useCallback(async (): Promise<boolean> => {
+        if (!threadId) return false;
+        const response = await fetch(`/api/polar/threads/${threadId}/subagents`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ action: "stop" })
+        }).catch(() => null);
+        void subagentState.reload();
+        return Boolean(response?.ok);
+    }, [threadId, subagentState]);
     const [openSubagent, setOpenSubagent] = useState<string | null>(null);
     const messagesNow = useRef(0);
     messagesNow.current = chat.messages.length;
@@ -2104,6 +2126,13 @@ export function PolarChat({
         if (command === "memory")
             return settingsPath.openFromChat((href) => router.push(href), "memory");
         if (command === "context") return setShowContext(true);
+        if (command === "config") {
+            return void runConfigCommand(rest, t as never).then((done) =>
+                done.kind === "open"
+                    ? settingsPath.openFromChat((href) => router.push(href), "agents")
+                    : toast.show({ title: done.text })
+            );
+        }
         if (command === "usage") {
             return chat.messages.length === 0 ? setShowUsage(true) : setShowContext(true);
         }
@@ -2662,7 +2691,12 @@ export function PolarChat({
             {/* Voice mode takes the composer's place, as in ChatGPT; the
                 composer stays mounted, so a draft is still there after. */}
             {!inCall ? (
-                <polarSubagents.SubagentBar list={subagentState.list} onOpen={setOpenSubagent} />
+                <polarSubagents.SubagentBar
+                    list={subagentState.list}
+                    budget={agentBudget}
+                    onOpen={setOpenSubagent}
+                    onStopAll={stopAllSubagents}
+                />
             ) : null}
             <polarSubagents.SubagentDialog
                 id={openSubagent}

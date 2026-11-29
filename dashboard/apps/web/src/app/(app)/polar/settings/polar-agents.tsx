@@ -62,6 +62,7 @@ import {
 import { deleteAgentAction, saveAgentAction, saveAgentDefaultAction } from "./agents-actions";
 import { AgentImportDialog } from "./agent-import-dialog";
 import { PermissionRulesEditor } from "./permission-rules-editor";
+import { WorkflowSizeSettings } from "@/components/polar/polar-display";
 
 export type { AgentModelOption } from "./agent-work-fields";
 
@@ -285,6 +286,7 @@ export function PolarAgents({
                 </Card>
             </div>
             ) : null}
+            {part === "agents" ? <WorkflowSizeSettings readOnly={readOnly} /> : null}
             {part === "agents" ? (
             <div className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-3">

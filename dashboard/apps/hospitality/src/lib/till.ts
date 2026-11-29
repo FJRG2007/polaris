@@ -22,8 +22,10 @@ import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
 import { audit, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
 import * as events from "./events";
+import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
+import { repriceOrder } from "./pricing";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
 import { givesChange, readTenders, tenderOf } from "../model/tenders";
@@ -173,7 +175,7 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
 export async function setDiscount(input: DiscountInput, actor: Actor, approve: ApproveDiscount): Promise<void> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: input.orderId },
-        select: { venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { id: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true } } }
+        select: { venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { id: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true, promoOff: true, surcharge: true } } }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
@@ -196,6 +198,8 @@ export async function setDiscount(input: DiscountInput, actor: Actor, approve: A
         } else {
             await tx.hospitalityOrder.update({ where: { id: input.orderId }, data: { discount } });
         }
+        // A line with a discount of its own takes no offer: the offers are worked out again.
+        await repriceOrder(tx, input.orderId);
         await audit(tx, actor, { venueId: order.venueId, orderId: input.orderId, subjectId: input.lineId, kind: "order.discount", payload: { discount: value, approvedBy } });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
@@ -241,7 +245,8 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
         const totals = orderTotals(
             order.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) })),
             readDiscount(order.discount),
-            order.taxIncluded
+            order.taxIncluded,
+            order.serviceBp
         );
         const paidBefore = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
         // Cash rounding is worked out here, never taken from the device: only a cash
@@ -314,7 +319,8 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
     const totals = orderTotals(
         now.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) })),
         readDiscount(now.discount),
-        now.taxIncluded
+        now.taxIncluded,
+        now.serviceBp
     );
     const paid = now.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
     return { closed: now.status === "paid", ticketNo: now.ticketNo, due: now.status === "paid" ? 0 : Math.max(0, totals.total - paid) };
@@ -388,13 +394,15 @@ async function reportOf(shift: { id: string; float: number; venueId: string }): 
         offlineRefused,
         orders: orders.map((o) => {
             const lines = o.lines.map((l) => ({ ...l, modifiers: Array.isArray(l.modifiers) ? (l.modifiers as never) : [], discount: readDiscount(l.discount) }));
-            const totals = orderTotals(lines, readDiscount(o.discount), o.taxIncluded);
+            const totals = orderTotals(lines, readDiscount(o.discount), o.taxIncluded, o.serviceBp);
             return {
                 status: o.status,
                 total: o.total,
                 paid: o.payments.reduce((s, p) => s + p.amount + p.rounding, 0),
                 covers: o.covers,
                 discounts: totals.discounts,
+                promotions: totals.promotions,
+                service: totals.service,
                 taxes: totals.taxes,
                 lines: lines.filter((l) => l.status !== "void").map((l) => ({ name: l.name, quantity: l.quantity, total: lineTotal(l), taxRateBp: l.taxRateBp }))
             };
@@ -413,13 +421,13 @@ export async function xReport(venueId: string) {
 export async function carriedOver(venueId: string): Promise<{ count: number; due: number }> {
     const open = await prisma.hospitalityOrder.findMany({
         where: { venueId, status: "open" },
-        select: { discount: true, taxIncluded: true, lines: true, payments: { select: { amount: true, rounding: true } } },
+        select: { discount: true, taxIncluded: true, serviceBp: true, lines: true, payments: { select: { amount: true, rounding: true } } },
         take: 10_000
     });
     let due = 0;
     for (const o of open) {
         const lines = o.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
-        const total = orderTotals(lines, readDiscount(o.discount), o.taxIncluded).total;
+        const total = orderTotals(lines, readDiscount(o.discount), o.taxIncluded, o.serviceBp).total;
         due += Math.max(0, total - o.payments.reduce((sum, p) => sum + p.amount + p.rounding, 0));
     }
     return { count: open.length, due };
@@ -451,6 +459,7 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "cash" });
     events.shiftClosed(shift.id, venueId, zNumber, counted, expected);
+    void tellZClosed({ venueId, shiftId: shift.id, zNumber, sales: report.sales, counted, expected });
     const paper = { zNumber, openedAt: shift.openedAt, closedAt, openedByName: shift.openedByName, closedByName: actor.name, counted, expected };
     // The Z prints as the button says; a printer that is off never undoes the close (the screen offers it again).
     const printed = await quietly("z report", () => printShift({ venueId, shiftId: shift.id, report, carried, shift: paper }, false));

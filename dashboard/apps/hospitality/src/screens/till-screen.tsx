@@ -298,6 +298,8 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             {report.unconfirmed?.count ? <Row label={t("till.unconfirmed", { count: report.unconfirmed.count })} value={money(-report.unconfirmed.amount)} strong /> : null}
             {report.offlineRefused ? <Row label={t("till.offlineRefused", { count: report.offlineRefused })} value="" strong /> : null}
             <Row label={t("till.discounts")} value={money(report.discounts)} />
+            {report.promotions ? <Row label={`- ${t("till.offers")}`} value={money(report.promotions)} /> : null}
+            {report.service ? <Row label={t("till.service")} value={money(report.service)} /> : null}
             <Row label={t("till.tips")} value={money(report.tips)} />
             {(report.tipsBy ?? []).map((x) => (
                 <Row key={`tip:${x.name}`} label={`- ${x.name || t("till.tipsNobody")}`} value={money(x.amount)} />

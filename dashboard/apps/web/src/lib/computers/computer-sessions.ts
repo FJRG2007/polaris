@@ -16,6 +16,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { computerFor } from "./computer-service";
 import { appBaseUrl } from "@/lib/domain-service";
+import { polarPreferences } from "@/lib/polar/preferences";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { sendToRunner, type RunnerCommand } from "./computer-commands";
 import { SessionRefusal, type SessionView } from "@/lib/agents/session-service";
@@ -56,7 +57,12 @@ export function startFrame(
     > & { readonly localFolder?: string },
     token: string,
     base: string,
-    prompt: string | null
+    prompt: string | null,
+    /** The person's subagent sizing (`subagents/sizing.ts`); null for each default. */
+    sizing: { workflowSize: string | null; maxAgents: number | null } = {
+        workflowSize: null,
+        maxAgents: null
+    }
 ): core.ServerCommand {
     return {
         type: "session.start",
@@ -86,7 +92,11 @@ export function startFrame(
             token
         },
         cols: START_COLS,
-        rows: START_ROWS
+        rows: START_ROWS,
+        workflowSize: (core.WORKFLOW_SIZE_GUIDELINES as readonly string[]).includes(sizing.workflowSize ?? "")
+            ? (sizing.workflowSize as (typeof core.WORKFLOW_SIZE_GUIDELINES)[number])
+            : null,
+        maxAgents: sizing.maxAgents
     };
 }
 
@@ -98,7 +108,11 @@ export async function startOnComputer(session: SessionView, token: string): Prom
     const computer = await computerFor(where.ownerId, where.runnerId);
     if (!computer) throw new SessionRefusal((await readerWords("agents"))("text.computerGone"));
     if (!computer.online) throw await offline(computer.name);
-    const frame = startFrame(session, token, await appBaseUrl(), null);
+    const settings = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
+    const frame = startFrame(session, token, await appBaseUrl(), null, {
+        workflowSize: settings?.workflowSize ?? null,
+        maxAgents: settings?.maxConcurrentAgents ?? null
+    });
     if (!(await sendToRunner(where.runnerId, frame))) throw await offline(computer.name);
 }
 

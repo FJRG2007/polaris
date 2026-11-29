@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Ban, Check, Download, Landmark, LayoutGrid, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
+import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -56,6 +56,9 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { PricingDialog, ScheduleField } from "./pricing-panel";
+import { setScheduleAction } from "../actions/pricing";
+import type { Schedule } from "../model/availability";
 import { TOUCH } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { ModifierEditor } from "./modifier-editor";
@@ -90,6 +93,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const [editing, setEditing] = useState<ProductView | "new" | null>(null);
     const [editingCategory, setEditingCategory] = useState<CategoryView | "new" | null>(null);
     const [pricing, setPricing] = useState(false);
+    /** Areas, offers and charges: a manager's, and out of the way until opened. */
+    const [offers, setOffers] = useState(false);
     const [importing, setImporting] = useState(false);
     const [query, setQuery] = useState("");
 
@@ -191,6 +196,11 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                         <DropdownMenuItem onSelect={() => setPricing(true)}>
                                             <Percent aria-hidden /> {t("menu.prices")}
                                         </DropdownMenuItem>
+                                        {venue ? (
+                                            <DropdownMenuItem onSelect={() => setOffers(true)}>
+                                                <BadgePercent aria-hidden /> {t("pricing.open")}
+                                            </DropdownMenuItem>
+                                        ) : null}
                                         <DropdownMenuItem onSelect={() => setImporting(true)}>
                                             <Upload aria-hidden /> {t("menu.import")}
                                         </DropdownMenuItem>
@@ -349,6 +359,9 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             {editingCategory ? (
                 <CategoryDialog category={editingCategory === "new" ? null : editingCategory} onClose={() => setEditingCategory(null)} onSaved={load} />
             ) : null}
+            {offers && menu && venue ? (
+                <PricingDialog venueId={venue.id} currency={venue.currency} products={menu.products} categories={menu.categories} onClose={() => setOffers(false)} onSaved={load} />
+            ) : null}
             {pricing && menu ? <BulkPriceDialog menu={menu} money={money} onClose={() => setPricing(false)} onSaved={load} /> : null}
             {importing && menu ? <ImportDialog menu={menu} money={money} onClose={() => setImporting(false)} onSaved={load} /> : null}
         </div>
@@ -480,6 +493,8 @@ function ProductDialog(props: {
     const [sku, setSku] = useState(p?.sku ?? "");
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
     const [allergens, setAllergens] = useState<Allergen[]>(p?.allergens ?? []);
+    const [schedule, setSchedule] = useState<Schedule | null>(p?.schedule ?? null);
+    const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(p?.schedule ?? null);
     const [groups, setGroups] = useState<GroupDraft[]>(() => toDrafts(p?.modifiers ?? [], format.typed));
     const groupCheck = useMemo(() => checkDrafts(groups), [groups]);
     const cents = parsePrice(price);
@@ -517,7 +532,10 @@ function ProductDialog(props: {
                             confirmDuplicate: keepBoth
                         }),
                     t("errors.saveFailed")
-                ).then(props.onSaved)
+                )
+                    // Selling hours are their own write: saved only when they changed.
+                    .then((answer) => (scheduleChanged ? unwrap(() => setScheduleAction({ productId: answer.id, schedule }), t("errors.saveFailed")) : null))
+                    .then(props.onSaved)
             }
         >
             <Field label={`${t("product.name")} *`}>
@@ -576,6 +594,7 @@ function ProductDialog(props: {
                 <span className="text-sm font-medium">{t("product.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
             </div>
+            <ScheduleField value={schedule} onChange={setSchedule} />
             <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
             <fieldset className="flex flex-col gap-2">
                 <legend className="text-sm font-medium">{t("product.allergens")}</legend>

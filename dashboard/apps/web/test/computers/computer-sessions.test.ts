@@ -127,6 +127,20 @@ describe("startFrame", () => {
         const frame = startFrame({ ...session, localFolder: "" }, "tok", "https://p.example", null);
         expect(frame).toMatchObject({ repository: { kind: "clone" }, worktree: true });
     });
+
+    it("carries the person's subagent sizing, each default as null, and encodes", () => {
+        const sized = startFrame(session, "tok", "https://p.example", null, { workflowSize: "small", maxAgents: 6 });
+        expect(sized).toMatchObject({ workflowSize: "small", maxAgents: 6 });
+        expect(() => core.encodeServerFrame(sized)).not.toThrow();
+        expect(startFrame(session, "tok", "https://p.example", null)).toMatchObject({
+            workflowSize: null,
+            maxAgents: null
+        });
+        // A stored size that no longer reads as one is the default, not a frame the runner refuses.
+        const stale = startFrame(session, "tok", "https://p.example", null, { workflowSize: "huge", maxAgents: null });
+        expect(stale).toMatchObject({ workflowSize: null });
+        expect(() => core.encodeServerFrame(stale)).not.toThrow();
+    });
 });
 
 describe("handleRunnerMessage", () => {

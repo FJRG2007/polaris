@@ -263,7 +263,8 @@
             "stop": "Parar la respuesta actual",
             "copy": "Copiar última respuesta",
             "btw": "Preguntar aparte sin interrumpir",
-            "recap": "Un resumen breve de este chat"
+            "recap": "Un resumen breve de este chat",
+            "config": "Cambiar cuántos agentes usa Polar"
         },
         "code": {
             "help": "Ver los comandos",
@@ -296,7 +297,8 @@
             "memoryNone": "Esta sesión no tiene repositorio que recordar.",
             "memoryClose": "Cerrar memoria",
             "btw": "Preguntar aparte (en el chat de Polar)",
-            "btwHere": "Las preguntas aparte funcionan en el chat de Polar. Aquí el agente lleva la conversación por su cuenta, así que preguntarle sería un turno más."
+            "btwHere": "Las preguntas aparte funcionan en el chat de Polar. Aquí el agente lleva la conversación por su cuenta, así que preguntarle sería un turno más.",
+            "config": "Cambiar cuántos agentes usa una tarea"
         }
     },
     "context": {
@@ -317,7 +319,9 @@
         "suggestion": {
             "described": "Sugerencia: {text}. Pulsa Tab para usarla.",
             "use": "Usar sugerencia: {text}"
-        }
+        },
+        "agentBudget": "Polar usará como máximo {count} agentes",
+        "agentBudgetNone": "Polar no usará agentes"
     },
     "picker": {
         "automatic": "Automático",
@@ -1241,6 +1245,33 @@
             "label": "Sugerir el siguiente mensaje",
             "hint": "Tras cada turno, el cuadro vacío muestra un mensaje que podrías enviar. Tab o un toque lo usa.",
             "failed": "No se pudo guardar el ajuste de sugerencias. Inténtalo de nuevo."
+        },
+        "workflow": {
+            "title": "Agentes por tarea",
+            "intro": "Cómo reparte Polar una tarea grande entre agentes.",
+            "sizeLabel": "Tamaño de flujo dinámico",
+            "sizeHint": "Cuántos agentes busca usar Polar al repartir una tarea. Un número en tu mensaje manda.",
+            "sizeDefault": "Predeterminado ({size})",
+            "sizeOptions": {
+                "small": "Pequeño (<5)",
+                "medium": "Mediano (<10)",
+                "large": "Grande (<50)",
+                "unrestricted": "Sin límite"
+            },
+            "sizes": {
+                "small": "Pequeño",
+                "medium": "Mediano",
+                "large": "Grande",
+                "unrestricted": "Sin límite"
+            },
+            "atOnceLabel": "Agentes a la vez",
+            "atOnceHint": "Máximo de agentes en marcha al mismo tiempo.",
+            "atOnceDefault": "Predeterminado ({count})",
+            "atOnceCount": "{count} a la vez",
+            "failed": "No se pudo guardar. Inténtalo de nuevo.",
+            "configUnknown": "Usa workflow-size=small, medium, large, unrestricted o default, o agents-at-once=1 a 20.",
+            "configSize": "Tamaño de flujo dinámico: {size}. Se aplica desde tu próximo mensaje.",
+            "configAtOnce": "Agentes a la vez: {count}. Se aplica desde el próximo agente."
         }
     },
     "temporary": {
@@ -2614,8 +2645,18 @@
             "too_many": "Tienes todos los subagentes activos que puedes. Espera a que acabe uno.",
             "unknown_type": "No hay ningún subagente de ese tipo.",
             "no_model": "Ninguno de los modelos de ese agente se puede usar ahora.",
-            "not_resumable": "Ese subagente no se puede continuar."
-        }
+            "not_resumable": "Ese subagente no se puede continuar.",
+            "size_cap": "Pediste menos agentes para esta tarea."
+        },
+        "counter": {
+            "of": "Agentes {started} de {cap} - {running} en curso",
+            "aiming": "Agentes {started} - objetivo menos de {aim} ({size})",
+            "plain": "Agentes {started} - {running} en curso"
+        },
+        "large": "Flujo grande",
+        "largeHint": "{count} agentes iniciados para este mensaje. Detenlos si son más de los que querías.",
+        "stopAll": "Parar todo",
+        "stopAllFailed": "No se pudieron detener los agentes. Inténtalo de nuevo."
     },
     "ask": {
         "title": "Polar pregunta",

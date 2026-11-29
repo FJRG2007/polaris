@@ -18298,6 +18298,13 @@ model PolarSubagentRun {
     delivered    Boolean     @default(false)
     startedAt    DateTime    @default(now())
     endedAt      DateTime?
+    // Touched while a process holds the run, so another process can tell a
+    // live run from one left by a process that is gone. Null on rows written
+    // before it existed, which read by startedAt.
+    heartbeatAt  DateTime?
+    // Set when the person stops it from a process that does not hold it; the
+    // one that does reads it with its heartbeat and stops the run.
+    stopRequestedAt DateTime?
 
     @@index([threadId, startedAt])
     @@index([userId, status])
@@ -18406,6 +18413,14 @@ model PolarPreference {
     // Whether a Code session suggests the next message after each turn
     // (apps/web/src/lib/polar/code-suggestion.ts).
     codeSuggestions Boolean @default(true)
+    // How many subagents Polar aims for when it splits a task, as Claude
+    // Code's workflowSizeGuideline: unrestricted, small, medium or large
+    // (apps/web/src/lib/polar/subagents/sizing.ts). Null is the default,
+    // medium. Advice to the model; a ceiling typed in a prompt is enforced.
+    workflowSize   String?
+    // Most subagents this person may have running at once, 1-20. Null is the
+    // default in code (AGENTS_AT_ONCE_DEFAULT).
+    maxConcurrentAgents Int?
     updatedAt      DateTime @updatedAt
 }
 
@@ -19928,6 +19943,8 @@ model HospitalityProduct {
     // Modifier groups: [{ id, name, min, max, options: [{ id, name, price }] }].
     modifiers   Json?
     available   Boolean  @default(true)
+    // When it is sold: days, hours and channels (model/availability); null is always.
+    schedule    Json?
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20022,6 +20039,11 @@ model HospitalityOrder {
     allergies     String[]  @default([])
     // The paid check's receipt link (the QR on the paper and the customer screen), made on first use.
     receiptToken  String?   @unique
+    // Service charge (basis points) copied from the venue when the check opened.
+    serviceBp     Int       @default(0)
+    promoCode     String    @default("")
+    // Manual promotions staff applied to this check.
+    promoIds      String[]  @default([])
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
@@ -20066,6 +20088,11 @@ model HospitalityOrderLine {
     sentAt    DateTime?
     readyAt   DateTime?
     createdAt DateTime  @default(now())
+    // What a promotion takes off this line, and its name; recomputed by lib/pricing.
+    promoOff  Int       @default(0)
+    promoName String    @default("")
+    // The area surcharge on this line, frozen like the price once it is sent.
+    surcharge Int       @default(0)
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -20336,6 +20363,14 @@ model HospitalityVenue {
     // How much each role may discount alone, in basis points: { waiter, bar, cashier }.
     // Null: nothing, every discount needs a manager.
     discountLimits    Json?
+    serviceBp         Int     @default(0)
+    // best (one promotion, the biggest saving) or stack.
+    promoStacking     String  @default("best")
+    // IANA zone for happy hours; empty follows the country.
+    timeZone          String  @default("")
+    // Minutes after midnight the business day ends: a sale at 02:00 counts for
+    // the day before until then (reports, "today", the day comparisons).
+    dayEndsAt         Int     @default(360)
     // The venue's own ways to pay (meal vouchers, gift cards...): [{ id, name, inDrawer,
     // change, refundSameWay, archived }]. A payment with one is stored as "tender:<id>".
     tenders           Json?
@@ -20441,6 +20476,11 @@ model HospitalityArea {
     // Ticket texts; empty inherits the venue's.
     header      String   @default("")
     footer      String   @default("")
+    // none, percent (basis points of the price) or amount (cents per item).
+    surchargeKind  String @default("none")
+    surchargeValue Int    @default(0)
+    // Shown on each table's check in this area, never enforced.
+    minimumSpend   Int    @default(0)
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20449,6 +20489,36 @@ model HospitalityArea {
     overrides HospitalityAreaOverride[]
 
     @@index([venueId, position])
+}
+
+// A promotion of a venue: multibuy (buy N pay M), combo (slots at a fixed price),
+// percent or amount off; optionally by day/time, dates, channel, code, or manual.
+model HospitalityPromotion {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    venueId     String   @db.Uuid
+    name        String
+    kind        String
+    value       Int      @default(0)
+    buy         Int      @default(0)
+    pay         Int      @default(0)
+    productIds  String[] @default([])
+    categoryIds String[] @default([])
+    slots       Json?
+    days        Int[]    @default([])
+    fromMinute  Int?
+    toMinute    Int?
+    startsOn    String?
+    endsOn      String?
+    channels    String[] @default([])
+    code        String?
+    manual      Boolean  @default(false)
+    roles       String[] @default([])
+    active      Boolean  @default(true)
+    position    Float    @default(0)
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([venueId, active])
 }
 
 // The third layer of a price: catalogue -> venue override -> area override.

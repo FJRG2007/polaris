@@ -91,7 +91,7 @@ export function displayView(input: DisplayInput): DisplayView {
     const state = displayState(order, now);
     if (!order || state === "idle") return { state: "idle", venueName };
     const lines = order.lines.filter((l) => l.status !== "void");
-    const { total } = orderTotals(lines, order.discount, order.taxIncluded);
+    const { total } = orderTotals(lines, order.discount, order.taxIncluded, order.serviceBp ?? 0);
     if (state === "paying") {
         const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
         return {

@@ -16,7 +16,8 @@ interface LiveSubagent {
 }
 
 const store = globalThis as typeof globalThis & { __polarSubagents?: Map<string, LiveSubagent> };
-// enigma: one process holds them, as `runs.ts` does - Polaris runs one web container.
+// The abort handles and steers live in the process that runs each subagent;
+// its row carries the rest across processes (`store.ts`).
 const live: Map<string, LiveSubagent> = (store.__polarSubagents ??= new Map());
 
 /** Most steering messages held for one subagent between two steps. */
@@ -29,18 +30,25 @@ export function runningCount(userId: string): number {
     return count;
 }
 
+/** The runs this process holds, for the heartbeat that tells other processes. */
+export function liveIds(): string[] {
+    return [...live.keys()];
+}
+
 /**
  * Takes a place for a subagent, or null when the person already has as many
- * running as one person may. The signal aborts on its stop, on the parent's
+ * running here as they allow (`limit`; the database count in `store.ts` holds
+ * it across processes). The signal aborts on its stop, on the parent's
  * (`parent`, for one the parent waits on), and never otherwise.
  */
 export function admitSubagent(
     id: string,
     userId: string,
     threadId: string,
-    parent?: AbortSignal
+    parent?: AbortSignal,
+    limit: number = SUBAGENTS_MAX
 ): AbortController | null {
-    if (runningCount(userId) >= SUBAGENTS_MAX) return null;
+    if (runningCount(userId) >= limit) return null;
     const controller = new AbortController();
     if (parent) {
         if (parent.aborted) controller.abort();
@@ -65,6 +73,12 @@ export function stopSubagent(userId: string, id: string): boolean {
     if (!entry || entry.userId !== userId) return false;
     entry.controller.abort();
     return true;
+}
+
+/** Stops a run this process holds, for a stop asked of it in the database
+ *  (owner-checked there, `store.ts` `requestStop`). */
+export function abortHeld(id: string): void {
+    live.get(id)?.controller.abort();
 }
 
 /** Stops every subagent the person has running in a chat. */

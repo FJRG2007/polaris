@@ -41,7 +41,7 @@ vi.mock("@polaris/db", () => {
             hospitalityPriceOverride: { findMany: vi.fn(async () => db.overrides) },
             hospitalityOrderLine: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.filter((id) => db.lines.has(id)).map((id) => ({ id }))) },
             hospitalityVenue: { findUnique: vi.fn(async () => ({ taxRates: null })) },
-            $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityOrderLine: { createMany } }))
+            $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityOrderLine: { createMany }, hospitalityOrder: { findUnique: vi.fn(async () => null) } }))
         }
     };
 });
@@ -54,7 +54,7 @@ const { orderTotals } = await import("@polaris-app/hospitality/src/model/pricing
 
 const ana = { id: "ana", name: "Ana" };
 const luis = { id: "luis", name: "Luis" };
-const product = (id: string, name: string, price: number, available = true) => ({ id, name, price, available, taxClass: null, taxRateBp: 1000, modifiers: [], station: null, category: { station: "kitchen" } });
+const product = (id: string, name: string, price: number, available = true) => ({ id, name, price, available, taxClass: null, taxRateBp: 1000, modifiers: [], station: null, areaId: null, schedule: null, category: { station: "kitchen" } });
 const line = (id: string, productId: string, quantity = 1) => ({ id: `0196f1d2-0000-7000-8000-${id.padStart(12, "0")}`, productId, quantity, course: 0, seat: 0, modifierIds: [], note: "" });
 
 describe("hospitality busy service", () => {
