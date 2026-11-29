@@ -148,6 +148,11 @@ type PublishedPair = { signPublicKey: string; hpkePublicKey: string };
 
 /** The published keys of `peerIds` in `channelId`, as `/api/e2ee/mls` answers them; null when unreachable. */
 export async function fetchPeersKeys(channelId: string, peerIds: ReadonlyArray<string>): Promise<Map<string, PublishedPair> | null> {
+    return (await askPeersKeys(channelId, peerIds)).keys;
+}
+
+/** `fetchPeersKeys` with the route's status, so a caller can say why there is no answer (0: none came). */
+async function askPeersKeys(channelId: string, peerIds: ReadonlyArray<string>): Promise<{ status: number; keys: Map<string, PublishedPair> | null }> {
     try {
         const response = await fetch("/api/e2ee/mls", {
             method: "POST",
@@ -155,11 +160,12 @@ export async function fetchPeersKeys(channelId: string, peerIds: ReadonlyArray<s
             credentials: "same-origin",
             body: JSON.stringify({ op: "account-keys", channelId, userIds: peerIds.slice(0, PEERS_PER_CHECK) })
         });
-        if (!response.ok) return null;
+        if (!response.ok) return { status: response.status, keys: null };
         const answer = (await response.json()) as { accountKeys?: ({ userId: string } & PublishedPair)[] };
-        return new Map((answer.accountKeys ?? []).map((entry) => [entry.userId, { signPublicKey: entry.signPublicKey, hpkePublicKey: entry.hpkePublicKey }]));
+        const keys = new Map((answer.accountKeys ?? []).map((entry) => [entry.userId, { signPublicKey: entry.signPublicKey, hpkePublicKey: entry.hpkePublicKey }]));
+        return { status: response.status, keys };
     } catch {
-        return null;
+        return { status: 0, keys: null };
     }
 }
 
@@ -173,10 +179,10 @@ export function refetchServed(channelId: string): (userIds: string[]) => Promise
     };
 }
 
-/** The peer's published keys in `channelId`; "none" when they have none, null when unreachable. */
-export async function fetchPeerKeys(channelId: string, peerId: string): Promise<PublishedPair | "none" | null> {
-    const found = await fetchPeersKeys(channelId, [peerId]);
-    return found ? (found.get(peerId) ?? "none") : null;
+/** The peer's published keys in `channelId`: "none" when they have none, null when unreachable (with the route's status). */
+export async function fetchPeerKeys(channelId: string, peerId: string): Promise<{ status: number; pair: PublishedPair | "none" | null }> {
+    const found = await askPeersKeys(channelId, [peerId]);
+    return { status: found.status, pair: found.keys ? (found.keys.get(peerId) ?? "none") : null };
 }
 
 /**

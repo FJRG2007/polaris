@@ -21,7 +21,8 @@ const state = vi.hoisted(() => ({
     // Creators of the conversation's signed recovery keys (`conversationRecoveryKeys`).
     keySigners: [] as string[],
     user: { id: "" } as { id: string } | null,
-    busy: 0
+    busy: 0,
+    rollout: "on" as "off" | "pilot" | "held" | "on"
 }));
 
 vi.mock("@polaris/db", () => {
@@ -122,7 +123,12 @@ async function freshKey(): Promise<{ privateKey: unknown; publicKey: string }> {
     const { privateKey } = generate("ed25519");
     return { privateKey, publicKey: (publicOf(privateKey).export({ format: "jwk" }) as { x: string }).x };
 }
-vi.mock("@/lib/chat/e2ee/flag", () => ({ chatE2eeEnabled: async () => true, chatE2eeAccounts: async () => true, sealingAllowed: async () => true }));
+vi.mock("@/lib/chat/e2ee/flag", () => ({
+    chatE2eeEnabled: async () => state.rollout === "on",
+    chatE2eeAccounts: async () => state.rollout === "on" || state.rollout === "pilot",
+    sealedChatServed: async () => state.rollout !== "off",
+    sealingAllowed: async () => true
+}));
 vi.mock("@/lib/session", () => ({ backgroundUser: async () => state.user }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/chat/access", () => ({
@@ -172,6 +178,7 @@ beforeEach(() => {
     state.reach.clear();
     state.peers.clear();
     state.busy = 0;
+    state.rollout = "on";
     state.user = { id: ALICE };
     const { privateKey } = generateKeyPairSync("ed25519");
     const jwk = createPublicKey(privateKey).export({ format: "jwk" }) as { x: string };
@@ -281,6 +288,18 @@ describe("key log key changes", () => {
 });
 
 describe("key log route", () => {
+    // BUG-0094: a held rollout still seals the conversations sealed before it, so their safety
+    // number and key checks still ask the log; a 404 there left the number "could not be worked out".
+    it("answers in a pilot and while held, and is not found only while sealed chat is off", async () => {
+        await keyLog.appendEntry(entry(ALICE, 1));
+        for (const rollout of ["on", "pilot", "held"] as const) {
+            state.rollout = rollout;
+            expect((await handleKeyLog(request({ op: "own" }))).status).toBe(200);
+        }
+        state.rollout = "off";
+        expect((await handleKeyLog(request({ op: "own" }))).status).toBe(404);
+    });
+
     it("answers only the caller's own account without a conversation", async () => {
         await keyLog.appendEntry(entry(ALICE, 1));
         await keyLog.appendEntry(entry(BOB, 2));

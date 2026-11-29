@@ -139,10 +139,20 @@ async function keyLogAnswer(body: { op: string; userIds?: string[]; since?: numb
     return reply(await keyLogFake.answer(server.userId, body));
 }
 
-/** Every route the client calls: the key log, and the account key endpoint (`route`). */
+/** The other person in the conversation, as `/api/e2ee/mls` `account-keys` serves them; null when they have no key. */
+let peer: { userId: string; akVersion: number; signPublicKey: string; hpkePublicKey: string } | null = null;
+/** A status a route answers instead, to stand in for a switched-off feature, an old app or a failure. */
+let refusing: { keys?: number; mls?: number; keyLog?: number } = {};
+
+/** Every route the client calls: the key log, the peers' keys, and the account key endpoint (`route`). */
 async function respond(url: string, init: RequestInit): Promise<Response> {
     const body = JSON.parse(init.body as string);
-    return String(url).includes("/api/e2ee/key-log") ? keyLogAnswer(body) : route(body);
+    const where = String(url).includes("/api/e2ee/key-log") ? "keyLog" : String(url).includes("/api/e2ee/mls") ? "mls" : "keys";
+    const refused = refusing[where];
+    if (refused) return reply({ error: "refused" }, refused);
+    if (where === "keyLog") return keyLogAnswer(body);
+    if (where === "mls") return reply({ accountKeys: peer && (body.userIds as string[]).includes(peer.userId) ? [peer] : [] });
+    return route(body);
 }
 
 /** A key this account never made, logged for it at `akVersion`. */
@@ -162,6 +172,8 @@ beforeEach(async () => {
         adopted: true,
         ops: []
     };
+    peer = null;
+    refusing = {};
     vi.stubGlobal("fetch", respond);
 });
 
@@ -603,5 +615,61 @@ describe("a sign-in that owed a second factor (no envelope came with it)", () =>
         const opened = await deviceLock.openDeviceLock(client.deviceStore(), server.userId);
         expect(await signKeyOf(opened!.accountKey)).toBe(await publishedKeyBytes());
         vi.stubGlobal("polarisDesktop", undefined);
+    });
+});
+
+describe("the safety number", () => {
+    const CHANNEL = "0190a1b2-0000-7000-8000-0000000000c1";
+    const PEER = "0190a1b2-0000-7000-8000-0000000000b0";
+
+    async function publishPeer(): Promise<void> {
+        const keys = await account.accountPublicKeys(account.generateAccountKey());
+        peer = { userId: PEER, akVersion: 1, signPublicKey: text(keys.signPublicKey), hpkePublicKey: text(keys.hpkePublicKey) };
+        await keyLogFake.append({ userId: PEER, akVersion: 1, ...keys });
+    }
+
+    // BUG-0094: an account that never got a key was told "could not be worked out", and Try again
+    // asked the same question again. It is its own state now, with a way to set the key up.
+    it("says this account has no key yet instead of failing, and works out once it is set up here", async () => {
+        await publishPeer();
+        expect(await client.pairSafetyNumber(CHANNEL, PEER)).toEqual({ kind: "own-no-key" });
+        expect(await client.setUpAccountKey()).toBe(true);
+        expect(server.key).not.toBeNull();
+        expect(await onDevice()).not.toBeNull();
+        const ready = await client.pairSafetyNumber(CHANNEL, PEER);
+        expect(ready.kind).toBe("ready");
+        expect(ready.kind === "ready" && /^\d{60}$/.test(ready.digits)).toBe(true);
+    });
+
+    it("sets nothing up for an account that already has a key", async () => {
+        await publish(account.generateAccountKey());
+        const before = server.key;
+        expect(await client.setUpAccountKey()).toBe(true);
+        expect(server.key).toBe(before);
+        expect(server.ops).not.toContain("create-account-key");
+    });
+
+    it("tells the other person's missing key apart from a failure", async () => {
+        await publish(account.generateAccountKey());
+        expect(await client.pairSafetyNumber(CHANNEL, PEER)).toEqual({ kind: "no-key" });
+    });
+
+    it("says why it could not be worked out: switched off, an old app, too many asks, or a failure to retry", async () => {
+        await publish(account.generateAccountKey());
+        await publishPeer();
+        const cases: Array<[keyof typeof refusing, number, string]> = [
+            ["keyLog", 404, "off"],
+            ["mls", 404, "off"],
+            ["mls", 426, "update-app"],
+            ["mls", 429, "busy"],
+            ["keyLog", 503, "failed"],
+            ["keys", 500, "failed"]
+        ];
+        for (const [where, status, reason] of cases) {
+            refusing = { [where]: status };
+            expect(await client.pairSafetyNumber(CHANNEL, PEER), `${where} ${status}`).toEqual({ kind: "unavailable", reason });
+        }
+        refusing = {};
+        expect((await client.pairSafetyNumber(CHANNEL, PEER)).kind).toBe("ready");
     });
 });
