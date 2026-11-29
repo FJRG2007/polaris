@@ -583,8 +583,14 @@ Owner decision 2026-11-27: every voice and video call is end-to-end encrypted - 
 
 ## Not built yet
 
-- The `org` history-key envelope: written 2026-11-29, typechecked, the statement
-  unit-tested, the device half NOT yet tested end to end. The custodian who creates an
+- The `org` history-key envelope: written 2026-11-29, the statement unit-tested and
+  the seal tested end to end against the route with the real MLS binding
+  (`mls-delivery.test.ts`, "seals each epoch's history key to the scope's recovery key
+  only under its creator's valid statement..."): an unsigned key, a statement by an
+  account key the log does not hold and a statement whose threshold the server changed
+  each get no `ork:` envelope; a valid one gets one the key's private half opens; the
+  route refuses an `ork:` envelope for an unknown, retired or unsigned key. The key
+  log answers a signer outside the conversation to a member (`key-log.test.ts`). The custodian who creates an
   `ORK` signs `recoveryKeyStatement(id, scope, publicKey, threshold)` with their
   account signing key (`signRecoveryKey`, stored in `ChatRecoveryKey.signature`,
   migration `20290114000000_chat_recovery_key_signature`, additive). The committing
@@ -596,8 +602,7 @@ Owner decision 2026-11-27: every voice and video call is end-to-end encrypted - 
   takes `org`. The existing opening flow (`openingWork`) then hands those epochs to
   members who lost everything. Keys created before carry no signature and get no
   envelope until replaced. Trusted to the server: who the scope's custodians are.
-  Left: a route+device test of the seal (needs `chatRecoveryKey` in the delivery
-  test's in-memory database), PostgreSQL, a browser.
+  Left: PostgreSQL, a browser.
 - Server-run members (Polar, webhooks): who they are, where they reach and the
   service device are built (`service-device.ts`: the Node binding's member
   through `nativeMlsMember`, its store, outbox, notes and history keys in

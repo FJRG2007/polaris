@@ -82,6 +82,8 @@ vi.mock("@polaris/db", async () => ({ prisma: (await import("./support/mls-table
 const { handleMls } = await import("@/lib/chat/e2ee/mls-handler");
 const { MlsDevice, MlsRequestError } = await import("@/lib/chat/e2ee/mls-client");
 const accountKeys = await import("@polaris/chat-crypto/account-key");
+const recoveryCrypto = await import("@polaris/chat-crypto/recovery");
+const content = await import("@polaris/chat-crypto/message-content");
 const { IndexedDbHistoryKeyStore } = await import("@/lib/chat/e2ee/mls-history-keys");
 type MlsHistoryKeyStore = import("@/lib/chat/e2ee/mls-history-keys").MlsHistoryKeyStore;
 type MlsDevice = import("@/lib/chat/e2ee/mls-client").MlsDevice;
@@ -1271,6 +1273,84 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         // Dave's first device opens the epoch from his envelope.
         const daveFirst = await open(DAVE, "dave-desk-1", new MemoryStore(), new Map(), through(DAVE), daveKey);
         expect(await daveFirst.historyKey(CHANNEL, 1n)).toEqual(epochOne);
+    });
+
+    it("seals each epoch's history key to the scope's recovery key only under its creator's valid statement, from a key the log vouches for", async () => {
+        // What the key log holds for each account (the device's `vouch` compares the served keys with it).
+        const logged = new Map<string, { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }>();
+        const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
+        const vouch = async (_channelId: string, served: ReadonlyArray<{ userId: string; hpkePublicKey: Uint8Array; signPublicKey?: Uint8Array }>) =>
+            new Set(
+                served
+                    .filter((key) => {
+                        const entry = logged.get(key.userId);
+                        return !!entry && same(entry.hpkePublicKey, key.hpkePublicKey) && (!key.signPublicKey || same(entry.signPublicKey, key.signPublicKey));
+                    })
+                    .map((key) => key.userId)
+            );
+        const accountOf = async (userId: string, inLog = true) => {
+            const ak = accountKeys.generateAccountKey();
+            const keys = await accountKeys.accountPublicKeys(ak);
+            state.tables.chatAccountKey = (state.tables.chatAccountKey ?? []).filter((row) => row.userId !== userId);
+            state.tables.chatAccountKey.push({ userId, akVersion: 1, signPublicKey: Buffer.from(keys.signPublicKey), hpkePublicKey: Buffer.from(keys.hpkePublicKey) });
+            if (inLog) logged.set(userId, keys);
+            return { ak, keys, signing: (await accountKeys.accountSigningKeyPair(ak)).privateKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(ak)).privateKey };
+        };
+        const alice = await accountOf(ALICE);
+        const ork = await recoveryCrypto.recoveryKeyPair(crypto.getRandomValues(new Uint8Array(32)));
+        const keyId = "77777777-7777-4777-8777-777777777777";
+        const statement = (signing: CryptoKey, threshold = 2) => recoveryCrypto.signRecoveryKey(signing, keyId, "instance", ork.publicKey, threshold);
+        // Created before statements existed: no signature.
+        state.tables.chatRecoveryKey = [
+            { id: keyId, scope: "instance", hpkePublicKey: Buffer.from(ork.publicKey), threshold: 2, signature: null, createdById: ALICE, retiredAt: null, createdAt: new Date() }
+        ];
+        const row = state.tables.chatRecoveryKey[0]!;
+        const recipient = `ork:${keyId}`;
+        const orkEpochs = () => (state.tables.chatHistoryKey ?? []).filter((r) => r.recipient === recipient).map((r) => r.epoch);
+
+        const notes = new Map<string, string>();
+        const aliceDevice = await MlsDevice.open({
+            userId: ALICE,
+            device: "alice-laptop",
+            MlsMember,
+            store: new MemoryStore(),
+            transport: through(ALICE),
+            account: { hpkePublicKey: alice.keys.hpkePublicKey, hpkePrivateKey: alice.hpkePrivateKey },
+            vouch,
+            notes: { getItem: (k) => notes.get(k) ?? null, setItem: (k, v) => void notes.set(k, v) }
+        });
+        const others = [await open(BOB, "bob-phone-1"), await open(CAROL, "carol-desk-1"), await open(DAVE, "dave-desk-1")];
+        for (const device of [aliceDevice, ...others]) await device.register();
+        await aliceDevice.ensureGroup(CHANNEL);
+        expect(orkEpochs()).toEqual([]);
+
+        // Signed by an account key the log does not hold (the server's own): nothing sealed to it.
+        const forger = await accountOf(EVE, false);
+        Object.assign(row, { signature: Buffer.from(await statement(forger.signing)), createdById: EVE });
+        await aliceDevice.addAccounts(CHANNEL, [BOB]);
+        expect(orkEpochs()).toEqual([]);
+
+        // Alice's statement, but the threshold served is not the one she signed.
+        Object.assign(row, { signature: Buffer.from(await statement(alice.signing)), createdById: ALICE, threshold: 1 });
+        await aliceDevice.addAccounts(CHANNEL, [CAROL]);
+        expect(orkEpochs()).toEqual([]);
+
+        // Her statement as signed: the epoch is sealed to the key, and its private half opens it.
+        row.threshold = 2;
+        await aliceDevice.addAccounts(CHANNEL, [DAVE]);
+        expect(orkEpochs()).toEqual([3n]);
+        const envelope = (state.tables.chatHistoryKey ?? []).find((r) => r.recipient === recipient)!.envelope as Uint8Array;
+        const opened = await content.openHistoryKey(ork.privateKey, new Uint8Array(envelope), { recipient, conversationId: CHANNEL, epoch: 3n });
+        expect(opened).toEqual(await aliceDevice.historyKey(CHANNEL, 3n));
+
+        // The route takes an `ork:` envelope only for a live signed key of the conversation's scopes.
+        const put = (to: string) => call({ op: "put-history-keys", channelId: CHANNEL, epoch: "3", envelopes: [{ recipient: to, envelope: blob(5, 64) }] });
+        expect((await put("ork:88888888-8888-4888-8888-888888888888")).status).toBe(403);
+        row.retiredAt = new Date();
+        expect((await put(recipient)).status).toBe(403);
+        row.retiredAt = null;
+        row.signature = null;
+        expect((await put(recipient)).status).toBe(403);
     });
 
     it("names who is missing each key the server sealed and forgot, to a holder only, a page of epochs at a time", async () => {
