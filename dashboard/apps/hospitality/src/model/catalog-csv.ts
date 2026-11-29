@@ -113,7 +113,7 @@ export function parseCsv(text: string): string[][] {
     return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
 
-const fold = (value: string) =>
+export const fold = (value: string) =>
     value
         .normalize("NFD")
         .replace(/[̀-ͯ]/g, "")
@@ -142,7 +142,7 @@ export function parseTax(raw: string): number | null {
     return Math.round(value * 100);
 }
 
-function parseAllergens(raw: string): Allergen[] {
+export function parseAllergens(raw: string): Allergen[] {
     const known = new Map<string, Allergen>();
     for (const a of ALLERGENS) {
         known.set(a.key, a.key);

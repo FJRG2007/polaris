@@ -8,7 +8,8 @@
     "actions": {
         "retry": "Reintentar",
         "cancel": "Cancelar",
-        "save": "Guardar"
+        "save": "Guardar",
+        "close": "Cerrar"
     },
     "mode": {
         "standard": "Vista normal",
@@ -84,7 +85,9 @@
         "exportFile": "carta.csv",
         "categoryNotEmpty": "Mueve o borra antes sus productos.",
         "exportXlsx": "carta.xlsx",
-        "exportCsv": "CSV",
+        "exportCsv": "Exportar a CSV (.csv)",
+        "duplicate": "Ya hay un producto así en la carta. Ábrelo o confirma que quieres los dos.",
+        "exportExcel": "Exportar a Excel (.xlsx)",
         "moreActions": "Más acciones de carta",
         "categories": "Categorías"
     },
@@ -129,17 +132,129 @@
         "percent": "Porcentaje",
         "amount": "Importe",
         "value": "Cuánto",
-        "hint": "Usa un signo menos para bajar. El porcentaje redondea a 5 céntimos.",
-        "done": "{count, plural, one {# precio cambiado} other {# precios cambiados}}"
+        "hint": "Usa un signo menos para bajar. Desmarca un producto para dejarlo igual. Los precios propios de un local no cambian.",
+        "done": "{count, plural, one {# precio cambiado} other {# precios cambiados}}",
+        "search": "Nombre o código contiene",
+        "searchHint": "p. ej. caña",
+        "rounding": "Redondear a",
+        "rule": {
+            "none": "Sin redondeo",
+            "step5": "0,05",
+            "step10": "0,10",
+            "step50": "0,50",
+            "step100": "Unidades",
+            "end9": "Acabado en 9 (x,x9)",
+            "end99": "Acabado en ,99"
+        },
+        "badValue": "Escribe un número, como 5 o -0,50.",
+        "nothing": "Con esto no cambiaría ningún precio.",
+        "preview": "Precios antes y después",
+        "becomes": "pasa a",
+        "willChange": "{count, plural, one {Cambiará # precio} other {Cambiarán # precios}}",
+        "needValue": "Escribe cuánto cambiar.",
+        "undo": "Deshacer",
+        "undone": "{count, plural, one {# precio restaurado} other {# precios restaurados}}",
+        "undoneKept": "{reverted} restaurados; {kept} editados después mantienen su precio nuevo",
+        "last": "Último cambio: {count, plural, one {# precio} other {# precios}}, por {name}",
+        "moved": "Un precio cambió mientras mirabas. Revisa la lista y aplica de nuevo.",
+        "undoGone": "Ese cambio ya no se puede deshacer.",
+        "undoDone": "Ese cambio ya se deshizo."
     },
     "import": {
         "title": "Importar carta",
         "run": "Importar",
-        "hint": "Un CSV o Excel con columnas familia, nombre, precio, iva, alérgenos, código. Lo que ya existe se actualiza.",
+        "hint": "Exporta la carta de tu TPV actual en CSV o Excel y elige el programa y el archivo. No se guarda nada hasta que lo revises.",
         "done": "{created} nuevos, {updated} cambiados",
         "skipped": "Filas saltadas: {rows}",
         "unreadable": "No se pudo leer ese archivo.",
-        "choose": "Elegir archivo"
+        "choose": "Elegir archivo",
+        "source": "Exportado de",
+        "sources": {
+            "auto": "Detectarlo",
+            "numier": "Numier",
+            "revo": "Revo",
+            "agora": "Ágora",
+            "glop": "Glop",
+            "square": "Square",
+            "toast": "Toast",
+            "lightspeed": "Lightspeed",
+            "loyverse": "Loyverse",
+            "odoo": "Odoo",
+            "generic": "Otra hoja"
+        },
+        "about": {
+            "auto": "Las columnas se reconocen por su nombre. Puedes cambiar cualquiera en el paso siguiente.",
+            "numier": "Numier no publica su formato de exportación. Exporta los artículos a Excel y asigna las columnas en el paso siguiente.",
+            "revo": "Revo no publica su formato de exportación. Exporta los productos a Excel y asigna las columnas en el paso siguiente.",
+            "agora": "Ágora no publica su formato de exportación. Exporta los productos a Excel y asigna las columnas en el paso siguiente.",
+            "glop": "Glop no publica su formato de exportación. Exporta los artículos a Excel y asigna las columnas en el paso siguiente.",
+            "square": "Artículos > Acciones > Exportar biblioteca. Cada variación es un producto; el IVA se lee de las columnas Tax.",
+            "toast": "La plantilla de importación. No tiene columna de impuesto, así que se usa el 10 %.",
+            "lightspeed": "Exportación de artículos del Back Office. Solo las filas de tipo Item son productos; el IVA va en grupos contables, se usa el 10 %.",
+            "loyverse": "Artículos > Exportar. Cada variante es un producto; el IVA se lee de las columnas Tax.",
+            "odoo": "Exporta los productos con nombre, precio de venta, categoría, código de barras e impuestos de cliente.",
+            "generic": "Cualquier CSV o Excel con un producto por fila. Asigna las columnas en el paso siguiente."
+        },
+        "step": {
+            "file": "Importar carta",
+            "columns": "Asignar columnas",
+            "review": "Revisar antes de importar",
+            "done": "Importación hecha"
+        },
+        "columnsHint": "{file}: {rows, plural, one {# fila} other {# filas}}. Elige la columna de cada campo.",
+        "notInFile": "Sin columna",
+        "needColumns": "Elige las columnas de: {fields}",
+        "field": {
+            "category": "Familia",
+            "name": "Nombre",
+            "variant": "Variante",
+            "price": "Precio",
+            "tax": "IVA",
+            "allergens": "Alérgenos",
+            "sku": "Código",
+            "barcode": "EAN",
+            "plu": "PLU",
+            "description": "Descripción",
+            "available": "Disponible",
+            "station": "Estación",
+            "image": "Enlace foto",
+            "optionGroup": "Grupo opciones",
+            "option": "Opción",
+            "optionPrice": "Precio opción",
+            "type": "Tipo"
+        },
+        "status": {
+            "create": "{count, plural, one {# nuevo} other {# nuevos}}",
+            "update": "{count, plural, one {# cambia} other {# cambian}}",
+            "unchanged": "{count, plural, one {# igual} other {# iguales}}",
+            "review": "{count, plural, one {# a revisar} other {# a revisar}}",
+            "skipped": "{count, plural, one {# saltada} other {# saltadas}}"
+        },
+        "defaultTax": "Algunas filas no tienen IVA, así que llevan el 10 %. Cámbialo luego por producto si hace falta.",
+        "ignored": "No se importa: {columns}",
+        "reviewTitle": "{count, plural, one {# fila parece un producto que ya existe} other {# filas parecen productos que ya existen}}",
+        "row": "Fila {row}",
+        "undecided": "{count, plural, one {Elige qué hacer con # fila} other {Elige qué hacer con # filas}}",
+        "back": "Atrás",
+        "next": "Seguir",
+        "empty": "Ese archivo no tiene filas bajo la cabecera.",
+        "tooMany": "Ese archivo tiene más de {max} filas. Divídelo en partes.",
+        "skippedTitle": "{count, plural, one {# fila sin importar} other {# filas sin importar}}",
+        "reason": {
+            "name": "sin nombre",
+            "category": "sin familia",
+            "price": "precio o IVA ilegible",
+            "type": "no es un producto (fila de grupo u opción)",
+            "repeated": "repite una fila anterior",
+            "review": "parece un producto que ya existe y se saltó",
+            "gone": "el producto a actualizar se borró"
+        },
+        "report": {
+            "created": "{count, plural, one {# añadido} other {# añadidos}}",
+            "updated": "{count, plural, one {# actualizado} other {# actualizados}}",
+            "unchanged": "{count, plural, one {# ya al día} other {# ya al día}}",
+            "categories": "{count, plural, one {# familia nueva} other {# familias nuevas}}"
+        }
     },
     "allergens": {
         "gluten": "Gluten",
@@ -499,6 +614,31 @@
         "offline": "Sin conexión: {count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",
         "offlineHint": "Sigue trabajando: todo queda guardado y se envía al volver",
         "syncing": "Enviando {count, plural, one {# cambio} other {# cambios}} guardados"
+    },
+    "dup": {
+        "title": "{count, plural, one {Parece un producto que ya está en la carta} other {Parece # productos que ya están en la carta}}",
+        "reason": {
+            "code": "Mismo código",
+            "name": "Mismo nombre",
+            "similar": "Nombre parecido"
+        },
+        "this": "Este",
+        "existing": "En la carta",
+        "same": "Igual",
+        "open": "Editar ese",
+        "keepBoth": "Mantener los dos: son productos distintos",
+        "merge": "Actualizarlo",
+        "keep": "Los dos",
+        "skip": "Saltar",
+        "keepAll": "Todos",
+        "skipAll": "Ninguno"
+    },
+    "search": {
+        "label": "Buscar productos",
+        "placeholder": "Buscar por nombre o código",
+        "clear": "Borrar búsqueda",
+        "none": "Ningún producto coincide con \"{query}\"",
+        "count": "{count, plural, one {# producto} other {# productos}}"
     },
     "accounts": {
         "title": "Cuentas fiadas",
@@ -952,6 +1092,77 @@
         "tableUnknown": "No hay ninguna mesa llamada {name}",
         "tableFree": "{name} está libre",
         "tableOpen": "{name}: {covers} comensales, {total} por ahora, la atiende {waiter}"
+    },
+    "modifiers": {
+        "title": "Tamaños y extras",
+        "empty": "Sin tamaños ni extras. Añádelos para una bebida de varios tamaños o un plato con ingredientes extra.",
+        "addSizes": "Tamaños",
+        "addExtras": "Extras",
+        "addOption": "Añadir opción",
+        "groupName": "Grupo",
+        "required": "Hay que elegir uno",
+        "upTo": "Hasta",
+        "fewer": "Uno menos",
+        "more": "Uno más",
+        "optionName": "Opción",
+        "optionPrice": "Suplemento",
+        "priceHint": "El cambio se suma al precio del producto; pon un menos para un tamaño más pequeño.",
+        "removeGroup": "Quitar {name}",
+        "removeOption": "Quitar {name}",
+        "sizes": {
+            "name": "Tamaño",
+            "small": "Caña",
+            "double": "Doble",
+            "pitcher": "Jarra"
+        },
+        "extras": {
+            "name": "Extras"
+        },
+        "problems": {
+            "groupName": "Pon nombre al grupo, como Tamaño o Extras.",
+            "options": "Añade al menos una opción.",
+            "repeated": "Esta opción ya está en el grupo.",
+            "price": "Escribe un precio como 0,50 o -1,00."
+        }
+    },
+    "staff": {
+        "modeTitle": "Uso compartido",
+        "mode": "Quién atiende",
+        "modes": {
+            "none": "No se pregunta (más rápido)",
+            "tap": "Toca tu nombre",
+            "pin": "Toca tu nombre y PIN",
+            "shift": "Entra para el turno"
+        },
+        "modeHints": {
+            "none": "Los pedidos llevan el nombre del dispositivo. Nada que tocar antes de pedir.",
+            "tap": "Quien coge el dispositivo toca su nombre. Tras cada Enviar vuelve a preguntar.",
+            "pin": "Como tocar tu nombre, y además tu PIN. Tras cada Enviar vuelve a preguntar.",
+            "shift": "Entras una vez con tu nombre (y PIN si lo tienes). Es tuyo hasta que salgas."
+        },
+        "title": "Personal",
+        "empty": "Aún no hay personal. Añade a quienes toman pedidos aquí.",
+        "add": "Añadir",
+        "remove": "Quitar a {name}",
+        "pinOptional": "PIN (opcional)",
+        "who": "¿Quién atiende?",
+        "serving": "Atiende: {name}",
+        "switch": "Cambiar",
+        "signOut": "Salir",
+        "back": "Atrás",
+        "pin": "PIN",
+        "pinFor": "PIN de {name}",
+        "erase": "Borrar",
+        "go": "Entrar",
+        "none": "No hay personal para elegir",
+        "noneHint": "Un encargado lo añade en la pestaña Carta, en Impuestos y moneda.",
+        "needsPin": "{name} necesita un PIN antes. Un encargado lo pone en Impuestos y moneda.",
+        "needsPinShort": "Falta el PIN",
+        "deviceOnly": "Solo un dispositivo compartido elige quién atiende.",
+        "off": "Este local no pregunta quién atiende.",
+        "gone": "Esa persona ya no está en el personal.",
+        "noPin": "{name} aún no tiene PIN. Un encargado puede ponerlo en Impuestos y moneda.",
+        "wrongPin": "Ese PIN no es correcto. Prueba otra vez."
     },
     "library": {
         "categories": {

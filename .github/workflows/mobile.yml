@@ -11,10 +11,20 @@ on:
 permissions:
   contents: read
 
+# Two main runs at once could both try to create the same android-v<version> release.
+# One queue per product and ref. On main a run is never stopped once it has
+# started; a newer push only replaces a run still waiting, so the newest commit is
+# always the one that runs next. Tags are never cancelled either; a branch or pull
+# request drops a superseded run.
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
+
 jobs:
   android:
     name: Android build and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
@@ -43,6 +53,7 @@ jobs:
   ios:
     name: iOS build
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Pinned by checksum: the project file is generated from project.yml, not kept by hand.
@@ -61,6 +72,7 @@ jobs:
 
   android-release:
     name: Publish the signed Android APK
+    timeout-minutes: 15
     # Main only, and nothing until the signing key exists: a key made per run would stop every later
     # version installing over the one before it.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

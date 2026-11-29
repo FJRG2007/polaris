@@ -88,11 +88,18 @@ jobs:
           # commit of main this workflow went green on that the branch contains:
           # main already checked everything up to there, so an agent branch that
           # never touches clients/terminal/ does not rebuild the terminal from cold.
-          if [ "$EVENT" = "push" ] && [ "$from" = "0000000000000000000000000000000000000000" ] && [ "$GITHUB_REF_NAME" != "main" ]; then
+          #
+          # Main is always compared that way, never with the push before. Runs on
+          # main queue one at a time and a newer push replaces the one still
+          # waiting, so the push before may be a commit whose run never happened:
+          # its terminal change then fell between two runs that each saw nothing,
+          # and terminal-auto-release could tag code no run had tested. Measured from
+          # the last green run, every change since is in this one's diff.
+          if [ "$EVENT" = "push" ] && { [ "$GITHUB_REF_NAME" = "main" ] || [ "$from" = "0000000000000000000000000000000000000000" ]; }; then
             from=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/terminal.yml/runs"               -f branch=main -f status=success -f per_page=50               --jq '.workflow_runs[] | select(.event == "push") | .head_sha' 2>/dev/null               | while read -r sha; do
                   if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
                 done) || from=""
-            echo "First push: compared with main's green ${from:-nothing}"
+            echo "Compared with main's last green ${from:-nothing} (push base was ${BEFORE:-none})"
           fi
           # A first push, a dispatch, the schedule, or a base missing from the
           # history has nothing safe to compare against, so it builds.

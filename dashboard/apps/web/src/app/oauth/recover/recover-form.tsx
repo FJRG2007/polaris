@@ -10,6 +10,7 @@
  */
 
 import Link from "next/link";
+import { captchaProof } from "@/lib/captcha/client";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { passwordIsBreached } from "@/lib/pwned-passwords";
@@ -173,7 +174,10 @@ export function RecoverForm({ initialTicket }: { initialTicket: string }) {
         }
         setPending(true);
         setError(null);
-        const result = await requestRecoveryAction({ identifier, answers: typed.length > 0 ? answers : [] });
+        const result = await requestRecoveryAction(
+            { identifier, answers: typed.length > 0 ? answers : [] },
+            await captchaProof(identifier)
+        );
         setPending(false);
         if (result.error) {
             setError(result.error);

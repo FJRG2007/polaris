@@ -17,6 +17,8 @@ import { Button, Input, Select, Switch, cn } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
+import { StaffPanel } from "./staff-panel";
+import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
 import { PRESET_COUNTRIES, TAX_CLASSES, detectCountry, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
 
@@ -56,6 +58,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const [freeAfterPaying, setFreeAfterPaying] = useState(v.freeAfterPaying);
     const [voidReasons, setVoidReasons] = useState<string[]>(v.voidReasons);
     const [compReasons, setCompReasons] = useState<string[]>(v.compReasons);
+    const [staffMode, setStaffMode] = useState<StaffMode>(v.staffMode);
     const [caps, setCaps] = useState<Record<LimitRole, string>>(
         () => Object.fromEntries(LIMIT_ROLES.map((r) => [r, v.discountLimits[r] ? rateText(v.discountLimits[r]) : ""])) as Record<LimitRole, string>
     );
@@ -108,6 +111,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                             freeAfterPaying,
                             voidReasons,
                             compReasons,
+                            staffMode,
                             discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
                             taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
                         }),
@@ -188,6 +192,14 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                         </Field>
                     ))}
                 </div>
+            </fieldset>
+            <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                <legend className="mb-1 text-sm font-semibold">{t("staff.modeTitle")}</legend>
+                <Field label={t("staff.mode")}>
+                    <Select value={staffMode} onValueChange={(m) => setStaffMode(m as StaffMode)} options={STAFF_MODES.map((m) => ({ value: m, label: t(`staff.modes.${m}`) }))} />
+                </Field>
+                <p className="text-xs text-muted-foreground">{t(`staff.modeHints.${staffMode}`)}</p>
+                {staffMode !== "none" ? <StaffPanel venueId={v.id} mode={staffMode} /> : null}
             </fieldset>
             <ManagersPanel venueId={v.id} />
             <PrintersPanel venueId={v.id} />

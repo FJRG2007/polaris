@@ -20,6 +20,8 @@ export interface Actor {
     readonly venueId?: string;
     /** What a linked device is for (`model/device-roles`). */
     readonly role?: DeviceRole;
+    /** The staff profile serving on a shared device, when the venue asks who is serving. */
+    readonly staffId?: string;
 }
 
 /**

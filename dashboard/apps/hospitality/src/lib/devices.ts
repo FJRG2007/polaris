@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { asksWho, readStaffMode } from "../model/staff-mode";
 import { prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
@@ -96,17 +97,32 @@ export async function pollLink(deviceCode: string): Promise<{ answer: PollAnswer
 }
 
 /** The device a token belongs to, if it is still linked. Marks it seen, at most once a minute. */
-export async function deviceFromToken(token: string): Promise<{ id: string; name: string; venueId: string; role: DeviceRole } | null> {
+export async function deviceFromToken(
+    token: string
+): Promise<{ id: string; name: string; venueId: string; role: DeviceRole; staff: { id: string; name: string } | null } | null> {
     if (!token || token.length > 200) return null;
     const device = await prisma.hospitalityDevice.findUnique({
         where: { tokenHash: hashSecret(token) },
-        select: { id: true, name: true, venueId: true, role: true, revokedAt: true, lastSeenAt: true }
+        select: { id: true, name: true, venueId: true, role: true, revokedAt: true, lastSeenAt: true, staffId: true }
     });
     if (!device || device.revokedAt) return null;
     if (!device.lastSeenAt || Date.now() - device.lastSeenAt.getTime() > SEEN_EVERY_MS) {
         await prisma.hospitalityDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
     }
-    return { id: device.id, name: device.name, venueId: device.venueId, role: deviceRole(device.role) };
+    return { id: device.id, name: device.name, venueId: device.venueId, role: deviceRole(device.role), staff: await onDuty(device.venueId, device.staffId) };
+}
+
+/**
+ * The person serving on a device, when the venue asks who is serving and that
+ * person is still on its staff. Anything else serves under the device's name.
+ */
+async function onDuty(venueId: string, staffId: string | null): Promise<{ id: string; name: string } | null> {
+    if (!staffId) return null;
+    const [venue, person] = await Promise.all([
+        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { staffMode: true } }),
+        prisma.hospitalityStaff.findFirst({ where: { id: staffId, venueId, active: true }, select: { id: true, name: true } })
+    ]);
+    return venue && asksWho(readStaffMode(venue.staffMode)) ? person : null;
 }
 
 export interface DeviceView {

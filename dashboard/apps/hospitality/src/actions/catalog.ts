@@ -13,14 +13,19 @@ import { hospitalityT } from "../lib/i18n";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
     availabilityInput,
+    bulkPriceApplyInput,
     bulkPriceInput,
     categoryInput,
     idInput,
     COUNTRY,
+    importApplyInput,
     importInput,
-    productInput,
+    mappingQuery,
+    productSaveInput,
+    undoChangeInput,
     venueInput
 } from "../model/schemas";
+import type { ImportReport } from "../model/catalog-import";
 
 const venueQuery = z.object({ venueId: z.string().uuid().nullable() });
 
@@ -53,7 +58,7 @@ export async function deleteCategoryAction(raw: unknown): Promise<Outcome<object
 }
 
 export async function saveProductAction(raw: unknown): Promise<Outcome<{ id: string }>> {
-    const input = productInput.safeParse(raw);
+    const input = productSaveInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ id: await catalog.saveProduct(input.data, user.id) }));
 }
@@ -76,7 +81,38 @@ export async function setAvailabilityAction(raw: unknown): Promise<Outcome<objec
 export async function bulkPriceAction(raw: unknown): Promise<Outcome<{ changed: number }>> {
     const input = bulkPriceInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ changed: await catalog.bulkPrice(input.data, user.id) }));
+    return outcome("hospitality.manage", async (user) => ({ changed: await catalog.bulkPrice(input.data, user) }));
+}
+
+/** A bulk price change as previewed: refused when a price moved since, recorded so it can be undone. */
+export async function applyBulkPriceAction(raw: unknown): Promise<Outcome<{ changed: number; changeId: string | null }>> {
+    const input = bulkPriceApplyInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => catalog.applyBulkPrice(input.data, user));
+}
+
+export async function lastPriceChangeAction(): Promise<Outcome<{ last: catalog.PriceChangeView | null }>> {
+    return outcome("hospitality.manage", async () => ({ last: await catalog.lastPriceChange() }));
+}
+
+export async function undoPriceChangeAction(raw: unknown): Promise<Outcome<{ reverted: number; kept: number }>> {
+    const input = undoChangeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => catalog.undoPriceChange(input.data.changeId, user));
+}
+
+/** The column match kept for a spreadsheet layout, if one was used before. */
+export async function readImportMappingAction(raw: unknown): Promise<Outcome<{ columns: Record<string, number | null> | null }>> {
+    const input = mappingQuery.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ columns: await catalog.readImportMapping(input.data.key) }));
+}
+
+/** A reviewed import: every row checked again, written in one transaction, reported row by row. */
+export async function applyImportAction(raw: unknown): Promise<Outcome<{ report: ImportReport }>> {
+    const input = importApplyInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ report: await catalog.applyImport(input.data, user) }));
 }
 
 export async function importCatalogAction(
@@ -84,7 +120,7 @@ export async function importCatalogAction(
 ): Promise<Outcome<{ created: number; updated: number; skipped: Array<{ row: number; reason: string }> }>> {
     const input = importInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", (user) => catalog.importCatalog(input.data.csv, user.id));
+    return outcome("hospitality.manage", (user) => catalog.importCatalog(input.data.csv, user));
 }
 
 export async function exportCatalogAction(): Promise<Outcome<{ csv: string }>> {

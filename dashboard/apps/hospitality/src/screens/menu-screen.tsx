@@ -11,10 +11,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { TOUCH } from "./touch";
 import { Ban, Check, Download, Landmark, LayoutGrid, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
 import {
     Button,
+    Checkbox,
     Dialog,
     DialogContent,
     DialogFooter,
@@ -34,9 +34,7 @@ import {
     useToast
 } from "@polaris/ui";
 import {
-    bulkPriceAction,
     exportCatalogAction,
-    importCatalogAction,
     readMenuAction,
     saveCategoryAction,
     saveProductAction,
@@ -46,30 +44,22 @@ import {
 import { PictureField } from "./picture-field";
 import { useDetectedCountry, VenueSettingsDialog } from "./venue-settings";
 import { TAX_CLASSES, type TaxRates } from "../model/tax-presets";
-import { hostUi } from "@polaris/app-host/client";
 import { parsePrice } from "../model/catalog-csv";
-import { csvToXlsx, xlsxToCsv } from "../model/catalog-xlsx";
+import { csvToXlsx } from "../model/catalog-xlsx";
+import { findDuplicates } from "../model/duplicates";
+import { searchProducts } from "../model/product-search";
+import { Highlight, NoMatch, ProductSearch } from "./product-search";
+import { BulkPriceDialog, DuplicateCompare, ImportDialog, toMenuProducts } from "./catalog-dialogs";
 import { CATEGORY_COLORS } from "../model/schemas";
 import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
-
-/** Tailwind classes per category colour; listed whole so the build keeps them. */
-const SWATCH: Record<string, string> = {
-    slate: "bg-slate-500",
-    red: "bg-red-500",
-    orange: "bg-orange-500",
-    amber: "bg-amber-500",
-    lime: "bg-lime-500",
-    green: "bg-green-600",
-    teal: "bg-teal-500",
-    sky: "bg-sky-500",
-    blue: "bg-blue-600",
-    violet: "bg-violet-500",
-    pink: "bg-pink-500"
-};
+import { TOUCH } from "./touch";
+import { SWATCH } from "./swatch";
+import { ModifierEditor } from "./modifier-editor";
+import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
 
 const TAX_RATES = [0, 400, 1000, 2100];
 
@@ -102,6 +92,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const [pricing, setPricing] = useState(false);
     const [importing, setImporting] = useState(false);
     const [seeding, setSeeding] = useState(false);
+    const [query, setQuery] = useState("");
 
     const load = useCallback(() => {
         unwrap(() => readMenuAction({ venueId }), t("errors.loadFailed"))
@@ -120,8 +111,21 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const detected = useDetectedCountry();
     const [venueSettings, setVenueSettings] = useState(false);
     const basic = mode === "basic";
-    const shown = (menu?.products ?? []).filter((p) => !category || p.categoryId === category);
-    const colorOf = new Map((menu?.categories ?? []).map((c) => [c.id, c.color]));
+    const categories = menu?.categories ?? [];
+    const colorOf = new Map(categories.map((c) => [c.id, c.color]));
+    const nameOf = new Map(categories.map((c) => [c.id, c.name]));
+    const searching = query.trim() !== "";
+    const shown = searchProducts(
+        (menu?.products ?? []).filter((p) => !category || p.categoryId === category),
+        query,
+        (id) => nameOf.get(id) ?? ""
+    );
+    // Under "All", the products stay under their category's heading, in the menu's order of categories.
+    const sections = category
+        ? [{ id: category, name: null as string | null, products: shown }]
+        : categories
+              .map((c) => ({ id: c.id, name: c.name as string | null, products: shown.filter((p) => p.categoryId === c.id) }))
+              .filter((section) => section.products.length > 0);
 
     const toggleAvailable = (product: ProductView) => {
         if (!menu?.venueId) return;
@@ -201,7 +205,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                             <Upload aria-hidden /> {t("menu.import")}
                                         </DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => exportCatalog("xlsx")}>
-                                            <Download aria-hidden /> {t("menu.export")}
+                                            <Download aria-hidden /> {t("menu.exportExcel")}
                                         </DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => exportCatalog("csv")}>
                                             <Download aria-hidden /> {t("menu.exportCsv")}
@@ -233,7 +237,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 />
             ) : (
                 <>
-                    <div className="mb-6 flex min-w-0 gap-2 overflow-x-auto pb-1" role="group" aria-label={t("menu.categories")}>
+                    <ProductSearch value={query} onChange={setQuery} large={basic} className="mb-3 sm:max-w-md" />
+                    <div className="mb-4 flex min-w-0 gap-2 overflow-x-auto pb-1" role="group" aria-label={t("menu.categories")}>
                         <CategoryChip label={t("menu.all")} active={category === null} basic={basic} onClick={() => setCategory(null)} />
                         {menu.categories.map((c) => (
                             <CategoryChip
@@ -253,49 +258,68 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                             </Button>
                         ) : null}
                     </div>
-                    {shown.length === 0 ? (
+                    {shown.length === 0 && searching ? (
+                        <NoMatch query={query} onClear={() => { setQuery(""); setCategory(null); }} />
+                    ) : shown.length === 0 ? (
                         <EmptyState title={t("menu.empty")} description={manager ? t("menu.emptyManager") : undefined} />
                     ) : (
-                        <div className={cn("grid gap-3", basic ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-6")}>
-                            {shown.map((p) => (
-                                <div
-                                    key={p.id}
-                                    className={cn(
-                                        "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-sm",
-                                        !p.available && "opacity-60"
-                                    )}
-                                >
-                                    <div className={cn("h-1.5", SWATCH[colorOf.get(p.categoryId) ?? "slate"])} />
-                                    {p.imageUrl ? (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
+                        <div className="flex min-w-0 flex-col gap-6">
+                            {searching ? (
+                                <p className="text-sm text-muted-foreground" aria-live="polite">{t("search.count", { count: shown.length })}</p>
+                            ) : null}
+                            {sections.map((section) => (
+                                <section key={section.id} className="flex min-w-0 flex-col gap-2" aria-label={section.name ?? undefined}>
+                                    {section.name ? (
+                                        <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-muted-foreground">
+                                            <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[colorOf.get(section.id) ?? "slate"])} />
+                                            <span className="truncate" title={section.name}>{section.name}</span>
+                                        </h2>
                                     ) : null}
-                                    <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
-                                        <span className={cn("line-clamp-2 break-words font-medium leading-snug", basic && "text-lg")} title={p.name}>{p.name}</span>
-                                        <span className={cn("tabular-nums text-muted-foreground", basic && "text-lg")}>{money(p.price)}</span>
-                                        {p.allergens.length ? (
-                                            <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>
-                                                {p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}
-                                            </span>
-                                        ) : null}
-                                        <div className="mt-auto flex gap-1 pt-1">
-                                            <Button
-                                                size={basic ? "lg" : "sm"}
-                                                variant={p.available ? "outline" : "primary"}
-                                                className={cn("min-w-0 flex-1", TOUCH)}
-                                                onClick={() => toggleAvailable(p)}
+                                    <div className={cn("grid gap-3", basic ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-6")}>
+                                        {section.products.map((p) => (
+                                            <div
+                                                key={p.id}
+                                                className={cn(
+                                                    "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-sm",
+                                                    !p.available && "opacity-60"
+                                                )}
                                             >
-                                                {p.available ? <Ban aria-hidden /> : <Check aria-hidden />}
-                                                <span className="truncate">{p.available ? t("menu.soldOut") : t("menu.backOn")}</span>
-                                            </Button>
-                                            {manager ? (
-                                                <Button size={basic ? "lg" : "sm"} variant="ghost" className={TOUCH} aria-label={t("menu.edit")} onClick={() => setEditing(p)}>
-                                                    <Pencil aria-hidden />
-                                                </Button>
-                                            ) : null}
-                                        </div>
+                                                <div className={cn("h-1.5", SWATCH[colorOf.get(p.categoryId) ?? "slate"])} />
+                                                {p.imageUrl ? (
+                                                    // eslint-disable-next-line @next/next/no-img-element
+                                                    <img src={p.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
+                                                ) : null}
+                                                <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
+                                                    <span className={cn("line-clamp-2 break-words font-medium leading-snug", basic && "text-lg")} title={p.name}>
+                                                        <Highlight text={p.name} query={query} />
+                                                    </span>
+                                                    <span className={cn("tabular-nums text-muted-foreground", basic && "text-lg")}>{money(p.price)}</span>
+                                                    {p.allergens.length ? (
+                                                        <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>
+                                                            {p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}
+                                                        </span>
+                                                    ) : null}
+                                                    <div className="mt-auto flex gap-1 pt-1">
+                                                        <Button
+                                                            size={basic ? "lg" : "sm"}
+                                                            variant={p.available ? "outline" : "primary"}
+                                                            className={cn("min-w-0 flex-1", TOUCH)}
+                                                            onClick={() => toggleAvailable(p)}
+                                                        >
+                                                            {p.available ? <Ban aria-hidden /> : <Check aria-hidden />}
+                                                            <span className="truncate">{p.available ? t("menu.soldOut") : t("menu.backOn")}</span>
+                                                        </Button>
+                                                        {manager ? (
+                                                            <Button size={basic ? "lg" : "sm"} variant="ghost" className={TOUCH} aria-label={t("menu.edit")} onClick={() => setEditing(p)}>
+                                                                <Pencil aria-hidden />
+                                                            </Button>
+                                                        ) : null}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
-                                </div>
+                                </section>
                             ))}
                         </div>
                     )}
@@ -304,7 +328,11 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 
             {editing && menu ? (
                 <ProductDialog
+                    key={editing === "new" ? "new" : editing.id}
                     product={editing === "new" ? null : editing}
+                    products={menu.products}
+                    money={money}
+                    onOpen={setEditing}
                     categories={menu.categories}
                     defaultCategory={category ?? menu.categories[0]?.id ?? ""}
                     rates={venue?.taxRates ?? null}
@@ -315,8 +343,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             {editingCategory ? (
                 <CategoryDialog category={editingCategory === "new" ? null : editingCategory} onClose={() => setEditingCategory(null)} onSaved={load} />
             ) : null}
-            {pricing && menu ? <BulkPriceDialog categories={menu.categories} onClose={() => setPricing(false)} onSaved={load} /> : null}
-            {importing ? <ImportDialog onClose={() => setImporting(false)} onSaved={load} /> : null}
+            {pricing && menu ? <BulkPriceDialog menu={menu} money={money} onClose={() => setPricing(false)} onSaved={load} /> : null}
+            {importing && menu ? <ImportDialog menu={menu} money={money} onClose={() => setImporting(false)} onSaved={load} /> : null}
         </div>
     );
 }
@@ -331,7 +359,7 @@ function CategoryChip(props: {
     editLabel?: string;
 }) {
     return (
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center gap-1">
             <button
                 type="button"
                 onClick={props.onClick}
@@ -370,12 +398,13 @@ export function FormDialog(props: {
     const [pending, setPending] = useState(false);
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+            <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{props.title}</DialogTitle>
                 </DialogHeader>
+                {/* The fields scroll; Cancel and Save stay in view however long the form is. */}
                 <form
-                    className="flex flex-col gap-3"
+                    className="flex min-h-0 flex-1 flex-col"
                     onSubmit={(event) => {
                         event.preventDefault();
                         if (!props.ready || pending) return;
@@ -387,8 +416,8 @@ export function FormDialog(props: {
                             .finally(() => setPending(false));
                     }}
                 >
-                    {props.children}
-                    <DialogFooter>
+                    <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">{props.children}</div>
+                    <DialogFooter className="mt-4 shrink-0">
                         <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.cancel")}</Button>
                         <Button type="submit" aria-disabled={!props.ready || pending} className={props.ready ? undefined : "opacity-60"}>
                             {props.submitLabel ?? t("actions.save")}
@@ -411,6 +440,11 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 function ProductDialog(props: {
     product: ProductView | null;
+    /** The loaded menu: a likely duplicate is shown as the person types, before anything is sent. */
+    products: ProductView[];
+    money: (cents: number) => string;
+    /** Edit the existing product instead of adding this one. */
+    onOpen: (product: ProductView) => void;
     categories: CategoryView[];
     defaultCategory: string;
     /** The venue's tax classes; null on a venue made before them. */
@@ -440,8 +474,18 @@ function ProductDialog(props: {
     const [sku, setSku] = useState(p?.sku ?? "");
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
     const [allergens, setAllergens] = useState<Allergen[]>(p?.allergens ?? []);
+    const [groups, setGroups] = useState<GroupDraft[]>(() => toDrafts(p?.modifiers ?? [], format.typed));
+    const groupCheck = useMemo(() => checkDrafts(groups), [groups]);
     const cents = parsePrice(price);
-    const ready = name.trim() !== "" && cents !== null && categoryId !== "";
+    const [keepBoth, setKeepBoth] = useState(false);
+    const existing = useMemo(() => toMenuProducts(props.products), [props.products]);
+    const duplicates = useMemo(
+        () => findDuplicates({ id: p?.id ?? null, categoryId, name, sku: sku.trim() || null }, existing, 3),
+        [existing, p?.id, categoryId, name, sku]
+    );
+    const unresolved = duplicates.length > 0 && !keepBoth;
+    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && groupCheck.ok;
+    const categoryName = (id: string) => props.categories.find((c) => c.id === id)?.name ?? "";
     return (
         <FormDialog
             title={p ? t("product.edit") : t("product.new")}
@@ -462,8 +506,9 @@ function ProductDialog(props: {
                             sku: sku || null,
                             station: p?.station ?? null,
                             imageUrl: imageUrl || null,
-                            modifiers: p?.modifiers ?? [],
-                            available: p?.available ?? true
+                            modifiers: toGroups(groups),
+                            available: p?.available ?? true,
+                            confirmDuplicate: keepBoth
                         }),
                     t("errors.saveFailed")
                 ).then(props.onSaved)
@@ -483,6 +528,36 @@ function ProductDialog(props: {
             <Field label={`${t("product.category")} *`}>
                 <Select value={categoryId} onValueChange={setCategoryId} options={props.categories.map((c) => ({ value: c.id, label: c.name }))} />
             </Field>
+            {duplicates.length > 0 && name.trim() !== "" ? (
+                <section className="flex flex-col gap-2" aria-live="polite">
+                    <p className="text-sm font-medium text-foreground">{t("dup.title", { count: duplicates.length })}</p>
+                    {duplicates.map((d) => (
+                        <div key={d.product.id} className="flex flex-col gap-2">
+                            <DuplicateCompare
+                                candidate={{ name, category: categoryName(categoryId), sku: sku.trim() || null, price: cents ?? 0 }}
+                                duplicate={d}
+                                categoryName={categoryName}
+                                money={props.money}
+                            />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="self-start"
+                                onClick={() => {
+                                    const open = props.products.find((x) => x.id === d.product.id);
+                                    if (open) props.onOpen(open);
+                                }}
+                            >
+                                <Pencil aria-hidden /> {t("dup.open")}
+                            </Button>
+                        </div>
+                    ))}
+                    <label className="flex items-center gap-2 text-sm text-foreground">
+                        <Checkbox checked={keepBoth} onChange={(e) => setKeepBoth(e.target.checked)} />
+                        {t("dup.keepBoth")}
+                    </label>
+                </section>
+            ) : null}
             <Field label={t("product.description")}>
                 <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} rows={2} />
             </Field>
@@ -495,6 +570,7 @@ function ProductDialog(props: {
                 <span className="text-sm font-medium">{t("product.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
             </div>
+            <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
             <fieldset className="flex flex-col gap-2">
                 <legend className="text-sm font-medium">{t("product.allergens")}</legend>
                 <div className="flex flex-wrap gap-1.5">
@@ -559,113 +635,6 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                     />
                 ))}
             </fieldset>
-        </FormDialog>
-    );
-}
-
-function BulkPriceDialog(props: { categories: CategoryView[]; onClose: () => void; onSaved: () => void }) {
-    const t = useHospitalityT();
-    const toast = useToast();
-    const [categoryId, setCategoryId] = useState("all");
-    const [kind, setKind] = useState<"percent" | "amount">("percent");
-    const [value, setValue] = useState("");
-    const number = Number(value.replace(",", "."));
-    const ready = value.trim() !== "" && Number.isFinite(number) && number !== 0;
-    return (
-        <FormDialog
-            title={t("prices.title")}
-            ready={ready}
-            submitLabel={t("prices.apply")}
-            onClose={props.onClose}
-            submit={() =>
-                unwrap(
-                    () =>
-                        bulkPriceAction({
-                            categoryId: categoryId === "all" ? null : categoryId,
-                            kind,
-                            value: Math.round(number * 100),
-                            roundTo: kind === "percent" ? 5 : 1
-                        }),
-                    t("errors.saveFailed")
-                ).then((answer) => {
-                    toast.show({ title: t("prices.done", { count: answer.changed }) });
-                    props.onSaved();
-                })
-            }
-        >
-            <Field label={t("prices.which")}>
-                <Select
-                    value={categoryId}
-                    onValueChange={setCategoryId}
-                    options={[{ value: "all", label: t("menu.all") }, ...props.categories.map((c) => ({ value: c.id, label: c.name }))]}
-                />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-                <Field label={t("prices.how")}>
-                    <Select
-                        value={kind}
-                        onValueChange={(k) => setKind(k as "percent" | "amount")}
-                        options={[
-                            { value: "percent", label: t("prices.percent") },
-                            { value: "amount", label: t("prices.amount") }
-                        ]}
-                    />
-                </Field>
-                <Field label={`${t("prices.value")} *`}>
-                    <Input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" placeholder={kind === "percent" ? "5" : "0,50"} />
-                </Field>
-            </div>
-            <p className="text-sm text-muted-foreground">{t("prices.hint")}</p>
-        </FormDialog>
-    );
-}
-
-const IMPORT_ACCEPT = ".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const { useChooseFiles } = hostUi.filePicker;
-
-function ImportDialog(props: { onClose: () => void; onSaved: () => void }) {
-    const t = useHospitalityT();
-    const toast = useToast();
-    const [csv, setCsv] = useState<string | null>(null);
-    const [file, setFile] = useState("");
-    const [choose, picker] = useChooseFiles();
-    return (
-        <FormDialog
-            title={t("import.title")}
-            ready={csv !== null}
-            submitLabel={t("import.run")}
-            onClose={props.onClose}
-            submit={() =>
-                unwrap(() => importCatalogAction({ csv: csv ?? "" }), t("errors.saveFailed")).then((answer) => {
-                    toast.show({
-                        title: t("import.done", { created: answer.created, updated: answer.updated }),
-                        body: answer.skipped.length
-                            ? t("import.skipped", { rows: answer.skipped.map((s) => s.row).join(", ") })
-                            : undefined
-                    });
-                    props.onSaved();
-                })
-            }
-        >
-            <p className="text-sm text-muted-foreground">{t("import.hint")}</p>
-            <Button
-                type="button"
-                variant="outline"
-                className="self-start"
-                onClick={() =>
-                    void choose({ accept: IMPORT_ACCEPT, title: t("import.title") }).then(([picked]) => {
-                        if (!picked) return;
-                        setFile(picked.name);
-                        setCsv(null);
-                        const read = /\.xlsx$/i.test(picked.name) ? picked.arrayBuffer().then((bytes) => xlsxToCsv(bytes)) : picked.text();
-                        read.then(setCsv).catch(() => toast.show({ title: t("import.unreadable") }));
-                    })
-                }
-            >
-                <Upload aria-hidden /> {t("import.choose")}
-            </Button>
-            {picker}
-            {file ? <p className="truncate text-sm" title={file}>{file}</p> : null}
         </FormDialog>
     );
 }
