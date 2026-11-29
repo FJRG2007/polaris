@@ -1208,7 +1208,25 @@
         "saveFailed": "Could not save that. Try again.",
         "trashKeep": "Empty the trash",
         "trashKeepHint": "Items in the trash are deleted for good once they are this old.",
-        "trashKeepChoice": "{days, plural, =0 {Until I empty it} =1 {After a day} other {After # days}}"
+        "trashKeepChoice": "{days, plural, =0 {Until I empty it} =1 {After a day} other {After # days}}",
+        "encryption": {
+            "title": "End-to-end encryption",
+            "hint": "Only your own devices can read your files and their names. Not Polaris, not an administrator, not anyone with the disk.",
+            "kitFirst": "Save your recovery kit first. If you lose your password and every device, the kit is the only way back to your files.",
+            "saveKit": "Save recovery kit",
+            "setUpHint": "Create your Drive key on this device to turn encryption on.",
+            "setUp": "Create Drive key",
+            "migrating": "Encrypting your files: {sealed} of {total} done.",
+            "reverting": "Turning encryption off. Your files are being restored as they were.",
+            "held": "Encryption is paused on this server. Files already encrypted still open.",
+            "errors": {
+                "noAccountKey": "Unlock your encrypted chats on this device first, then try again.",
+                "noRecoveryKit": "Save your recovery kit before turning encryption on.",
+                "purged": "Encryption can no longer be turned off: some unencrypted copies are already gone.",
+                "held": "Encryption is paused on this server. Try again later.",
+                "failed": "Could not save that. Try again."
+            }
+        }
     },
     "disposable": {
         "title": "Quick send",
