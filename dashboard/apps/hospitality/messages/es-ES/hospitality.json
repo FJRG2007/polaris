@@ -1200,7 +1200,7 @@
         "serviceHint": "Porcentaje añadido a las cuentas de mesa. 0 si no hay.",
         "zone": "Zona horaria",
         "zoneHint": "Horas felices e informes usan {zone}.",
-        "dayEnds": "El día acaba a las",
+        "dayEnds": "Fin del día",
         "dayEndsHint": "Las ventas hasta las {time} cuentan para el día anterior."
     },
     "schedule": {
