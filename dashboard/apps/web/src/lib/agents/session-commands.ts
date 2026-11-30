@@ -1969,8 +1969,13 @@ export const SESSION_BOOT_FOR_HOST = [
 export function pastePromptCommand(text: string, session = TMUX_SESSION): string {
     const safe = sanitizeAgentPrompt(text);
     const buffer = "polaris-prompt";
+    // Loaded from standard input rather than given to `set-buffer`: tmux sends a
+    // command's arguments to its server in one message of at most 16 KiB and
+    // answers "command too long" past it, so a long prompt never reached the
+    // terminal (BUG-0135). Base64 has nothing the shell reads.
+    const encoded = Buffer.from(safe, "utf8").toString("base64");
     return [
-        `tmux set-buffer -b ${buffer} -- ${shellQuote(safe)}`,
+        `printf %s ${encoded} | base64 -d | tmux load-buffer -b ${buffer} -`,
         `tmux paste-buffer -p -d -b ${buffer} -t ${shellQuote(session)}`
     ].join(" && ");
 }
@@ -2051,6 +2056,60 @@ export function attachArgv(session = TMUX_SESSION): string[] {
 /** The argv that runs one of the commands above through a shell on the machine. */
 export function shellArgv(command: string): string[] {
     return ["sh", "-c", command];
+}
+
+/**
+ * The longest argument the host daemon's one-shot exec accepts, in bytes:
+ * `deploy_exec_run` (`crates/polaris-hostd/src/handlers.rs`) answers 400 to any
+ * argv element over 16384, and a command travels as one (`sh -c <command>`).
+ * Every hostd in the field has this cap, so the dashboard has to live with it.
+ */
+export const EXEC_ARG_MAX_BYTES = 16_384;
+
+/** Base64 characters per staging step: a multiple of four, so every piece
+ *  decodes on its own, with room for the line that appends it. */
+const STAGE_PIECE_CHARS = 15_360;
+
+/**
+ * A command as the steps that run it through the daemon's exec (BUG-0135).
+ *
+ * One that fits is itself. One that does not - a long prompt typed into the
+ * runner's queue or the terminal, a conversation file - is written into a
+ * temporary file a piece at a time, each piece small enough to be one
+ * argument, and the last step decodes and runs it, answering with the
+ * command's own exit code and output. Before this a prompt over about 12 KB
+ * was refused by the daemon before it ran, and the turn failed in 20 ms.
+ *
+ * `token` names the file, so two commands staged at once never share one. Pure.
+ */
+export function stagedCommands(command: string, token: string): string[] {
+    if (Buffer.byteLength(command, "utf8") <= EXEC_ARG_MAX_BYTES) return [command];
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(token)) throw new Error("A staged command needs a plain token.");
+    const encoded = Buffer.from(command, "utf8").toString("base64");
+    const file = `"\${TMPDIR:-/tmp}/polaris-cmd-${token}"`;
+    const steps: string[] = [];
+    for (let at = 0; at < encoded.length; at += STAGE_PIECE_CHARS) {
+        const piece = encoded.slice(at, at + STAGE_PIECE_CHARS);
+        steps.push(at === 0 ? `umask 077; printf %s ${piece} > ${file}` : `printf %s ${piece} >> ${file}`);
+    }
+    steps.push(
+        [
+            `f=${file}`,
+            'base64 -d "$f" > "$f.sh" || { rm -f "$f" "$f.sh"; exit 125; }',
+            'rm -f "$f"',
+            'sh "$f.sh"',
+            "rc=$?",
+            'rm -f "$f.sh"',
+            "exit $rc"
+        ].join("\n")
+    );
+    return steps;
+}
+
+/** What removes a staged command's files when it was not run to the end. */
+export function stagedCleanupCommand(token: string): string {
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(token)) throw new Error("A staged command needs a plain token.");
+    return `rm -f "\${TMPDIR:-/tmp}/polaris-cmd-${token}" "\${TMPDIR:-/tmp}/polaris-cmd-${token}.sh"`;
 }
 
 /**

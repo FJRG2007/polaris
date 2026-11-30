@@ -724,13 +724,22 @@ describe("steering a session", () => {
     it("pastes rather than types, so a newline in a prompt is text", () => {
         const command = commands.pastePromptCommand("line one\nline two");
         expect(command).toContain("paste-buffer -p");
-        expect(command).toContain("line one\nline two");
+        expect(pastedText(command)).toBe("line one\nline two");
     });
 
-    it("quotes the prompt and makes its escapes inert, which are two different attacks", () => {
+    it("carries the prompt as base64 and makes its escapes inert, which are two different attacks", () => {
         const command = commands.pastePromptCommand(`'; rm -rf / #${ESC}[201~`);
         expect(command).not.toContain(ESC);
-        expect(command).toContain("'\\''");
+        expect(command).not.toContain("rm -rf");
+        expect(pastedText(command)).toBe("'; rm -rf / #<ESC>[201~");
+    });
+
+    it("loads a long prompt from standard input, never as a tmux argument (BUG-0135)", () => {
+        const long = "│ Petición │ \"quoted\" │\n".repeat(8_000);
+        const command = commands.pastePromptCommand(long);
+        expect(command).toContain("tmux load-buffer -b polaris-prompt -");
+        expect(command).not.toContain("set-buffer");
+        expect(pastedText(command)).toBe(long);
     });
 
     it("submits separately, because the paste has to land first", () => {
@@ -1195,3 +1204,10 @@ describe("a spare's installs ahead of its session", () => {
         expect(() => readFileSync(`${dir}/pending`)).toThrow();
     });
 });
+
+/** The text a paste command loads into tmux. */
+function pastedText(command: string): string {
+    const match = /printf %s ([A-Za-z0-9+/=]+) \| base64 -d \| tmux load-buffer/.exec(command);
+    expect(match).not.toBeNull();
+    return Buffer.from(match![1]!, "base64").toString("utf8");
+}

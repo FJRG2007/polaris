@@ -133,8 +133,11 @@ describe("acpWriteCommand", () => {
 
     it("refuses more than one write carries", () => {
         expect(() => acpWriteCommand(STATE, "17-1", new Uint8Array(ACP_WRITE_BYTES + 1))).toThrow();
-        // base64 of a full write stays under Linux's 128 KiB per argument.
-        expect(Math.ceil(ACP_WRITE_BYTES / 3) * 4).toBeLessThan(128 * 1024 - 1024);
+        // A full write is one command the host daemon accepts: it refuses an
+        // argument over 16384 bytes, and a refused write was a lost prompt
+        // (BUG-0135).
+        const full = acpWriteCommand(STATE, "1700000000000000000-42", new Uint8Array(ACP_WRITE_BYTES).fill(0xe2));
+        expect(Buffer.byteLength(full)).toBeLessThanOrEqual(commands.EXEC_ARG_MAX_BYTES);
     });
 });
 
