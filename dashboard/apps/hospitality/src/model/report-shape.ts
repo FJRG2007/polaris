@@ -16,7 +16,7 @@ import { daysOf, type ReportRange } from "./report-ranges";
 
 /** One grouped row of paid checks: the total, or one hour, day, waiter, table or area. */
 export interface OrderGroupRow {
-    readonly dim: "total" | "hour" | "day" | "waiter" | "table" | "area";
+    readonly dim: "total" | "hour" | "day" | "waiter" | "table" | "area" | "channel";
     readonly key: string | null;
     readonly name: string | null;
     readonly orders: number;
@@ -140,6 +140,8 @@ export interface SalesReport {
     readonly waiters: readonly Bucket[];
     readonly tables: readonly Bucket[];
     readonly areas: readonly Bucket[];
+    /** Paid checks per channel: dine-in, takeaway, delivery (the bucket's key; absent on a report from before). */
+    readonly channels?: readonly Bucket[];
     readonly methods: readonly MethodRow[];
     readonly adjustments: readonly AdjustmentRow[];
     readonly voids: readonly VoidRow[];
@@ -215,6 +217,7 @@ export function foldReport(
         waiters: of("waiter").map(bucket).sort(bySales),
         tables: of("table").map(bucket).sort(bySales),
         areas: of("area").map(bucket).sort(bySales),
+        channels: of("channel").map(bucket).sort(bySales),
         methods: [...rows.methods].sort((a, b) => b.amount - a.amount),
         adjustments: [...rows.adjustments].sort((a, b) => b.amount - a.amount),
         voids: [...rows.voids].sort((a, b) => b.amount - a.amount),

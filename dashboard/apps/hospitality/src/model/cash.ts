@@ -17,6 +17,7 @@
  */
 
 import { taxInside } from "./pricing";
+import type { Channel } from "./availability";
 import { splitTips, type TipShare } from "./tenders";
 
 /** Whether what a payment or refund with this method moves sits in the drawer. */
@@ -34,6 +35,8 @@ export interface ShiftPayment {
     readonly staff?: string;
     /** What was handed over, when more than it paid: the difference went back in cash. */
     readonly tendered?: number;
+    /** The driver who collected it at a delivery's door, by name; absent when it was taken here. */
+    readonly driver?: string;
 }
 
 export interface ShiftMove {
@@ -111,6 +114,20 @@ export interface ReportOrder {
     readonly lines: ReadonlyArray<{ name: string; quantity: number; total: number; taxRateBp: number }>;
     /** The order's own tax rows (as its ticket shows them): summed as they are, so the Z adds up to its tickets. */
     readonly taxes?: ReadonlyArray<{ rateBp: number; base: number; amount: number }>;
+    /** Where it was eaten; absent reads as dine-in. */
+    readonly channel?: Channel;
+    /** A delivery's fee on the check (part of `total`). */
+    readonly deliveryFee?: number;
+}
+
+/** What each driver collected at the door this shift: the cash is theirs to hand to the drawer. */
+export interface DriverTakings {
+    readonly name: string;
+    readonly deliveries: number;
+    /** Cash collected, tips included: what they owe the drawer. */
+    readonly cash: number;
+    /** Taken by card at the door: nothing to hand over, listed so the count adds up. */
+    readonly card: number;
 }
 
 export interface ShiftReport {
@@ -165,6 +182,43 @@ export interface ShiftReport {
     /** Steps taken offline that the server refused outright (already refunded elsewhere, say). */
     readonly offlineRefused: number;
     readonly expected: number;
+    /** Paid checks per channel (dine-in, takeaway, delivery), in that order, only the ones with sales. */
+    readonly channels: ReadonlyArray<{ channel: Channel; orders: number; sales: number }>;
+    /** Delivery fees charged on the shift's paid checks (part of `sales`). */
+    readonly deliveryFees: number;
+    /** Per driver, what they collected at the door; their cash is in `expected` and is theirs to hand over. */
+    readonly drivers: readonly DriverTakings[];
+}
+
+const CHANNEL_ORDER: readonly Channel[] = ["dineIn", "takeaway", "delivery"];
+
+/** Paid checks per channel, dine-in first. */
+export function channelSales(orders: readonly ReportOrder[]): ShiftReport["channels"] {
+    const by = new Map<Channel, { orders: number; sales: number }>();
+    for (const o of orders) {
+        if (o.status !== "paid") continue;
+        const channel = o.channel ?? "dineIn";
+        const row = by.get(channel) ?? { orders: 0, sales: 0 };
+        row.orders += 1;
+        row.sales += o.total;
+        by.set(channel, row);
+    }
+    return CHANNEL_ORDER.flatMap((channel) => (by.has(channel) ? [{ channel, ...by.get(channel)! }] : []));
+}
+
+/** What each driver collected, largest cash first: the cash expected from each at the close. */
+export function driverTakings(payments: readonly ShiftPayment[], drawer: DrawerTest = cashOnly): DriverTakings[] {
+    const by = new Map<string, { deliveries: number; cash: number; card: number }>();
+    for (const p of payments) {
+        const name = p.driver?.trim();
+        if (!name) continue;
+        const row = by.get(name) ?? { deliveries: 0, cash: 0, card: 0 };
+        row.deliveries += 1;
+        if (drawer(p.method)) row.cash += p.amount + p.tip;
+        else row.card += p.amount + p.tip;
+        by.set(name, row);
+    }
+    return [...by.entries()].map(([name, row]) => ({ name, ...row })).sort((a, b) => b.cash - a.cash || a.name.localeCompare(b.name));
 }
 
 /**
@@ -289,6 +343,9 @@ export function shiftReport(input: {
         unconfirmed: refunds.filter((r) => r.confirmation === "unconfirmed").reduce((u, r) => ({ count: u.count + 1, amount: u.amount + r.amount }), { count: 0, amount: 0 }),
         offlineRefused: input.offlineRefused ?? 0,
         walkouts: { count: walkouts.length, lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0) },
-        expected: expectedCash(input.float, input.payments, input.moves, settlements, refunds, input.drawer)
+        expected: expectedCash(input.float, input.payments, input.moves, settlements, refunds, input.drawer),
+        channels: channelSales(input.orders),
+        deliveryFees: paid.reduce((s, o) => s + (o.deliveryFee ?? 0), 0),
+        drivers: driverTakings(input.payments, input.drawer)
     };
 }

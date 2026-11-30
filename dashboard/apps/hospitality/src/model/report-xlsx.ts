@@ -11,6 +11,7 @@
 import { csvCell } from "./catalog-csv";
 import { methodKey } from "./till-schemas";
 import type { SalesReport } from "./report-shape";
+import { CHANNELS, type Channel } from "./availability";
 import type { HospitalityTranslator } from "../lib/i18n";
 
 /** Text, a plain count, or an amount in cents. */
@@ -80,6 +81,11 @@ export function reportSheets(report: SalesReport, t: HospitalityTranslator): Rep
         { name: t("reports.sections.waiters"), header: bucketHeader, rows: buckets(report.waiters, "reports.none.waiter") },
         { name: t("reports.sections.tables"), header: bucketHeader, rows: buckets(report.tables, "reports.none.table") },
         { name: t("reports.sections.areas"), header: bucketHeader, rows: buckets(report.areas, "reports.none.area") },
+        {
+            name: t("reports.sections.channels"),
+            header: bucketHeader,
+            rows: (report.channels ?? []).map((b) => [CHANNELS.includes(b.key as Channel) ? t(`reports.channels.${b.key as Channel}`) : (b.key ?? ""), b.orders, b.covers, money(b.sales)])
+        },
         {
             name: t("reports.sections.methods"),
             header: [t("reports.cols.method"), t("reports.cols.count"), t("reports.cols.amount"), t("reports.kpi.tips")],
