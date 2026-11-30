@@ -413,6 +413,30 @@ describe("sealed chat between two browsers", () => {
                 texts.push({ name: "link", tag });
             });
 
+            // Somebody starting to write moves nothing on the other side: not the messages a
+            // reader may be aiming at, and not the conversations in the rail (BUG-0167).
+            await cases.run("typing: the other side's screen holds still", async () => {
+                const places = () =>
+                    demo.evaluate(() => [
+                        ...[...document.querySelectorAll('li[id^="message-"]')].slice(-3),
+                        ...document.querySelectorAll('a[href*="/chat/"]')
+                    ].map((node) => Math.round(node.getBoundingClientRect().top)));
+                // Measured once the screen has settled from the cases before (a link's preview, a receipt).
+                let before = await places();
+                for (let tries = 0; tries < 20; tries++) {
+                    await demo.waitForTimeout(1_000);
+                    const now = await places();
+                    if (JSON.stringify(now) === JSON.stringify(before)) break;
+                    before = now;
+                }
+                await session.write(javier, "a draft nobody sends");
+                const saying = session.text("typing.typingOne").replace("{name}", "Javier");
+                await demo.getByText(saying, { exact: false }).first().waitFor({ state: "visible", timeout: 15_000 });
+                expect(await places(), "rows moved when the other side started typing").toEqual(before);
+                await javier.keyboard.press("ControlOrMeta+A");
+                await javier.keyboard.press("Backspace");
+            });
+
             await cases.run("edit: the other side sees the new words only", async () => {
                 const before = t("before-edit");
                 const after = t("after-edit");
