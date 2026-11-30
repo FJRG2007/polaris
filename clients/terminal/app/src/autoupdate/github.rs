@@ -296,6 +296,7 @@ fn sha256_from_digest(digest: &str) -> Option<String> {
 
 /// Whether `bytes` are the installer GitHub recorded, by its SHA-256. With no
 /// digest to compare against there is nothing to refuse, so it passes.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub fn installer_matches(bytes: &[u8], expected_sha256: Option<&str>) -> bool {
     expected_sha256.is_none_or(|expected| hex::encode(Sha256::digest(bytes)) == expected)
 }
@@ -307,6 +308,7 @@ static INSTALLER_SHA256: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 /// The SHA-256 GitHub recorded for this platform's installer in the release
 /// reporting `version`, if the last check found one.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub fn expected_installer_sha256(version: &str) -> Option<String> {
     INSTALLER_SHA256
         .lock()

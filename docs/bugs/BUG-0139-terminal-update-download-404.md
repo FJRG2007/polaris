@@ -52,9 +52,11 @@ nothing.
 
 - `github::release_tag` adds the prefix back; the download address
   (`release_assets_directory_url`) and the release page link both use it.
-- The installer is checked against the SHA-256 digest GitHub records for the
-  release asset. A mismatching download is refused, and a cached installer
-  that does not match is downloaded again instead of being run.
+- The Windows installer and the Linux AppImage are checked against the
+  SHA-256 digest GitHub records for the release asset. A mismatching download
+  is refused, and a cached Windows installer that does not match is
+  downloaded again instead of being run. The macOS disk image is streamed to
+  disk and not checked yet.
 - On the open-source channel a failed download announces the version with
   "Get it from GitHub" (the release page) instead of "Up to date", and the next
   poll retries the download.
