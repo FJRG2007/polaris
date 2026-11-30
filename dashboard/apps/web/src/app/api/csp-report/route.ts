@@ -1,65 +1,128 @@
 /**
- * Where browsers send what the report-only Content-Security-Policy would have
- * blocked (lib/integrity/csp). Logged as one line per report, kept to the
- * fields that say what to fix, so the policy can be enforced once these stop.
+ * Where browsers send what the report-only page policy (lib/integrity/csp)
+ * would have refused: the legacy `report-uri` body (`application/csp-report`)
+ * and the Reporting API's (`application/reports+json`, from `report-to`).
+ * Each report is validated, reduced and kept (lib/integrity/csp-reports) for
+ * Management > Security, and logged as one line.
  *
  * No session: a browser sends these on its own. Bounded so nobody can use it
- * to fill the log: a capped body, and a cap on lines per minute per process.
+ * to fill the log or the store: a capped body, a cap per address and per
+ * process each minute, and a store with a fixed number of rows.
  */
 
 import { z } from "zod";
+import { clientIp } from "@/lib/request-context";
+import * as reports from "@/lib/integrity/csp-reports";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_BODY = 16 * 1024;
-const PER_MINUTE = 60;
+const PER_MINUTE = 120;
+const PER_ADDRESS = 20;
+/** Reports one Reporting API body may carry that are looked at. */
+const PER_BODY = 10;
 let minuteSeen = 0;
 let count = 0;
+const perAddress = new Map<string, number>();
 
 const field = z.string().max(2_048).optional();
-const reportSchema = z.object({
+const line = z.number().int().min(0).max(10_000_000).optional();
+const legacySchema = z.object({
     "csp-report": z.object({
         "document-uri": field,
         "violated-directive": field,
         "effective-directive": field,
         "blocked-uri": field,
         "source-file": field,
-        "line-number": z.number().int().optional()
+        "line-number": line,
+        "script-sample": field
     })
 });
+const reportingSchema = z
+    .array(
+        z.object({
+            type: z.string().max(64),
+            body: z
+                .object({
+                    documentURL: field,
+                    effectiveDirective: field,
+                    blockedURL: field,
+                    sourceFile: field,
+                    lineNumber: line,
+                    sample: field
+                })
+                .partial()
+                .optional()
+        })
+    )
+    .max(100);
 
-/** A URL down to its origin and path: a query can carry a token. */
-function bare(value: string | undefined): string {
-    if (!value) return "";
-    try {
-        const url = new URL(value);
-        return `${url.origin}${url.pathname}`;
-    } catch {
-        return value.slice(0, 64);
+function incoming(raw: unknown): reports.Incoming[] {
+    const legacy = legacySchema.safeParse(raw);
+    if (legacy.success) {
+        const r = legacy.data["csp-report"];
+        return [
+            {
+                directive: r["effective-directive"] ?? r["violated-directive"],
+                blocked: r["blocked-uri"],
+                document: r["document-uri"],
+                source: r["source-file"],
+                line: r["line-number"],
+                sample: r["script-sample"]
+            }
+        ];
     }
+    const modern = reportingSchema.safeParse(raw);
+    if (!modern.success) return [];
+    return modern.data
+        .filter((r) => r.type === "csp-violation" && r.body)
+        .slice(0, PER_BODY)
+        .map(({ body }) => ({
+            directive: body?.effectiveDirective,
+            blocked: body?.blockedURL,
+            document: body?.documentURL,
+            source: body?.sourceFile,
+            line: body?.lineNumber,
+            sample: body?.sample
+        }));
 }
 
-export async function POST(request: Request): Promise<Response> {
-    const text = await request.text().catch(() => "");
+/** Whether this report still fits this minute's budget, overall and for its sender. */
+async function admitted(): Promise<boolean> {
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== minuteSeen) {
         minuteSeen = minute;
         count = 0;
+        perAddress.clear();
     }
-    if (text.length === 0 || text.length > MAX_BODY || ++count > PER_MINUTE) return new Response(null, { status: 204 });
+    if (++count > PER_MINUTE) return false;
+    const address = (await clientIp().catch(() => undefined)) ?? "unknown";
+    const seen = (perAddress.get(address) ?? 0) + 1;
+    perAddress.set(address, seen);
+    return seen <= PER_ADDRESS;
+}
+
+export async function POST(request: Request): Promise<Response> {
+    const done = new Response(null, { status: 204 });
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (declared > MAX_BODY) return done;
+    const text = await request.text().catch(() => "");
+    if (text.length === 0 || text.length > MAX_BODY || !(await admitted())) return done;
     let raw: unknown;
     try {
         raw = JSON.parse(text);
     } catch {
-        return new Response(null, { status: 204 });
+        return done;
     }
-    const parsed = reportSchema.safeParse(raw);
-    if (parsed.success) {
-        const report = parsed.data["csp-report"];
+    const now = Date.now();
+    for (const report of incoming(raw)) {
+        const violation = reports.reduce(report, now);
+        if (!violation) continue;
+        reports.record(violation);
         console.warn(
-            `polaris: csp report-only: ${report["effective-directive"] ?? report["violated-directive"] ?? "?"} blocked ${bare(report["blocked-uri"]) || "inline"} on ${bare(report["document-uri"])}${report["source-file"] ? ` from ${bare(report["source-file"])}:${report["line-number"] ?? ""}` : ""}`
+            `polaris: csp report-only: ${violation.directive} blocked ${violation.blocked}${violation.sink ? ` (${violation.sink})` : ""} on ${violation.page}${violation.source ? ` from ${violation.source}` : ""}`
         );
     }
-    return new Response(null, { status: 204 });
+    return done;
 }

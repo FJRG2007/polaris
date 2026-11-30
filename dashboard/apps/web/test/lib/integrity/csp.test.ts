@@ -1,32 +1,113 @@
-import { describe, expect, it, vi } from "vitest";
-import { cspNonce, strictCsp } from "@/lib/integrity/csp";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const store = vi.hoisted(() => ({ value: null as string | null }));
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async () => store.value,
+    setSetting: async (_key: string, value: string | null) => {
+        store.value = value;
+    }
+}));
+
+import { NextRequest } from "next/server";
+import { middleware } from "@/middleware";
+import * as reports from "@/lib/integrity/csp-reports";
 import { POST } from "@/app/api/csp-report/route";
+import { cspNonce, pagePolicyHeaders, strictCsp, trustedTypesCsp } from "@/lib/integrity/csp";
+
+/** One policy's directives by name. */
+function directives(policy: string): Map<string, string[]> {
+    return new Map(
+        policy
+            .split(";")
+            .map((part) => part.trim().split(/\s+/))
+            .filter((tokens) => tokens[0])
+            .map(([name, ...values]) => [name as string, values])
+    );
+}
 
 describe("strict script policy", () => {
-    it("gives each response its own nonce and allows only nonced scripts", () => {
+    it("gives each response its own nonce", () => {
         const a = cspNonce();
         expect(a).not.toBe(cspNonce());
         expect(atob(a)).toHaveLength(16);
-        const policy = strictCsp(a);
-        expect(policy).toContain(`script-src 'nonce-${a}' 'strict-dynamic'`);
-        expect(policy).toContain("object-src 'none'");
-        expect(policy).toContain("report-uri /api/csp-report");
     });
 
-    it("logs a report without its query string, and ignores junk", async () => {
+    // The guard: this fails when the policy is loosened. Changing what it
+    // expects is a security decision (docs/integrity.md), not a test fix.
+    it("never loosens", () => {
+        const nonce = cspNonce();
+        const policy = directives(strictCsp(nonce));
+        expect(policy.get("script-src")).toEqual([`'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'", "https:"]);
+        expect(policy.get("object-src")).toEqual(["'none'"]);
+        expect(policy.get("base-uri")).toEqual(["'none'"]);
+        expect(policy.get("report-uri")).toEqual(["/api/csp-report"]);
+        expect(policy.get("report-to")).toEqual(["csp"]);
+        for (const loose of ["'unsafe-inline'", "'unsafe-eval'", "*", "data:", "blob:", "http:"]) {
+            expect(policy.get("script-src")).not.toContain(loose);
+        }
+        expect(directives(trustedTypesCsp()).get("require-trusted-types-for")).toEqual(["'script'"]);
+    });
+
+    it("serves both policies on every page, and the nonce to the layout", () => {
+        const response = middleware(new NextRequest("https://polaris.example/chat?x=1"));
+        const header = response.headers.get("content-security-policy-report-only") ?? "";
+        const [script, trusted] = header.split(",").map((part) => part.trim());
+        const nonce = /'nonce-([^']+)'/.exec(script ?? "")?.[1] ?? "";
+        expect(nonce).not.toBe("");
+        expect(script).toBe(strictCsp(nonce));
+        expect(trusted).toBe(trustedTypesCsp());
+        expect(response.headers.get("reporting-endpoints")).toBe('csp="https://polaris.example/api/csp-report"');
+        expect(response.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
+        expect(pagePolicyHeaders(nonce, "https://polaris.example")).toHaveLength(2);
+    });
+});
+
+describe("policy reports", () => {
+    beforeEach(() => {
+        store.value = null;
+    });
+
+    it("keeps what says what to fix, and nothing that identifies anybody", () => {
+        const v = reports.reduce(
+            {
+                directive: "script-src-elem",
+                blocked: "",
+                document: "https://polaris.example/chat/c/01a00787-2111-7fd3-aa02-2c9b9a929418?token=secret",
+                source: "https://polaris.example/_next/static/chunks/a.js?v=secret",
+                line: 66,
+                sample: "var token = 'secret'"
+            },
+            1
+        );
+        expect(v).toMatchObject({ directive: "script-src-elem", blocked: "inline", page: "/chat/c/:id", source: "https://polaris.example/_next/static/chunks/a.js:66", sink: "" });
+        expect(JSON.stringify(v)).not.toContain("secret");
+        const tt = reports.reduce({ directive: "require-trusted-types-for", blocked: "trusted-types-sink", document: "about:srcdoc", sample: "Element innerHTML|<b>secret" }, 1);
+        expect(tt).toMatchObject({ sink: "Element innerHTML", page: "about:srcdoc" });
+        expect(reports.reduce({ directive: "<script>" }, 1)).toBeNull();
+    });
+
+    it("folds repeats into one row and stays bounded", () => {
+        const now = Date.now();
+        const one = reports.reduce({ directive: "script-src", blocked: "eval", document: "https://p.example/home" }, now);
+        expect(one).not.toBeNull();
+        const many = Array.from({ length: reports.MAX_ROWS + 50 }, (_, i) => ({ ...one!, page: `/p${i}`, lastSeen: now - i }));
+        expect(reports.merge([one!, one!], now)).toEqual([{ ...one!, count: 2 }]);
+        expect(reports.merge(many, now)).toHaveLength(reports.MAX_ROWS);
+        expect(reports.merge([{ ...one!, lastSeen: now - 15 * 24 * 3600 * 1000 }], now)).toEqual([]);
+    });
+
+    it("takes both report formats and ignores junk", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-        const report = {
-            "csp-report": {
-                "document-uri": "https://polaris.example/chat?token=secret",
-                "effective-directive": "script-src-elem",
-                "blocked-uri": "inline"
-            }
-        };
-        expect((await POST(new Request("http://x/api/csp-report", { method: "POST", body: JSON.stringify(report) }))).status).toBe(204);
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(String(warn.mock.calls[0]?.[0])).not.toContain("secret");
+        const legacy = { "csp-report": { "document-uri": "https://p.example/a", "effective-directive": "script-src-elem", "blocked-uri": "inline" } };
+        const modern = [{ type: "csp-violation", body: { documentURL: "https://p.example/b", effectiveDirective: "script-src", blockedURL: "eval" } }];
+        for (const body of [legacy, modern]) {
+            expect((await POST(new Request("http://x/api/csp-report", { method: "POST", body: JSON.stringify(body) }))).status).toBe(204);
+        }
         await POST(new Request("http://x/api/csp-report", { method: "POST", body: "not json" }));
-        expect(warn).toHaveBeenCalledTimes(1);
+        await POST(new Request("http://x/api/csp-report", { method: "POST", body: JSON.stringify({ nope: 1 }) }));
+        expect(warn).toHaveBeenCalledTimes(2);
+        const kept = await reports.violations();
+        expect(kept.map((row) => `${row.directive} ${row.blocked} ${row.page}`).sort()).toEqual(["script-src eval /b", "script-src-elem inline /a"]);
         warn.mockRestore();
     });
 });

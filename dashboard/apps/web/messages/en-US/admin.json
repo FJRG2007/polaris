@@ -3448,6 +3448,17 @@
                 "badSecret": "The provider refused these keys. Check the secret and project, then test again.",
                 "unreachable": "The provider couldn't be reached from this server. Nothing was saved; try again shortly."
             }
+        },
+        "scriptPolicy": {
+            "title": "Script policy",
+            "hint": "Which scripts browsers may run on Polaris pages. Reported for now, not enforced: anything it would block is listed here.",
+            "clean": "Nothing would have been blocked in the last 14 days.",
+            "count": "{count, plural, one {One kind of script would have been blocked} other {# kinds of script would have been blocked}} in the last 14 days.",
+            "times": "{count, plural, one {once} other {# times}}",
+            "inline": "Inline script",
+            "eval": "Code built from text",
+            "lastSeen": "Last seen",
+            "more": "and {count} more"
         }
     },
     "uploads": {
