@@ -244,9 +244,26 @@ jobs:
           # `latest` and offered every deployment an update that changed nothing
           # it runs. Matched by exclusion, so a new app package rebuilds the image
           # without anybody remembering to add it here.
+          #
+          # Measured from what `latest` actually serves when that is known. The base
+          # above is the last run that published everything, so after a run that
+          # tagged the dashboard but failed elsewhere (a sidecar, a guard), the next
+          # push rebuilt and re-tested the same web image for nothing - 25 minutes
+          # on the critical path. The image records the commit it was built from
+          # (POLARIS_BUILD_SHA), so a web image already published from an ancestor
+          # with no shipped change since is left as it is.
+          web_shipped="$SHIPPED"
+          WEB_BASE=$(docker buildx imagetools inspect ghcr.io/fjrg2007/polaris-dashboard:latest --format '{{json .Image}}' 2>/dev/null \
+            | jq -r '(if has("config") then . else ([.[]] | first) end) | .config.Env[]? | select(startswith("POLARIS_BUILD_SHA=")) | ltrimstr("POLARIS_BUILD_SHA=")' 2>/dev/null || true)
+          if [ -n "$WEB_BASE" ] && [ "$WEB_BASE" != "$SHA" ] && git cat-file -e "${WEB_BASE}^{commit}" 2>/dev/null \
+             && git merge-base --is-ancestor "$WEB_BASE" "$SHA" && git merge-base --is-ancestor "$BEFORE" "$WEB_BASE"; then
+            echo "The web image is measured from the commit latest was built from, $WEB_BASE."
+            web_shipped="$RUNNER_TEMP/web-shipped.txt"
+            git diff --name-only "$WEB_BASE" "$SHA" | { grep -vE "$NOT_SHIPPED" || true; } > "$web_shipped"
+          fi
           web=false
-          ships '^dashboard/(packages|cli|patches|scripts)/|^dashboard/resources/|^dashboard/docker/(Dockerfile|entrypoint\.sh)|^dashboard/package(-lock)?\.json$|^crates/polaris-core' && web=true
-          grep -E '^dashboard/apps/' "$SHIPPED" | grep -qvE '^dashboard/apps/(extension|site|companion|streamdeck)/' && web=true
+          grep -qE '^dashboard/(packages|cli|patches|scripts)/|^dashboard/resources/|^dashboard/docker/(Dockerfile|entrypoint\.sh)|^dashboard/package(-lock)?\.json$|^crates/polaris-core' "$web_shipped" && web=true
+          grep -E '^dashboard/apps/' "$web_shipped" | grep -qvE '^dashboard/apps/(extension|site|companion|streamdeck)/' && web=true
           out web "$web"
           has '^dashboard/mdns/' && out mdns true || out mdns false
           # Cargo.lock is shared by the whole workspace, so a bump of a crate neither
