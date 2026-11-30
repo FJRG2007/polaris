@@ -382,5 +382,6 @@
     "analytics": {
         "wrongPassword": "That password is not right.",
         "tooManyAttempts": "Too many attempts. Try again in a few minutes."
-    }
+    },
+    "copyRefused": "Copying was blocked. Select the text and use your keyboard's copy shortcut."
 }

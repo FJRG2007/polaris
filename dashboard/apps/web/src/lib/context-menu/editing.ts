@@ -22,6 +22,7 @@
 
 import * as clipboard from "@polaris/ui/clipboard";
 import { desktopBridge } from "@/lib/desktop-bridge";
+import { copyRefusedNotice } from "@/lib/context-menu/target";
 import type { ClipboardContents, ClipboardRead, ClipboardRefusal } from "@polaris/ui/clipboard";
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement;
@@ -30,17 +31,32 @@ export function isTextField(field: Element | null): field is TextField {
     return !!field && (field.tagName === "INPUT" || field.tagName === "TEXTAREA");
 }
 
-/** Puts text on the clipboard; false when every way was refused. */
+/**
+ * Puts text on the clipboard; false when every way was refused, for the caller
+ * to say so. The dashboard's one way to copy (a guard test holds every file to
+ * it): `@polaris/ui/clipboard`'s `copyText`, which also works on plain http,
+ * then the desktop app's own clipboard.
+ */
 export async function copyText(text: string): Promise<boolean> {
-    try {
-        await navigator.clipboard.writeText(text);
-        return true;
-    } catch {
-        // Refused here: the desktop app's own clipboard, then the selection.
-    }
+    if (await clipboard.copyText(text)) return true;
     const editing = desktopBridge()?.editing;
-    if (editing && (await editing.writeClipboard(text).catch(() => false))) return true;
-    return command("copy");
+    return !!editing && (await editing.writeClipboard(text).catch(() => false));
+}
+
+/**
+ * `copyText` for a copy button with no failure message of its own: a refused
+ * copy is said on the app shell's toasts instead of passing in silence. Outside
+ * the shell (a public page), the caller says it.
+ */
+export async function copyTextOrSay(text: string): Promise<boolean> {
+    const copied = await copyText(text);
+    if (!copied) copyRefusedNotice();
+    return copied;
+}
+
+/** `copyText` for a caller whose failure path is a `catch`: rejects when nothing was copied. */
+export async function copyTextOrThrow(text: string): Promise<void> {
+    if (!(await copyText(text))) throw new Error("The browser refused to copy.");
 }
 
 export type { ClipboardContents, ClipboardRead, ClipboardRefusal } from "@polaris/ui/clipboard";

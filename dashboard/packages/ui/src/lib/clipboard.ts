@@ -6,8 +6,76 @@
  * what a paste event would carry - the text, HTML and pictures - and says why
  * when it cannot, so the menu can name the keys that always work instead of
  * doing nothing. Shared by the dashboard's menus and the document editor, which
- * cannot import the dashboard. Browser-only; nothing here touches the page.
+ * cannot import the dashboard. Browser-only.
+ *
+ * Writing goes through `copyText` too: `navigator.clipboard` exists only in a
+ * secure context, and Polaris is routinely opened over plain http on a LAN
+ * address, where calling it straight throws and the copy fails without a word.
  */
+
+/**
+ * Puts text on the clipboard; false when the browser refused every way.
+ *
+ * The clipboard API first. Where there is none (a plain-http address) or it
+ * refused (the document is not focused), a hidden text area holding the text is
+ * selected and copied with `execCommand("copy")`, which works on any page
+ * inside a click or key press. The focus and the selection the person had are
+ * put back afterwards. Never throws: the caller says the copy failed.
+ */
+export async function copyText(text: string): Promise<boolean> {
+    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (typeof clipboard?.writeText === "function") {
+        try {
+            await clipboard.writeText(text);
+            return true;
+        } catch {
+            // Refused; the text area below may still be allowed.
+        }
+    }
+    return copyThroughSelection(text);
+}
+
+/**
+ * `copyText` for a caller whose failure path is a `catch`: rejects with an
+ * error when nothing was copied, the same contract as
+ * `navigator.clipboard.writeText`, without its absence on plain http.
+ */
+export async function copyTextOrThrow(text: string): Promise<void> {
+    if (!(await copyText(text))) throw new Error("The browser refused to copy.");
+}
+
+function copyThroughSelection(text: string): boolean {
+    if (typeof document === "undefined" || !document.body) return false;
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const selection = document.getSelection();
+    const ranges = selection ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index)) : [];
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.setAttribute("aria-hidden", "true");
+    area.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none";
+    // Inside an open modal dialog, the dialog is the only part of the page that
+    // can take focus, so the text area goes there.
+    const host = focused?.closest("dialog,[role='dialog']") ?? document.body;
+    host.appendChild(area);
+    let copied = false;
+    try {
+        area.focus({ preventScroll: true });
+        area.select();
+        area.setSelectionRange(0, text.length);
+        copied = document.execCommand("copy");
+    } catch {
+        copied = false;
+    } finally {
+        area.remove();
+        focused?.focus({ preventScroll: true });
+        if (selection && ranges.length > 0) {
+            selection.removeAllRanges();
+            for (const range of ranges) selection.addRange(range);
+        }
+    }
+    return copied;
+}
 
 /** What is on the clipboard: the text, HTML when there is some, and pictures. */
 export interface ClipboardContents {

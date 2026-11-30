@@ -200,7 +200,11 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         contextMenu.setContextMenuNotice((title) => live.current.toast.show({ title }));
-        return () => contextMenu.setContextMenuNotice(null);
+        contextMenu.setCopyRefusedNotice(() => live.current.toast.show({ title: live.current.t("selectionMenu.copyFailed") }));
+        return () => {
+            contextMenu.setContextMenuNotice(null);
+            contextMenu.setCopyRefusedNotice(null);
+        };
     }, []);
 
     const copy = useCallback(async (text: string) => {

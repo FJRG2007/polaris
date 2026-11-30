@@ -34,15 +34,28 @@ browser console read `TypeError: crypto.randomUUID is not a function`.
   excepted: its pages are always a secure context), `packages/pptx` and
   `packages/genoffice-slides` goes through it; the outbox and router copies now
   call it too.
+- Copy buttons had the same cause: `navigator.clipboard` is missing on plain
+  http, so every copy failed without a word (or showed a check mark for a copy
+  that never happened). `copyText()` in `dashboard/packages/ui/src/lib/clipboard.ts`
+  uses the clipboard API when it is there and a hidden text area with
+  `execCommand("copy")` otherwise, and returns whether it copied. The dashboard
+  wraps it in `dashboard/apps/web/src/lib/context-menu/editing.ts`
+  (`copyText`, plus the desktop app's clipboard; `copyTextOrSay`, which says a
+  refused copy on the app shell's toasts). Every direct
+  `navigator.clipboard.writeText` call goes through them, a check mark shows only
+  after a real copy, and the public pages (`/p`, `/s`, `/tr`, `/oauth/enroll`)
+  say a refused copy next to the button.
 
 ## Verified
 
 - `dashboard/packages/core/test/random-uuid.test.ts`: on a stubbed insecure page
   (no `randomUUID`) the helper returns valid version 4 UUIDs and 5000 of them
   never repeat; with `randomUUID` present it is used.
-- `dashboard/apps/web/test/platform/secure-context-uuid.test.ts` (guard): fails
+- `dashboard/apps/web/test/platform/secure-context.test.ts` (guard): fails
   if any scanned source file calls `crypto.randomUUID` itself. Checked to fail
-  with one converted file reverted.
+  with one converted file reverted. Its second half fails on any direct
+  `navigator.clipboard.writeText` call; it found two multi-line calls the
+  conversion had missed.
 - Not exercised here: a browser on a real plain-http LAN address. The Polar Code
   end-to-end workflow runs its browser on 127.0.0.1, so it does not cover this.
 
