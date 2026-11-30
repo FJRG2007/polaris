@@ -1260,13 +1260,12 @@ jobs:
   # run red (`held-back`), so the next one measures from the last run that
   # published everything.
   tag:
-    needs: [changes, dashboard-checks, dashboard-ci, web, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest]
+    needs: [changes, dashboard-checks, dashboard-ci, web, tunnel-manifest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      # 'true' when the suites covering that image passed or had nothing to cover.
-      CHECKS_OK: ${{ needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped' }}
+      # 'true' when the suites covering the dashboard passed or had nothing to cover.
       WEB_OK: ${{ (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') }}
     steps:
       - uses: docker/setup-buildx-action@v4
@@ -1286,9 +1285,11 @@ jobs:
           sparse-checkout-cone-mode: false
       # The dashboard names its tunnel daemon as `latest-service-tunnel-<version>`,
       # so it is tagged only when that tag is in the registry: published by this
-      # run, or by an earlier one when this push did not touch the daemon. Skipped
-      # is not success - tunnel-manifest is skipped too when the build or the Rust
-      # suites failed. Held back, the job still tags the other images, then fails.
+      # run, or by an earlier one. That is the whole dependency. A tunnel-manifest
+      # that failed here (its suites, or a changed daemon under a version already
+      # published) leaves the daemon hosts already pull in place and is red in its
+      # own job; it no longer holds the dashboard back with it. A new version that
+      # never got published is missing from the registry, and that still holds it.
       - name: Check the tunnel daemon the dashboard names
         id: tunnel
         if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' }}
@@ -1298,12 +1299,11 @@ jobs:
           TUNNEL: ghcr.io/fjrg2007/polaris-dashboard:latest-service-tunnel-${{ needs.changes.outputs.tunnel_version }}
         run: |
           ready=true
-          if [ "$MANIFEST" != success ] && { [ "$MANIFEST" != skipped ] || [ "$CHANGED" = true ]; }; then
-            echo "::error::the tunnel daemon was not published ($MANIFEST) - the dashboard is not tagged"
-            ready=false
-          elif ! docker buildx imagetools inspect "$TUNNEL" >/dev/null; then
+          if ! docker buildx imagetools inspect "$TUNNEL" >/dev/null; then
             echo "::error::$TUNNEL is not in the registry - the dashboard is not tagged"
             ready=false
+          elif [ "$MANIFEST" != success ] && { [ "$MANIFEST" != skipped ] || [ "$CHANGED" = true ]; }; then
+            echo "::warning::the tunnel daemon of this commit was not published ($MANIFEST, see tunnel-manifest); the dashboard names $TUNNEL, which every host can already pull, so it ships"
           fi
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
       # Before the dashboard: a `latest` that names bundles nobody tagged would
@@ -1320,6 +1320,36 @@ jobs:
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-dashboard:latest \
             ghcr.io/fjrg2007/polaris-dashboard@${{ needs.web.outputs.digest }}
+      - name: Report a dashboard held back for its tunnel daemon
+        if: ${{ steps.tunnel.outputs.ready == 'false' }}
+        run: exit 1
+
+  # Every other image, each on its own result. Split from `tag` so neither waits
+  # for the other: the dashboard used to wait for the vision and face workers'
+  # multi-arch builds, and a red guard or bridge build turned the dashboard's own
+  # tag job red. The job keeps a name the update card does not read
+  # (WEB_IMAGE_CHECKS in update-service.ts matches `tag` alone), so a failure here
+  # never tells a deployment its dashboard update is broken.
+  tag-services:
+    name: tag services
+    needs: [changes, dashboard-checks, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # 'true' when the checks covering the edge guard (it bundles @polaris/core) passed or had nothing to cover.
+      CHECKS_OK: ${{ needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped' }}
+    steps:
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: ${{ env.BUILDKITD_CONFIG }}
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+          cleanup: false
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Tag the edge guard
         if: ${{ env.PUBLISH == 'true' && needs.guard.result == 'success' && env.CHECKS_OK == 'true' }}
         run: |
@@ -1368,9 +1398,6 @@ jobs:
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-face:latest \
             ghcr.io/fjrg2007/polaris-face@${{ needs.face.outputs.digest }}
-      - name: Report a dashboard held back for its tunnel daemon
-        if: ${{ steps.tunnel.outputs.ready == 'false' }}
-        run: exit 1
 
   # An image that built but was held back for its suites turns the run red here,
   # in a job of its own rather than inside `tag`: `tag` still names every other
