@@ -281,7 +281,8 @@
             },
             "next": "Después, cambia tu contraseña y, si estaban guardadas en ese dispositivo, las contraseñas de tu caja fuerte.",
             "changePassword": "Cambiar contraseña",
-            "close": "Cerrar"
+            "close": "Cerrar",
+            "rotateKeys": "Rotar mis claves"
         }
     },
     "stepUp": {
@@ -710,5 +711,32 @@
         "kitCreated": "Creado: {date}",
         "kitInstructions": "Guarda esta hoja en un lugar seguro. En un dispositivo nuevo, inicia sesión, abre Cuenta > Seguridad y escribe este código para recuperar tus chats cifrados. Quien tenga este código y tu acceso puede leerlos.",
         "qrLabel": "Código de recuperación en QR"
+    },
+    "keyRotation": {
+        "title": "Claves de cifrado",
+        "description": "Tus chats cifrados y tu Drive se abren con una clave que solo tienen tus dispositivos. Cámbiala si se pierde un dispositivo que la tenía o lo usa otra persona. Tu historial sigue legible.",
+        "recommended": "Se ha informado de un dispositivo perdido o comprometido. Cambia tu clave ahora para que no pueda leer nada nuevo.",
+        "statusRecommended": "Recomendado",
+        "rotate": "Rotar mis claves",
+        "dialogTitle": "Rotar tus claves de cifrado",
+        "dialogIntro": "Se crea una clave nueva en este dispositivo. Todo lo que envíes o guardes a partir de ahora se sella con ella, y un dispositivo que solo tenga la antigua no podrá leerlo. Tus chats y archivos anteriores siguen legibles aquí.",
+        "dialogOthers": "Tus otros dispositivos pedirán desbloquearse de nuevo con tu contraseña, una llave de acceso, un código QR desde este dispositivo o tu kit de recuperación.",
+        "password": "Tu contraseña",
+        "passwordHint": "Necesaria para que tu contraseña siga abriendo tu clave nueva.",
+        "confirm": "Rotar claves",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "working": "Rotando...",
+        "done": "Hecho. Tu cuenta usa una clave nueva.",
+        "newKit": "Tu kit de recuperación antiguo solo abre la clave antigua. Crea uno nuevo ahora.",
+        "createKit": "Crear un kit nuevo",
+        "errors": {
+            "no-key": "Este dispositivo no tiene tu clave actual. Rota desde un dispositivo que abra tus chats cifrados.",
+            "password-needed": "Escribe tu contraseña para continuar.",
+            "wrong-password": "Esa contraseña no es correcta.",
+            "drive-locked": "Tu Drive cifrado no se pudo abrir en este dispositivo, así que su clave no puede pasar a la nueva. Inténtalo desde un dispositivo donde Drive se abra.",
+            "busy": "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+            "failed": "La rotación no terminó. Vuelve a intentarlo; sigue donde se quedó y tu clave actual funciona mientras tanto."
+        }
     }
 }

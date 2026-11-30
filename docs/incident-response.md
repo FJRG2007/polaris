@@ -53,8 +53,12 @@ now on is sealed to it.
    whoever has the device and saw the password can sign back in.
 3. **Owner**: if the vault was open on it, change the passwords stored there,
    most important first.
-4. **Owner**: Account > Security, recovery kit: **create a new one** if the
-   printed kit was kept with the device.
+4. **Owner**: Account > Security, **Rotate my keys** (the lost-device screen
+   links to it, and Security marks it as recommended). The account key behind
+   encrypted chats and Drive is replaced; the old one stays sealed inside the
+   new, so history stays readable, and what is sealed from then on is out of
+   the lost device's reach. Then create the new recovery kit it offers: the old
+   kit opens only the old key.
 5. **Owner, if no other device is at hand**: sign in on a new device with the
    password, passkey or recovery kit, then do step 1 from there.
 6. **Administrator, if the owner cannot sign in at all**: Admin > Users > the
@@ -69,10 +73,11 @@ on that session only. A stolen device that is still signed in therefore cannot
 use these moves against its owner without the second factor. Passkeys are not
 yet accepted as that proof.
 
-Limits, stated on the screen too: what the device already opened stays
-readable on it, and the account key it holds is not replaced (VULN-0058), so a
-later copy of the server's data plus that device's key would still open the
-owner's future chat history and Drive key.
+Limits: what the device already opened stays readable on it, and until the
+owner rotates (step 4) the account key it holds still opens what is sealed for
+the account. After the rotation, a conversation's current epoch stays under
+the old key until that conversation's next commit, which the retired devices
+force at its next send (VULN-0058).
 
 ## Playbook 2: an account is taken over
 
