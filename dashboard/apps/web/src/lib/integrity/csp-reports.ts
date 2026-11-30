@@ -57,7 +57,7 @@ export function bareAddress(value: string | undefined, page = false): string {
             .split("/")
             .map((segment) => (ID_SEGMENT.test(segment) ? ":id" : segment))
             .join("/");
-        if (url.protocol !== "http:" && url.protocol !== "https:") return url.protocol + (url.protocol === "about:" ? url.pathname : "");
+        if (url.protocol !== "http:" && url.protocol !== "https:") return (url.protocol + (url.protocol === "about:" ? url.pathname : "")).slice(0, 64);
         return (page ? path : `${url.origin}${path}`).slice(0, 512);
     } catch {
         return value.slice(0, 32);
@@ -80,7 +80,7 @@ export function reduce(report: Incoming, now: number): Violation | null {
     const trusted = directive === "require-trusted-types-for";
     const rawBlocked = (report.blocked ?? "").trim();
     const blocked = rawBlocked === "" ? "inline" : /^(inline|eval|wasm-eval|trusted-types-[a-z-]+)$/.test(rawBlocked) ? rawBlocked : bareAddress(rawBlocked);
-    const source = report.source ? `${bareAddress(report.source)}${report.line ? `:${report.line}` : ""}` : "";
+    const source = report.source ? `${bareAddress(report.source)}${report.line ? `:${report.line}` : ""}`.slice(0, 512) : "";
     // A sample is the first characters of the script or the markup: only a
     // sink's name, which comes before the "|", is kept.
     const sink = trusted && report.sample ? (report.sample.split("|")[0] ?? "").trim().slice(0, 64) : "";
@@ -110,8 +110,13 @@ export function merge(rows: readonly Violation[], now: number): Violation[] {
 function parseStored(value: string | null): Violation[] {
     if (!value) return [];
     try {
-        const parsed = z.array(rowSchema).max(MAX_ROWS * 2).safeParse(JSON.parse(value));
-        return parsed.success ? parsed.data : [];
+        const parsed = z.array(z.unknown()).safeParse(JSON.parse(value));
+        if (!parsed.success) return [];
+        // Row by row: one row that no longer fits must not take the rest with it.
+        return parsed.data.slice(0, MAX_ROWS * 2).flatMap((row) => {
+            const valid = rowSchema.safeParse(row);
+            return valid.success ? [valid.data] : [];
+        });
     } catch {
         return [];
     }

@@ -27,7 +27,11 @@ let minuteSeen = 0;
 let count = 0;
 const perAddress = new Map<string, number>();
 
-const field = z.string().max(2_048).optional();
+/** Cut, not refused: a long page address is still a report worth keeping. */
+const field = z
+    .string()
+    .transform((value) => value.slice(0, 2_048))
+    .optional();
 const line = z.number().int().min(0).max(10_000_000).optional();
 const legacySchema = z.object({
     "csp-report": z.object({

@@ -59,6 +59,9 @@ describe("strict script policy", () => {
         expect(response.headers.get("reporting-endpoints")).toBe('csp="https://polaris.example/api/csp-report"');
         expect(response.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
         expect(pagePolicyHeaders(nonce, "https://polaris.example")).toHaveLength(2);
+        // Report-only until docs/integrity.md says otherwise: nothing here may enforce.
+        expect(response.headers.get("content-security-policy")).toBeNull();
+        expect(pagePolicyHeaders(nonce, "https://polaris.example").map(([name]) => name.toLowerCase())).not.toContain("content-security-policy");
     });
 });
 
@@ -94,6 +97,20 @@ describe("policy reports", () => {
         expect(reports.merge([one!, one!], now)).toEqual([{ ...one!, count: 2 }]);
         expect(reports.merge(many, now)).toHaveLength(reports.MAX_ROWS);
         expect(reports.merge([{ ...one!, lastSeen: now - 15 * 24 * 3600 * 1000 }], now)).toEqual([]);
+    });
+
+    it("keeps every field inside what the store accepts, and one bad stored row costs only itself", async () => {
+        const long = reports.reduce(
+            { directive: "frame-src", blocked: `about:${"a".repeat(3_000)}`, document: `about:${"b".repeat(3_000)}`, source: `https://p.example/${"c".repeat(600)}`, line: 9_999_999 },
+            Date.now()
+        );
+        expect(long).not.toBeNull();
+        expect(long!.blocked.length).toBeLessThanOrEqual(512);
+        expect(long!.page.length).toBeLessThanOrEqual(512);
+        expect(long!.source.length).toBeLessThanOrEqual(512);
+        const good = reports.reduce({ directive: "script-src", blocked: "eval", document: "https://p.example/home" }, Date.now())!;
+        store.value = JSON.stringify([good, { ...good, page: "x".repeat(600) }]);
+        expect(await reports.violations()).toEqual([good]);
     });
 
     it("takes both report formats and ignores junk", async () => {
