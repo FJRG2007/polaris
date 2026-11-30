@@ -30,6 +30,7 @@ import { signInWithOpaque } from "@polaris/auth";
 import { keysBody, signInBody } from "./schemas";
 import type { KeysBody } from "./schemas";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { stepUpGranted } from "@/lib/step-up-grant";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const PER_ACCOUNT = 10;
@@ -343,6 +344,11 @@ export async function handleKeys(request: Request): Promise<Response> {
             case "rotate-start": {
                 const refusal = await limited([[`e2ee-rotate:${user.id}`, PER_ACCOUNT]]);
                 if (refusal) return refusal;
+                // A stolen device that holds the key could otherwise rotate it to one only it
+                // keeps and leave its owner's other devices behind: the same "confirm it is you
+                // first" as every other device move (Account > Sessions). The commit needs no
+                // second proof - it only finishes a start that had one.
+                if (!(await stepUpGranted(user.id, user.sessionId, "device-security"))) return json({ error: "step-up" }, 403);
                 const result = await rotation.startRotation(user.id, {
                     fromVersion: body.fromVersion,
                     toVersion: body.toVersion,

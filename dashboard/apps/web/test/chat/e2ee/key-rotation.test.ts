@@ -122,6 +122,8 @@ let counter = 0;
 /** Ops whose answer is lost after the server acted (the browser sees a failure). */
 let loseAnswerOf: string | null = null;
 let wrongPassword = false;
+/** The route's "confirm it is you first" answer (`handleKeys`, rotate-start). */
+let stepUpOwed = false;
 
 function currentKey() {
     const row = db.keys.get(userId)!;
@@ -145,6 +147,7 @@ async function keysRoute(body: Record<string, unknown>): Promise<Response> {
             return reply({ passwordLock: row ? { akVersion: row.akVersion, envelope: text(row.envelope as Uint8Array) } : null });
         }
         case "rotate-start": {
+            if (stepUpOwed) return reply({ error: "step-up" }, 403);
             const drive = body.drive as Record<string, string | number> | undefined;
             const result = await rotation.startRotation(userId, {
                 fromVersion: body.fromVersion as number,
@@ -248,6 +251,7 @@ beforeEach(async () => {
     appended = [];
     loseAnswerOf = null;
     wrongPassword = false;
+    stepUpOwed = false;
     passwordSecret = new Uint8Array(32).fill(3);
     keyLogFake = await FakeKeyLog.create();
     counter++;
@@ -277,6 +281,19 @@ describe("rotating the account key", () => {
         expect(previous[0]!.accountKey).toEqual(first);
         // The next slot is gone once the lock holds the new key.
         expect(await deviceLock.openDeviceLock(client.deviceStore(), client.nextGenerationSlot(userId))).toBeNull();
+    });
+
+    it("hands a start the server wants confirmed back to the screen, and resumes once it is", async () => {
+        await accountOnFirstKey();
+        stepUpOwed = true;
+        expect(await rotationClient.rotateAccountKey()).toBe("step-up");
+        expect(currentKey().akVersion).toBe(1);
+        expect(db.rotations.size).toBe(0);
+        expect((await heldOnThisBrowser())?.akVersion).toBe(1);
+
+        stepUpOwed = false;
+        expect(await rotationClient.rotateAccountKey()).toBe("rotated");
+        expect(currentKey().akVersion).toBe(2);
     });
 
     it("lets the old generation open nothing of the new one", async () => {
