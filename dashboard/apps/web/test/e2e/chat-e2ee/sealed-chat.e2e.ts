@@ -256,9 +256,15 @@ describe("sealed chat between two browsers", () => {
         it(`7${where === "sealed" ? "a" : "b"}. a sealed ${where === "sealed" ? "direct message" : "group"} carries text, files, voice and every message action`, async () => {
             const javier = await as("javier");
             const demo = await as("demo");
-            const cases = new content.Cases();
             const channel = seed.channels[where];
             const kind = where === "sealed" ? "dm" : "group";
+            const cases = new content.Cases(async (name) => {
+                const file = name.replace(/[^a-z0-9]+/gi, "-").slice(0, 50);
+                for (const [who, page] of [["javier", javier], ["demo", demo]] as const) {
+                    await page.screenshot({ path: join(ARTIFACTS, `case-${kind}-${file}-${who}.png`) }).catch(() => {});
+                    await page.keyboard.press("Escape").catch(() => {});
+                }
+            });
             const t = (name: string) => session.tag(`t7-${kind}-${name}`);
             /** Text a later look has to find again. */
             const texts: { name: string; tag: string }[] = [];
@@ -357,19 +363,23 @@ describe("sealed chat between two browsers", () => {
                 texts.push({ name: "mention", tag: body });
             });
 
-            await cases.run("thread reply: the other side reads it in the thread", async () => {
-                const reply = t("thread");
-                const open = await content.hoverButton(javier, quoted, session.text("messageList.replyInAThread"));
-                if ((await open.count()) === 0) throw new Error("no Reply in a thread on this conversation");
-                await open.click();
-                const box = javier.locator('[contenteditable="true"]').last();
-                await box.waitFor({ state: "visible", timeout: 15_000 });
-                await box.click();
-                await javier.keyboard.type(reply);
-                await javier.keyboard.press("Enter");
-                await (await content.hoverButton(demo, quoted, session.text("messageList.replyInAThread"))).click();
-                await demo.getByText(reply).first().waitFor({ state: "visible", timeout: 30_000 });
-                for (const page of [javier, demo]) await page.keyboard.press("Escape");
+            // Threads are off in direct messages and groups unless an administrator turns them on
+            // (`chat.directThreads`, lib/chat/dm-threads.ts; the server refuses with errors.directThreadsOff),
+            // and this install never did: the hover bar offers no thread to start, on either side.
+            await cases.run("thread reply: not offered in a direct message or group (off by default)", async () => {
+                for (const page of [javier, demo]) {
+                    const reply = await content.hoverButton(page, quoted, session.text("messageList.reply"));
+                    await reply.waitFor({ state: "visible", timeout: 10_000 });
+                    const thread = session.rowWith(page, quoted).last().getByRole("button", { name: session.text("messageList.replyInAThread"), exact: true });
+                    expect(await thread.count(), "Reply in a thread offered where threads are off").toBe(0);
+                    await session.rowWith(page, quoted).last().getByRole("button", { name: session.text("messageList.moreForThisMessage"), exact: true }).click();
+                    const menu = page.getByRole("menu").last();
+                    await menu.waitFor({ state: "visible", timeout: 10_000 });
+                    expect(await menu.getByRole("menuitem", { name: session.text("messageMenu.replyInAThread"), exact: true }).count(), "the message menu offers a thread").toBe(0);
+                    await page.keyboard.press("Escape");
+                    await menu.waitFor({ state: "hidden", timeout: 10_000 });
+                    await page.mouse.move(0, 0);
+                }
             });
 
             await cases.run("link: received as a link", async () => {
@@ -386,10 +396,17 @@ describe("sealed chat between two browsers", () => {
                 const after = t("after-edit");
                 await session.send(javier, before);
                 await session.seen(demo, before, 30_000);
-                await content.messageMenu(javier, before, session.text("messageMenu.edit"));
-                await javier.keyboard.press("Control+A");
+                // The hover bar's own menu (More for this message): Edit puts the words back in the composer.
+                await content.messageMenu(javier, before, session.text("messageList.edit"));
+                const editing = javier.getByText(session.text("composer.editingAMessage"), { exact: false }).first();
+                await editing.waitFor({ state: "visible", timeout: 10_000 });
+                // The composer takes the cursor once the menu has let go of it; a person types after that.
+                const editor = session.composer(javier);
+                await expect.poll(() => editor.evaluate((node) => node.contains(document.activeElement)), { timeout: 10_000 }).toBe(true);
+                await javier.keyboard.press("ControlOrMeta+A");
                 await javier.keyboard.type(after);
                 await javier.keyboard.press("Enter");
+                await editing.waitFor({ state: "hidden", timeout: 15_000 });
                 await session.seen(demo, after, 30_000);
                 await expect.poll(() => session.rowWith(demo, before).count(), { timeout: 15_000 }).toBe(0);
                 texts.push({ name: "edit", tag: after });
@@ -399,28 +416,33 @@ describe("sealed chat between two browsers", () => {
                 const body = t("delete");
                 await session.send(javier, body);
                 await session.seen(demo, body, 30_000);
-                await content.messageMenu(javier, body, session.text("messageMenu.delete"));
+                await content.messageMenu(javier, body, session.text("messageList.delete"));
                 await javier.getByRole("dialog").getByRole("button", { name: session.text("deleteMessage.delete"), exact: true }).click();
                 await expect.poll(() => session.rowWith(demo, body).count(), { timeout: 30_000 }).toBe(0);
+                await expect.poll(() => session.rowWith(javier, body).count(), { timeout: 15_000 }).toBe(0);
             });
 
+            // Forward is on the message's full menu (right click), not the hover bar's short one.
+            // Into the sealed group, the one target whose name is its own (a group of two is drawn
+            // with the other person's name, so "Demo" names three conversations here).
             await cases.run("forward: arrives in the other conversation, readable", async () => {
-                const target = where === "sealed" ? seed.channels.sealedGroup : seed.channels.sealed;
-                const name = where === "sealed" ? "Sealed group" : "Demo";
-                await content.messageMenu(javier, quoted, session.text("messageMenu.forward"));
+                const target = seed.channels.sealedGroup;
+                const name = "Sealed group";
+                if (target !== channel) await session.openChat(demo, target);
+                const before = await session.rowWith(demo, quoted).count();
+                await content.contextMenu(javier, quoted, session.text("messageMenu.forward"));
                 const dialog = javier.getByRole("dialog");
                 await dialog.getByPlaceholder(session.text("forward.findAPersonAGroup")).fill(name);
                 await dialog.getByRole("button", { name, exact: false }).first().click();
                 await dialog.getByRole("button", { name: /^Forward/ }).last().click();
                 await dialog.waitFor({ state: "hidden", timeout: 15_000 });
-                await session.openChat(demo, target);
-                await session.seen(demo, quoted, 30_000);
-                await session.openChat(demo, channel);
+                await expect.poll(() => session.rowWith(demo, quoted).count(), { timeout: 30_000 }).toBeGreaterThan(before);
+                if (target !== channel) await session.openChat(demo, channel);
             });
 
             await cases.run("view once with an image: sent, and the other side is told where it opens", async () => {
                 const image = content.png(`once-${kind}.png`);
-                const notice = session.text("viewOnce.opensOnPhone");
+                const notice = session.text("viewOnce.openOnPhone");
                 const before = await session.rowWith(demo, notice).count();
                 await content.drop(javier, [image]);
                 await javier.waitForTimeout(1_000);
@@ -452,7 +474,7 @@ describe("sealed chat between two browsers", () => {
                     const theirs = late.locator('li[id^="message-"]').filter({ has: late.getByRole("button", { name: session.text("voiceNote.playThisMessage") }) }).last();
                     await expect.poll(() => content.blobHashes(theirs), { timeout: LATE_BUDGET_MS }).toContain(voiceHash);
                 });
-            expect(await session.emptyBubbles(late, [...texts.map((item) => item.tag), ...filed.map((item) => item.tag), STRINGS.waiting, STRINGS.sealingOn, session.text("viewOnce.opensOnPhone")]).then((rows) => rows.filter((row) => row.trim() === "")), "empty bubbles on the late device").toEqual([]);
+            expect(await session.emptyBubbles(late, [...texts.map((item) => item.tag), ...filed.map((item) => item.tag), STRINGS.waiting, STRINGS.sealingOn, session.text("viewOnce.opensOnPhone"), session.text("viewOnce.openOnPhone")]).then((rows) => rows.filter((row) => row.trim() === "")), "empty bubbles on the late device").toEqual([]);
 
             report(`### Sealed ${kind}: ${cases.results.length - cases.failed.length} of ${cases.results.length} cases passed`);
             report(`| case | result |\n| --- | --- |`);

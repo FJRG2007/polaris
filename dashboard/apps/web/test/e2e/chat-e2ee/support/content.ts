@@ -137,13 +137,18 @@ export async function drop(page: Page, files: readonly Fixture[]): Promise<void>
     );
 }
 
-/** SHA-256 of every blob a part of the page shows or links to (img, video, audio, source, a). */
+/**
+ * SHA-256 of every blob a part of the page shows or links to (img, video,
+ * audio, source, a), and of the video a still's play button opens
+ * (`data-video-src` in components/video-preview.tsx: a video in a list is
+ * fetched only when somebody presses play, so it has no element of its own).
+ */
 export async function blobHashes(scope: Locator): Promise<string[]> {
     return scope.evaluateAll(async (elements) => {
         const urls = new Set<string>();
         for (const element of elements)
-            for (const node of [element, ...element.querySelectorAll("img, video, audio, source, a, [data-src]")]) {
-                for (const name of ["src", "href", "data-src", "poster"]) {
+            for (const node of [element, ...element.querySelectorAll("img, video, audio, source, a, [data-src], [data-video-src]")]) {
+                for (const name of ["src", "href", "data-src", "data-video-src", "poster"]) {
                     const value = node.getAttribute(name);
                     if (value?.startsWith("blob:")) urls.add(value);
                 }
@@ -186,7 +191,11 @@ export async function expectFiles(page: Page, tag: string, files: readonly Fixtu
         const link = row.getByText(file.name, { exact: false }).first();
         if ((await link.count()) === 0) continue;
         const download = await Promise.all([page.waitForEvent("download", { timeout: 10_000 }), link.click()]).then(([d]) => d).catch(() => null);
-        if (!download) continue;
+        // A name that opens a viewer instead of downloading leaves it over the conversation: closed, as a person would.
+        if (!download) {
+            await page.keyboard.press("Escape");
+            continue;
+        }
         const path = await download.path();
         const { readFileSync } = await import("node:fs");
         if (path && createHash("sha256").update(readFileSync(path)).digest("hex") === file.sha256) missing = missing.filter((m) => m !== file);
@@ -203,6 +212,14 @@ export async function messageMenu(page: Page, tag: string, item: string): Promis
     await page.getByRole("menuitem", { name: item, exact: true }).first().click();
 }
 
+/** Open the message's full menu (a right click on it, `message-menu.tsx`) and pick `item`. */
+export async function contextMenu(page: Page, tag: string, item: string): Promise<void> {
+    const row = rowWith(page, tag).last();
+    await row.scrollIntoViewIfNeeded();
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: item, exact: true }).first().click();
+}
+
 /** A button on the message's hover bar (Reply, Reply in a thread, React with ...). */
 export async function hoverButton(page: Page, tag: string, name: string): Promise<Locator> {
     const row = rowWith(page, tag).last();
@@ -216,9 +233,15 @@ export interface CaseResult {
     readonly why?: string;
 }
 
-/** Runs each case on its own, so one failure is recorded and the rest still run. */
+/**
+ * Runs each case on its own, so one failure is recorded and the rest still run.
+ * `onFailure` is called after a case fails (a screenshot, then whatever it left
+ * open closed), so the next case starts from a screen a person could use.
+ */
 export class Cases {
     readonly results: CaseResult[] = [];
+
+    constructor(private readonly onFailure?: (name: string) => Promise<void>) {}
 
     async run(name: string, body: () => Promise<void>): Promise<boolean> {
         try {
@@ -226,8 +249,11 @@ export class Cases {
             this.results.push({ name, ok: true });
             return true;
         } catch (caught) {
-            const why = (caught instanceof Error ? caught.message : String(caught)).split("\n")[0]!.slice(0, 240);
+            // The first line says what failed; Playwright's call log under it says why (what covered the element, for one).
+            const lines = (caught instanceof Error ? caught.message : String(caught)).split("\n").map((line) => line.trim()).filter(Boolean);
+            const why = lines.slice(0, 6).join(" / ").replaceAll("|", "/").slice(0, 600);
             this.results.push({ name, ok: false, why });
+            await this.onFailure?.(name).catch(() => {});
             return false;
         }
     }
