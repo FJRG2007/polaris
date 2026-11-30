@@ -14,7 +14,7 @@ import * as keys from "@/lib/chat/e2ee/account-key-client";
 import { useCallback, useEffect, useId, useState } from "react";
 import * as rotation from "@/lib/chat/e2ee/key-rotation-client";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType, useResetOnOpen } from "@polaris/ui";
 
 /** Asks the recovery kit card to make a new kit (`chat-recovery-card.tsx`). */
 export const NEW_KIT_EVENT = "polaris:recovery-kit-create";
@@ -48,13 +48,18 @@ export function KeyRotationCard() {
         void load();
     }, [load]);
 
-    const show = (next: boolean) => {
-        setOpen(next);
-        if (next) return;
-        // A typed password never outlives the dialog.
+    const clear = () => {
         setPassword("");
         setError(null);
         setRotated(false);
+    };
+    // The dialog opens empty every time.
+    useResetOnOpen(open, clear);
+
+    const show = (next: boolean) => {
+        setOpen(next);
+        // A typed password never outlives the dialog.
+        if (!next) clear();
     };
 
     const rotate = async () => {
