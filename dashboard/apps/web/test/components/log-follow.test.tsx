@@ -71,6 +71,34 @@ describe("a log that is still being written", () => {
         expect(element.scrollTop).toBe(HEIGHT);
     });
 
+    it("holds still while the reader has the scrollbar thumb, and catches up on release", () => {
+        const { container, rerender } = render(<LogViewer log="first line" />, { wrapper: MessagesWrapper });
+        const element = scroller(container);
+        element.scrollTop = BOTTOM;
+        fireEvent.scroll(element);
+
+        // A press on the scrollbar lands on the scrolling element itself.
+        fireEvent.pointerDown(element);
+        rerender(<LogViewer log={"first line\nsecond line"} />);
+        expect(element.scrollTop).toBe(BOTTOM);
+
+        fireEvent.pointerUp(window);
+        expect(element.scrollTop).toBe(HEIGHT);
+    });
+
+    it("stays where a drag of the thumb left it, above the tail", () => {
+        const { container, rerender } = render(<LogViewer log="first line" />, { wrapper: MessagesWrapper });
+        const element = scroller(container);
+
+        fireEvent.pointerDown(element);
+        element.scrollTop = 120;
+        fireEvent.scroll(element);
+        fireEvent.pointerUp(window);
+        rerender(<LogViewer log={"first line\nsecond line"} />);
+
+        expect(element.scrollTop).toBe(120);
+    });
+
     it("leaves the view alone entirely where following was not asked for", () => {
         const { container, rerender } = render(<LogViewer log="first line" autoScroll={false} />, { wrapper: MessagesWrapper });
         const element = scroller(container);

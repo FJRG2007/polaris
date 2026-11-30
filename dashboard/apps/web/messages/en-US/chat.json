@@ -615,6 +615,7 @@
         "inputDevice": "Input device",
         "inputProfile": "Input profile",
         "outputDevice": "Output device",
+        "outputVolume": "Output volume",
         "systemDefault": "System default",
         "voiceSettings": "Voice settings",
         "zoomIn": "Zoom in",
