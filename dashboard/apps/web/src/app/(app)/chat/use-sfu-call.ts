@@ -98,7 +98,8 @@ import {
 } from "@/lib/chat/voice-moderation";
 import { useMicGain } from "./mic-gain";
 import { useVoiceSettings, voiceSettings } from "./voice-settings";
-import { playCallSound } from "@/lib/call-sounds";
+import * as cues from "@/lib/call-cues";
+import { useWatchedStreams } from "./call-stream-audio";
 import * as arrivals from "./call-arrivals";
 import { shareSound } from "./call-share-sound";
 import { withCameraDevice } from "./camera-device";
@@ -114,7 +115,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { holdReload } from "@/lib/reload-safety";
 import { filterMic, type FilteredMic, type MicFilter } from "./mic-filter";
 import { applyMicCleanup, micCleanup, micConstraints, useMicCleanup } from "./mic-cleanup";
-import { callDevices, isDenial, openMedia, openScreen, refused, screenSource, settle } from "./call-media";
+import {
+    callDevices,
+    isDenial,
+    LOCAL_SCREEN_KEY,
+    openMedia,
+    openScreen,
+    refused,
+    screenSource,
+    settle
+} from "./call-media";
 import { mirrorChoice, mirrorsPicture, setMirrorChoice, type MirrorChoice } from "./call-mirror";
 import { extraPublications, oneVoice, serialized, type PublishedTrack } from "./call-tracks";
 import { retuneScreenEncoding, swapScreen, type EncodedTrack } from "./call-share-menu";
@@ -833,6 +843,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     /** Who hears drawing messages: the call's drawing layer, while it is mounted. */
     const heardAnnotate = useRef<((from: string, raw: unknown) => void) | null>(null);
 
+    /** The seats whose screens this browser has on its stage, as said to the
+     *  room, so a sharer can hear somebody start or stop watching. */
+    const watchingRef = useRef("");
+    /** Everybody's `watching`, at the last look, for this browser's viewers. */
+    const viewersSeen = useRef<Map<string, readonly string[]>>(new Map());
+
     const say = useCallback((attributes: Record<string, string>) => {
         void room.current?.localParticipant.setAttributes(attributes).catch(() => undefined);
     }, []);
@@ -875,7 +891,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 [HAND]: handUpAt.current ? "1" : "",
                 [HAND_AT]: handUpAt.current ? String(handUpAt.current) : "",
                 [ACTIVITY_ATTRIBUTE]: activityRef.current,
-                [ANNOTATORS]: annotatorsRef.current
+                [ANNOTATORS]: annotatorsRef.current,
+                [cues.WATCHING]: watchingRef.current
             })
             .catch(() => undefined);
     }, []);
@@ -1519,10 +1536,16 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * moment earlier, and a room full of laptops chiming one after another for
      * the same arrival is exactly the noise combining was pressed to stop.
      */
-    const sound = useCallback((name: Parameters<typeof playCallSound>[0]) => {
+    const sound = useCallback((name: cues.CueSound) => {
         if (roleRef.current === "companion") return;
-        playCallSound(name);
+        cues.playCue(name);
     }, []);
+    // What the shared cue gate needs to know about this device - see
+    // `call-cues`: deafened hears no chimes, a companion plays none.
+    useEffect(() => {
+        cues.setCueContext({ deafened, quiet: audioRole === "companion" });
+        return () => cues.setCueContext({ deafened: false, quiet: false });
+    }, [deafened, audioRole]);
 
     /**
      * Somebody arrived, or somebody left.
@@ -1770,6 +1793,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 cryptor?.terminate();
             });
             room.current = joined;
+            // A new room: nobody is watching this browser's screen in it yet.
+            viewersSeen.current = new Map();
             const noteShareDrop = () => {
                 const held = shareRepair.current;
                 if (!screen.current || held.dropped !== undefined) return;
@@ -1866,7 +1891,25 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 })
                 .on(RoomEvent.TrackMuted, onMuteChanged)
                 .on(RoomEvent.TrackUnmuted, onMuteChanged)
-                .on(RoomEvent.ParticipantAttributesChanged, () => resortStates())
+                .on(RoomEvent.ParticipantAttributesChanged, () => {
+                    resortStates();
+                    // Somebody put this browser's screen on their stage, or
+                    // took it off - heard only by the one sharing, as Discord
+                    // plays a viewer joining a stream.
+                    const after = new Map<string, readonly string[]>();
+                    for (const [seat, person] of joined.remoteParticipants) {
+                        after.set(seat, cues.readWatching(person.attributes[cues.WATCHING]));
+                    }
+                    const change = cues.viewerChange(
+                        viewersSeen.current,
+                        after,
+                        joined.localParticipant.identity
+                    );
+                    viewersSeen.current = after;
+                    if (!screen.current) return;
+                    if (change.joined > 0) sound("viewerJoin");
+                    else if (change.left > 0) sound("viewerLeave");
+                })
                 .on(RoomEvent.DataReceived, onData)
                 .on(RoomEvent.ParticipantConnected, (participant) => {
                     resort();
@@ -1898,6 +1941,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     }
                 })
                 .on(RoomEvent.ParticipantDisconnected, (participant) => {
+                    // Their leaving is the leave sound's to say, not a viewer's.
+                    viewersSeen.current.delete(participant.identity);
                     resort();
                     resortStates();
                     // Gone now, which the roster only says once the seat is
@@ -1956,6 +2001,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     }
                     setRemote(new Map());
                     setScreens(new Map());
+                    // Discord's "voice disconnected": the call went away under
+                    // this browser, not by a press.
+                    sound("hangUp");
                     report(SERVER_LOST);
                     // The client has given up on this connection, not on the call:
                     // an update or a restart of the call server drops every room at
@@ -4453,10 +4501,23 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (!presence.current || rosterOf.current !== meeting.id) {
             presence.current = arrivals.startPresence(inside);
             rosterOf.current = meeting.id;
+            // This browser walked in: one arrival sound for itself, as Discord
+            // plays on joining a channel, and none for whoever was already here.
+            sound("join");
             return;
         }
         announceChange(arrivals.fromRoster(presence.current, inside, self));
-    }, [meeting, announceChange]);
+    }, [meeting, announceChange, sound]);
+
+    /** Tell the room whose screens are on this browser's stage - see
+     *  `viewersSeen`. This browser's own screen is never one of them. */
+    const watchedKeys = useWatchedStreams();
+    useEffect(() => {
+        const value = cues.watchingValue(watchedKeys.filter((key) => key !== LOCAL_SCREEN_KEY));
+        if (value === watchingRef.current) return;
+        watchingRef.current = value;
+        say({ [cues.WATCHING]: value });
+    }, [watchedKeys, say]);
 
     /**
      * Follow what a moderator has put on this seat, as the roster reports it.

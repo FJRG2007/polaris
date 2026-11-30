@@ -894,5 +894,28 @@
     "appHolds": {
         "chat": "Chat",
         "chatHint": "Mensajes, sonidos y menciones"
+    },
+    "callSounds": {
+        "title": "Sonidos de llamada",
+        "description": "Lo que oyes en una llamada. Se guarda en este dispositivo.",
+        "hear": "Escuchar {name}",
+        "cues": {
+            "userJoin": "Alguien entra",
+            "userLeave": "Alguien sale",
+            "disconnect": "Sales o se corta",
+            "mute": "Silenciarte",
+            "unmute": "Activar tu micro",
+            "deafen": "Ensordecerte",
+            "undeafen": "Dejar de ensordecer",
+            "pttActivate": "Pulsar para hablar",
+            "pttDeactivate": "Soltar para hablar",
+            "streamStart": "Empieza a compartir",
+            "streamEnd": "Deja de compartir",
+            "viewerJoin": "Alguien ve tu pantalla",
+            "viewerLeave": "Alguien deja de verla",
+            "handUp": "Mano levantada",
+            "incomingRing": "Llamada entrante",
+            "outgoingRing": "Llamada saliente"
+        }
     }
 }
