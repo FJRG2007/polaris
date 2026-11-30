@@ -245,12 +245,17 @@ export interface PaidForLoyalty {
 /**
  * The ledger moves of a check paid in full (inside the payment's
  * transaction): the reward it held is spent, and what it paid earns - points
- * on what it charged less its service charge, stamps on its stamping items.
+ * on what it charged less its service charge and any delivery fee, stamps on
+ * its stamping items.
  * A check whose customer is no longer of this venue's group earns nothing.
  */
 export async function settleLoyalty(tx: Prisma.TransactionClient, order: PaidForLoyalty, totals: { total: number; service: number }, actor: Actor): Promise<{ unit: LoyaltyUnit; earned: number } | null> {
     if (!order.customerId) return null;
-    const lines = pricedLines(order.lines);
+    // A delivery's fee is its own line: it is charged, but never earns.
+    const delivery = await tx.hospitalityDelivery.findUnique({ where: { orderId: order.id }, select: { feeLineId: true } });
+    const feeLineId = delivery?.feeLineId ?? null;
+    const fees = order.lines.filter((l) => l.id === feeLineId && l.status !== "void").reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
+    const lines = pricedLines(order.lines.filter((l) => l.id !== feeLineId));
     const entries: Prisma.HospitalityLoyaltyEntryCreateManyInput[] = [];
     const base = { customerId: order.customerId, venueId: order.venueId, orderId: order.id, byName: actor.name };
     if ((order.rewardKind === "points" || order.rewardKind === "stamps") && order.rewardUnits > 0) {
@@ -267,7 +272,7 @@ export async function settleLoyalty(tx: Prisma.TransactionClient, order: PaidFor
         const program = await programOf(tx, groupId);
         const unit = unitOf(program);
         if (unit === "points") {
-            earned = { unit, earned: pointsEarned(earningBase(totals), program) };
+            earned = { unit, earned: pointsEarned(earningBase(totals, fees), program) };
         } else if (unit === "stamps") {
             const products = await tx.hospitalityProduct.findMany({ where: { id: { in: lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } });
             const category = new Map(products.map((p) => [p.id, p.categoryId]));

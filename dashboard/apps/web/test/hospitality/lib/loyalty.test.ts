@@ -30,6 +30,7 @@ const db = vi.hoisted(() => ({
     lines: [] as Row[],
     products: [] as Row[],
     entries: [] as Row[],
+    deliveries: [] as Row[],
     audit: vi.fn(async (_tx: unknown, _actor: unknown, _entry: unknown) => undefined)
 }));
 
@@ -101,7 +102,8 @@ vi.mock("@polaris/db", () => {
             update: vi.fn(async ({ where, data }: { where: { id: string }; data: Row }) => Object.assign(db.customers.find((c) => c.id === where.id)!, data)),
             create: vi.fn(async ({ data }: { data: Row }) => (db.customers.push({ erasedAt: null, ...data }), data))
         },
-        hospitalityRefund: { findMany: vi.fn(async () => []) }
+        hospitalityRefund: { findMany: vi.fn(async () => []) },
+        hospitalityDelivery: { findUnique: vi.fn(async ({ where }: { where: { orderId: string } }) => pick(db.deliveries.find((d) => d.orderId === where.orderId))) }
     };
     return {
         Prisma: { DbNull: "DbNull" },
@@ -230,6 +232,20 @@ describe("the ledger", () => {
         db.orders[0]!.rewardUnits = 9;
         expect(await loyalty.settleLoyalty(tx, paid(), { total: 2150, service: 0 }, waiter)).toEqual({ unit: "stamps", earned: 1 });
         expect(db.entries.find((e) => e.key === `redeem:${CHECK}`)?.amount).toBe(-9);
+    });
+
+    it("a delivery's fee earns neither points nor a stamp", async () => {
+        const fee = { ...db.lines[0]!, id: "0196f1d2-0000-7000-8000-0000000000fe", productId: null, unitPrice: 300, quantity: 1, discount: null };
+        db.lines.push(fee);
+        db.deliveries.push({ orderId: CHECK, feeLineId: fee.id });
+        expect(await loyalty.settleLoyalty(tx, paid(), { total: 2800, service: 0 }, waiter)).toEqual({ unit: "points", earned: 25 });
+        db.entries.length = 0;
+        db.programs.set(V1, { ...db.programs.get(V1)!, kind: "stamps", stampCategoryIds: [] });
+        const withFee = await loyalty.settleLoyalty(tx, paid(), { total: 2800, service: 0 }, waiter);
+        db.lines.pop();
+        db.deliveries.length = 0;
+        db.entries.length = 0;
+        expect(withFee).toEqual(await loyalty.settleLoyalty(tx, paid(), { total: 2500, service: 0 }, waiter));
     });
 
     it("a customer of another group earns nothing here", async () => {
