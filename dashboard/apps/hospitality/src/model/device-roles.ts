@@ -8,8 +8,10 @@
  * - `handheld`: a waiter's PDA. Takes orders at the table and the payment.
  * - `pos`: the bar or front-desk terminal. Orders, payments, paid checks,
  *   refunds, pickup and bookings - everything front of house.
- * - `kds`: a kitchen or bar station screen. Tickets, the pickup call, and
- *   marking a dish sold out when the kitchen runs out of it.
+ * - `kds`: a kitchen or bar station screen. Tickets, the pass (expo), the
+ *   pickup call, and marking a dish sold out when the kitchen runs out of it.
+ *   The pass is a screen of the kitchen display, not a device type of its own:
+ *   Toast sets an expediter up as a KDS screen and Square as a KDS mode.
  * - `customer`: the screen facing the guest. Shows the bill and the pickup board.
  *
  * Least privilege: a capability not listed for a role is refused on the
@@ -38,6 +40,10 @@ export type DeviceCapability =
     | "board"
     /** The kitchen tickets: read and mark lines. */
     | "kitchen"
+    /** The pass: every station's lines of a check, and taking what is ready to the guest (served). */
+    | "pass"
+    /** Short messages between the floor and the stations. */
+    | "messages"
     /** Bookings and the host stand. */
     | "reservations"
     /** Put the bill on, or take it off, the customer screen. */
@@ -46,19 +52,19 @@ export type DeviceCapability =
     | "display";
 
 const GRANTS: Readonly<Record<DeviceRole, readonly DeviceCapability[]>> = {
-    handheld: ["menu", "service", "pay", "pickup"],
-    pos: ["menu", "service", "pay", "checks", "pickup", "board", "reservations", "displayPush"],
-    kds: ["menu", "kitchen", "pickup", "board"],
+    handheld: ["menu", "service", "pay", "pickup", "messages"],
+    pos: ["menu", "service", "pay", "checks", "pickup", "board", "reservations", "displayPush", "pass", "messages"],
+    kds: ["menu", "kitchen", "pickup", "board", "pass", "messages"],
     customer: ["display", "board"]
 };
 
 /** The screens a device opens, in the order its switch shows them. */
-export type DeviceWork = "service" | "kitchen" | "calling" | "reservations" | "display";
+export type DeviceWork = "service" | "kitchen" | "pass" | "calling" | "reservations" | "display";
 
 const WORKS: Readonly<Record<DeviceRole, readonly DeviceWork[]>> = {
     handheld: ["service"],
-    pos: ["service", "calling", "reservations"],
-    kds: ["kitchen", "calling"],
+    pos: ["service", "pass", "calling", "reservations"],
+    kds: ["kitchen", "pass", "calling"],
     customer: ["display", "calling"]
 };
 

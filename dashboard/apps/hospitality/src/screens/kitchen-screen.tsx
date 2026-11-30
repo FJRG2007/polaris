@@ -13,11 +13,22 @@
  * Read from across a kitchen: on a TV-sized screen (2xl, 1536 px and up) the
  * type grows to what a cook reads at two or three meters, and dish names wrap
  * instead of being cut.
+ *
+ * Above the tickets: how many of each dish are on the go across all of them
+ * (Numier's dishes in preparation), what the station took over the last hour,
+ * and the messages sent to it. A ticket running well past what its dishes
+ * usually take is marked "Behind" (`model/kitchen-stats`). A new ticket and a
+ * new message chime unless the sound is off on this device, and the screen
+ * stays awake while it is shown.
  */
 
 import { TOUCH } from "./touch";
-import { Check, Clock, Undo2 } from "lucide-react";
+import { Bell, BellOff, Check, Clock, Timer, Undo2 } from "lucide-react";
 import type { KitchenTicket } from "../lib/till";
+import type { StationMessage } from "../lib/kitchen-messages";
+import { expectedMinutes, pendingTotals, runningLate, type KitchenPace } from "../model/kitchen-stats";
+import { chime, useSoundOn, useWakeLock } from "./chime";
+import { MessageButton, MessageStrip } from "./station-messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readKitchenScreenAction } from "../actions/till";
 import { useOfflineQueue } from "./offline";
@@ -26,7 +37,7 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { LoadFailed } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { byCourse, courseKey } from "../model/courses";
-import { Button, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
 function minutesSince(iso: string, now: number): number {
     return Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
@@ -43,8 +54,18 @@ export function KitchenScreen() {
     const [undo, setUndo] = useState<string[] | null>(null);
     const [now, setNow] = useState(() => Date.now());
     const [failed, setFailed] = useState<string | null>(null);
+    const [pace, setPace] = useState<KitchenPace | null>(null);
+    const [messages, setMessages] = useState<StationMessage[]>([]);
+    const [timesOpen, setTimesOpen] = useState(false);
+    const [sound, setSound] = useSoundOn("kitchen");
     const shown = useRef(tickets);
     shown.current = tickets;
+    /** Tickets already on this screen, so only a new one chimes. */
+    const known = useRef<Set<string> | null>(null);
+    useWakeLock();
+    const soundRef = useRef(sound);
+    soundRef.current = sound;
+    const at = station === "kitchen" || station === "bar" ? station : null;
 
     const load = useCallback(() => {
         unwrap(
@@ -54,7 +75,12 @@ export function KitchenScreen() {
             .then((answer) => {
                 setVenueId(answer.venueId);
                 setFailed(null);
+                const ids = new Set(answer.tickets.map((x) => x.orderId));
+                if (known.current && soundRef.current && [...ids].some((id) => !known.current!.has(id))) chime();
+                known.current = ids;
                 setTickets(answer.tickets);
+                setPace(answer.pace ?? null);
+                setMessages(answer.messages ?? []);
                 writeCache(`kitchen:${station}`, answer.tickets);
             })
             // With nothing on screen yet the failure takes the screen; with tickets showing, they stay and a toast says it.
@@ -102,6 +128,8 @@ export function KitchenScreen() {
                     aria-label={t("kitchen.station")}
                     value={station}
                     onValueChange={(s) => {
+                        // Another station's tickets are not new tickets: no chime for the switch.
+                        known.current = null;
                         setStation(s);
                         writeCache("station", s);
                     }}
@@ -112,12 +140,25 @@ export function KitchenScreen() {
                     ]}
                 />
                 </div>
+                {pace?.dishes.length ? (
+                    <Button className={TOUCH} variant="ghost" onClick={() => setTimesOpen(true)} aria-label={t("kitchen.paceOpen")}>
+                        <Timer aria-hidden />
+                        <span className="tabular-nums">{pace.liveMinutes !== null ? t("kitchen.paceLive", { count: pace.liveMinutes }) : t("kitchen.paceTimes")}</span>
+                    </Button>
+                ) : null}
+                <Button className={TOUCH} variant="ghost" aria-pressed={sound} aria-label={sound ? t("kitchen.soundOn") : t("kitchen.soundOff")} title={sound ? t("kitchen.soundOn") : t("kitchen.soundOff")} onClick={() => setSound(!sound)}>
+                    {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+                </Button>
+                <MessageButton venueId={venueId} at={at} messages={messages} onSent={load} />
                 {undo ? (
                     <Button className={TOUCH} variant="outline" onClick={() => { bump(undo, false); setUndo(null); }}>
                         <Undo2 aria-hidden /> {t("kitchen.undo")}
                     </Button>
                 ) : null}
             </div>
+            <MessageStrip at={at} messages={messages} onChange={load} sound={sound} className="px-4 pb-3 sm:px-6" />
+            {tickets && tickets.length > 0 ? <PendingTotals tickets={tickets} /> : null}
+            {timesOpen && pace ? <PrepTimes pace={pace} onClose={() => setTimesOpen(false)} /> : null}
             <div data-kitchen-tickets className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
             {failed && tickets === null ? (
                 <LoadFailed message={failed} onRetry={load} />
@@ -131,6 +172,8 @@ export function KitchenScreen() {
                 <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {tickets.map((ticket, index) => {
                         const waited = minutesSince(ticket.lines[0]?.sentAt ?? new Date(now).toISOString(), now);
+                        const expected = expectedMinutes(ticket.lines.map((l) => l.name), pace);
+                        const behind = runningLate(waited, expected);
                         return (
                             <article
                                 key={ticket.orderId}
@@ -149,6 +192,11 @@ export function KitchenScreen() {
                                     <span className={cn("min-w-0 flex-1 truncate font-bold", mode === "basic" ? "text-2xl" : "text-lg 2xl:text-3xl")} title={ticket.table}>
                                         {ticket.table}
                                     </span>
+                                    {behind ? (
+                                        <span data-behind className="shrink-0 rounded bg-background px-1.5 text-xs font-bold uppercase text-red-700 2xl:text-base dark:text-red-400" title={t("kitchen.behindHint", { count: expected ?? 0 })}>
+                                            {t("kitchen.behind")}
+                                        </span>
+                                    ) : null}
                                     <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums 2xl:text-2xl"><Clock className="size-4 2xl:size-6" aria-hidden /> {t("kitchen.minutes", { count: waited })}</span>
                                 </header>
                                 <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg 2xl:text-2xl" : "2xl:text-xl"} />
@@ -194,5 +242,52 @@ export function KitchenScreen() {
             )}
             </div>
         </div>
+    );
+}
+
+/** How many of each dish are on the go across the tickets on screen, most first. */
+function PendingTotals({ tickets }: { tickets: readonly KitchenTicket[] }) {
+    const t = useHospitalityT();
+    const totals = pendingTotals(tickets);
+    const first = totals.slice(0, 12);
+    return (
+        <section aria-label={t("kitchen.totals")} data-kitchen-totals className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 px-4 pb-3 sm:px-6">
+            <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground 2xl:text-base">{t("kitchen.totals")}</span>
+            {first.map((d) => (
+                <span key={d.name} className="flex min-w-0 max-w-full items-baseline gap-1 rounded-md border bg-background px-2 py-1 text-sm 2xl:text-xl" title={t("kitchen.totalHint", { count: d.tickets })}>
+                    <span className="shrink-0 font-bold tabular-nums">{d.quantity}</span>
+                    <span className="min-w-0 truncate">{d.name}</span>
+                </span>
+            ))}
+            {totals.length > first.length ? <span className="text-xs text-muted-foreground">{t("kitchen.totalsMore", { count: totals.length - first.length })}</span> : null}
+        </section>
+    );
+}
+
+/** What each dish usually takes from the order to the bump, over the last service. */
+function PrepTimes({ pace, onClose }: { pace: KitchenPace; onClose: () => void }) {
+    const t = useHospitalityT();
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle className="truncate">{t("kitchen.paceTitle")}</DialogTitle>
+                </DialogHeader>
+                <div className="flex min-w-0 flex-col gap-3">
+                    <p className="text-sm text-muted-foreground">
+                        {pace.liveMinutes !== null ? t("kitchen.paceSummary", { count: pace.liveMinutes, bumps: pace.liveCount }) : t("kitchen.paceQuiet")}
+                    </p>
+                    <ul className="flex max-h-[50dvh] min-w-0 flex-col overflow-y-auto overscroll-contain">
+                        {pace.dishes.map((d) => (
+                            <li key={d.name} className="flex min-w-0 items-baseline gap-3 border-b border-border/60 py-2 text-sm">
+                                <span className="min-w-0 flex-1 truncate" title={d.name}>{d.name}</span>
+                                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{t("kitchen.paceCount", { count: d.count })}</span>
+                                <span className="w-16 shrink-0 text-end font-semibold tabular-nums">{t("kitchen.minutes", { count: d.minutes })}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            </DialogContent>
+        </Dialog>
     );
 }

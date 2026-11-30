@@ -1225,7 +1225,8 @@
                 "purged": "Ya no se puede desactivar: algunas copias sin cifrar ya se han borrado.",
                 "held": "El cifrado está en pausa en este servidor. Inténtalo más tarde.",
                 "failed": "No se pudo guardar. Inténtalo de nuevo."
-            }
+            },
+            "openFiles": "Abrir archivos cifrados"
         }
     },
     "disposable": {
@@ -1314,5 +1315,68 @@
         "notMade": "No hecho",
         "retry": "Reintentar",
         "drop": "Quitar"
+    },
+    "encrypted": {
+        "title": "Archivos cifrados",
+        "description": "Los nombres y el contenido se cifran en este dispositivo antes de salir de él.",
+        "newFolder": "Nueva carpeta",
+        "upload": "Subir",
+        "sealing": "Cifrando y subiendo {name}...",
+        "opening": "Descargando y descifrando {name}...",
+        "saving": "Guardando...",
+        "trail": "Ruta",
+        "retry": "Reintentar",
+        "empty": "Esta carpeta está vacía",
+        "emptyHint": "Sube archivos o crea una carpeta. Se cifran antes de enviarse.",
+        "unreadable": "No se puede abrir",
+        "download": "Descargar",
+        "rename": "Renombrar",
+        "delete": "Eliminar",
+        "actionsFor": "Acciones de {name}",
+        "deleteFolderTitle": "¿Eliminar la carpeta {name}?",
+        "deleteFileTitle": "¿Eliminar {name}?",
+        "deleteHint": "Se elimina para siempre, con todo lo que contiene. No se puede deshacer.",
+        "renameTitle": "Renombrar",
+        "newFolderTitle": "Nueva carpeta",
+        "name": "Nombre",
+        "invalidName": "Un nombre no puede llevar / ni \\, ni pasar de 255 caracteres.",
+        "cancel": "Cancelar",
+        "create": "Crear",
+        "openSettings": "Abrir ajustes de Drive",
+        "errors": {
+            "offline": "Polaris no responde. Revisa tu conexión y reinténtalo.",
+            "tampered": "Este elemento no superó su comprobación de integridad y no se abrió.",
+            "nameTaken": "Ya hay algo llamado {name} en esta carpeta.",
+            "failed": "No ha funcionado. Reinténtalo.",
+            "locked": "La clave de esta carpeta no está abierta aquí. Recarga la página.",
+            "noParent": "Esa carpeta ya no existe.",
+            "held": "El cifrado está en pausa en este servidor. Ahora no se pueden añadir archivos.",
+            "notOn": "El cifrado está desactivado en tu cuenta. Actívalo en los ajustes de Drive.",
+            "tooBig": "Ese archivo supera lo que admite el almacenamiento.",
+            "tooDeep": "Aquí no se pueden anidar más carpetas.",
+            "listFailed": "No se pudo cargar esta carpeta."
+        },
+        "refusals": {
+            "unavailable": {
+                "title": "Los archivos cifrados no están disponibles",
+                "hint": "Este servidor aún no ofrece cifrado de extremo a extremo en Drive."
+            },
+            "notOn": {
+                "title": "Cifrado desactivado",
+                "hint": "Activa el cifrado de extremo a extremo en los ajustes de Drive para guardar archivos aquí."
+            },
+            "noDriveKey": {
+                "title": "Sin clave de Drive",
+                "hint": "Crea primero tu clave de Drive en los ajustes de Drive."
+            },
+            "locked": {
+                "title": "Bloqueado aquí",
+                "hint": "Desbloquea tus chats cifrados en este dispositivo para abrir tus archivos cifrados.",
+                "action": "Abrir ajustes de seguridad"
+            }
+        },
+        "clashTitle": "{name} ya está en esta carpeta",
+        "clashHint": "¿Conservar ambos? El nuevo se guarda como {name}.",
+        "keepBoth": "Los dos"
     }
 }

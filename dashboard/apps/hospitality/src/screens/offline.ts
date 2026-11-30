@@ -13,6 +13,7 @@
  */
 
 import { markLinesAction, moveCashAction, payAction, refundAction, reopenOrderAction } from "../actions/till";
+import { serveLinesAction } from "../actions/kitchen";
 import { reportReach, reportWaiting } from "./connection";
 import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -128,6 +129,8 @@ const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer
     // The kitchen marking a ticket ready, and a till's cash in or out: both
     // stored once (a status change, an id the till made), so a replay is a no-op.
     mark: (p) => markLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
+    // The pass taking lines out to the table: a status change too, so a replay is a no-op.
+    serve: (p) => serveLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
     cash: (p) => moveCashAction(p) as Promise<{ ok: boolean; error?: string }>,
     // Taken offline with a manager's PIN: the PIN rides along only if this tab still holds it.
     refund: (p, op) => refundAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
