@@ -49,6 +49,7 @@ export const PERMISSIONS = [
     "games.manage",
     "agents.read",
     "agents.manage",
+    "agents.environments",
     "polar.use",
     "polar.spend",
     "polar.servers",
@@ -360,6 +361,10 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     },
     "agents.read": { area: "Apps", label: "See coding-agent repositories and runs" },
     "agents.manage": { area: "Apps", label: "Enable repositories and start agent runs" },
+    // The organization's Code environments are used by everybody's sessions:
+    // what their containers reach and the secrets they carry. Keeping them is
+    // an administrative grant; a person's own environments need only Polar.
+    "agents.environments": { area: "Apps", label: "Keep the organization's Code environments" },
     // Polar, the assistant. Decided by roles, group policies and overrides
     // alone, like every other app; the built-in roles hold `polar.use`, and an
     // install that predates that had its old audiences carried into them.
@@ -557,6 +562,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     // works today and nobody loses a screen they had.
     "games.manage": ["games.read", "games.moderate", "games.console"],
     "agents.manage": ["agents.read"],
+    "agents.environments": ["agents.read", "agents.manage"],
     "home.control": ["home.read"],
     "home.manage": ["home.read", "home.control"],
     "tasks.manage": ["tasks.read"],

@@ -573,7 +573,7 @@ export function screenTuning(
     // when the line narrows - what nobody notices on a page of text. Giving up
     // size instead is how a 1080p share reached a viewer with a fast
     // connection at 540p (BUG-0036). A game is the exception, and it is caught
-    // by what the encoder does with it rather than guessed (BUG-0149).
+    // by what the encoder does with it rather than guessed (BUG-0156).
     return { hint: motion ? "motion" : "detail", preference: "maintain-resolution" };
 }
 

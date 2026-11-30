@@ -349,6 +349,12 @@ jobs:
           POLARIS_REQUIRE_CORE_RS_NATIVE: "1"
           POLARIS_REQUIRE_SEALED_BROWSER: "1"
         run: npm run test -w @polaris/web -- test/chat/e2ee --maxWorkers=2
+      # The list tables laid out by the same Chromium: badges cut to a stub, columns
+      # run into each other and sideways scrolling are invisible to jsdom.
+      - name: List tables in a real browser
+        env:
+          POLARIS_REQUIRE_LAYOUT_BROWSER: "1"
+        run: npm run test -w @polaris/web -- test/design/list-table-layout.test.tsx --maxWorkers=1
 
   # Proof that the app compiles, for branches and pull requests. The publish workflow
   # builds the very same app inside the image it ships, so it asks for this to be

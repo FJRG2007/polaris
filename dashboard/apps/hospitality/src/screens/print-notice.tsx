@@ -19,7 +19,7 @@ export function usePrintNotice() {
     const t = useHospitalityT();
     const toast = useToast();
     return useCallback(
-        (title: string, what: "receipt" | "bill", printed: PrintOutcome | null | undefined, again: Again) => {
+        (title: string, what: "receipt" | "bill" | "slip", printed: PrintOutcome | null | undefined, again: Again) => {
             const run = async () => {
                 const answer = await again().catch(() => null);
                 if (!answer) return t("print.slip.failed");
@@ -27,7 +27,7 @@ export function usePrintNotice() {
                 return answer.printed === "printed" || answer.printed === "backup" ? null : t(`print.slip.${answer.printed}`);
             };
             const body =
-                printed === "printed" ? t(`print.order.${what}Printed`)
+                printed === "printed" ? (what === "slip" ? t("delivery.slip.printed") : t(`print.order.${what}Printed`))
                 : printed === "noPrinter" || printed === "busy" || printed === "backup" ? t(`print.slip.${printed}`)
                 : printed === null ? t("print.slip.failed")
                 : undefined;

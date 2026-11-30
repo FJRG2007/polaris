@@ -3228,7 +3228,7 @@
         "title": "End-to-end encryption test",
         "encrypt": "Encrypt this chat end-to-end (test)",
         "confirmTitle": "Encrypt this chat end-to-end?",
-        "confirmBody": "Only this chat is encrypted; every other chat stays as it is. Everyone here needs encryption set up on their devices: each device gets ready the next time they open chat, and a new device is unlocked with their password, a passkey or a device already signed in. Older Polaris apps have to be updated to read it. Earlier messages are encrypted too, with a plain copy kept {days} days so they can be put back from Security in Admin.",
+        "confirmBody": "Only this chat is encrypted; every other chat stays as it is. Everyone here needs encryption set up on their devices: each device gets ready the next time they open chat, and a new device is unlocked with their password, a passkey or a device already signed in. Older Polaris apps have to be updated to read it. Earlier messages are encrypted too, with a plain copy kept {days} days so they can be put back from Polaris apps > Chat > Settings.",
         "confirm": "Encrypt this chat",
         "stop": "Remove from the test",
         "stopTitle": "Remove this chat from the test?",
@@ -3236,7 +3236,7 @@
         "stateOff": "Not encrypted. Test it here before it reaches every chat.",
         "stateWaiting": "Chosen for the test. Encryption starts with the next message sent here.",
         "stateSealed": "Encrypted end to end as part of the test.",
-        "rollbackHint": "For {days} days, its earlier messages can be put back as they were from Security in Admin.",
+        "rollbackHint": "For {days} days, its earlier messages can be put back as they were from Polaris apps > Chat > Settings.",
         "chosen": "Chat added to the test",
         "stopped": "Chat removed from the test",
         "errors": {
@@ -3244,7 +3244,7 @@
             "notFound": "That chat no longer exists.",
             "openChannel": "Public channels are not end-to-end encrypted.",
             "full": "Up to 50 chats can be tested at once.",
-            "sealedAlready": "This chat is already encrypted, so it stays in the test. Its earlier messages can still be put back from Security in Admin.",
+            "sealedAlready": "This chat is already encrypted, so it stays in the test. Its earlier messages can still be put back from Polaris apps > Chat > Settings.",
             "envSet": "Encryption on this install is fixed by an internal flag, so it cannot be changed here.",
             "failed": "That did not save. Try again.",
             "notAllowed": "Only an instance admin can change this."

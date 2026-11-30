@@ -27,7 +27,8 @@ import { boardOptionsAction } from "@/app/(app)/polar/board/actions";
 import { LayoutGrid, Plus, RefreshCw, SearchX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BoardAnswer, BoardCard, DonePage } from "@/lib/polar/code-board";
-import { BoardColumnBody, boardColumnTone } from "@/components/polar/code-board/board-column";
+import { BoardColumnBody, boardColumnLabel, boardColumnTone } from "@/components/polar/code-board/board-column";
+import { useSessionTags } from "@/components/polar/session-lifecycle/use-session-tags";
 
 const FILTERS_KEY = "polar.board.filters";
 const CACHE_PREFIX = "polar.board.cache:";
@@ -179,7 +180,7 @@ export function SessionBoard({
         return out;
     }, [answer, moreDone]);
 
-    const filtered = Boolean(filters && (filters.repo || filters.agent || filters.person));
+    const filtered = Boolean(filters && (filters.repo || filters.agent || filters.person || filters.tag));
     const loading = answer === null && !failed;
     const empty = answer !== null && answer.cards.length === 0;
     const count = (key: board.BoardColumn) => grouped.get(key)?.length ?? 0;
@@ -292,7 +293,7 @@ export function SessionBoard({
                                         )}
                                     >
                                         <span className={ui.cn("size-1.5 rounded-full", TONE_DOT[boardColumnTone(key)])} aria-hidden />
-                                        {t(`board.columns.${key}`)}
+                                        {boardColumnLabel(t, key)}
                                         {loading ? null : (
                                             <span className="tabular-nums text-foreground-subtle">{count(key)}</span>
                                         )}
@@ -316,7 +317,7 @@ export function SessionBoard({
                                                 id={`board-column-${key}-title`}
                                                 className="min-w-0 truncate text-[0.8125rem] font-medium"
                                             >
-                                                {t(`board.columns.${key}`)}
+                                                {boardColumnLabel(t, key)}
                                             </h2>
                                             {loading ? null : (
                                                 <span className="tabular-nums text-[0.75rem] text-foreground-subtle">
@@ -380,8 +381,16 @@ function BoardFilters({
         ],
         [t]
     );
+    const tags = useSessionTags();
+    const tagOptions = useMemo(
+        () => [
+            { value: ALL, label: t("sessionLifecycle.filters.allTags") },
+            ...(tags ?? []).map((tag) => ({ value: tag, label: tag }))
+        ],
+        [t, tags]
+    );
     return (
-        <div className="grid min-w-0 shrink-0 grid-cols-1 gap-2 sm:grid-cols-[repeat(3,minmax(0,14rem))_auto] sm:items-center [@media(pointer:coarse)]:[&_button]:min-h-11">
+        <div className="grid min-w-0 shrink-0 grid-cols-1 gap-2 sm:grid-cols-[repeat(4,minmax(0,12rem))_auto] sm:items-center [@media(pointer:coarse)]:[&_button]:min-h-11">
             <PagedPicker<Option>
                 read={boardOptionsAction}
                 scope={{ kind: "repo" }}
@@ -414,6 +423,13 @@ function BoardFilters({
                 emptyText={t("board.noPersonMatch")}
                 aria-label={t("board.personFilter")}
                 disabled={filters === null}
+            />
+            <ui.Select
+                value={current.tag ?? ALL}
+                onValueChange={(value) => set("tag", value)}
+                options={tagOptions}
+                aria-label={t("sessionLifecycle.filters.tag")}
+                disabled={filters === null || tags === null}
             />
             {filtered ? (
                 <ui.Button variant="ghost" size="sm" className="justify-self-start" onClick={() => onChange({})}>

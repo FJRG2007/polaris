@@ -27,6 +27,7 @@ import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import * as permissions from "@/lib/agents/session-permissions";
 import * as queue from "@/lib/agents/session-queue";
+import * as environments from "@/lib/agents/environments/store";
 import * as work from "@/lib/agents/session-work";
 import * as repoOptions from "@/lib/agents/repo-options";
 import { sessionCursorSchema } from "@/lib/agents/session-cursor";
@@ -198,6 +199,7 @@ async function startParsed(
     agentPermission: PermissionRule[] = []
 ): Promise<{ id?: string; error?: string; githubGap?: GithubInstallGap; queuedAt?: number | null }> {
     const user = { id: userId };
+    let repoFullName: string | null = null;
 
     // Only when one was named. A workspace checks nothing out, so there is no
     // repository to own and nothing to verify - what it is allowed to be is
@@ -208,6 +210,7 @@ async function startParsed(
             select: { id: true, repoFullName: true }
         });
         if (!repo) return { error: t("sessions.errors.repoNotConnected") };
+        repoFullName = repo.repoFullName;
         // The clone goes out as this person's linked account, which reaches only
         // what Polaris's App is installed on. Said now, with the button, rather
         // than as a failed clone on a session row.
@@ -258,6 +261,11 @@ async function startParsed(
         const taken = workspaceRefusal(claim, await workspaceHolders(claim));
         if (taken) return { error: agentText(t, taken) };
     }
+
+    // The environment, settled once, here, against what this person may use:
+    // the runtime reads it on every start without asking again.
+    const environment = await environmentOfStart(user.id, value, repoFullName, fork?.parentId ?? null);
+    if ("problem" in environment) return { error: t(`environments.errors.${environment.problem}`) };
 
     // Before a row exists, because a session that could never have signed in is
     // not a record of an attempt - it is a dead row somebody has to notice and
@@ -312,6 +320,7 @@ async function startParsed(
         hostId: value.place === "host" ? value.hostId : null,
         runnerId: value.place === "computer" ? value.runnerId : null,
         localFolder: value.place === "computer" ? value.localFolder : "",
+        environmentId: environment.id,
         baseRef: value.baseRef,
         taskId: value.taskId,
         parentId: fork?.parentId ?? null,
@@ -368,6 +377,29 @@ async function startParsed(
 
     await noteOnTask(session, user.id);
     return { id: session.id, queuedAt: admission.queuedAt };
+}
+
+/**
+ * The environment a start runs in. Only a container on this Polaris takes one:
+ * one named for a server or a computer is refused, and the default is not
+ * applied there. A fork keeps its parent's unless it names another.
+ */
+async function environmentOfStart(
+    userId: string,
+    value: Pick<core.StartAgentSessionInput, "place" | "environmentId">,
+    repository: string | null,
+    parentId: string | null
+): Promise<{ id: string | null } | { problem: "notYours" | "containerOnly" }> {
+    if (value.environmentId === "none") return { id: null };
+    if (value.place !== "local") return value.environmentId ? { problem: "containerOnly" } : { id: null };
+    let explicit: string | null = value.environmentId;
+    if (explicit === null && parentId) {
+        const parent = await prisma.agentSession.findUnique({ where: { id: parentId }, select: { environmentId: true } });
+        if (!parent?.environmentId) return { id: null };
+        explicit = parent.environmentId;
+    }
+    const picked = await environments.environmentForStart(userId, { explicit, repository });
+    return "problem" in picked ? { problem: "notYours" } : picked;
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * The Chat app's administrator settings, one screen per subject: what is
- * allowed in a conversation, files sent from Drive, chat inside organizations,
+ * allowed in a conversation and the end-to-end encryption test, files sent from Drive, chat inside organizations,
  * link safety, and where calls run. Each is its own page under Polaris apps >
  * Chat > Settings, listed in the app's own rail (`adminAppSubapp`). The caller
  * has already checked that the reader is an administrator.
@@ -20,6 +20,8 @@ import { ModerationPolicyView } from "./moderation-policy-view";
 import { moderationPolicy } from "@/lib/chat/moderation-policy";
 import { deleteChatLineShown, dmRuleMode, startingRules } from "@/lib/chat/vanish";
 import { directThreadsAllowed } from "@/lib/chat/dm-threads";
+import { pilotOverview } from "@/lib/chat/e2ee/pilot";
+import { ChatE2eePilotCard } from "./e2ee-pilot-card";
 
 /** The screens, by the path segment after `settings` ("" is the first). */
 export const CHAT_ADMIN_SCREENS = ["", "files", "organizations", "links", "calls"] as const;
@@ -45,6 +47,12 @@ export async function ChatAdminSettings({ screen }: { screen: ChatAdminScreen })
                 />
             ) : null}
             {screen === "" ? <ModerationPolicyView initial={await moderationPolicy()} /> : null}
+            {/* The end-to-end encryption test; goes once it is on for every chat. */}
+            {screen === "" ? (
+                <div className="mt-8">
+                    <ChatE2eePilotCard overview={await pilotOverview()} />
+                </div>
+            ) : null}
             {screen === "files" ? <DriveShareView how={await driveShare()} /> : null}
             {screen === "organizations" ? <OrgChatView offered={await orgChatOffered()} /> : null}
             {screen === "links" ? <LinkSafetyView initial={await linkSafetyOverview()} /> : null}

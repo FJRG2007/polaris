@@ -309,7 +309,7 @@ describe("a shared game that freezes", () => {
     ];
 
     it("is tuned for motion once seen moving: frames kept, size given up", () => {
-        // BUG-0149: held at full size, a game was sent at 1.9 fps from 60.
+        // BUG-0156: held at full size, a game was sent at 1.9 fps from 60.
         expect(quality.screenTuning("max", false, true)).toEqual({
             hint: "motion",
             preference: "maintain-framerate"

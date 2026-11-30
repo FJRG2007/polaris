@@ -34,10 +34,14 @@ import {
     ModelSelector,
     type ModelSelectorProvider
 } from "@/components/polar/elements/model-selector";
+import { ProfilesEditor, SessionRoutingSettings, localProfileOp } from "@/components/polar/routing-profiles";
 import {
     FALLBACKS_MOST,
     ROUTE_REASONING,
+    activeProfileOf,
+    profilesOf,
     targetKey,
+    withProfileChain,
     type PolarRouting,
     type RouteReasoning,
     type RouteTarget
@@ -167,9 +171,17 @@ export function RoutingEditor({
     providers: ModelSelectorProvider[] | null;
     keys: readonly RouteKeyOption[];
 }) {
+    const [selected, setSelected] = useState<string | null>(null);
     return (
         <div className="flex min-w-0 flex-col gap-6">
-            <FallbackEditor value={value} onChange={onChange} providers={providers} keys={keys} />
+            <ProfilesEditor
+                value={value}
+                onOp={onChange ? (op) => localProfileOp(value, op, onChange) : undefined}
+                selected={selected}
+                onSelect={setSelected}
+            />
+            <FallbackEditor value={value} onChange={onChange} providers={providers} keys={keys} profileId={selected} />
+            <SessionRoutingSettings value={value} onChange={onChange} />
             <CodingToolsEditor value={value} onChange={onChange} providers={providers} />
         </div>
     );
@@ -220,17 +232,21 @@ export function FallbackEditor({
     value,
     onChange,
     providers,
-    keys
+    keys,
+    profileId = null
 }: {
     value: PolarRouting;
     onChange?: (next: PolarRouting) => void;
     providers: ModelSelectorProvider[] | null;
     keys: readonly RouteKeyOption[];
+    /** The profile whose list is edited; null is the default one. */
+    profileId?: string | null;
 }) {
     const t = useTranslations("polar");
-    const fallbacks = value.fallbacks;
+    const profile = profilesOf(value).find((entry) => entry.id === profileId) ?? activeProfileOf(value);
+    const fallbacks = profile.fallbacks;
     const editable = !!onChange;
-    const set = (next: RouteTarget[]) => onChange?.({ ...value, fallbacks: next });
+    const set = (next: RouteTarget[]) => onChange?.(withProfileChain(value, profile.id, next));
     // null: closed; "new": adding one; a number: changing that row.
     const [editing, setEditing] = useState<"new" | number | null>(null);
     const full = fallbacks.length >= FALLBACKS_MOST;

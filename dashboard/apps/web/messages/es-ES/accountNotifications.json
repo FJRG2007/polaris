@@ -562,6 +562,10 @@
             "label": "Polar acabó mientras no estabas",
             "description": "Una respuesta de Polar acabó, se paró o te necesita mientras estabas fuera."
         },
+        "polarKeyBudget": {
+            "label": "Una clave de IA llega a su límite",
+            "description": "Una clave de proveedor alcanzó el 80 % o la totalidad de un tope diario o mensual que le pusiste."
+        },
         "storageUnreachable": {
             "label": "El almacenamiento no responde",
             "description": "El almacenamiento de archivos dejó de responder, así que las subidas nuevas se guardan en este servidor. Solo llega a administradores."
@@ -661,6 +665,10 @@
         "agentPrMerged": {
             "label": "Se fusionó el pull request de una sesión",
             "description": "Se fusionó el pull request que abrió una sesión."
+        },
+        "agentSchedule": {
+            "label": "Terminó una tarea programada",
+            "description": "Terminó el turno que pidió una de tus tareas programadas, o la tarea no pudo ejecutarse."
         },
         "agentWork": {
             "label": "No se subió el trabajo",

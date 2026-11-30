@@ -110,7 +110,8 @@ export function MoveDialog(props: {
     const t = useHospitalityT();
     const [review, setReview] = useState<MovePreview | null>(null);
     const toast = useToast();
-    const lines = props.order.lines.filter((l) => l.status !== "void" && !props.order.paidLineIds.includes(l.id));
+    // A set menu's dishes go with it: only its own line is offered.
+    const lines = props.order.lines.filter((l) => l.status !== "void" && !l.setOf && !props.order.paidLineIds.includes(l.id));
     const [target, setTarget] = useState<string | null>(null);
     const [whole, setWhole] = useState(true);
     const [take, setTake] = useState<Record<string, number>>({});

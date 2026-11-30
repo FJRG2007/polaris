@@ -156,6 +156,23 @@
                         "inapp": true,
                         "email": false
                     }
+                },
+                {
+                    "id": "hospitality.stock-low",
+                    "label": {
+                        "en-US": "Stock running low",
+                        "es-ES": "Queda poco stock"
+                    },
+                    "description": {
+                        "en-US": "An item reached its low-stock level at a venue: once each time, not on every sale.",
+                        "es-ES": "Un artículo llegó a su mínimo en un local: una vez cada vez, no en cada venta."
+                    },
+                    "level": "warning",
+                    "target": "/hospitality/stock",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
                 }
             ],
             "automationSteps": [

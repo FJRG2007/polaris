@@ -17,14 +17,19 @@ import { ServiceScreen } from "./service-screen";
 import { KitchenScreen } from "./kitchen-screen";
 import { ExpoScreen } from "./expo-screen";
 import { CallingScreen } from "./calling-screen";
+import { DeliveryScreen } from "./delivery-screen";
 import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
+import { ClockTerminal } from "./clock-screen";
+import { KioskScreen } from "./kiosk-screen";
 import { useEffect, useRef, useState } from "react";
 import { Button, Skeleton, ToastProvider } from "@polaris/ui";
-import { displayUserCode } from "../model/device-link";
+import { approveLink, displayUserCode } from "../model/device-link";
+import { hostUi } from "@polaris/app-host/client";
 import { readCarry } from "../model/device-carry";
 import { DeviceGrants } from "./device-grants";
 import { useAddresses, useMoveToLan } from "./lan-address";
+import { useDevicePageKept } from "./device-offline";
 import { worksOf, type DeviceRole, type DeviceWork as Work } from "../model/device-roles";
 
 type Started = { readonly deviceCode: string; readonly userCode: string; readonly interval: number };
@@ -46,6 +51,7 @@ export function LinkScreen() {
     /** Arrived from the internet address with a carry: redeemed instead of asking for a code. */
     const [carrying, setCarrying] = useState<boolean | null>(null);
     useMoveToLan(useAddresses(), false);
+    useDevicePageKept();
 
     useEffect(() => {
         const carry = readCarry(window.location.hash);
@@ -105,15 +111,39 @@ export function LinkScreen() {
                         </Button>
                     </div>
                 ) : link && !carrying ? (
-                    <output aria-live="polite" aria-label={t("link.code")} className="w-full rounded-lg bg-muted px-4 py-5 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums sm:text-5xl">
-                        {displayUserCode(link.userCode)}
-                    </output>
+                    <>
+                        <output aria-live="polite" aria-label={t("link.code")} className="w-full rounded-lg bg-muted px-4 py-5 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums sm:text-5xl">
+                            {displayUserCode(link.userCode)}
+                        </output>
+                        <LinkQr code={link.userCode} />
+                    </>
                 ) : (
                     <Skeleton className="h-20 w-full rounded-lg" aria-label={t("link.code")} />
                 )}
                 <p className="text-xs text-muted-foreground">{t("link.expires")}</p>
             </div>
         </main>
+    );
+}
+
+/**
+ * The same code as a QR: a manager scans it with their phone and lands on the
+ * Devices tab with the code already typed, so linking is naming the device and
+ * one tap. It points at the address this device reached Polaris on, which the
+ * phone on the same network reaches too.
+ */
+function LinkQr({ code }: { code: string }) {
+    const t = useHospitalityT();
+    const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
+    if (!QRCodeSVG) return null;
+    const href = approveLink(window.location.origin, code);
+    return (
+        <figure className="flex flex-col items-center gap-2">
+            <div className="rounded-lg bg-white p-3" role="img" aria-label={t("link.qr")}>
+                <QRCodeSVG value={href} size={176} />
+            </div>
+            <figcaption className="text-xs text-muted-foreground">{t("link.qrHint")}</figcaption>
+        </figure>
     );
 }
 
@@ -135,6 +165,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
     const [work, setWork] = useState<Work>(works[0]!);
     const read = useRef(false);
     useMoveToLan(useAddresses(), true);
+    useDevicePageKept();
     useEffect(() => {
         if (read.current) return;
         read.current = true;
@@ -148,6 +179,16 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
             // Remembering is a convenience; the switch still works.
         }
     };
+    // The counter's kiosk is the guests' screen: full screen, no switch, nothing of the staff's.
+    if (props.role === "kiosk") {
+        return (
+            <ToastProvider>
+                <div className={`${DEVICE_FRAME} ${TOUCH_PAGE}`}>
+                    <KioskScreen />
+                </div>
+            </ToastProvider>
+        );
+    }
     return (
         <ToastProvider>
             <DeviceGrants role={props.role}>
@@ -174,10 +215,14 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                         <ExpoScreen />
                     ) : work === "calling" ? (
                         <CallingScreen />
+                    ) : work === "delivery" ? (
+                        <DeliveryScreen manager={false} />
                     ) : work === "reservations" ? (
                         <ReservationsScreen />
                     ) : work === "display" ? (
                         <CustomerDisplay />
+                    ) : work === "clock" ? (
+                        <ClockTerminal />
                     ) : (
                         <StaffGate>
                             <ServiceScreen manager={false} />

@@ -3952,7 +3952,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * A shared screen is held at its full size so text stays sharp, and a game
      * held there overshoots its allowance on every frame: the encoder drops
      * nearly all of them and the share freezes, while the browser reports no
-     * limitation at all (BUG-0149). So the frames captured and the frames
+     * limitation at all (BUG-0156). So the frames captured and the frames
      * encoded are compared every couple of seconds; a share encoding a sliver
      * of what it captures is retuned in place for motion - it keeps its
      * frames and gives up size - and stays that way until the next pick.

@@ -1598,5 +1598,16 @@
             "busy": "You already have three uploads going. Wait for one to finish.",
             "failed": "The archive could not be read. Try again."
         }
+    },
+    "adminSettings": {
+        "playerAddresses": {
+            "title": "Show player addresses to game server managers",
+            "hint": "Off by default. Managers still allow, remove and compare addresses, shown as a code per server. Turned on, they see the real addresses players connect and sign in from."
+        },
+        "errors": {
+            "onOrOff": "Choose on or off.",
+            "saveFailed": "Could not save that. Try again.",
+            "notAllowed": "Only an instance admin can change this."
+        }
     }
 }

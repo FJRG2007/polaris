@@ -492,7 +492,9 @@
                 "format": "text answers in plain text instead of JSON",
                 "id": "A service id, or project/service, or project/environment/service",
                 "x-polaris-commit": "The commit the image was built from",
-                "x-polaris-message": "The commit message, URI-encoded"
+                "x-polaris-message": "The commit message, URI-encoded",
+                "token": "A Polar URL token, made in Polar settings > API",
+                "model": "A model id, `~` for `/`; for POST, followed by :generateContent, :streamGenerateContent or :countTokens"
             },
             "ops": {
                 "getMe": {
@@ -663,6 +665,34 @@
                     "summary": "Start an agent session",
                     "description": "The prompt is its first turn. When every slot is taken it waits in line, and queuedAt is its place. Needs agents.manage."
                 },
+                "getEnvironments": {
+                    "summary": "List Code environments",
+                    "description": "The key owner's own and the organization's. Secrets are listed by name only; their values are never returned. Needs agents.read."
+                },
+                "postEnvironments": {
+                    "summary": "Create a Code environment",
+                    "description": "networkAccess none, limited or unrestricted; allowedHosts exact host names; variables as .env text; secrets.set by name; networkSecrets.set by name with host, header, prefix and value, added by the session's proxy and never visible to the agent. An organization one needs agents.environments. Needs agents.manage."
+                },
+                "getEnvironmentsById": {
+                    "summary": "Read a Code environment",
+                    "params": {
+                        "id": "An environment id"
+                    }
+                },
+                "putEnvironmentsById": {
+                    "summary": "Change a Code environment",
+                    "description": "Every field, as on create; secrets as changes (secrets.set, secrets.remove). Sessions take the change the next time they start.",
+                    "params": {
+                        "id": "An environment id"
+                    }
+                },
+                "deleteEnvironmentsById": {
+                    "summary": "Delete a Code environment",
+                    "description": "Refused while a session that has not ended runs in it.",
+                    "params": {
+                        "id": "An environment id"
+                    }
+                },
                 "getSessionsById": {
                     "summary": "Read an agent session",
                     "description": "cursor is where its event stream is now: pass it as after to follow only what comes next.",
@@ -696,6 +726,135 @@
                     "params": {
                         "id": "A session id"
                     }
+                },
+                "postSessionsByIdTags": {
+                    "summary": "Tag an agent session",
+                    "description": "Adds and removes your own tags on a session you started; at most ten. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "postSessionsByIdArchive": {
+                    "summary": "Archive or unarchive an agent session",
+                    "description": "Only a finished session can be archived. archived: false brings it back. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "postSessionsByIdMessage": {
+                    "summary": "Send a message into an agent session",
+                    "description": "Waits behind a running turn instead of typing into it, and starts a finished session again. from names another of your sessions as the sender. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "postEmbeddings": {
+                    "summary": "Embeddings, from one embedding family"
+                },
+                "postImagesGenerations": {
+                    "summary": "Generate images on Polar's keys"
+                },
+                "postAudioSpeech": {
+                    "summary": "Text to speech on Polar's keys"
+                },
+                "postAudioTranscriptions": {
+                    "summary": "Transcribe an audio file on Polar's keys"
+                },
+                "postCompletions": {
+                    "summary": "Legacy text completions, answered by Polar"
+                },
+                "getUsage": {
+                    "summary": "This month's gateway usage"
+                },
+                "postTByTokenChatCompletions": {
+                    "summary": "Chat Completions with a URL token"
+                },
+                "postTByTokenMessages": {
+                    "summary": "Anthropic Messages with a URL token"
+                },
+                "postTByTokenMessagesCountTokens": {
+                    "summary": "Count tokens with a URL token"
+                },
+                "postTByTokenResponses": {
+                    "summary": "Responses API with a URL token"
+                },
+                "getTByTokenModels": {
+                    "summary": "The models a URL token can address"
+                },
+                "postTByTokenEmbeddings": {
+                    "summary": "Embeddings with a URL token"
+                },
+                "postTByTokenImagesGenerations": {
+                    "summary": "Generate images with a URL token"
+                },
+                "postTByTokenAudioSpeech": {
+                    "summary": "Text to speech with a URL token"
+                },
+                "postTByTokenAudioTranscriptions": {
+                    "summary": "Transcribe audio with a URL token"
+                },
+                "postTByTokenCompletions": {
+                    "summary": "Text completions with a URL token"
+                },
+                "getTByTokenUsage": {
+                    "summary": "This month's usage, with a URL token"
+                },
+                "getOllamaApiTags": {
+                    "summary": "Ollama: the models"
+                },
+                "getOllamaTByTokenApiTags": {
+                    "summary": "Ollama: the models, with a URL token"
+                },
+                "postOllamaApiChat": {
+                    "summary": "Ollama: chat"
+                },
+                "postOllamaTByTokenApiChat": {
+                    "summary": "Ollama: chat, with a URL token"
+                },
+                "postOllamaApiGenerate": {
+                    "summary": "Ollama: generate"
+                },
+                "postOllamaTByTokenApiGenerate": {
+                    "summary": "Ollama: generate, with a URL token"
+                },
+                "postOllamaApiShow": {
+                    "summary": "Ollama: one model"
+                },
+                "postOllamaTByTokenApiShow": {
+                    "summary": "Ollama: one model, with a URL token"
+                },
+                "getOllamaApiVersion": {
+                    "summary": "Ollama: version"
+                },
+                "getOllamaTByTokenApiVersion": {
+                    "summary": "Ollama: version, with a URL token"
+                },
+                "postOllamaApiEmbed": {
+                    "summary": "Ollama: embeddings"
+                },
+                "postOllamaTByTokenApiEmbed": {
+                    "summary": "Ollama: embeddings, with a URL token"
+                },
+                "postOllamaApiEmbeddings": {
+                    "summary": "Ollama: one embedding (legacy)"
+                },
+                "postOllamaTByTokenApiEmbeddings": {
+                    "summary": "Ollama: one embedding (legacy), with a URL token"
+                },
+                "getV1betaModels": {
+                    "summary": "Gemini API: the models"
+                },
+                "getV1betaModelsByModel": {
+                    "summary": "Gemini API: one model"
+                },
+                "postV1betaModelsByModel": {
+                    "summary": "Gemini API: generate or count tokens"
+                },
+                "getOllama": {
+                    "summary": "Ollama: is it running"
+                },
+                "getOllamaTByToken": {
+                    "summary": "Ollama with a URL token: is it running"
                 }
             }
         },

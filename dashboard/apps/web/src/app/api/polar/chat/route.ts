@@ -116,6 +116,7 @@ import {
 } from "@/lib/polar/helper-model";
 import { fenceSummary, splitAtCompaction } from "@/lib/polar/compaction";
 import { noteNoFinalAnswer, noteToolMarkup, toolMarkupIn, turnSignals } from "@/lib/polar/automatic";
+import { compressForChat } from "@/lib/polar/quality/summarizer";
 import {
     answerUsage,
     stepContext,
@@ -135,6 +136,7 @@ import {
     resolvePolarModel
 } from "@/lib/polar/models";
 import { planPolarTurn } from "@/lib/polar/turn-plan";
+import { threadConversation } from "@/lib/polar/router/sticky";
 import { isToolFailure, toolFailureText, withTaggedToolErrors } from "@/lib/polar/tool-failure";
 import { POLAR_RUNS_MAX, beginPolarRun } from "@/lib/polar/runs";
 import { GOAL_CONDITION_MAX, goalHasRoom, goalTurnOf } from "@/lib/polar/goals";
@@ -209,6 +211,13 @@ const bodySchema = z.object({
      *  server_run_command targets when the model names none. */
     server: serverBindingSchema.nullable().default(null)
 });
+
+/** Whether a message carries an image file. */
+function sendsImageFiles(message: UIMessage | undefined): boolean {
+    return !!message?.parts.some(
+        (part) => part.type === "file" && typeof part.mediaType === "string" && part.mediaType.startsWith("image/")
+    );
+}
 
 function refuse(code: string, status: number): NextResponse {
     return NextResponse.json({ error: code }, { status });
@@ -371,7 +380,13 @@ export async function POST(request: Request): Promise<Response> {
     // Every chat turn is offered Polaris's tools, so it never goes to a model
     // too small to call them (`automaticCandidates`).
     const signals = { ...turnSignals(messages), agentic: true };
-    const planned = await planPolarTurn(user.id, body.data.choice, signals, access, agent);
+    // The thread stays on the model that answered it (`router/sticky.ts`), and
+    // an image sent goes only to a model that reads images.
+    const planned = await planPolarTurn(user.id, body.data.choice, signals, access, agent, {
+        conversation: threadConversation(body.data.threadId),
+        needs: { tools: false, vision: sendsImageFiles(messages.at(-1)) },
+        surface: "chat"
+    });
     if (typeof planned === "string") return refuse(planned, 409);
     let { resolved } = planned;
     const { choice, fellBackFrom } = planned;
@@ -471,7 +486,14 @@ export async function POST(request: Request): Promise<Response> {
     );
     const allSkills = [...skills, ...enigmaSkills];
     const skillTools = allSkills.length > 0 ? polarSkillTools(allSkills) : {};
-    const memories = remembers ? await polarMemoryPrompt(user.id) : "";
+    // The memory index: pinned notes and the ones most relevant to what the
+    // person just asked, from every chat's notes and this chat's project's.
+    const memories = remembers
+        ? await polarMemoryPrompt(user.id, {
+              projectId: owned.projectId ?? null,
+              query: firstText([...messages].reverse().find((message) => message.role === "user"))
+          })
+        : "";
     // The web is the administrator's to allow and the person's to switch off
     // for a turn; either one off and the tools are simply not offered.
     const web = access.web && body.data.web && (agent?.web ?? true);
@@ -675,12 +697,13 @@ export async function POST(request: Request): Promise<Response> {
     // A tool call stored without its result (a turn stopped mid-tool) is
     // answered as interrupted: the SDK and every provider refuse it otherwise,
     // on this turn and every later one (`tool-pairing.ts`).
-    const modelMessages = withPairedToolCalls(
+    // Compressed first when the person turned that on (`quality/summarizer.ts`).
+    const modelMessages = await compressForChat(user.id, withPairedToolCalls(
         await convertToModelMessages(
             withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
             { tools: subagentTasks.taskToolStandIn() }
         )
-    );
+    ), resolved, request.signal);
     const run = beginPolarRun(
         user.id,
         body.data.threadId,
@@ -778,9 +801,14 @@ export async function POST(request: Request): Promise<Response> {
     const standInMeta = () => {
         const answered = answeredBy(resolved);
         const passedOver = passedOverProviders(resolved);
+        // How many steps were refused before the answer, for "answered by X
+        // after N fallbacks" under it (`router/headers.ts` on the API).
+        const fallbackAttempts = resolved.routed?.passedOver().length ?? 0;
+        const trail = fallbackAttempts > 0 ? { fallbackAttempts, routedVia: answered.option.name } : {};
         return answered.option === resolved.option
-            ? {}
+            ? trail
             : {
+                  ...trail,
                   model: answered.option.name,
                   provider: answered.option.providerName,
                   standInFor: resolved.option.name,

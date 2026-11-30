@@ -17,11 +17,12 @@
 
 import { TOUCH } from "./touch";
 import { SWATCH } from "./swatch";
-import { Button, Input, cn, useToast } from "@polaris/ui";
+import { Button, cn, useToast } from "@polaris/ui";
+import { PinPad, pinReady } from "./pin-pad";
 import type { OnDutyView, ServerView } from "../lib/staff";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Delete, LogOut, UserRound, Users } from "lucide-react";
+import { ArrowLeft, LogOut, UserRound, Users } from "lucide-react";
 import { goOffDutyAction, readOnDutyAction, takeOverAction } from "../actions/orders";
 import { ORDER_SENT_EVENT, asksAfterSend, asksPin, asksWho } from "../model/staff-mode";
 
@@ -125,8 +126,7 @@ export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) =>
     };
 
     if (asking) {
-        const ready = /^\d{4,8}$/.test(pin) && !pending;
-        const press = (digit: string) => setPin((p) => (p.length < 8 ? p + digit : p));
+        const ready = pinReady(pin) && !pending;
         return (
             <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-4 overflow-y-auto overscroll-contain p-4" aria-labelledby="staff-pin-title">
                 <div className="flex w-full max-w-xs min-w-0 items-center gap-2">
@@ -137,46 +137,21 @@ export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) =>
                         {t("staff.pinFor", { name: asking.name })}
                     </h2>
                 </div>
-                <form
-                    className="flex w-full max-w-xs flex-col gap-3"
-                    onSubmit={(event) => {
-                        event.preventDefault();
+                <PinPad
+                    pin={pin}
+                    onPin={setPin}
+                    error={error}
+                    errorId="staff-pin-error"
+                    autoFocus
+                    onSubmit={() => {
                         if (ready) take(asking, pin);
                     }}
-                >
-                    <Input
-                        type="password"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        maxLength={8}
-                        value={pin}
-                        autoFocus
-                        aria-label={t("staff.pin")}
-                        aria-invalid={error !== null || undefined}
-                        aria-describedby={error ? "staff-pin-error" : undefined}
-                        className="h-14 text-center text-2xl tracking-[0.5em]"
-                        onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                    />
-                    {error ? (
-                        <p id="staff-pin-error" role="alert" className="text-sm text-destructive">{error}</p>
-                    ) : null}
-                    <div className="grid grid-cols-3 gap-2">
-                        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-                            <Button key={d} type="button" variant="outline" className="h-14 text-xl" onClick={() => press(d)}>
-                                {d}
-                            </Button>
-                        ))}
-                        <Button type="button" variant="ghost" className="h-14" aria-label={t("staff.erase")} onClick={() => setPin((p) => p.slice(0, -1))}>
-                            <Delete aria-hidden />
-                        </Button>
-                        <Button type="button" variant="outline" className="h-14 text-xl" onClick={() => press("0")}>
-                            0
-                        </Button>
+                    submit={
                         <Button type="submit" className="h-14" disabled={!ready} aria-disabled={!ready}>
                             {t("staff.go")}
                         </Button>
-                    </div>
-                </form>
+                    }
+                />
             </section>
         );
     }

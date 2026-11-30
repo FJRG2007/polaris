@@ -5,10 +5,17 @@ name: terminal
 # Rook's CI jobs (formatting, clippy, nextest, the release profile), run from
 # clients/terminal/.
 #
-# No `paths:` filter on the triggers: a filtered workflow never reports, and a
-# required check that never reports stays pending forever. `changes` decides
-# instead, every job after it is skipped when nothing under clients/terminal/ that can
-# affect the build changed, and `terminal` always reports.
+# The trigger `paths` cover what `changes` reads (its `code` pattern), so a
+# commit that touches none of it starts no run at all (BUG-0152): unfiltered,
+# every push to every branch and every pull request queued this workflow. The
+# documentation under clients/terminal/ still starts a run, because `changes`
+# also checks it for rook.dev; `changes` then skips the build for it. Keep the
+# two lists in step. The nightly schedule is not filtered.
+#
+# Nothing here is a required check (main has no branch protection and no
+# ruleset), so a filtered run that never starts leaves nothing pending. If one
+# of these checks is ever made required, drop the trigger `paths` again: the
+# `changes` job still skips the work and `terminal` still always reports.
 
 on:
   # Branches only. A tag names a commit its branch push already tested, and
@@ -18,7 +25,15 @@ on:
   # so its push would only repeat the Linux leg of it.
   push:
     branches: ["**", "!dependabot/**"]
+    paths:
+      - "clients/terminal/**"
+      - ".github/workflows/terminal.yml"
+      - ".github/actions/terminal-*/**"
   pull_request:
+    paths:
+      - "clients/terminal/**"
+      - ".github/workflows/terminal.yml"
+      - ".github/actions/terminal-*/**"
   workflow_dispatch:
   # A push builds and tests on Linux only; the macOS and Windows legs run on
   # this schedule, on demand and on a pull request, so a platform-only break

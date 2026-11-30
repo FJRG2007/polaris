@@ -559,13 +559,31 @@
         "remember": "Remember",
         "forget": "Forget"
     },
+    "memoryNotes": {
+            "kinds": {
+                "user": "About you",
+                "feedback": "Feedback",
+                "project": "Project",
+                "reference": "Reference"
+            },
+            "kindHints": {
+                "user": "Who you are and what you prefer.",
+                "feedback": "How you want Polar to work.",
+                "project": "Ongoing work and its context.",
+                "reference": "Where to find things."
+            },
+            "tools": {
+                "recall": "Recall memory",
+                "update": "Update memory"
+            }
+    },
     "settings": {
         "open": "Polar settings",
         "title": "Polar settings",
         "intro": "What Polar remembers, the tools it may use, what your chats show, and what you keep.",
         "memory": {
             "title": "Memory",
-            "intro": "Facts Polar keeps in mind across chats. Ask it to remember or forget something, or edit them here.",
+            "intro": "Notes Polar keeps in mind across chats. Each chat sees a short index and reads a note in full when it needs it. Ask Polar to remember or forget something, or edit notes here.",
             "toggle": "Use and save memories",
             "off": "Memory is off. Polar won't read or save memories; the saved ones stay here.",
             "empty": "Nothing saved yet.",
@@ -579,12 +597,67 @@
             "kind": "memories",
             "clearTitle": "Delete all memories?",
             "clearQuestion": "Polar will forget everything saved here. Your chats stay.",
+                "search": "Search memories",
+                "kindFilter": "Type",
+                "scopeFilter": "Where",
+                "allKinds": "All types",
+                "allScopes": "All scopes",
+                "fields": {
+                    "name": "Name",
+                    "description": "Description",
+                    "body": "Details",
+                    "kind": "Type",
+                    "scope": "Applies to"
+                },
+                "namePlaceholder": "prefers-metric-units",
+                "nameHint": "Lowercase words joined by hyphens. Left empty, it is made from the description. Link to it from another note with [[name]].",
+                "bodyPlaceholder": "Optional details",
+                "bodyHint": "Optional. For feedback and project notes, add “Why:” and “How to apply:” lines.",
+                "scopes": {
+                    "person": "Every chat",
+                    "project": "Only {name}"
+                },
+                "pin": "Pin",
+                "unpin": "Unpin",
+                "pinned": "Pinned",
+                "sources": {
+                    "chat": "Saved from a chat",
+                    "manual": "Added by you",
+                    "import": "Imported"
+                },
+                "recalled": "{count, plural, =0 {Never recalled} one {Recalled once} other {Recalled # times}}",
+                "links": "Links to",
+                "backlinks": "Linked from",
+                "missing": "No memory is named {name}.",
+                "show": "Show details",
+                "hide": "Hide details",
+                "export": "Export",
+                "import": "Import",
+                "importing": "Importing…",
+                "imported": "{created} added, {updated} updated, {skipped} skipped, {refused} refused.",
+                "importErrors": {
+                    "large": "That file is over 1 MB.",
+                    "json": "That file isn't JSON.",
+                    "version": "That file comes from a newer Polaris.",
+                    "shape": "That file isn't a memory export.",
+                    "empty": "That file has no memories.",
+                    "rate_limited": "Too many imports. Wait a moment.",
+                    "failed": "Couldn't import the file. Try again."
+                },
+                "noMatch": "No memory matches.",
+                "count": "{shown} of {total}",
             "errors": {
                 "too_long": "Keep it under {most} characters.",
                 "secret": "Looks like a password or key. Polar never saves those.",
                 "full": "Memory is full. Delete some first.",
                 "rate_limited": "Too many changes. Wait a moment.",
-                "failed": "Couldn't save the change. Try again."
+                "failed": "Couldn't save the change. Try again.",
+                    "empty": "Give it a description.",
+                    "invalid_name": "Use lowercase letters, numbers and hyphens.",
+                    "invalid_kind": "Pick a type.",
+                    "name_taken": "Another memory already has that name there.",
+                    "no_project": "That project isn't available.",
+                    "not_found": "That memory is gone."
             }
         },
         "tools": {
@@ -1934,7 +2007,6 @@
         "bulkDeleteTitle": "Remove {count, plural, one {# session} other {# sessions}} from history?",
         "bulkDeleteQuestion": "{count, plural, one {# session leaves} other {# sessions leave}} this list. The sessions themselves are kept.",
         "bulkDeleteKeepsLive": "{count, plural, one {# still running stays} other {# still running stay}}.",
-        "steps": "{count, plural, one {# step} other {# steps}}",
         "where": "Where the agent works",
         "workspaceHint": "An empty workspace",
         "searchRepos": "Search repositories",
@@ -2186,21 +2258,6 @@
             "reviewChanges": "Review the latest changes",
             "updateDeps": "Update outdated dependencies",
             "cleanUp": "Clean up code nobody uses"
-        },
-        "stepsOf": "{count, plural, one {# step} other {# steps}}: {parts}",
-        "stepKinds": {
-            "command": "{count, plural, one {# command} other {# commands}}",
-            "edit": "{count, plural, one {# edit} other {# edits}}",
-            "read": "{count, plural, one {# file read} other {# files read}}",
-            "search": "{count, plural, one {# search} other {# searches}}",
-            "web": "{count, plural, one {# web lookup} other {# web lookups}}",
-            "task": "{count, plural, one {# helper} other {# helpers}}"
-        },
-        "stepState": {
-            "running": "Running",
-            "done": "Done",
-            "failed": "Failed",
-            "ended": "No result"
         },
         "step": {
             "command": "Command",
@@ -2869,6 +2926,320 @@
     },
     "localModels": {
         "label": "Your computers",
+        "studio": {
+            "llama": {
+                "engine": "Engine",
+                "engines": {
+                    "ollama": "Ollama",
+                    "llamacpp": "llama.cpp"
+                },
+                "engineHint": "llama.cpp runs this model in a server of its own, with every load setting below. Saving restarts it if it is loaded.",
+                "notGguf": "Only models downloaded from Hugging Face can run on llama.cpp: their file is the one the Hub published, checked when it arrived.",
+                "perAnswer": "Ollama reads this only as the model's default; llama.cpp reads it on every answer.",
+                "serverOnly": "Ollama sets this for the whole server, under Server.",
+                "serverDefault": "Server's setting",
+                "draftMax": "Most drafted tokens",
+                "draftMin": "Fewest drafted tokens",
+                "draftNone": "No draft model",
+                "draftHint": "A smaller model of the same family proposes tokens this one checks, which speeds up answers. Only models on this server that llama.cpp can pair with it are offered.",
+                "draftNo": {
+                    "same": "The model itself",
+                    "not-gguf": "Not a Hugging Face file",
+                    "larger": "Not smaller than this model",
+                    "architecture": "Another architecture",
+                    "vocab": "Another vocabulary"
+                },
+                "draftWarn": {
+                    "name": "Its name is of another family: check that it shares this model's tokenizer.",
+                    "vocab-unknown": "Its vocabulary size is not known here; llama.cpp checks it when it loads."
+                },
+                "status": {
+                    "starting": "Starting",
+                    "loading": "Reading model",
+                    "ready": "Running",
+                    "failed": "Stopped"
+                },
+                "failure": {
+                    "memory": "There is not enough memory to load it with these settings. Lower the context or the GPU layers.",
+                    "load": "llama.cpp could not read the model file.",
+                    "architecture": "This llama.cpp release does not know the model's architecture.",
+                    "draft": "The draft model does not share this model's vocabulary.",
+                    "port": "Its port was already taken on the server.",
+                    "gpu": "The server's graphics card could not be handed to it.",
+                    "image": "The server could not download llama.cpp. Check that it reaches the internet.",
+                    "exited": "It stopped unexpectedly.",
+                    "start": "It could not be started on the server.",
+                    "file": "Its model file is no longer on the server."
+                },
+                "measured": "Writes {speed} tokens/s, reads {prompt} tokens/s",
+                "acceptance": "{percent}% of drafted tokens accepted",
+                "draftWith": "Drafts with {model}",
+                "onBackend": {
+                    "cuda": "On the graphics card (CUDA)",
+                    "rocm": "On the graphics card (ROCm)",
+                    "vulkan": "On the graphics card (Vulkan)"
+                },
+                "onCpu": "On the processor",
+                "cardUnused": "This server's graphics card cannot be handed to llama.cpp, so the models it runs use the processor.",
+                "cardUnusedWhy": {
+                    "swarm": "This server deploys as a swarm stack, which cannot hand a graphics card to a container, so llama.cpp runs its models on the processor.",
+                    "update": "This machine's AMD or Intel graphics card reaches llama.cpp once Polaris is updated from Settings. Until then, its models run on the processor.",
+                    "driver": "This server's AMD or Intel graphics card has no driver loaded in its system, so llama.cpp cannot reach it and runs its models on the processor."
+                },
+                "flags": "Started with",
+                "errors": {
+                    "not-gguf": "llama.cpp runs only models downloaded from Hugging Face.",
+                    "unverified": "This model's file does not match what Hugging Face published, so llama.cpp does not run it.",
+                    "draft": "That draft model cannot draft for this model.",
+                    "ports": "This server has no port left for another llama.cpp model."
+                }
+            },
+            "nav": "Local models",
+            "title": "Local models",
+            "intro": "The open models on this deployment's own servers. See what is loaded and how fast it answers, and choose a preset of yours for each model.",
+            "introAdmin": "Run open models on your own servers, as LM Studio does on one computer: find them on Hugging Face, see whether each size fits, download, load and tune them. Everything stays on your servers.",
+            "unread": "The local models could not be read. Try again in a moment.",
+            "noServers": "No models on your servers yet",
+            "noServersHint": "Your administrators decide which servers run models. Once one does, its models show here.",
+            "server": "Server",
+            "thisServer": "This server",
+            "turningOn": "Starting the model server. This takes a few minutes the first time.",
+            "notAnswering": "The model server on this server is not answering. It may be restarting; this page tries again by itself.",
+            "tabs": {
+                "models": "Models",
+                "discover": "Discover",
+                "downloads": "Downloads",
+                "server": "Server",
+                "presets": "Presets"
+            },
+            "engine": {
+                "none": "No model server",
+                "installing": "Starting",
+                "stopped": "Stopped",
+                "failed": "Failed",
+                "noneTitle": "This server does not run models yet",
+                "failedTitle": "The model server did not start",
+                "noneHint": "Polaris runs a model server here (Ollama), on a private address only. Your models are downloaded to this server and never leave it.",
+                "installingHint": "The model server is starting. Its image is a few hundred megabytes, so the first start takes a few minutes.",
+                "turnOn": "Turn on",
+                "retry": "Try again"
+            },
+            "disk": "{used} of models on disk, {free} free",
+            "memory": "{count, plural, =0 {Nothing loaded} one {# loaded, {size} in memory, {gpu} on the GPU} other {# loaded, {size} in memory, {gpu} on the GPU}}",
+            "empty": "No models downloaded",
+            "emptyHint": "Your administrators have not offered a model on this server yet.",
+            "emptyAdmin": "Find one under Discover and download it.",
+            "capability": {
+                "vision": "Vision",
+                "tools": "Uses tools",
+                "thinking": "Thinking",
+                "embedding": "Embedding"
+            },
+            "loading": "Loading",
+            "loaded": "Loaded",
+            "hidden": "Hidden",
+            "fit": {
+                "gpu": "Full GPU",
+                "split": "Partial GPU",
+                "cpu": "CPU only",
+                "tooLarge": "Too large",
+                "estimated": "Estimated: {speed} tokens/s, {size} of memory"
+            },
+            "inMemory": "{size} in memory, {gpu}% on the GPU",
+            "context": "Context {tokens, number}",
+            "keptLoaded": "Kept loaded",
+            "unloadsIn": "{minutes, plural, =0 {Unloads in under a minute} one {Unloads in # minute} other {Unloads in # minutes}}",
+            "speed": "{speed} tokens/s, first token in {ttft, number} ms ({answers, plural, one {# answer} other {# answers}})",
+            "someIgnored": "{count, plural, one {# setting the model server does not read} other {# settings the model server does not read}}",
+            "presetFor": "Preset for {model}",
+            "modelDefaults": "Model defaults",
+            "load": "Load",
+            "unload": "Unload",
+            "settings": "Settings",
+            "remove": "Remove",
+            "loadingNow": "Loading the model. A large one takes a minute.",
+            "modelKind": "model",
+            "removeHint": "Its files are deleted from this server, with its settings. Downloading it again takes as long as the first time.",
+            "removed": "Model removed",
+            "saved": "Settings applied",
+            "clamped": "Some settings were adjusted to fit",
+            "clamp": {
+                "context-trained": "The context was cut to what the model was trained for.",
+                "context-memory": "The context was cut to what fits in this server's memory.",
+                "layers": "The GPU layers were cut to the model's layers.",
+                "threads": "The threads were cut to this server's cores.",
+                "no-gpu": "This server has no GPU the model server can use, so no layers go on one."
+            },
+            "settingsTitle": "Settings for {model}",
+            "settingsHint": "Applied as a profile of this model on its server: every answer, from Chat, Code or the API, uses them. Changing the load settings reloads the model.",
+            "offered": "Offered to people",
+            "offeredHint": "Off, the model stays on the server but nobody can pick it.",
+            "onDemand": "Load on demand",
+            "onDemandHint": "Loaded the first time somebody asks it something. Off, it is offered only while loaded.",
+            "idle": "Unload after (minutes unused)",
+            "idleHint": "0 uses the server's own time. A model nobody uses is let go, so others fit.",
+            "loadHeading": "Load",
+            "defaultsHeading": "Default answer settings",
+            "systemPrompt": "System prompt",
+            "systemPromptHint": "Put in front of every conversation with this model, before the person's own preset.",
+            "apply": "Apply",
+            "cancel": "Cancel",
+            "save": "Save",
+            "reach": {
+                "ignored": "Ollama does not read this.",
+                "server": "Set for the whole server, under Server."
+            },
+            "loadField": {
+                "contextLength": "Context length",
+                "gpuLayers": "GPU layers",
+                "threads": "CPU threads",
+                "batchSize": "Batch size",
+                "seed": "Seed",
+                "ropeFreqBase": "RoPE base",
+                "ropeFreqScale": "RoPE scale",
+                "useMmap": "Memory-map the file",
+                "useMlock": "Keep in RAM (mlock)",
+                "draftModel": "Draft model (speculative decoding)",
+                "draftIgnored": "Ollama has no speculative decoding, so a draft model is not used.",
+                "gpuLayersHint": "-1 puts as many as fit on the GPU.",
+                "trained": "The model was trained for {tokens, number} tokens."
+            },
+            "inference": {
+                "temperature": "Temperature",
+                "topP": "Top P",
+                "topK": "Top K",
+                "minP": "Min P",
+                "repeatPenalty": "Repeat penalty",
+                "presencePenalty": "Presence penalty",
+                "frequencyPenalty": "Frequency penalty",
+                "maxTokens": "Max tokens",
+                "seed": "Seed",
+                "stop": "Stop sequences",
+                "stopHint": "Separated by commas, up to eight.",
+                "jsonSchema": "Structured output (JSON schema)",
+                "jsonSchemaHint": "Every answer is JSON matching this schema. Not used while the model is calling tools.",
+                "jsonSchemaInvalid": "This is not a JSON schema Polaris can use (an object with a type, at most 16,000 characters)."
+            },
+            "search": "Search Hugging Face",
+            "searchPlaceholder": "Search models, e.g. qwen3 or gemma",
+            "format": "Format",
+            "sort": "Sort by",
+            "sorts": {
+                "downloads": "Most downloaded",
+                "likes": "Most liked",
+                "trending": "Trending",
+                "updated": "Recently updated"
+            },
+            "mlxHint": "MLX models run on Apple Silicon only, in LM Studio on a Mac. The model server on your servers runs GGUF, so these can be browsed but not downloaded here.",
+            "staffPicks": "Staff picks",
+            "noHits": "Nothing on Hugging Face matches that.",
+            "uses": {
+                "vision": "Vision",
+                "tools": "Uses tools",
+                "embedding": "Embedding",
+                "reasoning": "Reasoning",
+                "code": "Code"
+            },
+            "gated": "Gated access",
+            "hitStats": "{downloads, number} downloads, {likes, number} likes",
+            "params": "{count}B parameters",
+            "trainedContext": "Trained for {tokens, number} tokens",
+            "projector": "Vision projector {size}",
+            "plannedContext": "Planned context",
+            "contextOption": "{tokens, number} tokens",
+            "noQuants": "This repository has no GGUF file Polaris can read.",
+            "estimatedSpeed": "About {speed} tokens/s",
+            "maxContext": "Up to {tokens, number} tokens fit",
+            "checked": "Checked",
+            "blocked": {
+                "sharded": "Split into parts: the model server cannot join them",
+                "ambiguous": "Several files share this size",
+                "mlx": "MLX: Mac only"
+            },
+            "download": "Download",
+            "downloadStarted": "Download started",
+            "noDownloads": "No downloads",
+            "noDownloadsHint": "Models you download from Discover show here while they arrive.",
+            "phase": {
+                "queued": "Waiting",
+                "downloading": "Downloading",
+                "verifying": "Checking",
+                "paused": "Paused",
+                "done": "Done",
+                "failed": "Failed",
+                "canceled": "Canceled"
+            },
+            "received": "{done} of {total}",
+            "failure": {
+                "offline": "The model server stopped answering. Resume continues where it stopped.",
+                "checksum": "What arrived does not match the file Hugging Face publishes, so it was deleted.",
+                "size": "What arrived is not the size Hugging Face publishes, so it was deleted.",
+                "disk": "This server's disk is full.",
+                "not-found": "Hugging Face does not have this file, or it needs a sign-in.",
+                "registry": "Hugging Face refused the download. Try again later."
+            },
+            "pause": "Pause",
+            "resume": "Resume",
+            "cancelDownload": "Cancel",
+            "clear": "Clear",
+            "engineSettings": {
+                "intro": "These apply to every model on this server. Saving restarts the model server, which unloads every model.",
+                "flashAttention": "Flash attention",
+                "flash": {
+                    "auto": "Automatic",
+                    "on": "On",
+                    "off": "Off"
+                },
+                "kvCacheType": "KV cache type",
+                "kvCacheHint": "q8_0 halves the cache's memory with little loss; q4_0 quarters it. Needs flash attention.",
+                "maxLoaded": "Models loaded at once",
+                "maxLoadedHint": "0 lets the server decide from its memory.",
+                "keepAliveMinutes": "Unload after (minutes)",
+                "keepAliveMinutesHint": "How long a model stays loaded after its last answer, unless its own setting says otherwise.",
+                "parallel": "Answers at once",
+                "parallelHint": "Per model. Each one more takes memory for its own context.",
+                "restartName": "the model server",
+                "restartTitle": "Restart the model server",
+                "restartQuestion": "Saving restarts the model server on this server, and every loaded model is unloaded. Answers under way stop.",
+                "restart": "Restart",
+                "restarting": "Restarting the model server"
+            },
+            "presetsHint": "Your own settings for how a model answers you. Choose one per model under Models.",
+            "newPreset": "New preset",
+            "editPreset": "Edit preset",
+            "noPresets": "No presets yet",
+            "noPresetsHint": "A preset keeps a temperature, a system prompt or a JSON schema under a name.",
+            "usedBy": "{count, plural, =0 {Not chosen for a model} one {Chosen for # model} other {Chosen for # models}}",
+            "structured": "JSON",
+            "edit": "Edit",
+            "deletePreset": "Delete preset",
+            "presetKind": "preset",
+            "presetDialogHint": "Laid over every answer of the models you choose it for. Settings a model server cannot take per answer are marked.",
+            "presetName": "Name",
+            "errors": {
+                "absent": "This server has no model server running.",
+                "unreachable": "The model server did not answer. Try again in a moment.",
+                "unknown-model": "That model is no longer on this server.",
+                "too-large": "This model does not fit in this server's memory at that context.",
+                "invalid": "Those settings are not valid.",
+                "not-found": "Hugging Face does not have that model.",
+                "blocked": "The model server cannot download that file.",
+                "disk": "There is not enough free disk on this server for that download and the ones under way.",
+                "busy": "That download is still under way.",
+                "rate-limited": "Too many searches at once. Try again in a minute.",
+                "unavailable": "Hugging Face is not answering right now. Try again later.",
+                "exists": "You already have a preset with that name.",
+                "missing": "That preset no longer exists.",
+                "limit": "You have reached the most presets you can keep.",
+                "forbidden": "You cannot change this.",
+                "gone": "That server no longer exists.",
+                "public": "This server's address is public, so the model server is not started on it.",
+                "unknown": "Polaris does not know this server's address yet.",
+                "swarm": "This server runs a swarm, which would publish the model server on every address.",
+                "view-as": "You are viewing as somebody else, so nothing is saved.",
+                "too-large-body": "That is too much to save at once."
+            }
+        },
         "errors": {
             "offline": "Open Polaris on that computer to use its models here.",
             "unreachable": "{server} is not answering on your computer. Start it and try again.",
@@ -3068,5 +3439,1017 @@
     },
     "serverModels": {
         "label": "Your servers"
+    },
+    "actionDisplay": {
+        "state": {
+            "running": "Running",
+            "waiting": "Waiting for your answer",
+            "done": "Done",
+            "failed": "Failed",
+            "denied": "Denied",
+            "ended": "Unfinished"
+        },
+        "failed": "{count, plural, one {# failed} other {# failed}}",
+        "elapsed": {
+            "seconds": "{seconds}s",
+            "minutes": "{minutes}m {seconds}s",
+            "hours": "{hours}h {minutes}m"
+        },
+        "group": {
+            "command": {
+                "running": "{count, plural, one {Running # command} other {Running # commands}}",
+                "done": "{count, plural, one {Ran # command} other {Ran # commands}}"
+            },
+            "read": {
+                "running": "{count, plural, one {reading # file} other {reading # files}}",
+                "done": "{count, plural, one {read # file} other {read # files}}"
+            },
+            "list": {
+                "running": "{count, plural, one {listing # folder} other {listing # folders}}",
+                "done": "{count, plural, one {listed # folder} other {listed # folders}}"
+            },
+            "grep": {
+                "running": "{count, plural, one {searching for # pattern} other {searching for # patterns}}",
+                "done": "{count, plural, one {searched for # pattern} other {searched for # patterns}}"
+            },
+            "glob": {
+                "running": "{count, plural, one {looking for files} other {looking for files # times}}",
+                "done": "{count, plural, one {looked for files once} other {looked for files # times}}"
+            },
+            "edit": {
+                "running": "{count, plural, one {editing # file} other {editing # files}}",
+                "done": "{count, plural, one {edited # file} other {edited # files}}",
+                "runningOne": "Editing {file}",
+                "doneOne": "Edited {file}"
+            },
+            "write": {
+                "running": "{count, plural, one {creating # file} other {creating # files}}",
+                "done": "{count, plural, one {created # file} other {created # files}}",
+                "runningOne": "Creating {file}",
+                "doneOne": "Created {file}"
+            },
+            "delete": {
+                "running": "{count, plural, one {deleting # file} other {deleting # files}}",
+                "done": "{count, plural, one {deleted # file} other {deleted # files}}",
+                "runningOne": "Deleting {file}",
+                "doneOne": "Deleted {file}"
+            },
+            "webSearch": {
+                "running": "{count, plural, one {searching the web} other {searching the web # times}}",
+                "done": "{count, plural, one {searched the web once} =2 {searched the web twice} other {searched the web # times}}"
+            },
+            "webFetch": {
+                "running": "{count, plural, one {reading # page} other {reading # pages}}",
+                "done": "{count, plural, one {read # page} other {read # pages}}"
+            },
+            "task": {
+                "running": "{count, plural, one {Running # subagent} other {Running # subagents}}",
+                "done": "{count, plural, one {Ran # subagent} other {Ran # subagents}}"
+            },
+            "todo": {
+                "running": "Updating the to-do list",
+                "done": "Updated the to-do list"
+            },
+            "mcp": {
+                "running": "{count, plural, one {Using {server}} other {Using {server} # times}}",
+                "done": "{count, plural, one {Used {server} once} other {Used {server} # times}}"
+            },
+            "other": "{label}, {count, plural, one {once} other {# times}}"
+        },
+        "mcp": {
+            "one": "{tool} on {server}",
+            "server": "Server",
+            "args": "Arguments"
+        },
+        "command": {
+            "exit": "Exit code {code}",
+            "stderr": "Errors"
+        },
+        "output": {
+            "copy": "Copy output",
+            "cut": "{count, plural, one {# more line not shown} other {# more lines not shown}}"
+        },
+        "read": {
+            "lines": "Lines {from}-{to}",
+            "from": "From line {from}"
+        },
+        "search": {
+            "hits": "{count, plural, =0 {No matches} one {# match} other {# matches}}",
+            "more": "{count, plural, one {and # more} other {and # more}}",
+            "in": "in {path}"
+        },
+        "web": {
+            "query": "Search",
+            "page": "Page",
+            "sources": "Sources"
+        },
+        "task": {
+            "now": "Now: {step}",
+            "report": "Report"
+        },
+        "todo": {
+            "label": "To-do list",
+            "completed": "Done",
+            "in_progress": "In progress",
+            "pending": "Pending"
+        },
+        "diff": {
+            "added": "{count, plural, one {# line added} other {# lines added}}",
+            "removed": "{count, plural, one {# line removed} other {# lines removed}}",
+            "addedLine": "Added:",
+            "removedLine": "Removed:",
+            "none": "No changes to show",
+            "label": "Changes to {file}",
+            "labelAny": "Changes",
+            "showAll": "Show the whole diff"
+        },
+        "steps": {
+            "more": "{count, plural, one {Show # more step} other {Show # more steps}}",
+            "earlier": "{count, plural, one {Show # earlier step} other {Show # earlier steps}}"
+        }
+    },
+    "gatewayQuality": {
+        "nav": "Quality",
+        "intro": "Make the same model answer as well here as it does anywhere else, and let several models answer together.",
+        "compress": {
+            "title": "Prompt compression",
+            "intro": "Sends less of a long conversation to the model, so a long chat still fits and costs less. Off unless you turn it on.",
+            "chat": "In chat",
+            "api": "Through the API",
+            "apiHint": "Used when a request does not ask for a mode itself with the X-Polar-Compress header.",
+            "modes": {
+                "off": "None",
+                "lossless": "Lossless",
+                "standard": "Standard",
+                "aggressive": "Aggressive"
+            },
+            "hints": {
+                "off": "Everything is sent as it is.",
+                "lossless": "Only what changes nothing: extra blank space, repeated tool results and old images.",
+                "standard": "Also summarizes the older middle of the conversation; the last three turns stay word for word.",
+                "aggressive": "Summarizes everything but the first request and the current turn."
+            }
+        },
+        "fusion": {
+            "title": "Fusion",
+            "intro": "Fusion asks several models at once and has a judge write one answer from theirs. Pick Fusion in the model list, or send fusion as the model through the API.",
+            "pickerName": "Fusion",
+            "pickerNote": "Several models answer, one judge writes the reply.",
+            "pickerPreset": "Fusion: {name}",
+            "default": "Plain Fusion runs on",
+            "defaultAuto": "A panel Polar picks",
+            "defaultHint": "Polar's own panel is the first model of up to three of your providers.",
+            "presets": "Your panels",
+            "empty": "No panels yet. Polar picks one for you until you make your own.",
+            "add": "New panel",
+            "name": "Name",
+            "nameHint": "Lowercase letters, numbers and hyphens. Use it as fusion:{name}.",
+            "strategy": "Strategy",
+            "strategies": {
+                "synthesize": "Combine the answers",
+                "select": "Pick the best one",
+                "consensus": "Go with the majority"
+            },
+            "judge": "Judge",
+            "judgeAuto": "Polar picks",
+            "panel": "Panel",
+            "member": "Model {number}",
+            "addMember": "Add a model",
+            "removeMember": "Remove model",
+            "remove": "Delete panel",
+            "limits": "From {least} to {most} models a panel, up to {presets} panels."
+        },
+        "save": "Save",
+        "discard": "Discard",
+        "saved": "Saved",
+        "errors": {
+            "noAccess": "You cannot use Polar.",
+            "viewingAs": "You are viewing as somebody else, so nothing here can be changed.",
+            "invalid": "Some of these settings do not read. Check each panel's name and models.",
+            "unknownModel": "A panel names a model you cannot use now. Pick another one.",
+            "rateLimited": "Too many changes at once. Try again in a minute."
+        }
+    },
+    "gatewayRouting": {
+        "profiles": {
+            "title": "Routing profiles",
+            "intro": "Each profile is a list of models and a way to order them. Automatic and the auto model id use the default one; auto:name picks another.",
+            "defaultName": "Default",
+            "defaultBadge": "Default",
+            "add": "New profile",
+            "addTitle": "New routing profile",
+            "renameTitle": "Rename profile",
+            "name": "Name",
+            "nameHint": "Used as auto:name in a model id. Letters and digits; strategy words like fast or cheap are taken.",
+            "save": "Save",
+            "cancel": "Cancel",
+            "select": "Edit {name}",
+            "move": "Move {name}",
+            "moveHint": "Drag to reorder",
+            "makeDefault": "Make {name} the default",
+            "makeDefaultShort": "Make default",
+            "rename": "Rename {name}",
+            "renameShort": "Rename",
+            "remove": "Remove {name}",
+            "removeShort": "Remove",
+            "removeTitle": "Remove {name}?",
+            "removeBody": "Its list goes with it. A model id that names it stops working.",
+            "removeConfirm": "Remove",
+            "summary": "{strategy} - {count, plural, one {# model} other {# models}}",
+            "full": "You can keep up to {most} profiles."
+        },
+        "strategy": {
+            "label": "Order of {name}",
+            "names": {
+                "balanced": "Balanced",
+                "smart": "Smartest",
+                "fast": "Fastest",
+                "reliable": "Most reliable",
+                "cheap": "Cheapest",
+                "custom": "As listed"
+            },
+            "hints": {
+                "balanced": "Weighs how often each model answers, how fast, what it can do and what it costs.",
+                "smart": "Prefers the most capable models: large context, reasoning, tools and images.",
+                "fast": "Prefers the models that start answering soonest.",
+                "reliable": "Prefers the models that answer most often without failing.",
+                "cheap": "Prefers free and low-cost models.",
+                "custom": "Asks the models in the order you listed them."
+            }
+        },
+        "pool": {
+            "label": "Only use the models on this list",
+            "hint": "Off: Polar picks from every model you can use, then falls back through this list."
+        },
+        "sessions": {
+            "title": "Conversations",
+            "intro": "How a conversation keeps to one model between messages.",
+            "sticky": "Stay on the same model",
+            "stickyHint": "A conversation keeps the model that answered it for this long, unless that model fails.",
+            "stickyOff": "Off",
+            "minutes": "{count} min",
+            "hours": "{count, plural, one {# hour} other {# hours}}",
+            "handoff": "Tell the new model it is taking over",
+            "handoffHint": "When a conversation moves to another model, it gets a short note to keep the thread consistent.",
+            "taskShare": "Task type bias",
+            "taskShareHint": "How much a coding or chat request moves the weight between speed and intelligence.",
+            "percent": "{value}%"
+        },
+        "scores": {
+            "title": "Live scores",
+            "intro": "How each model has done lately, scored as {strategy} orders them.",
+            "empty": "No calls yet. Scores appear once your models start answering.",
+            "failed": "The scores could not be loaded.",
+            "retry": "Try again",
+            "none": "-",
+            "ms": "{value} ms",
+            "seconds": "{value} s",
+            "noCalls": "No calls this week",
+            "success": "{rate}% of {count, plural, one {# call} other {# calls}}",
+            "latency": "Median {value}",
+            "ttft": "First token {value}",
+            "scoreHint": "Score {score} of 100"
+        },
+        "picker": {
+            "strategies": {
+                "fast": "Automatic - fastest",
+                "smart": "Automatic - smartest",
+                "reliable": "Automatic - most reliable",
+                "balanced": "Automatic - balanced",
+                "cheap": "Automatic - cheapest"
+            },
+            "profile": "Profile: {name}"
+        },
+        "answer": {
+            "after": "Answered by {model} after {count, plural, one {# fallback} other {# fallbacks}}."
+        },
+        "refusals": {
+            "unknown_profile": "That routing profile no longer exists. Pick another one or Automatic.",
+            "no_tool_model": "None of the models this can go to can use tools. Add one that can to your routing.",
+            "no_vision_model": "None of the models this can go to can read images. Add one that can, or send the message without the image."
+        },
+        "errors": {
+            "profileName": "Use a name with letters or digits that is not a strategy word like fast or cheap.",
+            "duplicateProfile": "You already have a profile with this name.",
+            "tooManyProfiles": "You can keep up to 8 profiles. Remove one to add another.",
+            "unknownProfile": "That profile no longer exists. Reload the page.",
+            "lastProfile": "Keep at least one profile.",
+            "tooFast": "Too many changes at once. Try again in a minute."
+        },
+        "admin": {
+            "detail": "Timing detail in API responses",
+            "detailHint": "Adds X-Fallback-Detail, with how long each refused model took, to the compatible API's answers."
+        }
+    },
+    "environments": {
+        "nav": "Environments",
+        "title": "Environments",
+        "intro": "What a Code session's container may reach, the variables and secrets it gets, and the script that prepares it before the agent starts.",
+        "whenItApplies": "A session takes its environment when it starts. A change reaches running sessions the next time they start. Sessions on your own servers and computers run without one.",
+        "add": "New environment",
+        "empty": "No environments yet. Without one, sessions reach any host and start with nothing set up.",
+        "isDefault": "Default",
+        "scope": {
+            "personal": "Yours",
+            "organization": "Organization"
+        },
+        "clearDefault": "Stop using as default",
+        "makeDefault": "Use as default",
+        "duplicate": "Duplicate",
+        "edit": "Edit",
+        "delete": "Delete",
+        "kind": "environment",
+        "deleteHint": "Sessions that already ended and are reopened later start without it. A session that has not ended keeps it from being deleted.",
+        "duplicated": "Duplicated as {name}.",
+        "deleted": "{name} was deleted.",
+        "saved": "{name} was saved.",
+        "summary": {
+            "limited": "{count, plural, =0 {Limited network} one {Limited network, # host} other {Limited network, # hosts}}",
+            "variables": "{count, plural, one {# variable} other {# variables}}",
+            "secrets": "{count, plural, one {# secret} other {# secrets}}",
+            "script": "setup script",
+            "networkSecrets": "{count, plural, one {# network secret} other {# network secrets}}"
+        },
+        "network": {
+            "none": {
+                "name": "No network",
+                "hint": "The container reaches nothing but what the session itself needs."
+            },
+            "limited": {
+                "name": "Limited",
+                "hint": "The container reaches the hosts listed below and, while it is on, the package registries Claude Code on the web allows."
+            },
+            "unrestricted": {
+                "name": "Full",
+                "hint": "The container reaches any host, as sessions without an environment do."
+            },
+            "always": "Always reachable, so the session works: this Polaris, GitHub, and the agent's own provider and installer. Everything goes through a proxy that refuses private addresses."
+        },
+        "issue": {
+            "required": "Required.",
+            "tooLong": "Too long.",
+            "tooMany": "Too many entries.",
+            "control": "Contains a control character.",
+            "hostShape": "Only a host name, like api.example.com.",
+            "hostWildcard": "No wildcards. List each host.",
+            "hostAddress": "No IP addresses. List the host name.",
+            "hostInternal": "A private network name, which a session never reaches.",
+            "duplicate": "Listed twice, or as both a variable and a secret.",
+            "nameShape": "Letters, digits and underscores, not starting with a digit.",
+            "reserved": "Polaris sets this name itself.",
+            "line": "Not a NAME=value line.",
+            "unclosed": "A quote that is never closed.",
+            "repoShape": "Not a repository, like owner/name.",
+            "headerShape": "Not a header name, like Authorization.",
+            "headerReserved": "This header belongs to the connection, so it cannot carry a secret.",
+            "prefixShape": "One word, like Bearer, or none.",
+            "hostNotAllowed": "This environment never lets the session reach this host. Allow it first."
+        },
+        "editTitle": "Edit environment",
+        "newTitle": "New environment",
+        "cancel": "Cancel",
+        "save": "Save",
+        "fields": {
+            "name": "Name",
+            "scope": "Who can use it",
+            "description": "Description",
+            "network": "Network access",
+            "hosts": "Allowed hosts",
+            "hostsHint": "Exact host names, one at a time. No wildcards, ports or addresses.",
+            "packages": "Allow package managers",
+            "packagesHint": "npm, PyPI, crates.io, Go, Maven, RubyGems, Docker Hub and the other registries and toolchains on Claude Code on the web's default list.",
+            "mcp": "Allow your MCP servers",
+            "mcpHint": "The hosts of the MCP servers you added under Connectors.",
+            "variables": "Environment variables",
+            "variablesHint": "One NAME=value per line, as in a .env file. Quote a value that has spaces, a # or several lines. Anyone who uses this environment can read them, so keep keys in secrets.",
+            "secrets": "Secret variables",
+            "secretsHint": "Handed to the session as environment variables and never shown again here. The agent can read them: for an API key, a network secret keeps it out of its reach.",
+            "secretName": "Name of the secret",
+            "secretValue": "Value",
+            "networkSecrets": "Network secrets",
+            "networkSecretsHint": "Added by the session's network proxy to every HTTPS request to the host, in the header you name. The value never enters the container: the agent can call the API and cannot read the key.",
+            "networkName": "Name of the network secret",
+            "networkHost": "Host",
+            "networkHeader": "Header",
+            "networkPrefix": "Prefix",
+            "networkPrefixOther": "Other word",
+            "networkValue": "Secret value",
+            "networkValueKeep": "Leave empty to keep the saved value",
+            "networkBasicHint": "With Basic, a value written as user:password is encoded for you.",
+            "setup": "Setup script",
+            "setupSize": "{used} of {most} KB",
+            "setupHint": "Bash, run after the checkout and before the agent, as root in the container, before the repository's own setup. It runs again when it changes. If it fails, the agent is not started.",
+            "repositories": "Repositories it is for",
+            "repositoriesHint": "A session on one of these starts in this environment unless you pick another."
+        },
+        "secretUnsaved": "Not saved",
+        "removeSecret": "Remove {name}",
+        "addSecret": "Add",
+        "networkBinding": "{host} - {header}",
+        "prefixNone": "None",
+        "prefixOther": "Other",
+        "editNetworkSecret": "Edit {name}",
+        "removeNetworkSecret": "Remove {name}",
+        "updateNetworkSecret": "Apply",
+        "addNetworkSecret": "Add network secret",
+        "cancelNetworkSecret": "Cancel",
+        "refusal": {
+            "proxyFailed": "The network proxy this session's environment needs could not be started with it, so the session was not started. Try again in a moment.",
+            "secretsOnlyHere": "This session's environment has network secrets, which only this Polaris's own machine adds."
+        },
+        "errors": {
+            "noAccess": "You don't have access to Polar.",
+            "viewingAs": "You are viewing as somebody else, so nothing here can be changed.",
+            "rateLimited": "Too many changes in a minute. Try again shortly.",
+            "issues": "Fix the fields marked below first.",
+            "inUse": "{count, plural, one {# session that has not ended runs in it.} other {# sessions that have not ended run in it.}} Stop them or move them to another environment first.",
+            "notFound": "That environment no longer exists.",
+            "forbidden": "Only an administrator, or someone allowed to keep the organization's environments, can change this one.",
+            "tooMany": "That is as many environments as can be kept. Delete one first.",
+            "nameTaken": "An environment with that name already exists.",
+            "secretsUnreadable": "Its secrets can no longer be opened, because the master key changed. Remove them and enter them again.",
+            "notContainer": "Only a session in Polaris's own containers runs in an environment."
+        },
+        "pick": {
+            "label": "Environment",
+            "auto": "Automatic ({name})",
+            "autoNone": "Automatic (none)",
+            "none": "No environment"
+        },
+        "session": {
+            "open": "Environment",
+            "title": "Session environment",
+            "intro": "What this session's container may reach, and what it is set up with.",
+            "reading": "Reading...",
+            "unreadable": "The environment could not be read just now.",
+            "notContainer": "This session runs on a server or a computer of yours, where environments don't apply.",
+            "current": "Now: {name}",
+            "unknown": "an environment you can no longer see",
+            "nextStart": "A change applies the next time this session starts. The running machine keeps what it started with.",
+            "whenReopened": "A change applies when this session is reopened.",
+            "saved": "Saved. It applies the next time the session starts.",
+            "manage": "Manage environments",
+            "close": "Close",
+            "save": "Save",
+            "errors": {
+                "invalid": "That choice could not be read.",
+                "forbidden": "You can't change this session.",
+                "rateLimited": "Too many changes in a minute. Try again shortly.",
+                "notFound": "That session or environment is not one you can use.",
+                "notContainer": "Only a session in Polaris's own containers runs in an environment."
+            }
+        }
+    },
+    "sessionLifecycle": {
+        "cancel": "Cancel",
+        "save": "Save",
+        "mode": {
+            "autoName": "Auto",
+            "autoHint": "Works without asking, but still asks before anything risky: deleting, pushing, publishing or reaching outside."
+        },
+        "board": {
+            "failed": "Failed",
+            "failedEmpty": "No session has failed."
+        },
+        "filters": {
+            "allTags": "All tags",
+            "tag": "Filter by tag",
+            "status": "Status"
+        },
+        "status": {
+            "all": "All statuses",
+            "live": "Running",
+            "needs_you": "Needs you",
+            "working": "Working",
+            "failed": "Failed",
+            "done": "Done"
+        },
+        "sessions": {
+            "title": "Sessions",
+            "short": "Sessions",
+            "linkHint": "Every session you started, by tag and status, and the archive.",
+            "active": "Active",
+            "archived": "Archived",
+            "viewLabel": "Which sessions",
+            "search": "Search sessions",
+            "empty": "You have not started a session yet.",
+            "noArchived": "Nothing is archived.",
+            "noMatch": "No session matches these filters."
+        },
+        "tags": {
+            "label": "Session tags",
+            "none": "No tags yet.",
+            "add": "Add a new tag",
+            "placeholder": "Add a tag and press Enter",
+            "remove": "Remove the tag {tag}",
+            "edit": "Edit the tags",
+            "filterBy": "Show sessions tagged {tag}",
+            "selected": "Tag {tag}:",
+            "rename": "Rename",
+            "renameTitle": "Rename this tag everywhere",
+            "renameHint": "Every session tagged {tag} gets the new name.",
+            "newName": "The new name",
+            "deleteEverywhere": "Remove from all",
+            "kind": "session tag",
+            "deleteTitle": "Remove this tag",
+            "deleteQuestion": "Take {tag} off every session that has it? The sessions stay.",
+            "deleteConfirm": "Remove tag"
+        },
+        "archive": {
+            "title": "Archive",
+            "archive": "Archive",
+            "unarchive": "Unarchive",
+            "live": "A running session cannot be archived. Stop it first.",
+            "done": "Archived. It is in Sessions, under Archived.",
+            "restored": "Back in your Code history."
+        },
+        "children": {
+            "title": "Sessions it started",
+            "none": "This session has not started any.",
+            "interrupt": "Interrupt its turn",
+            "stop": "Stop it"
+        },
+        "send": {
+            "title": "Send to session",
+            "open": "Send",
+            "hint": "Send a message to another of your sessions. The agent there is told it came from this session, and it waits behind a running turn.",
+            "fromSession": "The receiving agent is told which session sent it. It waits until a running turn ends.",
+            "fromYou": "It reaches the agent as a message from you. It waits until a running turn ends.",
+            "to": "To",
+            "message": "Message",
+            "send": "Send",
+            "done": {
+                "sent": "Sent.",
+                "queued": "Queued: it goes when the current turn ends.",
+                "reopened": "The session had ended. It is starting again with your message."
+            }
+        },
+        "webhooks": {
+            "title": "Webhooks",
+            "hint": "A URL another service posts to. Each signed delivery becomes a message in this session and wakes it.",
+            "name": "Name of the webhook",
+            "namePlaceholder": "Name, such as CI",
+            "create": "Create",
+            "unnamed": "Unnamed webhook",
+            "count": "{count, plural, one {# delivery} other {# deliveries}}",
+            "url": "URL",
+            "secret": "Secret",
+            "once": "Copy the secret now: it is not shown again.",
+            "signing": "Sign each POST: send {timestamp} (Unix seconds), {delivery} (a unique id) and {signature} as sha256= followed by the hex HMAC-SHA256 of timestamp.delivery.body under the secret. Requests more than five minutes off, or repeated, are refused.",
+            "saved": "I saved it",
+            "revoke": "Revoke",
+            "kind": "webhook",
+            "revokeTitle": "Revoke this webhook",
+            "revokeQuestion": "Its URL stops working at once. Anything still posting to it is refused."
+        },
+        "continue": {
+            "title": "Continue on another device",
+            "hint": "Open this same session in the desktop app, or send its link to your phone. When it has ended you can also move it to one of your computers with Continue on.",
+            "desktop": "Open in desktop app",
+            "share": "Share link",
+            "copied": "Link copied."
+        },
+        "details": {
+            "open": "Session details"
+        },
+        "picker": {
+            "label": "Session",
+            "placeholder": "Pick a session",
+            "search": "Search your sessions",
+            "empty": "No session matches."
+        },
+        "scheduled": {
+            "title": "My scheduled tasks",
+            "short": "Scheduled",
+            "intro": "Prompts that run on their own: once at a time, or on a schedule. Each run starts a new session or goes into one of yours.",
+            "new": "New task",
+            "newTitle": "New scheduled task",
+            "editTitle": "Edit scheduled task",
+            "empty": "No scheduled tasks yet.",
+            "emptyHint": "Run a prompt tomorrow at nine, every weekday, or into a session that is already working.",
+            "enabled": "Switched on",
+            "runNow": "Run now",
+            "history": "History",
+            "historyOf": "History of {task}",
+            "edit": "Edit",
+            "remove": "Remove",
+            "removed": "Task removed.",
+            "kind": "scheduled task",
+            "removeTitle": "Remove this task",
+            "removeQuestion": "It stops running and its history goes with it. Sessions it started stay.",
+            "summary": "{when} · {target}",
+            "onceAt": "Once, {when} ({zone})",
+            "recurringAt": "{when} ({zone})",
+            "intoSession": "into {session}",
+            "goneSession": "a session that no longer exists",
+            "newIn": "new {agent} session in {repo}",
+            "newWorkspace": "new {agent} session, no repository",
+            "next": "Next {when}",
+            "off": "Switched off",
+            "neverRan": "Has not run yet.",
+            "openSession": "Open session",
+            "manual": "Run by hand",
+            "ended": {
+                "fired": "Already ran",
+                "invalid": "Schedule unreadable",
+                "target_gone": "Session gone"
+            },
+            "status": {
+                "started": "Started",
+                "queued": "Queued",
+                "delivered": "Delivered",
+                "skipped": "Skipped",
+                "failed": "Failed"
+            },
+            "outcome": {
+                "done": "Finished",
+                "failed": "Turn failed"
+            },
+            "ran": {
+                "started": "Started a session.",
+                "queued": "Queued: it goes when a slot or the running turn frees up.",
+                "delivered": "Sent into the session.",
+                "skipped": "Skipped: the session it started last is still working.",
+                "failed": "It could not run. Its history says why."
+            },
+            "name": "Name",
+            "namePlaceholder": "Optional, such as Daily triage",
+            "when": "When",
+            "once": "Once",
+            "recurring": "Repeating",
+            "runAt": "Date and time",
+            "timezone": "Time zone",
+            "runAtInvalid": "Pick a date, a time and a time zone.",
+            "scheduleInvalid": "That schedule or time zone cannot be read.",
+            "where": "Where it runs",
+            "targetNew": "New session",
+            "targetSession": "Existing session",
+            "agent": "Agent",
+            "repo": "Repository",
+            "noRepo": "No repository",
+            "queuedHint": "If the session is busy, the prompt waits until its turn ends. A finished session starts again with it.",
+            "pickSession": "Pick a session.",
+            "prompt": "Prompt",
+            "promptPlaceholder": "What the agent should do each time",
+            "promptMissing": "Write what the agent should do.",
+            "notify": "Tell me when each run finishes"
+        },
+        "notices": {
+            "doneTitle": "Scheduled task finished: {task}",
+            "doneBody": "The turn it asked for is done. Open the session to read it.",
+            "failedTitle": "Scheduled task failed: {task}",
+            "failedBody": "The agent's turn ended in an error. Open the session to see what happened.",
+            "notRunTitle": "Scheduled task did not run: {task}",
+            "notRunBody": "Polaris could not start it. Its history in My scheduled tasks says why.",
+            "skippedTitle": "Scheduled task skipped: {task}",
+            "skippedBody": "The session its last run started was still working, so this run was skipped."
+        },
+        "errors": {
+            "noAccess": "You do not have access to Code sessions here.",
+            "invalid": "That request could not be read.",
+            "failed": "That did not work. Try again.",
+            "loadFailed": "This could not be loaded.",
+            "gone": "That session is not one of yours, or it no longer exists.",
+            "busy": "It changed while you were editing. Try again.",
+            "tagInvalid": "A tag is up to 32 letters, digits, dashes, dots or slashes.",
+            "tooManyTags": "A session holds at most {max} tags.",
+            "tooManyHooks": "A session holds at most {max} webhooks.",
+            "archiveLive": "Only a finished session can be archived.",
+            "scheduleInvalid": "Some of the task's fields are missing or cannot be read.",
+            "child": {
+                "notFound": "That is not a session this one started.",
+                "notLive": "That session is not running.",
+                "notFinished": "Only a finished session can be archived.",
+                "failed": "The session did not answer. Try again."
+            },
+            "send": {
+                "notFound": "Both sessions have to be ones you started.",
+                "self": "Pick another session: this is the one sending.",
+                "gone": "That session no longer exists.",
+                "kept": "That session's work is held in its container, so it cannot start again yet.",
+                "queueFull": "That session already has as many messages waiting as it holds.",
+                "failed": "The session did not take the message. Try again."
+            },
+            "schedule": {
+                "notFound": "That task is not one of yours, or it was removed.",
+                "tooMany": "You can keep at most {max} scheduled tasks.",
+                "past": "That time has already passed. Pick a later one.",
+                "repo": "That repository is not one of yours.",
+                "session": "That session is not one you started.",
+                "invalid": "That schedule or time cannot be read.",
+                "busy": "It ran moments ago. Wait a few seconds."
+            }
+        }
+    },
+    "gatewayKeys": {
+        "limits": {
+            "tokensPerMinute": "Tokens a minute",
+            "requestsPerMonth": "Requests a month"
+        },
+        "probe": {
+            "ready": "Working",
+            "refused": "Refused by the provider",
+            "unknown": "Not confirmed",
+            "checked": "Checked",
+            "left": "{left} left",
+            "leftOf": "{left} left of {limit}",
+            "noCap": "No cap on this key"
+        },
+        "alerts": {
+            "what": {
+                "requestsPerDay": "requests today",
+                "tokensPerDay": "tokens today",
+                "requestsPerMonth": "requests this month",
+                "tokensPerMonth": "tokens this month"
+            },
+            "nearTitle": {
+                "day": "{name} is near its daily limit",
+                "month": "{name} is near its monthly limit"
+            },
+            "reachedTitle": {
+                "day": "{name} reached its daily limit",
+                "month": "{name} reached its monthly limit"
+            },
+            "nearBody": "{provider}: {used} of {cap} {what}. Polar moves on to the next key once it reaches the limit.",
+            "reachedBody": "{provider}: {used} of {cap} {what}. Polar is using the provider's other keys until the limit resets."
+        },
+        "errors": {
+            "tooLong": "That is too much to read at once. Paste at most 64 KB.",
+            "slowDown": "Too many tries in a short time. Wait a moment and try again.",
+            "pickSome": "Pick at least one key to import.",
+            "failed": "That could not be done. Try again."
+        },
+        "tools": {
+            "title": "Import, export and rotation",
+            "hint": "Bring keys in from a .env file, take a copy of them, and choose how calls spread over a provider's keys.",
+            "import": "Import",
+            "export": "Export"
+        },
+        "strategy": {
+            "title": "How calls use each provider's keys",
+            "hint": "Applies to providers with two keys or more.",
+            "none": "Add a second key to a provider to spread its calls over both.",
+            "failover": "In order",
+            "round_robin": "Round robin",
+            "least_used": "Least used",
+            "failoverHint": "The first working key answers; the next only when it fails.",
+            "round_robinHint": "Each call starts on the next working key.",
+            "least_usedHint": "The working key with the fewest calls today goes first.",
+            "keys": "{count, plural, one {# key} other {# keys}}",
+            "label": "How calls use {provider} keys"
+        },
+        "import": {
+            "title": "Import keys from a .env file",
+            "hint": "Paste the file. Each variable is matched to its provider, checked with the provider, and stored encrypted. Nothing is stored until you choose.",
+            "paste": "File contents",
+            "placeholder": "GROQ_API_KEY=gsk_...\nOPENROUTER_API_KEY=sk-or-...",
+            "read": "Read keys",
+            "store": "{count, plural, one {Import # key} other {Import # keys}}",
+            "done": "Done",
+            "nothing": "No keys were found in what you pasted.",
+            "pick": "Import",
+            "pickOne": "Import {variable}",
+            "variable": "Variable",
+            "provider": "Provider",
+            "key": "Key",
+            "state": "Status",
+            "unmatched": "Not recognized",
+            "unchecked": "Cannot be checked",
+            "duplicates": {
+                "stored": "Already added",
+                "paste": "Repeated"
+            },
+            "outcome": {
+                "added": "Added",
+                "warning": "Added, unchecked",
+                "refused": "Refused",
+                "duplicate": "Skipped",
+                "unknown": "Skipped"
+            },
+            "noProvider": "No provider uses that variable.",
+            "duplicate": "That key is already stored or appears twice.",
+            "skipped": "{count, plural, one {# line was} other {# lines were}} not a variable and was skipped: {lines}."
+        },
+        "export": {
+            "title": "Export keys",
+            "hint": "Download the keys listed here as a file.",
+            "format": "File format",
+            "formats": {
+                "json": "JSON",
+                "env": ".env",
+                "csv": "CSV"
+            },
+            "secrets": "Include the keys themselves",
+            "secretsHint": "Without this, the file has names, providers and masked keys only. With it, you are asked to confirm it is you first, and anyone with the file can use the keys.",
+            "run": "Download",
+            "confirmFirst": "Confirm it is you to export the keys themselves.",
+            "stepUpTitle": "Confirm it is you",
+            "stepUpHint": "The file will hold every key in plain text."
+        },
+        "keyless": {
+            "title": "Providers that need no key",
+            "hint": "Offered to every account, after any key of their own and the deployment's. Anonymous access is a shared, rate-limited allowance, and some of these providers keep what is sent. Off until you switch one on.",
+            "switch": "Use {provider} with no key"
+        },
+        "webhook": {
+            "title": "Budget alert webhook",
+            "hint": "Optional. Each alert about a key reaching 80% or all of a limit is also posted here as JSON. It must be a public https address.",
+            "placeholder": "https://hooks.example.com/polaris",
+            "save": "Save",
+            "clear": "Remove",
+            "invalid": "Enter a public address starting with https://, or leave it empty."
+        },
+        "analytics": {
+            "range24h": "24 hours",
+            "successRate": "Success rate",
+            "failures": "Fell back",
+            "cacheHits": "From cache",
+            "avgAnswer": "Average answer",
+            "successNote": "Success counts the answers that came from the provider first asked; a call that fell back to another key or model counts as one failure for the provider it left.",
+            "perDay": "Requests per day",
+            "perHour": "Requests per hour",
+            "requestsLabel": "{count, plural, one {# request} other {# requests}} in this period",
+            "requestsTip": "{when}: {count, plural, one {# request} other {# requests}}",
+            "byProvider": "By provider",
+            "byKey": "By key",
+            "byPerson": "By person",
+            "provider": "Provider",
+            "key": "Key",
+            "person": "Person",
+            "removedKey": "Removed key",
+            "someonesKey": "A person's own key",
+            "removedPerson": "Removed account",
+            "deploymentTitle": "Usage across the deployment",
+            "deploymentIntro": "Every account's Polar calls over a period, per provider, per key and per person.",
+            "failed": "The usage report could not be read. Try again."
+        }
+    },
+    "nativeParity": {
+        "commands": {
+            "cost": "Show the tokens this session used",
+            "effort": "Set how hard the agent thinks",
+            "permissions": "See the mode and standing grants",
+            "agents": "List the subagent types",
+            "mcp": "Show the connected MCP servers",
+            "rewind": "Go back to an earlier prompt",
+            "addDir": "Let the agent work in another folder",
+            "status": "Show model, mode and background work",
+            "todos": "Show the task list and background tasks",
+            "doctor": "Check the session's tools and setup",
+            "outputStyle": "List or switch the output style",
+            "skills": "List the session's skills"
+        }
+    },
+    "gatewayApi": {
+        "nav": "API",
+        "title": "Polar as an API",
+        "intro": "Point other programs at Polar: they use your models, routing and fallbacks, and what they spend shows in your usage.",
+        "addresses": {
+            "title": "Addresses",
+            "intro": "Each kind of client takes a different base address. All of them use a key from below.",
+            "openai": "OpenAI-compatible",
+            "openaiHint": "Chat completions, completions, responses, embeddings, images, audio, models and usage.",
+            "anthropic": "Anthropic and Claude Code",
+            "anthropicHint": "The client adds /v1/messages itself.",
+            "gemini": "Gemini and Gemini CLI",
+            "geminiHint": "The client adds /v1beta itself. Write a / in a model id as ~.",
+            "ollama": "Ollama",
+            "ollamaHint": "Polaris already uses /api, so Ollama clients get their own address: the client adds /api/tags, /api/chat and so on after it. An administrator switches it on.",
+            "ollamaMode": {
+                "off": "Switched off: it answers nothing until it is switched on below.",
+                "loopback": "On, for clients on the Polaris server itself, with a key or URL token.",
+                "key": "On, for any client with a key or URL token."
+            }
+        },
+        "keys": {
+            "title": "Keys",
+            "intro": "Polaris API keys that may only use Polar. Each can follow a client profile.",
+            "new": "New API key",
+            "newHint": "The key is shown once, right after it is made.",
+            "empty": "No keys made here yet. Keys made under Account > API keys with Polar access work too.",
+            "expires": "Expires",
+            "never": "Never",
+            "days": "{count, plural, one {In # day} other {In # days}}",
+            "revokeTitle": "Revoke {name}?",
+            "revokeHint": "Every client using it stops working at once. This cannot be undone."
+        },
+        "tokens": {
+            "title": "URL tokens",
+            "intro": "For a client that can only be given an address: the token goes in the address itself. Revoke one the moment it leaks.",
+            "new": "New URL token",
+            "newHint": "The address is shown once, right after it is made. Only a fingerprint of it is kept.",
+            "empty": "No URL tokens.",
+            "revokeTitle": "Revoke {name}?",
+            "revokeHint": "Every address with this token stops working at once."
+        },
+        "profiles": {
+            "title": "Client profiles",
+            "intro": "Rules a key or URL token is held to, whatever the client sends.",
+            "new": "New profile",
+            "editTitle": "Edit profile",
+            "editHint": "Changes apply to every key and URL token that follows this profile.",
+            "empty": "No profiles. A key without one is held only to your own routing.",
+            "label": "Profile",
+            "none": "No profile",
+            "noRules": "No rules yet",
+            "hasPrompt": "Enforced prompt",
+            "pinned": "Always {model}",
+            "tokenCap": "{count, plural, one {# token a month} other {# tokens a month}}",
+            "requestCap": "{count, plural, one {# request a month} other {# requests a month}}",
+            "prompt": "System prompt",
+            "promptPlaceholder": "You are the assistant for...",
+            "promptHint": "Sent first on every call. A client can add its own instructions after it, but cannot remove or replace it.",
+            "model": "Model",
+            "anyModel": "Whatever the client asks",
+            "monthlyTokens": "Tokens a month",
+            "monthlyRequests": "Requests a month",
+            "noCap": "No limit",
+            "deleteTitle": "Delete {name}?",
+            "deleteHint": "Keys and URL tokens that follow it are revoked, so no client loses its rules without noticing."
+        },
+        "snippets": {
+            "title": "Set up a client",
+            "intro": "Ready setups that read the key from POLAR_API_KEY, so a copied one holds no secret.",
+            "client": "Client",
+            "model": "Model",
+            "copy": "Copy setup",
+            "clients": {
+                "curl": "curl",
+                "openai": "OpenAI SDK",
+                "anthropic": "Anthropic SDK",
+                "claudeCode": "Claude Code",
+                "codex": "Codex",
+                "continue": "Cursor and Continue",
+                "geminiCli": "Gemini CLI",
+                "ollama": "Ollama clients"
+            },
+            "hints": {
+                "curl": "One chat completion from a terminal.",
+                "openai": "Any OpenAI SDK takes the same base address and key.",
+                "anthropic": "Any Anthropic SDK takes the same base address and key.",
+                "claudeCode": "Claude Code's tier models land on your routing in Polar settings.",
+                "codex": "Codex speaks the Responses API to the OpenAI-compatible address.",
+                "continue": "Continue reads this file. In Cursor, put the address and key in its model settings.",
+                "geminiCli": "Gemini CLI sends the key the way it sends a Google key.",
+                "ollama": "Most Ollama clients take the address. One that cannot send a key takes a URL token address instead."
+            }
+        },
+        "secret": {
+            "title": "Copy it now",
+            "once": "This is the only time it is shown. Store it somewhere safe.",
+            "key": "Key",
+            "tokenOpenai": "OpenAI-compatible address",
+            "tokenOllama": "Ollama address"
+        },
+        "admin": {
+            "title": "For this whole Polaris",
+            "intro": "Only administrators see these. They apply to everybody's gateway calls.",
+            "cache": "Response cache",
+            "cacheHint": "Hand back the same answer to the exact same request instead of buying it again. Each person's answers are only ever theirs; a request can opt out with X-Polar-Cache: off.",
+            "ttlSeconds": "Kept for (seconds)",
+            "maxEntries": "Most answers",
+            "maxMegabytes": "Most memory (MB)",
+            "temperatureMax": "Up to temperature",
+            "ollama": "Ollama address",
+            "ollamaModes": {
+                "off": "Switched off",
+                "loopback": "This server only",
+                "key": "Anywhere, with a key"
+            },
+            "ollamaHint": "Every call still needs a key or URL token.",
+            "saved": "Saved."
+        },
+        "lastUsed": "Used <time></time>",
+        "neverUsed": "Never used",
+        "notLive": "Revoked or expired",
+        "name": "Name",
+        "edit": "Edit",
+        "delete": "Delete",
+        "revoke": "Revoke",
+        "create": "Create",
+        "cancel": "Cancel",
+        "save": "Save",
+        "done": "Done",
+        "errors": {
+            "noAccess": "This account is not allowed to use Polar.",
+            "viewingAs": "You are viewing as somebody else, so nothing can be changed.",
+            "invalid": "Check the form and try again.",
+            "not_found": "That is no longer there.",
+            "too_many": "You have reached the most of these one account can have.",
+            "rateLimited": "Too many new keys in a short time. Try again later.",
+            "adminOnly": "Only an administrator can change this.",
+            "wholeNumber": "Limits are whole numbers above zero, or empty for none."
+        }
+    },
+    "nativeLaunch": {
+        "notOnComputer": "Update the app on that computer",
+        "refusedOnComputer": "Polaris native needs the latest Polaris app on {name}. Install its update there and start the task again, or pick another engine.",
+        "notBuilt": "Polaris native isn't available on this Polaris right now. Pick another engine; the administrators can install the latest update from Settings.",
+        "ended": {
+            "download": "Your computer couldn't download Polaris native from this Polaris. Check that it can reach this Polaris and try again.",
+            "digest": "Polaris native didn't arrive whole on your computer, so it wasn't started. Try again.",
+            "node": "Your computer has no Node.js to run Polaris native, and Polaris couldn't set one up there. Try again, or pick another engine.",
+            "launch": "Polaris native couldn't start on your computer. Try again, or pick another engine."
+        }
     }
 }

@@ -23,6 +23,7 @@ import { PaidChecks } from "./paid-checks";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { offersBizum } from "../model/till-schemas";
+import { splitBasisKey } from "../model/cash";
 import { givesChange, methodLabel, offeredTips, tenderMethod, tipFor, type Tender } from "../model/tenders";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
@@ -33,6 +34,7 @@ import { voidOrderAction } from "../actions/orders";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, Wallet, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
+import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
@@ -73,7 +75,11 @@ export function TillScreen({ manager }: { manager: boolean }) {
             .catch((caught: Error) => setFailed(caught.message));
     }, [t]);
     useEffect(load, [load]);
-    const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }));
+    const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }), (op, answer) => {
+        // A cash move opens the drawer on the till printer; a venue without one has no drawer to mention.
+        if (op.kind !== "cash" || !("drawer" in answer) || answer.drawer === null || answer.drawer === "noPrinter") return;
+        if (drawerWords(answer.drawer as PrintOutcome) === "drawer.failed") toast.show({ title: t("drawer.failed") });
+    });
     useHospitalityLive(venue?.id ?? null, load);
 
     if (failed && till === undefined) return <LoadFailed message={failed} onRetry={load} />;
@@ -169,7 +175,10 @@ export function TillScreen({ manager }: { manager: boolean }) {
             {/* Nothing left to collect: on a phone, closing the day is what this screen is for, so it comes first. */}
             <section className={cn("flex min-w-0 flex-col gap-4", checks.length === 0 && "max-lg:order-first")}>
                 <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
-                    <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
+                        {manager ? <DrawerButton venueId={venue.id} /> : null}
+                    </div>
                     <div className="flex gap-2">
                         <Select
                             value={move.kind}
@@ -190,7 +199,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             moveCents &&
                             // Recorded on this till even with the server away: the id it carries is stored once on replay.
                             queue
-                                .submit([{ id: `cash:${moveId.current}`, kind: "cash", payload: { id: moveId.current, venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason } }])
+                                .submit([{ id: `cash:${moveId.current}`, kind: "cash", payload: { id: moveId.current, venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason, madeAt: Date.now() } }])
                                 .then((result) => {
                                     if (result.refused.length > 0) return fail(new Error(result.refused[0]));
                                     moveId.current = crypto.randomUUID();
@@ -289,6 +298,14 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             {report.byMethod.map((m) => (
                 <Row key={m.method} label={method(m.method)} value={money(m.amount)} />
             ))}
+            {/* Sales per channel only once there is more than one: a bar with tables alone sees nothing new. */}
+            {(report.channels?.length ?? 0) > 1 || report.channels?.some((c) => c.channel === "delivery")
+                ? report.channels!.map((c) => <Row key={`channel:${c.channel}`} label={t(`till.channels.${c.channel}`, { count: c.orders })} value={money(c.sales)} />)
+                : null}
+            {report.deliveryFees ? <Row label={t("till.deliveryFees")} value={money(report.deliveryFees)} /> : null}
+            {(report.drivers ?? []).map((d) => (
+                <Row key={`driver:${d.name}`} label={t("till.driverCash", { name: d.name, count: d.deliveries })} value={money(d.cash)} />
+            ))}
             {report.settled.map((s) => (
                 <Row key={`settled-${s.method}`} label={t("till.settled", { method: method(s.method) })} value={money(s.amount)} />
             ))}
@@ -309,10 +326,16 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             {(report.tipsByMethod ?? []).map((x) => (
                 <Row key={`tip-method:${x.method}`} label={t("till.tipsByMethod", { method: method(x.method) })} value={money(x.amount)} />
             ))}
+            {report.tips && report.tipsCash !== undefined ? (
+                <>
+                    <Row label={t("till.tipsCash")} value={money(report.tipsCash)} />
+                    <Row label={t("till.tipsCard")} value={money(report.tipsCard ?? 0)} />
+                </>
+            ) : null}
             {report.tipsRefunded ? <Row label={t("till.tipsRefunded")} value={money(-report.tipsRefunded)} /> : null}
             {split && split.shares.length > 0 ? (
                 <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2">
-                    <Row label={`${t("till.tipSplit", { count: split.shares.length })} - ${t(split.mode === "hours" ? "till.tipSplitHours" : "till.tipSplitEqual")}`} value={money(split.amount)} strong />
+                    <Row label={`${t("till.tipSplit", { count: split.shares.length })} - ${t(splitBasisKey(split))}`} value={money(split.amount)} strong />
                     {split.shares.map((x) => (
                         <Row key={`share:${x.name}`} label={`- ${x.name}`} value={money(x.amount)} />
                     ))}
@@ -381,7 +404,8 @@ export function PayDialog(props: {
     const format = useHospitalityFormat();
     const money = useMoney(props.currency);
     const left = Math.max(0, props.order.totals.total - props.order.paid);
-    const live = props.order.lines.filter((l) => l.status !== "void");
+    // A set menu's dishes are paid with its line, never as items of their own.
+    const live = props.order.lines.filter((l) => l.status !== "void" && !l.setOf);
     const open = live.filter((l) => !props.order.paidLineIds.includes(l.id));
     const [mode, setMode] = useState<PayMode>("whole");
     const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
