@@ -482,11 +482,17 @@ jobs:
       # The installable apps' bundles, from the same build: every layer is already
       # in this builder, so this only writes out the stage the image took its
       # index from - the files the image names by digest, and nothing else.
+      #
+      # That holds only while the build arguments are the image build's own, every
+      # one of them: `app-bundles` is `FROM builder`, and a single argument that
+      # differs (POLARIS_CORE_RS_REQUIRED was missing here) gives `npm run build` a
+      # new cache key and builds the whole app a second time - 17 to 20 minutes on
+      # the critical path of every publish (docs/ci-pipeline.md). For the same
+      # reason it takes no `no-cache`: the scheduled run's image build above has
+      # already rebuilt every layer fresh, and this has to reuse them.
       - name: Export the app bundles
         uses: docker/build-push-action@v7
         with:
-          pull: true
-          no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/docker/Dockerfile
           target: app-bundles
@@ -496,6 +502,7 @@ jobs:
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
             POLARIS_BUILD_SKIP_TYPECHECK=1
+            POLARIS_CORE_RS_REQUIRED=1
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web
           outputs: type=local,dest=${{ runner.temp }}/app-bundles
       # The digest of every file of code this image serves, from the same build:
