@@ -287,7 +287,8 @@
         "reservations": "Bookings",
         "display": "Customer screen",
         "reports": "Reports",
-        "pass": "Pass"
+        "pass": "Pass",
+        "clock": "Clock"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -1339,6 +1340,168 @@
             "price": "Type a price like 0.50 or -1.00."
         }
     },
+    "clock": {
+        "title": "Staff time clock",
+        "views": {
+            "clock": "Clock",
+            "report": "Report"
+        },
+        "now": "On shift now",
+        "nobodyOn": "Nobody is clocked in.",
+        "everyone": "Everyone",
+        "filter": "Find a name",
+        "none": "No staff yet",
+        "noneHint": "A manager adds the people who work here under Report, in People.",
+        "noVenue": "There is no venue to clock at yet.",
+        "states": {
+            "off": "Not clocked in",
+            "working": "Working",
+            "onBreak": "On a break"
+        },
+        "since": "Since {time}",
+        "forgot": "Did not clock out",
+        "forgotHint": "Their last day was left open. A manager closes it in the report; they can clock in now.",
+        "kinds": {
+            "in": "Clock in",
+            "breakStart": "Start break",
+            "breakEnd": "End break",
+            "out": "Clock out"
+        },
+        "done": {
+            "in": "{name} clocked in at {time}",
+            "breakStart": "{name} started a break at {time}",
+            "breakEnd": "{name} is back from the break at {time}",
+            "out": "{name} clocked out at {time}"
+        },
+        "queued": "Saved on this device. It is sent when the connection is back.",
+        "waiting": "{count, plural, one {# clocking waiting to be sent} other {# clockings waiting to be sent}}",
+        "pinHint": "Type your PIN, then choose.",
+        "tapHint": "Choose what to clock.",
+        "myHours": "My hours",
+        "myHoursNeedPin": "Reading your hours needs a PIN. Ask a manager for one.",
+        "tag": {
+            "scan": "Use NFC tag",
+            "scanning": "Hold the tag to the back of the device",
+            "link": "Link my NFC tag",
+            "linked": "Tag linked to {name}",
+            "unreadable": "Could not read the tag. Try again, or type your PIN.",
+            "remove": "Remove {name}'s tag",
+            "removed": "NFC tag removed"
+        },
+        "month": {
+            "previous": "Previous month",
+            "next": "Next month"
+        },
+        "totals": {
+            "worked": "Worked",
+            "breaks": "Breaks",
+            "overtime": "Overtime",
+            "days": "Days",
+            "people": "People",
+            "missing": "Not closed"
+        },
+        "report": {
+            "title": "Hours this month",
+            "summary": "Summary",
+            "entries": "Entries",
+            "weeks": "Weeks",
+            "amendments": "Corrections",
+            "empty": "Nobody clocked in this month.",
+            "print": "Signed sheet",
+            "exportFile": "time-clock-{month}",
+            "missingCount": "{count, plural, one {# day not closed} other {# days not closed}}",
+            "week": "Week {from} to {to}",
+            "venueHours": "Weekly hours",
+            "venueHoursHint": "Overtime is what a week goes past these hours. A person's own hours count instead when set.",
+            "personHours": "Hours a week for {name}",
+            "personHoursHint": "Empty: the venue's",
+            "hoursSaved": "Weekly hours saved",
+            "people": "People",
+            "zone": "Times in {zone}",
+            "removed": "Left"
+        },
+        "cols": {
+            "worker": "Employee",
+            "day": "Day",
+            "in": "Clock-in",
+            "out": "Clock-out",
+            "breaks": "Breaks",
+            "worked": "Worked",
+            "notes": "Notes",
+            "days": "Days",
+            "weekly": "Weekly hours",
+            "overtime": "Overtime",
+            "missing": "Not closed",
+            "amended": "Corrected",
+            "from": "From",
+            "to": "To",
+            "madeAt": "Made at",
+            "change": "Change",
+            "time": "Time",
+            "reason": "Reason",
+            "by": "By"
+        },
+        "notes": {
+            "missing": "clock-out missing",
+            "open": "still working",
+            "amended": "corrected by a manager",
+            "unverified": "clocked offline, PIN not checked"
+        },
+        "amend": {
+            "added": "Added: {kind}",
+            "moved": "Time changed",
+            "voided": "Voided",
+            "title": "Correct the record",
+            "closeDay": "Close day",
+            "correct": "Correct",
+            "add": "Add clocking",
+            "what": "What to change",
+            "moveIn": "Clock-in time",
+            "moveOut": "Clock-out time",
+            "addOut": "Add the clock-out",
+            "voidIn": "Void the clock-in",
+            "voidOut": "Void the clock-out",
+            "kind": "Clocking",
+            "person": "Who",
+            "day": "Day",
+            "time": "Time",
+            "reason": "Reason",
+            "reasonHint": "The original clocking is kept. This correction is stored beside it with the reason and your name.",
+            "save": "Save correction",
+            "saved": "Correction saved"
+        },
+        "sheet": {
+            "title": "Daily working-time record",
+            "company": "Company",
+            "taxId": "Tax ID",
+            "workplace": "Place of work",
+            "worker": "Employee",
+            "period": "Period",
+            "workerSign": "Worker's signature",
+            "companySign": "Company's signature",
+            "legal": "Record of working hours under article 34.9 of the Workers' Statute (Royal Decree-Law 8/2019). Kept for four years and available to the worker, their representatives and the Labour Inspectorate.",
+            "print": "Print",
+            "frame": "Signed sheet for {name}"
+        },
+        "refused": {
+            "alreadyIn": "{name} is already clocked in.",
+            "notIn": "{name} is not clocked in.",
+            "onBreak": "{name} is already on a break.",
+            "notOnBreak": "{name} is not on a break."
+        },
+        "pinNeeded": "{name} clocks with their PIN.",
+        "pinToRead": "{name} has no PIN to read their hours with. A manager can add one.",
+        "unknownTag": "This tag is not linked to anyone. Link it from your name first.",
+        "tagTaken": "That tag already belongs to someone else.",
+        "gone": "That clocking is no longer there.",
+        "future": "A correction cannot be in the future.",
+        "hoursOf": "Hours of {name}",
+        "span": "{from} to {to}",
+        "breaksOf": "Breaks {time}",
+        "workedOf": "Worked {time}",
+        "overtimeOf": "Overtime {time}",
+        "ofExpected": "{worked} of {expected}"
+    },
     "staff": {
         "modeTitle": "Shared devices",
         "mode": "Who is serving",
@@ -1598,6 +1761,7 @@
         "till": "Take payments and close the day",
         "reports": "Pick a period to see what was sold",
         "menu": "Add products, prices and rooms",
-        "devices": "Link tablets, phones and screens"
+        "devices": "Link tablets, phones and screens",
+        "clock": "Clock in and out, and take breaks"
     }
 }

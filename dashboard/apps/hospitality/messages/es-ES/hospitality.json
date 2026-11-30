@@ -287,7 +287,8 @@
         "reservations": "Reservas",
         "display": "Pantalla cliente",
         "reports": "Informes",
-        "pass": "Pase"
+        "pass": "Pase",
+        "clock": "Fichar"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -1339,6 +1340,168 @@
             "price": "Escribe un precio como 0,50 o -1,00."
         }
     },
+    "clock": {
+        "title": "Control horario",
+        "views": {
+            "clock": "Fichar",
+            "report": "Informe"
+        },
+        "now": "En turno ahora",
+        "nobodyOn": "No hay nadie fichado.",
+        "everyone": "Todos",
+        "filter": "Buscar nombre",
+        "none": "Sin personal",
+        "noneHint": "Un responsable añade a quienes trabajan aquí en Informe, en Personal.",
+        "noVenue": "Aún no hay ningún local donde fichar.",
+        "states": {
+            "off": "Sin fichar",
+            "working": "Trabajando",
+            "onBreak": "En pausa"
+        },
+        "since": "Desde las {time}",
+        "forgot": "No fichó la salida",
+        "forgotHint": "Su última jornada quedó abierta. Un responsable la cierra en el informe; ya puede fichar la entrada.",
+        "kinds": {
+            "in": "Entrada",
+            "breakStart": "Iniciar pausa",
+            "breakEnd": "Fin de pausa",
+            "out": "Salida"
+        },
+        "done": {
+            "in": "{name} ha fichado la entrada a las {time}",
+            "breakStart": "{name} ha iniciado una pausa a las {time}",
+            "breakEnd": "{name} ha vuelto de la pausa a las {time}",
+            "out": "{name} ha fichado la salida a las {time}"
+        },
+        "queued": "Guardado en este dispositivo. Se enviará cuando vuelva la conexión.",
+        "waiting": "{count, plural, one {# fichaje pendiente de enviar} other {# fichajes pendientes de enviar}}",
+        "pinHint": "Escribe tu PIN y elige.",
+        "tapHint": "Elige qué quieres fichar.",
+        "myHours": "Mis horas",
+        "myHoursNeedPin": "Para ver tus horas necesitas un PIN. Pídeselo a un responsable.",
+        "tag": {
+            "scan": "Usar tarjeta",
+            "scanning": "Acerca la tarjeta a la parte trasera del dispositivo",
+            "link": "Vincular tarjeta",
+            "linked": "Tarjeta vinculada a {name}",
+            "unreadable": "No se ha podido leer la tarjeta. Inténtalo de nuevo o escribe tu PIN.",
+            "remove": "Quitar la tarjeta de {name}",
+            "removed": "Tarjeta quitada"
+        },
+        "month": {
+            "previous": "Mes anterior",
+            "next": "Mes siguiente"
+        },
+        "totals": {
+            "worked": "Trabajado",
+            "breaks": "Pausas",
+            "overtime": "Horas extra",
+            "days": "Días",
+            "people": "Personas",
+            "missing": "Sin cerrar"
+        },
+        "report": {
+            "title": "Horas de este mes",
+            "summary": "Resumen",
+            "entries": "Registros",
+            "weeks": "Semanas",
+            "amendments": "Correcciones",
+            "empty": "Nadie fichó este mes.",
+            "print": "Hoja de firma",
+            "exportFile": "control-horario-{month}",
+            "missingCount": "{count, plural, one {# día sin cerrar} other {# días sin cerrar}}",
+            "week": "Semana del {from} al {to}",
+            "venueHours": "Horas semanales",
+            "venueHoursHint": "Las horas extra son lo que una semana supera estas horas. Si una persona tiene las suyas, cuentan las suyas.",
+            "personHours": "Horas semanales de {name}",
+            "personHoursHint": "Vacío: las del local",
+            "hoursSaved": "Horas guardadas",
+            "people": "Personal",
+            "zone": "Horas en {zone}",
+            "removed": "De baja"
+        },
+        "cols": {
+            "worker": "Trabajador",
+            "day": "Día",
+            "in": "Entrada",
+            "out": "Salida",
+            "breaks": "Pausas",
+            "worked": "Trabajado",
+            "notes": "Notas",
+            "days": "Días",
+            "weekly": "Horas/semana",
+            "overtime": "Horas extra",
+            "missing": "Sin cerrar",
+            "amended": "Corregidos",
+            "from": "Desde",
+            "to": "Hasta",
+            "madeAt": "Hecha el",
+            "change": "Cambio",
+            "time": "Hora",
+            "reason": "Motivo",
+            "by": "Por"
+        },
+        "notes": {
+            "missing": "falta la salida",
+            "open": "en curso",
+            "amended": "corregido por un responsable",
+            "unverified": "fichado sin conexión, PIN sin comprobar"
+        },
+        "amend": {
+            "added": "Añadido: {kind}",
+            "moved": "Hora cambiada",
+            "voided": "Anulado",
+            "title": "Corregir el registro",
+            "closeDay": "Cerrar día",
+            "correct": "Corregir",
+            "add": "Añadir fichaje",
+            "what": "Qué cambiar",
+            "moveIn": "Hora de entrada",
+            "moveOut": "Hora de salida",
+            "addOut": "Añadir la salida",
+            "voidIn": "Anular la entrada",
+            "voidOut": "Anular la salida",
+            "kind": "Fichaje",
+            "person": "Quién",
+            "day": "Día",
+            "time": "Hora",
+            "reason": "Motivo",
+            "reasonHint": "El fichaje original se conserva. Esta corrección se guarda a su lado con el motivo y tu nombre.",
+            "save": "Guardar",
+            "saved": "Corrección guardada"
+        },
+        "sheet": {
+            "title": "Registro diario de jornada",
+            "company": "Empresa",
+            "taxId": "CIF/NIF",
+            "workplace": "Lugar de trabajo",
+            "worker": "Trabajador",
+            "period": "Periodo",
+            "workerSign": "Firma del trabajador/a",
+            "companySign": "Firma de la empresa",
+            "legal": "Registro de jornada conforme al artículo 34.9 del Estatuto de los Trabajadores (Real Decreto-ley 8/2019). Se conserva durante cuatro años a disposición de la persona trabajadora, de sus representantes legales y de la Inspección de Trabajo y Seguridad Social.",
+            "print": "Imprimir",
+            "frame": "Hoja de firma de {name}"
+        },
+        "refused": {
+            "alreadyIn": "{name} ya ha fichado la entrada.",
+            "notIn": "{name} no ha fichado la entrada.",
+            "onBreak": "{name} ya está en pausa.",
+            "notOnBreak": "{name} no está en pausa."
+        },
+        "pinNeeded": "{name} ficha con su PIN.",
+        "pinToRead": "{name} no tiene PIN para ver sus horas. Un responsable puede añadírselo.",
+        "unknownTag": "Esta tarjeta no está vinculada a nadie. Vincúlala primero desde tu nombre.",
+        "tagTaken": "Esa tarjeta ya es de otra persona.",
+        "gone": "Ese fichaje ya no existe.",
+        "future": "Una corrección no puede ser en el futuro.",
+        "hoursOf": "Horas de {name}",
+        "span": "{from} a {to}",
+        "breaksOf": "Pausas {time}",
+        "workedOf": "Trabajado {time}",
+        "overtimeOf": "Horas extra {time}",
+        "ofExpected": "{worked} de {expected}"
+    },
     "staff": {
         "modeTitle": "Uso compartido",
         "mode": "Quién atiende",
@@ -1598,6 +1761,7 @@
         "till": "Cobra y cierra el día",
         "reports": "Elige un periodo para ver lo vendido",
         "menu": "Añade productos, precios y salones",
-        "devices": "Vincula tablets, móviles y pantallas"
+        "devices": "Vincula tablets, móviles y pantallas",
+        "clock": "Ficha la entrada, la salida y las pausas"
     }
 }
