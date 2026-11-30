@@ -2727,6 +2727,22 @@
         "hospitality/src/screens/self-order-settings.tsx",
         "hospitality/src/screens/guest-requests.tsx",
         "hospitality/src/screens/kiosk-screen.tsx",
-        "hospitality/src/screens/floor-plan.tsx"
+        "hospitality/src/screens/floor-plan.tsx",
+        "hospitality/src/lib/api-reads.ts",
+        "hospitality/src/lib/api.ts",
+        "hospitality/src/lib/reservations.ts",
+        "hospitality/src/model/api.ts",
+        "hospitality/src/routes/api/hospitality/v1/customers/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/invoices/[id]/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/invoices/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/menu/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/orders/[id]/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/orders/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/products/[id]/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/reservations/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/sales/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/stock/items/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/stock/movements/route.ts",
+        "hospitality/src/routes/api/hospitality/v1/venues/route.ts"
     ]
 }

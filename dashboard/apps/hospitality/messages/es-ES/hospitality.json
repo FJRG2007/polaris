@@ -2722,5 +2722,15 @@
             "again": "Nuevo pedido",
             "loadFailed": "No se ha podido cargar la carta. Pregunta al personal."
         }
+    },
+    "api": {
+        "unauthorized": "Hace falta una clave de API de Polaris válida.",
+        "forbidden": "Esta clave no tiene el permiso {scope}.",
+        "notFound": "No hay nada aquí con ese id.",
+        "invalid": "La petición no es válida: {field}.",
+        "tooLarge": "El cuerpo de la petición es demasiado grande.",
+        "rateLimited": "Demasiadas llamadas con esta clave. Vuelve a intentarlo en {seconds} s.",
+        "idTaken": "Ese id ya se usa para otra cosa.",
+        "failed": "Algo ha fallado en el servidor. Vuelve a intentarlo."
     }
 }

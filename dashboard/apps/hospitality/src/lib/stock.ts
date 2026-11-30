@@ -349,7 +349,7 @@ export async function readItems(query: ItemQuery): Promise<StockItemsView | null
         ...(query.low ? { id: { in: lowIds } } : {})
     };
     const [rows, categories, totals] = await Promise.all([
-        prisma.hospitalityStockItem.findMany({ where, orderBy: [{ name: "asc" }], take: query.take + 1 }),
+        prisma.hospitalityStockItem.findMany({ where, orderBy: [{ name: "asc" }, { id: "asc" }], ...(query.after ? { cursor: { id: query.after }, skip: 1 } : {}), take: query.take + 1 }),
         prisma.hospitalityStockItem.findMany({ where: { archivedAt: null, category: { not: "" } }, select: { category: true }, distinct: ["category"], orderBy: { category: "asc" }, take: 200 }),
         prisma.$queryRaw<Array<{ value: number | null }>>`
             SELECT SUM(l."onHand" * i."cost" / CASE i."unit" WHEN 'kg' THEN 1000 WHEN 'l' THEN 1000 ELSE 1 END)::float8 AS "value"
