@@ -86,7 +86,7 @@ export function FilterExplain({
         <Card className="min-w-0 shrink-0">
             <CardBody className="flex min-w-0 flex-col gap-3">
                 <div className="flex min-w-0 flex-col gap-1">
-                    <p className="text-sm font-medium">{t("rules.explain.title")}</p>
+                    <p className={cn(settingType.title, "font-medium")}>{t("rules.explain.title")}</p>
                     <p
                         className={cn(
                             settingType.body,
@@ -100,7 +100,7 @@ export function FilterExplain({
                     <p className={settingType.hint}>{t("rules.explain.when")}</p>
                 </div>
                 <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
-                    <p className="text-sm font-medium">{t("rules.explain.inbox")}</p>
+                    <p className={cn(settingType.title, "font-medium")}>{t("rules.explain.inbox")}</p>
                     <InboxMatches matches={matches} />
                 </div>
             </CardBody>
