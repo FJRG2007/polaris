@@ -612,7 +612,7 @@ export function Composer({
      *
      * The editor owns its document, so clearing it is asking it to start over
      * from the body - `generation` is its `resetAt`. In place, never a rebuild:
-     * a rebuilt editor dropped what was typed while it mounted (BUG-0164).
+     * a rebuilt editor dropped what was typed while it mounted (BUG-0166).
      * What was handed in goes in the same breath, so an emoji picked before
      * sending is never put back into the box that has just been emptied.
      */

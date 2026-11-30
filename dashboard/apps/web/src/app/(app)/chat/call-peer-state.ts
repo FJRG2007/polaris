@@ -32,6 +32,7 @@ import { muteReasonOf } from "./mute-cause";
 import { handRaised, handRaisedAt } from "./call-signals";
 import { ACTIVITY_ATTRIBUTE } from "@/lib/chat/call-activity";
 import { annotatorsOf } from "@/lib/chat/call-annotate";
+import { sharePausedOf } from "./call-share-pause";
 
 /** The keys a browser writes about itself. */
 export const MUTED = "muted";
@@ -97,6 +98,8 @@ export function peerState(participant: PeerFacts): PeerState {
         // A game they are playing in this call, as they claim it - believed
         // only once the server vouches for it. See `lib/chat/call-activity`.
         activity: participant.attributes?.[ACTIVITY_ATTRIBUTE] ?? "",
-        annotators: annotatorsOf(participant.attributes)
+        annotators: annotatorsOf(participant.attributes),
+        // Their shared window has nothing to film - see `call-share-pause`.
+        sharePaused: sharePausedOf(participant.attributes)
     };
 }

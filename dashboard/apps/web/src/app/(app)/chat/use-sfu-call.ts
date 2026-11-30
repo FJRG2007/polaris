@@ -40,8 +40,10 @@ import { callRemoteSchema, emitCallRemote } from "@/lib/chat/call-remote";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as quality from "./call-quality";
 import * as layer from "./call-layer";
+import * as pressure from "./call-pressure";
 import { setStreamPrefs, streamShape, useStreamPrefs } from "./stream-shape";
 import * as shareHeal from "./call-share-heal";
+import * as sharePause from "./call-share-pause";
 import { volumeFor } from "./call-volumes";
 import { setMicDevice } from "./mic-device";
 import { callDeviceId } from "./call-device";
@@ -173,6 +175,16 @@ const LISTEN_AFTER_MS = 400;
 /** How long arrivals and departures are gathered into one toast. The chime is
  *  not held for it. */
 const ARRIVAL_BATCH_MS = 600;
+
+/** How often a shared screen's frames are counted for starving, and the
+ *  slowest rung judged: at 5 fps a dropped frame is the point of the rung. */
+const STARVED_EVERY_MS = 2_000;
+const STARVED_RUNG_FPS = 15;
+/** A share is not judged in its first seconds, while the line's estimate is
+ *  still climbing and every picture, a still page too, drops frames; and it
+ *  has to starve on this many readings in a row. */
+const STARVED_AFTER_MS = 6_000;
+const STARVED_READINGS = 2;
 
 /**
  * How many times in a row the seat may fail to be kept before this stops asking.
@@ -399,6 +411,16 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * sharing can do anything about it, so they are the one told.
      */
     const [shareStill, setShareStill] = useState(false);
+    /**
+     * Whether a shared window has stopped delivering frames without the browser
+     * muting it - the other way a minimized window shows up. Read off the
+     * sender's stats; see `call-share-pause`.
+     */
+    const [shareStalled, setShareStalled] = useState(false);
+    /** Either of the two, while sharing: what the room is told as "paused". */
+    const sharePausedNow = sharing && (shareStill || shareStalled);
+    const sharePausedRef = useRef(false);
+    sharePausedRef.current = sharePausedNow;
     /** Whether the share carries a sound track, and whether it is going out -
      *  the box in the share menu. */
     const [shareAudio, setShareAudioState] = useState({ has: false, on: true });
@@ -606,6 +628,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const mic = useRef<MediaStreamTrack | null>(null);
     const camera = useRef<MediaStreamTrack | null>(null);
     const screen = useRef<MediaStreamTrack | null>(null);
+    /** Whether the screen being shared has been seen moving faster than its
+     *  encoder kept up with - a game, a film - and is tuned for motion since
+     *  (`quality.screenStarved`). Reset with every new pick. */
+    const screenMoving = useRef(false);
     /** The sound of the shared screen, when the browser offered some - a tab's
      *  audio, or the whole system's. */
     const screenAudio = useRef<MediaStreamTrack | null>(null);
@@ -875,7 +901,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 [HAND]: handUpAt.current ? "1" : "",
                 [HAND_AT]: handUpAt.current ? String(handUpAt.current) : "",
                 [ACTIVITY_ATTRIBUTE]: activityRef.current,
-                [ANNOTATORS]: annotatorsRef.current
+                [ANNOTATORS]: annotatorsRef.current,
+                [sharePause.SHARE_PAUSED]: sharePausedRef.current ? "1" : ""
             })
             .catch(() => undefined);
     }, []);
@@ -1147,14 +1174,26 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         ? {
                               screenShareEncoding: quality.screenEncoding(level),
                               ...(screenShareSimulcastLayers?.length ? { screenShareSimulcastLayers } : {}),
-                              // A shared screen goes out as VP8 with plain
-                              // simulcast, not the room's VP9 layers. Published
-                              // again as VP9 after a reconnection, the server
-                              // refused one of its layers ("duplicate layer")
-                              // and viewers whose dependency descriptor did not
-                              // match were sent nothing: a share that showed as
-                              // on and never arrived. The camera keeps VP9.
-                              videoCodec: "vp8" as const
+                              // A shared screen goes out with plain simulcast,
+                              // not the room's VP9 layers. Published again as
+                              // VP9 after a reconnection, the server refused one
+                              // of its layers ("duplicate layer") and viewers
+                              // whose dependency descriptor did not match were
+                              // sent nothing. The camera keeps VP9.
+                              //
+                              // H.264 rather than VP8, because it is the codec
+                              // the graphics card encodes and decodes: in
+                              // Chromium on Windows the same 1080p share went
+                              // from three libvpx encoders in software to the
+                              // GPU's own H.264 encoder (BUG-0161), and a viewer
+                              // decodes it in hardware too. Where there is no
+                              // such encoder the browser uses OpenH264, which
+                              // costs about what VP8 did. A viewer that cannot
+                              // decode H.264 is sent the client's VP8 backup.
+                              // That backup is not sent on an encrypted call,
+                              // so an encrypted share stays VP8, which every
+                              // browser decodes.
+                              videoCodec: current.isE2EEEnabled ? ("vp8" as const) : ("h264" as const)
                           }
                         : {}),
                     // A document survives a dropped frame far better than it
@@ -1172,7 +1211,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // one of them, so a face stays legible without the freezing
                     // that keeping every pixel on a thin uplink causes.
                     degradationPreference: screening
-                        ? quality.screenTuning(level, screenDegraded(level)).preference
+                        ? quality.screenTuning(level, screenDegraded(level), screenMoving.current)
+                              .preference
                         : "balanced"
                 });
                 return true;
@@ -1489,6 +1529,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setLocalScreen(null);
         setSharing(false);
         setShareStill(false);
+        setShareStalled(false);
         setShareAudioState({ has: false, on: true });
         shareAudioOn.current = true;
         sharingRef.current = false;
@@ -2993,6 +3034,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         publishLocalPreview();
         setSharing(false);
         setShareStill(false);
+        setShareStalled(false);
         setShareAudioState({ has: false, on: true });
         shareAudioOn.current = true;
         sharingRef.current = false;
@@ -3056,7 +3098,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // browser guesses from the track alone and guesses "motion",
             // which spends the whole allowance smoothing a page of text that
             // never moved.
-            track.contentHint = quality.screenTuning(level, screenDegraded(level)).hint;
+            screenMoving.current = false;
+            track.contentHint = quality.screenTuning(
+                level,
+                screenDegraded(level),
+                screenMoving.current
+            ).hint;
             // The browser's own "stop sharing" bar ends the track without
             // going through this hook, and the call has to notice.
             track.onended = () => {
@@ -3069,6 +3116,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (screen.current === track) setShareStill(false);
             };
             setShareStill(track.muted);
+            setShareStalled(false);
         },
         [screenDegraded, stopSharing]
     );
@@ -3695,7 +3743,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         quality.screenConstraints(level, screen.current?.getSettings(), screenSource(screen.current))
                     );
                     if (screen.current) {
-                        const tuning = quality.screenTuning(level, screenDegraded(level));
+                        const tuning = quality.screenTuning(
+                            level,
+                            screenDegraded(level),
+                            screenMoving.current
+                        );
                         screen.current.contentHint = tuning.hint;
                         // In place where the browser allows it, so nobody
                         // watching sees the share drop and come back; published
@@ -3781,7 +3833,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                   }
                 | undefined;
             const stats = await sender?.getSenderStats?.().catch(() => undefined);
-            return quality.senderHealthFrom(stats, connection, countFrames, uplink);
+            return quality.senderHealthFrom(stats, connection, countFrames, uplink, pressure.machineStrained());
         },
         []
     );
@@ -3805,6 +3857,44 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         }
         return {};
     }, []);
+
+    // Whether the machine is short of processor, and whether this browser's
+    // line is losing the call's sound, watched for as long as a call is open:
+    // the walk above reads the first, the tiles both - see `call-pressure`.
+    useEffect(() => {
+        if (!meetingId) return;
+        const unwatch = pressure.watchPressure(() => undefined);
+        let before: pressure.AudioIn | null = null;
+        let stopped = false;
+        const sample = async () => {
+            const current = room.current;
+            if (!current) return;
+            const entries: pressure.AudioInStatEntry[] = [];
+            for (const participant of current.remoteParticipants.values()) {
+                for (const publication of participant.audioTrackPublications.values()) {
+                    const track = publication.track as
+                        | { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> }
+                        | undefined;
+                    const report = await track?.getRTCStatsReport?.().catch(() => undefined);
+                    if (report) entries.push(...(report.values() as Iterable<pressure.AudioInStatEntry>));
+                }
+            }
+            if (stopped) return;
+            const now = pressure.audioInFrom(entries);
+            // A voice leaving takes its totals with it; that is a new start,
+            // not negative loss.
+            if (before && now.received >= before.received && now.samples >= before.samples) {
+                pressure.reportLink(pressure.audioLinkTroubled(before, now));
+            }
+            before = now;
+        };
+        const timer = setInterval(() => void sample(), AUDIO_CHECK_MS);
+        return () => {
+            stopped = true;
+            clearInterval(timer);
+            unwatch();
+        };
+    }, [meetingId]);
 
     /**
      * Follow the picture, while nobody has taken the wheel.
@@ -3900,7 +3990,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         );
                         // Held sharp once it has had to come down, and given the
                         // new allowance in place - never republished from here.
-                        const tuning = quality.screenTuning(next.level, screenDegraded(next.level));
+                        const tuning = quality.screenTuning(
+                            next.level,
+                            screenDegraded(next.level),
+                            screenMoving.current
+                        );
                         if (screen.current) screen.current.contentHint = tuning.hint;
                         void retuneScreenEncoding(
                             current.localParticipant.getTrackPublication(SCREEN)?.track as
@@ -3917,6 +4011,143 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         again();
         return () => clearTimeout(timer);
     }, [meetingId, screenDegraded, senderHealth, settleLevels, uplinkNow]);
+
+    /**
+     * A shared game that freezes, caught and let move.
+     *
+     * A shared screen is held at its full size so text stays sharp, and a game
+     * held there overshoots its allowance on every frame: the encoder drops
+     * nearly all of them and the share freezes, while the browser reports no
+     * limitation at all (BUG-0161). So the frames captured and the frames
+     * encoded are compared every couple of seconds; a share encoding a sliver
+     * of what it captures is retuned in place for motion - it keeps its
+     * frames and gives up size - and stays that way until the next pick.
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        let before: quality.ScreenFrames | null = null;
+        let watched: MediaStreamTrack | null = null;
+        let since = 0;
+        let streak = 0;
+        let busy = false;
+        const timer = setInterval(() => {
+            const track = screen.current;
+            const current = room.current;
+            if (busy || !track || !current || current.state !== CONNECTED) return;
+            if (track !== watched) {
+                watched = track;
+                before = null;
+                since = Date.now();
+                streak = 0;
+            }
+            const level = levelNow("screen");
+            if (screenMoving.current || quality.screenRung(level).frameRate < STARVED_RUNG_FPS) return;
+            const published = current.localParticipant.getTrackPublication(SCREEN)?.track as
+                | (EncodedTrack & { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> })
+                | undefined;
+            busy = true;
+            void (async () => {
+                try {
+                    const report = await published?.getRTCStatsReport?.().catch(() => undefined);
+                    const after = quality.screenFramesFrom(
+                        report?.values() as Iterable<quality.FrameStatEntry> | undefined,
+                        Date.now()
+                    );
+                    const starved =
+                        Date.now() - since >= STARVED_AFTER_MS && quality.screenStarved(before, after);
+                    before = after;
+                    streak = starved ? streak + 1 : 0;
+                    if (streak < STARVED_READINGS || screen.current !== track) return;
+                    screenMoving.current = true;
+                    const tuning = quality.screenTuning(level, screenDegraded(level), true);
+                    track.contentHint = tuning.hint;
+                    await retuneScreenEncoding(published, quality.screenEncoding(level), tuning.preference);
+                } finally {
+                    busy = false;
+                }
+            })();
+        }, STARVED_EVERY_MS);
+        return () => clearInterval(timer);
+    }, [meetingId, levelNow, screenDegraded]);
+
+    /** Tell the room whenever the share is paused or resumes - see
+     *  `call-share-pause`. An empty value takes it back. */
+    useEffect(() => {
+        if (!meetingId) return;
+        say({ [sharePause.SHARE_PAUSED]: sharePausedNow ? "1" : "" });
+    }, [meetingId, say, sharePausedNow]);
+
+    /**
+     * This browser's own shared screen, read from the sender every few seconds
+     * for the two things only the sharer can see.
+     *
+     * A window whose captured frames have stood still is minimized or hidden:
+     * the sharer is told, and so is everybody watching (`call-share-pause`). A
+     * capture that is moving while not one frame has gone out is a blank share
+     * for every viewer, and is put up again (`watchSend` in `call-share-heal`).
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        let watched: MediaStreamTrack | null = null;
+        let capture: sharePause.CaptureWatch | undefined;
+        let send: shareHeal.SendWatch | undefined;
+        let busy = false;
+        const timer = setInterval(() => {
+            const track = screen.current;
+            const current = room.current;
+            if (busy || !track || !current || current.state !== CONNECTED) return;
+            if (track !== watched) {
+                watched = track;
+                capture = undefined;
+                send = undefined;
+            }
+            const publication = current.localParticipant.getTrackPublication(SCREEN);
+            const published = publication?.track as
+                | (EncodedTrack & {
+                      mediaStreamTrack?: MediaStreamTrack;
+                      getRTCStatsReport?: () => Promise<RTCStatsReport | undefined>;
+                  })
+                | undefined;
+            const sid = publication?.trackSid;
+            if (!sid || !published || published.mediaStreamTrack !== track) return;
+            busy = true;
+            void (async () => {
+                try {
+                    const report = await published.getRTCStatsReport?.().catch(() => undefined);
+                    if (screen.current !== track) return;
+                    const counts = shareHeal.shareCountsFrom(
+                        report?.values() as Iterable<shareHeal.SendStatEntry> | undefined
+                    );
+                    if (!counts) return;
+                    const at = Date.now();
+                    capture = sharePause.watchCapture(capture, { frames: counts.captured, at });
+                    setShareStalled(
+                        sharePause.sharePaused({
+                            muted: false,
+                            surface: (track.getSettings() as { displaySurface?: string }).displaySurface,
+                            width: counts.width,
+                            watch: capture,
+                            at
+                        })
+                    );
+                    const step = shareHeal.watchSend(send, {
+                        sid,
+                        captured: counts.captured,
+                        sent: counts.sent,
+                        at
+                    });
+                    send = step.watch;
+                    if (step.republish) {
+                        console.warn("call: the shared screen is captured but not sent; putting it up again");
+                        healShareRef.current();
+                    }
+                } finally {
+                    busy = false;
+                }
+            })();
+        }, SHARE_LOOK_MS);
+        return () => clearInterval(timer);
+    }, [meetingId]);
 
     /**
      * Somebody else's screen that never arrives, taken again.
@@ -3950,6 +4181,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (
                     !publication.isEnabled ||
                     publication.isMuted ||
+                    // Paused by the sharer's own window: nothing is coming,
+                    // and taking it again would not change that.
+                    sharePause.sharePausedOf(person.attributes) ||
                     publication.track.attachedElements.length === 0 ||
                     String(publication.track.streamState) !== "active"
                 ) {
@@ -4589,8 +4823,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         cameraOn,
         hasCamera,
         sharing,
-        /** Whether what is shared has stopped sending pictures - see `shareStill`. */
-        shareStill: sharing && shareStill,
+        /** Whether what is shared has stopped sending pictures - see `shareStill`
+         *  and `shareStalled`. Everybody watching sees it paused. */
+        shareStill: sharePausedNow,
         deafened,
         moderation,
         ended,

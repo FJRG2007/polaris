@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * Starting the box over keeps the caret in it (BUG-0164).
+ * Starting the box over keeps the caret in it (BUG-0166).
  *
  * The chat composer cleared itself, and put a message in for editing, by
  * rebuilding the editor under a new key. Whatever was typed while the new one

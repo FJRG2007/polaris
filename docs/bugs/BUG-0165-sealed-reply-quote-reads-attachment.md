@@ -1,4 +1,4 @@
-# BUG-0163: A reply in an end-to-end encrypted chat quoted "attachment" instead of the message it answers
+# BUG-0165: A reply in an end-to-end encrypted chat quoted "attachment" instead of the message it answers
 
 - Area: Chat (end-to-end encryption, replies)
 - Status: Fixed, watching

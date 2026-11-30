@@ -17,6 +17,9 @@ import {
     republishAfterReconnect,
     republishDelay,
     watchShare,
+    SHARE_UNSENT_MS,
+    shareCountsFrom,
+    watchSend,
     type ShareWatch
 } from "@/app/(app)/chat/call-share-heal";
 
@@ -132,5 +135,58 @@ describe("a viewer watching a shared screen", () => {
         const step = watchShare(first, { sid: "TR_2", frames: 0, at: SHARE_STALL_MS + 1 });
         expect(step.verdict).toBe("wait");
         expect(step.watch).toMatchObject({ sid: "TR_2", tries: 0 });
+    });
+});
+
+describe("a share captured and never sent (the blank first share)", () => {
+    const report = (captured: number, sent: number) => [
+        { type: "media-source", kind: "video", frames: captured, width: 1920 },
+        { type: "outbound-rtp", kind: "video", framesSent: sent },
+        { type: "outbound-rtp", kind: "video", framesSent: 0 },
+        { type: "media-source", kind: "audio" }
+    ];
+
+    it("reads what was captured and what went out on any copy", () => {
+        expect(shareCountsFrom(report(120, 30))).toEqual({ captured: 120, sent: 30, width: 1920 });
+        expect(shareCountsFrom([{ type: "outbound-rtp", kind: "video", framesSent: 3 }])).toBeNull();
+        expect(shareCountsFrom(undefined)).toBeNull();
+    });
+
+    it("puts the share up again once it has been capturing with nothing sent", () => {
+        let step = watchSend(undefined, { sid: "TR_1", captured: 10, sent: 0, at: 0 });
+        step = watchSend(step.watch, { sid: "TR_1", captured: 40, sent: 0, at: 2_000 });
+        expect(step.republish).toBe(false);
+        step = watchSend(step.watch, { sid: "TR_1", captured: 90, sent: 0, at: 2_000 + SHARE_UNSENT_MS });
+        expect(step.republish).toBe(true);
+        expect(step.watch.tries).toBe(1);
+        // The same reading again does not ask twice.
+        expect(watchSend(step.watch, { sid: "TR_1", captured: 95, sent: 0, at: 9_000 }).republish).toBe(false);
+    });
+
+    it("leaves a share alone once a single frame has gone out", () => {
+        let step = watchSend(undefined, { sid: "TR_1", captured: 10, sent: 0, at: 0 });
+        step = watchSend(step.watch, { sid: "TR_1", captured: 40, sent: 1, at: 1_000 });
+        step = watchSend(step.watch, { sid: "TR_1", captured: 900, sent: 1, at: 60_000 });
+        expect(step.republish).toBe(false);
+    });
+
+    it("does not judge a capture that is not moving - a paused window sends nothing either", () => {
+        let step = watchSend(undefined, { sid: "TR_1", captured: 10, sent: 0, at: 0 });
+        step = watchSend(step.watch, { sid: "TR_1", captured: 10, sent: 0, at: 60_000 });
+        expect(step.republish).toBe(false);
+    });
+
+    it("stops after the republish budget, carried across publications", () => {
+        let step = watchSend(undefined, { sid: "TR_0", captured: 0, sent: 0, at: 0 });
+        let asked = 0;
+        for (let round = 0; round < 10; round += 1) {
+            const sid = `TR_${asked}`;
+            const base = round * 100_000;
+            step = watchSend(step.watch, { sid, captured: 1, sent: 0, at: base });
+            step = watchSend(step.watch, { sid, captured: 5, sent: 0, at: base + 1 });
+            step = watchSend(step.watch, { sid, captured: 9, sent: 0, at: base + 1 + SHARE_UNSENT_MS });
+            if (step.republish) asked += 1;
+        }
+        expect(asked).toBe(SHARE_REPUBLISH_DELAYS_MS.length);
     });
 });

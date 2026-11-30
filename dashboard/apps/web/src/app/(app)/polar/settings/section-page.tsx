@@ -172,12 +172,15 @@ async function GatewaySection({ user }: { user: SessionUser }) {
 async function EnvironmentsSection({ user }: { user: SessionUser }) {
     const actor = await actorForUser(user);
     const initial = await listEnvironments(actor);
+    // The variables are Deploy's editor, in its words (its raw editor finds with the Drive viewer's bar).
     return (
-        <PolarEnvironments
-            initial={initial}
-            manageOrganization={actor.manageOrganization}
-            readOnly={Boolean(user.viewingAs)}
-        />
+        <Messages namespaces={["deployConfig", "driveViewer"]}>
+            <PolarEnvironments
+                initial={initial}
+                manageOrganization={actor.manageOrganization}
+                readOnly={Boolean(user.viewingAs)}
+            />
+        </Messages>
     );
 }
 

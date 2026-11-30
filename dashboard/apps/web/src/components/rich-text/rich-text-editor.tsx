@@ -81,7 +81,7 @@ export interface RichTextEditorProps {
      * key. A rebuild takes the caret away for the frames the new editor needs
      * to mount, and whatever is typed in those frames goes nowhere - pressing
      * Edit (or the up arrow) and typing straight away lost the first words,
-     * and so did typing the next message right after Enter (BUG-0164).
+     * and so did typing the next message right after Enter (BUG-0166).
      */
     resetAt?: number;
     /**

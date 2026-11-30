@@ -1,4 +1,4 @@
-# BUG-0164: Words typed right after pressing Edit, or right after sending, could go nowhere
+# BUG-0166: Words typed right after pressing Edit, or right after sending, could go nowhere
 
 - Area: Chat (composer)
 - Status: Fixed, watching

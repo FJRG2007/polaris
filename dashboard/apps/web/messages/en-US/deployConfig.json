@@ -95,6 +95,14 @@
         "closed": "Closed"
     },
     "variables": {
+        "problem": {
+            "noName": "Give it a name",
+            "keyShape": "Letters, digits and underscores, not starting with a digit",
+            "alreadySet": "{name} is already set - change it in its row",
+            "listedTwice": "{name} is listed twice",
+            "tooLong": "That value is too long",
+            "control": "{name} has a line break, tab or other control character"
+        },
         "hiddenValue": "Hidden value",
         "link": {
             "missing": "Nothing called {name} here",
