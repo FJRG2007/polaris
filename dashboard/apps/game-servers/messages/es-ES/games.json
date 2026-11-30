@@ -1598,5 +1598,16 @@
             "busy": "Ya tienes tres subidas en marcha. Espera a que acabe una.",
             "failed": "No se pudo leer el archivo. Inténtalo de nuevo."
         }
+    },
+    "adminSettings": {
+        "playerAddresses": {
+            "title": "Mostrar las direcciones de los jugadores a quienes gestionan servidores de juego",
+            "hint": "Desactivado por defecto. Quienes gestionan siguen permitiendo, quitando y comparando direcciones, que ven como un código por servidor. Activado, ven las direcciones reales desde las que se conectan e inician sesión."
+        },
+        "errors": {
+            "onOrOff": "Elige activado o desactivado.",
+            "saveFailed": "No se ha podido guardar. Inténtalo de nuevo.",
+            "notAllowed": "Solo un administrador de la instancia puede cambiar esto."
+        }
     }
 }

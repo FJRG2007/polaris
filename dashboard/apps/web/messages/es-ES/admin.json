@@ -3332,13 +3332,8 @@
                 "failed": "No se pudo devolver. No cambió nada; inténtalo otra vez."
             }
         },
-        "playerAddresses": {
-            "title": "Mostrar las direcciones de los jugadores a quienes gestionan servidores de juego",
-            "hint": "Desactivado por defecto. Quienes gestionan siguen permitiendo, quitando y comparando direcciones, que ven como un código por servidor. Activado, ven las direcciones reales desde las que se conectan e inician sesión."
-        },
         "errors": {
             "checkForm": "Revisa el formulario.",
-            "onOrOff": "Elige activado o desactivado.",
             "saveFailed": "No se ha podido guardar. Inténtalo de nuevo.",
             "riskNotAccepted": "Para desactivarlo, acepta antes el riesgo."
         },

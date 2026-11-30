@@ -50,6 +50,11 @@ describe("an app's settings address", () => {
         await expect(renderAppPage("/translate", "translate", at("settings"))).rejects.toThrow(
             "not found"
         );
+        // Game servers' pages are named under `/apps/games` by its bundle.
+        expect(findApp("game-servers")?.settingsAt).toBe("/apps/games/admin");
+        await expect(renderAppPage("/apps/games", "game-servers", at("admin"))).rejects.toThrow(
+            "not found"
+        );
     });
 
     it("draws the app's page there, and its other pages where they are", async () => {

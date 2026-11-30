@@ -3332,13 +3332,8 @@
                 "failed": "It could not be put back. Nothing was changed; try again."
             }
         },
-        "playerAddresses": {
-            "title": "Show player addresses to game server managers",
-            "hint": "Off by default. Managers still allow, remove and compare addresses, shown as a code per server. Turned on, they see the real addresses players connect and sign in from."
-        },
         "errors": {
             "checkForm": "Check the form.",
-            "onOrOff": "Choose on or off.",
             "saveFailed": "Could not save that. Try again.",
             "riskNotAccepted": "Turning this off needs the risk accepted first."
         },
