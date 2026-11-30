@@ -327,7 +327,7 @@ function PersonPanel(props: {
                             key={kind}
                             type="button"
                             size="lg"
-                            variant={i === 0 ? "default" : "outline"}
+                            variant={i === 0 ? "primary" : "outline"}
                             className="h-16 text-lg"
                             disabled={!ready}
                             aria-disabled={!ready}

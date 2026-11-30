@@ -73,16 +73,16 @@ function SpanLine(props: { span: SpanRow; onCorrect?: (span: SpanRow) => void })
             <span className="text-xs text-muted-foreground tabular-nums">{t("clock.breaksOf", { time: durationText(s.breakMs) })}</span>
             <span className="font-medium tabular-nums">{durationText(s.workedMs)}</span>
             {s.missingOut ? (
-                <Badge variant="outline" className="gap-1 border-amber-500 text-amber-700 dark:text-amber-400">
+                <Badge variant="warning">
                     <AlertTriangle className="size-3" aria-hidden /> {t("clock.notes.missing")}
                 </Badge>
             ) : s.end === null ? (
-                <Badge variant="outline">{t("clock.notes.open")}</Badge>
+                <Badge>{t("clock.notes.open")}</Badge>
             ) : null}
-            {s.amended ? <Badge variant="outline">{t("clock.notes.amended")}</Badge> : null}
-            {s.unverified ? <Badge variant="outline">{t("clock.notes.unverified")}</Badge> : null}
+            {s.amended ? <Badge>{t("clock.notes.amended")}</Badge> : null}
+            {s.unverified ? <Badge>{t("clock.notes.unverified")}</Badge> : null}
             {props.onCorrect ? (
-                <Button type="button" variant={s.missingOut ? "default" : "ghost"} className={cn("ms-auto", TOUCH)} onClick={() => props.onCorrect?.(s)}>
+                <Button type="button" variant={s.missingOut ? "primary" : "ghost"} className={cn("ms-auto", TOUCH)} onClick={() => props.onCorrect?.(s)}>
                     <PencilLine aria-hidden /> {s.missingOut ? t("clock.amend.closeDay") : t("clock.amend.correct")}
                 </Button>
             ) : null}

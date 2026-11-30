@@ -133,7 +133,7 @@ export function ClockReportPanel() {
                             <span className="text-sm tabular-nums">{t("clock.workedOf", { time: durationText(w.workedMs) })}</span>
                             <span className="text-sm tabular-nums text-muted-foreground">{t("clock.overtimeOf", { time: durationText(w.overtimeMs) })}</span>
                             {w.missing > 0 ? (
-                                <Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-400">
+                                <Badge variant="warning">
                                     {t("clock.report.missingCount", { count: w.missing })}
                                 </Badge>
                             ) : null}
@@ -334,7 +334,7 @@ function HoursSettings(props: { report: ClockReport; onSaved: () => void }) {
                     return (
                         <li key={s.id} className="flex min-h-11 min-w-0 flex-wrap items-center gap-2 rounded-md border border-border px-3 py-1.5">
                             <span className="min-w-0 flex-1 truncate text-sm" title={s.name}>{s.name}</span>
-                            {s.active ? null : <Badge variant="outline">{t("clock.report.removed")}</Badge>}
+                            {s.active ? null : <Badge>{t("clock.report.removed")}</Badge>}
                             <Input
                                 className="w-20"
                                 inputMode="decimal"
