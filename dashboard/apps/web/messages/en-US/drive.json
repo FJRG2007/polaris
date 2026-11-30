@@ -1225,7 +1225,8 @@
                 "purged": "Encryption can no longer be turned off: some unencrypted copies are already gone.",
                 "held": "Encryption is paused on this server. Try again later.",
                 "failed": "Could not save that. Try again."
-            }
+            },
+            "openFiles": "Open encrypted files"
         }
     },
     "disposable": {
@@ -1314,5 +1315,68 @@
         "notMade": "Not made",
         "retry": "Try again",
         "drop": "Drop"
+    },
+    "encrypted": {
+        "title": "Encrypted files",
+        "description": "Names and contents are encrypted on this device before they leave it.",
+        "newFolder": "New folder",
+        "upload": "Upload",
+        "sealing": "Encrypting and uploading {name}...",
+        "opening": "Downloading and decrypting {name}...",
+        "saving": "Saving...",
+        "trail": "Folder path",
+        "retry": "Try again",
+        "empty": "This folder is empty",
+        "emptyHint": "Upload files or create a folder. They are encrypted before they are sent.",
+        "unreadable": "Cannot be opened",
+        "download": "Download",
+        "rename": "Rename",
+        "delete": "Delete",
+        "actionsFor": "Actions for {name}",
+        "deleteFolderTitle": "Delete the folder {name}?",
+        "deleteFileTitle": "Delete {name}?",
+        "deleteHint": "It is deleted for good, along with everything inside it. This cannot be undone.",
+        "renameTitle": "Rename",
+        "newFolderTitle": "New folder",
+        "name": "Name",
+        "invalidName": "A name cannot contain / or \\, or be longer than 255 characters.",
+        "cancel": "Cancel",
+        "create": "Create",
+        "openSettings": "Open Drive settings",
+        "errors": {
+            "offline": "Polaris is not answering. Check your connection and try again.",
+            "tampered": "This item did not pass its integrity check, so it was not opened.",
+            "nameTaken": "Something named {name} is already in this folder.",
+            "failed": "That did not work. Try again.",
+            "locked": "This folder's key is not open on this device. Reload the page.",
+            "noParent": "That folder no longer exists.",
+            "held": "Encryption is paused on this server. New files cannot be added right now.",
+            "notOn": "Encryption is off for your account. Turn it on in Drive settings.",
+            "tooBig": "That file is larger than the storage accepts.",
+            "tooDeep": "Folders cannot be nested any deeper here.",
+            "listFailed": "This folder could not be loaded."
+        },
+        "refusals": {
+            "unavailable": {
+                "title": "Encrypted files are not available",
+                "hint": "This server does not offer end-to-end encryption for Drive yet."
+            },
+            "notOn": {
+                "title": "Encryption is off",
+                "hint": "Turn on end-to-end encryption in Drive settings to keep files here."
+            },
+            "noDriveKey": {
+                "title": "No Drive key yet",
+                "hint": "Create your Drive key in Drive settings first."
+            },
+            "locked": {
+                "title": "Locked on this device",
+                "hint": "Unlock your encrypted chats on this device to open your encrypted files.",
+                "action": "Open security settings"
+            }
+        },
+        "clashTitle": "{name} is already in this folder",
+        "clashHint": "Keep both? The new one is saved as {name}.",
+        "keepBoth": "Keep both"
     }
 }

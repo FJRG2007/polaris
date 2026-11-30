@@ -445,6 +445,7 @@ model User {
     driveE2eeAccount    DriveE2eeAccount?
     driveE2eeItems      DriveE2eeItem[]
     driveE2eeGrants     DriveE2eeGrant[]
+    driveE2eeNodes      DriveE2eeNode[]
     chatRecoverySharesOwned ChatRecoveryShare[] @relation("RecoveryShareOwner")
     chatRecoverySharesHeld  ChatRecoveryShare[] @relation("RecoveryShareCustodian")
     chatRecoveryRequests    ChatRecoveryRequest[]
@@ -20756,4 +20757,37 @@ model DriveE2eeGrant {
 
     @@index([userId, status])
     @@index([status, expiresAt])
+}
+
+// One folder or file of an encrypted Drive (docs/drive-e2ee-proposal.md 3.2).
+// The server keeps ids, the tree's shape, sizes and times; the name and the
+// facts the listing shows are sealed under the parent folder's key, and the
+// node's own key (a folder's FK, a file version's CK) is wrapped under it too.
+// `parentId` is "root" or another node's id: the key bindings name it as text.
+model DriveE2eeNode {
+    id         String    @id @db.Uuid
+    userId     String    @db.Uuid
+    parentId   String
+    // "folder" | "file"
+    kind       String
+    keyVersion Int       @default(1)
+    // FK (folder) or CK (file version), wrapped under the parent folder key.
+    wrappedKey Bytes
+    // Name and listing facts, sealed under the parent folder key.
+    metadata   Bytes
+    // HMAC(parent FK, normalized name): duplicate names refused unread.
+    nameTag    Bytes
+    // Files only: the version the blob was sealed for, and the blob.
+    versionId  String?   @db.Uuid
+    blobId     String?   @db.Uuid
+    sealedSize BigInt?
+    // The writer's Ed25519 signature over the folder or version record.
+    signature  Bytes
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, parentId, nameTag])
+    @@index([userId, parentId])
 }
