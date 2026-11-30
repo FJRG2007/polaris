@@ -103,6 +103,7 @@ import {
     ScrollRow,
     Skeleton,
     Switch,
+    TagList,
     isDirty,
     useOptimisticToggle
 } from "@polaris/ui";
@@ -666,7 +667,8 @@ function OverviewTab({ status }: { status: FivemStatus | null }) {
 }
 
 const PLAYER_COLUMNS: { label: GameKey<"fivem">; className?: string }[] = [
-    { label: "panel.columns.player" },
+    // The column that gives: the name truncates, everything else keeps its width.
+    { label: "panel.columns.player", className: "w-full max-w-0" },
     { label: "panel.columns.knownBy", className: "hidden md:table-cell" },
     { label: "panel.columns.standing" },
     { label: "panel.columns.lastSeen", className: "hidden sm:table-cell" }
@@ -976,9 +978,9 @@ function PlayerRow({
 
     return (
         <tr className="border-t border-border">
-            <td className="px-3 py-2">
+            <td className="w-full max-w-0 px-3 py-2">
                 <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-medium" title={entry.name}>
+                    <span className="min-w-0 truncate font-medium" title={entry.name}>
                         {entry.name}
                     </span>
                     {entry.admin && (
@@ -987,14 +989,14 @@ function PlayerRow({
                         </Badge>
                     )}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="block truncate text-xs text-muted-foreground">
                     {entry.online
                         ? `${playerPresence.playing}${entry.ping ? ` - ${entry.ping} ms` : ""}`
                         : playerPresence.offline}
                 </span>
             </td>
             <td className="hidden px-3 py-2 md:table-cell">
-                <span className="flex flex-wrap gap-1">
+                <TagList>
                     {entry.identifiers.slice(0, 3).map((identifier) => {
                         const kind = kindOf(identifier);
                         return (
@@ -1007,7 +1009,7 @@ function PlayerRow({
                             </span>
                         );
                     })}
-                </span>
+                </TagList>
             </td>
             <td className="px-3 py-2">
                 <span
@@ -1028,7 +1030,7 @@ function PlayerRow({
                     </span>
                 )}
             </td>
-            <td className="hidden px-3 py-2 text-xs text-muted-foreground sm:table-cell">
+            <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground sm:table-cell">
                 {/* Which of the three things a row can say - see `presenceLine`,
                     where the cases are settled and tested. */}
                 {line === null
