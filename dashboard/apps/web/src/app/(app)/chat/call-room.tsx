@@ -37,6 +37,7 @@
 import type { CallState } from "./use-call";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { StreamPausedCover } from "./stream-paused-cover";
 import * as actions from "./meeting-actions";
 import { useHeldCall } from "./call-session";
 import { Avatar } from "@/components/avatar";
@@ -1116,6 +1117,15 @@ export function CallRoom({
                                         : undefined
                                 }
                                 personId={null}
+                                paused={
+                                    stage.key === LOCAL_SCREEN_KEY
+                                        ? call.shareStill
+                                            ? "own"
+                                            : undefined
+                                        : call.states.get(stage.key.slice("screen:".length))?.sharePaused
+                                          ? "theirs"
+                                          : undefined
+                                }
                                 focused={letGo || live === stage.key}
                                 onFocus={() => focus(stage.key)}
                                 backLabel={letGo ? t("callRoom.backToThePeople") : undefined}
@@ -2673,7 +2683,8 @@ function Tile({
     moderation,
     hosting,
     volumeKey,
-    annotate
+    annotate,
+    paused
 }: {
     stream: MediaStream | null;
     name: string;
@@ -2762,6 +2773,10 @@ function Tile({
     /** On a shared screen: whose it is, so strokes can be drawn on it - see
      *  `call-annotate`. */
     annotate?: string;
+    /** On a shared screen whose window is minimized or hidden: whose it is, so
+     *  the tile says "Stream paused" over the last frame instead of freezing on
+     *  it or staying empty - see `call-share-pause`. */
+    paused?: "own" | "theirs";
 }) {
     const t = useTranslations("chat");
     const video = useRef<HTMLVideoElement>(null);
@@ -3057,7 +3072,8 @@ function Tile({
                     zoomRef={zoomable ? targetRef : undefined}
                 />
             )}
-            {blank && (
+            {paused && <StreamPausedCover whose={paused} name={name} />}
+            {blank && !paused && (
                 // A face rather than a name in the middle of an empty rectangle.
                 // Most of a call is spent with the cameras off, so this is what
                 // a call actually looks like - and a picture is read across a

@@ -43,6 +43,7 @@ import * as layer from "./call-layer";
 import * as pressure from "./call-pressure";
 import { setStreamPrefs, streamShape, useStreamPrefs } from "./stream-shape";
 import * as shareHeal from "./call-share-heal";
+import * as sharePause from "./call-share-pause";
 import { volumeFor } from "./call-volumes";
 import { setMicDevice } from "./mic-device";
 import { callDeviceId } from "./call-device";
@@ -410,6 +411,16 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * sharing can do anything about it, so they are the one told.
      */
     const [shareStill, setShareStill] = useState(false);
+    /**
+     * Whether a shared window has stopped delivering frames without the browser
+     * muting it - the other way a minimized window shows up. Read off the
+     * sender's stats; see `call-share-pause`.
+     */
+    const [shareStalled, setShareStalled] = useState(false);
+    /** Either of the two, while sharing: what the room is told as "paused". */
+    const sharePausedNow = sharing && (shareStill || shareStalled);
+    const sharePausedRef = useRef(false);
+    sharePausedRef.current = sharePausedNow;
     /** Whether the share carries a sound track, and whether it is going out -
      *  the box in the share menu. */
     const [shareAudio, setShareAudioState] = useState({ has: false, on: true });
@@ -890,7 +901,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 [HAND]: handUpAt.current ? "1" : "",
                 [HAND_AT]: handUpAt.current ? String(handUpAt.current) : "",
                 [ACTIVITY_ATTRIBUTE]: activityRef.current,
-                [ANNOTATORS]: annotatorsRef.current
+                [ANNOTATORS]: annotatorsRef.current,
+                [sharePause.SHARE_PAUSED]: sharePausedRef.current ? "1" : ""
             })
             .catch(() => undefined);
     }, []);
@@ -1517,6 +1529,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setLocalScreen(null);
         setSharing(false);
         setShareStill(false);
+        setShareStalled(false);
         setShareAudioState({ has: false, on: true });
         shareAudioOn.current = true;
         sharingRef.current = false;
@@ -3021,6 +3034,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         publishLocalPreview();
         setSharing(false);
         setShareStill(false);
+        setShareStalled(false);
         setShareAudioState({ has: false, on: true });
         shareAudioOn.current = true;
         sharingRef.current = false;
@@ -3102,6 +3116,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (screen.current === track) setShareStill(false);
             };
             setShareStill(track.muted);
+            setShareStalled(false);
         },
         [screenDegraded, stopSharing]
     );
@@ -4055,6 +4070,85 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         return () => clearInterval(timer);
     }, [meetingId, levelNow, screenDegraded]);
 
+    /** Tell the room whenever the share is paused or resumes - see
+     *  `call-share-pause`. An empty value takes it back. */
+    useEffect(() => {
+        if (!meetingId) return;
+        say({ [sharePause.SHARE_PAUSED]: sharePausedNow ? "1" : "" });
+    }, [meetingId, say, sharePausedNow]);
+
+    /**
+     * This browser's own shared screen, read from the sender every few seconds
+     * for the two things only the sharer can see.
+     *
+     * A window whose captured frames have stood still is minimized or hidden:
+     * the sharer is told, and so is everybody watching (`call-share-pause`). A
+     * capture that is moving while not one frame has gone out is a blank share
+     * for every viewer, and is put up again (`watchSend` in `call-share-heal`).
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        let watched: MediaStreamTrack | null = null;
+        let capture: sharePause.CaptureWatch | undefined;
+        let send: shareHeal.SendWatch | undefined;
+        let busy = false;
+        const timer = setInterval(() => {
+            const track = screen.current;
+            const current = room.current;
+            if (busy || !track || !current || current.state !== CONNECTED) return;
+            if (track !== watched) {
+                watched = track;
+                capture = undefined;
+                send = undefined;
+            }
+            const publication = current.localParticipant.getTrackPublication(SCREEN);
+            const published = publication?.track as
+                | (EncodedTrack & {
+                      mediaStreamTrack?: MediaStreamTrack;
+                      getRTCStatsReport?: () => Promise<RTCStatsReport | undefined>;
+                  })
+                | undefined;
+            const sid = publication?.trackSid;
+            if (!sid || !published || published.mediaStreamTrack !== track) return;
+            busy = true;
+            void (async () => {
+                try {
+                    const report = await published.getRTCStatsReport?.().catch(() => undefined);
+                    if (screen.current !== track) return;
+                    const counts = shareHeal.shareCountsFrom(
+                        report?.values() as Iterable<shareHeal.SendStatEntry> | undefined
+                    );
+                    if (!counts) return;
+                    const at = Date.now();
+                    capture = sharePause.watchCapture(capture, { frames: counts.captured, at });
+                    setShareStalled(
+                        sharePause.sharePaused({
+                            muted: false,
+                            surface: (track.getSettings() as { displaySurface?: string }).displaySurface,
+                            width: counts.width,
+                            watch: capture,
+                            at
+                        })
+                    );
+                    const step = shareHeal.watchSend(send, {
+                        sid,
+                        captured: counts.captured,
+                        sent: counts.sent,
+                        at
+                    });
+                    send = step.watch;
+                    if (step.republish) {
+                        console.warn("call: the shared screen is captured but not sent; putting it up again");
+                        healShareRef.current();
+                    }
+                } finally {
+                    busy = false;
+                }
+            })();
+        }, SHARE_LOOK_MS);
+        return () => clearInterval(timer);
+    }, [meetingId]);
+
     /**
      * Somebody else's screen that never arrives, taken again.
      *
@@ -4087,6 +4181,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (
                     !publication.isEnabled ||
                     publication.isMuted ||
+                    // Paused by the sharer's own window: nothing is coming,
+                    // and taking it again would not change that.
+                    sharePause.sharePausedOf(person.attributes) ||
                     publication.track.attachedElements.length === 0 ||
                     String(publication.track.streamState) !== "active"
                 ) {
@@ -4726,8 +4823,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         cameraOn,
         hasCamera,
         sharing,
-        /** Whether what is shared has stopped sending pictures - see `shareStill`. */
-        shareStill: sharing && shareStill,
+        /** Whether what is shared has stopped sending pictures - see `shareStill`
+         *  and `shareStalled`. Everybody watching sees it paused. */
+        shareStill: sharePausedNow,
         deafened,
         moderation,
         ended,
