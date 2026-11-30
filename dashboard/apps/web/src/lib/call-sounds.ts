@@ -540,10 +540,15 @@ function schedule(
 /** Play one sound, once - the season's version where one is in force, or the
  *  named season's for a preview. Does nothing at all where audio is not
  *  available. */
-export function playCallSound(name: CallSound, season: Season | null = soundSeason()): void {
-    // The account's volume, applied to every tone here. Zero is silence rather
-    // than a scheduled tone: a gain ramp to zero throws.
-    const level = soundGain();
+export function playCallSound(
+    name: CallSound,
+    season: Season | null = soundSeason(),
+    scale: number = 1
+): void {
+    // The account's volume, applied to every tone here, times the call's own
+    // output volume for a sound played in a call (`call-cues`). Zero is
+    // silence rather than a scheduled tone: a gain ramp to zero throws.
+    const level = soundGain() * scale;
     if (level <= 0) return;
     const ctx = audio();
     if (!ctx) return;

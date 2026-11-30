@@ -10,9 +10,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const played = vi.hoisted(() => [] as string[]);
+const scales = vi.hoisted(() => [] as unknown[]);
 const rang = vi.hoisted(() => [] as unknown[][]);
 vi.mock("@/lib/call-sounds", () => ({
-    playCallSound: (name: string) => played.push(name),
+    playCallSound: (name: string, _season?: unknown, scale?: unknown) => {
+        played.push(name);
+        scales.push(scale);
+    },
     startRinging: (...args: unknown[]) => {
         rang.push(args);
         return () => undefined;
@@ -21,6 +25,7 @@ vi.mock("@/lib/call-sounds", () => ({
 
 const cues = await import("@/lib/call-cues");
 const prefs = await import("@/lib/call-cue-prefs");
+const volumes = await import("@/app/(app)/chat/call-volumes");
 
 /** This runtime's jsdom has no local storage of its own - see audio-levels. */
 function freshStorage(): void {
@@ -50,6 +55,7 @@ beforeEach(() => {
     freshStorage();
     cues.resetCueBeats();
     played.length = 0;
+    scales.length = 0;
     rang.length = 0;
 });
 
@@ -128,6 +134,18 @@ describe("the presence beat", () => {
         expect(cues.playCue("undeafen", 1_001)).toBe(true);
         cues.setCueContext({ deafened: false, quiet: false });
         expect(cues.playCue("join", 1_002)).toBe(true);
+    });
+});
+
+describe("the call's output volume", () => {
+    it("plays at the output volume from the headphones' menu, and not at all at zero", () => {
+        expect(cues.playCue("mute", 1_000)).toBe(true);
+        volumes.setVolumeFor(volumes.OUTPUT_VOLUME_KEY, 0.5);
+        expect(cues.playCue("unmute", 1_001)).toBe(true);
+        volumes.setVolumeFor(volumes.OUTPUT_VOLUME_KEY, 0);
+        expect(cues.playCue("mute", 1_002)).toBe(false);
+        expect(played).toEqual(["mute", "unmute"]);
+        expect(scales).toEqual([undefined, 0.5]);
     });
 });
 

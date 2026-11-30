@@ -20,11 +20,15 @@
  * Who hears what follows Discord: your own mute, deafen and push to talk only
  * you; arrivals, departures and screens everybody in the call, each on their
  * own device; a viewer only the person sharing; your own leave or drop only you.
+ *
+ * Every sound plays through the call's output device and at its output volume,
+ * the same two settings the voices follow.
  */
 
 import type { CallSound } from "@/lib/call-sounds";
 import { playCallSound, startRinging } from "@/lib/call-sounds";
 import { callCuePrefs, type CallCue, type CallCuePrefs } from "@/lib/call-cue-prefs";
+import { OUTPUT_VOLUME_KEY, volumeFor } from "@/app/(app)/chat/call-volumes";
 
 /** The sounds that belong to being in a call. */
 export type CueSound = Extract<
@@ -115,8 +119,13 @@ export function setCueContext(next: CueContext): void {
 export function playCue(sound: CueSound, now: number = Date.now()): boolean {
     if (!cueAllowed(sound, { ...context, prefs: callCuePrefs(), now, lastAt })) return false;
     const beat = BEAT[sound];
+    // The call's output volume, from the headphones' menu, as the voices
+    // follow it. The output device is followed by `call-sounds` itself.
+    const output = volumeFor(OUTPUT_VOLUME_KEY);
+    if (output <= 0) return false;
     if (beat) lastAt.set(beat.group, now);
-    playCallSound(sound);
+    if (output === 1) playCallSound(sound);
+    else playCallSound(sound, undefined, output);
     return true;
 }
 
