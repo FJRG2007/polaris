@@ -11,9 +11,11 @@ import { z } from "zod";
 import { readModifiers } from "./orders";
 import { Prisma, prisma } from "@polaris/db";
 import { areaItem, type AreaItem } from "../model/area-menu";
-import { venueZone } from "../model/availability";
+import { channelOf, venueZone } from "../model/availability";
+import { keepDeliveryFee } from "./delivery";
 import { lineTotal, unitWithModifiers, type PricedModifier } from "../model/pricing";
 import { applyPromotions, surchargeOf, type Promotion, type PromoLine } from "../model/promotions";
+import { SET_STATUS } from "../model/set-menus";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -70,9 +72,9 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
     const order = await tx.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, promoCode: true, promoIds: true, status: true,
+            venueId: true, tableId: true, promoCode: true, promoIds: true, status: true, channel: true,
             payments: { select: { id: true }, take: 1 },
-            lines: { select: { id: true, productId: true, unitPrice: true, quantity: true, modifiers: true, discount: true, status: true, createdAt: true, promoOff: true, promoName: true } }
+            lines: { select: { id: true, productId: true, unitPrice: true, quantity: true, modifiers: true, discount: true, status: true, createdAt: true, promoOff: true, promoName: true, setOf: true } }
         }
     });
     if (!order || order.payments.length > 0 || order.status === "paid" || order.status === "void") return;
@@ -82,7 +84,10 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } })
     ]);
     const category = new Map(products.map((p) => [p.id, p.categoryId]));
-    const lines: PromoLine[] = order.lines.map((l) => ({
+    // A delivery's fee is a line of the check but no dish: no offer takes anything off it.
+    const feeLineId = order.channel === "delivery" ? ((await tx.hospitalityDelivery.findUnique({ where: { orderId }, select: { feeLineId: true } }))?.feeLineId ?? null) : null;
+    // A dish chosen in a set menu costs nothing of its own: an offer counts the set menu, never its dishes.
+    const lines: PromoLine[] = order.lines.filter((l) => l.id !== feeLineId && !l.setOf).map((l) => ({
         id: l.id,
         productId: l.productId,
         categoryId: l.productId ? (category.get(l.productId) ?? null) : null,
@@ -94,7 +99,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         orderedAt: l.createdAt.getTime()
     }));
     const result = applyPromotions(lines, promotions.map(readPromotion), {
-        channel: order.tableId ? "dineIn" : "takeaway",
+        channel: channelOf(order),
         zone: venueZone(venue ?? {}),
         code: order.promoCode,
         manualIds: order.promoIds,
@@ -105,6 +110,8 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         if (next.off === line.promoOff && next.name === line.promoName) continue;
         await tx.hospitalityOrderLine.update({ where: { id: line.id }, data: { promoOff: next.off, promoName: next.name } });
     }
+    // After the offers: a free-delivery threshold counts what the dishes cost once they are taken off.
+    if (order.channel === "delivery") await keepDeliveryFee(tx, orderId);
 }
 
 export interface RepriceChange {
@@ -115,6 +122,8 @@ export interface RepriceChange {
     readonly after: number;
     readonly unitPrice: number;
     readonly surcharge: number;
+    /** A set menu's own line, which is never "pending" (model/set-menus). */
+    readonly set?: true;
 }
 
 export interface MovePreview {
@@ -134,11 +143,14 @@ export interface MovePreview {
 export async function previewReprice(
     db: Db,
     venueId: string,
-    lines: ReadonlyArray<{ id: string; productId: string | null; name: string; unitPrice: number; quantity: number; modifiers: unknown; discount: unknown; status: string; sentAt: Date | null; surcharge: number; remakeOf: string | null }>,
+    lines: ReadonlyArray<{ id: string; productId: string | null; name: string; unitPrice: number; quantity: number; modifiers: unknown; discount: unknown; status: string; sentAt: Date | null; surcharge: number; remakeOf: string | null; setOf?: string | null }>,
     to: AreaPricing | null
 ): Promise<MovePreview> {
-    const open = lines.filter((l) => l.status === "pending" && l.sentAt === null && l.productId !== null && l.remakeOf === null);
-    const sent = lines.filter((l) => l.status !== "void" && !open.includes(l)).length;
+    // A set menu none of whose dishes has gone yet takes the new area's price like a line not sent;
+    // its dishes cost nothing of their own and are never repriced.
+    const open = lines.filter((l) => (l.status === "pending" || l.status === SET_STATUS) && l.sentAt === null && l.productId !== null && l.remakeOf === null && !l.setOf);
+    const free = lines.filter((l) => l.setOf && !l.remakeOf);
+    const sent = lines.filter((l) => l.status !== "void" && !open.includes(l) && !free.includes(l)).length;
     if (open.length === 0) return { changes: [], difference: 0, keptSent: sent };
     const products = await db.hospitalityProduct.findMany({
         where: { id: { in: [...new Set(open.map((l) => l.productId as string))] } },
@@ -155,7 +167,7 @@ export async function previewReprice(
         if (item.price === line.unitPrice && surcharge === line.surcharge) continue;
         const was = { ...priced, unitPrice: line.unitPrice, surcharge: line.surcharge, discount: null };
         const now = { ...priced, surcharge, discount: null };
-        changes.push({ lineId: line.id, name: line.name, quantity: line.quantity, before: lineTotal(was), after: lineTotal(now), unitPrice: item.price, surcharge });
+        changes.push({ lineId: line.id, name: line.name, quantity: line.quantity, before: lineTotal(was), after: lineTotal(now), unitPrice: item.price, surcharge, ...(line.status === SET_STATUS ? { set: true as const } : {}) });
     }
     return { changes, difference: changes.reduce((s, c) => s + c.after - c.before, 0), keptSent: sent };
 }
@@ -164,7 +176,7 @@ export async function previewReprice(
 export async function applyReprice(tx: Prisma.TransactionClient, preview: MovePreview): Promise<void> {
     for (const c of preview.changes) {
         // Only while still unsent: a line fired between the preview and now keeps its price.
-        await tx.hospitalityOrderLine.updateMany({ where: { id: c.lineId, status: "pending", sentAt: null }, data: { unitPrice: c.unitPrice, surcharge: c.surcharge } });
+        await tx.hospitalityOrderLine.updateMany({ where: { id: c.lineId, status: c.set ? SET_STATUS : "pending", sentAt: null }, data: { unitPrice: c.unitPrice, surcharge: c.surcharge } });
     }
 }
 

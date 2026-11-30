@@ -19982,6 +19982,8 @@ model HospitalityCategory {
     color     String   @default("slate")
     icon      String   @default("utensils")
     imageUrl  String?
+    // The guest menu's other languages: { fr: { name, description } } (model/menu-translations).
+    translations Json?
     // Where its products are made: "kitchen", "bar" or any station name.
     station   String   @default("kitchen")
     position  Float    @default(0)
@@ -20018,6 +20020,11 @@ model HospitalityProduct {
     available   Boolean  @default(true)
     // When it is sold: days, hours and channels (model/availability); null is always.
     schedule    Json?
+    // The guest menu's other languages: { fr: { name, description } } (model/menu-translations).
+    translations Json?
+    // A set menu ("menú del día"): its courses and the dishes each one offers, with
+    // any supplement (model/set-menus); null for an ordinary product.
+    setMenu     Json?
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20059,6 +20066,9 @@ model HospitalityTable {
     // Set when its check is paid and the guests leave; cleared when it is marked
     // clean or the next guests sit down. Null: ready for guests.
     dirtySince DateTime?
+    // The key of the table's own ordering QR (/hospitality-link/t/<token>): random, made
+    // the first time a manager prints the room's codes, replaced when they change it.
+    orderToken String?  @unique
     createdAt DateTime @default(now())
 
     room HospitalityRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
@@ -20087,7 +20097,8 @@ model HospitalityOrder {
     discount   Json?
     note       String    @default("")
     // The simplified invoice number, given when the order is paid ("T2026-000123").
-    ticketNo   String?   @unique
+    // Each venue numbers its own series, so it is unique within the venue (below).
+    ticketNo   String?
     // The total stored when the order closes, so a report never recomputes it.
     total      Int       @default(0)
     shiftId    String?   @db.Uuid
@@ -20117,11 +20128,24 @@ model HospitalityOrder {
     promoCode     String    @default("")
     // Manual promotions staff applied to this check.
     promoIds      String[]  @default([])
+    // "" for a table's or a counter's check (dine-in or takeaway, told apart by tableId),
+    // "delivery" for one taken to the customer (its HospitalityDelivery row has the rest).
+    channel       String    @default("")
+    // The customer the check is for (lib/customers); null for none.
+    customerId    String?   @db.Uuid
+    // A loyalty reward on the check: "" none, "points" (the order's discount) or
+    // "stamps" (the discount of rewardLineId). rewardUnits is what it spends: held
+    // off the customer's balance while the check is open, spent when it is paid.
+    rewardKind    String    @default("")
+    rewardLineId  String?   @db.Uuid
+    rewardUnits   Int       @default(0)
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
     refunds  HospitalityRefund[]
+    invoices HospitalityInvoice[]
 
+    @@unique([venueId, ticketNo])
     @@index([venueId, status, openedAt])
     @@index([venueId, status, closedAt])
     @@index([tableId, status])
@@ -20129,6 +20153,7 @@ model HospitalityOrder {
     @@index([shiftId])
     @@index([reopenedFrom])
     @@index([venueId, pickupNo])
+    @@index([customerId, status])
 }
 
 model HospitalityOrderLine {
@@ -20168,6 +20193,14 @@ model HospitalityOrderLine {
     promoName String    @default("")
     // The area surcharge on this line, frozen like the price once it is sent.
     surcharge Int       @default(0)
+    // When its stock was taken (sent, or its check closed unsent); null: not yet.
+    // Taken once: a reopened or split line carries it, so nothing is taken twice.
+    stockAt   DateTime?
+    // A dish chosen in a set menu: the set menu's line, which carries the price.
+    // The dish goes to its own station and course at no charge of its own.
+    setOf     String?   @db.Uuid
+    // The set menu's name, copied, so the kitchen reads which menu the dish is part of.
+    setName   String    @default("")
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -20197,6 +20230,9 @@ model HospitalityPayment {
     lineIds   String[] @default([]) @db.Uuid
     byId      String?  @db.Uuid
     byName    String   @default("")
+    // The staff profile who collected it at the customer's door (a delivery paid on arrival):
+    // the Z counts the cash each driver owes the drawer.
+    driverId  String?  @db.Uuid
     createdAt DateTime @default(now())
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -20355,6 +20391,54 @@ model HospitalityCounter {
     value Int    @default(0)
 }
 
+// A full invoice (factura completa) of a paid check, issued at the till or asked
+// for by the customer from the receipt's QR; kind "full" replaces the check's
+// simplified ticket (`replacesTicketNo`), kind "rectifying" corrects a full one
+// (`correctsId`) for money given back after it (`refundId`). Numbered from its
+// own unbroken series per venue and year; one full invoice per check (a partial
+// unique index in SQL). Append-only in the database. Amounts in cents.
+model HospitalityInvoice {
+    id               String   @id @db.Uuid
+    venueId          String   @db.Uuid
+    orderId          String   @db.Uuid
+    // full or rectifying.
+    kind             String   @default("full")
+    // "F2026-000001", unique per venue.
+    number           String
+    year             Int
+    replacesTicketNo String   @default("")
+    correctsId       String?  @db.Uuid
+    refundId         String?  @unique @db.Uuid
+    customerName     String
+    customerTaxId    String
+    customerAddress  String   @default("")
+    customerPostcode String   @default("")
+    customerCity     String   @default("")
+    customerCountry  String   @default("ES")
+    customerEmail    String   @default("")
+    // The venue as it was when issued: { name, businessName, taxId, address }.
+    seller           Json
+    // [{ name, quantity, unitPrice, unitNet, total, taxRateBp }] and [{ label, amount }].
+    lines            Json
+    adjustments      Json     @default("[]")
+    // [{ rateBp, base, amount }], highest rate first.
+    taxes            Json
+    total            Int
+    currency         String   @default("EUR")
+    // The address of its printable page (/hospitality-link/f/<token>).
+    token            String   @unique
+    // staff (the till) or guest (the receipt's QR).
+    via              String   @default("staff")
+    byName           String   @default("")
+    issuedAt         DateTime @default(now())
+
+    order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+    @@unique([venueId, number])
+    @@index([venueId, issuedAt])
+    @@index([orderId])
+}
+
 // The printer a paper went to, by its job key: a paper the usual printer could
 // not take goes to its backup, and a retry of it stays there. Swept after a week.
 // A booking or a party on the waitlist at a venue's host stand. kind: booking
@@ -20419,6 +20503,11 @@ model HospitalityVenue {
     footer       String   @default("")
     // Series prefix of its simplified invoices ("T", "B"...).
     ticketPrefix String   @default("T")
+    // Series prefix of its full invoices ("F"); rectifying ones add "R" ("FR").
+    invoicePrefix String  @default("F")
+    // Days after paying a customer may ask for a full invoice from the receipt's QR.
+    // Null: until the end of the month after (model/invoices); 0: never online.
+    invoiceRequestDays Int?
     // How staff are picked on a shared device: none, tap, pin, shift.
     staffMode    String   @default("none")
     // ISO country or region ("ES", "ES-CN") its taxes were preset from; "" = never set.
@@ -20446,12 +20535,37 @@ model HospitalityVenue {
     // Minutes after midnight the business day ends: a sale at 02:00 counts for
     // the day before until then (reports, "today", the day comparisons).
     dayEndsAt         Int     @default(360)
+    // Weekly hours the time clock counts overtime against, in minutes; null is 40 hours.
+    clockWeeklyMinutes Int?
     // The venue's own ways to pay (meal vouchers, gift cards...): [{ id, name, inDrawer,
     // change, refundSameWay, archived }]. A payment with one is stored as "tender:<id>".
     tenders           Json?
     // Tips offered at payment and suggested on the bill; off until the venue turns them on.
     tipsEnabled       Boolean @default(false)
     tipPercents       Int[]   @default([5, 10, 15])
+    // How the shift's tips are shared at close: { mode: none | equal | hours | points,
+    // points: { waiter, bar, kitchen, cashier, manager } }. Null: not pooled (model/tip-pool).
+    tipPool           Json?
+    // Delivery terms (cents): the fee on each delivery, free from this subtotal on, and the
+    // smallest order sent out. 0 is off for each, so a venue that never set them charges nothing.
+    deliveryFee       Int     @default(0)
+    deliveryFreeOver  Int     @default(0)
+    deliveryMinimum   Int     @default(0)
+    // The guest menu by QR (/hospitality-link/m/<slug>): off until a manager turns it on.
+    // The slug is random, made on the first ask, and replaced when the manager changes the link.
+    menuEnabled       Boolean @default(false)
+    menuSlug          String? @unique
+    // Guests order from their table's QR (lib/self-order): off until a manager turns it
+    // on, and only while the digital menu is on. With approval (the default) a waiter
+    // accepts each guest round before it reaches the kitchen.
+    selfOrderEnabled  Boolean @default(false)
+    selfOrderApproval Boolean @default(true)
+    // Dishes whose recipe the venue's stock can no longer make are sold out by
+    // themselves, and back once it can; off until the venue turns it on.
+    stockAutoSoldOut  Boolean @default(false)
+    // The venue whose customers and loyalty program this one shares (a group of
+    // venues); null: its own. Only a venue with none of its own can be shared.
+    loyaltyGroupId    String? @db.Uuid
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
@@ -20649,6 +20763,52 @@ model HospitalityStationMessage {
     @@index([venueId, createdAt])
 }
 
+// A round a guest sent from the table's QR or the counter's kiosk. The id is made by
+// the phone, so a resend stores nothing twice. Lines are kept as checked and priced
+// when it arrived ([{ id, productId, name, quantity, modifierIds, modifiers, note,
+// unitPrice }]); accepting it adds exactly those lines to the check and fires them.
+model HospitalityGuestRound {
+    id            String    @id @db.Uuid
+    venueId       String    @db.Uuid
+    // Null for a kiosk round (a takeaway with a pickup number).
+    tableId       String?   @db.Uuid
+    // The check it goes on: opened when it arrived, so the table shows as taken.
+    orderId       String?   @db.Uuid
+    // Whether this round opened that check (so a rejected first round closes it again).
+    openedOrder   Boolean   @default(false)
+    // A random id the guest's phone (or the kiosk device) keeps: it sees only its own rounds.
+    phoneId       String
+    name          String    @default("")
+    lines         Json
+    total         Int       @default(0)
+    // pending (waiting for a waiter), accepted (on the check and fired), rejected.
+    status        String    @default("pending")
+    reason        String    @default("")
+    decidedAt     DateTime?
+    decidedByName String    @default("")
+    createdAt     DateTime  @default(now())
+
+    @@index([venueId, status, createdAt])
+    @@index([tableId, status])
+    @@index([phoneId, createdAt])
+}
+
+// A guest asking from the table's QR for a waiter or for the bill; done when a waiter
+// dismisses it.
+model HospitalityGuestCall {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    venueId    String    @db.Uuid
+    tableId    String    @db.Uuid
+    // waiter or bill.
+    kind       String
+    createdAt  DateTime  @default(now())
+    doneAt     DateTime?
+    doneByName String    @default("")
+
+    @@index([venueId, doneAt])
+    @@index([tableId, kind, doneAt])
+}
+
 // A guest's phone asking to be told when their takeaway is ready: a Web Push
 // subscription made on the receipt page, kept only until the order is collected.
 model HospitalityPickupPush {
@@ -20691,10 +20851,123 @@ model HospitalityStaff {
     areaIds   String[] @default([]) @db.Uuid
     active    Boolean  @default(true)
     createdAt DateTime @default(now())
+    // Contracted minutes a week, for the time clock's overtime; null follows the venue.
+    weeklyMinutes Int?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
     @@index([venueId, active])
+}
+
+// The time clock: Spain's registro de jornada (RDL 8/2019), the start and end of
+// each person's working day and their breaks, kept four years. Append-only (a
+// trigger refuses updates, and deletes younger than four years): a correction is
+// a HospitalityClockAmendment. No foreign key to the person or the venue, so
+// removing either keeps the record. The id is made by the device, so a clocking
+// replayed from its offline queue is stored once.
+model HospitalityClockEvent {
+    id         String    @id @db.Uuid
+    venueId    String    @db.Uuid
+    staffId    String    @db.Uuid
+    // The name when it was clocked, so the record reads the same after a rename or removal.
+    staffName  String    @default("")
+    // in, out, breakStart, breakEnd.
+    kind       String
+    // When it counts: the server's clock, or the device's when it was clocked offline.
+    at         DateTime
+    // The device's own clock when it was pressed, and when the server received it.
+    deviceAt   DateTime?
+    receivedAt DateTime  @default(now())
+    // pin, nfc, tap (the person has no PIN), offline (a PIN this server never saw).
+    method     String    @default("tap")
+    // False when clocked offline with a PIN the server could not check; shown to managers.
+    verified   Boolean   @default(true)
+    deviceId   String?   @db.Uuid
+    actorName  String    @default("")
+    // device or user.
+    actorKind  String    @default("device")
+
+    @@index([venueId, at])
+    @@index([staffId, at])
+}
+
+// A manager's correction of the time clock, with why and who. Never changes the
+// event it corrects: move (a new time), void (it does not count) or add (one
+// that was never clocked, a forgotten clock-out). `targetId` is a clock event or
+// an earlier "add" amendment. Append-only like the events.
+model HospitalityClockAmendment {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    venueId    String    @db.Uuid
+    staffId    String    @db.Uuid
+    action     String
+    targetId   String?   @db.Uuid
+    // add: the kind it adds.
+    kind       String?
+    // move and add: the time it counts at.
+    at         DateTime?
+    reason     String
+    authorId   String?   @db.Uuid
+    authorName String    @default("")
+    createdAt  DateTime  @default(now())
+
+    @@index([venueId, createdAt])
+    @@index([staffId, at])
+}
+
+// An NFC tag a person holds to the device instead of typing their PIN. Only a
+// hash of the tag's serial number is kept; one tag, one person per venue.
+model HospitalityClockTag {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    venueId   String   @db.Uuid
+    staffId   String   @db.Uuid
+    hash      String
+    createdAt DateTime @default(now())
+
+    @@unique([venueId, hash])
+    @@index([staffId])
+}
+
+// A delivery: the order taken to the customer (own drivers, phone orders). One row per
+// order (its id), venue-scoped like the order. The terms are copied from the venue when
+// it is taken, so a later change of fee never changes an order already taken. status:
+// received, kitchen, ready, out, delivered, canceled; each step's time is kept.
+model HospitalityDelivery {
+    orderId     String    @id @db.Uuid
+    venueId     String    @db.Uuid
+    name        String
+    phone       String    @default("")
+    // The phone's digits alone, what a repeat customer is looked up by.
+    phoneKey    String    @default("")
+    street      String    @default("")
+    number      String    @default("")
+    floor       String    @default("")
+    postcode    String    @default("")
+    city        String    @default("")
+    notes       String    @default("")
+    // The time the customer wants it; null is as soon as possible.
+    wantedAt    DateTime?
+    // cash (with change for `changeFor`), card (on delivery) or paid (already).
+    payment     String    @default("cash")
+    changeFor   Int       @default(0)
+    fee         Int       @default(0)
+    freeOver    Int       @default(0)
+    minimum     Int       @default(0)
+    feeTaxBp    Int       @default(0)
+    // The order line that carries the fee, once there is one.
+    feeLineId   String?   @db.Uuid
+    driverId    String?   @db.Uuid
+    driverName  String    @default("")
+    status      String    @default("received")
+    receivedAt  DateTime  @default(now())
+    kitchenAt   DateTime?
+    readyAt     DateTime?
+    outAt       DateTime?
+    deliveredAt DateTime?
+    canceledAt DateTime?
+    updatedAt   DateTime  @updatedAt
+
+    @@index([venueId, status, receivedAt])
+    @@index([venueId, phoneKey])
 }
 
 // The menu's own trail: every bulk price change and import, who made it and what
@@ -20713,6 +20986,264 @@ model HospitalityCatalogChange {
     at        DateTime @default(now())
 
     @@index([at])
+}
+
+// Stock (inventario): ingredients and goods for resale, counted per venue. The
+// on-hand quantity of an item at a venue is the sum of its movements, which are
+// append-only (a trigger refuses edits and deletes) and kept summed in
+// HospitalityStockLevel in the same transaction. Quantities are in the item's
+// base unit (unit, g or ml; model/stock-units), costs in cents, tax excluded.
+model HospitalityStockItem {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    name       String
+    // How it is counted and bought: unit, g, kg, ml or l.
+    unit       String    @default("unit")
+    sku        String?
+    barcode    String?
+    // Cents per one `unit` (a kg, a liter, a bottle): the weighted average of what was received.
+    cost       Int       @default(0)
+    category   String    @default("")
+    // The product sold as one of these when it has no recipe (a bottle of beer).
+    productId  String?   @unique @db.Uuid
+    // Who it is usually bought from.
+    supplierId String?   @db.Uuid
+    archivedAt DateTime?
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    @@index([name])
+    @@index([barcode])
+    @@index([sku])
+    @@index([category])
+    @@index([supplierId])
+}
+
+// One item at one venue: what is there now and when to buy more.
+model HospitalityStockLevel {
+    venueId   String    @db.Uuid
+    itemId    String    @db.Uuid
+    onHand    Float     @default(0)
+    // Low-stock threshold and the level an order tops it up to; null: none.
+    low       Float?
+    par       Float?
+    // Set when on-hand fell to the threshold (the managers were told once), cleared when it rose above it.
+    lowSince  DateTime?
+    updatedAt DateTime  @updatedAt
+
+    @@id([venueId, itemId])
+    @@index([itemId])
+}
+
+model HospitalityStockMovement {
+    id              String   @id @default(uuid(7)) @db.Uuid
+    venueId         String   @db.Uuid
+    itemId          String   @db.Uuid
+    // sale, waste, purchase, adjust, count.
+    kind            String
+    // Signed, in the item's base unit.
+    quantity        Float
+    // Signed cents at the item's cost when it moved.
+    value           Int      @default(0)
+    reason          String   @default("")
+    orderId         String?  @db.Uuid
+    lineId          String?  @db.Uuid
+    purchaseOrderId String?  @db.Uuid
+    countId         String?  @db.Uuid
+    byName          String   @default("")
+    at              DateTime @default(now())
+
+    @@index([venueId, at])
+    @@index([venueId, kind, at])
+    @@index([itemId, at])
+}
+
+// What one sold product (optionId "") or one chosen option of it uses.
+model HospitalityRecipe {
+    id        String @id @default(uuid(7)) @db.Uuid
+    productId String @db.Uuid
+    optionId  String @default("")
+    itemId    String @db.Uuid
+    // Base units per one sold.
+    quantity  Float
+    // The unit it was typed in, to show it back the same way.
+    unit      String @default("unit")
+
+    @@unique([productId, optionId, itemId])
+    @@index([itemId])
+}
+
+// A product the venue's stock sold out by itself; lifted (and the product back) when the stock returns.
+model HospitalityStockHold {
+    venueId   String   @db.Uuid
+    productId String   @db.Uuid
+    at        DateTime @default(now())
+
+    @@id([venueId, productId])
+}
+
+model HospitalitySupplier {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    name       String
+    taxId      String    @default("")
+    contact    String    @default("")
+    email      String    @default("")
+    phone      String    @default("")
+    // Days from ordering to delivery.
+    leadDays   Int       @default(0)
+    note       String    @default("")
+    archivedAt DateTime?
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    @@index([name])
+}
+
+// An order to a supplier: draft, sent, partial (some received), received, canceled.
+// The id is made by the screen, so a retried save makes one.
+model HospitalityPurchaseOrder {
+    id         String    @id @db.Uuid
+    venueId    String    @db.Uuid
+    supplierId String    @db.Uuid
+    // Numbered per venue.
+    number     Int
+    status     String    @default("draft")
+    note       String    @default("")
+    sentAt     DateTime?
+    receivedAt DateTime?
+    byName     String    @default("")
+    version    Int       @default(0)
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    lines HospitalityPurchaseLine[]
+
+    @@unique([venueId, number])
+    @@index([venueId, status, createdAt])
+    @@index([supplierId])
+}
+
+model HospitalityPurchaseLine {
+    id              String @id @default(uuid(7)) @db.Uuid
+    purchaseOrderId String @db.Uuid
+    itemId          String @db.Uuid
+    // Base units ordered and received so far.
+    quantity        Float
+    received        Float  @default(0)
+    // Cents per one of the item's unit, as agreed.
+    unitCost        Int    @default(0)
+
+    order HospitalityPurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+    @@index([purchaseOrderId])
+    @@index([itemId])
+}
+
+// A stock count (inventario) of one venue, of one category or of everything.
+model HospitalityStockCount {
+    id            String    @id @db.Uuid
+    venueId       String    @db.Uuid
+    // "" counts every category.
+    category      String    @default("")
+    // open, applied, canceled.
+    status        String    @default("open")
+    byName        String    @default("")
+    appliedAt     DateTime?
+    appliedByName String    @default("")
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    lines HospitalityStockCountLine[]
+
+    @@index([venueId, status, createdAt])
+}
+
+model HospitalityStockCountLine {
+    countId   String    @db.Uuid
+    itemId    String    @db.Uuid
+    // Null until somebody counts it; an uncounted item is left as it was.
+    counted   Float?
+    // What the stock said when the count was applied, and the difference's cost in cents.
+    expected  Float?
+    value     Int       @default(0)
+    countedAt DateTime?
+
+    count HospitalityStockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+
+    @@id([countId, itemId])
+    @@index([itemId])
+}
+
+// A venue group's customer (lib/customers): who a check is for, at the till.
+// The id is made by the screen, so a retried save makes one. Personal data is
+// only here, never in the audit trail; erasing blanks it and keeps the row, so
+// the checks that named the customer still add up. groupId is the venue whose
+// customers these are (HospitalityVenue.loyaltyGroupId, or the venue itself).
+model HospitalityCustomer {
+    id               String    @id @db.Uuid
+    groupId          String    @db.Uuid
+    // The venue it was first made at.
+    venueId          String    @db.Uuid
+    name             String    @default("")
+    phone            String    @default("")
+    // The phone's digits only, what a search by phone matches.
+    phoneKey         String    @default("")
+    email            String    @default("")
+    note             String    @default("")
+    // What they cannot eat, as they said it; shown when the check is theirs.
+    allergies        String    @default("")
+    // Explicit opt-in to marketing, off until they say yes, and when they did.
+    marketingConsent Boolean   @default(false)
+    consentAt        DateTime?
+    // The code on their card (its QR), typed or scanned at the till.
+    code             String?   @unique
+    // The key of their public card page; null once erased.
+    cardToken        String?   @unique
+    erasedAt         DateTime?
+    createdAt        DateTime  @default(now())
+    updatedAt        DateTime  @updatedAt
+
+    @@index([groupId, erasedAt, name])
+    @@index([groupId, phoneKey])
+}
+
+// A venue group's loyalty program: off (the default), points per euro, or stamps.
+model HospitalityLoyaltyProgram {
+    groupId          String   @id @db.Uuid
+    // off, points or stamps.
+    kind             String   @default("off")
+    // Points earned per euro (or unit of currency) paid.
+    pointsPerEuro    Int      @default(1)
+    // What 100 points take off a check, in cents.
+    centsPer100      Int      @default(500)
+    // The fewest points redeemed at once.
+    minRedeem        Int      @default(100)
+    // Stamps that make a free one.
+    stampsForReward  Int      @default(9)
+    // The categories that stamp; empty: every product.
+    stampCategoryIds String[] @default([]) @db.Uuid
+    updatedAt        DateTime @updatedAt
+}
+
+// A move of a customer's points or stamps: earn and redeem when a check is paid,
+// reverse when it is refunded, restore when it is reopened. The balance is their
+// sum, never stored. `key` makes each one once ("earn:<orderId>", "reverse:<refundId>").
+model HospitalityLoyaltyEntry {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    key        String   @unique
+    customerId String   @db.Uuid
+    venueId    String   @db.Uuid
+    orderId    String?  @db.Uuid
+    // points or stamps.
+    unit       String
+    // earn, redeem, reverse, restore.
+    kind       String
+    // Signed.
+    amount     Int
+    byName     String   @default("")
+    at         DateTime @default(now())
+
+    @@index([customerId, unit])
+    @@index([orderId])
 }
 
 // The column match last used for a spreadsheet with these headers, from this program.

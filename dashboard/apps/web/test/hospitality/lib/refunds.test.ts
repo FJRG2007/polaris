@@ -31,7 +31,9 @@ const db = vi.hoisted(() => ({
     canManage: true,
     audit: vi.fn(async () => undefined),
     tellManagers: vi.fn(async () => undefined),
-    printRefund: vi.fn(async () => "printed" as const)
+    printRefund: vi.fn(async () => "printed" as const),
+    rectify: vi.fn(async (..._args: unknown[]) => null as string | null),
+    takeStock: vi.fn(async () => undefined)
 }));
 
 vi.mock("@polaris/db", () => {
@@ -68,6 +70,8 @@ vi.mock("@polaris/core/link-password", () => ({ verifyLinkPassword: vi.fn(async 
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
 vi.mock("@polaris-app/hospitality/src/lib/manager-alerts", () => ({ tellManagers: db.tellManagers }));
 vi.mock("@polaris-app/hospitality/src/lib/printing", () => ({ printRefundQuietly: db.printRefund }));
+vi.mock("@polaris-app/hospitality/src/lib/invoices", () => ({ rectifyRefund: db.rectify }));
+vi.mock("@polaris-app/hospitality/src/lib/stock", () => ({ takeStock: db.takeStock }));
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
 
 const refunds = await import("@polaris-app/hospitality/src/lib/refunds");
@@ -154,6 +158,8 @@ describe("hospitality refunds - giving back", () => {
         db.audit.mockClear();
         db.tellManagers.mockClear();
         db.printRefund.mockClear();
+        db.rectify.mockClear();
+        db.takeStock.mockClear();
     });
 
     it("gives back part of the cash, once however often it is sent", async () => {
@@ -168,6 +174,18 @@ describe("hospitality refunds - giving back", () => {
         expect(db.refunds).toHaveLength(1);
         expect(db.refunds[0]).toMatchObject({ kind: "refund", method: "cash", amount: 400, shiftId: db.shift!.id, approvedByName: "Marta", reason: "Cold soup" });
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "order.refund" }));
+    });
+
+    it("asks, in the refund's own transaction, for the rectifying invoice of what went back, without the tip", async () => {
+        db.rectify.mockClear();
+        const input = refundInput.parse({ id: R1, orderId: ORDER, method: "card", amount: 1000, lineIds: [L1], reason: "Cold soup" });
+        await refunds.refund(input, manager, approver(manager, undefined));
+        expect(db.rectify).toHaveBeenCalledTimes(1);
+        expect(db.rectify).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ orderId: ORDER, refundId: R1, given: 1000, lineIds: [L1] }), manager);
+        db.rectify.mockClear();
+        db.order = paidOrder();
+        await refunds.reopenOrder(reopenInput.parse({ orderId: ORDER, newOrderId: NEW, reason: "Wrong table" }), manager, approver(manager, undefined));
+        expect(db.rectify).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ orderId: ORDER, given: 2000, lineIds: [] }), manager);
     });
 
     it("refuses without a manager, without an open shift, and on a check not paid", async () => {
@@ -236,6 +254,20 @@ describe("hospitality refunds - giving back", () => {
         expect(db.lines.every((l) => l.id !== L1 && l.id !== L2)).toBe(true);
     });
 
+    it("gives money back, never stock: a refund or a reopen takes nothing and puts nothing back, and the copies carry what was taken", async () => {
+        const taken = new Date("2029-01-25T12:00:00Z");
+        db.order = paidOrder({ lines: [{ ...line(L1, 1000), stockAt: taken }, { ...line(L2, 2000, "pending"), stockAt: null }] });
+        await refunds.refund(refundInput.parse({ id: R1, orderId: ORDER, method: "cash", amount: 1000, lineIds: [L1], reason: "Cold soup" }), manager, approver(manager, undefined));
+        await refunds.reopenOrder(reopenInput.parse({ orderId: ORDER, newOrderId: NEW, reason: "Add dessert" }), manager, approver(manager, undefined));
+        expect(db.takeStock).not.toHaveBeenCalled();
+        expect(db.lines.map((l) => l.stockAt)).toEqual([null]);
+        db.lines = [];
+        db.refunds = [];
+        db.reopened = null;
+        await refunds.reopenOrder(reopenInput.parse({ orderId: ORDER, newOrderId: NEW, reason: "Add dessert" }), manager, approver(manager, undefined));
+        expect(db.lines.map((l) => l.stockAt)).toEqual([taken, null]);
+    });
+
     it("reopens onto the check already open at the table, and only once", async () => {
         db.liveAtTable = { id: LIVE_ORDER };
         await expect(refunds.reopenOrder(reopenInput.parse({ orderId: ORDER, newOrderId: NEW, reason: "More" }), manager, approver(manager, undefined))).resolves.toEqual({ orderId: LIVE_ORDER });
@@ -253,6 +285,8 @@ describe("hospitality refunds - giving back", () => {
         expect(answer).toEqual({ lost: 2000 });
         expect(db.updates[0]).toMatchObject({ status: "walkout", total: 3000, shiftId: db.shift!.id });
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "order.walkout" }));
+        // Eaten all the same: what was never sent takes its stock now.
+        expect(db.takeStock).toHaveBeenCalledWith("v", { orderId: ORDER }, manager);
     });
 
     it("refuses a walk-out on an empty check (close it instead) and on a paid one", async () => {

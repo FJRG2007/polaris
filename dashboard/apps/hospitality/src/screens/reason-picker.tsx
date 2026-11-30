@@ -15,10 +15,12 @@ const VOID_DEFAULTS = ["reasons.void.mistake", "reasons.void.changedMind", "reas
 const COMP_DEFAULTS = ["reasons.comp.complaint", "reasons.comp.tooLong", "reasons.comp.regular", "reasons.comp.birthday", "reasons.comp.staff"] as const;
 const WALKOUT_DEFAULTS = ["reasons.walkout.left", "reasons.walkout.cardFailed", "reasons.walkout.disputed", "reasons.walkout.unknown"] as const;
 const REMAKE_DEFAULTS = ["reasons.remake.sentBack", "reasons.remake.dropped", "reasons.remake.wrong", "reasons.remake.cold"] as const;
+const DRAWER_DEFAULTS = ["reasons.drawer.change", "reasons.drawer.checkNote", "reasons.drawer.correction", "reasons.drawer.count"] as const;
 
-/** The reasons a venue offers to void ("void"), to comp and discount ("comp"), and for a walk-out and a remake (built in only). */
-export function useReasons(venue: VenueView | undefined, kind: "void" | "comp" | "walkout" | "remake"): string[] {
+/** The reasons a venue offers to void ("void"), to comp and discount ("comp"), and for a walk-out, a remake and a no sale (built in only). */
+export function useReasons(venue: VenueView | undefined, kind: "void" | "comp" | "walkout" | "remake" | "drawer"): string[] {
     const t = useHospitalityT();
+    if (kind === "drawer") return DRAWER_DEFAULTS.map((key) => t(key));
     if (kind === "walkout") return WALKOUT_DEFAULTS.map((key) => t(key));
     if (kind === "remake") return REMAKE_DEFAULTS.map((key) => t(key));
     const own = kind === "void" ? venue?.voidReasons : venue?.compReasons;
