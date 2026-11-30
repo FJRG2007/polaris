@@ -28,7 +28,8 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    settingType
+    settingType,
+    useResetOnOpen
 } from "@polaris/ui";
 import { reportCompromisedDeviceAction } from "./actions";
 
@@ -70,14 +71,15 @@ export function CompromisedDeviceCard({
         };
     }, [userId]);
 
+    useResetOnOpen(open, () => {
+        setChosen(null);
+        setRemovePasskeys(true);
+        setError(null);
+        setOutcome(null);
+    });
+
     function show(next: boolean) {
         setOpen(next);
-        if (!next) {
-            setChosen(null);
-            setRemovePasskeys(true);
-            setError(null);
-            setOutcome(null);
-        }
     }
 
     const candidate = candidates.find((row) => row.id === chosen) ?? null;
@@ -177,11 +179,11 @@ export function CompromisedDeviceCard({
                                                 {row.label}
                                             </span>
                                             {row.os ? (
-                                                <span className="truncate text-xs text-muted-foreground">{row.os}</span>
+                                                <span className={cn("truncate text-muted-foreground", settingType.small)}>{row.os}</span>
                                             ) : null}
                                         </span>
                                         {row.lastSeenAt ? (
-                                            <span className="shrink-0 text-xs text-muted-foreground">
+                                            <span className={cn("shrink-0 text-muted-foreground", settingType.small)}>
                                                 <RelativeTime iso={row.lastSeenAt} />
                                             </span>
                                         ) : null}
