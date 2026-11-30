@@ -36,6 +36,7 @@ const environment = (over: Partial<BootEnvironment> = {}): BootEnvironment => ({
     allowMcpServers: false,
     variables: { NODE_ENV: "development", BANNER: "one\ntwo" },
     secrets: { API_TOKEN: "s3cret", PEM: "-----BEGIN-----\nabc\n\tdef\n-----END-----" },
+    networkSecrets: [],
     setupScript: "echo prepared\n",
     mcpUrls: [],
     ...over

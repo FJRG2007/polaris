@@ -53,6 +53,7 @@ import { connectMcpServers, mcpNativeTools } from "@/lib/polar/native/mcp-client
 import { launchModel, launchSession, readLaunchEnv, sessionRoutes, transcriptDir, transcriptPathOf, type LaunchConfig } from "@/lib/polar/native/launch";
 import { NATIVE_TOOLS, stopAllBackground, toolsFor } from "@/lib/polar/native/tools";
 import { initMessage, OUTPUT_FORMATS, resultMessage, transcriptMessage, type OutputFormat } from "@/lib/polar/native/headless";
+import { memorySyncRunner, memorySyncScriptIn } from "@/lib/polar/native/memory-sync";
 
 /** The command line, parsed; anything unknown is refused by name. */
 export interface AgentArgs {
@@ -144,12 +145,18 @@ export function conversationOf(config: LaunchConfig, args: Pick<AgentArgs, "resu
     return { id: args.resume, from };
 }
 
-/** The session's `mcp.json`, where the boot wrote it, or null. A host
+/** The session's state folder as an absolute path, or null. A host
  *  session's folder may still read `$HOME/...`. */
-export function mcpConfigPath(stateDir: string | undefined, home: string): string | null {
+export function stateDirOf(stateDir: string | undefined, home: string): string | null {
     if (!stateDir) return null;
     const dir = stateDir.startsWith("$HOME/") ? path.join(home, stateDir.slice("$HOME/".length)) : stateDir;
-    return path.isAbsolute(dir) ? path.join(dir, "mcp.json") : null;
+    return path.isAbsolute(dir) ? dir : null;
+}
+
+/** The session's `mcp.json`, where the boot wrote it, or null. */
+export function mcpConfigPath(stateDir: string | undefined, home: string): string | null {
+    const dir = stateDirOf(stateDir, home);
+    return dir ? path.join(dir, "mcp.json") : null;
 }
 
 /** How the session's own words about its machine are headed in the prompt. */
@@ -250,6 +257,9 @@ async function main(): Promise<number> {
     // The session's terminal is where a person sees which rules were read.
     if (rules.length > 0) process.stderr.write(`polaris-agent: instructions from ${rules.map((rule) => rule.file).join(", ")}\n`);
     let outputStyle: OutputStyle = outputStyles[0]!;
+    // The repository's memory goes to Polaris after every turn, as a CLI's
+    // hook script sends it (`memory-sync.ts`), where the boot wrote the script.
+    const memoryScript = memorySyncScriptIn(stateDirOf(config.POLARIS_STATE_DIR, home));
     const session = launchSession(args.effort ? { ...config, POLARIS_EFFORT: args.effort } : config, {
         writeTranscript: (line) => {
             fs.appendFileSync(transcriptPath, `${line}\n`);
@@ -269,7 +279,8 @@ async function main(): Promise<number> {
         pathRules: discovered.scoped,
         // The skills' and commands' own files are read by the model, never written.
         readRoots: [...HOME_SKILL_DIRS.map((dir) => path.join(home, dir)), path.join(home, ".claude", "commands"), path.join(home, ".claude", "agents")],
-        unattended: args.oneTurn
+        unattended: args.oneTurn,
+        ...(memoryScript ? { afterTurn: memorySyncRunner(memoryScript) } : {})
     });
     for (const dir of args.addDirs) if (!session.state.dirs.includes(dir)) session.state.dirs.push(dir);
     if (args.mode) session.setMode(args.mode);

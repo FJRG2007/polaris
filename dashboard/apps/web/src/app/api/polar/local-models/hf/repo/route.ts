@@ -10,7 +10,7 @@ import * as core from "@polaris/core";
 import { polarCaller } from "@/lib/polar/access";
 import { localModelsCaller, refuse } from "@/lib/polar/local-models/caller";
 import { hfRepo } from "@/lib/polar/local-models/hf-service";
-import { quantFits } from "@/lib/polar/local-models/fit";
+import { gpuBudgetFor, quantFits } from "@/lib/polar/local-models/fit";
 import { MAX_CONTEXT, MIN_CONTEXT } from "@/lib/polar/local-models/params";
 import { engineOn, serverHardwareOf } from "@/lib/polar/server-models/service";
 import { engineSettings } from "@/lib/polar/local-models/runtime";
@@ -32,7 +32,10 @@ export async function GET(request: Request): Promise<Response> {
     if (server.success) {
         const [hardware, engine] = await Promise.all([serverHardwareOf(server.data), engineOn(server.data)]);
         const kv = engine ? (await engineSettings(engine)).kvCacheType : "f16";
-        fits = quantFits(repo, hardware, context, kv);
+        // A Hub file runs on either engine: rated on the one that gets more of
+        // the server's cards - llama.cpp where only an AMD or Intel card is there.
+        const engineFit = hardware && gpuBudgetFor(hardware, "llamacpp").bytes > gpuBudgetFor(hardware, "ollama").bytes ? "llamacpp" : "ollama";
+        fits = quantFits(repo, hardware, context, kv, engineFit);
     }
     return NextResponse.json({ repo, fits, context });
 }

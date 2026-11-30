@@ -30,6 +30,45 @@ export const KV_BYTES_PER_TOKEN_PER_B = 16 * 1024;
 export const KV_ELEMENT_BYTES: Record<KvCacheType, number> = { f16: 2, q8_0: 34 / 32, q4_0: 18 / 32 };
 const BANDWIDTH = { gpu: 250, cpu: 25 } as const;
 const RAM_SHARE = 0.7;
+/** Share of a discrete card's memory a model may take: `core`'s VRAM_SHARE. */
+const VRAM_SHARE = 0.9;
+
+/** The engine a load runs on, which decides which of a server's cards it is handed. */
+export type FitEngine = "ollama" | "llamacpp";
+
+/**
+ * The cards each engine on a model server is handed. Ollama's container gets
+ * NVIDIA's (`gpus: all`) and nothing else - its image has no ROCm or Vulkan
+ * build - while llama.cpp's Vulkan and ROCm builds are handed AMD and Intel
+ * cards too (`llama-args.ts`). Apple's is the Mac's own, read where the
+ * runtime runs on one.
+ */
+const ENGINE_VENDORS: Record<FitEngine, readonly core.GpuVendor[]> = {
+    ollama: ["nvidia", "apple"],
+    llamacpp: ["nvidia", "amd", "intel", "apple"]
+};
+
+/** The machine as one engine sees it: only the cards it is handed. Pure. */
+export function engineHardware(hardware: core.LocalHardware, engine: FitEngine): core.LocalHardware {
+    return { ...hardware, gpus: hardware.gpus.filter((gpu) => ENGINE_VENDORS[engine].includes(gpu.vendor)) };
+}
+
+/**
+ * How much of the cards one engine may fill, and how fast it reads them:
+ * `core.gpuBudget` for the cards that engine is handed. Unlike it, an Intel
+ * card counts for llama.cpp, which offloads to it. A card the processor
+ * carries (an Intel iGPU, an AMD APU) counts as none: it reads the same RAM
+ * at the same speed, so the honest estimate is the processor's, while
+ * llama.cpp still gets the card for the prompt. Pure.
+ */
+export function gpuBudgetFor(hardware: core.LocalHardware, engine: FitEngine = "ollama"): { bytes: number; bandwidth: number } {
+    const cards = engineHardware(hardware, engine).gpus;
+    if (cards.some((gpu) => gpu.vendor === "apple")) return core.gpuBudget({ ...hardware, gpus: cards });
+    const discrete = cards.filter((gpu) => !gpu.unified && gpu.vramBytes > 0);
+    if (discrete.length === 0) return { bytes: 0, bandwidth: 0 };
+    // Layers split across cards: the runtime fills them together.
+    return { bytes: Math.round(discrete.reduce((sum, gpu) => sum + gpu.vramBytes, 0) * VRAM_SHARE), bandwidth: BANDWIDTH.gpu };
+}
 
 /** A model's shape, when it is known. */
 export interface ModelShape {
@@ -77,9 +116,9 @@ export function memoryNeeded(input: FitInput): { weights: number; kv: number; pr
 }
 
 /** Whether and how fast this load runs on this hardware: `core.FitEstimate`'s shape. Pure. */
-export function estimateLoad(input: FitInput, hardware: core.LocalHardware): core.FitEstimate {
+export function estimateLoad(input: FitInput, hardware: core.LocalHardware, engine: FitEngine = "ollama"): core.FitEstimate {
     const memoryBytes = memoryNeeded(input).total;
-    const gpu = core.gpuBudget(hardware);
+    const gpu = gpuBudgetFor(hardware, engine);
     const unified = hardware.gpus.some((entry) => entry.unified && entry.vendor === "apple");
     const ram = hardware.ramBytes * RAM_SHARE;
     const disk = hardware.freeDiskBytes === undefined || hardware.freeDiskBytes >= (input.weightsBytes + (input.projectorBytes ?? 0)) * 1.05 + GIB;
@@ -108,16 +147,16 @@ export function estimateLoad(input: FitInput, hardware: core.LocalHardware): cor
 }
 
 /** The most memory a load may take on this machine: the GPU's budget, or RAM's share beside it. Pure. */
-export function memoryCeiling(hardware: core.LocalHardware): number {
-    const gpu = core.gpuBudget(hardware);
+export function memoryCeiling(hardware: core.LocalHardware, engine: FitEngine = "ollama"): number {
+    const gpu = gpuBudgetFor(hardware, engine);
     const unified = hardware.gpus.some((entry) => entry.unified && entry.vendor === "apple");
     if (unified) return gpu.bytes;
     return gpu.bytes + hardware.ramBytes * RAM_SHARE;
 }
 
 /** The longest context that still fits, rounded down to a multiple of 256, or 0 when not even the shortest does. Pure. */
-export function maxContextThatFits(input: Omit<FitInput, "context">, hardware: core.LocalHardware): number {
-    const room = memoryCeiling(hardware) - input.weightsBytes - (input.projectorBytes ?? 0) - OVERHEAD_BYTES;
+export function maxContextThatFits(input: Omit<FitInput, "context">, hardware: core.LocalHardware, engine: FitEngine = "ollama"): number {
+    const room = memoryCeiling(hardware, engine) - input.weightsBytes - (input.projectorBytes ?? 0) - OVERHEAD_BYTES;
     const perToken = kvCacheBytes(input, 1);
     if (room <= 0 || perToken <= 0) return 0;
     const tokens = Math.floor(room / perToken / 256) * 256;
@@ -131,6 +170,8 @@ export interface ClampFacts {
     readonly layers: number | null;
     /** What the context is clamped to so it fits, when the size is known. */
     readonly fit: Omit<FitInput, "context"> | null;
+    /** The engine it loads on; Ollama when not said. */
+    readonly engine?: FitEngine;
 }
 
 export type ClampNote = "context-trained" | "context-memory" | "layers" | "threads" | "no-gpu";
@@ -150,7 +191,7 @@ export function clampLoadParams(params: LoadParams, facts: ClampFacts): { params
             notes.push("context-trained");
         }
         if (facts.hardware && facts.fit) {
-            const most = maxContextThatFits(facts.fit, facts.hardware);
+            const most = maxContextThatFits(facts.fit, facts.hardware, facts.engine);
             if (most > 0 && out.contextLength > most) {
                 out.contextLength = most;
                 notes.push("context-memory");
@@ -158,7 +199,9 @@ export function clampLoadParams(params: LoadParams, facts: ClampFacts): { params
         }
     }
     if (out.gpuLayers !== undefined && out.gpuLayers > 0) {
-        if (facts.hardware && core.gpuBudget(facts.hardware).bytes === 0) {
+        // No card this engine is handed at all; one the processor carries still takes layers.
+        const engine = facts.engine ?? "ollama";
+        if (facts.hardware && gpuBudgetFor(facts.hardware, engine).bytes === 0 && !engineHardware(facts.hardware, engine).gpus.some((gpu) => gpu.unified)) {
             out.gpuLayers = 0;
             notes.push("no-gpu");
         } else if (facts.layers && out.gpuLayers > facts.layers + 1) {
@@ -209,16 +252,17 @@ export function quantFits(
     repo: Pick<import("./hf").HfRepo, "quants" | "paramsB" | "projector" | "contextLength">,
     hardware: core.LocalHardware | null,
     context: number,
-    kvCacheType: KvCacheType = "f16"
+    kvCacheType: KvCacheType = "f16",
+    engine: FitEngine = "ollama"
 ): { quant: string; estimate: core.FitEstimate | null; maxContext: number | null }[] {
     const planned = Math.max(MIN_CONTEXT, Math.min(context, repo.contextLength ?? MAX_CONTEXT));
     return repo.quants.map((quant) => {
         const input = { weightsBytes: quant.sizeBytes, paramsB: repo.paramsB, projectorBytes: repo.projector?.sizeBytes ?? 0, kvCacheType };
         if (!hardware || quant.sizeBytes === 0) return { quant: quant.quant, estimate: null, maxContext: null };
-        const most = maxContextThatFits(input, hardware);
+        const most = maxContextThatFits(input, hardware, engine);
         return {
             quant: quant.quant,
-            estimate: estimateLoad({ ...input, context: planned }, hardware),
+            estimate: estimateLoad({ ...input, context: planned }, hardware, engine),
             maxContext: most > 0 ? Math.min(most, repo.contextLength ?? most) : 0
         };
     });

@@ -1209,7 +1209,14 @@ function CodeStart({
     // the server resolves it again with the person's own setting.
     const engineOverride =
         runOn && !polar && engine
-            ? (engineOptions(runOn, KNOWN_ENGINES, null, undefined, placeOf(codePlaceTarget(computers, computerId)).place).find(
+            ? (engineOptions(
+                  runOn,
+                  KNOWN_ENGINES,
+                  null,
+                  undefined,
+                  placeOf(codePlaceTarget(computers, computerId)).place,
+                  computers?.find((entry) => entry.id === computerId)?.native ?? false
+              ).find(
                   (option) => option.id === engine && option.disabled === null
               )?.id ?? null)
             : null;

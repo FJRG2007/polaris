@@ -34,18 +34,88 @@ const flag = (args: readonly string[], name: string): string | undefined => {
 };
 
 describe("the image", () => {
-    it("is pinned to one published build, CUDA only where NVIDIA cards can be handed over", () => {
+    const NONE = { devices: [], groupAdd: [] };
+    const dri = (over: Partial<la.DriAccess> = {}): la.DriAccess => ({
+        cards: [{ vendor: "amd", renderGid: 992 }],
+        kfd: true,
+        gfxTargets: ["gfx1100"],
+        arch: "x86_64",
+        devicesAllowed: true,
+        ...over
+    });
+
+    it("is pinned to one published build, one tag per variant", () => {
         expect(la.llamaImage("cuda")).toBe(`ghcr.io/ggml-org/llama.cpp:server-cuda-${la.LLAMA_BUILD}`);
         expect(la.llamaImage("cpu")).toBe(`ghcr.io/ggml-org/llama.cpp:server-${la.LLAMA_BUILD}`);
+        expect(la.llamaImage("vulkan")).toBe(`ghcr.io/ggml-org/llama.cpp:server-vulkan-${la.LLAMA_BUILD}`);
+        expect(la.llamaImage("rocm")).toBe(`ghcr.io/ggml-org/llama.cpp:server-rocm-${la.LLAMA_BUILD}`);
         expect(la.LLAMA_BUILD).toMatch(/^b\d+$/);
-        expect(la.variantFor([{ vendor: "nvidia" }], true)).toEqual({ variant: "cuda", note: null });
-        expect(la.variantFor([], false)).toEqual({ variant: "cpu", note: null });
+        for (const variant of ["cpu", "cuda", "vulkan", "rocm"] as const) expect(la.variantOfImage(la.llamaImage(variant))).toBe(variant);
+        expect(la.variantOfImage("nginx:server-cuda-1")).toBe("cpu");
+    });
+
+    it("picks CUDA for NVIDIA, Vulkan or ROCm for AMD, Vulkan for Intel, the processor for none", () => {
+        expect(la.variantFor([{ vendor: "nvidia" }], true)).toEqual({ variant: "cuda", note: null, ...NONE });
+        expect(la.variantFor([], false)).toEqual({ variant: "cpu", note: null, ...NONE });
+        expect(la.variantFor([], false, null)).toEqual({ variant: "cpu", note: null, ...NONE });
+        // AMD with a card ROCm was built for, /dev/kfd and an x86 machine: ROCm, with both nodes.
+        expect(la.variantFor([{ vendor: "amd" }], false, dri())).toEqual({ variant: "rocm", note: null, devices: ["/dev/kfd", "/dev/dri"], groupAdd: [992] });
+        // ...anything less is Vulkan, /dev/dri alone.
+        const vulkan = { variant: "vulkan", note: null, devices: ["/dev/dri"], groupAdd: [992] };
+        expect(la.variantFor([{ vendor: "amd" }], false, dri({ gfxTargets: ["gfx1010"] }))).toEqual(vulkan);
+        expect(la.variantFor([{ vendor: "amd" }], false, dri({ gfxTargets: ["gfx1100", "gfx906"] }))).toEqual(vulkan);
+        expect(la.variantFor([{ vendor: "amd" }], false, dri({ gfxTargets: [] }))).toEqual(vulkan);
+        expect(la.variantFor([{ vendor: "amd" }], false, dri({ kfd: false }))).toEqual(vulkan);
+        expect(la.variantFor([{ vendor: "amd" }], false, dri({ arch: "aarch64" }))).toEqual(vulkan);
+        expect(la.variantFor([{ vendor: "amd" }], false, dri(), true)).toEqual(vulkan);
+        expect(la.variantFor([{ vendor: "intel" }], false, dri({ cards: [{ vendor: "intel", renderGid: null }], kfd: false, gfxTargets: [] }))).toEqual({
+            variant: "vulkan",
+            note: null,
+            devices: ["/dev/dri"],
+            groupAdd: []
+        });
+        // NVIDIA that can be handed over wins over an Intel iGPU beside it.
+        expect(la.variantFor([{ vendor: "nvidia" }, { vendor: "intel" }], true, dri({ cards: [{ vendor: "intel", renderGid: 44 }] })).variant).toBe("cuda");
+    });
+
+    it("hands over each render group once, at most eight, and never a bad one", () => {
+        const cards = [44, 44, 992, 0, 70_000, null, 1, 2, 3, 4, 5, 6, 7].map((renderGid) => ({ vendor: "amd" as const, renderGid }));
+        expect(la.variantFor([], false, dri({ cards, kfd: false })).groupAdd).toEqual([44, 992, 1, 2, 3, 4, 5, 6]);
     });
 
     it("runs on the CPU, and says so, where a card is there but cannot be handed over", () => {
-        expect(la.variantFor([{ vendor: "nvidia" }], false)).toEqual({ variant: "cpu", note: "card-unused" });
-        expect(la.variantFor([{ vendor: "amd" }], true)).toEqual({ variant: "cpu", note: "card-unused" });
-        expect(la.variantFor([{ vendor: "intel" }], true)).toEqual({ variant: "cpu", note: "card-unused" });
+        expect(la.variantFor([{ vendor: "nvidia" }], false)).toEqual({ variant: "cpu", note: "card-unused", ...NONE });
+        expect(la.variantFor([{ vendor: "amd" }], true)).toEqual({ variant: "cpu", note: "card-unused", ...NONE });
+        expect(la.variantFor([{ vendor: "intel" }], true)).toEqual({ variant: "cpu", note: "card-unused", ...NONE });
+        // A swarm stack, or a host daemon too old for devices.
+        expect(la.variantFor([{ vendor: "amd" }], false, dri({ devicesAllowed: false }))).toEqual({ variant: "cpu", note: "card-unused", ...NONE });
+        // A card with no driver has no render node: nothing to hand over.
+        expect(la.variantFor([{ vendor: "amd" }], false, dri({ cards: [] }))).toEqual({ variant: "cpu", note: "card-unused", ...NONE });
+    });
+
+    it("knows the ROCm targets of the pinned build", () => {
+        expect(la.ROCM_TARGETS).toContain("gfx1100");
+        expect(la.ROCM_TARGETS).toContain("gfx90a");
+        expect(la.ROCM_TARGETS).not.toContain("gfx906");
+        expect(la.rocmFits({ cards: [{ vendor: "intel", renderGid: null }], kfd: true, gfxTargets: ["gfx1100"], arch: "x86_64" })).toBe(false);
+        expect(la.rocmFits({ cards: [{ vendor: "amd", renderGid: null }], kfd: true, gfxTargets: ["gfx942"], arch: "amd64" })).toBe(true);
+    });
+
+    it("says why a card is unused when a person can act on it", () => {
+        expect(la.cardUnusedReason({ swarm: true, daemonTooOld: false, usableCards: 1, cards: 1 })).toBe("swarm");
+        expect(la.cardUnusedReason({ swarm: false, daemonTooOld: true, usableCards: 1, cards: 1 })).toBe("update");
+        expect(la.cardUnusedReason({ swarm: false, daemonTooOld: true, usableCards: 0, cards: 1 })).toBe("driver");
+        expect(la.cardUnusedReason({ swarm: false, daemonTooOld: false, usableCards: 0, cards: 1 })).toBe("driver");
+        expect(la.cardUnusedReason({ swarm: false, daemonTooOld: false, usableCards: 0, cards: 0 })).toBeNull();
+    });
+
+    it("reads a card its runtime could not use as the card's fault, not the model's", () => {
+        expect(la.failureFromOutput("ggml_vulkan: No devices found.")).toBe("gpu");
+        expect(la.failureFromOutput("rocBLAS error: Cannot read TensileLibrary.dat: Illegal seek for GPU arch : gfx1010")).toBe("gpu");
+        expect(la.failureFromOutput("ggml_cuda_init: failed: hipErrorNoBinaryForGpu")).toBe("gpu");
+        expect(la.failureFromOutput("ggml_vulkan: Device memory allocation failed: vk::Device::allocateMemory: ErrorOutOfDeviceMemory")).toBe("memory");
+        expect(la.failureFromStart('error gathering device information while adding custom device "/dev/kfd": no such file or directory')).toBe("gpu");
+        expect(la.failureFromStart("Error response from daemon: error gathering device information")).toBe("gpu");
     });
 });
 
@@ -196,6 +266,21 @@ describe("the container", () => {
         expect(service.gpus).toBe("all");
         expect(service.name).toBe(built.project);
         expect(built.project).toMatch(/^polaris-llama-[0-9a-f]{8}$/);
+    });
+
+    it("hands an AMD or Intel card over as its device nodes and groups, never as an NVIDIA request", () => {
+        const built = spec({ image: la.llamaImage("rocm"), gpu: false, devices: ["/dev/kfd", "/dev/dri"], groupAdd: [992] });
+        const service = built.services[0]!;
+        expect(service.devices).toEqual(["/dev/kfd", "/dev/dri"]);
+        expect(service.groupAdd).toEqual([992]);
+        expect(service.gpus).toBeUndefined();
+        // No devices, no groups: nothing extra on the CPU build, and no group without a node.
+        const plain = spec({ image: la.llamaImage("cpu"), gpu: false, devices: [], groupAdd: [992] }).services[0]!;
+        expect(plain.devices).toBeUndefined();
+        expect(plain.groupAdd).toBeUndefined();
+        const vulkan = spec({ image: la.llamaImage("vulkan"), gpu: false, devices: ["/dev/dri"] }).services[0]!;
+        expect(vulkan.devices).toEqual(["/dev/dri"]);
+        expect(vulkan.groupAdd).toBeUndefined();
     });
 
     it("asks for no card on the CPU build", () => {

@@ -86,8 +86,13 @@ import { withCues } from "@/lib/agents/session-cues";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { hookSourcesFor } from "@/lib/polar/user-hooks/store";
 import { EnvironmentRefusal, environmentForBoot } from "@/lib/agents/environments/store";
-import { environmentBoot, environmentEnv, type EnvironmentBoot } from "@/lib/agents/environments/apply";
-import { proxyVariables } from "@/lib/agents/environments/egress-proxy";
+import {
+    egressSessionEnv,
+    environmentBoot,
+    environmentEnv,
+    needsEgressProxy,
+    type EnvironmentBoot
+} from "@/lib/agents/environments/apply";
 import { getCapabilities } from "@polaris/config";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
@@ -571,7 +576,9 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         repoSetup: setup?.setupScript.trim() ? asFile(setup.setupScript) : "",
         repoSetupRequired: setup?.setupRequired ?? false,
         environment,
-        proxyEnv: environment?.policy ? proxyVariables(commands.egressServiceName(session.id)) : {},
+        // Where the proxy is, and where its authority is fetched from when it
+        // adds network secrets. The secrets themselves never come this way.
+        proxyEnv: egressSessionEnv(environment, commands.egressServiceName(session.id)),
         repoAgents: agentFiles,
         // Only into a home Polaris made, as with the first run: a server's
         // home is the person's own, and its policies are theirs.
@@ -1163,11 +1170,8 @@ export function guardEnv(env: Record<string, string>): Record<string, string> {
  */
 export async function startSession(session: SessionView, token: string): Promise<void> {
     try {
-        if (session.place === "computer" && session.cli === core.NATIVE_AGENT_CLI) {
-            // The desktop runner does not fetch or launch Polaris's own agent
-            // yet (`nativeRunsOn`); the composer never offers it there.
-            throw new SessionRefusal((await readerWords("polar"))("nativeLaunch.refusedOnComputer"));
-        }
+        // Polaris's own agent on a computer is the desktop app's to fetch and
+        // start; one from before it is refused there (`startOnComputer`).
         if (session.place === "computer") {
             await computer.startOnComputer(session, token);
             await markSessionStarted(session.id, "", "");
@@ -1219,9 +1223,12 @@ async function startPlaced(session: SessionView, boot: Bootstrap): Promise<void>
         const refused = egressRefusal(null, getCapabilities());
         if (refused) throw new SessionRefusal(refused);
     }
+    // Network secrets go to this box's own daemon and nowhere else, so a
+    // session that carries them is placed here too.
+    const boxOnly = needsEgressProxy(boot.environment);
     const place = async (current: SessionView, exclude: string[]) => {
         try {
-            return await placement.placeSession(current, box, exclude, { boxOnly: sealed !== null });
+            return await placement.placeSession(current, box, exclude, { boxOnly });
         } catch (error) {
             if (error instanceof placement.PoolFull) {
                 throw new SessionRefusal(
@@ -1251,13 +1258,26 @@ async function startPlaced(session: SessionView, boot: Bootstrap): Promise<void>
 async function startLocally(session: SessionView, boot: Bootstrap): Promise<void> {
     const env = bootEnv(boot);
     const policy = boot.environment?.policy ?? null;
-    if (policy) {
+    const injection = boot.environment?.injection ?? [];
+    if (needsEgressProxy(boot.environment)) {
         // Checked again where the container is made: never anywhere but here.
-        const refused = egressRefusal(session.hostId, getCapabilities());
+        const refused = policy
+            ? egressRefusal(session.hostId, getCapabilities())
+            : session.hostId
+              ? (await readerWords("polar"))("environments.refusal.secretsOnlyHere")
+              : null;
         if (refused) throw new SessionRefusal(refused);
-        // Never a spare: it was started on an open network before anybody
-        // picked an environment.
-        await startContainer(session, env, commands.SESSION_BOOT, policy);
+        // Never a spare: it was started on an open network, with no proxy,
+        // before anybody picked an environment.
+        try {
+            await startContainer(session, env, commands.SESSION_BOOT, policy, injection);
+        } catch (error) {
+            // Fail closed, in a sentence: the session never starts without the
+            // proxy its environment needs. What the engine said is logged.
+            if (error instanceof SessionRefusal) throw error;
+            console.error(`[agent-session] ${session.id}: not started with its egress proxy:`, error);
+            throw new SessionRefusal((await readerWords("polar"))("environments.refusal.proxyFailed"));
+        }
         return;
     }
     // A spare started while the message was typed already runs under this
@@ -1732,13 +1752,13 @@ export async function changeSessionMode(
 export async function changeSessionModel(sessionId: string, model: string): Promise<void> {
     const placement = await sessionPlacement(sessionId);
     if (!placement) throw new Error("That session no longer exists.");
-    if (placement.place === "computer") return computer.settingsOnComputer(sessionId, { model });
     // The native agent names a model as the compatible API does, under the
     // provider the session was started on; "default" is Polar's Automatic.
     const named =
         placement.cli === core.NATIVE_AGENT_CLI
             ? nativeModelId({ provider: (await sessionViewById(sessionId))?.modelChoice?.provider ?? "", model })
             : model;
+    if (placement.place === "computer") return computer.settingsOnComputer(sessionId, { model: named });
     await steer(
         sessionId,
         commands.modelCommand(stateDirFor(placement), named),

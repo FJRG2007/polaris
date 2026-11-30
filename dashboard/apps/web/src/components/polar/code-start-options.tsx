@@ -97,6 +97,9 @@ export function CodeStartOptions({ mode, surface, engine, place, disabled }: Cod
                                 : "computer"
                             : null
                     }
+                    computerNative={
+                        place?.value ? (place.computers?.find((computer) => computer.id === place.value)?.native ?? false) : false
+                    }
                 />
             </div>
         ) : null,

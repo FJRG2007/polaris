@@ -18,7 +18,7 @@ import * as path from "node:path";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { COMPAT_PROVIDER, EFFORT_LEVELS, contextWindowFor, wireFor } from "@/lib/polar/native/model-wire";
-import { httpHookSink, type HookSink } from "@/lib/polar/native/hooks";
+import { httpHookSink, withTurnEndSync, type HookSink } from "@/lib/polar/native/hooks";
 import { httpWebClient, type WebClient } from "@/lib/polar/native/web";
 import { nodeWorkspace, type Workspace } from "@/lib/polar/native/workspace";
 import { NativeSession, type NativeSessionOptions } from "@/lib/polar/native/engine";
@@ -136,12 +136,23 @@ export interface LaunchParts {
     /** A one-turn run (`-p`). */
     readonly unattended?: boolean;
     readonly outputStyle?: NativeSessionOptions["outputStyle"];
+    /** Run after each turn's `Stop` is posted: the repository memory's upload
+     *  (`memory-sync.ts`), where the boot wrote one. */
+    readonly afterTurn?: () => void;
 }
 
 /** A session ready to `start()`, from a validated config. */
 export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeSession {
     const routes = sessionRoutes(config);
     const conversationId = parts.conversationId ?? config.POLARIS_SESSION_ID;
+    const sink =
+        parts.hooks ??
+        httpHookSink({
+            eventsUrl: routes.events,
+            permissionUrl: routes.permission,
+            token: config.POLARIS_SESSION_TOKEN,
+            ...(parts.fetchImpl ? { fetchImpl: parts.fetchImpl } : {})
+        });
     return new NativeSession({
         sessionId: conversationId,
         ws: parts.ws ?? nodeWorkspace(config.POLARIS_WORKDIR),
@@ -157,14 +168,7 @@ export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeS
         ...(parts.readRoots ? { readRoots: parts.readRoots } : {}),
         ...(parts.unattended ? { unattended: true } : {}),
         ...(parts.outputStyle ? { outputStyle: parts.outputStyle } : {}),
-        hooks:
-            parts.hooks ??
-            httpHookSink({
-                eventsUrl: routes.events,
-                permissionUrl: routes.permission,
-                token: config.POLARIS_SESSION_TOKEN,
-                ...(parts.fetchImpl ? { fetchImpl: parts.fetchImpl } : {})
-            }),
+        hooks: parts.afterTurn ? withTurnEndSync(sink, parts.afterTurn) : sink,
         writeTranscript: parts.writeTranscript,
         ...(parts.customTools ? { customTools: parts.customTools } : {}),
         ...(parts.userHooks ? { userHooks: parts.userHooks } : {}),

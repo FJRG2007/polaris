@@ -319,7 +319,8 @@ export async function saveModelSetting(actorId: string, serverId: string, tag: s
         hardware,
         trainedContext: show?.trainedContext ?? null,
         layers: show?.layers ?? null,
-        fit: { weightsBytes: model.sizeBytes, paramsB: show?.paramsB ?? null, shape: show?.shape ?? null, kvCacheType }
+        fit: { weightsBytes: model.sizeBytes, paramsB: show?.paramsB ?? null, shape: show?.shape ?? null, kvCacheType },
+        engine: engineKind
     });
     // llama.cpp reads every setting as a flag and each answer's samplers per
     // request: no Ollama profile is made for a model it runs.
@@ -482,7 +483,8 @@ export async function loadModel(serverId: string, tag: string): Promise<RuntimeR
                 context: setting?.load.contextLength ?? core.PLANNED_CONTEXT_TOKENS,
                 kvCacheType: onLlama ? (setting?.load.kvCacheType ?? engineConfig.kvCacheType) : engineConfig.kvCacheType
             },
-            hardware
+            hardware,
+            onLlama ? "llamacpp" : "ollama"
         );
         if (estimate.fit === "no" && estimate.tokensPerSecond === 0) return "too-large";
     }
@@ -605,7 +607,8 @@ export interface RunnerView {
     readonly state: "starting" | "loading" | "ready" | "failed";
     readonly code: la.RunnerFailure | null;
     readonly draftTag: string | null;
-    readonly cuda: boolean;
+    /** The build it runs: on the processor, or on a card through CUDA, ROCm or Vulkan. */
+    readonly variant: la.LlamaVariant;
     /** Accepted of drafted tokens, 0-1, once the draft model drafted anything. */
     readonly acceptance: number | null;
     readonly draftedTokens: number | null;
@@ -654,6 +657,8 @@ export interface ServerRuntimeView {
     readonly engine: params.EngineSettings;
     /** A card on the server llama.cpp cannot be given, so it runs on the CPU there. */
     readonly llamaCardUnused: boolean;
+    /** Why, when it is something a person can act on (`la.cardUnusedReason`). */
+    readonly llamaCardReason: la.CardUnusedReason | null;
 }
 
 /** The draft choices for one model among the others on its server. Pure. */
@@ -697,7 +702,7 @@ async function runnerViews(engine: EngineRow, admin: boolean): Promise<Map<strin
                 state: status.state,
                 code: status.state === "failed" ? status.code : null,
                 draftTag: runner.draftTag,
-                cuda: runner.image.includes(":server-cuda-"),
+                variant: la.variantOfImage(runner.image),
                 acceptance: metrics?.acceptance ?? null,
                 draftedTokens: metrics?.draftedTokens ?? null,
                 predictedPerSecond: metrics?.predictedPerSecond ?? null,
@@ -717,21 +722,20 @@ export function runnerContext(args: readonly string[]): number | null {
     return Number.isFinite(value) && value > 0 ? Math.round(value / parallel) : null;
 }
 
-/** Whether a card on this server is left unused by llama.cpp. */
-async function cardUnused(engine: EngineRow, hardware: core.LocalHardware | null): Promise<boolean> {
-    if (!hardware?.gpus.length) return false;
+/** Whether a card on this server is left unused by llama.cpp: NVIDIA's, AMD's or Intel's. */
+async function cardUnused(engine: EngineRow, hardware: core.LocalHardware | null): Promise<{ unused: boolean; reason: la.CardUnusedReason | null }> {
+    const none = { unused: false, reason: null } as const;
+    if (!hardware?.gpus.length) return none;
     try {
         const install = await prisma.installedApp.findUnique({ where: { id: engine.id }, select: { targetId: true } });
         const target = install?.targetId
             ? await prisma.deployTarget.findUnique({ where: { id: install.targetId }, select: { kind: true, hostId: true, runtime: true } })
             : null;
-        if (!target) return false;
-        const { gpuRefusal, machineSubjectOf } = await import("@/lib/deploy/gpu-service");
-        const { machineGpus } = await import("@/lib/gpu/gpu-live");
-        const usable = gpuRefusal(target, machineGpus(machineSubjectOf(target)) !== null) === null;
-        return la.variantFor(hardware.gpus, usable).note === "card-unused";
+        if (!target) return none;
+        const placement = await (await llama()).llamaPlacement(target, hardware);
+        return { unused: placement.note === "card-unused", reason: placement.reason };
     } catch {
-        return false;
+        return none;
     }
 }
 
@@ -740,7 +744,7 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
     const engine = await engineOn(serverId);
     if (!engine) return null;
     const [hardware, settings, engineConfig] = await Promise.all([serverHardwareOf(serverId), settingsOf(engine.id), engineSettings(engine)]);
-    const base = { engineId: engine.id, hardware, engine: engineConfig, llamaCardUnused: false };
+    const base = { engineId: engine.id, hardware, engine: engineConfig, llamaCardUnused: false, llamaCardReason: null };
     if (engine.status !== "running") return { ...base, running: false, models: [], modelsBytes: 0 };
     let installed: InstalledModel[];
     let loaded: PsEntry[];
@@ -756,7 +760,7 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
     const [shows, runners, unused] = await Promise.all([
         Promise.all(listed.map((model) => showOf(engine.id, model.tag))),
         runnerViews(engine, admin),
-        admin ? cardUnused(engine, hardware) : Promise.resolve(false)
+        admin ? cardUnused(engine, hardware) : Promise.resolve({ unused: false, reason: null })
     ]);
     const others = listed.map((model, index) => ({ tag: model.tag, sizeBytes: model.sizeBytes, show: shows[index] ?? null }));
     const models = listed.flatMap((model, index): ModelRow[] => {
@@ -776,7 +780,8 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
                       context: setting?.load.contextLength ?? core.PLANNED_CONTEXT_TOKENS,
                       kvCacheType: engineKind === "llamacpp" ? (setting?.load.kvCacheType ?? engineConfig.kvCacheType) : engineConfig.kvCacheType
                   },
-                  hardware
+                  hardware,
+                  engineKind
               )
             : null;
         const ollamaLoaded = running.length
@@ -810,7 +815,8 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
     });
     return {
         ...base,
-        llamaCardUnused: unused,
+        llamaCardUnused: unused.unused,
+        llamaCardReason: unused.reason,
         running: true,
         models,
         modelsBytes: installed.reduce((sum, model) => sum + model.sizeBytes, 0)

@@ -2966,9 +2966,18 @@
                 "measured": "Writes {speed} tokens/s, reads {prompt} tokens/s",
                 "acceptance": "{percent}% of drafted tokens accepted",
                 "draftWith": "Drafts with {model}",
-                "onGpu": "On the graphics card",
+                "onBackend": {
+                    "cuda": "On the graphics card (CUDA)",
+                    "rocm": "On the graphics card (ROCm)",
+                    "vulkan": "On the graphics card (Vulkan)"
+                },
                 "onCpu": "On the processor",
                 "cardUnused": "This server's graphics card cannot be handed to llama.cpp, so the models it runs use the processor.",
+                "cardUnusedWhy": {
+                    "swarm": "This server deploys as a swarm stack, which cannot hand a graphics card to a container, so llama.cpp runs its models on the processor.",
+                    "update": "This machine's AMD or Intel graphics card reaches llama.cpp once Polaris is updated from Settings. Until then, its models run on the processor.",
+                    "driver": "This server's AMD or Intel graphics card has no driver loaded in its system, so llama.cpp cannot reach it and runs its models on the processor."
+                },
                 "flags": "Started with",
                 "errors": {
                     "not-gguf": "llama.cpp runs only models downloaded from Hugging Face.",
@@ -3750,7 +3759,8 @@
             "limited": "{count, plural, =0 {Limited network} one {Limited network, # host} other {Limited network, # hosts}}",
             "variables": "{count, plural, one {# variable} other {# variables}}",
             "secrets": "{count, plural, one {# secret} other {# secrets}}",
-            "script": "setup script"
+            "script": "setup script",
+            "networkSecrets": "{count, plural, one {# network secret} other {# network secrets}}"
         },
         "network": {
             "none": {
@@ -3781,7 +3791,11 @@
             "reserved": "Polaris sets this name itself.",
             "line": "Not a NAME=value line.",
             "unclosed": "A quote that is never closed.",
-            "repoShape": "Not a repository, like owner/name."
+            "repoShape": "Not a repository, like owner/name.",
+            "headerShape": "Not a header name, like Authorization.",
+            "headerReserved": "This header belongs to the connection, so it cannot carry a secret.",
+            "prefixShape": "One word, like Bearer, or none.",
+            "hostNotAllowed": "This environment never lets the session reach this host. Allow it first."
         },
         "editTitle": "Edit environment",
         "newTitle": "New environment",
@@ -3800,10 +3814,20 @@
             "mcpHint": "The hosts of the MCP servers you added under Connectors.",
             "variables": "Environment variables",
             "variablesHint": "One NAME=value per line, as in a .env file. Quote a value that has spaces, a # or several lines. Anyone who uses this environment can read them, so keep keys in secrets.",
-            "secrets": "Secrets",
-            "secretsHint": "Handed to the session as variables and never shown again here. The session and its agent can read them.",
+            "secrets": "Secret variables",
+            "secretsHint": "Handed to the session as environment variables and never shown again here. The agent can read them: for an API key, a network secret keeps it out of its reach.",
             "secretName": "Name of the secret",
             "secretValue": "Value",
+            "networkSecrets": "Network secrets",
+            "networkSecretsHint": "Added by the session's network proxy to every HTTPS request to the host, in the header you name. The value never enters the container: the agent can call the API and cannot read the key.",
+            "networkName": "Name of the network secret",
+            "networkHost": "Host",
+            "networkHeader": "Header",
+            "networkPrefix": "Prefix",
+            "networkPrefixOther": "Other word",
+            "networkValue": "Secret value",
+            "networkValueKeep": "Leave empty to keep the saved value",
+            "networkBasicHint": "With Basic, a value written as user:password is encoded for you.",
             "setup": "Setup script",
             "setupSize": "{used} of {most} KB",
             "setupHint": "Bash, run after the checkout and before the agent, as root in the container, before the repository's own setup. It runs again when it changes. If it fails, the agent is not started.",
@@ -3813,6 +3837,18 @@
         "secretUnsaved": "Not saved",
         "removeSecret": "Remove {name}",
         "addSecret": "Add",
+        "networkBinding": "{host} - {header}",
+        "prefixNone": "None",
+        "prefixOther": "Other",
+        "editNetworkSecret": "Edit {name}",
+        "removeNetworkSecret": "Remove {name}",
+        "updateNetworkSecret": "Apply",
+        "addNetworkSecret": "Add network secret",
+        "cancelNetworkSecret": "Cancel",
+        "refusal": {
+            "proxyFailed": "The network proxy this session's environment needs could not be started with it, so the session was not started. Try again in a moment.",
+            "secretsOnlyHere": "This session's environment has network secrets, which only this Polaris's own machine adds."
+        },
         "errors": {
             "noAccess": "You don't have access to Polar.",
             "viewingAs": "You are viewing as somebody else, so nothing here can be changed.",
@@ -4398,7 +4434,14 @@
         }
     },
     "nativeLaunch": {
-        "notOnComputer": "Not on your computer yet",
-        "refusedOnComputer": "Polaris native can't run on your computer yet. Start this task in a container or on a server, or pick another engine."
+        "notOnComputer": "Update the app on that computer",
+        "refusedOnComputer": "Polaris native needs the latest Polaris app on {name}. Install its update there and start the task again, or pick another engine.",
+        "notBuilt": "Polaris native isn't available on this Polaris right now. Pick another engine; the administrators can install the latest update from Settings.",
+        "ended": {
+            "download": "Your computer couldn't download Polaris native from this Polaris. Check that it can reach this Polaris and try again.",
+            "digest": "Polaris native didn't arrive whole on your computer, so it wasn't started. Try again.",
+            "node": "Your computer has no Node.js to run Polaris native, and Polaris couldn't set one up there. Try again, or pick another engine.",
+            "launch": "Polaris native couldn't start on your computer. Try again, or pick another engine."
+        }
     }
 }

@@ -13,6 +13,11 @@
  * of its own with `isolation: "worktree"`; and continued with `resume`, the
  * id an earlier run answered.
  *
+ * `SendMessage` is Claude Code's way to talk to an agent already started: to
+ * one still running it is handed in before its next model call (and, if its
+ * turn was about to end, keeps it going); one that finished resumes in the
+ * background with the message, its report arriving as a notification.
+ *
  * Imports only types from `tools.ts`. Server-free.
  */
 
@@ -45,8 +50,11 @@ export interface AgentJob {
     readonly description: string;
     readonly type: string;
     running: boolean;
-    readonly background: boolean;
+    /** A foreground agent a message woke again finishes in the background. */
+    background: boolean;
     controller?: AbortController;
+    /** Messages sent with SendMessage that it has not read yet, oldest first. */
+    inbox?: string[];
     /** Its last report, once it has one. */
     result?: string;
     /** Whether the parent was told it finished (background only). */
@@ -233,5 +241,55 @@ export const agentTool: NativeTool<AgentInput> = {
             return { text: `No agent with ID ${input.resume} to resume.${ids.length ? ` Known: ${ids.join(", ")}.` : ""}`, isError: true };
         }
         return { text: await subagent(input, signal) };
+    }
+};
+
+// ---------------------------------------------------------------- SendMessage
+
+/** The longest message one SendMessage carries. */
+export const MESSAGE_MAX_CHARS = 100_000;
+
+export const sendMessageInput = z
+    .preprocess(
+        (raw) => {
+            if (!raw || typeof raw !== "object") return raw;
+            const record = { ...(raw as Record<string, unknown>) };
+            // A structured message (Claude Code's team protocol) is read as its text.
+            if (record.message && typeof record.message === "object") record.message = JSON.stringify(record.message);
+            record.to ??= record.agent_id ?? record.agentId ?? record.recipient;
+            delete record.agent_id;
+            delete record.agentId;
+            delete record.recipient;
+            return record;
+        },
+        z.object({
+            to: z.string().trim().min(1).max(64).describe("The agent ID an earlier Agent call returned"),
+            message: z.string().trim().min(1).max(MESSAGE_MAX_CHARS).describe("The message for that agent"),
+            summary: z.string().trim().max(200).optional().describe("A 5-10 word preview of the message")
+        })
+    )
+    .describe("A message for a subagent.");
+export type SendMessageInput = z.infer<typeof sendMessageInput>;
+
+/** How a message reads to the agent it is sent to. Pure. */
+export function messageForAgent(text: string): string {
+    return `<message from="parent-agent">\n${text}\n</message>\nThe agent that started you sent this while you work. Take it into account and carry on; your final report still goes to it.`;
+}
+
+export const sendMessageTool: NativeTool<SendMessageInput> = {
+    name: "SendMessage",
+    description: [
+        "Send a message to a subagent you started with the Agent tool, by the agent ID that call returned.",
+        "",
+        "- To an agent still running (a background one, or one working alongside you): the message reaches it before its next step, as if you had added it to its brief. Use it to correct course, add a detail it needs, or narrow what it reports.",
+        "- To an agent that has finished: it resumes in the background with its whole context and your message as the next instruction; you are notified with its new report when it is done. Do not poll it.",
+        "- TaskStop stops an agent instead. Messages are not shown to the user."
+    ].join("\n"),
+    schema: sendMessageInput as unknown as z.ZodType<SendMessageInput>,
+    gate: "none",
+    writes: false,
+    async run(input, { message }): Promise<ToolOutput> {
+        if (!message) return { text: "A subagent cannot message other agents.", isError: true };
+        return message(input.to, input.message);
     }
 };

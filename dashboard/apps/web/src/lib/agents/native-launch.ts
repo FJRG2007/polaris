@@ -69,3 +69,29 @@ export function nativeLaunchEnv(input: NativeLaunchInput): Record<string, string
         POLARIS_NATIVE_BUNDLE: `${base}${NATIVE_BUNDLE_ROUTE}`
     };
 }
+
+/**
+ * What a runner on a person's computer is sent to start the agent
+ * (`session.start.native`, runner feature `native-agent`): the bundle's path on
+ * this Polaris with the digest it must have, and the launch variables above
+ * that are not the runner's own to set. The runner fetches the path from the
+ * address it already dials, so `POLARIS_NATIVE_BUNDLE` (an address) and
+ * `POLARIS_PLACE` (always `computer` there) are left to it.
+ */
+export function nativeRunnerLaunch(
+    input: Omit<NativeLaunchInput, "place">,
+    bundle: { readonly sha256: string; readonly bytes: number }
+): core.RunnerNativeLaunch {
+    const env = nativeLaunchEnv({ ...input, place: "computer" });
+    return {
+        bundle: { path: NATIVE_BUNDLE_ROUTE, sha256: bundle.sha256, bytes: bundle.bytes },
+        env: {
+            POLARIS_URL: env.POLARIS_URL!,
+            POLARIS_SESSION_ID: env.POLARIS_SESSION_ID!,
+            POLARIS_SESSION_TOKEN: env.POLARIS_SESSION_TOKEN!,
+            POLARIS_MODEL: env.POLARIS_MODEL!,
+            POLARIS_REPOSITORY: env.POLARIS_REPOSITORY!,
+            POLARIS_EFFORT: env.POLARIS_EFFORT!
+        }
+    };
+}

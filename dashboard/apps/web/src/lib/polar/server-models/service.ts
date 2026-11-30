@@ -13,6 +13,8 @@ import * as rows from "./rows";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { machineGpus } from "@/lib/gpu/gpu-live";
+import { machineDrm } from "@/lib/gpu/drm-live";
+import { engineHardware } from "@/lib/polar/local-models/fit";
 import { hostSubject } from "@/lib/metrics-shared";
 import { engineBindAddress, engineFetch } from "./transport";
 import { getOrCreateHostTarget } from "@/lib/deploy-target-service";
@@ -169,7 +171,7 @@ export async function serverHardwareOf(serverId: string): Promise<core.LocalHard
         orderBy: { ts: "desc" },
         select: { memTotalBytes: true, diskTotalBytes: true, diskUsedBytes: true }
     });
-    return rows.serverHardware(sample, machineGpus(subject)?.gpus ?? []);
+    return rows.serverHardware(sample, machineGpus(subject)?.gpus ?? [], machineDrm(subject));
 }
 
 export interface ServerModelsView {
@@ -204,7 +206,8 @@ export async function serverModelsView(serverId: string): Promise<ServerModelsVi
     }
     const pulls = engine ? [...(state.pulls.get(engine.id)?.entries() ?? [])] : [];
     return {
-        hardware,
+        // The catalog's models run on Ollama, whose container is handed NVIDIA's cards only.
+        hardware: hardware && engineHardware(hardware, "ollama"),
         runtime: engine && engine.status !== "installing" && engine.status !== "failed" ? { version: core.OLLAMA_VERSION, running } : null,
         jobs: [...(runtimeJob ? [runtimeJob] : []), ...pulls.map(([tag, entry]) => rows.pullJob(tag, entry.state, entry.paused))],
         installed

@@ -131,3 +131,27 @@ export function readDecision(decision: HookDecision): ReadDecision {
     }
     return { behavior: "none", message: "", updatedInput: null, always: false };
 }
+
+/**
+ * The sink with the repository's memory carried to Polaris after each turn:
+ * once the `Stop` (or `SessionEnd`) event is posted, `sync` runs, as a CLI's
+ * hook script starts `memory-sync.sh` on the same two events
+ * (`session-hooks.ts` `hookScript`). The agent posts its hooks itself and never
+ * runs that script, so without this a native session restored the memory at
+ * boot and never uploaded it. `sync` must not wait on the upload.
+ */
+export function withTurnEndSync(sink: HookSink, sync: () => void): HookSink {
+    return {
+        async event(payload) {
+            await sink.event(payload);
+            if (payload.hook_event_name === "Stop" || payload.hook_event_name === "SessionEnd") {
+                try {
+                    sync();
+                } catch {
+                    // A memory upload that cannot start costs the upload, never the turn.
+                }
+            }
+        },
+        decide: (payload, signal) => sink.decide(payload, signal)
+    };
+}

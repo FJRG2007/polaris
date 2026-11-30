@@ -12,6 +12,11 @@ vi.mock("@/lib/polar/preferences", () => ({
     }
 }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
+const computers = vi.hoisted(() => ({ nativeAgent: false }));
+vi.mock("@/lib/computers/computer-service", () => ({
+    computerFor: async (userId: string, runnerId: string) =>
+        userId === "u1" && runnerId === "r1" ? { id: "r1", name: "Desk", online: true, nativeAgent: computers.nativeAgent } : null
+}));
 
 import { resolvedStart } from "@/lib/polar/agents/resolve-start";
 import { NATIVE_ENGINE } from "@/lib/polar/native/engine-choice";
@@ -35,6 +40,7 @@ const pick = { source: "account:a1", provider: "anthropic", model: null };
 
 describe("resolvedStart engine choice", () => {
     beforeEach(() => {
+        computers.nativeAgent = false;
         options.rows = [anthropicKey("claude"), anthropicKey("opencode")];
         preferences.sessionEngine = null;
         preferences.fail = false;
@@ -44,6 +50,13 @@ describe("resolvedStart engine choice", () => {
         const result = await resolvedStart(USER, { pick, title: "t" });
         expect(result).toEqual({
             input: { title: "t", cli: "claude", accountId: "a1", useMachineLogin: false, modelChoice: null }
+        });
+    });
+
+    it("starts an API key on native, signed in with nothing, when native is picked", async () => {
+        const result = await resolvedStart(USER, { pick, title: "t", engine: NATIVE_ENGINE });
+        expect(result).toEqual({
+            input: { title: "t", cli: NATIVE_ENGINE, accountId: null, useMachineLogin: false, modelChoice: null }
         });
     });
 
@@ -92,6 +105,19 @@ describe("resolvedStart engine choice", () => {
         expect("input" in onServer && onServer.input.cli).toBe(NATIVE_ENGINE);
     });
 
+    it("runs native on a computer whose desktop app announces it, and the CLI on an older one", async () => {
+        computers.nativeAgent = true;
+        const current = await resolvedStart(USER, { pick, place: "computer", runnerId: "r1", engine: NATIVE_ENGINE });
+        expect("input" in current && current.input.cli).toBe(NATIVE_ENGINE);
+        computers.nativeAgent = false;
+        const older = await resolvedStart(USER, { pick, place: "computer", runnerId: "r1", engine: NATIVE_ENGINE });
+        expect("input" in older && older.input.cli).toBe("claude");
+        // Somebody else's computer reads as one that does not run it.
+        computers.nativeAgent = true;
+        const foreign = await resolvedStart(USER, { pick, place: "computer", runnerId: "r2", engine: NATIVE_ENGINE });
+        expect("input" in foreign && foreign.input.cli).toBe("claude");
+    });
+
     it("never starts native for a subscription", async () => {
         options.rows = [{ ...anthropicKey("claude"), apiKey: false, env: "CLAUDE_CODE_OAUTH_TOKEN" }];
         const result = await resolvedStart(USER, { pick, engine: NATIVE_ENGINE });
@@ -101,6 +127,7 @@ describe("resolvedStart engine choice", () => {
     it("ignores an engine that cannot serve the pick, or is not an engine id", async () => {
         const unserved = await resolvedStart(USER, { pick, engine: "codex" });
         const garbage = await resolvedStart(USER, { pick, engine: "../bin/sh" });
+        // Both read as Automatic, which keeps today's engine.
         expect("input" in unserved && unserved.input.cli).toBe("claude");
         expect("input" in garbage && garbage.input.cli).toBe("claude");
     });

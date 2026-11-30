@@ -41,6 +41,8 @@ const state = vi.hoisted(() => ({
     inspect: null as unknown,
     logs: "",
     gpus: null as unknown,
+    drm: null as unknown,
+    gpuDevices: true,
     taken: new Set<string>()
 }));
 
@@ -117,6 +119,11 @@ vi.mock("@/lib/deploy/runtime", () => ({
 vi.mock("@/lib/deploy/host-resources", () => ({ appVolumeName: (id: string, source: string) => `polaris-${id.slice(0, 8)}_${source}` }));
 vi.mock("@/lib/apps/port-registry", () => ({ takenHostPorts: vi.fn(async () => state.taken) }));
 vi.mock("@/lib/gpu/gpu-live", () => ({ machineGpus: () => state.gpus }));
+vi.mock("@/lib/gpu/drm-live", () => ({ machineDrm: () => state.drm }));
+vi.mock("@polaris/config", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@polaris/config")>()),
+    getCapabilities: () => ({ gpuDevices: state.gpuDevices })
+}));
 vi.mock("@/lib/deploy/gpu-service", () => ({
     machineSubjectOf: () => "local",
     gpuRefusal: (target: { runtime: string }, hasCards: boolean) => (target.runtime === "swarm" ? "swarm" : hasCards ? null : "noGpu")
@@ -149,6 +156,8 @@ beforeEach(() => {
     state.inspect = null;
     state.logs = "";
     state.gpus = { gpus: [{}] };
+    state.drm = null;
+    state.gpuDevices = true;
     state.taken = new Set();
     state.show = {
         [TAG]: {
@@ -222,6 +231,97 @@ describe("starting a runner", () => {
         await start();
         await settle();
         expect(state.runners[0]).toMatchObject({ status: "failed", code: "gpu" });
+    });
+});
+
+describe("an AMD or Intel card", () => {
+    const amdCard = {
+        vendor: "amd",
+        vendorId: "1002",
+        deviceId: "744c",
+        name: "AMD Radeon RX 7900 XTX",
+        vramBytes: 24 * GIB,
+        integrated: false,
+        driver: "amdgpu",
+        renderNode: "renderD128",
+        renderGid: 992,
+        slot: "0000:03:00.0"
+    };
+    const amd = { cpu: { model: "", cores: 1 }, ramBytes: 64 * GIB, gpus: [{ vendor: "amd" as const, name: "AMD Radeon RX 7900 XTX", vramBytes: 24 * GIB, unified: false }] };
+
+    beforeEach(() => {
+        state.gpus = null;
+        state.drm = { cards: [amdCard], kfd: true, gfxTargets: ["gfx1100"], arch: "x86_64" };
+    });
+
+    it("runs a card ROCm was built for on ROCm, handed /dev/kfd and /dev/dri with the render group", async () => {
+        expect(await start({ hardware: amd })).toBeNull();
+        await settle();
+        const service = state.ups[0]!.services[0]!;
+        expect(service.image).toMatch(/:server-rocm-b\d+$/);
+        expect(service.devices).toEqual(["/dev/kfd", "/dev/dri"]);
+        expect(service.groupAdd).toEqual([992]);
+        expect(service.gpus).toBeUndefined();
+        expect(service.command).not.toEqual(expect.arrayContaining(["--n-gpu-layers", "0"]));
+    });
+
+    it("runs any other AMD card, and Intel's, on Vulkan through /dev/dri", async () => {
+        state.drm = { cards: [{ ...amdCard, renderGid: null }], kfd: true, gfxTargets: ["gfx1010"], arch: "x86_64" };
+        await start({ hardware: amd });
+        await settle();
+        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-vulkan-b\d+$/);
+        expect(state.ups[0]!.services[0]!.devices).toEqual(["/dev/dri"]);
+        expect(state.ups[0]!.services[0]!.groupAdd).toBeUndefined();
+
+        state.ups = [];
+        state.runners = [];
+        llama.resetLlamaState();
+        state.drm = { cards: [{ ...amdCard, vendor: "intel", vendorId: "8086", deviceId: "56a0", driver: "i915" }], kfd: false, gfxTargets: [], arch: "x86_64" };
+        await start({ hardware: { ...amd, gpus: [{ vendor: "intel", name: "Intel Arc A770", vramBytes: 0, unified: false }] } });
+        await settle();
+        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-vulkan-b\d+$/);
+    });
+
+    it("moves to Vulkan after ROCm failed, and stays there", async () => {
+        await start({ hardware: amd });
+        await settle();
+        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-rocm-/);
+        state.runners[0]!.status = "failed";
+        state.runners[0]!.code = "gpu";
+        await start({ hardware: amd });
+        await settle();
+        expect(state.ups[1]!.services[0]!.image).toMatch(/:server-vulkan-/);
+        state.runners[0]!.status = "ready";
+        await start({ hardware: amd });
+        await settle();
+        expect(state.ups[2]!.services[0]!.image).toMatch(/:server-vulkan-/);
+        // Out of memory is the model's size, not ROCm: tried on ROCm again.
+        expect(llama.stayOffRocm({ image: "ghcr.io/ggml-org/llama.cpp:server-rocm-b12352", status: "failed", code: "memory" })).toBe(false);
+        expect(llama.stayOffRocm(null)).toBe(false);
+    });
+
+    it("runs on the processor where this machine's daemon predates devices, and says the update brings it", async () => {
+        state.gpuDevices = false;
+        await start({ hardware: amd });
+        await settle();
+        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-b\d+$/);
+        expect(state.ups[0]!.services[0]!.devices).toBeUndefined();
+        expect(await llama.llamaPlacement({ kind: "local", hostId: null, runtime: "compose" }, amd)).toMatchObject({ variant: "cpu", note: "card-unused", reason: "update" });
+    });
+
+    it("hands nothing to a swarm stack, nor a card without a driver, and says which", async () => {
+        expect(await llama.llamaPlacement({ kind: "local", hostId: null, runtime: "swarm" }, amd)).toMatchObject({ variant: "cpu", reason: "swarm" });
+        state.drm = { cards: [{ ...amdCard, driver: null, renderNode: null }], kfd: false, gfxTargets: [], arch: "x86_64" };
+        expect(await llama.llamaPlacement({ kind: "host", hostId: "h1", runtime: "compose" }, amd)).toMatchObject({ variant: "cpu", reason: "driver" });
+        // A server reached over SSH needs no daemon of this machine's.
+        state.gpuDevices = false;
+        state.drm = { cards: [amdCard], kfd: false, gfxTargets: [], arch: "x86_64" };
+        expect(await llama.llamaPlacement({ kind: "host", hostId: "h1", runtime: "compose" }, amd)).toMatchObject({ variant: "vulkan", note: null, reason: null });
+    });
+
+    it("leaves a machine with no card on the processor and says nothing", async () => {
+        state.drm = null;
+        expect(await llama.llamaPlacement({ kind: "local", hostId: null, runtime: "compose" }, { ...amd, gpus: [] })).toMatchObject({ variant: "cpu", note: null, reason: null });
     });
 });
 

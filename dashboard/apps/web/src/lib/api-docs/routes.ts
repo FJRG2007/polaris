@@ -873,7 +873,7 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         tag: "Polar",
         summary: "Create a Code environment",
         description:
-            "networkAccess none, limited or unrestricted; allowedHosts exact host names; variables as .env text; secrets.set by name. An organization one needs agents.environments. Needs agents.manage.",
+            "networkAccess none, limited or unrestricted; allowedHosts exact host names; variables as .env text; secrets.set by name; networkSecrets.set by name with host, header, prefix and value, added by the session's proxy and never visible to the agent. An organization one needs agents.environments. Needs agents.manage.",
         changes: true,
         body: environmentInputSchema,
         responses: { 201: { description: "Created", schema: z.object({ environment: entity("A Code environment") }) } }

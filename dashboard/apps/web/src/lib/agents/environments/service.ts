@@ -41,7 +41,11 @@ export function issueText(issue: EnvironmentIssue): string {
         reserved: "is a name Polaris sets itself",
         line: "is not a NAME=value line",
         unclosed: "opens a quote it never closes",
-        repoShape: "is not a repository, like owner/name"
+        repoShape: "is not a repository, like owner/name",
+        headerShape: "is not a header name, like Authorization",
+        headerReserved: "names a header that belongs to the connection, which cannot carry a secret",
+        prefixShape: "must be one word, like Bearer, or empty",
+        hostNotAllowed: "is bound to a host this environment never lets a session reach"
     };
     return `${where} ${said[issue.problem]}`;
 }
@@ -85,7 +89,8 @@ export function refusalAnswer(refusal: StoreRefusal | { problem: "notContainer" 
 }
 
 /** What the API and the tools answer for one environment. The same fields the
- *  screen reads; secrets by name only, as everywhere. */
+ *  screen reads; secrets by name only (a network secret with its host and
+ *  header), as everywhere. */
 export function publicEnvironment(view: EnvironmentView) {
     return {
         id: view.id,
@@ -98,6 +103,7 @@ export function publicEnvironment(view: EnvironmentView) {
         allowMcpServers: view.allowMcpServers,
         variables: view.variables,
         secretNames: view.secretNames,
+        networkSecrets: view.networkSecrets,
         setupScript: view.setupScript,
         repositories: view.repositories,
         isDefault: view.isDefault,

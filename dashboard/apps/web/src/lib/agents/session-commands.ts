@@ -1333,10 +1333,131 @@ export const ENVIRONMENT_EXPORT: readonly string[] = [
     "unset polaris_pair polaris_name polaris_value"
 ];
 
+/**
+ * Trusting the session's egress proxy, for an environment with network
+ * secrets (`environments/egress-proxy.ts`). The proxy reads the requests to
+ * the hosts those secrets are bound to, so it answers for them with
+ * certificates of its own authority; the session fetches that authority's
+ * certificate from the proxy (public, unlike its key, which never leaves the
+ * proxy) and trusts it: in the system store where the boot is root, and
+ * through the variables each toolchain reads - a bundle of the system's
+ * authorities and the proxy's for OpenSSL, curl, git and Python, and the
+ * proxy's alone for Node, which adds it to its own.
+ *
+ * Fail closed: a proxy that does not answer, or an authority that cannot be
+ * put in place, stops the session here, said in the terminal and reported
+ * as the session's failure - an agent started without it would only meet a
+ * certificate error on its first call to the API it was given a key for.
+ */
+const EGRESS_TRUST_FAIL = [
+    "polaris_egress_fail() {",
+    '  echo "polaris: $1 The agent was not started. This terminal is yours."',
+    '  mkdir -p "$POLARIS_STATE_DIR"',
+    '  if [ ! -f "$POLARIS_STATE_DIR/hook.sh" ] && [ -n "$POLARIS_HOOK_SCRIPT" ]; then',
+    '    printf %s "$POLARIS_HOOK_SCRIPT" | base64 -d > "$POLARIS_STATE_DIR/hook.sh"',
+    '    chmod 0700 "$POLARIS_STATE_DIR/hook.sh"',
+    "  fi",
+    '  if [ -f "$POLARIS_STATE_DIR/hook.sh" ]; then',
+    `    printf '{"hook_event_name":"StopFailure","error":"%s"}' "$1" | sh "$POLARIS_STATE_DIR/hook.sh" >/dev/null 2>&1 || true`,
+    "  fi",
+    "  exec sh",
+    "}"
+];
+
+/** Where the proxy's authority is kept in the session, and the variables that
+ *  name it, exported from what an earlier step left. */
+const EGRESS_TRUST_VARIABLES = [
+    'NODE_EXTRA_CA_CERTS="$POLARIS_EGRESS_CA_DIR/ca.pem"',
+    "export NODE_EXTRA_CA_CERTS",
+    'if [ -s "$POLARIS_EGRESS_CA_DIR/bundle.pem" ]; then',
+    '  SSL_CERT_FILE="$POLARIS_EGRESS_CA_DIR/bundle.pem"',
+    '  REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"',
+    '  CURL_CA_BUNDLE="$SSL_CERT_FILE"',
+    '  GIT_SSL_CAINFO="$SSL_CERT_FILE"',
+    "  export SSL_CERT_FILE REQUESTS_CA_BUNDLE CURL_CA_BUNDLE GIT_SSL_CAINFO",
+    "fi"
+];
+
+export const EGRESS_TRUST: readonly string[] = [
+    'if [ -n "$POLARIS_EGRESS_CA_URL" ]; then',
+    ...EGRESS_TRUST_FAIL.map((line) => `  ${line}`),
+    '  if [ -z "$POLARIS_EGRESS_CA_DIR" ]; then',
+    '    POLARIS_EGRESS_CA_DIR="$HOME/.polaris-egress"',
+    '    if [ "$(id -u)" = "0" ]; then',
+    "      POLARIS_EGRESS_CA_DIR=/usr/local/share/polaris-egress",
+    "    fi",
+    "  fi",
+    '  polaris_tries="$POLARIS_EGRESS_CA_TRIES"',
+    '  [ -n "$polaris_tries" ] || polaris_tries=60',
+    '  mkdir -p "$POLARIS_EGRESS_CA_DIR"',
+    '  rm -f "$POLARIS_EGRESS_CA_DIR/ca.part"',
+    // The proxy starts beside the session and may not be listening yet.
+    "  polaris_try=0",
+    "  while :; do",
+    "    if command -v curl >/dev/null 2>&1; then",
+    `      curl -fsS -m 5 --noproxy '*' -o "$POLARIS_EGRESS_CA_DIR/ca.part" "$POLARIS_EGRESS_CA_URL" >/dev/null 2>&1 || true`,
+    "    elif command -v node >/dev/null 2>&1; then",
+    `      node -e 'require("http").get(process.argv[1], function (r) { if (r.statusCode !== 200) process.exit(1); r.pipe(process.stdout); }).on("error", function () { process.exit(1); })' "$POLARIS_EGRESS_CA_URL" > "$POLARIS_EGRESS_CA_DIR/ca.part" 2>/dev/null || true`,
+    "    fi",
+    '    if grep -q "BEGIN CERTIFICATE" "$POLARIS_EGRESS_CA_DIR/ca.part" 2>/dev/null; then',
+    "      break",
+    "    fi",
+    "    polaris_try=$((polaris_try + 1))",
+    '    if [ "$polaris_try" -ge "$polaris_tries" ]; then',
+    `      polaris_egress_fail "The network proxy of this session's environment did not answer, so its network secrets cannot be used."`,
+    "    fi",
+    "    sleep 1",
+    "  done",
+    '  mv "$POLARIS_EGRESS_CA_DIR/ca.part" "$POLARIS_EGRESS_CA_DIR/ca.pem"',
+    '  chmod 0644 "$POLARIS_EGRESS_CA_DIR/ca.pem"',
+    '  if [ "$(id -u)" = "0" ] && [ "$POLARIS_EGRESS_SYSTEM_TRUST" != "no" ] && command -v update-ca-certificates >/dev/null 2>&1; then',
+    "    mkdir -p /usr/local/share/ca-certificates",
+    '    cp "$POLARIS_EGRESS_CA_DIR/ca.pem" /usr/local/share/ca-certificates/polaris-egress.crt',
+    "    if ! update-ca-certificates >/dev/null 2>&1; then",
+    `      polaris_egress_fail "The certificate of this session's network proxy could not be added to its machine's trusted certificates, so its network secrets cannot be used."`,
+    "    fi",
+    "  fi",
+    // A bundle that REPLACES the system's for the tools that read one, so it
+    // starts from the system's own (or one an environment named). Without
+    // one there is nothing to add to: those tools keep their own, and only
+    // Node, which adds, is told.
+    '  polaris_ca_base=""',
+    '  for polaris_ca_file in "$SSL_CERT_FILE" /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do',
+    '    if [ -n "$polaris_ca_file" ] && [ -r "$polaris_ca_file" ] && [ "$polaris_ca_file" != "$POLARIS_EGRESS_CA_DIR/bundle.pem" ]; then',
+    '      polaris_ca_base="$polaris_ca_file"',
+    "      break",
+    "    fi",
+    "  done",
+    '  rm -f "$POLARIS_EGRESS_CA_DIR/bundle.pem"',
+    '  if [ -n "$polaris_ca_base" ]; then',
+    '    { cat "$polaris_ca_base"; echo; cat "$POLARIS_EGRESS_CA_DIR/ca.pem"; } > "$POLARIS_EGRESS_CA_DIR/bundle.part"',
+    '    mv "$POLARIS_EGRESS_CA_DIR/bundle.part" "$POLARIS_EGRESS_CA_DIR/bundle.pem"',
+    '    chmod 0644 "$POLARIS_EGRESS_CA_DIR/bundle.pem"',
+    "  fi",
+    ...EGRESS_TRUST_VARIABLES.map((line) => `  ${line}`),
+    "  export POLARIS_EGRESS_CA_DIR",
+    "  unset polaris_try polaris_tries polaris_ca_base polaris_ca_file",
+    "fi"
+];
+
+/** The same trust for anything started later from tmux's own environment,
+ *  which is the boot's: from what `EGRESS_TRUST` left, never fetched again. */
+export const EGRESS_TRUST_EXPORT: readonly string[] = [
+    'if [ -n "$POLARIS_EGRESS_CA_URL" ]; then',
+    '  for POLARIS_EGRESS_CA_DIR in "$POLARIS_EGRESS_CA_DIR" /usr/local/share/polaris-egress "$HOME/.polaris-egress"; do',
+    '    if [ -n "$POLARIS_EGRESS_CA_DIR" ] && [ -s "$POLARIS_EGRESS_CA_DIR/ca.pem" ]; then',
+    ...EGRESS_TRUST_VARIABLES.map((line) => `      ${line}`),
+    "      break",
+    "    fi",
+    "  done",
+    "fi"
+];
+
 /** What the setup cleared before the agent started, cleared again by anything
  *  that starts it later from tmux's own environment, which is the boot's. */
 const CLEAR_BOOT_ENV: readonly string[] = [
     ...ENVIRONMENT_EXPORT,
+    ...EGRESS_TRUST_EXPORT,
     "unset GIT_AUTH_HEADER POLARIS_HOOK_SCRIPT POLARIS_HOOK_SETTINGS POLARIS_MCP_CONFIG POLARIS_MCP_TOOLS_CONFIG POLARIS_TOOLS_MCP POLARIS_BROWSER_MCP POLARIS_MEMORY_SYNC POLARIS_SKILLS_SYNC POLARIS_GIT_CREDENTIAL POLARIS_ENIGMA_SETUP POLARIS_ENIGMA_CONFIGURE POLARIS_FIRST_RUN POLARIS_REPO_SETUP POLARIS_REPO_AGENTS POLARIS_AGENT_HOOK_FILE POLARIS_AGENT_POLICY",
     'for pair in $POLARIS_CREDENTIAL_FILES; do unset "$(printf %s "$pair" | cut -d= -f1)"; done'
 ];
@@ -1964,6 +2085,7 @@ export const SESSION_SETUP = [
     "set -e",
     ...AGENT_ACCOUNT,
     ...ENVIRONMENT_EXPORT,
+    ...EGRESS_TRUST,
     ...PREPARE_WORKTREE,
     ...SET_GIT_IDENTITY,
     ...AWAIT_PREINSTALL,

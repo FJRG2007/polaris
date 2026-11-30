@@ -282,7 +282,11 @@ function ModelsTab({
                     {t("localModels.studio.memory", { count: loaded.length, size: core.formatBytes(loadedBytes), gpu: core.formatBytes(vramBytes) })}
                 </span>
             </div>
-            {screen.admin && view.llamaCardUnused ? <p className={settingType.hint}>{t("localModels.studio.llama.cardUnused")}</p> : null}
+            {screen.admin && view.llamaCardUnused ? (
+                <p className={settingType.hint}>
+                    {view.llamaCardReason ? t(`localModels.studio.llama.cardUnusedWhy.${view.llamaCardReason}`) : t("localModels.studio.llama.cardUnused")}
+                </p>
+            ) : null}
             {view.models.length === 0 ? (
                 <EmptyState
                     icon={<Download className="size-5" />}
@@ -467,7 +471,7 @@ function RunnerLine({ t, runner }: { t: Say; runner: RunnerView }) {
     }
     return (
         <>
-            <span>{runner.cuda ? t("localModels.studio.llama.onGpu") : t("localModels.studio.llama.onCpu")}</span>
+            <span>{runner.variant === "cpu" ? t("localModels.studio.llama.onCpu") : t(`localModels.studio.llama.onBackend.${runner.variant}`)}</span>
             {runner.predictedPerSecond !== null ? (
                 <span>{t("localModels.studio.llama.measured", { speed: runner.predictedPerSecond, prompt: runner.promptPerSecond ?? 0 })}</span>
             ) : null}

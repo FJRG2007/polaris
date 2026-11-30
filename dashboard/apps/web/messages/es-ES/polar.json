@@ -2966,9 +2966,18 @@
                 "measured": "Escribe {speed} tokens/s, lee {prompt} tokens/s",
                 "acceptance": "{percent} % de los tokens de borrador aceptados",
                 "draftWith": "Borrador: {model}",
-                "onGpu": "En la tarjeta gráfica",
+                "onBackend": {
+                    "cuda": "En la tarjeta gráfica (CUDA)",
+                    "rocm": "En la tarjeta gráfica (ROCm)",
+                    "vulkan": "En la tarjeta gráfica (Vulkan)"
+                },
                 "onCpu": "En el procesador",
                 "cardUnused": "La tarjeta gráfica de este servidor no se puede asignar a llama.cpp, así que los modelos que ejecuta usan el procesador.",
+                "cardUnusedWhy": {
+                    "swarm": "Este servidor despliega como una pila de swarm, que no puede asignar una tarjeta gráfica a un contenedor, así que llama.cpp ejecuta sus modelos en el procesador.",
+                    "update": "La tarjeta gráfica AMD o Intel de esta máquina llegará a llama.cpp cuando Polaris se actualice desde Ajustes. Hasta entonces, sus modelos se ejecutan en el procesador.",
+                    "driver": "La tarjeta gráfica AMD o Intel de este servidor no tiene ningún controlador cargado en su sistema, así que llama.cpp no puede usarla y ejecuta sus modelos en el procesador."
+                },
                 "flags": "Iniciado con",
                 "errors": {
                     "not-gguf": "llama.cpp solo ejecuta modelos descargados de Hugging Face.",
@@ -3750,7 +3759,8 @@
             "limited": "{count, plural, =0 {Red limitada} one {Red limitada, # host} other {Red limitada, # hosts}}",
             "variables": "{count, plural, one {# variable} other {# variables}}",
             "secrets": "{count, plural, one {# secreto} other {# secretos}}",
-            "script": "script inicial"
+            "script": "script inicial",
+            "networkSecrets": "{count, plural, one {# secreto de red} other {# secretos de red}}"
         },
         "network": {
             "none": {
@@ -3781,7 +3791,11 @@
             "reserved": "Polaris define este nombre por su cuenta.",
             "line": "No es una línea NOMBRE=valor.",
             "unclosed": "Unas comillas que nunca se cierran.",
-            "repoShape": "No es un repositorio, como propietario/nombre."
+            "repoShape": "No es un repositorio, como propietario/nombre.",
+            "headerShape": "No es un nombre de cabecera, como Authorization.",
+            "headerReserved": "Esta cabecera es de la conexión, así que no puede llevar un secreto.",
+            "prefixShape": "Una palabra, como Bearer, o ninguna.",
+            "hostNotAllowed": "Este entorno nunca deja que la sesión alcance este host. Permítelo antes."
         },
         "editTitle": "Editar entorno",
         "newTitle": "Nuevo entorno",
@@ -3800,10 +3814,20 @@
             "mcpHint": "Los hosts de los servidores MCP que añadiste en Conectores.",
             "variables": "Variables de entorno",
             "variablesHint": "Un NOMBRE=valor por línea, como en un archivo .env. Pon entre comillas un valor con espacios, un # o varias líneas. Quien use este entorno puede leerlas, así que guarda las claves como secretos.",
-            "secrets": "Secretos",
-            "secretsHint": "Se pasan a la sesión como variables y aquí no se vuelven a mostrar. La sesión y su agente pueden leerlos.",
+            "secrets": "Variables secretas",
+            "secretsHint": "Se pasan a la sesión como variables de entorno y aquí no se vuelven a mostrar. El agente puede leerlas: para una clave de API, un secreto de red la deja fuera de su alcance.",
             "secretName": "Nombre del secreto",
             "secretValue": "Valor",
+            "networkSecrets": "Secretos de red",
+            "networkSecretsHint": "El proxy de red de la sesión los añade a cada petición HTTPS al host, en la cabecera que indiques. El valor nunca entra en el contenedor: el agente puede llamar a la API y no puede leer la clave.",
+            "networkName": "Nombre del secreto de red",
+            "networkHost": "Host",
+            "networkHeader": "Cabecera",
+            "networkPrefix": "Prefijo",
+            "networkPrefixOther": "Otra palabra",
+            "networkValue": "Valor secreto",
+            "networkValueKeep": "Déjalo vacío para mantener el valor guardado",
+            "networkBasicHint": "Con Basic, un valor escrito como usuario:contraseña se codifica por ti.",
             "setup": "Script inicial",
             "setupSize": "{used} de {most} KB",
             "setupHint": "Bash, que se ejecuta tras clonar y antes del agente, como root en el contenedor y antes de la preparación del propio repositorio. Vuelve a ejecutarse cuando cambia. Si falla, el agente no arranca.",
@@ -3813,6 +3837,18 @@
         "secretUnsaved": "Sin guardar",
         "removeSecret": "Quitar {name}",
         "addSecret": "Añadir",
+        "networkBinding": "{host} - {header}",
+        "prefixNone": "Ninguno",
+        "prefixOther": "Otro",
+        "editNetworkSecret": "Editar {name}",
+        "removeNetworkSecret": "Quitar {name}",
+        "updateNetworkSecret": "Aplicar",
+        "addNetworkSecret": "Añadir secreto de red",
+        "cancelNetworkSecret": "Cancelar",
+        "refusal": {
+            "proxyFailed": "No se pudo iniciar con la sesión el proxy de red que necesita su entorno, así que la sesión no se inició. Vuelve a intentarlo en un momento.",
+            "secretsOnlyHere": "El entorno de esta sesión tiene secretos de red, que solo añade la propia máquina de este Polaris."
+        },
         "errors": {
             "noAccess": "No tienes acceso a Polar.",
             "viewingAs": "Estás viendo como otra persona, así que aquí no se puede cambiar nada.",
@@ -4398,7 +4434,14 @@
         }
     },
     "nativeLaunch": {
-        "notOnComputer": "Aún no en tu equipo",
-        "refusedOnComputer": "Polaris nativo aún no puede ejecutarse en tu equipo. Inicia esta tarea en un contenedor o en un servidor, o elige otro motor."
+        "notOnComputer": "Actualiza la app de ese equipo",
+        "refusedOnComputer": "Polaris nativo necesita la última versión de la app de Polaris en {name}. Instala allí su actualización y vuelve a iniciar la tarea, o elige otro motor.",
+        "notBuilt": "Polaris nativo no está disponible en este Polaris ahora mismo. Elige otro motor; los administradores pueden instalar la última actualización desde Ajustes.",
+        "ended": {
+            "download": "Tu equipo no ha podido descargar Polaris nativo de este Polaris. Comprueba que puede llegar a este Polaris y vuelve a intentarlo.",
+            "digest": "Polaris nativo no ha llegado entero a tu equipo, así que no se ha iniciado. Vuelve a intentarlo.",
+            "node": "Tu equipo no tiene Node.js para ejecutar Polaris nativo y Polaris no ha podido instalarlo allí. Vuelve a intentarlo o elige otro motor.",
+            "launch": "Polaris nativo no ha podido iniciarse en tu equipo. Vuelve a intentarlo o elige otro motor."
+        }
     }
 }

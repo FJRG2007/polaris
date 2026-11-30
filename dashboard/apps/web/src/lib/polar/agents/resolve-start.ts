@@ -9,6 +9,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { SessionUser } from "@/lib/session";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { agentOptionsFor } from "@/lib/agents/agent-readiness";
+import { computerFor } from "@/lib/computers/computer-service";
 import { engineFor, NATIVE_ENGINE, sessionEngineSchema, type EnginePlace } from "@/lib/polar/native/engine-choice";
 import {
     codePickSchema,
@@ -65,6 +66,21 @@ export function nativeModelChoice(
 
 /** Every CLI id the catalog knows, for the engine choice. */
 const KNOWN_ENGINES = core.AGENT_CLIS.map((cli) => cli.id);
+
+/**
+ * Whether the person's computer a start names runs Polaris's own agent: its
+ * desktop app announced `native-agent`. False for anything else, and when it
+ * cannot be read, which keeps the engine on its CLI there.
+ */
+async function computerRunsNative(userId: string, place: EnginePlace | null, runnerId: unknown): Promise<boolean> {
+    if (place !== "computer" || typeof runnerId !== "string" || !runnerId) return false;
+    try {
+        return (await computerFor(userId, runnerId))?.nativeAgent ?? false;
+    } catch (error) {
+        console.error("[polar] computer capabilities unreadable", error);
+        return false;
+    }
+}
 
 /** The person's stored engine; Automatic when it cannot be read, so a start
  *  never fails over a setting. */
@@ -130,6 +146,7 @@ export async function resolvedStart(
     // The person's engine, or this session's override from the composer;
     // either is honored only where it can run the pick, else Automatic.
     const override = sessionEngineSchema.safeParse(rawEngine);
+    const place = placeOf(rest.place);
     const engine = engineFor({
         source,
         fallback: resolved.cli,
@@ -137,7 +154,8 @@ export async function resolvedStart(
         override: override.success ? override.data : null,
         known: KNOWN_ENGINES,
         installed: null,
-        place: placeOf(rest.place)
+        place,
+        computerNative: await computerRunsNative(user.id, place, rest.runnerId)
     });
     if (engine === NATIVE_ENGINE) {
         return {

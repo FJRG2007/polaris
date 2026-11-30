@@ -25,7 +25,7 @@ const server = { key: "server:claude", kind: "server", engines: ["claude"] } as 
 const optionOf = (options: ReturnType<typeof engineOptions>, id: string) => options.find((option) => option.id === id);
 
 describe("engine choice switches", () => {
-    it("ships with native selectable and Automatic unchanged", () => {
+    it("ships with native selectable and Automatic unchanged until real runs are done", () => {
         expect(NATIVE_RUNTIME_READY).toBe(true);
         expect(NATIVE_SESSIONS_ENABLED).toBe(false);
     });
@@ -94,11 +94,20 @@ describe("engineOptions", () => {
 });
 
 describe("automaticEngine", () => {
-    it("is today's engine while the switch is off", () => {
+    it("is the CLI's engine while the switch is off", () => {
         for (const source of [apiKey, polar, plan, machine, server]) {
-            expect(automaticEngine(source, "opencode")).toBe("opencode");
             expect(automaticEngine(source, "opencode", false, true)).toBe("opencode");
         }
+    });
+
+    it("as shipped, is today's engine", () => {
+        for (const source of [apiKey, polar, plan, machine, server]) expect(automaticEngine(source, "opencode")).toBe("opencode");
+    });
+
+    it("switched on, sends API keys and Polar providers to native and keeps the rest", () => {
+        expect(automaticEngine(apiKey, "claude", true, true)).toBe(NATIVE_ENGINE);
+        expect(automaticEngine(polar, "opencode", true, true)).toBe(NATIVE_ENGINE);
+        for (const source of [plan, machine, server]) expect(automaticEngine(source, "claude", true, true)).toBe("claude");
     });
 
     it("stays on today's engine when switched on but the runtime is not ready", () => {
@@ -117,9 +126,15 @@ describe("automaticEngine", () => {
 describe("engineFor", () => {
     const base = { source: apiKey, fallback: "claude", known: KNOWN, installed: null } as const;
 
-    it("is exactly the fallback with no setting and no override", () => {
+    it("is exactly the fallback with no setting and no override while the switch is off", () => {
+        expect(engineFor({ ...base, setting: null, override: null, enabled: false })).toBe("claude");
+        expect(engineFor({ ...base, setting: AUTO_ENGINE, override: AUTO_ENGINE, enabled: false })).toBe("claude");
+    });
+
+    it("is exactly the fallback as shipped, and native for an API key once switched on", () => {
         expect(engineFor({ ...base, setting: null, override: null })).toBe("claude");
-        expect(engineFor({ ...base, setting: AUTO_ENGINE, override: AUTO_ENGINE })).toBe("claude");
+        expect(engineFor({ ...base, setting: null, override: null, enabled: true })).toBe(NATIVE_ENGINE);
+        expect(engineFor({ ...base, setting: AUTO_ENGINE, override: AUTO_ENGINE, enabled: true })).toBe(NATIVE_ENGINE);
     });
 
     it("ignores an explicit native pick while the runtime is not ready", () => {
@@ -132,10 +147,15 @@ describe("engineFor", () => {
         expect(engineFor({ ...base, setting: null, override: NATIVE_ENGINE })).toBe(NATIVE_ENGINE);
     });
 
-    it("keeps a computer on its CLI, whether native was asked for or Automatic would pick it", () => {
+    it("keeps a computer whose app predates it on its CLI, whether native was asked for or Automatic would pick it", () => {
         expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, place: "computer" })).toBe("claude");
         expect(engineFor({ ...base, setting: null, override: null, enabled: true, place: "computer" })).toBe("claude");
         expect(engineFor({ ...base, setting: null, override: null, enabled: true, place: "local" })).toBe(NATIVE_ENGINE);
+    });
+
+    it("runs native on a computer whose app announces it", () => {
+        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, place: "computer", computerNative: true })).toBe(NATIVE_ENGINE);
+        expect(engineFor({ ...base, setting: null, override: null, enabled: true, place: "computer", computerNative: true })).toBe(NATIVE_ENGINE);
     });
 
     it("takes the override over the setting, and the setting over Automatic", () => {
@@ -145,9 +165,12 @@ describe("engineFor", () => {
     });
 
     it("falls back to Automatic when the stored choice no longer fits the pick", () => {
+        expect(engineFor({ ...base, setting: "codex", override: null, enabled: false })).toBe("claude");
+        expect(engineFor({ ...base, setting: "unknown-cli", override: "gemini", enabled: false })).toBe("claude");
+        expect(engineFor({ ...base, installed: new Set(["claude"]), setting: "opencode", override: null, enabled: false })).toBe("claude");
+        // Automatic as shipped, and switched on.
         expect(engineFor({ ...base, setting: "codex", override: null })).toBe("claude");
-        expect(engineFor({ ...base, setting: "unknown-cli", override: "gemini" })).toBe("claude");
-        expect(engineFor({ ...base, installed: new Set(["claude"]), setting: "opencode", override: null })).toBe("claude");
+        expect(engineFor({ ...base, setting: "codex", override: null, enabled: true })).toBe(NATIVE_ENGINE);
     });
 
     it("never lets a subscription leave its vendor's tool", () => {

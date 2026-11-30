@@ -120,6 +120,19 @@ pub struct ServiceSpec {
     /// `nvidia` driver. Absent is no card.
     #[serde(default)]
     pub gpus: Option<GpuCount>,
+    /// AMD and Intel cards handed to the container, as the host's device nodes:
+    /// `/dev/dri` (or one of its render nodes) for Vulkan, plus `/dev/kfd` for
+    /// ROCm. Nothing else - see `valid_device` - so a spec can never reach a
+    /// disk, the host's memory, or any other node under `/dev`.
+    #[serde(default)]
+    pub devices: Vec<String>,
+    /// Supplementary groups the container's process joins, by number: the
+    /// host's `render`/`video` group that owns the nodes above, which a non-root
+    /// process inside needs to open them. A name would be looked up in the
+    /// image's own `/etc/group`, where `render` usually does not exist. Only
+    /// beside `devices`, never group 0.
+    #[serde(default)]
+    pub group_add: Vec<u32>,
 }
 
 /// How many NVIDIA cards a container asks for.
@@ -138,6 +151,27 @@ pub enum GpuAll {
 
 /// The most cards one container may ask for by count.
 const MAX_GPU_COUNT: u32 = 64;
+
+/// The most device nodes, and supplementary groups, one container may be given.
+const MAX_DEVICES: usize = 16;
+const MAX_GROUPS: usize = 8;
+
+/// Whether `path` is a device node a container may be handed: the DRM directory
+/// as a whole, one of its render nodes (`renderD128`-`renderD255`, which carry
+/// compute and nothing that drives a display), or the ROCm compute node. An
+/// exact match on fixed shapes, so no `..`, no symlinked name and no other node
+/// under `/dev` gets through.
+pub fn valid_device(path: &str) -> bool {
+    if path == "/dev/dri" || path == "/dev/kfd" {
+        return true;
+    }
+    let Some(number) = path.strip_prefix("/dev/dri/renderD") else {
+        return false;
+    };
+    number.len() == 3
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && matches!(number.parse::<u16>(), Ok(128..=255))
+}
 
 /// The range a CPU limit may take, in cores.
 const CPU_LIMIT_RANGE: std::ops::RangeInclusive<f64> = 0.05..=256.0;
@@ -367,6 +401,7 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                 ));
             }
         }
+        validate_devices(service)?;
         if let Some(memory) = service.memory_mb {
             if !MEMORY_LIMIT_RANGE.contains(&memory) {
                 return Err(format!(
@@ -392,6 +427,44 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
         .any(|vol| spec.volumes.contains(vol))
     {
         return Err("a volume cannot be both owned and external".into());
+    }
+    Ok(())
+}
+
+/// The device nodes and groups of one service: only the allow-listed nodes, each
+/// once, and groups only beside them.
+fn validate_devices(service: &ServiceSpec) -> Result<(), String> {
+    if service.devices.len() > MAX_DEVICES {
+        return Err(format!("too many devices for {}", service.name));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for device in &service.devices {
+        if !valid_device(device) {
+            return Err(format!(
+                "device for {} must be /dev/dri, a render node under it, or /dev/kfd",
+                service.name
+            ));
+        }
+        if !seen.insert(device.as_str()) {
+            return Err(format!("duplicate device for {}: {device}", service.name));
+        }
+    }
+    if !service.group_add.is_empty() && service.devices.is_empty() {
+        return Err(format!(
+            "groups for {} are only given beside a device",
+            service.name
+        ));
+    }
+    if service.group_add.len() > MAX_GROUPS {
+        return Err(format!("too many groups for {}", service.name));
+    }
+    for group in &service.group_add {
+        if *group == 0 || *group > 65_535 {
+            return Err(format!(
+                "group for {} must be between 1 and 65535",
+                service.name
+            ));
+        }
     }
     Ok(())
 }
@@ -608,6 +681,24 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
             out.push_str("    extra_hosts:\n");
             for entry in &service.extra_hosts {
                 out.push_str(&format!("      - {}\n", yaml_quote(entry)));
+            }
+        }
+        // The node keeps its own path inside the container, where the Vulkan
+        // and ROCm loaders look for it. The same lines as the dashboard's
+        // renderer for remote servers (`packages/deploy/src/compose-spec.ts`).
+        if !service.devices.is_empty() {
+            out.push_str("    devices:\n");
+            for device in &service.devices {
+                out.push_str(&format!(
+                    "      - {}\n",
+                    yaml_quote(&format!("{device}:{device}"))
+                ));
+            }
+        }
+        if !service.group_add.is_empty() {
+            out.push_str("    group_add:\n");
+            for group in &service.group_add {
+                out.push_str(&format!("      - \"{group}\"\n"));
             }
         }
         if !service.depends_on.is_empty() {
@@ -1833,6 +1924,92 @@ mod tests {
             r#"{"project":"p","services":[{"name":"web","image":"nginx","gpus":"some"}]}"#,
         );
         assert!(bad.is_err());
+    }
+
+    #[test]
+    fn only_the_gpu_device_nodes_are_accepted() {
+        for good in [
+            "/dev/dri",
+            "/dev/kfd",
+            "/dev/dri/renderD128",
+            "/dev/dri/renderD129",
+            "/dev/dri/renderD255",
+        ] {
+            assert!(valid_device(good), "{good}");
+        }
+        for bad in [
+            "",
+            "/dev",
+            "/dev/",
+            "/dev/dri/",
+            "/dev/dri/card0",
+            "/dev/dri/by-path",
+            "/dev/dri/renderD127",
+            "/dev/dri/renderD256",
+            "/dev/dri/renderD0128",
+            "/dev/dri/renderD12",
+            "/dev/dri/renderD+28",
+            "/dev/dri/../sda",
+            "/dev/dri/renderD128/..",
+            "/dev/dri/../../etc/passwd",
+            "/dev/kfd/",
+            "/dev/kfd/../mem",
+            "/dev/sda",
+            "/dev/mem",
+            "/dev/nvidiactl",
+            "/dev/fuse",
+            "/var/run/docker.sock",
+            "dev/dri",
+            "/dev/dri:/dev/sda",
+            "/dev/dri\n",
+            "/DEV/DRI",
+            " /dev/dri",
+        ] {
+            assert!(!valid_device(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_device_request_is_validated_and_rendered_with_its_groups() {
+        let config = test_config();
+        let ok = spec(
+            r#"{"project":"p","services":[{"name":"llama","image":"ghcr.io/ggml-org/llama.cpp:server-rocm-b12352","devices":["/dev/kfd","/dev/dri"],"groupAdd":[44,992]}]}"#,
+        );
+        assert!(validate_spec(&ok, &config).is_ok());
+        let rendered = render_compose(&ok, &config);
+        assert!(rendered.contains(
+            "    devices:\n      - \"/dev/kfd:/dev/kfd\"\n      - \"/dev/dri:/dev/dri\"\n    group_add:\n      - \"44\"\n      - \"992\"\n"
+        ));
+        // Not a device request in any other sense: no reservation is written.
+        assert!(!rendered.contains("deploy:"));
+
+        let none = spec(r#"{"project":"p","services":[{"name":"web","image":"nginx"}]}"#);
+        let rendered = render_compose(&none, &config);
+        assert!(!rendered.contains("devices:"));
+        assert!(!rendered.contains("group_add:"));
+
+        for bad in [
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/sda"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri/../mem"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri","/dev/dri"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","groupAdd":[44]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":[0]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":[70000]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri","/dev/kfd","/dev/dri/renderD128","/dev/dri/renderD129","/dev/dri/renderD130","/dev/dri/renderD131","/dev/dri/renderD132","/dev/dri/renderD133","/dev/dri/renderD134","/dev/dri/renderD135","/dev/dri/renderD136","/dev/dri/renderD137","/dev/dri/renderD138","/dev/dri/renderD139","/dev/dri/renderD140","/dev/dri/renderD141","/dev/dri/renderD142"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":[1,2,3,4,5,6,7,8,9]}]}"#,
+        ] {
+            assert!(validate_spec(&spec(bad), &config).is_err(), "{bad}");
+        }
+        // A group is a number: a name would be looked up in the image, and a
+        // negative or a string does not parse at all.
+        for bad in [
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":["render"]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":["/dev/dri"],"groupAdd":[-1]}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","devices":"/dev/dri"}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","device":["/dev/dri"]}]}"#,
+        ] {
+            assert!(serde_json::from_str::<DeploySpec>(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

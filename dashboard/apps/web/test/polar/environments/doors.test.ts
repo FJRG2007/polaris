@@ -34,6 +34,7 @@ vi.mock("@/lib/agents/environments/store", async (original) => ({
             allowMcpServers: true,
             variables: "",
             secretNames: ["API_TOKEN"],
+            networkSecrets: [{ name: "Stripe", host: "api.stripe.com", header: "Authorization", prefix: "Bearer" }],
             setupScript: "",
             repositories: [],
             isDefault: false,

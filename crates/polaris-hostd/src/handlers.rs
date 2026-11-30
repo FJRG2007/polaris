@@ -82,6 +82,11 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // being retried after N failures. A dashboard newer than this daemon
         // sends plain `on-failure`, retried without a count, until it updates.
         "countedRestart": true,
+        // Takes `devices` (`/dev/dri`, its render nodes, `/dev/kfd`) and
+        // `groupAdd` on a service, so llama.cpp's Vulkan and ROCm builds reach
+        // an AMD or Intel card. A dashboard newer than this daemon runs such a
+        // model on the processor until it updates.
+        "gpuDevices": true,
         // Passes a Dockerfile build its target stage and ARG values
         // (`X-Polaris-Target`, `X-Polaris-Build-Args`). An older daemon ignores
         // both headers, so a dashboard refuses such a build there instead.
@@ -2439,6 +2444,7 @@ mod tests {
         assert!(caps["sealedNetworks"].is_boolean());
         assert!(caps["privateNames"].is_boolean());
         assert_eq!(caps["countedRestart"], true);
+        assert_eq!(caps["gpuDevices"], true);
         assert_eq!(caps["buildOptions"], true);
     }
 }

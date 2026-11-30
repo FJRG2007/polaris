@@ -82,7 +82,7 @@ const createTool: McpTool<z.infer<typeof describedInput>> = {
     title: "Create a Code environment",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Create an environment sessions can start in. networkAccess is none, limited (allowedHosts, exact host names, plus package registries when allowPackageManagers) or unrestricted. variables is .env text; secrets.set holds secret values by name. scope organization needs agents.environments.",
+        "Create an environment sessions can start in. networkAccess is none, limited (allowedHosts, exact host names, plus package registries when allowPackageManagers) or unrestricted. variables is .env text; secrets.set holds secret values by name, which the agent can read. networkSecrets.set holds { name, host, header (default Authorization), prefix (default Bearer, empty for none), value }: the session's proxy adds the header to HTTPS requests to that host and the agent never sees the value. scope organization needs agents.environments.",
     input: describedInput,
     category: "development",
     scope: "agents.manage",
@@ -104,7 +104,7 @@ const updateTool: McpTool<z.infer<typeof updateInput>> = {
     title: "Change a Code environment",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Replace an environment's settings with the ones given (read it first and send it back changed). Secrets are changes: secrets.set to add or replace, secrets.remove to drop. Sessions take it the next time they start.",
+        "Replace an environment's settings with the ones given (read it first and send it back changed). Secrets are changes: secrets.set to add or replace, secrets.remove to drop; networkSecrets the same, by name, a value left out keeping the stored one. Sessions take it the next time they start.",
     input: updateInput,
     category: "development",
     scope: "agents.manage",

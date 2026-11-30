@@ -65,7 +65,7 @@ import {
     type TaskInput,
     type ToolOutput
 } from "@/lib/polar/native/tools";
-import { BUILT_IN_TYPES, type AgentJob, type SubagentType } from "@/lib/polar/native/agent-tool";
+import { BUILT_IN_TYPES, messageForAgent, type AgentJob, type SubagentType } from "@/lib/polar/native/agent-tool";
 import { createWorktree, removeWorktree, worktreeName, worktreeWork } from "@/lib/polar/native/worktree";
 import { deferredTools, toolSearchTool } from "@/lib/polar/native/tool-search";
 import {
@@ -91,6 +91,13 @@ import {
 } from "@/lib/polar/subagents/sizing";
 
 /** At most `size` holders at once; the rest wait their turn in order. */
+/** A job's unread messages as one text for its next step, emptied; null
+ *  when none waits. */
+export function takeInbox(job: Pick<AgentJob, "inbox">): string | null {
+    const waiting = job.inbox?.splice(0) ?? [];
+    return waiting.length ? waiting.map(messageForAgent).join("\n\n") : null;
+}
+
 export class Semaphore {
     private active = 0;
     private readonly waiting: (() => void)[] = [];
@@ -193,7 +200,14 @@ export interface NativeSessionOptions {
     readonly compactAtChars?: number;
     readonly maxOutputTokens?: number;
     /** For a subagent: its tools, its sidechain transcript, no further Task. */
-    readonly child?: { readonly tools: readonly NativeTool<never>[]; readonly agentId: string; readonly agentType?: string };
+    readonly child?: {
+        readonly tools: readonly NativeTool<never>[];
+        readonly agentId: string;
+        readonly agentType?: string;
+        /** The messages its parent sent it (SendMessage) since the last
+         *  look, as one text, or null: read before each model call. */
+        readonly inbox?: () => string | null;
+    };
     /** The person's custom tools (`custom-tools.ts`), beside the built-in ones. */
     readonly customTools?: readonly NativeTool<never>[];
     /** The person's size guideline; null or absent is the default. */
@@ -669,7 +683,9 @@ export class NativeSession {
                     await this.compact(signal, "auto");
                     this.turnStart = 0;
                 }
-                const events = [this.pendingEvents, drainMonitors(this.state), drainShells(this.state), this.drainAgents()].filter(Boolean).join("\n\n");
+                const events = [this.pendingEvents, this.options.child?.inbox?.() ?? null, drainMonitors(this.state), drainShells(this.state), this.drainAgents()]
+                    .filter(Boolean)
+                    .join("\n\n");
                 this.pendingEvents = null;
                 if (events) this.messages.push({ role: "user", content: events });
                 steps++;
@@ -712,6 +728,13 @@ export class NativeSession {
                 if (calls.length === 0) {
                     // A watch still armed wakes the turn with its next event.
                     if (await this.awaitMonitor(signal)) continue;
+                    // A message the parent sent while this step ran keeps the
+                    // turn going: the next step reads it first.
+                    const mail = this.options.child?.inbox?.() ?? null;
+                    if (mail) {
+                        this.pendingEvents = mail;
+                        continue;
+                    }
                     // Stop hooks may keep the turn going, their reason the next instruction.
                     if (stopBlocks >= STOP_BLOCK_CAP) break;
                     const stopping = await this.userHook(
@@ -925,7 +948,12 @@ export class NativeSession {
                 ...(this.options.web ? { web: this.options.web } : {}),
                 ask: (system: string, prompt: string, inner: AbortSignal) => this.ask(system, prompt, inner),
                 deferred: { tools: this.deferred() },
-                ...(this.options.child ? {} : { subagent: (task: TaskInput, inner: AbortSignal) => this.subagent(task, inner) })
+                ...(this.options.child
+                    ? {}
+                    : {
+                          subagent: (task: TaskInput, inner: AbortSignal) => this.subagent(task, inner),
+                          message: (to: string, text: string) => this.messageSubagent(to, text)
+                      })
             });
         } catch (error) {
             if (signal.aborted) throw error;
@@ -1025,6 +1053,7 @@ export class NativeSession {
             } finally {
                 release();
                 job.running = false;
+                this.readLateMail(job);
             }
         };
         if (job.background) {
@@ -1041,7 +1070,7 @@ export class NativeSession {
         const job = this.state.agents.get(task.resume!);
         const child = job?.session as NativeSession | undefined;
         if (!job || !child) return `No agent with ID ${task.resume} to resume.`;
-        if (job.running) return `The agent ${job.id} is still running; wait for its report before resuming it.`;
+        if (job.running) return `The agent ${job.id} is still running; send it a message with SendMessage, or wait for its report before resuming it.`;
         job.running = true;
         job.reported = false;
         try {
@@ -1050,7 +1079,66 @@ export class NativeSession {
             return `${job.result}\n\nagentId: ${job.id}`;
         } finally {
             job.running = false;
+            this.readLateMail(job);
         }
+    }
+
+    /**
+     * SendMessage: a message for a subagent this session started. One still
+     * running reads it before its next model call; one that finished
+     * resumes in the background with it, as Claude Code's does, and reports
+     * through the usual notification.
+     */
+    private messageSubagent(to: string, text: string): ToolOutput {
+        const job = this.state.agents.get(to);
+        if (!job) {
+            const ids = [...this.state.agents.values()].map((entry) => `${entry.id} (${entry.description})`);
+            return { text: `No agent with ID ${to}.${ids.length ? ` Agents of this session: ${ids.join(", ")}.` : " This session has started no agents."}`, isError: true };
+        }
+        if (job.running) {
+            (job.inbox ??= []).push(text);
+            return { text: `Message sent to ${job.id} (${job.description}). It reads it before its next step; its report reaches you as before.` };
+        }
+        if (!(job.session instanceof NativeSession)) {
+            return { text: `The agent ${job.id} stopped before it started, so it cannot take messages. Start a new one with Agent.`, isError: true };
+        }
+        (job.inbox ??= []).push(text);
+        this.continueInBackground(job, job.session);
+        return {
+            text: `The agent ${job.id} (${job.description}) had finished; it resumed in the background with your message. You will be notified with its report when it completes; do not poll it.`
+        };
+    }
+
+    /** Messages that reached a job after its last step looked, which its
+     *  ended turn never read: it goes on in the background with them. */
+    private readLateMail(job: AgentJob): void {
+        if (job.running || !job.inbox?.length || !(job.session instanceof NativeSession)) return;
+        this.continueInBackground(job, job.session);
+    }
+
+    /** Runs a finished subagent's waiting messages as turns of its own, in
+     *  the background, under the session's limit on agents at once. */
+    private continueInBackground(job: AgentJob, child: NativeSession): void {
+        job.running = true;
+        job.reported = false;
+        job.background = true;
+        job.controller = new AbortController();
+        const signal = job.controller.signal;
+        void (async () => {
+            let release: (() => void) | null = null;
+            try {
+                release = await this.agentSlots.acquire(signal);
+                for (let mail = takeInbox(job); mail && !signal.aborted; mail = takeInbox(job)) {
+                    const result = await child.turn(mail, signal);
+                    job.result = result.interrupted ? "The agent stopped: Stopped with TaskStop." : result.text || "The subagent finished without a report.";
+                }
+            } catch (error) {
+                job.result = `The agent stopped: ${(error as Error).message}`;
+            } finally {
+                release?.();
+                job.running = false;
+            }
+        })();
     }
 
     private async runSubagent(task: TaskInput, job: AgentJob, signal: AbortSignal): Promise<string> {
@@ -1076,7 +1164,12 @@ export class NativeSession {
             mode: this.state.mode,
             ...(custom?.maxTurns ? { maxSteps: custom.maxTurns } : {}),
             agentPrompt: custom?.prompt || builtIn?.prompt || "",
-            child: { tools: subagentTools(agentType, this.state.subagentTypes, this.options.customTools ?? []), agentId, agentType }
+            child: {
+                tools: subagentTools(agentType, this.state.subagentTypes, this.options.customTools ?? []),
+                agentId,
+                agentType,
+                inbox: () => takeInbox(job)
+            }
         });
         child.state.cwd = cwd;
         child.state.dirs.push(...this.state.dirs.filter((dir) => !child.state.dirs.includes(dir)));

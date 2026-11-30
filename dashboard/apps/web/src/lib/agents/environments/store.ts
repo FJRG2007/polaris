@@ -5,10 +5,12 @@
  * an administrator or a holder of `agents.environments` may change.
  *
  * Secrets are one envelope sealed with the master key (`encryptCredentials`,
- * the helper every stored credential in Polaris uses). Nothing here returns a
- * secret's value to a caller: views carry the names only, and the values are
- * opened in exactly one place, `environmentForBoot`, which hands them to the
- * session's container and to nothing else.
+ * the helper every stored credential in Polaris uses), and network secrets
+ * another, beside the hosts and headers they are bound to. Nothing here
+ * returns a secret's value to a caller: views carry the names (and a network
+ * secret's host and header) only, and the values are opened in exactly one
+ * place, `environmentForBoot` - variable secrets for the session's container,
+ * network secrets for its egress proxy and nothing else.
  *
  * Server-only.
  */
@@ -37,6 +39,8 @@ export interface EnvironmentView {
     /** The variables as `.env` text. */
     readonly variables: string;
     readonly secretNames: string[];
+    /** Network secrets: name, host, header and prefix. Never the value. */
+    readonly networkSecrets: schema.NetworkSecretMeta[];
     readonly setupScript: string;
     readonly repositories: string[];
     /** Whether this is the person's default. */
@@ -67,6 +71,7 @@ const VIEW_SELECT = {
     allowMcpServers: true,
     variables: true,
     secretNames: true,
+    networkSecrets: true,
     setupScript: true,
     repositories: true,
     updatedAt: true
@@ -97,6 +102,18 @@ export function variablesOf(value: unknown): Record<string, string> {
     );
 }
 
+/** Network secrets' descriptions as stored: only well-formed entries, which is
+ *  all that is ever written. Never a value - those are sealed apart. */
+export function networkMetaOf(value: unknown): schema.NetworkSecretMeta[] {
+    if (!Array.isArray(value)) return [];
+    return value.flatMap((entry: unknown) => {
+        if (!entry || typeof entry !== "object") return [];
+        const { name, host, header, prefix } = entry as Record<string, unknown>;
+        if (typeof name !== "string" || typeof host !== "string" || typeof header !== "string") return [];
+        return [{ name, host, header, prefix: typeof prefix === "string" ? prefix : "" }];
+    });
+}
+
 function canEdit(actor: EnvironmentActor, row: { ownerId: string | null; scope: string }): boolean {
     return row.scope === "organization" ? row.ownerId === null && actor.manageOrganization : row.ownerId === actor.userId;
 }
@@ -113,6 +130,7 @@ function viewOf(actor: EnvironmentActor, row: ViewRow, defaultId: string | null)
         allowMcpServers: row.allowMcpServers,
         variables: schema.formatEnvText(variablesOf(row.variables)),
         secretNames: row.secretNames,
+        networkSecrets: networkMetaOf(row.networkSecrets),
         setupScript: row.setupScript,
         repositories: row.repositories,
         isDefault: row.id === defaultId,
@@ -139,6 +157,33 @@ function sealSecrets(secrets: Record<string, string>) {
         secretsKeyId: blob.keyId,
         secretNames: Object.keys(secrets).sort()
     };
+}
+
+/** Network secrets sealed in their own envelope, their descriptions beside it. */
+function sealNetworkSecrets(meta: readonly schema.NetworkSecretMeta[], values: Record<string, string>) {
+    const described = meta.map((entry) => ({ name: entry.name, host: entry.host, header: entry.header, prefix: entry.prefix }));
+    if (described.length === 0)
+        return { networkSecrets: [], encryptedNetworkSecrets: null, networkSecretsNonce: null, networkSecretsKeyId: null };
+    const blob = encryptCredentials(values, loadEnv().POLARIS_MASTER_KEY);
+    return {
+        networkSecrets: described,
+        encryptedNetworkSecrets: new Uint8Array(blob.ciphertext),
+        networkSecretsNonce: new Uint8Array(blob.nonce),
+        networkSecretsKeyId: blob.keyId
+    };
+}
+
+/** The stored network secrets' values by name, opened; null when they cannot be. */
+export function openNetworkSecrets(row: {
+    encryptedNetworkSecrets: Uint8Array | null;
+    networkSecretsNonce: Uint8Array | null;
+    networkSecretsKeyId: string | null;
+}): Record<string, string> | null {
+    return openSecrets({
+        encryptedSecrets: row.encryptedNetworkSecrets,
+        secretsNonce: row.networkSecretsNonce,
+        secretsKeyId: row.networkSecretsKeyId
+    });
 }
 
 /**
@@ -194,7 +239,15 @@ export async function getEnvironment(actor: EnvironmentActor, id: string): Promi
 }
 
 /** A row the actor may change, with its sealed secrets, or the reason not. */
-const SEALED_SELECT = { ...VIEW_SELECT, encryptedSecrets: true, secretsNonce: true, secretsKeyId: true } as const;
+const SEALED_SELECT = {
+    ...VIEW_SELECT,
+    encryptedSecrets: true,
+    secretsNonce: true,
+    secretsKeyId: true,
+    encryptedNetworkSecrets: true,
+    networkSecretsNonce: true,
+    networkSecretsKeyId: true
+} as const;
 type SealedRow = Prisma.AgentEnvironmentGetPayload<{ select: typeof SEALED_SELECT }>;
 
 async function editable(
@@ -252,6 +305,10 @@ export async function createEnvironment(
     if (!secrets) return { problem: "issues", issues: [{ field: "secrets", problem: "tooMany" }] };
     const clashes = clashIssues(value.variables, secrets);
     if (clashes.length > 0) return { problem: "issues", issues: clashes };
+    const network = schema.mergeNetworkSecrets({ meta: [], values: {} }, value.networkSecretChanges);
+    if ("issues" in network) return { problem: "issues", issues: network.issues };
+    const networkIssues = schema.networkSecretsIssues(network.meta, value);
+    if (networkIssues.length > 0) return { problem: "issues", issues: networkIssues };
     const count = await prisma.agentEnvironment.count({
         where: value.scope === "organization" ? { scope: "organization", ownerId: null } : { ownerId: actor.userId }
     });
@@ -272,7 +329,8 @@ export async function createEnvironment(
                 variables: value.variables,
                 setupScript: value.setupScript,
                 repositories: value.repositories,
-                ...sealSecrets(secrets)
+                ...sealSecrets(secrets),
+                ...sealNetworkSecrets(network.meta, network.values)
             },
             select: VIEW_SELECT
         });
@@ -314,6 +372,23 @@ export async function updateEnvironment(
     }
     const clashes = clashIssues(value.variables, Object.fromEntries(names.map((name) => [name, ""])));
     if (clashes.length > 0) return { problem: "issues", issues: clashes };
+    // Network secrets: opened only when they change, and checked whole either
+    // way - a narrower network can leave a stored one bound to a host the
+    // session no longer reaches, which is refused rather than kept unused.
+    const changesNetwork =
+        value.networkSecretChanges.set.length > 0 || value.networkSecretChanges.remove.length > 0;
+    let networkSealed: ReturnType<typeof sealNetworkSecrets> | null = null;
+    let networkMeta = networkMetaOf(row.networkSecrets);
+    if (changesNetwork) {
+        const stored = openNetworkSecrets(row);
+        if (stored === null) return { problem: "secretsUnreadable" };
+        const merged = schema.mergeNetworkSecrets({ meta: networkMeta, values: stored }, value.networkSecretChanges);
+        if ("issues" in merged) return { problem: "issues", issues: merged.issues };
+        networkSealed = sealNetworkSecrets(merged.meta, merged.values);
+        networkMeta = merged.meta;
+    }
+    const networkIssues = schema.networkSecretsIssues(networkMeta, value);
+    if (networkIssues.length > 0) return { problem: "issues", issues: networkIssues };
     if (value.name.toLowerCase() !== row.name.toLowerCase() && (await nameTaken(actor, scope, value.name, id)))
         return { problem: "nameTaken" };
     try {
@@ -329,7 +404,8 @@ export async function updateEnvironment(
                 variables: value.variables,
                 setupScript: value.setupScript,
                 repositories: value.repositories,
-                ...(sealed ?? {})
+                ...(sealed ?? {}),
+                ...(networkSealed ?? {})
             },
             select: VIEW_SELECT
         });
@@ -379,7 +455,7 @@ export async function duplicateEnvironment(
 ): Promise<{ view: EnvironmentView } | StoreRefusal> {
     const row = await prisma.agentEnvironment.findFirst({
         where: { id, ...visibleTo(actor.userId) },
-        select: { ...VIEW_SELECT, encryptedSecrets: true, secretsNonce: true, secretsKeyId: true }
+        select: SEALED_SELECT
     });
     if (!row) return { problem: "notFound" };
     const scope: schema.EnvironmentScope = row.scope === "organization" && actor.manageOrganization ? "organization" : "personal";
@@ -393,6 +469,9 @@ export async function duplicateEnvironment(
         return { problem: "tooMany" };
     const secrets = mayCarrySecrets ? openSecrets(row) : {};
     if (secrets === null) return { problem: "secretsUnreadable" };
+    const networkValues = mayCarrySecrets ? openNetworkSecrets(row) : {};
+    if (networkValues === null) return { problem: "secretsUnreadable" };
+    const networkMeta = mayCarrySecrets ? networkMetaOf(row.networkSecrets).filter((entry) => entry.name in networkValues) : [];
     try {
         const created = await prisma.agentEnvironment.create({
             data: {
@@ -407,7 +486,8 @@ export async function duplicateEnvironment(
                 variables: variablesOf(row.variables),
                 setupScript: row.setupScript,
                 repositories: row.repositories,
-                ...sealSecrets(secrets)
+                ...sealSecrets(secrets),
+                ...sealNetworkSecrets(networkMeta, networkValues)
             },
             select: VIEW_SELECT
         });
@@ -526,6 +606,8 @@ export interface BootEnvironment {
     readonly allowMcpServers: boolean;
     readonly variables: Readonly<Record<string, string>>;
     readonly secrets: Readonly<Record<string, string>>;
+    /** Network secrets with their values, for the egress proxy alone. */
+    readonly networkSecrets: readonly (schema.NetworkSecretMeta & { readonly value: string })[];
     readonly setupScript: string;
     /** The owner's MCP server addresses, read only when they can matter. */
     readonly mcpUrls: readonly string[];
@@ -566,6 +648,10 @@ export async function environmentForBoot(sessionId: string, ownerId: string | nu
                     encryptedSecrets: true,
                     secretsNonce: true,
                     secretsKeyId: true,
+                    networkSecrets: true,
+                    encryptedNetworkSecrets: true,
+                    networkSecretsNonce: true,
+                    networkSecretsKeyId: true,
                     setupScript: true
                 }
             }
@@ -583,7 +669,8 @@ export async function environmentForBoot(sessionId: string, ownerId: string | nu
         throw new EnvironmentRefusal("This session's environment is not one its owner may use any more. Pick another one for it.");
     }
     const secrets = openSecrets(environment);
-    if (secrets === null) {
+    const networkValues = openNetworkSecrets(environment);
+    if (secrets === null || networkValues === null) {
         // i18n-ignore as above
         throw new EnvironmentRefusal(`The secrets of the environment "${environment.name}" could not be opened, so the session was not started. Enter them again in Polar settings > Environments.`);
     }
@@ -607,6 +694,9 @@ export async function environmentForBoot(sessionId: string, ownerId: string | nu
         allowMcpServers: environment.allowMcpServers,
         variables: variablesOf(environment.variables),
         secrets,
+        networkSecrets: networkMetaOf(environment.networkSecrets).flatMap((entry) =>
+            networkValues[entry.name] !== undefined ? [{ ...entry, value: networkValues[entry.name]! }] : []
+        ),
         setupScript: environment.setupScript,
         mcpUrls
     };

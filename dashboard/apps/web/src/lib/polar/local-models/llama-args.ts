@@ -28,27 +28,124 @@ export const LLAMA_BUILD = "b12352";
 export const LLAMA_IMAGE_REPO = "ghcr.io/ggml-org/llama.cpp";
 
 /**
- * The image variants Polaris starts. CUDA where the machine's NVIDIA cards can
- * be handed to a container (the same check a GPU app passes); the CPU build
- * everywhere else. The Vulkan build exists, but a container reaches an AMD or
- * Intel card only through `/dev/dri`, which no container Polaris starts is
- * given - so such a server runs the CPU build, and the screen says why.
+ * The image variants Polaris starts, each the pinned build's own published tag:
+ *
+ * - `cuda` where the machine's NVIDIA cards can be handed to a container (the
+ *   same check a GPU app passes);
+ * - `rocm` for an AMD card ROCm was compiled for (`ROCM_TARGETS`), on an x86
+ *   machine whose kernel exposes `/dev/kfd` - the faster of the two there;
+ * - `vulkan` for every other AMD card and every Intel one, through `/dev/dri`
+ *   (Mesa's RADV and ANV are in the image);
+ * - `cpu` everywhere else.
+ *
+ * Each was checked against the registry for `LLAMA_BUILD` (ghcr.io answers its
+ * manifest): `server-rocm` is built for amd64 only, the others for arm64 too.
  */
-export type LlamaVariant = "cpu" | "cuda";
+export type LlamaVariant = "cpu" | "cuda" | "vulkan" | "rocm";
+
+const VARIANT_TAG: Record<LlamaVariant, string> = {
+    cpu: "server",
+    cuda: "server-cuda",
+    vulkan: "server-vulkan",
+    rocm: "server-rocm"
+};
+
+/**
+ * The ROCm targets the pinned build's `server-rocm` image was compiled for:
+ * `ROCM_DOCKER_ARCH` in `.devops/rocm.Dockerfile` at `LLAMA_BUILD`. A card
+ * outside it loads nothing on ROCm, so it runs on Vulkan instead.
+ */
+export const ROCM_TARGETS: readonly string[] = ["gfx908", "gfx90a", "gfx942", "gfx1030", "gfx1100", "gfx1101", "gfx1102", "gfx1150", "gfx1151", "gfx1200", "gfx1201"];
 
 /** The image of one variant, pinned. Pure. */
 export function llamaImage(variant: LlamaVariant): string {
-    return `${LLAMA_IMAGE_REPO}:${variant === "cuda" ? "server-cuda" : "server"}-${LLAMA_BUILD}`;
+    return `${LLAMA_IMAGE_REPO}:${VARIANT_TAG[variant]}-${LLAMA_BUILD}`;
 }
 
-/** The variant a server runs and, when its card is left unused, why. Pure. */
+/** The variant an image is, from its tag; the CPU build for anything else. Pure. */
+export function variantOfImage(image: string): LlamaVariant {
+    const tag = image.startsWith(`${LLAMA_IMAGE_REPO}:`) ? image.slice(LLAMA_IMAGE_REPO.length + 1) : "";
+    const found = (Object.keys(VARIANT_TAG) as LlamaVariant[]).find((variant) => variant !== "cpu" && tag.startsWith(`${VARIANT_TAG[variant]}-`));
+    return found ?? "cpu";
+}
+
+/** What a machine's AMD and Intel cards allow, as `lib/gpu/drm.ts` read them. */
+export interface DriAccess {
+    /** Cards with a driver and a render node: what `/dev/dri` hands over. */
+    readonly cards: readonly { readonly vendor: "amd" | "intel"; readonly renderGid: number | null }[];
+    /** `/dev/kfd` exists. */
+    readonly kfd: boolean;
+    /** The AMD cards' ROCm targets. */
+    readonly gfxTargets: readonly string[];
+    /** `uname -m`. */
+    readonly arch: string | null;
+    /** The machine's container engine takes device nodes: plain compose, and a host daemon that says so. */
+    readonly devicesAllowed: boolean;
+}
+
+export interface LlamaPlacement {
+    readonly variant: LlamaVariant;
+    /** Set when a card is there and llama.cpp cannot have it. */
+    readonly note: "card-unused" | null;
+    /** The device nodes the container is handed (`/dev/dri`, `/dev/kfd`). */
+    readonly devices: readonly string[];
+    /** The host groups that own them, where known. */
+    readonly groupAdd: readonly number[];
+}
+
+/** Whether ROCm suits this machine: x86, `/dev/kfd`, and every AMD card a target the image was built for. Pure. */
+export function rocmFits(dri: Pick<DriAccess, "cards" | "kfd" | "gfxTargets" | "arch">): boolean {
+    if (!dri.kfd || (dri.arch !== "x86_64" && dri.arch !== "amd64")) return false;
+    if (!dri.cards.some((card) => card.vendor === "amd") || dri.gfxTargets.length === 0) return false;
+    return dri.gfxTargets.every((target) => ROCM_TARGETS.includes(target));
+}
+
+/**
+ * The variant a server runs, the devices its container gets and, when a card
+ * is left unused, why. NVIDIA first where it can be handed over, then an AMD
+ * or Intel card through `/dev/dri` - on ROCm where it fits and has not just
+ * failed there (`avoidRocm`), on Vulkan otherwise - and the processor last,
+ * which the screen says whenever a card was there. Pure.
+ */
 export function variantFor(
     gpus: readonly { readonly vendor: string }[],
-    cardsUsable: boolean
-): { variant: LlamaVariant; note: "card-unused" | null } {
-    if (gpus.some((gpu) => gpu.vendor === "nvidia") && cardsUsable) return { variant: "cuda", note: null };
+    cardsUsable: boolean,
+    dri: DriAccess | null = null,
+    avoidRocm = false
+): LlamaPlacement {
+    if (gpus.some((gpu) => gpu.vendor === "nvidia") && cardsUsable) return { variant: "cuda", note: null, devices: [], groupAdd: [] };
+    if (dri && dri.devicesAllowed && dri.cards.length > 0) {
+        const groupAdd = [...new Set(dri.cards.map((card) => card.renderGid).filter((gid): gid is number => gid !== null && gid > 0 && gid <= 65_535))].slice(0, 8);
+        if (!avoidRocm && rocmFits(dri)) return { variant: "rocm", note: null, devices: ["/dev/kfd", "/dev/dri"], groupAdd };
+        return { variant: "vulkan", note: null, devices: ["/dev/dri"], groupAdd };
+    }
     // A card is there and llama.cpp cannot have it: said, never silently slower.
-    return { variant: "cpu", note: gpus.length > 0 ? "card-unused" : null };
+    const present = gpus.length > 0 || (dri?.cards.length ?? 0) > 0;
+    return { variant: "cpu", note: present ? "card-unused" : null, devices: [], groupAdd: [] };
+}
+
+/** Why a card is left unused, when it can be told: the words the screen picks. */
+export type CardUnusedReason = "swarm" | "update" | "driver";
+
+/**
+ * Why llama.cpp cannot have a server's card, when it is one of the reasons a
+ * person can act on: a swarm stack takes no devices, the host daemon on this
+ * machine predates `gpuDevices` (the Update in Settings brings it), or the
+ * card is there with no kernel driver - so no render node - on that machine.
+ * Null for anything else, which the screen words in general. Pure.
+ */
+export function cardUnusedReason(input: {
+    readonly swarm: boolean;
+    readonly daemonTooOld: boolean;
+    /** AMD and Intel cards with a render node. */
+    readonly usableCards: number;
+    /** Every AMD and Intel card found, with a driver or not. */
+    readonly cards: number;
+}): CardUnusedReason | null {
+    if (input.swarm) return "swarm";
+    if (input.usableCards > 0 && input.daemonTooOld) return "update";
+    if (input.cards > 0 && input.usableCards === 0) return "driver";
+    return null;
 }
 
 // ---- the GGUF file -----------------------------------------------------------------
@@ -214,7 +311,11 @@ export function llamaSpec(input: {
     readonly hostPort: number;
     /** The models volume's exact name on that machine. */
     readonly volume: string;
+    /** NVIDIA's cards are handed over (`gpus: all`). */
     readonly gpu: boolean;
+    /** AMD and Intel cards, as device nodes and the groups that own them (`variantFor`). */
+    readonly devices?: readonly string[];
+    readonly groupAdd?: readonly number[];
 }): ComposeSpec {
     if (isIP(input.hostIp) === 0 || input.hostIp === "0.0.0.0" || input.hostIp === "::") throw new Error("a runner is published on one address");
     if (!Number.isInteger(input.hostPort) || input.hostPort < RUNNER_PORTS.start || input.hostPort > RUNNER_PORTS.end) throw new Error("not a runner port");
@@ -234,7 +335,9 @@ export function llamaSpec(input: {
                 networks: [],
                 // A model that cannot load fails the same way every time: twice is enough to tell.
                 restart: "on-failure:2",
-                ...(input.gpu ? { gpus: "all" as const } : {})
+                ...(input.gpu ? { gpus: "all" as const } : {}),
+                ...(input.devices && input.devices.length > 0 ? { devices: [...input.devices] } : {}),
+                ...(input.devices && input.devices.length > 0 && input.groupAdd && input.groupAdd.length > 0 ? { groupAdd: [...input.groupAdd] } : {})
             }
         ],
         volumes: [],
@@ -341,10 +444,12 @@ export type RunnerFailure = (typeof RUNNER_FAILURES)[number];
 /** What the end of llama-server's output says went wrong, or null when it says nothing known. Pure. */
 export function failureFromOutput(text: string): RunnerFailure | null {
     const lower = text.toLowerCase();
-    if (/out of memory|cudamalloc failed|failed to allocate|unable to allocate|std::bad_alloc|mlock failed|cannot allocate memory/.test(lower)) return "memory";
+    if (/out of memory|outofdevicememory|out of device memory|cudamalloc failed|hipmalloc failed|failed to allocate|unable to allocate|std::bad_alloc|mlock failed|cannot allocate memory/.test(lower)) return "memory";
     if (/unknown model architecture|unsupported model architecture/.test(lower)) return "architecture";
     if (/draft.*(not compatible|vocab)|vocab.*(mismatch|not compatible)|failed to load draft/.test(lower)) return "draft";
     if (/address already in use|couldn't bind|could not bind/.test(lower)) return "port";
+    // The card was handed over and its runtime could not use it: ROCm without a kernel or a build for the card, Vulkan without a driver.
+    if (/hiperror|rocblas error|no rocm-capable device|hsa_status_error|failed to initialize vulkan|ggml_vulkan: no devices found|vk::.*error(initializationfailed|incompatibledriver)/.test(lower)) return "gpu";
     if (/no such file|failed to open|cannot open/.test(lower)) return "file";
     if (/failed to load model|error loading model|unable to load model/.test(lower)) return "load";
     return null;
@@ -353,7 +458,7 @@ export function failureFromOutput(text: string): RunnerFailure | null {
 /** What starting the container answered, in a word. Pure. */
 export function failureFromStart(message: string): RunnerFailure {
     const lower = message.toLowerCase();
-    if (/device driver|nvidia|gpu|capabilities/.test(lower)) return "gpu";
+    if (/device driver|nvidia|gpu|capabilities|\/dev\/(dri|kfd)|custom device|error gathering device information/.test(lower)) return "gpu";
     if (/pull|manifest|not found: manifest|registry|denied|tls handshake|i\/o timeout/.test(lower)) return "image";
     if (/port is already allocated|address already in use/.test(lower)) return "port";
     return "start";

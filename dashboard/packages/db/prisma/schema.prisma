@@ -18461,6 +18461,12 @@ model AgentEnvironment {
     encryptedSecrets     Bytes?
     secretsNonce         Bytes?
     secretsKeyId         String?
+    // Network secrets: [{ name, host, header, prefix }], never a value. The
+    // values are sealed apart and only ever reach a session's egress proxy.
+    networkSecrets          Json   @default("[]")
+    encryptedNetworkSecrets Bytes?
+    networkSecretsNonce     Bytes?
+    networkSecretsKeyId     String?
     setupScript          String    @default("")
     // Repositories ("owner/name", lowercase) it is meant for: a session on one
     // of them starts in it unless another is picked.

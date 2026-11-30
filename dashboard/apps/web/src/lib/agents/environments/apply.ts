@@ -9,10 +9,17 @@
  * character), so it travels base64-encoded in `POLARIS_ENV_FILES` and the boot
  * exports it back (`ENVIRONMENT_EXPORT` in `session-commands.ts`) - the same
  * rule every file-shaped value in a session's boot follows.
+ *
+ * Network secrets are the exception, and the point: they never go into the
+ * boot environment at all. `injection` is handed to the egress proxy's own
+ * container (`egressProxyEnv`), and the session is only told where to fetch
+ * the proxy's certificate authority.
  */
 
 import type { BootEnvironment } from "./store";
-import { egressPolicy, type EgressPolicy } from "./network";
+import { egressAllows, egressPolicy, type EgressPolicy } from "./network";
+import { networkHeaderValue } from "./schema";
+import { egressCaUrl, proxyVariables, type InjectedHeader } from "./egress-proxy";
 
 export interface EnvironmentBoot {
     /** Single-line variables and secrets, set as they are. */
@@ -25,6 +32,27 @@ export interface EnvironmentBoot {
     readonly name: string;
     /** What the egress proxy enforces; null when the session reaches anything. */
     readonly policy: EgressPolicy | null;
+    /** The headers the egress proxy adds, by host: the network secrets, for
+     *  the proxy's container alone. Empty for none. */
+    readonly injection: readonly InjectedHeader[];
+}
+
+/**
+ * The network secrets as the proxy adds them, for the hosts the policy lets
+ * the session reach (a secret for a host it cannot reach would only make the
+ * proxy read a connection it then refuses).
+ */
+export function injectionOf(
+    secrets: BootEnvironment["networkSecrets"],
+    policy: EgressPolicy | null
+): InjectedHeader[] {
+    return secrets
+        .filter((secret) => policy === null || egressAllows(policy, secret.host, 443) !== null)
+        .map((secret) => ({
+            host: secret.host,
+            header: secret.header,
+            value: networkHeaderValue(secret.prefix, secret.value)
+        }));
 }
 
 const NEEDS_FILE = /[\n\t]/;
@@ -56,22 +84,30 @@ export function environmentBoot(
 ): EnvironmentBoot | null {
     if (!environment) return null;
     const values = environmentValues(environment);
+    const policy = egressPolicy({
+        access: environment.networkAccess,
+        allowedHosts: environment.allowedHosts,
+        allowPackageManagers: environment.allowPackageManagers,
+        allowMcpServers: environment.allowMcpServers,
+        mcpUrls: environment.mcpUrls,
+        baseUrl: context.baseUrl,
+        cli: context.cli,
+        install: context.install,
+        agentEnv: context.agentEnv
+    });
     return {
         ...values,
         setup: environment.setupScript.trim() ? Buffer.from(environment.setupScript, "utf8").toString("base64") : "",
         name: environment.name,
-        policy: egressPolicy({
-            access: environment.networkAccess,
-            allowedHosts: environment.allowedHosts,
-            allowPackageManagers: environment.allowPackageManagers,
-            allowMcpServers: environment.allowMcpServers,
-            mcpUrls: environment.mcpUrls,
-            baseUrl: context.baseUrl,
-            cli: context.cli,
-            install: context.install,
-            agentEnv: context.agentEnv
-        })
+        policy,
+        injection: injectionOf(environment.networkSecrets, policy)
     };
+}
+
+/** Whether the session needs its egress proxy: to enforce a policy, or to add
+ *  network secrets. */
+export function needsEgressProxy(boot: EnvironmentBoot | null): boolean {
+    return boot !== null && (boot.policy !== null || boot.injection.length > 0);
 }
 
 /**
@@ -87,5 +123,18 @@ export function environmentEnv(boot: EnvironmentBoot | null): Record<string, str
         POLARIS_ENV_SETUP: boot.setup,
         // eslint-disable-next-line no-control-regex
         POLARIS_ENV_NAME: boot.name.replace(/[\u0000-\u001f\u007f]/g, "")
+    };
+}
+
+/**
+ * What the session itself is told about its proxy: where it is, and, when the
+ * proxy adds network secrets, where to fetch the authority it answers those
+ * hosts with. Never a secret: those stay in the proxy's own container.
+ */
+export function egressSessionEnv(boot: EnvironmentBoot | null, proxyHost: string): Record<string, string> {
+    if (!boot || !needsEgressProxy(boot)) return {};
+    return {
+        ...proxyVariables(proxyHost),
+        ...(boot.injection.length > 0 ? { POLARIS_EGRESS_CA_URL: egressCaUrl(proxyHost) } : {})
     };
 }

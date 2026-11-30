@@ -122,6 +122,8 @@ export {
     clusterNodeNames,
     composeValue,
     renderComposeYaml,
+    validDevicePath,
+    deviceLines,
     type ComposeSpec,
     type ComposeSpecService,
     type ComposeSpecPort,

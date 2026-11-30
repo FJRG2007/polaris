@@ -11,7 +11,7 @@
 import * as commands from "./session-commands";
 import { sealedNetwork, sessionNetwork, sessionNetworks } from "./session-network";
 import type { EgressPolicy } from "./environments/network";
-import { EGRESS_PROXY_COMMAND, egressProxyEnv } from "./environments/egress-proxy";
+import { EGRESS_PROXY_COMMAND, egressProxyEnv, type InjectedHeader } from "./environments/egress-proxy";
 import { upWithSessionImage } from "./session-image";
 import { sessionLimits } from "./session-capacity";
 import { withContainerPorts } from "./session-ports";
@@ -53,20 +53,24 @@ export function containerNetworks(
     return { session: [sealed], proxy: [sealed, outward], project: [sealed, outward] };
 }
 
-/** The egress proxy's service, beside a sealed session. Small, and restarted
- *  with it: a session whose proxy is gone reaches nothing, which is safe. */
+/** The egress proxy's service, beside a sealed session or one whose
+ *  environment holds network secrets (a null policy: open, everything
+ *  tunneled). Small, and restarted with it: a session whose proxy is gone
+ *  reaches nothing, which is safe. The network secrets are in ITS
+ *  environment, never the session's. */
 export function egressService(
     target: { id: string },
     image: string,
     pullPolicy: ComposePullPolicy,
-    policy: EgressPolicy,
-    networks: string[]
+    policy: EgressPolicy | null,
+    networks: string[],
+    injection: readonly InjectedHeader[] = []
 ): ComposeSpecService {
     return {
         name: commands.egressServiceName(target.id),
         image,
         pullPolicy,
-        env: egressProxyEnv(policy),
+        env: egressProxyEnv(policy, injection),
         ports: [],
         volumes: [],
         labels: { [LABEL_KEY]: target.id },
@@ -80,18 +84,23 @@ export function egressService(
 
 /** Bring the container up with `env` and `script`. With a `policy`, sealed
  *  behind its egress proxy, and never anything less: a network that cannot be
- *  made fails the start rather than starting it open. */
+ *  made fails the start rather than starting it open. With network secrets
+ *  (`injection`), its proxy beside it on its own networks to add them. */
 export async function startContainer(
     target: ContainerTarget,
     env: Record<string, string>,
     script: string,
-    policy: EgressPolicy | null = null
+    policy: EgressPolicy | null = null,
+    injection: readonly InjectedHeader[] = []
 ): Promise<void> {
     const name = commands.sessionContainerName(target.id);
     const limits = await sessionLimits();
     const hostId = target.hostId;
     const up = (open: string[]) => {
         const layout = containerNetworks(target, policy, open);
+        // Unsealed with network secrets: the proxy on the session's own
+        // networks (or the project's default one), reached by name.
+        const proxyNetworks = layout.proxy ?? (injection.length > 0 ? open : null);
         return (
         upWithSessionImage(
             (image, pullPolicy) =>
@@ -154,8 +163,8 @@ export async function startContainer(
                                 cpus: limits.cpus,
                                 memoryMb: limits.memoryMb
                             },
-                            ...(policy && layout.proxy
-                                ? [egressService(target, image, pullPolicy, policy, layout.proxy)]
+                            ...(proxyNetworks
+                                ? [egressService(target, image, pullPolicy, policy, proxyNetworks, injection)]
                                 : [])
                         ],
                         volumes: [],

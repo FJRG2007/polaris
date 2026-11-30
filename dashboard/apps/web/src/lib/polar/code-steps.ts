@@ -133,6 +133,8 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     fetch: "webFetch",
     task: "task",
     agent: "task",
+    // Claude Code's and Polaris' own word to an agent already started.
+    sendmessage: "task",
     todowrite: "todo",
     todoread: "todo",
     update_plan: "todo",

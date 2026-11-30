@@ -13,7 +13,7 @@ import { withMessages } from "../../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
-import type { ModelRow, RunnerView } from "@/lib/polar/local-models/runtime";
+import type { ModelRow, RunnerView, ServerRuntimeView } from "@/lib/polar/local-models/runtime";
 
 vi.mock("@/app/(app)/apps/servers/server-models", () => ({ ServerModels: () => <div>staff picks list</div> }));
 
@@ -28,7 +28,7 @@ const RUNNER: RunnerView = {
     state: "ready",
     code: null,
     draftTag: DRAFT,
-    cuda: true,
+    variant: "cuda",
     acceptance: 0.62,
     draftedTokens: 300,
     predictedPerSecond: 71.4,
@@ -73,7 +73,8 @@ function screenOf(models: ModelRow[]): LocalModelsScreen {
             models,
             modelsBytes: 5e9,
             engine: { flashAttention: "auto", kvCacheType: "f16", maxLoaded: 0, keepAliveMinutes: 5, parallel: 1 },
-            llamaCardUnused: false
+            llamaCardUnused: false,
+            llamaCardReason: null
         },
         downloads: [],
         presets: []
@@ -111,7 +112,7 @@ describe("a model llama.cpp runs", () => {
         await screen.findByText(TAG);
         expect(screen.getByText("llama.cpp")).toBeTruthy();
         expect(screen.getByText("Running")).toBeTruthy();
-        expect(screen.getByText("On the graphics card")).toBeTruthy();
+        expect(screen.getByText("On the graphics card (CUDA)")).toBeTruthy();
         expect(screen.getByText(/Writes 71.4 tokens\/s/)).toBeTruthy();
         expect(screen.getByText(`Drafts with ${DRAFT}`)).toBeTruthy();
         expect(screen.getByText("62% of drafted tokens accepted")).toBeTruthy();
@@ -134,7 +135,56 @@ describe("a model llama.cpp runs", () => {
         render(wrap(<PolarLocalModels />, "es-ES"));
         await screen.findByText(TAG);
         expect(screen.getByText("Leyendo modelo")).toBeTruthy();
-        expect(screen.getByText("En la tarjeta gráfica")).toBeTruthy();
+        expect(screen.getByText("En la tarjeta gráfica (CUDA)")).toBeTruthy();
+    });
+});
+
+describe("an AMD or Intel card", () => {
+    it("names the build a runner uses on it, and the processor where it has none", async () => {
+        answer = screenOf([
+            model({ engine: "llamacpp", runner: { ...RUNNER, variant: "vulkan" } }),
+            model({ tag: OTHER, engine: "llamacpp", runner: { ...RUNNER, variant: "rocm", draftTag: null } }),
+            model({ tag: DRAFT, engine: "llamacpp", runner: { ...RUNNER, variant: "cpu", draftTag: null } })
+        ]);
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText(TAG);
+        expect(screen.getByText("On the graphics card (Vulkan)")).toBeTruthy();
+        expect(screen.getByText("On the graphics card (ROCm)")).toBeTruthy();
+        expect(screen.getByText("On the processor")).toBeTruthy();
+    });
+
+    it("says nothing about the processor where llama.cpp has the card", async () => {
+        answer = screenOf([model({ engine: "llamacpp", runner: { ...RUNNER, variant: "vulkan" } })]);
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText(TAG);
+        expect(screen.queryByText(/use the processor|on the processor\./)).toBeNull();
+    });
+
+    const unused = (reason: ServerRuntimeView["llamaCardReason"]): LocalModelsScreen => {
+        const base = screenOf([model({})]);
+        return { ...base, view: { ...base.view!, llamaCardUnused: true, llamaCardReason: reason } };
+    };
+
+    it("says why a card is left unused, in words a person can act on", async () => {
+        for (const [reason, text] of [
+            ["update", /reaches llama.cpp once Polaris is updated from Settings/],
+            ["driver", /has no driver loaded in its system/],
+            ["swarm", /deploys as a swarm stack/],
+            [null, /cannot be handed to llama.cpp, so the models it runs use the processor/]
+        ] as const) {
+            answer = unused(reason);
+            render(wrap(<PolarLocalModels />));
+            await screen.findByText(TAG);
+            expect(screen.getByText(text)).toBeTruthy();
+            cleanup();
+        }
+    });
+
+    it("says it in Spanish", async () => {
+        answer = unused("update");
+        render(wrap(<PolarLocalModels />, "es-ES"));
+        await screen.findByText(TAG);
+        expect(screen.getByText(/cuando Polaris se actualice desde Ajustes/)).toBeTruthy();
     });
 });
 

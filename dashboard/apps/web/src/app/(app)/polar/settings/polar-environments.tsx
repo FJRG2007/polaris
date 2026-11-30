@@ -9,11 +9,12 @@
  *
  * Every field is checked as it is typed with the same reader the server saves
  * with (`environments/schema.ts`). A secret's value is typed once and never
- * shown again: the screen only ever holds the names the server sends.
+ * shown again: the screen only ever holds the names the server sends - and
+ * for a network secret, the host and header it is bound to.
  */
 
-import { useMemo, useState, useTransition } from "react";
-import { Copy, KeyRound, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { Copy, Globe, KeyRound, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import {
     Badge,
     Button,
@@ -51,6 +52,11 @@ interface Draft {
     /** Values typed here and not saved yet. Never filled from the server. */
     readonly secretSet: Record<string, string>;
     readonly secretRemove: string[];
+    /** Network secrets as the server holds them: never a value. */
+    readonly storedNetwork: schema.NetworkSecretMeta[];
+    /** Network secrets added or changed here, a value only when one was typed. */
+    readonly networkSet: schema.NetworkSecretChange[];
+    readonly networkRemove: string[];
     readonly setupScript: string;
     readonly repositories: string[];
 }
@@ -68,6 +74,9 @@ const EMPTY: Draft = {
     storedSecrets: [],
     secretSet: {},
     secretRemove: [],
+    storedNetwork: [],
+    networkSet: [],
+    networkRemove: [],
     setupScript: "",
     repositories: []
 };
@@ -86,6 +95,9 @@ function draftOf(view: EnvironmentView): Draft {
         storedSecrets: view.secretNames,
         secretSet: {},
         secretRemove: [],
+        storedNetwork: view.networkSecrets,
+        networkSet: [],
+        networkRemove: [],
         setupScript: view.setupScript,
         repositories: view.repositories
     };
@@ -103,9 +115,28 @@ export function inputOf(draft: Draft): schema.EnvironmentInput {
         allowMcpServers: draft.allowMcpServers,
         variables: draft.variables,
         secrets: { set: draft.secretSet, remove: draft.secretRemove },
+        networkSecrets: { set: draft.networkSet, remove: draft.networkRemove },
         setupScript: draft.setupScript,
         repositories: draft.repositories
     };
+}
+
+/** The network secrets the environment will hold once saved, each marked
+ *  when it was changed here. */
+export function networkListOf(draft: Draft): (schema.NetworkSecretMeta & { unsaved: boolean })[] {
+    const removed = new Set(draft.networkRemove.map((name) => name.toLowerCase()));
+    const list = new Map<string, schema.NetworkSecretMeta & { unsaved: boolean }>();
+    for (const entry of draft.storedNetwork)
+        if (!removed.has(entry.name.toLowerCase())) list.set(entry.name.toLowerCase(), { ...entry, unsaved: false });
+    for (const entry of draft.networkSet)
+        list.set(entry.name.toLowerCase(), {
+            name: entry.name,
+            host: entry.host,
+            header: entry.header,
+            prefix: entry.prefix,
+            unsaved: true
+        });
+    return [...list.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function sorted(list: EnvironmentView[]): EnvironmentView[] {
@@ -288,13 +319,17 @@ export function PolarEnvironments({
 type Translate = NamespaceTranslator<"polar">;
 
 /** One line under an environment's name: its network, and what else it carries. */
-export function summaryOf(view: Pick<EnvironmentView, "networkAccess" | "allowedHosts" | "secretNames" | "variables" | "setupScript" | "description">, t: Translate): string {
+export function summaryOf(
+    view: Pick<EnvironmentView, "networkAccess" | "allowedHosts" | "secretNames" | "networkSecrets" | "variables" | "setupScript" | "description">,
+    t: Translate
+): string {
     const parts = [
         view.networkAccess === "limited"
             ? t("environments.summary.limited", { count: view.allowedHosts.length })
             : t(`environments.network.${view.networkAccess}.name`),
         view.variables.trim() ? t("environments.summary.variables", { count: view.variables.split("\n").filter(Boolean).length }) : null,
         view.secretNames.length > 0 ? t("environments.summary.secrets", { count: view.secretNames.length }) : null,
+        view.networkSecrets.length > 0 ? t("environments.summary.networkSecrets", { count: view.networkSecrets.length }) : null,
         view.setupScript.trim() ? t("environments.summary.script") : null,
         view.description || null
     ];
@@ -332,7 +367,12 @@ function EnvironmentEditor({
         setDraft((before) => ({ ...before, ...next }));
     };
     const checked = useMemo(() => schema.validateEnvironment(inputOf(draft)), [draft]);
-    const issues = [...(checked.ok ? [] : checked.issues), ...serverIssues];
+    const networkList = useMemo(() => networkListOf(draft), [draft]);
+    // The whole set, as the server checks it once merged: a host the network
+    // no longer reaches is said here, beside the secret, before saving.
+    const networkIssues = useMemo(() => schema.networkSecretsIssues(networkList, draft), [networkList, draft]);
+    const valid = checked.ok && networkIssues.length === 0;
+    const issues = [...(checked.ok ? [] : checked.issues), ...networkIssues, ...serverIssues];
     const of = (field: schema.EnvironmentIssue["field"]) => issues.filter((issue) => issue.field === field);
 
     const secretNames = [
@@ -363,7 +403,7 @@ function EnvironmentEditor({
     };
 
     const save = () => {
-        if (pending || !checked.ok) return;
+        if (pending || !valid) return;
         startTransition(async () => {
             const result = await actions.saveEnvironment(draft.id, inputOf(draft));
             if (!result.ok) {
@@ -584,6 +624,13 @@ function EnvironmentEditor({
                 {renderIssues("secrets")}
             </div>
 
+            <NetworkSecretsField
+                draft={draft}
+                list={networkList}
+                change={change}
+                issues={renderIssues("networkSecrets")}
+            />
+
             <div className="flex min-w-0 flex-col gap-1.5">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                     <label htmlFor="environment-setup" className={cn(settingType.body, "min-w-0 truncate font-medium")}>
@@ -634,10 +681,265 @@ function EnvironmentEditor({
                 <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
                     {t("environments.cancel")}
                 </Button>
-                <Button type="button" size="sm" aria-disabled={pending || !checked.ok} onClick={save}>
+                <Button type="button" size="sm" aria-disabled={pending || !valid} onClick={save}>
                     {t("environments.save")}
                 </Button>
             </div>
         </section>
+    );
+}
+
+type PrefixChoice = "Bearer" | "Token" | "Basic" | "none" | "other";
+
+function choiceOf(prefix: string): PrefixChoice {
+    if (prefix === "") return "none";
+    return schema.COMMON_PREFIXES.find((word): word is Exclude<(typeof schema.COMMON_PREFIXES)[number], ""> => word !== "" && word === prefix) ?? "other";
+}
+
+interface NetworkForm {
+    /** The name of the secret being changed, or null for a new one. */
+    readonly editing: string | null;
+    readonly name: string;
+    readonly host: string;
+    readonly header: string;
+    readonly choice: PrefixChoice;
+    readonly other: string;
+    readonly value: string;
+}
+
+const BLANK_NETWORK: NetworkForm = {
+    editing: null,
+    name: "",
+    host: "",
+    header: schema.DEFAULT_HEADER,
+    choice: "Bearer",
+    other: "",
+    value: ""
+};
+
+/**
+ * Network secrets: each bound to a host and a header that the session's
+ * proxy adds, listed by name, host and header only. A value is typed when one
+ * is added; changing one may leave it empty to keep the value already saved.
+ */
+function NetworkSecretsField({
+    draft,
+    list,
+    change,
+    issues
+}: {
+    draft: Draft;
+    list: (schema.NetworkSecretMeta & { unsaved: boolean })[];
+    change: (next: Partial<Draft>) => void;
+    issues: ReactNode;
+}) {
+    const t = useTranslations("polar");
+    const [form, setForm] = useState<NetworkForm>(BLANK_NETWORK);
+    const edit = (next: Partial<NetworkForm>) => setForm((before) => ({ ...before, ...next }));
+
+    const prefix = form.choice === "none" ? "" : form.choice === "other" ? form.other : form.choice;
+    const stored = form.editing !== null && draft.storedNetwork.some((entry) => entry.name === form.editing);
+    const typed: schema.NetworkSecretInput = {
+        name: form.name,
+        host: form.host,
+        header: form.header,
+        prefix,
+        // Left out while changing a saved one with nothing typed: the server keeps its value.
+        ...(form.value !== "" || !stored ? { value: form.value } : {})
+    };
+    const touched = form.name !== "" || form.host !== "" || form.value !== "";
+    const result = schema.checkNetworkSecret(typed);
+    // What is wrong with what was typed, not what is still missing: the
+    // button stays off until it is all there.
+    const typedIssues = touched && "issues" in result ? result.issues.filter((issue) => issue.problem !== "required") : [];
+    const clash =
+        "value" in result &&
+        form.editing === null &&
+        list.some((entry) => entry.name.toLowerCase() === result.value.name.toLowerCase());
+    const canApply = "value" in result && !clash;
+
+    const apply = () => {
+        if (!("value" in result) || clash) return;
+        const next = result.value;
+        const key = (form.editing ?? next.name).toLowerCase();
+        change({
+            networkSet: [...draft.networkSet.filter((entry) => entry.name.toLowerCase() !== key), next],
+            networkRemove: draft.networkRemove.filter((name) => name.toLowerCase() !== key)
+        });
+        setForm(BLANK_NETWORK);
+    };
+    const remove = (name: string) => {
+        const key = name.toLowerCase();
+        change({
+            networkSet: draft.networkSet.filter((entry) => entry.name.toLowerCase() !== key),
+            networkRemove: draft.storedNetwork.some((entry) => entry.name.toLowerCase() === key)
+                ? [...new Set([...draft.networkRemove, name])]
+                : draft.networkRemove
+        });
+        if (form.editing?.toLowerCase() === key) setForm(BLANK_NETWORK);
+    };
+    const startEditing = (entry: schema.NetworkSecretMeta) =>
+        setForm({
+            editing: entry.name,
+            name: entry.name,
+            host: entry.host,
+            header: entry.header,
+            choice: choiceOf(entry.prefix),
+            other: choiceOf(entry.prefix) === "other" ? entry.prefix : "",
+            value: ""
+        });
+
+    // The scheme words themselves, which no language translates.
+    const prefixOptions: { value: PrefixChoice; label: string }[] = [
+        ...schema.COMMON_PREFIXES.filter((word) => word !== "").map((word) => ({ value: word, label: word })),
+        { value: "none", label: t("environments.prefixNone") },
+        { value: "other", label: t("environments.prefixOther") }
+    ];
+
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            <span className={cn(settingType.body, "font-medium")}>{t("environments.fields.networkSecrets")}</span>
+            <p className={settingType.hint}>{t("environments.fields.networkSecretsHint")}</p>
+            {list.length > 0 ? (
+                <ul className="flex min-w-0 flex-col divide-y rounded-md border border-border">
+                    {list.map((entry) => {
+                        const binding = t("environments.networkBinding", {
+                            host: entry.host,
+                            header: entry.prefix ? `${entry.header}: ${entry.prefix}` : entry.header
+                        });
+                        return (
+                            <li key={entry.name} className="flex min-w-0 items-center gap-2 px-3 py-1.5">
+                                <Globe className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                <div className="min-w-0 flex-1">
+                                    <p className={cn(settingType.body, "truncate font-medium")} title={entry.name}>
+                                        {entry.name}
+                                    </p>
+                                    <p className={cn(settingType.hint, "truncate font-mono")} title={binding}>
+                                        {binding}
+                                    </p>
+                                </div>
+                                {entry.unsaved ? <Badge variant="warning">{t("environments.secretUnsaved")}</Badge> : null}
+                                <Button
+                                    type="button"
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    aria-label={t("environments.editNetworkSecret", { name: entry.name })}
+                                    title={t("environments.editNetworkSecret", { name: entry.name })}
+                                    onClick={() => startEditing(entry)}
+                                >
+                                    <Pencil className="size-4 shrink-0" />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    aria-label={t("environments.removeNetworkSecret", { name: entry.name })}
+                                    title={t("environments.removeNetworkSecret", { name: entry.name })}
+                                    onClick={() => remove(entry.name)}
+                                >
+                                    <Trash2 className="size-4 shrink-0" />
+                                </Button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            ) : null}
+            <div className="grid min-w-0 gap-2 rounded-md border border-border p-3 sm:grid-cols-2">
+                <Input
+                    value={form.name}
+                    onChange={(event) => edit({ name: event.target.value })}
+                    // i18n-ignore: an example name, the same in every language
+                    placeholder="Stripe API"
+                    aria-label={t("environments.fields.networkName")}
+                    maxLength={schema.NETWORK_SECRET_NAME_MAX}
+                    disabled={form.editing !== null}
+                    autoComplete="off"
+                    className="min-w-0"
+                />
+                <Input
+                    value={form.host}
+                    onChange={(event) => edit({ host: event.target.value })}
+                    placeholder="api.example.com"
+                    aria-label={t("environments.fields.networkHost")}
+                    maxLength={schema.HOST_MAX}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="min-w-0 font-mono"
+                />
+                <Input
+                    value={form.header}
+                    onChange={(event) => edit({ header: event.target.value })}
+                    placeholder={schema.DEFAULT_HEADER}
+                    aria-label={t("environments.fields.networkHeader")}
+                    maxLength={schema.HEADER_NAME_MAX}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="min-w-0 font-mono"
+                />
+                <div className="flex min-w-0 gap-2">
+                    <div className="min-w-0 flex-1">
+                        <Select
+                            value={form.choice}
+                            onValueChange={(value) => edit({ choice: value as PrefixChoice })}
+                            options={prefixOptions}
+                            aria-label={t("environments.fields.networkPrefix")}
+                        />
+                    </div>
+                    {form.choice === "other" ? (
+                        <Input
+                            value={form.other}
+                            onChange={(event) => edit({ other: event.target.value })}
+                            aria-label={t("environments.fields.networkPrefixOther")}
+                            placeholder={t("environments.fields.networkPrefixOther")}
+                            maxLength={schema.HEADER_PREFIX_MAX}
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="min-w-0 flex-1 font-mono"
+                        />
+                    ) : null}
+                </div>
+                <Input
+                    type="password"
+                    value={form.value}
+                    onChange={(event) => edit({ value: event.target.value })}
+                    aria-label={t("environments.fields.networkValue")}
+                    placeholder={stored ? t("environments.fields.networkValueKeep") : t("environments.fields.networkValue")}
+                    title={stored ? t("environments.fields.networkValueKeep") : undefined}
+                    maxLength={schema.NETWORK_SECRET_VALUE_MAX}
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    className="min-w-0 sm:col-span-2"
+                />
+                {form.choice === "Basic" ? (
+                    <p className={cn(settingType.hint, "sm:col-span-2")}>{t("environments.fields.networkBasicHint")}</p>
+                ) : null}
+                <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
+                    {form.editing !== null ? (
+                        <Button type="button" size="sm" variant="ghost" onClick={() => setForm(BLANK_NETWORK)}>
+                            {t("environments.cancelNetworkSecret")}
+                        </Button>
+                    ) : null}
+                    <Button type="button" size="sm" variant="outline" aria-disabled={!canApply} onClick={apply}>
+                        {form.editing !== null ? (
+                            <Pencil className="size-4 shrink-0" />
+                        ) : (
+                            <Plus className="size-4 shrink-0" />
+                        )}
+                        {form.editing !== null ? t("environments.updateNetworkSecret") : t("environments.addNetworkSecret")}
+                    </Button>
+                </div>
+            </div>
+            {typedIssues.length > 0 ? (
+                <ul role="alert" className={cn(settingType.error, "flex min-w-0 flex-col gap-0.5")}>
+                    {typedIssues.slice(0, 6).map((issue, index) => (
+                        <li key={`${issue.problem}-${index}`} className="min-w-0 break-words">
+                            {t(`environments.issue.${issue.problem}`)}
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
+            {clash ? <p className={settingType.error}>{t("environments.issue.duplicate")}</p> : null}
+            {issues}
+        </div>
     );
 }

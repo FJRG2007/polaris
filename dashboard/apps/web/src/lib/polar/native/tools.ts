@@ -27,7 +27,7 @@ import { notebookEditTool, parseNotebook, renderNotebook } from "@/lib/polar/nat
 import { TASK_TOOLS, enterPlanModeTool } from "@/lib/polar/native/task-tools";
 import { confineIn, within, type PathAccess } from "@/lib/polar/native/paths";
 import { outputSince, type BackgroundProcess, type Workspace } from "@/lib/polar/native/workspace";
-import { agentTool, type AgentInput, type AgentJob, type SubagentType } from "@/lib/polar/native/agent-tool";
+import { agentTool, sendMessageTool, type AgentInput, type AgentJob, type SubagentType } from "@/lib/polar/native/agent-tool";
 import { enterWorktreeTool, exitWorktreeTool, type WorktreeState } from "@/lib/polar/native/worktree";
 import { CRON_TOOLS, type CronJob } from "@/lib/polar/native/cron";
 import { nestedMemoryFor, type PathRule } from "@/lib/polar/native/rules";
@@ -170,6 +170,9 @@ export interface ToolContext {
     readonly signal: AbortSignal;
     /** Runs a child agent and answers its report; absent inside a child. */
     readonly subagent?: (input: TaskInput, signal: AbortSignal) => Promise<string>;
+    /** SendMessage: a message for a subagent this session started, by id;
+     *  absent inside a child. */
+    readonly message?: (to: string, text: string) => ToolOutput;
     /** The deferred tools' catalog and loader, for ToolSearch. */
     readonly deferred?: { readonly tools: readonly NativeTool<never>[] };
     /** What a person answered, for the ask tools. */
@@ -1585,7 +1588,8 @@ export const NATIVE_TOOLS: readonly NativeTool<never>[] = [
     enterWorktreeTool,
     exitWorktreeTool,
     ...CRON_TOOLS,
-    agentTool
+    agentTool,
+    sendMessageTool
 ] as unknown as readonly NativeTool<never>[];
 
 /** Names a model may still call a tool by, and the tool's name now. */
@@ -1600,6 +1604,7 @@ export function toolsFor(tools: readonly NativeTool<never>[], platform: NodeJS.P
 const PARENT_ONLY = new Set([
     "Agent",
     "Task",
+    "SendMessage",
     "TodoWrite",
     "EnterPlanMode",
     "ExitPlanMode",

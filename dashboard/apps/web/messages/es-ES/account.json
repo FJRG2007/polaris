@@ -671,7 +671,7 @@
                 },
                 "postEnvironments": {
                     "summary": "Crear un entorno de Code",
-                    "description": "networkAccess none, limited o unrestricted; allowedHosts con nombres de host exactos; variables como texto .env; secrets.set por nombre. Uno de la organización requiere agents.environments. Requiere agents.manage."
+                    "description": "networkAccess none, limited o unrestricted; allowedHosts con nombres de host exactos; variables como texto .env; secrets.set por nombre; networkSecrets.set por nombre con host, header, prefix y value, que añade el proxy de la sesión y el agente nunca ve. Uno de la organización requiere agents.environments. Requiere agents.manage."
                 },
                 "getEnvironmentsById": {
                     "summary": "Leer un entorno de Code",

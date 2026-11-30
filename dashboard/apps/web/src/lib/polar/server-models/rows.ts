@@ -7,6 +7,7 @@
 
 import * as core from "@polaris/core";
 import type { GpuReading } from "@/lib/gpu/nvidia";
+import type { DrmReport } from "@/lib/gpu/drm";
 import { isHfRef } from "@/lib/polar/local-models/hf";
 import type { PolarProviderOption } from "@/lib/polar/models";
 
@@ -68,9 +69,14 @@ const asNumber = (value: bigint | number | null): number | null =>
  * A server as the fit estimate reads it, or null before anything has measured
  * its memory. The CPU is not sampled per server, and the estimate never reads
  * it (only memory, cards and disk), so it is left blank. Free disk is the
- * machine's root, where Docker keeps the model volume by default. Pure.
+ * machine's root, where Docker keeps the model volume by default.
+ *
+ * The cards are NVIDIA's as `nvidia-smi` reads them, then AMD's and Intel's as
+ * the kernel reports them (`lib/gpu/drm.ts`): one the processor carries, or
+ * an AMD APU, is `unified` and holds no memory of its own; a discrete one its
+ * reported memory, or 0 where the driver does not say (Intel on `i915`). Pure.
  */
-export function serverHardware(sample: ServerReading | null, gpus: readonly GpuReading[]): core.LocalHardware | null {
+export function serverHardware(sample: ServerReading | null, gpus: readonly GpuReading[], drm: DrmReport | null = null): core.LocalHardware | null {
     const ram = sample ? asNumber(sample.memTotalBytes) : null;
     if (ram === null || ram === 0) return null;
     const total = asNumber(sample!.diskTotalBytes);
@@ -78,12 +84,20 @@ export function serverHardware(sample: ServerReading | null, gpus: readonly GpuR
     return {
         cpu: { model: "", cores: 1 },
         ramBytes: ram,
-        gpus: gpus.slice(0, 8).map((gpu) => ({
-            vendor: "nvidia" as const,
-            name: gpu.name.slice(0, 120),
-            vramBytes: gpu.memoryTotalBytes ?? 0,
-            unified: false
-        })),
+        gpus: [
+            ...gpus.map((gpu) => ({
+                vendor: "nvidia" as const,
+                name: gpu.name.slice(0, 120),
+                vramBytes: gpu.memoryTotalBytes ?? 0,
+                unified: false
+            })),
+            ...(drm?.cards ?? []).map((card) => ({
+                vendor: card.vendor,
+                name: card.name.slice(0, 120),
+                vramBytes: card.integrated ? 0 : (card.vramBytes ?? 0),
+                unified: card.integrated
+            }))
+        ].slice(0, 8),
         ...(total !== null && used !== null ? { freeDiskBytes: Math.max(0, total - used) } : {})
     };
 }

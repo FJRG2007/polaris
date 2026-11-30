@@ -426,3 +426,92 @@ describe("a session's boot", () => {
         expect(await store.setSessionEnvironment(ME, SESSION, null)).toEqual({ ok: true });
     });
 });
+
+describe("network secrets", () => {
+    const stripe = { name: "Stripe", host: "api.example.com", header: "Authorization", prefix: "Bearer", value: "sk_live_network_1" };
+
+    it("are sealed apart, and a view names their host and header, never their value", async () => {
+        const view = await created(mine, { networkSecrets: { set: [stripe], remove: [] } });
+        expect(view.networkSecrets).toEqual([{ name: "Stripe", host: "api.example.com", header: "Authorization", prefix: "Bearer" }]);
+        expect(JSON.stringify(view)).not.toContain("sk_live_network_1");
+        const row = db.environments[0]!;
+        expect(row.encryptedNetworkSecrets).toBeInstanceOf(Uint8Array);
+        expect(JSON.stringify(row.networkSecrets)).not.toContain("sk_live_network_1");
+        expect(Buffer.from(row.encryptedNetworkSecrets as Uint8Array).toString("utf8")).not.toContain("sk_live_network_1");
+        for (const listed of await store.listEnvironments(mine)) expect(JSON.stringify(listed)).not.toContain("sk_live_network_1");
+        expect(JSON.stringify(await store.getEnvironment(mine, view.id))).not.toContain("sk_live_network_1");
+    });
+
+    it("keep the stored value when a change sends none, and need one when new", async () => {
+        const view = await created(mine, { networkSecrets: { set: [stripe], remove: [] } });
+        const { value: _value, ...withoutValue } = stripe;
+        const moved = await store.updateEnvironment(mine, view.id, valid({ networkSecrets: { set: [{ ...withoutValue, header: "X-Api-Key", prefix: "" }], remove: [] } }));
+        expect("view" in moved && moved.view.networkSecrets[0]).toEqual({ name: "Stripe", host: "api.example.com", header: "X-Api-Key", prefix: "" });
+        db.sessions.push({ id: SESSION, environmentId: view.id, startedById: ME, place: "local", state: "starting" });
+        expect((await store.environmentForBoot(SESSION, ME))?.networkSecrets).toEqual([
+            { name: "Stripe", host: "api.example.com", header: "X-Api-Key", prefix: "", value: "sk_live_network_1" }
+        ]);
+        const fresh = await store.updateEnvironment(mine, view.id, valid({ networkSecrets: { set: [{ ...withoutValue, name: "Other" }], remove: [] } }));
+        expect(fresh).toEqual({ problem: "issues", issues: [{ field: "networkSecrets", at: "Other", problem: "required" }] });
+    });
+
+    it("are removed by name, and every other field's change leaves them alone", async () => {
+        const view = await created(mine, { networkSecrets: { set: [stripe], remove: [] } });
+        const sealed = db.environments[0]!.encryptedNetworkSecrets;
+        const renamed = await store.updateEnvironment(mine, view.id, valid({ name: "Renamed" }));
+        expect("view" in renamed && renamed.view.networkSecrets).toHaveLength(1);
+        expect(db.environments[0]!.encryptedNetworkSecrets).toBe(sealed);
+        const removed = await store.updateEnvironment(mine, view.id, valid({ networkSecrets: { set: [], remove: ["stripe"] } }));
+        expect("view" in removed && removed.view.networkSecrets).toEqual([]);
+        expect(db.environments[0]!.encryptedNetworkSecrets).toBeNull();
+    });
+
+    it("are refused for a host the environment never reaches, now or after its network narrows", async () => {
+        const refused = await store.createEnvironment(mine, valid({ networkSecrets: { set: [{ ...stripe, host: "api.other.com" }], remove: [] } }));
+        expect(refused).toEqual({ problem: "issues", issues: [{ field: "networkSecrets", at: "Stripe", problem: "hostNotAllowed" }] });
+        const view = await created(mine, { networkSecrets: { set: [stripe], remove: [] } });
+        const narrowed = await store.updateEnvironment(mine, view.id, valid({ allowedHosts: [] }));
+        expect(narrowed).toEqual({ problem: "issues", issues: [{ field: "networkSecrets", at: "Stripe", problem: "hostNotAllowed" }] });
+        // Full access reaches any host.
+        expect("view" in (await store.updateEnvironment(mine, view.id, valid({ networkAccess: "unrestricted", allowedHosts: [] })))).toBe(true);
+    });
+
+    it("refuse two bound to the same header of one host", async () => {
+        const refused = await store.createEnvironment(
+            mine,
+            valid({ networkSecrets: { set: [stripe, { ...stripe, name: "Second", header: "authorization" }], remove: [] } })
+        );
+        expect(refused).toEqual({
+            problem: "issues",
+            issues: [{ field: "networkSecrets", at: expect.any(String), problem: "duplicate" }]
+        });
+    });
+
+    it("come along in a copy only from an environment the person may edit", async () => {
+        const theirs = await created(admin, { scope: "organization", networkSecrets: { set: [stripe], remove: [] } });
+        const copy = await store.duplicateEnvironment(mine, theirs.id);
+        expect("view" in copy && copy.view.networkSecrets).toEqual([]);
+        const own = await created(mine, { name: "Mine", networkSecrets: { set: [stripe], remove: [] } });
+        const mineCopy = await store.duplicateEnvironment(mine, own.id);
+        expect("view" in mineCopy && mineCopy.view.networkSecrets).toHaveLength(1);
+    });
+
+    it("stop a boot rather than start without them when they cannot be opened", async () => {
+        const view = await created(mine, { networkSecrets: { set: [stripe], remove: [] } });
+        db.environments[0]!.encryptedNetworkSecrets = new Uint8Array(randomBytes(48));
+        db.sessions.push({ id: SESSION, environmentId: view.id, startedById: ME, place: "local", state: "starting" });
+        await expect(store.environmentForBoot(SESSION, ME)).rejects.toBeInstanceOf(store.EnvironmentRefusal);
+        expect(await store.updateEnvironment(mine, view.id, valid({ networkSecrets: { set: [], remove: ["Stripe"] } }))).toEqual({
+            problem: "secretsUnreadable"
+        });
+    });
+
+    it("are read for an environment saved before they existed as none", async () => {
+        const view = await created();
+        delete db.environments[0]!.networkSecrets;
+        delete db.environments[0]!.encryptedNetworkSecrets;
+        expect((await store.getEnvironment(mine, view.id))?.networkSecrets).toEqual([]);
+        db.sessions.push({ id: SESSION, environmentId: view.id, startedById: ME, place: "local", state: "starting" });
+        expect((await store.environmentForBoot(SESSION, ME))?.networkSecrets).toEqual([]);
+    });
+});

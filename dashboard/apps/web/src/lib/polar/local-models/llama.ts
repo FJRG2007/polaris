@@ -159,6 +159,73 @@ async function withPorts<T>(engine: Pick<EngineRow, "id" | "ownerId">, work: (po
     }
 }
 
+// ---- which card ----------------------------------------------------------------------------
+
+/** The machine a model server runs on, as its deploy target says. */
+export interface PlacementTarget {
+    readonly kind: string;
+    readonly hostId: string | null;
+    readonly runtime: string;
+}
+
+/** Codes a ROCm runner stops with that Vulkan may not: the card, its runtime, the program itself. */
+const ROCM_FAILURES: readonly string[] = ["gpu", "exited", "load", "start"];
+
+/**
+ * Whether a model's next start stays off ROCm: its runner ran on ROCm and
+ * stopped in a way that points at ROCm, or already moved to Vulkan - so a
+ * restart does not try ROCm again and fail once more. A model started afresh
+ * (no runner row) tries ROCm again. Pure.
+ */
+export function stayOffRocm(runner: Pick<RunnerRow, "image" | "status" | "code"> | null): boolean {
+    if (!runner) return false;
+    const variant = la.variantOfImage(runner.image);
+    if (variant === "vulkan") return true;
+    return runner.status === "failed" && variant === "rocm" && ROCM_FAILURES.includes(runner.code ?? "exited");
+}
+
+/**
+ * Which build of llama.cpp a model server's machine runs, and what its
+ * container is handed: NVIDIA's cards as a GPU app gets them, else its AMD
+ * and Intel cards as `/dev/dri` (and `/dev/kfd` for ROCm) - which a swarm
+ * stack cannot take, nor a host daemon that predates `gpuDevices`. A ROCm
+ * runner that just failed is started on Vulkan next, so a kernel ROCm does not
+ * suit falls back by itself instead of failing the same way every time.
+ */
+export async function llamaPlacement(
+    target: PlacementTarget,
+    hardware: core.LocalHardware | null,
+    avoidRocm = false
+): Promise<la.LlamaPlacement & { readonly reason: la.CardUnusedReason | null }> {
+    const { gpuRefusal, machineSubjectOf } = await import("@/lib/deploy/gpu-service");
+    const { machineGpus } = await import("@/lib/gpu/gpu-live");
+    const { machineDrm } = await import("@/lib/gpu/drm-live");
+    const { usableCards } = await import("@/lib/gpu/drm");
+    const { getCapabilities } = await import("@polaris/config");
+    const subject = machineSubjectOf(target);
+    const cardsUsable = gpuRefusal(target, machineGpus(subject) !== null) === null;
+    const drm = machineDrm(subject);
+    const local = target.kind === "local" || !target.hostId;
+    const swarm = target.runtime === "swarm";
+    const daemonTooOld = local && getCapabilities().gpuDevices !== true;
+    const usable = usableCards(drm);
+    const dri: la.DriAccess | null = drm
+        ? {
+              cards: usable.map((card) => ({ vendor: card.vendor, renderGid: card.renderGid })),
+              kfd: drm.kfd,
+              gfxTargets: drm.gfxTargets,
+              arch: drm.arch,
+              devicesAllowed: !swarm && !daemonTooOld
+          }
+        : null;
+    const placement = la.variantFor(hardware?.gpus ?? [], cardsUsable, dri, avoidRocm);
+    const reason =
+        placement.note === "card-unused"
+            ? la.cardUnusedReason({ swarm, daemonTooOld, usableCards: usable.length, cards: drm?.cards.length ?? 0 })
+            : null;
+    return { ...placement, reason };
+}
+
 // ---- rows --------------------------------------------------------------------------------
 
 /** Every runner of one model server. */
@@ -314,10 +381,9 @@ export async function startRunner(input: StartInput): Promise<LlamaRefusal | nul
     if (!placed) return "absent";
     const [volume, hostIp] = await Promise.all([modelsVolume(placed.applicationId), runnerHostIp(engine.id).catch(() => null)]);
     if (!volume || !hostIp) return "unreachable";
-    const { gpuRefusal, machineSubjectOf } = await import("@/lib/deploy/gpu-service");
-    const { machineGpus } = await import("@/lib/gpu/gpu-live");
-    const cardsUsable = gpuRefusal(placed.target, machineGpus(machineSubjectOf(placed.target)) !== null) === null;
-    const { variant } = la.variantFor(input.hardware?.gpus ?? [], cardsUsable);
+    const existing = await runnerOf(engine.id, tag);
+    const placement = await llamaPlacement(placed.target, input.hardware, stayOffRocm(existing));
+    const { variant } = placement;
     const trained = facts.trainedContext;
     const context = load.contextLength ?? Math.min(trained ?? core.PLANNED_CONTEXT_TOKENS, core.PLANNED_CONTEXT_TOKENS);
     const argv = la.llamaArgs({
@@ -329,9 +395,8 @@ export async function startRunner(input: StartInput): Promise<LlamaRefusal | nul
         context,
         draft: draft ? { model: draft.model } : null,
         embedding: facts.embedding,
-        gpu: variant === "cuda"
+        gpu: variant !== "cpu"
     });
-    const existing = await runnerOf(engine.id, tag);
     const port = la.pickRunnerPort(
         new Set([...(await takenPorts(placed.target.id))].filter((taken) => taken !== existing?.port)),
         existing?.port
@@ -354,7 +419,17 @@ export async function startRunner(input: StartInput): Promise<LlamaRefusal | nul
         update: data,
         select: { id: true }
     });
-    const spec = la.llamaSpec({ project: la.runnerProject(engine.id, tag), image, args: argv, hostIp, hostPort: port, volume, gpu: variant === "cuda" });
+    const spec = la.llamaSpec({
+        project: la.runnerProject(engine.id, tag),
+        image,
+        args: argv,
+        hostIp,
+        hostPort: port,
+        volume,
+        gpu: variant === "cuda",
+        devices: placement.devices,
+        groupAdd: placement.groupAdd
+    });
     const state = registry();
     state.checked.delete(keyOf(engine.id, tag));
     state.metrics.delete(keyOf(engine.id, tag));
