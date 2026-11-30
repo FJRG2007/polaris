@@ -116,6 +116,9 @@ import * as subagentSizing from "@/lib/polar/subagents/sizing";
 import * as polarShared from "@/lib/polar/shared";
 import * as polarSlash from "@/lib/polar/slash";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
+import { SlashCommandActionsProvider, SlashCommandText } from "@/components/slash/slash-command-chip";
+import { hintText, leadingCommand } from "@/lib/slash/command-token";
+import type { PromptCommand } from "@/components/polar/elements/prompt-input";
 import * as embedBridge from "@/lib/polar/embed-bridge";
 import * as settingsPath from "@/lib/polar/settings-path";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
@@ -760,7 +763,39 @@ const CONTROL_ICONS: Record<Control, SuggestionListItem["icon"]> = {
 };
 /** Control commands that take words after them, so picking one from the list
  *  puts it in the box instead of running it. */
-const TAKES_TEXT = new Set<Control>(["rename", "goal", "btw", "config"]);
+const WORDED = ["rename", "goal", "btw", "config"] as const satisfies readonly Control[];
+const TAKES_TEXT = new Set<Control>(WORDED);
+
+/** Every command Polar's chat answers, in lower case. */
+export function chatCommandNames(
+    own: readonly polarShared.PolarCommandRow[],
+    enigma: readonly enigmaSlash.EnigmaSlashCommand[]
+): Set<string> {
+    return new Set<string>([
+        ...COMMANDS.filter((command) => !LATER.has(command)),
+        ...CONTROLS,
+        ...own.map((row) => row.shortcut.toLowerCase()),
+        ...enigma.map((command) => command.name.toLowerCase())
+    ]);
+}
+
+/** The command the box starts with, once it is one Chat answers, for the
+ *  composer's chip, with what it takes under `polar.slash.hints`. */
+export function typedCommand(
+    input: string,
+    own: readonly polarShared.PolarCommandRow[],
+    enigma: readonly enigmaSlash.EnigmaSlashCommand[],
+    say: (hint: (typeof WORDED)[number]) => string
+): PromptCommand | null {
+    const known = chatCommandNames(own, enigma);
+    const token = leadingCommand(input, (name) => known.has(name));
+    if (!token) return null;
+    const name = token.name.toLowerCase();
+    const worded = WORDED.find((command) => command === name);
+    if (worded) return { token, hint: hintText(say(worded)) };
+    const hint = enigma.find((command) => command.name.toLowerCase() === name)?.argumentHint;
+    return { token, hint: hint ? hintText(hint) : null };
+}
 
 /** One row of the "/" list: a command of Polar's, one that acts on the chat
  *  itself, or one of the person's own. */
@@ -1033,6 +1068,8 @@ export function PolarChat({
     );
     const tree = useRef<VersionTree>(new Map());
     const textarea = useRef<HTMLTextAreaElement>(null);
+    // A command run from a chip in the transcript: sent once it is in the box.
+    const runTyped = useRef<string | null>(null);
     // Text asked about from a right-click menu: quoted here, once, with the
     // question typed under it when the menu brought one.
     const asked = state?.asked ?? null;
@@ -2393,12 +2430,41 @@ export function PolarChat({
     const canCompact = !busy && !compacting && !!lastMessage && !compactionOf(lastMessage);
     const commandsFull = commands.commands.length >= polarShared.POLAR_COMMAND_MOST;
     const slashFound = slashMatches(input, commands.commands, commands.enigma.chat);
+    const typed = typedCommand(input, commands.commands, commands.enigma.chat, (hint) => t(`slash.hints.${hint}`));
+    // A command in the transcript - the person's own, or one an answer names -
+    // runs again from its chip, or goes back in the box to change first.
+    const chatKnows = chatCommandNames(commands.commands, commands.enigma.chat);
+    const slashActions = {
+        known: (name: string) => chatKnows.has(name),
+        run: noKeys
+            ? undefined
+            : (text: string) => {
+                  if (input === text) return submit();
+                  runTyped.current = text;
+                  setInput(text);
+              },
+        edit: (text: string) => {
+            setInput(text);
+            textarea.current?.focus();
+        }
+    };
+    useEffect(() => {
+        if (runTyped.current === null || runTyped.current !== input) return;
+        runTyped.current = null;
+        submit();
+        // Only the text arriving in the box sends it; `submit` is this render's.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [input]);
     const slashItems: SuggestionListItem[] = [
         ...slashFound.map((match): SuggestionListItem =>
             match.kind === "control"
                 ? {
                       key: `control:${match.command}`,
                       label: `/${match.command}`,
+                      command: true,
+                      hint: (WORDED as readonly string[]).includes(match.command)
+                          ? hintText(t(`slash.hints.${match.command as (typeof WORDED)[number]}`))
+                          : null,
                       detail: t(`slash.control.${match.command}`),
                       icon: CONTROL_ICONS[match.command],
                       group: t("slash.groups.control")
@@ -2407,6 +2473,7 @@ export function PolarChat({
                   ? {
                         key: match.command,
                         label: `/${match.command}`,
+                        command: true,
                         detail: LATER.has(match.command)
                             ? t("slash.later")
                             : t(`slash.${match.command}`),
@@ -2418,6 +2485,8 @@ export function PolarChat({
                     ? {
                           key: `enigma:${match.command.name}`,
                           label: `/${match.command.name}`,
+                          command: true,
+                          hint: match.command.argumentHint ? hintText(match.command.argumentHint) : null,
                           detail: match.command.description,
                           icon: Sparkles,
                           group: t("slash.groups.enigma")
@@ -2425,6 +2494,7 @@ export function PolarChat({
                     : {
                           key: `own:${match.row.id}`,
                           label: `/${match.row.shortcut}`,
+                          command: true,
                           detail: polarShared.firstLine(match.row.prompt),
                           icon: Zap,
                           group: t("slash.groups.own")
@@ -2825,6 +2895,7 @@ export function PolarChat({
                 placeholder={ghost ?? t("composer.placeholder")}
                 disabled={noKeys}
                 textareaRef={textarea}
+                command={typed}
                 textareaProps={{
                     "aria-describedby": ghost ? ids.suggestion : undefined,
                     "aria-controls": slashOpen ? ids.slash : undefined,
@@ -3265,6 +3336,7 @@ export function PolarChat({
                                     {suggestions}
                                 </ConversationEmptyState>
                             ) : null}
+                            <SlashCommandActionsProvider value={slashActions}>
                             <PreviewPickContext.Provider value={pick}>
                             {chat.messages.map((message, index) => {
                                 const marker = compactionOf(message);
@@ -3392,6 +3464,7 @@ export function PolarChat({
                                 );
                             })}
                             </PreviewPickContext.Provider>
+                            </SlashCommandActionsProvider>
                             {compacting ? (
                                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                     <ThinkingOrb state="breathing" size={20} decorative />
@@ -3877,7 +3950,9 @@ function MessageView({
                     return (
                         <MessageContent key={index} from={from}>
                             {mine ? (
-                                <p className="whitespace-pre-wrap">{words}</p>
+                                <p className="whitespace-pre-wrap">
+                                    <SlashCommandText text={words} />
+                                </p>
                             ) : (
                                 <MessageResponse>{citeSources(words, sources)}</MessageResponse>
                             )}

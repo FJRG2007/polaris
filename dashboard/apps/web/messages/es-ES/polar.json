@@ -303,6 +303,16 @@
             "btwHere": "Las preguntas aparte funcionan en el chat de Polar. Aquí el agente lleva la conversación por su cuenta, así que preguntarle sería un turno más.",
             "config": "Cambiar cuántos agentes usa una tarea",
             "hooks": "Abrir tus hooks de las sesiones de Code"
+        },
+        "hints": {
+            "rename": "nombre nuevo",
+            "goal": "objetivo",
+            "btw": "pregunta",
+            "config": "ajuste y valor",
+            "compact": "qué conservar",
+            "review": "qué revisar",
+            "plan": "tarea",
+            "simplify": "qué simplificar"
         }
     },
     "context": {

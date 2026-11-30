@@ -251,6 +251,8 @@ import {
 } from "lucide-react";
 import { Clock as WaitingClock } from "lucide-react";
 import * as polls from "./chat-reads";
+import { shownCommand } from "@/lib/chat/chat-command";
+import { SlashCommandChip } from "@/components/slash/slash-command-chip";
 import { unlockProofFor } from "./lock-session";
 
 /**
@@ -1121,17 +1123,29 @@ const Message = memo(function Message({
             <WaitingClock className="size-3" />
         </span>
     );
+    // A message that is a command shows it as one: the chip, then its words.
+    const command = message.deleted ? null : shownCommand(message.body);
+    const bodyWords = (value: string) => (
+        <RichText
+            value={value}
+            origin={baseUrl}
+            references={referenced(message)}
+            customEmoji={emojiSet}
+            jumboEmoji={!command}
+            flaggedLinks={message.flaggedLinks}
+        />
+    );
     const bodyText = (
         <div className={cn("text-sm", captionBelow && "mt-1")}>
             <TranslatableText id={message.id} body={message.body} live={live} sealed={message.sealed === true}>
-                <RichText
-                    value={message.body}
-                    origin={baseUrl}
-                    references={referenced(message)}
-                    customEmoji={emojiSet}
-                    jumboEmoji
-                    flaggedLinks={message.flaggedLinks}
-                />
+                {command ? (
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1">
+                        <SlashCommandChip name={command.name} rest={command.rest} />
+                        {command.rest ? <div className="min-w-0 flex-1">{bodyWords(command.rest)}</div> : null}
+                    </div>
+                ) : (
+                    bodyWords(message.body)
+                )}
             </TranslatableText>
             {/* Once per block, under its last message, as Instagram
         draws them: the newest one read means the ones above

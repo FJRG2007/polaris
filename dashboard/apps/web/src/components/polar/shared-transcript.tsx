@@ -14,6 +14,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MessageResponse } from "@/components/polar/elements/message";
 import { PolarVisualView } from "@/components/polar/visuals/visual-view";
 import type { SharedPolarFile, SharedPolarMessage } from "@/lib/polar/shared";
+import { SlashCommandText } from "@/components/slash/slash-command-chip";
 
 const PICTURES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
@@ -54,7 +55,7 @@ export function SharedMessages({
                     ) : message.text ? (
                         message.role === "user" ? (
                             <p className="min-w-0 whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2.5 text-sm text-foreground">
-                                {message.text}
+                                <SlashCommandText text={message.text} />
                             </p>
                         ) : (
                             <MessageResponse>{message.text}</MessageResponse>

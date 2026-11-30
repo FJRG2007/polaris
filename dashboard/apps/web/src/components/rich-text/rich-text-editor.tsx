@@ -18,6 +18,7 @@ import { cn } from "@polaris/ui";
 import * as md from "./markdown";
 import * as refs from "./references";
 import { BlockMenu, type SlashCommand } from "./block-menu";
+import { SLASH_TOKEN_KEY, SlashToken } from "./slash-token";
 import { baseExtensions } from "./schema";
 import { FoldableHeadings } from "./document-nodes";
 import { RICH_TEXT_PROSE } from "./prose";
@@ -350,6 +351,8 @@ export function RichTextEditor({
                 commands: () => commands.current ?? [],
                 say: () => (id) => words.current(`editor.blocks.${id}`)
             }),
+            // The command the message starts with, drawn as a chip.
+            SlashToken.configure({ commands: () => commands.current ?? [] }),
             // Polar is offered to everybody, as a bot is: it is somebody in the
             // conversation whether or not this account may ask it, and the
             // answer to somebody who may not - or who has no provider yet -
@@ -496,6 +499,17 @@ export function RichTextEditor({
 
     const editorRef = useRef<Editor | null>(null);
     editorRef.current = editor;
+
+    // The commands arrive after the editor is built; a draft that already
+    // starts with one is drawn as a chip once they do. A change that is only a
+    // marker: nothing is written, and the draft is not marked changed.
+    // Keyed by the names, not the list: a caller that builds the list on every
+    // render must not make every render a transaction.
+    const commandNames = (slashCommands ?? []).map((command) => `${command.name}:${command.hint ?? ""}`).join(" ");
+    useEffect(() => {
+        if (!editor || editor.isDestroyed || !editor.view) return;
+        editor.view.dispatch(editor.state.tr.setMeta(SLASH_TOKEN_KEY, true).setMeta("addToHistory", false));
+    }, [editor, commandNames]);
 
     // Validity changes while somebody types, and the attributes above are read
     // once, when the editor is built.

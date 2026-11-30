@@ -105,6 +105,7 @@ import { POLAR_ATTACHMENT_MOST, POLAR_ATTACHMENT_TYPES, POLAR_COMMAND_PROMPT_MAX
 import {
     type ModelSelectorProvider
 } from "@/components/polar/elements/model-selector";
+import { SlashCommandActionsProvider, SlashCommandText } from "@/components/slash/slash-command-chip";
 import { PolarComposer, type PolarVoiceKit } from "@/components/polar/polar-composer";
 import { CodeVoiceCall, type VoiceWatch } from "@/components/polar/code-voice-call";
 import type { RealtimeLink } from "@/lib/polar/realtime-link";
@@ -1394,6 +1395,7 @@ function CodeStart({
             {slash.list}
             <PolarComposer
                 textareaProps={slash.textareaProps}
+                command={slash.command}
                 kit={voiceKit}
                 notice={parts.notice}
                 onNotice={parts.setNotice}
@@ -1731,6 +1733,19 @@ function CodeThread({
     const send = () => {
         if (slash.run(reply)) return;
         sendText(slash.expand(reply.trim()));
+    };
+    // A command in the transcript runs again from its chip, or goes back in
+    // the box to change first; only where this person may write here.
+    const slashActions = {
+        known: slash.knows,
+        run: (text: string) => {
+            if (slash.run(text)) return;
+            sendText(slash.expand(text.trim()));
+        },
+        edit: (text: string) => {
+            setReply(text);
+            focusInput(inputId);
+        }
     };
 
     /** Sends a message, or with `goal` sets it as the session's goal, which
@@ -2305,6 +2320,7 @@ function CodeThread({
             <div className="relative">
             {slash.list}
             <PolarComposer
+                command={slash.command}
                 textareaProps={{
                     ...slash.textareaProps,
                     onKeyDown: suggestion.onKeyDown(slash.textareaProps.onKeyDown),
@@ -2478,7 +2494,7 @@ function CodeThread({
                 ) : thread === null ? (
                     <p className="text-sm text-muted-foreground">{t("code.gone")}</p>
                 ) : (
-                    <>
+                    <SlashCommandActionsProvider value={thread.canManage && canPrompt ? slashActions : null}>
                         {hasSteps && stepsPick === null && thread.canManage ? <StepsOffer /> : null}
                         {blocks.map((block, index) =>
                             block.kind === "message" ? (
@@ -2599,7 +2615,7 @@ function CodeThread({
                         {thread.refusedSignIn ? (
                             <SignInRefusedNotice account={thread.refusedSignIn.account} />
                         ) : null}
-                    </>
+                    </SlashCommandActionsProvider>
                 )}
             </PolarThreadFrame>
             {thread?.canManage ? (
@@ -2765,7 +2781,9 @@ export function CodeMessage({ entry, actions }: { entry: PolarCodeEntry; actions
             <MessageContent from={from}>
                 {from === "user" ? (
                     // Words said in a voice call show as said, not in their envelope.
-                    <p className="whitespace-pre-wrap">{parseVoiceDelegation(entry.text) ?? entry.text}</p>
+                    <p className="whitespace-pre-wrap">
+                        <SlashCommandText text={parseVoiceDelegation(entry.text) ?? entry.text} />
+                    </p>
                 ) : (
                     <MessageResponse>{entry.text}</MessageResponse>
                 )}

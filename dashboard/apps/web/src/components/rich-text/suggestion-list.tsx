@@ -22,6 +22,11 @@ export interface SuggestionListItem {
     readonly disabled?: boolean;
     /** A heading shown above the first row of a run of rows that share it. */
     readonly group?: string;
+    /** A row that is a slash command: its name is drawn as the composer and
+     *  the messages draw one, as Claude Code's and Discord's lists do. */
+    readonly command?: boolean;
+    /** What a command takes after its name (`[new name]`), beside it. */
+    readonly hint?: string | null;
 }
 
 /** The id of one row, for the field's `aria-activedescendant`. */
@@ -85,7 +90,9 @@ export function SuggestionList({
                         tabIndex={-1}
                         aria-selected={index === active}
                         aria-disabled={item.disabled || undefined}
-                        title={item.detail ? `${item.label}: ${item.detail}` : item.label}
+                        title={[item.hint ? `${item.label} ${item.hint}` : item.label, item.detail]
+                            .filter(Boolean)
+                            .join(": ")}
                         // Mouse down rather than click, so the field keeps the
                         // focus and the caret it had.
                         onMouseDown={(event) => {
@@ -102,7 +109,18 @@ export function SuggestionList({
                         )}
                     >
                         <item.icon className="size-4 shrink-0 text-muted-foreground" />
-                        <span className="shrink-0 truncate">{item.label}</span>
+                        {item.command ? (
+                            <span data-slash-command="" className="flex min-w-0 max-w-[60%] shrink-0 items-baseline gap-1 font-mono">
+                                <span className="min-w-0 truncate font-medium text-primary">{item.label}</span>
+                                {item.hint ? (
+                                    <span data-slash-hint="" className="min-w-0 truncate text-xs text-foreground-subtle">
+                                        {item.hint}
+                                    </span>
+                                ) : null}
+                            </span>
+                        ) : (
+                            <span className="shrink-0 truncate">{item.label}</span>
+                        )}
                         {item.detail ? (
                             <span className="min-w-0 truncate text-xs text-muted-foreground">
                                 {item.detail}

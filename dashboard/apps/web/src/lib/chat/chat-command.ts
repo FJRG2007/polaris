@@ -34,6 +34,19 @@ export function appCommandIn(body: string): { readonly name: string; readonly te
 }
 
 /**
+ * The command a message is written as, for drawing it as one: an app command
+ * with what follows it, or a message that is only `/name` - a game's
+ * `/online`, or one no app answers, which still reads as a command, as
+ * Telegram highlights one in a message. Null for anything else.
+ */
+export function shownCommand(body: string): { readonly name: string; readonly rest: string } | null {
+    const app = appCommandIn(body);
+    if (app) return { name: app.name, rest: app.text };
+    const bare = commandIn(body);
+    return bare ? { name: bare, rest: "" } : null;
+}
+
+/**
  * Whether a message asks one of Polaris's own apps: an app command (`/polar`,
  * `/task`) or `@polar` named in it. Where apps are off (`apps-off.ts`) such a
  * message is refused, on the server and in the composer alike.

@@ -49,6 +49,7 @@ import * as codeCommands from "@/lib/polar/code-commands";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
 import type { PolarCommandRow } from "@/lib/polar/shared";
 import { PolarSlashMenu } from "@/components/polar/polar-slash-menu";
+import { hintText, leadingCommand } from "@/lib/slash/command-token";
 
 type CodeCommand = codeCommands.CodeCommand;
 
@@ -79,6 +80,18 @@ const COMMAND_ICONS: Record<CodeCommand, SuggestionListItem["icon"]> = {
 };
 
 type CommandLine = Exclude<CodeCommand, "security-review"> | "securityReview" | "clearDraft";
+
+/** Code's commands that take words, by the catalog key of what they take,
+ *  under `polar.slash.hints`. */
+const HINTS: Partial<Record<CodeCommand, "compact" | "review" | "rename" | "goal" | "plan" | "simplify" | "config">> = {
+    compact: "compact",
+    review: "review",
+    rename: "rename",
+    goal: "goal",
+    plan: "plan",
+    simplify: "simplify",
+    config: "config"
+};
 
 /** The catalog key of a command's line, under `polar.slash.code`. */
 function commandKey(command: CodeCommand, place: codeCommands.CodeCommandPlace): CommandLine {
@@ -166,12 +179,18 @@ export function useCodeSlash({
     const [active, setActive] = useState(0);
     // Escape closes the list for the "/" token it was open on.
     const [dismissed, setDismissed] = useState<string | null>(null);
+    const hintOf = (command: CodeCommand): string | null => {
+        const key = HINTS[command];
+        return key ? hintText(t(`slash.hints.${key}`)) : null;
+    };
     const found = codeSlashMatches(value, onSkill ? skills : [], own, commands, enigma);
     const items: SuggestionListItem[] = found.map((match) =>
         match.kind === "command"
             ? {
                   key: `command:${match.command}`,
                   label: `/${match.command}`,
+                  command: true,
+                  hint: hintOf(match.command),
                   detail: t(`slash.code.${commandKey(match.command, place)}`),
                   icon: COMMAND_ICONS[match.command],
                   group: t("slash.groups.code")
@@ -180,6 +199,7 @@ export function useCodeSlash({
               ? {
                     key: `skill:${match.skill.name}`,
                     label: `/${match.skill.name}`,
+                    command: true,
                     detail: match.skill.description || undefined,
                     icon: Wand2,
                     group: t("slash.groups.skills")
@@ -188,6 +208,8 @@ export function useCodeSlash({
                 ? {
                       key: `enigma:${match.command.name}`,
                       label: `/${match.command.name}`,
+                      command: true,
+                      hint: match.command.argumentHint ? hintText(match.command.argumentHint) : null,
                       detail: match.command.description,
                       icon: Sparkles,
                       group: t("slash.groups.enigma")
@@ -195,12 +217,30 @@ export function useCodeSlash({
                 : {
                       key: `own:${match.row.id}`,
                       label: `/${match.row.shortcut}`,
+                      command: true,
                       detail: match.row.prompt,
                       icon: SquareSlash,
                       group: t("slash.groups.own")
                   }
     );
     const open = dismissed !== value && items.length > 0;
+    // The command the box starts with, once it is one this composer answers,
+    // drawn as a chip with what it takes.
+    const known = new Set<string>([
+        ...commands,
+        ...(onSkill ? skills.map((skill) => skill.name.toLowerCase()) : []),
+        ...own.map((row) => row.shortcut),
+        ...enigma.map((command) => command.name.toLowerCase())
+    ]);
+    const token = leadingCommand(value, (name) => known.has(name));
+    const tokenName = token?.name.toLowerCase();
+    const codeHint = commands.find((command) => command === tokenName);
+    const hintKey = codeHint ? HINTS[codeHint] : undefined;
+    const hint = codeHint
+        ? hintKey
+            ? t(`slash.hints.${hintKey}`)
+            : null
+        : (enigma.find((command) => command.name.toLowerCase() === tokenName)?.argumentHint ?? null);
     const highlight =
         items[active] && !items[active].disabled ? active : firstPickable(items);
 
@@ -270,6 +310,10 @@ export function useCodeSlash({
 
     return {
         list,
+        /** The command typed, for the composer's chip. */
+        command: token ? { token, hint: hint ? hintText(hint) : null } : null,
+        /** Whether this composer answers a command, by its lower-case name. */
+        knows: (name: string) => known.has(name),
         textareaProps: {
             onKeyDown,
             "aria-controls": open ? listId : undefined,

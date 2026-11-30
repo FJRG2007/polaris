@@ -2342,5 +2342,14 @@
         "empty": "No country or code matches.",
         "number": "Phone number",
         "invalid": "This number doesn't exist in {country}. Check it or pick another country."
+    },
+    "slashCommand": {
+        "prefix": "Command",
+        "open": "Options for {command}",
+        "run": "Run {command}",
+        "edit": "Edit before sending",
+        "copy": "Copy command",
+        "typed": "Command {command}",
+        "takes": "Command {command}, takes {hint}"
     }
 }

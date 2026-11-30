@@ -25,6 +25,7 @@ import type { Editor, Range } from "@tiptap/core";
 import type { SuggestionProps } from "@tiptap/suggestion";
 import { forwardRef, useEffect, useId, useImperativeHandle, useState } from "react";
 import { stepPickable, SuggestionList } from "./suggestion-list";
+import { hintText } from "@/lib/slash/command-token";
 import { TABLE_OF_CONTENTS } from "./markdown";
 import { BLOCK_MENU_KEY, mountPopup, POPUP_LAYER_CLASS, type SuggestionHandle } from "./suggestion";
 import {
@@ -52,6 +53,10 @@ export interface BlockCommand {
     readonly keywords: string;
     readonly icon: React.ComponentType<{ className?: string }>;
     readonly run: (editor: Editor, range: Range) => void;
+    /** A conversation's command rather than a block, drawn as one. */
+    readonly command?: boolean;
+    /** What the command takes, as `hintText` writes it. */
+    readonly hint?: string | null;
 }
 
 /** The blocks the slash offers, each named as `editor.blocks.<id>`. */
@@ -223,7 +228,9 @@ function commandEntries(commands: readonly SlashCommand[], term: string): BlockC
     return commands
         .filter((command) => !term || command.name.toLowerCase().startsWith(term))
         .map((command) => ({
-            label: command.hint ? `/${command.name} [${command.hint}]` : `/${command.name}`,
+            label: `/${command.name}`,
+            command: true,
+            hint: command.hint ? hintText(command.hint) : null,
             detail: command.app ? `${command.description} - ${command.app}` : command.description,
             keywords: command.description.toLowerCase(),
             icon: Terminal,

@@ -2342,5 +2342,14 @@
         "empty": "Ningún país ni prefijo coincide.",
         "number": "Teléfono",
         "invalid": "Este número no existe en {country}. Revísalo o elige otro país."
+    },
+    "slashCommand": {
+        "prefix": "Comando",
+        "open": "Opciones de {command}",
+        "run": "Ejecutar {command}",
+        "edit": "Editar antes de enviar",
+        "copy": "Copiar comando",
+        "typed": "Comando {command}",
+        "takes": "Comando {command}, admite {hint}"
     }
 }

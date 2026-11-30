@@ -32,7 +32,8 @@ import {
     PromptInputHeader,
     PromptInputSubmit,
     PromptInputTextarea,
-    PromptInputTools
+    PromptInputTools,
+    type PromptCommand
 } from "@/components/polar/elements/prompt-input";
 
 /** What the microphone needs, owned by Polar's chat and lent to Code. */
@@ -81,6 +82,7 @@ export function PolarComposer({
     maxLength = 20_000,
     textareaRef,
     textareaProps,
+    command = null,
     onSubmit,
     header,
     beforeInput,
@@ -111,6 +113,8 @@ export function PolarComposer({
     textareaRef?: Ref<HTMLTextAreaElement>;
     /** Keys, paste and the like, for a side that does more with the box. */
     textareaProps?: TextareaExtras;
+    /** The command the box starts with, drawn as a chip - see `leadingCommand`. */
+    command?: PromptCommand | null;
     onSubmit: () => void;
     /** Chips above the box: the page, a reply, an edit. */
     header?: ReactNode;
@@ -225,6 +229,8 @@ export function PolarComposer({
                     id={inputId}
                     value={value}
                     highlight={highlight}
+                    command={command}
+                    onValueEdit={onValueChange}
                     maxLength={maxLength}
                     disabled={disabled}
                     placeholder={placeholder}

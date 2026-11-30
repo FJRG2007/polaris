@@ -20,6 +20,8 @@ import { Formula, OutlineList, RenderedFenceBlock } from "./document-blocks";
 import { RICH_TEXT_PROSE } from "./prose";
 import { Chip, TaskBox } from "./rich-text-client";
 import { PolarMention } from "@/components/polar/polar-bot";
+import { InlineSlashCommand } from "@/components/slash/slash-command-chip";
+import { splitInlineCommands } from "@/lib/slash/command-token";
 import {
     customEmojiAsText,
     emojiOnlyCount,
@@ -448,20 +450,32 @@ function Inline({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
             }
             return <>{content}</>;
         }
-        const parts = splitChannelMentions(node.text ?? "").flatMap((part) =>
+        type Run = { text: string; mention: string | null; command?: string };
+        const parts = splitChannelMentions(node.text ?? "").flatMap((part): Run[] =>
             part.mention
                 ? [{ text: part.text, mention: part.mention as string }]
-                : splitPolarMentions(part.text).map((run) => ({
-                      text: run.text,
-                      mention: run.polar ? "polar" : null
-                  }))
+                : splitPolarMentions(part.text).flatMap((run): Run[] =>
+                      run.polar
+                          ? [{ text: run.text, mention: "polar" }]
+                          : // A command named in the sentence, tappable where
+                            // the conversation answers it (`InlineSlashCommand`).
+                            splitInlineCommands(run.text).map((piece) => ({
+                                text: piece.text,
+                                mention: null,
+                                command: piece.command
+                            }))
+                  )
         );
         // Only when there is one to draw. Wrapping every run of text in an
         // element to find out would put a span around every word of every
         // message in Polaris for the sake of the handful that name a room.
-        if (parts.some((part) => part.mention)) {
+        if (parts.some((part) => part.mention || part.command)) {
             content = parts.map((part, index) =>
-                part.mention === "polar" ? (
+                part.command ? (
+                    <InlineSlashCommand key={index} name={part.command}>
+                        <WithEmoji text={part.text} scope={scope} />
+                    </InlineSlashCommand>
+                ) : part.mention === "polar" ? (
                     <PolarMention key={index} text={part.text} />
                 ) : part.mention ? (
                     <span
@@ -482,7 +496,15 @@ function Inline({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
         if (mark.type === "bold") content = <strong>{content}</strong>;
         else if (mark.type === "italic") content = <em>{content}</em>;
         else if (mark.type === "strike") content = <s>{content}</s>;
-        else if (mark.type === "code") content = <code>{content}</code>;
+        else if (mark.type === "code") {
+            content = <code>{content}</code>;
+            // `/compact` written as code, as an answer names a command: still
+            // one to tap where the conversation answers it.
+            const named = /^\/([a-z](?:[a-z0-9_:.-]{0,62}[a-z0-9_])?)$/i.exec(node.text ?? "")?.[1];
+            if (named && !marks.some((other) => other.type === "link")) {
+                content = <InlineSlashCommand name={named}>{content}</InlineSlashCommand>;
+            }
+        }
         else if (mark.type === "link")
             content = (
                 <Anchor href={String(mark.attrs?.href ?? "")} flagged={scope.flagged}>

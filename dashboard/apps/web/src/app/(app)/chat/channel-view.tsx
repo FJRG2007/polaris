@@ -144,6 +144,7 @@ import { isChatChange, newClientKey, withChanges, withReaction, type ChatQueued,
 import { mayStartThread } from "@/lib/chat/thread-rules";
 import { SpaceModerationProvider, useSpaceModerationState } from "@/lib/chat/space-moderation-client";
 import { SpaceModerationBanner } from "./space-moderation-setting";
+import { SlashCommandActionsProvider } from "@/components/slash/slash-command-chip";
 
 /** Loaded only when a forum is opened: most channels never need it, and it
  *  brings the forum's server actions along. */
@@ -2679,6 +2680,12 @@ export function ChannelView({
         );
     }
 
+    // `/polar`, `/task`, and `/online` and the rest where a game server is
+    // linked - the composer's "/" list and the chips in the messages alike.
+    const offeredCommands = [...(appsOff ? [] : appCommands), ...channel.gameLinks.flatMap((link) => link.commands)].filter(
+        (command, at, all) => all.findIndex((one) => one.name === command.name) === at
+    );
+
     /**
      * The conversation itself: what has been said, and the box to say more in.
      *
@@ -2767,6 +2774,24 @@ export function ChannelView({
                     </div>
                 ) : (
                     <PublishContext.Provider value={Boolean(channel && canModerate && core.isAnnouncementChannel(channel))}>
+                    {/* A command in a message runs again from its chip, Telegram's
+                        way, where this conversation answers it and the reader
+                        may post; it can also be edited first in the box. */}
+                    <SlashCommandActionsProvider
+                        value={
+                            canPost
+                                ? {
+                                      known: (name) => offeredCommands.some((command) => command.name.toLowerCase() === name),
+                                      run: (text) => void send(text),
+                                      edit: (text) =>
+                                          setInserting((current) => ({
+                                              token: (current?.token ?? 0) + 1,
+                                              text
+                                          }))
+                                  }
+                                : null
+                        }
+                    >
                     <MessageList
                         emoji={emojiScope}
                         messages={rows}
@@ -2807,6 +2832,7 @@ export function ChannelView({
                             }))
                         }
                     />
+                    </SlashCommandActionsProvider>
                     </PublishContext.Provider>
                 )}
 
@@ -3013,11 +3039,7 @@ export function ChannelView({
                         // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
                         // Neither `/polar` nor `/task` nor `@polar` where apps are off.
                         appsOff={appsOff}
-                        commands={[...(appsOff ? [] : appCommands), ...channel.gameLinks.flatMap((link) => link.commands)]
-                            .filter(
-                                (command, at, all) =>
-                                    all.findIndex((one) => one.name === command.name) === at
-                            )}
+                        commands={offeredCommands}
                         rules={rules}
                         disabled={!canPost}
                         attachable={may.attach}

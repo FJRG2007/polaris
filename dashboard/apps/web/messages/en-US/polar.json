@@ -303,6 +303,16 @@
             "btwHere": "Side questions work in Polar chat. Here the agent holds this conversation itself, so a question to it would become a turn of its own.",
             "config": "Change how many agents a task uses",
             "hooks": "Open your hooks for Code sessions"
+        },
+        "hints": {
+            "rename": "new name",
+            "goal": "goal",
+            "btw": "question",
+            "config": "setting value",
+            "compact": "what to keep",
+            "review": "what to look at",
+            "plan": "task",
+            "simplify": "what to simplify"
         }
     },
     "context": {
