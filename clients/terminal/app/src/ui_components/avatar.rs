@@ -50,7 +50,11 @@ impl UiComponent for Avatar {
         let styles = self.styles;
         let inner_element = match self.content {
             AvatarContent::Image { url, display_name } => {
-                let mut image = Image::new(asset_cache::url_source(url), CacheOption::BySize)
+                // A `data:` URI is a photo the app fetched itself, with a key
+                // the image loader does not have.
+                let source = asset_cache::data_uri_source(&url)
+                    .unwrap_or_else(|| asset_cache::url_source(url));
+                let mut image = Image::new(source, CacheOption::BySize)
                     .before_load(
                         Align::new(Self::first_initial(&display_name, self.styles)).finish(),
                     );

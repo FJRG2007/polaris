@@ -3326,6 +3326,21 @@ impl Workspace {
                 ctx.notify();
             }
         });
+        // The avatar and an open menu follow the Polaris account as hosts answer.
+        #[cfg(feature = "local_fs")]
+        if ctx.has_singleton_model::<crate::polaris_sign_in::PolarisSignIn>() {
+            ctx.subscribe_to_model(
+                &crate::polaris_sign_in::PolarisSignIn::handle(ctx),
+                |me, _, _, ctx| {
+                    if me.is_user_menu_open {
+                        let items = me.user_menu_items(ctx);
+                        me.user_menu
+                            .update(ctx, |menu, ctx| menu.set_items(items, ctx));
+                    }
+                    ctx.notify();
+                },
+            );
+        }
 
         let native_modal = Self::build_native_modal_view(ctx);
 
@@ -9946,7 +9961,41 @@ impl Workspace {
 
     fn user_menu_items(&self, app: &AppContext) -> Vec<MenuItem<WorkspaceAction>> {
         let mut items = Vec::new();
-        if !self.auth_state.is_anonymous_or_logged_out() {
+        let polaris = polaris_account_chrome(app);
+        if let Some(chrome) = &polaris {
+            items.push(MenuItemFields::new(chrome.name.clone()).with_disabled(true).into_item());
+            if let Some(email) = &chrome.email {
+                items.push(MenuItemFields::new(email.clone()).with_disabled(true).into_item());
+            }
+            items.push(
+                MenuItemFields::new(format!("On {}", chrome.host_name))
+                    .with_disabled(true)
+                    .into_item(),
+            );
+            if let Some(problem) = chrome.problem {
+                items.push(MenuItemFields::new(problem).with_disabled(true).into_item());
+            }
+            items.push(
+                MenuItemFields::new("Manage account")
+                    .with_on_select_action(WorkspaceAction::OpenPolarisAccount)
+                    .into_item(),
+            );
+            for (id, name) in &chrome.other_hosts {
+                items.push(
+                    MenuItemFields::new(format!("Switch to {name}"))
+                        .with_on_select_action(WorkspaceAction::SwitchPolarisHost(id.clone()))
+                        .into_item(),
+                );
+            }
+            items.push(
+                MenuItemFields::new("Add or manage hosts")
+                    .with_on_select_action(WorkspaceAction::ShowSettingsPage(
+                        SettingsSection::Account,
+                    ))
+                    .into_item(),
+            );
+            items.push(MenuItem::Separator);
+        } else if !self.auth_state.is_anonymous_or_logged_out() {
             let name = self.auth_state.username_for_display().unwrap_or_default();
             items.push(MenuItemFields::new(name).with_disabled(true).into_item())
         }
@@ -10037,15 +10086,24 @@ impl Workspace {
             MenuItem::Separator,
         ]);
 
-        if self.auth_state.should_offer_sign_up() {
+        if let Some(chrome) = &polaris {
+            items.push(
+                MenuItemFields::new(format!("Sign out of {}", chrome.host_name))
+                    .with_on_select_action(WorkspaceAction::SignOutOfPolaris)
+                    .into_item(),
+            );
+        } else if self.auth_state.should_offer_sign_up() {
+            // Signing in is to a Polaris, from the account settings.
             items.push(
                 MenuItemFields::new("Sign in")
-                    .with_on_select_action(WorkspaceAction::SignupAnonymousUser)
+                    .with_on_select_action(WorkspaceAction::ShowSettingsPage(
+                        SettingsSection::Account,
+                    ))
                     .into_item(),
             );
         }
 
-        if !self.auth_state.is_anonymous_or_logged_out() {
+        if polaris.is_none() && !self.auth_state.is_anonymous_or_logged_out() {
             items.push(
                 MenuItemFields::new("Log out")
                     .with_on_select_action(WorkspaceAction::LogOut)
@@ -10082,6 +10140,7 @@ impl Workspace {
     fn toggle_user_menu(&mut self, ctx: &mut ViewContext<Self>) {
         self.is_user_menu_open = !self.is_user_menu_open;
         if self.is_user_menu_open {
+            refresh_polaris_hosts(ctx);
             let items = self.user_menu_items(ctx);
             self.user_menu.update(ctx, |menu, ctx| {
                 menu.set_items(items, ctx);
@@ -21793,13 +21852,25 @@ impl Workspace {
     }
 
     fn render_avatar_button(&self, appearance: &Appearance, ctx: &AppContext) -> Box<dyn Element> {
-        let is_anonymous = self.auth_state.is_anonymous_or_logged_out();
-        let display_name = self
-            .auth_state
-            .username_for_display()
-            .unwrap_or(DEFAULT_USER_DISPLAY_NAME.to_owned());
+        let polaris = polaris_account_chrome(ctx);
+        let is_anonymous = polaris.is_none() && self.auth_state.is_anonymous_or_logged_out();
+        let display_name = match &polaris {
+            Some(chrome) => chrome.name.clone(),
+            None => self
+                .auth_state
+                .username_for_display()
+                .unwrap_or(DEFAULT_USER_DISPLAY_NAME.to_owned()),
+        };
 
-        let avatar_content = if self.auth_state.is_anonymous_or_logged_out() {
+        let avatar_content = if let Some(chrome) = &polaris {
+            match &chrome.avatar {
+                Some(url) => AvatarContent::Image {
+                    url: url.clone(),
+                    display_name: display_name.clone(),
+                },
+                None => AvatarContent::DisplayName(display_name.clone()),
+            }
+        } else if self.auth_state.is_anonymous_or_logged_out() {
             AvatarContent::Icon(icons::Icon::Gear)
         } else {
             self.auth_state
@@ -24581,6 +24652,23 @@ impl TypedActionView for Workspace {
                 // Need to dispatch global action, or else we will not be able to retrieve
                 // the currently active session in the log out modal.
                 ctx.dispatch_global_action("app:maybe_log_out", ());
+            }
+            SwitchPolarisHost(id) => {
+                #[cfg(feature = "local_fs")]
+                crate::polaris_sign_in::PolarisSignIn::handle(ctx)
+                    .update(ctx, |sign_in, ctx| sign_in.switch_host(id, ctx));
+                #[cfg(not(feature = "local_fs"))]
+                let _ = id;
+            }
+            SignOutOfPolaris => {
+                #[cfg(feature = "local_fs")]
+                crate::polaris_sign_in::PolarisSignIn::handle(ctx)
+                    .update(ctx, |sign_in, ctx| sign_in.sign_out(ctx));
+            }
+            OpenPolarisAccount => {
+                if let Some(chrome) = polaris_account_chrome(ctx) {
+                    ctx.open_url(&chrome.manage_url());
+                }
             }
             ExportAllPtermDriveObjects => {
                 self.export_all_pterm_drive_objects(ctx);
@@ -29896,4 +29984,45 @@ fn set_opencode_pterm_plugin(new_entry: &str) -> String {
         },
         Err(e) => format!("Failed to serialize opencode.json: {e}"),
     }
+}
+
+/// The signed-in Polaris account for the tab bar, or `None` when signed in to
+/// none (or in a build without Polaris sign-in).
+#[cfg(feature = "local_fs")]
+fn polaris_account_chrome(ctx: &AppContext) -> Option<crate::polaris_sign_in::AccountChrome> {
+    crate::polaris_sign_in::PolarisSignIn::chrome(ctx)
+}
+
+/// Never built: a build without Polaris sign-in has no account to show.
+#[cfg(not(feature = "local_fs"))]
+struct NoPolarisAccount {
+    name: String,
+    email: Option<String>,
+    host_name: String,
+    avatar: Option<String>,
+    problem: Option<&'static str>,
+    other_hosts: Vec<(String, String)>,
+}
+
+#[cfg(not(feature = "local_fs"))]
+impl NoPolarisAccount {
+    fn manage_url(&self) -> String {
+        String::new()
+    }
+}
+
+#[cfg(not(feature = "local_fs"))]
+fn polaris_account_chrome(_: &AppContext) -> Option<NoPolarisAccount> {
+    None
+}
+
+/// Asks every signed-in Polaris who it is signed in as, for the account menu.
+fn refresh_polaris_hosts(ctx: &mut ViewContext<Workspace>) {
+    #[cfg(feature = "local_fs")]
+    if ctx.has_singleton_model::<crate::polaris_sign_in::PolarisSignIn>() {
+        crate::polaris_sign_in::PolarisSignIn::handle(ctx)
+            .update(ctx, |sign_in, ctx| sign_in.refresh_hosts(ctx));
+    }
+    #[cfg(not(feature = "local_fs"))]
+    let _ = ctx;
 }
