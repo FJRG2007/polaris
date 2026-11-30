@@ -13,7 +13,7 @@ confidence: 90
 discovered: 2026-11-30
 last_seen: 2026-11-30
 fixed: 2026-11-30
-fix_commit:
+fix_commit: 3dbb8a4c4d
 ---
 
 ## Summary
