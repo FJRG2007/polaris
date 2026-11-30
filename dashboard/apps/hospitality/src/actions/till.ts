@@ -12,6 +12,9 @@ import * as till from "../lib/till";
 import * as accounts from "../lib/accounts";
 import * as refunds from "../lib/refunds";
 import * as printing from "../lib/printing";
+import * as pass from "../lib/kitchen-pass";
+import * as messages from "../lib/kitchen-messages";
+import type { KitchenPace } from "../model/kitchen-stats";
 import { z } from "zod";
 import { approver, discountApprover } from "../lib/approval";
 import { resolveVenue } from "../lib/catalog";
@@ -28,15 +31,20 @@ export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets
     return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { tickets: await till.readKitchen(input.data.venueId, input.data.station) }), "kitchen");
 }
 
-/** The kitchen screen's load in one request: which venue, and its tickets. */
-export async function readKitchenScreenAction(raw: unknown): Promise<Outcome<{ venueId: string | null; tickets: till.KitchenTicket[] }>> {
+/** The kitchen screen's load in one request: which venue, its tickets, the station's pace and its messages. */
+export async function readKitchenScreenAction(
+    raw: unknown
+): Promise<Outcome<{ venueId: string | null; tickets: till.KitchenTicket[]; pace: KitchenPace | null; messages: messages.StationMessage[] }>> {
     const input = kitchenScreenInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
-        if (!venue) return { venueId: null, tickets: [] };
+        if (!venue) return { venueId: null, tickets: [], pace: null, messages: [] };
         ownVenue(user, venue.id);
-        return { venueId: venue.id, tickets: await till.readKitchen(venue.id, input.data.station) };
+        const station = input.data.station;
+        const at = station === "kitchen" || station === "bar" ? station : null;
+        const [tickets, pace, said] = await Promise.all([till.readKitchen(venue.id, station), pass.readPace(venue.id, station), messages.readMessages(venue.id, at)]);
+        return { venueId: venue.id, tickets, pace, messages: said };
     }, "kitchen");
 }
 

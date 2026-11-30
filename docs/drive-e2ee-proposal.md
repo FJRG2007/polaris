@@ -331,13 +331,15 @@ the old `AK`.
 | Milestone | State |
 | --- | --- |
 | Crypto core: content format, key commitment, seekable chunks, Padme, key wraps, sealed names and tags, signed records, grant keys (`chat-crypto` `drive-content`, `drive-keys`) | Built, tested |
-| Key management: `DriveE2eeAccount`, the route `/api/drive/e2ee`, the browser half (`lib/drive/e2ee/key-client.ts`), the kit gate, turn on/off | Built, tested; no screen yet |
+| Key management: `DriveE2eeAccount`, the route `/api/drive/e2ee`, the browser half (`lib/drive/e2ee/key-client.ts`), the kit gate, turn on/off | Built, tested; screen in Drive settings (`drive/settings/drive-encryption.tsx`) |
 | Migration ledger (`DriveE2eeItem`) and purge rules (14 days, never while reverting) | Ledger and rules built; the sweep that seals and purges is not |
 | Agent grants (`DriveE2eeGrant`): request, approve from another session, expiry, key destruction | Built, tested; not wired into Polar or MCP tools yet |
-| Upload, download, listing, thumbnails, Service Worker seeking | Not started |
+| Node tree (`DriveE2eeNode`): sealed names, wrapped folder and content keys, name tags, signed folder and version records | Built, tested (`lib/drive/e2ee/nodes.ts`, `tree-client.ts`) |
+| Upload, download, listing, new folder, rename, delete for new files | Built, tested end to end over a fake database and drive; its own screen at `/drive/encrypted`, not yet inside the shared explorer; uploads are one request per file, not resumable 4 MiB blocks yet |
+| Thumbnails, viewers on decrypted streams, Service Worker seeking, zip | Not started (download opens and verifies the whole file in the tab) |
 | Sharing to people and by link, unshare rotation, "Re-encrypt now" | Not started |
 | Search index and segments, Office, versions | Not started |
-| Settings screen (switch, kit check, grant approvals) | Not started |
+| Settings screen (switch, kit check, grant approvals) | Switch and kit check built; grant approvals not |
 
 ## References
 

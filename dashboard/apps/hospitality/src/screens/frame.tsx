@@ -20,7 +20,7 @@ import { DegradedBanner } from "./connection";
 import { PhoneHint, ViewMenu } from "./view-menu";
 
 /** The screens that lay out their own panes; every other one scrolls as a page. */
-const WORKSPACES: ReadonlySet<string> = new Set(["", "service", "kitchen", "calling", "display"]);
+const WORKSPACES: ReadonlySet<string> = new Set(["", "service", "kitchen", "pass", "calling", "display"]);
 
 /** Whether the screen at this tab lays out its own panes. */
 export function isWorkspace(tab: string): boolean {

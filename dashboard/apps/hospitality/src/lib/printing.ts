@@ -397,7 +397,9 @@ export async function printReceipt(orderId: string, actor: Actor, again: boolean
     const [t, locale, link] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale(), quietly("receipt link", () => receiptLink(orderId))]);
     const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t, readTenders(venue.tenders)), kickDrawer: !again, drawer: (m) => inDrawer(m, readTenders(venue.tenders)) });
     // The QR opens the same receipt on the customer's phone; a link that could not be made prints without it.
-    const scannable = link ? { ...document, qr: link, footer: [...(document.footer ?? []), { text: t("receipt.scan"), align: "center" as const }] } : document;
+    // A takeaway's QR is also how the guest hears it is ready (`lib/pickup-push`), so the paper says so.
+    const scan = order.pickupNo !== null ? t("receipt.scanPickup") : t("receipt.scan");
+    const scannable = link ? { ...document, qr: link, footer: [...(document.footer ?? []), { text: scan, align: "center" as const }] } : document;
     return send(venue.printers, till, scannable, t, again ? `receipt:${orderId}:${randomUUID()}` : `receipt:${orderId}`);
 }
 

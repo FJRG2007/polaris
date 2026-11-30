@@ -449,6 +449,7 @@ model User {
     driveE2eeKeyGenerations DriveE2eeKeyGeneration[]
     driveE2eeItems      DriveE2eeItem[]
     driveE2eeGrants     DriveE2eeGrant[]
+    driveE2eeNodes      DriveE2eeNode[]
     chatRecoverySharesOwned ChatRecoveryShare[] @relation("RecoveryShareOwner")
     chatRecoverySharesHeld  ChatRecoveryShare[] @relation("RecoveryShareCustodian")
     chatRecoveryRequests    ChatRecoveryRequest[]
@@ -20159,6 +20160,8 @@ model HospitalityOrderLine {
     byName    String    @default("")
     sentAt    DateTime?
     readyAt   DateTime?
+    // Taken from the pass to the guest (the expo screen's Served).
+    servedAt  DateTime?
     createdAt DateTime  @default(now())
     // What a promotion takes off this line, and its name; recomputed by lib/pricing.
     promoOff  Int       @default(0)
@@ -20627,6 +20630,41 @@ model HospitalityStation {
     @@index([venueId, position])
 }
 
+// A short message between the floor and a station ("fire table 5", "out of
+// bread"). The id is the sending device's, so a replay stores it once; read
+// on the screens of the station it names until somebody there acknowledges it.
+model HospitalityStationMessage {
+    id          String    @id @db.Uuid
+    venueId     String    @db.Uuid
+    // kitchen, bar or floor.
+    toStation   String
+    body        String
+    fromName    String    @default("")
+    // Where it was sent from (kitchen, bar, floor), so a reply knows where to go.
+    fromStation String    @default("floor")
+    createdAt   DateTime  @default(now())
+    ackAt       DateTime?
+    ackByName   String    @default("")
+
+    @@index([venueId, createdAt])
+}
+
+// A guest's phone asking to be told when their takeaway is ready: a Web Push
+// subscription made on the receipt page, kept only until the order is collected.
+model HospitalityPickupPush {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    orderId   String   @db.Uuid
+    endpoint  String
+    p256dh    String
+    auth      String
+    // The guest's language when they asked, so the alert reads in it.
+    locale    String   @default("")
+    createdAt DateTime @default(now())
+
+    @@unique([orderId, endpoint])
+    @@index([createdAt])
+}
+
 // A category goes to a station; a rule with an area overrides the venue's.
 model HospitalityRouting {
     id         String  @id @default(uuid(7)) @db.Uuid
@@ -20842,4 +20880,37 @@ model DriveE2eeGrant {
 
     @@index([userId, status])
     @@index([status, expiresAt])
+}
+
+// One folder or file of an encrypted Drive (docs/drive-e2ee-proposal.md 3.2).
+// The server keeps ids, the tree's shape, sizes and times; the name and the
+// facts the listing shows are sealed under the parent folder's key, and the
+// node's own key (a folder's FK, a file version's CK) is wrapped under it too.
+// `parentId` is "root" or another node's id: the key bindings name it as text.
+model DriveE2eeNode {
+    id         String    @id @db.Uuid
+    userId     String    @db.Uuid
+    parentId   String
+    // "folder" | "file"
+    kind       String
+    keyVersion Int       @default(1)
+    // FK (folder) or CK (file version), wrapped under the parent folder key.
+    wrappedKey Bytes
+    // Name and listing facts, sealed under the parent folder key.
+    metadata   Bytes
+    // HMAC(parent FK, normalized name): duplicate names refused unread.
+    nameTag    Bytes
+    // Files only: the version the blob was sealed for, and the blob.
+    versionId  String?   @db.Uuid
+    blobId     String?   @db.Uuid
+    sealedSize BigInt?
+    // The writer's Ed25519 signature over the folder or version record.
+    signature  Bytes
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, parentId, nameTag])
+    @@index([userId, parentId])
 }
