@@ -95,7 +95,6 @@ export function SpaceModerationSetting({ channel }: { channel: ChatChannelView }
     };
     useEffect(() => {
         void reload();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [spaceId]);
 
     if (!spaceId) return null;

@@ -3262,7 +3262,7 @@
             "words": "Words",
             "regex": "Pattern",
             "links": "Links",
-            "files": "File types"
+            "files": "Files"
         },
         "values": {
             "words": "Words or phrases, one per line. Put * at either end to match more letters.",
@@ -3281,7 +3281,7 @@
         "saving": "Signing...",
         "cancel": "Cancel",
         "close": "Close",
-        "unsigned": "This browser has no copy of your encryption key, so it cannot sign the rules. Unlock end-to-end encryption here first.",
+        "unsigned": "This device has no copy of your encryption key, so it cannot sign the rules. Unlock end-to-end encryption here first.",
         "unsafePattern": "That pattern could run slowly on long messages. Avoid repeated groups like (a+)+.",
         "invalidRule": "Each rule needs a name and at least one value.",
         "noRules": "No rules yet.",
