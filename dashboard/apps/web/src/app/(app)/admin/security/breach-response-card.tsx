@@ -23,7 +23,8 @@ import {
     DialogHeader,
     DialogTitle,
     settingType,
-    Textarea
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
 import { respondToBreachAction } from "./breach-actions";
 
@@ -40,17 +41,18 @@ export function BreachResponseCard() {
     const [error, setError] = useState<string | null>(null);
     const [outcome, setOutcome] = useState<BreachOutcome | null>(null);
 
+    useResetOnOpen(open, () => {
+        setEndSessions(true);
+        setForgetTrusted(true);
+        setNotifyUsers(true);
+        setMessage("");
+        setError(null);
+        setOutcome(null);
+    });
+
     function show(next: boolean) {
         if (busy) return;
         setOpen(next);
-        if (!next) {
-            setEndSessions(true);
-            setForgetTrusted(true);
-            setNotifyUsers(true);
-            setMessage("");
-            setError(null);
-            setOutcome(null);
-        }
     }
 
     const nothing = !endSessions && !forgetTrusted && !notifyUsers;
@@ -136,7 +138,7 @@ export function BreachResponseCard() {
                                         aria-invalid={tooLong || undefined}
                                         onChange={(event) => setMessage(event.currentTarget.value)}
                                     />
-                                    <span className={cn("text-xs", tooLong ? "text-danger-ink" : "text-muted-foreground")}>
+                                    <span className={cn(settingType.small, tooLong ? "text-danger-ink" : "text-muted-foreground")}>
                                         {t("security.breach.messageCount", {
                                             count: message.trim().length,
                                             limit: MESSAGE_LIMIT

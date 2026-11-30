@@ -22,6 +22,23 @@ const hybridKeyEnvelope = exactBytes(7 + 1120 + 32 + 16);
 const version = z.number().int().min(1).max(0x7fffffff);
 const grantId = z.string().uuid();
 
+/** Bytes a node's sealed name and listing facts may take: version, nonce, padded JSON, tag. */
+export const METADATA_MAX_BYTES = 4096;
+/** Children one listing page answers. */
+export const NODES_PAGE = 1000;
+/** A folder key or content key wrapped under the parent folder key: version, nonce, key, tag. */
+const wrappedKey = exactBytes(1 + 12 + 32 + 16);
+const metadata = z.string().min(Math.ceil(((1 + 12 + 64 + 16) * 4) / 3)).max(Math.ceil((METADATA_MAX_BYTES * 4) / 3)).regex(BASE64URL);
+const nameTag = exactBytes(32);
+const signature = exactBytes(64);
+const nodeId = z.string().uuid();
+/** The root, or a node of this account's tree. */
+const parentId = z.union([z.literal("root"), z.string().uuid()]);
+/** The size of a sealed blob: at least its header and one sealed chunk, at most 1 TiB. */
+export const SEALED_MAX_BYTES = 2 ** 40;
+const sealedSize = z.number().int().min(1 + 32 + 16).max(SEALED_MAX_BYTES);
+const nodeFields = { parentId, keyVersion: version, wrappedKey, metadata, nameTag, signature };
+
 export const driveE2eeBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("state") }),
     z.object({
@@ -39,7 +56,13 @@ export const driveE2eeBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("grants") }),
     z.object({ op: z.literal("approve-grant"), grantId, sealedKey: hybridKeyEnvelope }),
     z.object({ op: z.literal("refuse-grant"), grantId }),
-    z.object({ op: z.literal("revoke-grant"), grantId })
+    z.object({ op: z.literal("revoke-grant"), grantId }),
+    z.object({ op: z.literal("nodes"), parentId, after: nodeId.optional() }),
+    z.object({ op: z.literal("node"), id: nodeId }),
+    z.object({ op: z.literal("create-folder"), id: nodeId, ...nodeFields }),
+    z.object({ op: z.literal("create-file"), id: nodeId, versionId: nodeId, blobId: nodeId, sealedSize, ...nodeFields }),
+    z.object({ op: z.literal("update-node"), id: nodeId, ...nodeFields }),
+    z.object({ op: z.literal("delete-node"), id: nodeId })
 ]);
 
 export type DriveE2eeBody = z.infer<typeof driveE2eeBody>;

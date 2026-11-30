@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as content from "../src/drive-content";
+import { canonical, owned } from "../src/bytes";
 
 const bytes = (length: number, seed = 7): Uint8Array => Uint8Array.from({ length }, (_, index) => (index * 31 + seed) & 0xff);
 const binding = { nodeId: "node-1", versionId: "version-1" };
@@ -131,5 +132,23 @@ describe("sealed Drive content", () => {
         const thumb = await content.thumbnailKey(key);
         expect(thumb.length).toBe(32);
         expect(thumb).not.toEqual(key);
+    });
+
+    it("hashes a blob fed in pieces exactly as the whole-blob manifest does", async () => {
+        const BLOCK = content.MANIFEST_BLOCK_BYTES;
+        const reference = async (sealed: Uint8Array) => {
+            const hashes: Uint8Array[] = [];
+            for (let at = 0; at < Math.max(1, sealed.length); at += BLOCK)
+                hashes.push(new Uint8Array(await crypto.subtle.digest("SHA-256", owned(sealed.subarray(at, at + BLOCK)))));
+            return new Uint8Array(await crypto.subtle.digest("SHA-256", owned(canonical("polaris/drive-e2ee/content/v1", "manifest", ...hashes))));
+        };
+        for (const size of [0, 100, BLOCK, BLOCK + 1, 2 * BLOCK + 7]) {
+            const blob = bytes(size);
+            const hasher = content.createManifestHasher();
+            for (let at = 0; at < blob.length; at += 1_000_003) await hasher.push(blob.subarray(at, at + 1_000_003));
+            const expected = await reference(blob);
+            expect(await hasher.finish()).toEqual(expected);
+            expect(await content.blobManifestHash(blob)).toEqual(expected);
+        }
     });
 });

@@ -173,6 +173,7 @@ const load = {
     networkService: once(() => import("@/lib/network-service")),
     notificationService: once(() => import("@/lib/notification-service")),
     notificationsDispatch: once(() => import("@/lib/notifications/dispatch")),
+    webPush: once(() => import("@/lib/notifications/web-push")),
     automationsNotice: once(() => import("@/lib/automations/notice")),
     notificationsPreferences: once(() => import("@/lib/notifications/preferences")),
     rateLimitService: once(() => import("@/lib/rate-limit-service")),
@@ -570,6 +571,12 @@ export const serverHost = {
     },
     notificationsDispatch: {
         notify: later(load.notificationsDispatch, "notify")
+    },
+    // Host API 1.4: Web Push to subscriptions an app keeps itself - a guest
+    // with no account told on their phone that their takeaway is ready.
+    webPush: {
+        vapidPublicKey: later(load.webPush, "vapidPublicKey"),
+        pushToSubscriptions: later(load.webPush, "pushToSubscriptions")
     },
     automationsNotice: {
         deliverAutomationNotice: later(load.automationsNotice, "deliverAutomationNotice")

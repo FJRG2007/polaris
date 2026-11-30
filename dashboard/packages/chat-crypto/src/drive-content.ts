@@ -302,9 +302,44 @@ export async function openContentRange(
  * for one sealed by somebody else who holds the folder key.
  */
 export async function blobManifestHash(sealed: Uint8Array): Promise<Uint8Array> {
-    const BLOCK = 4 * 1024 * 1024;
+    const hasher = createManifestHasher();
+    await hasher.push(sealed);
+    return hasher.finish();
+}
+
+/** Bytes per block of the manifest hash and of a resumable upload. */
+export const MANIFEST_BLOCK_BYTES = 4 * 1024 * 1024;
+
+/**
+ * `blobManifestHash` fed in pieces of any size, so an upload or a download can
+ * hash the sealed blob as it streams, holding at most one 4 MiB block.
+ */
+export function createManifestHasher() {
     const hashes: Uint8Array[] = [];
-    for (let at = 0; at < Math.max(1, sealed.length); at += BLOCK)
-        hashes.push(new Uint8Array(await crypto.subtle.digest("SHA-256", owned(sealed.subarray(at, at + BLOCK)))));
-    return new Uint8Array(await crypto.subtle.digest("SHA-256", owned(canonical(LABEL, "manifest", ...hashes))));
+    let block = new Uint8Array(MANIFEST_BLOCK_BYTES);
+    let filled = 0;
+    let seen = 0;
+    const flush = async () => {
+        hashes.push(new Uint8Array(await crypto.subtle.digest("SHA-256", owned(block.subarray(0, filled)))));
+        block = new Uint8Array(MANIFEST_BLOCK_BYTES);
+        filled = 0;
+    };
+    return {
+        async push(bytes: Uint8Array): Promise<void> {
+            let at = 0;
+            while (at < bytes.length) {
+                if (filled === MANIFEST_BLOCK_BYTES) await flush();
+                const take = Math.min(MANIFEST_BLOCK_BYTES - filled, bytes.length - at);
+                block.set(bytes.subarray(at, at + take), filled);
+                filled += take;
+                at += take;
+                seen += take;
+            }
+        },
+        async finish(): Promise<Uint8Array> {
+            // An empty blob still hashes one empty block, as the whole-blob form does.
+            if (filled > 0 || seen === 0) await flush();
+            return new Uint8Array(await crypto.subtle.digest("SHA-256", owned(canonical(LABEL, "manifest", ...hashes))));
+        }
+    };
 }

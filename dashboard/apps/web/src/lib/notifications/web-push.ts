@@ -171,6 +171,64 @@ export function vapidSubject(base: string): string {
 /** Most a single account sends to at once; older devices beyond it are skipped. */
 const MAX_DEVICES = 20;
 
+/** The instance's public key, which a browser needs to subscribe (`applicationServerKey`). */
+export async function vapidPublicKey(): Promise<string> {
+    return (await vapidKeys()).publicKey;
+}
+
+/** One browser's subscription, as kept by whoever asked for the push. */
+export interface PushTarget {
+    readonly endpoint: string;
+    readonly p256dh: string;
+    readonly auth: string;
+}
+
+/**
+ * Send one notification to each subscription given, signed with the
+ * instance's key. Answers how many went out and the endpoints the push
+ * service says are gone (404 or 410): the caller deletes those, since the
+ * browser dropped them and sending to them again is wasted work forever.
+ * For subscriptions an app keeps itself (a guest with no account); an
+ * account's own devices go through `pushToUser`.
+ */
+export async function pushToSubscriptions(
+    targets: readonly PushTarget[],
+    payload: PushPayload
+): Promise<{ sent: number; gone: string[] }> {
+    const gone: string[] = [];
+    let sent = 0;
+    if (targets.length === 0) return { sent, gone };
+    try {
+        const [keys, base] = await Promise.all([vapidKeys(), appBaseUrl()]);
+        const options = {
+            vapidDetails: { subject: vapidSubject(base), publicKey: keys.publicKey, privateKey: keys.privateKey },
+            TTL: 60 * 60,
+            urgency: "high" as const,
+            timeout: 10_000
+        };
+        const body = pushBody(payload);
+        await Promise.allSettled(
+            targets.slice(0, MAX_DEVICES).map(async (target) => {
+                try {
+                    await webpush.sendNotification(
+                        { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
+                        body,
+                        options
+                    );
+                    sent++;
+                } catch (error) {
+                    const status = (error as { statusCode?: number }).statusCode;
+                    if (status === 404 || status === 410) gone.push(target.endpoint);
+                    else console.error(`polaris: a push failed (${status ?? "no status"})`);
+                }
+            })
+        );
+    } catch (error) {
+        console.error("polaris: push delivery failed:", error);
+    }
+    return { sent, gone };
+}
+
 /**
  * Send one notification to every device the account subscribed.
  *
@@ -183,37 +241,10 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
             where: { userId },
             orderBy: { lastUsedAt: "desc" },
             take: MAX_DEVICES,
-            select: { id: true, endpoint: true, p256dh: true, auth: true }
+            select: { endpoint: true, p256dh: true, auth: true }
         });
-        if (devices.length === 0) return 0;
-        const [keys, base] = await Promise.all([vapidKeys(), appBaseUrl()]);
-        const options = {
-            vapidDetails: { subject: vapidSubject(base), publicKey: keys.publicKey, privateKey: keys.privateKey },
-            TTL: 60 * 60,
-            urgency: "high" as const,
-            timeout: 10_000
-        };
-        const body = pushBody(payload);
-        let sent = 0;
-        await Promise.allSettled(
-            devices.map(async (device) => {
-                try {
-                    await webpush.sendNotification(
-                        { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
-                        body,
-                        options
-                    );
-                    sent++;
-                } catch (error) {
-                    const status = (error as { statusCode?: number }).statusCode;
-                    if (status === 404 || status === 410) {
-                        await prisma.pushSubscription.deleteMany({ where: { id: device.id } });
-                        return;
-                    }
-                    console.error(`polaris: push to a device of ${userId} failed (${status ?? "no status"})`);
-                }
-            })
-        );
+        const { sent, gone } = await pushToSubscriptions(devices, payload);
+        if (gone.length > 0) await prisma.pushSubscription.deleteMany({ where: { userId, endpoint: { in: gone } } });
         return sent;
     } catch (error) {
         console.error("polaris: push delivery failed:", error);

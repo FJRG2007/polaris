@@ -45,7 +45,7 @@ Status: **done** (on branch `hospitality-app`), **partial**, **planned (Mn)**,
 | Courses and "marchar" (fire the next course) | To Ls Rv Ag TB Gl | done (M2: course per line, Send fires) |
 | Notes and modifiers per line | all | done (option picker with required groups and limits, kitchen note per line) |
 | Covers (number of guests) | To Ls Rv TB Fl | partial (M2: seats of the table; editable later) |
-| Takeaway and delivery orders | Sq To Ls Rv La Lo Od TB | M7 |
+| Takeaway and delivery orders | Sq To Ls Rv La Lo Od TB | partial: numbered takeaways with the calling screen; the receipt QR opens a page that shows when the order is ready, rings and vibrates, and sends a Web Push when the guest allows it (P10); delivery planned (M7) |
 | Self-order QR at the table / kiosk | Sq To Ls Rv La Od | M6 |
 | Reservations and waiting list | Sq To Ls Rv TB | M6 |
 | Multi-terminal sync in real time | all | partial (M1: menu and sold-out live over the LAN; orders in M2) |
@@ -57,6 +57,10 @@ Status: **done** (on branch `hospitality-app`), **partial**, **planned (Mn)**,
 | Kitchen / bar display per station | Sq To Ls Rv Ag La Od TB Gl | done (M3) |
 | Timers and color by age | Sq To Ls Rv Od TB | done (M3: green, amber 10 min, red 20 min) |
 | Bump (mark done), recall | Sq To Ls Rv Od TB | done (M3: tap to bump, undo instead of confirm) |
+| Pass / expo screen: what is ready per check, serve it, undo | Sq To Ls Rv TB | done (P2: Pass tab and linked-device work for POS and kitchen screens; ready checks first; served and undo) |
+| Pending dishes across tickets, prep times, late tickets | Sq To Ls Od | done (P2: in-progress strip with totals per dish, median prep time per dish over the last hour, Behind badge on tickets past their usual time) |
+| Messages between kitchen, bar and floor | To Ls Rv | done (P2: presets or a short text, acknowledged with Got it, seen-by shown to the sender) |
+| New-ticket sound, screen kept awake | Sq To Ls Od | done (P2: chime per new ticket with a mute switch, Wake Lock on kitchen, pass and calling screens) |
 | Kitchen ticket printing per station | all | interface done (`apps/hospitality/src/model/print-contract.ts`); driver on `hospitality-printing` |
 
 ## Payments and cash
@@ -159,7 +163,7 @@ Numier describes them publicly; nothing of its code or wording is used.
 | --- | --- | --- |
 | TPV | The main till: tables, orders, payments, cash | done (M1-M4: menu, floor, orders, kitchen, payments, till X/Z, offline queue) |
 | PDA | An Android order taker with payment on it | partial: order screen works on a phone today; installable PWA + device linked by code (M5, data layer done) planned; card payment on the handheld depends on the terminal integration below |
-| COCINA | Kitchen monitor: touch, pass control, pending dishes | partial: kitchen display done (bump/recall per line); station display on a TV as a linked device, timers, color by age, sound (A1) planned |
+| COCINA | Kitchen monitor: touch, pass control, pending dishes | done: kitchen display (bump/recall per line, timers, color by age), station display on a linked TV, pass screen, pending dishes and prep times, station messages, new-ticket sound (P2) |
 | ONLINE | Managing every venue from anywhere | planned: the venue's own Polaris reached through Polaris's remote access, relay and domains, with no router configuration by the owner; cross-venue reports in A5 |
 | KIOSCO | Self-service kiosk paying by card | planned (M6, with the QR/kiosk work); card payment needs the terminal integration |
 | CARTA DIGITAL | QR menu for customers with live availability | planned (M6): menu, allergens, translations, 86 live |

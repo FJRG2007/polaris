@@ -15,6 +15,7 @@ import { DEVICE_FRAME, STRIP_ROW, TAB_STRIP, WorkArea } from "./frame";
 import { useHospitalityT } from "./i18n";
 import { ServiceScreen } from "./service-screen";
 import { KitchenScreen } from "./kitchen-screen";
+import { ExpoScreen } from "./expo-screen";
 import { CallingScreen } from "./calling-screen";
 import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
@@ -169,6 +170,8 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                 <WorkArea tab={work}>
                     {work === "kitchen" ? (
                         <KitchenScreen />
+                    ) : work === "pass" ? (
+                        <ExpoScreen />
                     ) : work === "calling" ? (
                         <CallingScreen />
                     ) : work === "reservations" ? (
