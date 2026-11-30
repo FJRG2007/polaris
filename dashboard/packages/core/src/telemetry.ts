@@ -10,7 +10,7 @@
  * Everything in this file is pure: parsing an envelope, reading an event out of
  * it, and deciding which existing issue it is another instance of. That last one
  * is the whole product - a thousand copies of one crash is a number, and a
- * thousand separate crashes is a screen nobody can read - and it is a judgement
+ * thousand separate crashes is a screen nobody can read - and it is a judgment
  * call that has to be stable across releases, so it is decided here where it can
  * be stated and tested rather than inside a query.
  *
@@ -23,7 +23,7 @@
 import { ipAllowed, isPrivateIp } from "./cidr.js";
 import { userAgentAllowed } from "./user-agent.js";
 
-/** How severe the reporter said it was. Anything unrecognised reads as "error",
+/** How severe the reporter said it was. Anything unrecognized reads as "error",
  *  which is what an unlabelled crash is. */
 export const TELEMETRY_LEVELS = ["fatal", "error", "warning", "info", "debug"] as const;
 
@@ -909,7 +909,7 @@ export function fingerprintOf(
 }
 
 /** What an issue is called in a list: the class and the first line of what it
- *  said, which together are what somebody recognises it by. */
+ *  said, which together are what somebody recognizes it by. */
 export function titleOf(event: Pick<CapturedEvent, "type" | "value">): string {
     const line = event.value.split("\n")[0]?.trim() ?? "";
     if (!event.type) return line.slice(0, MAX_TITLE) || "Unknown error";
@@ -942,7 +942,7 @@ export const TELEMETRY_REPORTERS = ["internal", "listed", "anywhere"] as const;
 
 export type TelemetryReporters = (typeof TELEMETRY_REPORTERS)[number];
 
-/** Anything unrecognised reads as the strictest of the three rather than the
+/** Anything unrecognized reads as the strictest of the three rather than the
  *  loosest: a column that has been edited by hand must not widen a project. */
 export function readReporters(value: unknown): TelemetryReporters {
     const said = typeof value === "string" ? value.trim() : "";

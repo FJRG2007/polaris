@@ -7,7 +7,7 @@ Notes from one set, on firmware `TPM171E_R.107.001.143.000` (build 4718). The li
 
 USB debugging alone opens ADB on TCP 5555. The "Allow USB debugging?" prompt did not appear at first:
 `tools/tv.py` reached the RSA public-key step of the handshake, but nothing showed on screen. Revoking USB
-debugging authorisations, switching debugging off and on, and pressing Home were not enough. A power cycle at
+debugging authorizations, switching debugging off and on, and pressing Home were not enough. A power cycle at
 the mains (not standby) made the prompt appear, and `tools/tv.py` then connected. This is the same step as on the
 [65PUS8102](../philips-65pus8102/debloat.txt).
 

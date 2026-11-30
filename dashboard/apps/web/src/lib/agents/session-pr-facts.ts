@@ -19,14 +19,14 @@
  *     so a GitHub hiccup cannot turn an open pull request closed.
  *   - Only the newest run of each check counts: a run a re-run superseded on the
  *     same commit is dropped, as GitHub's own checks list does.
- *   - A cancelled check proves nothing, so with nothing else running it settles
+ *   - A canceled check proves nothing, so with nothing else running it settles
  *     the CI verdict as unknown rather than passing.
  *   - More checks than one page holds can hide a failure, so anything short of
  *     a failure degrades to unknown.
  *
  * Not ported: the REST read the source uses as a tie-breaker while GitHub has
  * not computed `mergeStateStatus` yet (the poll asks again five minutes later
- * instead), and the job-log reading that tells a "failure" caused by a cancelled
+ * instead), and the job-log reading that tells a "failure" caused by a canceled
  * gate from a real one.
  */
 

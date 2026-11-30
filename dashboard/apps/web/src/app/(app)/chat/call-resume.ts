@@ -16,7 +16,7 @@
  *
  * Written two ways. The update banner writes one just before it reloads. And the
  * page writes one whenever it is being left while a call is on - but that one
- * is honoured only if what follows is a reload of this same page. Somebody
+ * is honored only if what follows is a reload of this same page. Somebody
  * pressing F5 mid-call means "refresh", not "hang up", and every other way of
  * reloading (the automatic one after an update, the settings page after one) is
  * the same; whereas navigating away and coming back is a decision to leave, and

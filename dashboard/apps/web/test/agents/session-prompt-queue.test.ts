@@ -201,7 +201,7 @@ describe("reorderedAt", () => {
         { id: "c", createdAt: at(2000) }
     ];
 
-    it("trades places with the neighbour", () => {
+    it("trades places with the neighbor", () => {
         expect(reorderedAt(rows, "b", "up")).toEqual({ at: at(1000), neighbour: { id: "a", at: at(2000) } });
     });
 

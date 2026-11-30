@@ -45,7 +45,7 @@ function blocksOf(boxes: readonly stage.Box[], problems: string[]): Map<string, 
     return blocks;
 }
 
-/** A flight from ring to ring along the straight line between their centres,
+/** A flight from ring to ring along the straight line between their centers,
  *  a body's width round it: answers every block it would touch. */
 function flown(built: elytra.Course, blocks: ReadonlyMap<string, string>): string[] {
     const hit: string[] = [];

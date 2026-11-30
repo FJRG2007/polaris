@@ -3,7 +3,7 @@
  *
  * Tabs are one of those things nobody notices until they behave differently from
  * every other tabbed thing: close the one in front and the focus should land on
- * its right-hand neighbour, click a table already open and it should come
+ * its right-hand neighbor, click a table already open and it should come
  * forward rather than open twice. The cases here are those - the ones a hand
  * expects without being able to say so - plus the reading of storage, which is
  * the only place in this feature where the input is somebody else's writing.
@@ -50,7 +50,7 @@ describe("opening", () => {
 });
 
 describe("closing", () => {
-    it("moves the focus to the neighbour on the right", () => {
+    it("moves the focus to the neighbor on the right", () => {
         const state = bench.focusTab(threeTables(), "table:public.orders");
         const after = bench.closeTab(state, "table:public.orders");
         expect(after.activeId).toBe("table:public.items");

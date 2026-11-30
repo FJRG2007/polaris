@@ -273,7 +273,7 @@ export type WeatherGroup =
 /**
  * The WMO weather interpretation codes Open-Meteo reports
  * (https://open-meteo.com/en/docs, "WMO Weather interpretation codes"): the
- * catalogue key of each one's label, its icon group, and its English text for
+ * catalog key of each one's label, its icon group, and its English text for
  * the Markdown form.
  */
 export const WEATHER_CODES = {

@@ -11,7 +11,7 @@ describe("resource references", () => {
         }
     });
 
-    it("reads nothing it does not recognise", () => {
+    it("reads nothing it does not recognize", () => {
         // These arrive from a stored row and from an admin-authored policy, so
         // every one of them has to reach nothing rather than something wider.
         for (const raw of ["", ":", "install:", ":abc", "install", "server:abc", "*"]) {

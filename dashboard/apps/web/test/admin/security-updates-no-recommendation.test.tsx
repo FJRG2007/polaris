@@ -2,7 +2,7 @@
 /**
  * Admin > Updates > Security fixes. The quiet hour is an ordinary answer, not a
  * recommended one: no card steers an administrator to it and no option is
- * labelled as recommended. A deployment that already moved every severity to
+ * labeled as recommended. A deployment that already moved every severity to
  * the quiet hour keeps that schedule, shown with the same accepted-risk line as
  * any other critical or high fix left to wait.
  */

@@ -142,7 +142,7 @@ function toDraft(row: TaskRow): Omit<TaskDraft, "at"> {
 /**
  * A kept draft, back in the row the dialog draws.
  *
- * The names and colours are looked up again rather than stored: a tag renamed
+ * The names and colors are looked up again rather than stored: a tag renamed
  * since the draft was put down should come back with the name it has now, and a
  * tag deleted since should not come back at all.
  */

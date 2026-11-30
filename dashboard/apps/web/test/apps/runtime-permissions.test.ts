@@ -1,5 +1,5 @@
 /**
- * An app delivered by the published catalogue brings its own permissions with no
+ * An app delivered by the published catalog brings its own permissions with no
  * change to core: they are listed in the roles editor, accepted when a role is
  * saved, carried by the grants that imply them, checked by the same function the
  * server uses, and kept off minors until allowed. Built-in permissions, and the

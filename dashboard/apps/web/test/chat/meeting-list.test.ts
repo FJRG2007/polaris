@@ -5,7 +5,7 @@
  *
  * The owner's report was a scheduled meeting nobody had joined offering "End
  * meeting". Closing one is ended only once somebody is in it; before that it is
- * cancelled (in the diary) or deleted (no time, or its time passed empty).
+ * canceled (in the diary) or deleted (no time, or its time passed empty).
  */
 
 import { describe, expect, it } from "vitest";
@@ -30,7 +30,7 @@ describe("what a meeting is called when it is closed", () => {
         expect(removalFor(meetingState({ present: 1, scheduledAt: null }, NOW))).toBe("end");
     });
 
-    it("is cancelled when it is still in the diary", () => {
+    it("is canceled when it is still in the diary", () => {
         const state = meetingState({ present: 0, scheduledAt: "2026-11-23T10:00:00Z" }, NOW);
         expect(state).toBe("upcoming");
         expect(removalFor(state)).toBe("cancel");

@@ -57,7 +57,7 @@ crossfades, `FRAME_MS` for the frame rate, and the numbers in `drawBats` and `dr
 
 The photos are the Halloween theme's wallpapers (`themes/halloween/`), cropped, colour-graded toward night and
 darkened toward the edges (see the theme's [CREDITS.md](../../themes/halloween/CREDITS.md)), here scaled to 1280x720.
-Each keeps its own licence, not the repository's MIT licence; the screensaver shows no credit text, so the credits
+Each keeps its own license, not the repository's MIT license; the screensaver shows no credit text, so the credits
 below are the attribution. Adaptations of the CC BY-SA pictures stay under CC BY-SA.
 
 - "Jack-O-Lantern at night.jpg" by Alabama Extension, CC0 1.0
@@ -76,7 +76,7 @@ below are the attribution. Adaptations of the CC BY-SA pictures stay under CC BY
 - "Full moon over Gullmarn fjord at Holma Marina 2.jpg" by W.carter, CC BY-SA 4.0
   https://commons.wikimedia.org/wiki/File:Full_moon_over_Gullmarn_fjord_at_Holma_Marina_2.jpg
 
-Licences: CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ · CC BY 4.0
+Licenses: CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ · CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/ · CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 
 The bats, the ghost, the icon and the banner are drawn for this add-on.

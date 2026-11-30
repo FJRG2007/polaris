@@ -46,7 +46,7 @@ describe("hospitality check view", () => {
         expect(bulkPreview(products, own, { kind: "percent", value: Number.NaN })).toEqual([]);
     });
 
-    it("greys out a product outside its hours, on the venue's clock and channel", () => {
+    it("grays out a product outside its hours, on the venue's clock and channel", () => {
         const brunch = { days: [0, 6], from: 600, to: 780, channels: [] };
         // Saturday 2026-11-28 11:00 in Madrid (10:00 UTC).
         const saturday11 = Date.UTC(2026, 10, 28, 10, 0);

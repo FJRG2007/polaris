@@ -1,5 +1,5 @@
 /**
- * Code highlighted at build time, so the export ships coloured HTML and no
+ * Code highlighted at build time, so the export ships colored HTML and no
  * highlighter. Both themes are in the markup as CSS variables; `globals.css`
  * picks the one the page is drawn in.
  */

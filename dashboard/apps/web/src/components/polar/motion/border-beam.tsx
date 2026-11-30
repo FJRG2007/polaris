@@ -8,7 +8,7 @@
  * Ported from border-beam's bordered variant (github.com/Jakubantalik/
  * Libraries.dev, MIT): the same three layers (a masked stroke, an inner glow
  * near the edges, a blurred bloom), the same conic stops, 1.96 s lap and 12 s
- * hue drift. Changed: the colour patches are the theme's `--primary` and
+ * hue drift. Changed: the color patches are the theme's `--primary` and
  * `--ring` tokens instead of a fixed rainbow, the light/dark ink follows the
  * tokens, and under `prefers-reduced-motion` there is no beam at all.
  */
@@ -23,8 +23,8 @@ export const BEAM_LAP = 1.96;
 const FADE_MS = 500;
 const HUE_RANGE = 30;
 
-// The library's colour patches: where each sits and how big it is. Its fixed
-// colours become the theme's two accent tokens, alternating.
+// The library's color patches: where each sits and how big it is. Its fixed
+// colors become the theme's two accent tokens, alternating.
 const PATCHES: Array<{ pos: string; size: [number, number] }> = [
     { pos: "33% -7.4%", size: [70, 40] },
     { pos: "12% -5%", size: [60, 35] },

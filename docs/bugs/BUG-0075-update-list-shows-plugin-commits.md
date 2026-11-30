@@ -27,7 +27,7 @@ whatever it changed, and nothing told a device plugin's commit from Polaris's.
 
 A commit with a `Plugin: <id>` trailer or a `plugins/<id>` scope belongs to that
 plugin. Older `plugins` commits whose subject names exactly one plugin from the
-signed catalogue count as that plugin's. They leave Polaris's list and show as
+signed catalog count as that plugin's. They leave Polaris's list and show as
 one line, "N changes ship with device plugin updates". Stored ranges are read
 again under a new key, so existing deployments drop them after updating.
 

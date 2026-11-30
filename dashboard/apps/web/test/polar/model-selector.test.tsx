@@ -97,7 +97,7 @@ describe("the model search", () => {
     });
 });
 
-describe("a long catalogue", () => {
+describe("a long catalog", () => {
     const many: ModelSelectorProvider[] = [
         {
             provider: "openrouter",

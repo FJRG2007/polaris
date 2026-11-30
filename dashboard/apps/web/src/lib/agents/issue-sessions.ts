@@ -24,7 +24,7 @@ import { wordsFor } from "@/lib/notifications/notice-words";
 import { capacityRefusal, sessionCapacity } from "./session-capacity";
 
 /** Which agent an automation's session runs: Claude when it is signed in, else
- *  the first catalogued agent that is, else null - nothing to start. Pure. */
+ *  the first cataloged agent that is, else null - nothing to start. Pure. */
 export function pickSessionAgent(
     choices: readonly { id: string; readiness: core.AgentReadiness }[]
 ): string | null {

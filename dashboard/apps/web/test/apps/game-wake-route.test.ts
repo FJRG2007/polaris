@@ -7,7 +7,7 @@
  * that is what tells a knock from the internet apart from a knock from the router,
  * and the answer to the internet is that this path does not exist.
  *
- * Everything else is deliberately unrevealing: whichever name was dialled and
+ * Everything else is deliberately unrevealing: whichever name was dialed and
  * whatever became of it, the answer is the same, because a different answer per
  * name is a way to find out which servers this Polaris runs.
  */

@@ -33,7 +33,7 @@ import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
 import { isReservedPath, isReservedRootPath } from "@/lib/system-paths";
 
 /**
- * The Drive services, loaded when a tool runs rather than when the catalogue
+ * The Drive services, loaded when a tool runs rather than when the catalog
  * does: listing the tools should not start the storage drivers, the session
  * layer and the audit trail these reach.
  */

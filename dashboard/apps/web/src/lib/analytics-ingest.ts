@@ -398,7 +398,7 @@ export async function rollupAnalyticsDay(day: number): Promise<{ sites: number }
  * Drop raw visits past the retention window, once their day has been folded.
  *
  * Order matters and is the reason these are one function: pruning before the rollup
- * would delete the only copy of a day nobody had summarised yet.
+ * would delete the only copy of a day nobody had summarized yet.
  */
 export async function pruneAnalytics(
     now = Date.now()

@@ -2,7 +2,7 @@
  * A deadly nether maze: a roofed maze of netherrack floating over a site, a new
  * one every run, with fire, magma and lava along its corridors. The racers wait
  * in a small room outside its wall; at "Go!" the glass door goes and the first
- * to reach the bright room at its centre wins. Touching fire, standing on magma
+ * to reach the bright room at its center wins. Touching fire, standing on magma
  * or stepping into lava never hurts anybody - everybody inside has Resistance V
  * like on every stage - but it sends them back to the starting room.
  *
@@ -104,7 +104,7 @@ const LIGHT: Box["block"] = "minecraft:glowstone";
 /** The goal has to read as the goal from the doorway into it: a quartz floor
  *  under the same glowstone as every other room was walked past by racers who
  *  were standing in it. Gold underfoot and a whole ceiling of sea lanterns - a
- *  colour and a brightness nothing else in the maze has. */
+ *  color and a brightness nothing else in the maze has. */
 const GOAL: Box["block"] = "minecraft:gold_block";
 const GOAL_LIGHT: Box["block"] = "minecraft:sea_lantern";
 const START: Box["block"] = "minecraft:nether_bricks";
@@ -1319,7 +1319,7 @@ export const SCORES_REMOVED = [
 ];
 
 /** A racer coming in: not finished, never sent back, and on the racers' team -
- *  only if they are on none of the server's own, whose colour and prefix are
+ *  only if they are on none of the server's own, whose color and prefix are
  *  theirs to keep. */
 export function racerScores(name: string): string[] {
     return [

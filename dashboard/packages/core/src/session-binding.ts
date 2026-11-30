@@ -9,7 +9,7 @@
  *
  * So a session records what it was opened in and where from, and this is the
  * comparison against what turned up. Pure, and here rather than beside the guard,
- * because every one of its judgement calls is a false positive waiting to happen
+ * because every one of its judgment calls is a false positive waiting to happen
  * and each of them is worth being able to state and check on its own.
  *
  * The two bindings are deliberately not the same strength.
@@ -224,7 +224,7 @@ function movedSystem(session: SessionOrigin, request: RequestOrigin): boolean {
 
 /**
  * Whether two readings of a client's address say it moved. Exact, because a
- * looser match (a shared IPv6 prefix, the same network) is a neighbour passing
+ * looser match (a shared IPv6 prefix, the same network) is a neighbor passing
  * as the caller. Not knowing at either end is not a move. Shared by every check
  * that ties something to where it was asked for - a session, an emailed link.
  */

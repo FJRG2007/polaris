@@ -59,7 +59,7 @@ const cache = new Map<RunnerPlatform, CachedRelease>();
 
 /**
  * Work out the runner build for a machine. `uname` answers are what arrive here,
- * and an unrecognised pair is refused rather than mapped to a plausible-looking
+ * and an unrecognized pair is refused rather than mapped to a plausible-looking
  * guess: installing an x64 runner on something else fails in a way that reads as a
  * Polaris bug rather than as an unsupported machine.
  */

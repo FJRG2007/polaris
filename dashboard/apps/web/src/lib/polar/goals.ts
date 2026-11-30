@@ -30,14 +30,14 @@ export const GOAL_IDLE_MAX = 3;
 /** Longest reason kept from the judge. */
 export const GOAL_REASON_MAX = 400;
 
-/** The answer part each judgement is written into. */
+/** The answer part each judgment is written into. */
 export const GOAL_PART = "data-polar-goal";
 
 /** Words after `/goal` that clear it rather than set a goal by that name. */
 export const GOAL_CLEAR_WORDS = ["clear", "stop", "off", "reset", "none", "cancel"] as const;
 
 /**
- * How the newest judgement went. `not_met` is the only one that starts the
+ * How the newest judgment went. `not_met` is the only one that starts the
  * next turn; `idle` (no tool use for a while) and `unchecked` (the judge could
  * not answer) leave the goal set and wait for the person.
  */
@@ -120,7 +120,7 @@ export function parseGoalCommand(rest: string): GoalCommand {
 /**
  * Why a message was sent, on a goal: the one that set it (its text is the
  * condition and the first directive), one the goal sent itself after a
- * not-met judgement, or one the person sent with Continue on a paused goal.
+ * not-met judgment, or one the person sent with Continue on a paused goal.
  */
 export const GOAL_TURNS = ["set", "continue", "resume"] as const;
 export type GoalTurn = (typeof GOAL_TURNS)[number];
@@ -132,13 +132,13 @@ export function goalTurnOf(message: UIMessage | undefined): GoalTurn | null {
     return parsed.success ? parsed.data.goal : null;
 }
 
-/** The judgement an answer carries, the newest when it has more than one. */
+/** The judgment an answer carries, the newest when it has more than one. */
 export function goalPartOf(message: UIMessage | undefined): PolarGoal | null {
     const part = [...(message?.parts ?? [])].reverse().find((entry) => entry.type === GOAL_PART);
     return part && "data" in part ? readGoal(part.data) : null;
 }
 
-/** Whether this judgement starts the next turn on its own. */
+/** Whether this judgment starts the next turn on its own. */
 export function continuesAfter(goal: PolarGoal): boolean {
     return goal.status === "active" && goal.verdict === "not_met";
 }

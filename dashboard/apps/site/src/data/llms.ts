@@ -4,7 +4,7 @@
  * links with a short note each.
  *
  * Built from the same generated data the pages are, so a guide added under
- * `docs/features` or an app added to the catalogue is listed here on the next
+ * `docs/features` or an app added to the catalog is listed here on the next
  * build, and the links never point at a page that was not exported. The
  * repository map is the one part written by hand: it names folders, and a test
  * checks that each one still exists.

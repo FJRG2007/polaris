@@ -2,7 +2,7 @@
  * Whether a person can actually start a session with a given tool.
  *
  * The question a screen has to answer BEFORE the button is pressed. Everything
- * needed to answer it was already in Polaris - the catalogue says what each tool
+ * needed to answer it was already in Polaris - the catalog says what each tool
  * reads, the key store says what this account holds - and nothing was asking. A
  * session was therefore started with an empty environment, the agent came up at
  * its own login prompt inside a container nobody is looking at, and the session
@@ -72,7 +72,7 @@ export interface AgentChoice {
     readonly signedInAs: { label: string; mine: boolean } | null;
 }
 
-/** The catalogue, answered for this person. */
+/** The catalog, answered for this person. */
 export async function agentChoicesFor(userId: string | null): Promise<AgentChoice[]> {
     const [held, accounts] = await Promise.all([
         credentialsHeldBy(userId),
@@ -220,7 +220,7 @@ export interface AgentOption {
     readonly missing: AgentChoice["missing"];
 }
 
-/** The catalogue crossed with the accounts, as the picker lists it. */
+/** The catalog crossed with the accounts, as the picker lists it. */
 export async function agentOptionsFor(userId: string | null): Promise<AgentOption[]> {
     const [choices, accounts, apiKeys] = await Promise.all([
         agentChoicesFor(userId),
@@ -239,7 +239,7 @@ export async function agentOptionsFor(userId: string | null): Promise<AgentOptio
         // injected over a login that works. Its readiness is `unknown` rather
         // than `ready`: Polaris cannot see inside that home, and claiming
         // otherwise would be inventing evidence.
-        // A tool the catalogue names no credential for is handed nothing
+        // A tool the catalog names no credential for is handed nothing
         // already, so its plain row means exactly this - and a second row saying
         // it again is one tool listed twice with nothing to tell the two apart.
         if (envs.size > 0) {

@@ -5,7 +5,7 @@
  * The three-way answer is the whole subject. A session that starts with nothing
  * in its environment does not fail: it comes up at the tool's own login prompt
  * inside a container nobody is watching, reports nothing, and is called failed
- * six hours later by the silence sweep. So the catalogue has to be able to say
+ * six hours later by the silence sweep. So the catalog has to be able to say
  * "this one cannot sign in" before the button is pressed - and, just as
  * importantly, has to be able to say "I do not know" without that being read as
  * either answer.
@@ -59,7 +59,7 @@ describe("agent credentials", () => {
 });
 
 describe("credentialInPlace", () => {
-    it("returns the first that answers, in the catalogue's order", () => {
+    it("returns the first that answers, in the catalog's order", () => {
         const claude = agentCliById("claude")!;
         expect(credentialInPlace(claude, holding("ANTHROPIC_API_KEY"))?.env).toBe("ANTHROPIC_API_KEY");
         expect(credentialInPlace(claude, holding("CLAUDE_CODE_OAUTH_TOKEN"))?.env).toBe(

@@ -33,7 +33,7 @@ export function platformShell(platform: InstallPlatform): InstallOs {
 }
 
 /**
- * Which system to put first. Anything unrecognised is offered Linux, since the
+ * Which system to put first. Anything unrecognized is offered Linux, since the
  * line for it is the one that works on every system that is not Windows.
  */
 export function detectPlatform(userAgent: string): InstallPlatform {

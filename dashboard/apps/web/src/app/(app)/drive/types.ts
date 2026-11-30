@@ -51,7 +51,7 @@ export interface SourceStatus {
     /** Why it is not answering, in the words the connection used. */
     detail: string | null;
     /**
-     * Where Polaris dialled, as `host:port`.
+     * Where Polaris dialed, as `host:port`.
      *
      * Carried because the reason on its own is not actionable: "that address does
      * not resolve" is a different afternoon depending on whether the address is a

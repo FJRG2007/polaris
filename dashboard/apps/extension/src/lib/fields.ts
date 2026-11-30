@@ -186,7 +186,7 @@ export interface PageFields extends FoundFields {
     readonly profile: Readonly<Record<ProfilePart, number | null>>;
     /** What the username box above is asking for, where it says: an email, a
      *  phone number, or a handle. Null for a box that says nothing a rule
-     *  recognises, which on a sign-up is most often an email. */
+     *  recognizes, which on a sign-up is most often an email. */
     readonly usernameAsks: "email" | "phone" | "username" | null;
     readonly purpose: FormPurpose;
 }
@@ -374,7 +374,7 @@ export function readForm(fields: readonly FieldFacts[]): PageFields {
         first === undefined
             ? []
             : passwords.filter((index) => fields[index]?.form === fields[first]?.form);
-    // A lone password nobody labelled, in a form whose button says "Create
+    // A lone password nobody labeled, in a form whose button says "Create
     // account", is one being invented: read as the current one, the sign-up got
     // the login menu and no generator.
     const said = first === undefined ? "" : (fields[first]?.formWords ?? "");
@@ -409,11 +409,11 @@ export function readForm(fields: readonly FieldFacts[]): PageFields {
                       : usable.indexOf(index) < usable.indexOf(anchor);
               });
 
-    // The code box first, so a box labelled "login code" is not then read as the
+    // The code box first, so a box labeled "login code" is not then read as the
     // username because it says "login".
     const single = usable.find((index) => isOneTimeCode(fields[index]));
     const named = candidates.find((index) => index !== single && isUsername(fields[index])) ?? null;
-    // A sign-in whose username box says nothing a rule recognises - `j_id7`, a
+    // A sign-in whose username box says nothing a rule recognizes - `j_id7`, a
     // bare "ID" - is still the box right before the password: the last plain text
     // box ahead of it in the same form, which is where every manager settles it.
     const username =
@@ -576,7 +576,7 @@ function splitCode(
     return settle() ?? [];
 }
 
-/** What one password box says about itself, before its neighbours are counted. */
+/** What one password box says about itself, before its neighbors are counted. */
 function roleOf(field: FieldFacts | undefined): PasswordRole {
     if (!field) return "unknown";
     const token = tokenOf(field);
@@ -637,7 +637,7 @@ export function isUsername(field: FieldFacts | undefined): boolean {
     return IDENTIFIER.test(field.words) || field.type === "email";
 }
 
-/** Whether a box nobody labelled could be the username, by elimination: a plain
+/** Whether a box nobody labeled could be the username, by elimination: a plain
  *  text box that is not a search, a code, a name or an address. */
 function mightBeUsername(field: FieldFacts | undefined): boolean {
     if (!field) return false;

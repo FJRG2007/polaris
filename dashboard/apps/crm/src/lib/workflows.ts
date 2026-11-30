@@ -922,7 +922,7 @@ const RESUME_LEASE = 30 * 60_000;
 /**
  * Pick up the runs whose delay is over, once each: a run is claimed by moving
  * it out of waiting, for a lease, before it goes on. A run of a workflow
- * switched off since is cancelled instead. A run still running once its lease
+ * switched off since is canceled instead. A run still running once its lease
  * is up was cut short - its process stopped - and is failed rather than run
  * again, since the steps it already took would be repeated. Returns how many
  * went on.
@@ -959,7 +959,7 @@ type WaitingRun = Prisma.CrmWorkflowRunGetPayload<{ include: { workflow: true } 
 /**
  * Go on with one waiting run, claimed first by moving it out of waiting for a
  * lease so it goes on once. A run of a workflow switched off since is
- * cancelled instead. Returns whether it went on.
+ * canceled instead. Returns whether it went on.
  */
 async function resumeRun(run: WaitingRun, now: Date): Promise<boolean> {
     const claimed = await prisma.crmWorkflowRun.updateMany({

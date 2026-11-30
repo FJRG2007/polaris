@@ -91,7 +91,7 @@ export interface JoinGuard {
  * passwords are not hidden from the log. Modrinth does not carry ProtocolLib, so
  * the image cannot install it and every server that gets this gets that too. It
  * is still the better of the two states: the log is readable by whoever already
- * administers the server, while the gap this closes is a stranger who learnt a
+ * administers the server, while the gap this closes is a stranger who learned a
  * name. The screen says it rather than leaving somebody to find out.
  *
  * Its current builds are compiled for Java 21, which Minecraft moved to at
@@ -157,7 +157,7 @@ export function joinGuardSlugs(guard: JoinGuard): readonly string[] {
     return [guard.slug, ...guard.replaces];
 }
 
-/** Every slug any guard answers to, for the paths that need to recognise a
+/** Every slug any guard answers to, for the paths that need to recognize a
  *  password project without knowing which loader it was meant for. Not "what
  *  Polaris seeded": an operator may have added any of these themselves, and a
  *  replaced slug is never seeded at all. */

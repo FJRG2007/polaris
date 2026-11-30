@@ -4,7 +4,7 @@
  * A grid of words and nothing else: rows of cells, how wide each column is, and
  * whether the first row is a header and the rows are banded - the two switches
  * Google Slides and PowerPoint put first on their table menus. The words' face,
- * size and colour, the header's fill and the borders' colour belong to the box
+ * size and color, the header's fill and the borders' color belong to the box
  * the table sits in, so the format bar that formats a text box formats a table.
  *
  * The whole table lives in its box, so a cell typed into is one change to one
@@ -225,7 +225,7 @@ export function colBorders(table: SlideTable): number[] {
  * The cell Tab moves to from `at`: the next along the row, then the first of
  * the next row; Shift+Tab the other way. Tab in the last cell answers `grow`,
  * because there a new row is added and its first cell is where typing goes -
- * PowerPoint's and Google Slides' behaviour both.
+ * PowerPoint's and Google Slides' behavior both.
  */
 export function nextCell(table: SlideTable, at: CellAt, back: boolean): CellAt | "grow" | null {
     const width = colCount(table);

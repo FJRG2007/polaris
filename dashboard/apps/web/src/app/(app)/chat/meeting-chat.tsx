@@ -259,7 +259,7 @@ export function MeetingChat({
                                         // is no account behind them, so a face
                                         // would be one request per line that can
                                         // only ever be refused - the initials
-                                        // and the colour come off the name.
+                                        // and the color come off the name.
                                         id: line.userId,
                                         name: line.name
                                     }}

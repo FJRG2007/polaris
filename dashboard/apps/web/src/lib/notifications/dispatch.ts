@@ -2,7 +2,7 @@
  * The one way an alert leaves Polaris.
  *
  * Everything that wants to tell somebody something calls `notify` with a
- * catalogue event. This resolves that account's rule for it, writes the in-app
+ * catalog event. This resolves that account's rule for it, writes the in-app
  * row, and fans out to mail and to whatever destinations the rule names,
  * recording each attempt so the history can say whether the alert actually
  * arrived rather than only that it was raised.
@@ -50,13 +50,13 @@ import { pushToUser, type PushPayload } from "./web-push";
 /** One thing worth telling somebody about. */
 export interface NotifyInput {
     userId: string;
-    /** A catalogue event id. An id nothing declares is refused. */
+    /** A catalog event id. An id nothing declares is refused. */
     event: string;
     title: string;
     body?: string | null;
     /** In-app path the alert points at, e.g. "/apps/deploy". */
     href?: string | null;
-    /** Overrides the catalogue severity when one event covers several outcomes. */
+    /** Overrides the catalog severity when one event covers several outcomes. */
     level?: NotificationLevel;
     audience?: NotificationAudience;
     audienceLabel?: string | null;
@@ -170,7 +170,7 @@ export interface DeliveryOutcome {
 /**
  * What became of the bell row. `read`: written, but already marked read because
  * the page it points at was open; `off`: the account turned this event off;
- * `refused`: the event is not in the catalogue, so nothing was written;
+ * `refused`: the event is not in the catalog, so nothing was written;
  * `updated`: a condition already open, whose notice was rewritten in place;
  * `collapsed`: a repeat folded into the alert already on the bell, or held on
  * the burst summary - sent nowhere else.
@@ -482,7 +482,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
 
     // Asked once, before the bell is written: a muted or out-of-hours alert is
     // still recorded, read, so it rings nothing and badges nothing - Slack's
-    // behaviour. Quiet hours leave the bell alone, as they always have.
+    // behavior. Quiet hours leave the bell alone, as they always have.
     const extras = input.bellOnly ? { ...rule, email: false, destinations: [] } : rule;
     const pushing = Boolean(input.push) && rule.inapp && !input.bellOnly;
     const held = await heldNow(
@@ -500,7 +500,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         // read rather than dropped: the bell stays quiet, and the alert is still
         // there to be found afterwards.
         //
-        // Never for a critical event. Those are the ones the catalogue keeps on
+        // Never for a critical event. Those are the ones the catalog keeps on
         // the bell however the account's rules are set, because they are what a
         // break-in looks like - and whoever is holding the session is also
         // whoever would be reporting the page as watched.

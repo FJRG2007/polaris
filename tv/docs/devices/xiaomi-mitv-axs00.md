@@ -44,7 +44,7 @@ with no remote in play is almost always another device sending key presses, not 
 - **A phone paired as a remote** (Mi Remote, the Google TV app). Unpair or sign the phone out and
   watch again.
 
-Settle this first: it is a stock-firmware behaviour, so it should be resolved before any debloating,
+Settle this first: it is a stock-firmware behavior, so it should be resolved before any debloating,
 and nothing in a debloat list addresses it. These are read-only settings and pairing changes; no
 package is disabled to test them.
 

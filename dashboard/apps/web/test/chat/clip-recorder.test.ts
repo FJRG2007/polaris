@@ -6,7 +6,7 @@
  * The part worth pinning is the negotiation, because getting it wrong is
  * invisible until somebody presses the button: a container the browser cannot
  * record throws at `new MediaRecorder`, and a button offered where screens
- * cannot be shared at all - every phone - is a button that can only apologise.
+ * cannot be shared at all - every phone - is a button that can only apologize.
  *
  * The name matters for the same reason it does for a voice message: it is what
  * the other person sees in the room, and an extension that does not match the

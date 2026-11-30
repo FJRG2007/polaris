@@ -8,7 +8,7 @@
  *   With a `channelId`, only accounts that reach a conversation the caller
  *   reaches are answered - anybody else is left out, exactly as one without a
  *   key, the rule `account-keys` follows - so it tells nobody who exists or who
- *   set up encryption. `recovery: true` (organisation recovery, removed in
+ *   set up encryption. `recovery: true` (organization recovery, removed in
  *   VULN-0056) answers no accounts at all. Without either, only the caller's
  *   own account.
  * - `own`: every entry of the caller's own account, for its browsers to
@@ -120,7 +120,7 @@ async function answer(userId: string, body: KeyLogBody): Promise<keyLog.LogAnswe
     if (body.op === "own") return keyLog.ownEntries(userId, seen);
     const distinct = [...new Set(body.userIds)];
     const { channelId } = body;
-    // Organisation recovery is gone: no account vouches for another's custodians.
+    // Organization recovery is gone: no account vouches for another's custodians.
     if (body.recovery) return keyLog.keyProofs([], seen);
     if (!channelId) return keyLog.keyProofs(distinct.filter((id) => id === userId), seen);
     const callerReaches = await channelAccess({ id: userId }, channelId);

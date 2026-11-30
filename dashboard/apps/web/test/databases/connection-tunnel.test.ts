@@ -255,7 +255,7 @@ describe("saving a tunnel through a login typed in the form", () => {
     it("signs in once to pin the server's key, and keeps the secret encrypted", async () => {
         await saveConnection(ALICE, { ...base, ssh: manual });
 
-        // The address that was judged is the one dialled, not the name again.
+        // The address that was judged is the one dialed, not the name again.
         expect(captured[0]?.target).toMatchObject({
             host: "198.51.100.22",
             port: 2222,
@@ -648,7 +648,7 @@ describe("opening one", () => {
 });
 
 describe("the list", () => {
-    it("says where a tunnelled connection is reached through", async () => {
+    it("says where a tunneled connection is reached through", async () => {
         saved = [row({ sshMode: "server", sshHostId: SERVER, sshServer: { name: "node-0" } })];
 
         const [listed] = await listConnections(ALICE);

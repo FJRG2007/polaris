@@ -81,12 +81,12 @@ function containerName(id: string): string {
  * somebody through is still a credential they can paste.
  */
 export interface LoginCommand {
-    /** Which catalogue entry this login is of. Named rather than looked up by
+    /** Which catalog entry this login is of. Named rather than looked up by
      *  credential: an environment variable belongs to as many tools as declare
      *  it - ANTHROPIC_API_KEY to seven of them - so the tool is the only thing a
      *  credential's first-run answers can honestly come from. */
     readonly cli: string;
-    /** The install line, when it is not the catalogue's own. */
+    /** The install line, when it is not the catalog's own. */
     readonly install?: string;
     readonly command: string;
     /**
@@ -132,7 +132,7 @@ export interface LoginCommand {
      * A home login the tool can hold only one of: its vendor documents no
      * variable, credential file or key that would let a second account sit
      * beside the first, so signing in again replaces it. The reason for each is
-     * in docs/agent-catalogue.md ("More than one account").
+     * in docs/agent-catalog.md ("More than one account").
      */
     readonly single?: true;
 }
@@ -217,11 +217,11 @@ export const LOGIN_COMMANDS: Readonly<Record<string, LoginCommand>> = {
 
     // Logins kept in the home (`home: true`): documented commands whose
     // credential location the vendor does not name. Each source is in
-    // docs/agent-catalogue.md ("Sign-in commands").
+    // docs/agent-catalog.md ("Sign-in commands").
 
     // cursor.com/docs/cli/reference/authentication: `login` with
     // NO_OPEN_BROWSER=1 prints the address instead of opening a browser, and
-    // `logout` clears it. Run as the catalogue's binary, which the CLI installs.
+    // `logout` clears it. Run as the catalog's binary, which the CLI installs.
     CURSOR_HOME_LOGIN: {
         cli: "cursor",
         command: "NO_OPEN_BROWSER=1 cursor-agent login",
@@ -360,7 +360,7 @@ function cliOf(env: string): core.AgentCli | undefined {
     return core.AGENT_CLIS.find((one) => one.id === LOGIN_COMMANDS[env]?.cli);
 }
 
-/** The install line a login runs: its own, or the catalogue's. */
+/** The install line a login runs: its own, or the catalog's. */
 export function signinInstall(env: string): string {
     return LOGIN_COMMANDS[env]?.install ?? cliOf(env)?.install ?? "";
 }
@@ -376,9 +376,9 @@ export function signinCredentialFile(env: string): string | null {
 /**
  * The first-run answers for the tool this login runs.
  *
- * Resolved through the catalogue rather than listed again here: the entry above
+ * Resolved through the catalog rather than listed again here: the entry above
  * names the tool, and that tool's entry is where what its first run asks was
- * written down. Empty for a tool the catalogue does not hold, which is the same
+ * written down. Empty for a tool the catalog does not hold, which is the same
  * "nothing sourced" answer as everywhere else.
  */
 export function signinFirstRun(env: string, folderId?: string): readonly core.AgentFirstRunAnswer[] {
@@ -519,7 +519,7 @@ export const SIGNIN_BOOT = [
     // And the tool's first-run wizard, answered here as well as in a session -
     // because the home is the same one, and whichever of the two reaches it
     // first is the one that has to prepare it. A dialog four lines tall is a
-    // worse place to meet a full-screen "choose your colour scheme" than a
+    // worse place to meet a full-screen "choose your color scheme" than a
     // session's terminal is.
     'if [ -n "$POLARIS_FIRST_RUN" ]; then',
     '  printf %s "$POLARIS_FIRST_RUN" | base64 -d > /tmp/polaris-first-run.sh',
@@ -528,7 +528,7 @@ export const SIGNIN_BOOT = [
     "  rm -f /tmp/polaris-first-run.sh",
     "fi",
     // Through a file rather than nested quoting: the login is a value from the
-    // catalogue, and `su -p node -c "<it>"` inside a tmux argument is three
+    // catalog, and `su -p node -c "<it>"` inside a tmux argument is three
     // levels of quoting to get wrong once.
     "printf '%s' \"$POLARIS_LOGIN\" > /tmp/polaris-login.sh",
     "chmod 0755 /tmp/polaris-login.sh",
@@ -794,7 +794,7 @@ const typed = new Set<string>();
 /**
  * Type a login's in-tool command once, from the dialog's button.
  *
- * The text is the catalogue's, never the browser's: the button only says when.
+ * The text is the catalog's, never the browser's: the button only says when.
  */
 export async function typeSigninInput(userId: string, id: string): Promise<void> {
     const attempt = await prisma.agentSigninAttempt.findFirst({
@@ -1120,7 +1120,7 @@ export const CREDENTIAL_FILE_MAX = 8192;
 /**
  * Print a credential file as one line of base64, as the agent, or nothing.
  *
- * The path is a catalogue value, never anything typed, and it is quoted all the
+ * The path is a catalog value, never anything typed, and it is quoted all the
  * same. As the agent, so a file only the agent can read is still read; the
  * home is the one the attempt mounted.
  */
@@ -1213,7 +1213,7 @@ const statusRuns = new Map<string, Promise<Map<string, status.SigninState>>>();
  * One line per tool: its status command run as the agent, and what it exited
  * with and printed, as `polaris-status <ENV> <code> <base64 output>`. A tool
  * that is not installed in the home is 127 without being run. The commands are
- * catalogue values, never anything typed, and quoted all the same.
+ * catalog values, never anything typed, and quoted all the same.
  */
 export function statusScript(checks: readonly { env: string; command: string }[]): string {
     const lines = checks.flatMap(({ env, command }) => {
@@ -1350,7 +1350,7 @@ export async function signinStatuses(userId: string, envs: readonly string[]): P
     const now = Date.now();
     const out: Record<string, status.SigninStatus> = {};
     const toCheck: { env: string; command: string }[] = [];
-    // Only what the person connected is asked about; the rest of the catalogue
+    // Only what the person connected is asked about; the rest of the catalog
     // is not theirs and costs a container to ask. An account from before the
     // list is checked in full once, and the answer becomes its list.
     const connected = await homes.homeSigninsOf(userId).catch(() => null);

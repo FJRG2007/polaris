@@ -2,7 +2,7 @@
  * A scan on this machine goes through the host daemon. A Polaris without one
  * (the limited edition) is told so for good; a daemon that is only down for now
  * is a scan to try again, and the hourly export sweep leaves a missing daemon
- * alone instead of dialling it. A daemon older than the action it is asked for
+ * alone instead of dialing it. A daemon older than the action it is asked for
  * (Restart now on an install not updated since) is a Polaris update to offer,
  * never a generic failure.
  */

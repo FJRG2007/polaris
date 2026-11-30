@@ -59,7 +59,7 @@ export interface AppRoute {
     /** Host the edge dials for this app's published port. */
     readonly dialHost: string;
     readonly dialPort: number;
-    /** Every copy's name, when the service runs more than one: each is dialled on
+    /** Every copy's name, when the service runs more than one: each is dialed on
      *  `dialPort` and the edge balances between them. Absent for a single copy. */
     readonly dialHosts?: readonly string[];
     /** Stopped for being idle: a request is answered with the page saying it is
@@ -225,7 +225,7 @@ async function servesVacant(base: string): Promise<boolean> {
  * The forwardAuth listener first. An app's error page is a sub-request Traefik makes
  * with the headers of the original request - including the signed origin a proxied
  * route's later middlewares stamped onto it - and the proxy listener reads a request
- * carrying one as app traffic: it dialled the stopped app again and answered with its
+ * carrying one as app traffic: it dialed the stopped app again and answered with its
  * own `Bad gateway`. The forwardAuth listener never carries a visitor's path, so it
  * serves the page whatever headers came with it. A guard older than that serves the
  * page on the proxy only, which still covers every name nothing claims and every route
@@ -297,7 +297,7 @@ export interface RenderOptions {
      *  (`plr.example.com`). Empty leaves them to the edge's own bare 404. */
     readonly vacantZones?: readonly string[];
     /** Whether the guard serves that page. False writes none of it, so a stale sidecar
-     *  keeps today's behaviour rather than being pointed at a path it does not have. */
+     *  keeps today's behavior rather than being pointed at a path it does not have. */
     readonly vacantAvailable?: boolean;
     /** The guard listener that serves it (see `guardVacantUpstream`). The proxy
      *  listener when not given, which every guard that serves the page has. */
@@ -423,7 +423,7 @@ function routeMiddlewares(
     names.push(...chain.late);
     if (isProxied) {
         // The guard asks the app for `identity` so it can rewrite the HTML, which
-        // leaves every response on the route - scripts, styles, JSON - travelling to
+        // leaves every response on the route - scripts, styles, JSON - traveling to
         // the browser uncompressed, several times its size. Compressed again here, on
         // the way out. A response that is already encoded is left alone, and an event
         // stream is excluded so it is never held back to fill a compression buffer.

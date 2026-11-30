@@ -9,7 +9,7 @@
  * shared_endpoint_settings) run titles and follow-ups on a separate, smaller
  * model. Automatic is the first model Polar's own Automatic would send a quick
  * plain question to (`automatic.ts`, the "fast" ordering: no reasoning, then
- * cheapest). A chosen model whose key has gone, or that the catalogue no
+ * cheapest). A chosen model whose key has gone, or that the catalog no
  * longer carries, falls back to Automatic without a word - the settings show
  * that state - and when nothing else can be served the chat's own model does
  * the job, as Open WebUI falls back to the current chat model. The chat's

@@ -6,7 +6,7 @@
  * `menu-search.test` pins the field's contract against a stand-in surface; this
  * one opens the actual menus, because the two things being relied on - a menu
  * that takes focus as it opens, and one that reads a keystroke as a jump to an
- * option - are the menu's own behaviour rather than the field's, and a change in
+ * option - are the menu's own behavior rather than the field's, and a change in
  * it would leave the search looking fine and quietly ignoring what is typed.
  */
 

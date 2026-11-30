@@ -8,7 +8,7 @@
  *
  * So there are two independent halves and both are load-bearing. The row is settled
  * here, which is what clears a deploy whose runner no longer exists; and the abort is
- * signalled, which is what actually ends the work - the daemon streams the build
+ * signaled, which is what actually ends the work - the daemon streams the build
  * straight from the process it spawned and kills it when the connection goes away.
  */
 
@@ -80,7 +80,7 @@ beforeEach(() => {
     noteOnDeploy.mockClear();
 });
 
-describe("cancelling a deploy", () => {
+describe("canceling a deploy", () => {
     it("settles a deployment whose runner died with an earlier process", async () => {
         // Nothing is registered to abort - this is the restart case, and it is the one
         // that used to have no way out at all.
@@ -154,7 +154,7 @@ describe("recovering after a restart", () => {
         expect(args.data.status).toBe("failed");
     });
 
-    it("stores a reason the screen recognises and ends each log with it", async () => {
+    it("stores a reason the screen recognizes and ends each log with it", async () => {
         // The log stopped wherever the build was when the process went away, with no
         // error in it; without a last line it reads as a build that simply froze.
         await recoverAbandonedDeployments();
@@ -164,7 +164,7 @@ describe("recovering after a restart", () => {
         expect(noteOnDeploy.mock.calls[0]?.[1]).toMatch(/restarted.*Redeploy/s);
     });
 
-    it("stores the cancel the screen recognises", async () => {
+    it("stores the cancel the screen recognizes", async () => {
         await cancelDeployment("dep-1", "owner-1");
         const [args] = deploymentUpdateMany.mock.calls[0] as [{ data: { error: string } }];
         expect(args.data.error).toBe(CANCELED_REASON);

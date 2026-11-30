@@ -322,7 +322,7 @@ async function tryServer(check: () => Promise<void>, field: string): Promise<voi
  * A blank password keeps the stored one, and it is that stored one that is
  * tried - but only against the servers and login it was entered for. A change to
  * any of them needs the password typed again: a stored secret is never sent to a
- * server nobody entered it for. When only the name, the label or the colour
+ * server nobody entered it for. When only the name, the label or the color
  * changed, nothing is tried at all: renaming a mailbox must not fail because its
  * server is having a bad minute. A refused mailbox is always tried, because
  * pressing save on it is somebody asking whether it works now.

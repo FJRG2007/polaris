@@ -1,6 +1,6 @@
 /**
- * Apps from the published catalogue: an existing install discovers an app its
- * image was built without, gated by the host API it needs, from a catalogue it
+ * Apps from the published catalog: an existing install discovers an app its
+ * image was built without, gated by the host API it needs, from a catalog it
  * trusts only when the signature checks out and never trades for an older one.
  */
 
@@ -45,7 +45,7 @@ const catalog = (apps: unknown[], issued = "2026-11-28T00:00:00.000Z") => ({ sch
 
 beforeEach(() => registerRuntimeApps([]));
 
-describe("reading the published catalogue", () => {
+describe("reading the published catalog", () => {
     it("keeps every entry that reads and drops one it cannot, alone", () => {
         const read = readAppCatalog(catalog([entry(), entry({ id: "broken", bundle: { digest: "md5:x" } }), entry({ id: "nameless", name: "x" })]));
         expect(read?.apps.map((app) => app.id)).toEqual(["bakery"]);
@@ -57,11 +57,11 @@ describe("reading the published catalogue", () => {
         expect(read?.apps[0]?.version).toBe("1.0.0");
     });
 
-    it("refuses another kind of catalogue, so a plugin catalog's signed bytes are never read as apps", () => {
+    it("refuses another kind of catalog, so a plugin catalog's signed bytes are never read as apps", () => {
         expect(readAppCatalog({ schema: 1, issued: "2026-11-28T00:00:00.000Z", plugins: [] })).toBeNull();
     });
 
-    it("takes logos only from the catalogue's own release", () => {
+    it("takes logos only from the catalog's own release", () => {
         expect(readAppCatalog(catalog([entry({ logo: "https://example.com/logo.svg" })]))?.apps).toHaveLength(0);
         const own = "https://github.com/FJRG2007/polaris/releases/download/app-catalog/bakery.svg";
         expect(readAppCatalog(catalog([entry({ logo: own })]))?.apps[0]?.logo).toBe(own);
@@ -71,7 +71,7 @@ describe("reading the published catalogue", () => {
 describe("signature", () => {
     const bytes = new TextEncoder().encode(JSON.stringify(catalog([entry()])));
 
-    it("opens a catalogue signed by a trusted key", () => {
+    it("opens a catalog signed by a trusted key", () => {
         expect(openAppCatalog(bytes, signatureOf(bytes), keys)?.apps).toHaveLength(1);
     });
 
@@ -84,7 +84,7 @@ describe("signature", () => {
         expect(openAppCatalog(bytes, "", keys)).toBeNull();
     });
 
-    it("never trades a held catalogue for one issued earlier", () => {
+    it("never trades a held catalog for one issued earlier", () => {
         const held = readAppCatalog(catalog([entry()], "2026-11-28T00:00:00.000Z"));
         const older = readAppCatalog(catalog([], "2026-11-01T00:00:00.000Z"));
         const newer = readAppCatalog(catalog([], "2026-11-29T00:00:00.000Z"));
@@ -156,7 +156,7 @@ describe("merged into the catalog every screen reads", () => {
         expect(POLARIS_APPS.filter((nav) => nav.id === "hospitality")).toHaveLength(1);
     });
 
-    it("takes an app off again when the catalogue withdraws it", () => {
+    it("takes an app off again when the catalog withdraws it", () => {
         registerRuntimeApps(views([entry()]));
         registerRuntimeApps(views([]));
         expect(findApp("bakery")).toBeUndefined();
@@ -166,7 +166,7 @@ describe("merged into the catalog every screen reads", () => {
 });
 
 describe("what CI publishes is what an install reads", () => {
-    it("opens the catalogue scripts/app-catalog.mjs writes and signs", async () => {
+    it("opens the catalog scripts/app-catalog.mjs writes and signs", async () => {
         const writer = pathToFileURL(join(__dirname, "../../../../scripts/app-catalog.mjs")).href;
         const { buildCatalog, signatureFile } = (await import(writer)) as {
             buildCatalog: (packages: unknown[], index: unknown, hostApi: string, issued: string) => Buffer;
@@ -184,7 +184,7 @@ describe("what CI publishes is what an install reads", () => {
 });
 
 describe("the apps in this repository that opt in", () => {
-    it("writes hospitality's catalogue entry from its package.json, and the reader accepts it", async () => {
+    it("writes hospitality's catalog entry from its package.json, and the reader accepts it", async () => {
         const { readFileSync } = await import("node:fs");
         const writer = pathToFileURL(join(__dirname, "../../../../scripts/app-catalog.mjs")).href;
         const { buildCatalog } = (await import(writer)) as {

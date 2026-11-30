@@ -1,7 +1,7 @@
 /**
  * The dot a tab or a section wears when something behind it needs a look. The
  * reason is its accessible name and its tooltip, so the dot never has to be
- * decoded from its colour.
+ * decoded from its color.
  */
 
 import { cn } from "@polaris/ui";

@@ -2074,7 +2074,7 @@ fn command_message(output: &std::process::Output) -> String {
 /// without holding the deploy open to reach it.
 ///
 /// The probe thread is left to finish on its own. It is parked in the kernel and
-/// cannot be cancelled; it costs one thread until the filesystem gives up, which
+/// cannot be canceled; it costs one thread until the filesystem gives up, which
 /// is the price of not waiting for it.
 #[cfg(unix)]
 fn mount_answers(target: &std::path::Path) -> bool {
@@ -2145,7 +2145,7 @@ fn force_unmount(target: &std::path::Path) -> Result<(), MountError> {
 ///
 /// Read from the mount table rather than by comparing device numbers with the
 /// parent: a mount whose server is gone cannot be stat'ed at all, and that is
-/// exactly the mount this has to recognise. The device comparison stays as the
+/// exactly the mount this has to recognize. The device comparison stays as the
 /// fallback for a unix host without procfs.
 #[cfg(unix)]
 fn is_mountpoint(path: &std::path::Path) -> bool {
@@ -2311,7 +2311,7 @@ mod tests {
         assert!(parsed.options.is_none());
     }
 
-    /// A dead mount is unreadable, so it can only be recognised from the mount
+    /// A dead mount is unreadable, so it can only be recognized from the mount
     /// table - the case that made every redeploy fail on a NAS that had gone away.
     #[cfg(unix)]
     #[test]

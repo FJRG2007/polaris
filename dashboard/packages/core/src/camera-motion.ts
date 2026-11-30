@@ -15,14 +15,14 @@
  *     who walks in is not.
  *   - Stretch the contrast first, using a rolling estimate rather than this
  *     frame's own extremes. At night most of the picture is sensor noise inside
- *     a narrow band of grey, and without this the threshold has to be set so
+ *     a narrow band of gray, and without this the threshold has to be set so
  *     high that a person in the dark is invisible too.
  *   - Blur before comparing, so single-pixel noise cannot survive.
  *   - Answer with the outlines of what changed, not a number. That is what makes
  *     an ignore area possible at all, and it is what tells the detector where in
  *     the frame to look.
  *
- * Everything here works on a plain grey frame - one byte per pixel, no image
+ * Everything here works on a plain gray frame - one byte per pixel, no image
  * library - and returns boxes as fractions of the frame. It is pure: the state
  * goes in and comes back out, so a whole windy afternoon can be played through
  * it in a test.
@@ -79,7 +79,7 @@ export interface MotionResult {
 /** How many frames of dark and light points the stretch is averaged over. */
 const CONTRAST_HISTORY = 50;
 
-/** How fast the average follows while the scene is still being learnt. */
+/** How fast the average follows while the scene is still being learned. */
 const CALIBRATING_ALPHA = 0.2;
 
 /** Frames of movement before the average is allowed to follow the picture. */
@@ -99,7 +99,7 @@ export function newMotionState(width: number, height: number): MotionState {
  *
  * Built once when a camera's areas change rather than per frame: it is the same
  * answer every time and it is the only part of this that touches a polygon.
- * Each pixel is tested at its own centre, which is what stops a boundary drawn
+ * Each pixel is tested at its own center, which is what stops a boundary drawn
  * along a wall from either leaking a row of pixels or eating one.
  */
 export function buildMotionMask(

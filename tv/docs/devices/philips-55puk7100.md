@@ -41,7 +41,7 @@ adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:<
 On that screen the remote's Right then OK presses **Disable**, and Right then OK confirms the dialog. **Enable**
 on the same screen undoes it. Disabled packages stayed disabled across a reboot.
 
-The button is greyed out for everything signed with the Philips platform key, which includes every package that
+The button is grayed out for everything signed with the Philips platform key, which includes every package that
 would matter most here: `org.droidtv.candeebug` (analytics), `org.droidtv.usagelogger`, `org.droidtv.nettvadvert`,
 `org.droidtv.nettvrecommender`, `org.droidtv.sticker`, `org.droidtv.nettvregistration`, `org.droidtv.demome`,
 `org.droidtv.nettv.market`, `org.droidtv.nettvapps`, `org.droidtv.nettvbrowser` (HbbTV, the largest process at

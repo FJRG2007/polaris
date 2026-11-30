@@ -2,7 +2,7 @@
 
 /**
  * The models Polar can answer with on this server: the model server (Ollama)
- * Polaris runs here, and the catalogue's models with what suits this machine.
+ * Polaris runs here, and the catalog's models with what suits this machine.
  * Read again every few seconds while something is under way, and slowly
  * otherwise; the reading stays on screen while the next one is taken.
  */

@@ -62,7 +62,7 @@ the integrity check, which fetches same-origin files.
 - Verified: unit tests for "a local address is never fetched yet is still
   offered", the LAN name preferred, the fallback; typecheck.
 - Not verified: a real DNS record for the LAN name, the edge serving it, and
-  Chrome's behaviour live.
+  Chrome's behavior live.
 - A browser that already accepted the certificate keeps the red mark until it is
   fully restarted.
 

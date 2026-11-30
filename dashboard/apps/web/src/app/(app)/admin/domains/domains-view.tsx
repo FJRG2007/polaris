@@ -283,7 +283,7 @@ function PendingCard({
     );
 }
 
-/** A labelled field's shape: the label, the box, and the line of help under it. */
+/** A labeled field's shape: the label, the box, and the line of help under it. */
 function FieldSkeleton() {
     return (
         <div className="flex flex-col gap-1">

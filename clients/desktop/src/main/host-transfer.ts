@@ -37,7 +37,7 @@ export function copyHosts(store: HostStore): { ok: true; count: number; } {
     return { ok: true, count: servers.length };
 }
 
-/** The list written to a file somebody picks. False when they cancelled. */
+/** The list written to a file somebody picks. False when they canceled. */
 export async function saveHostsFile(store: HostStore, parent: BrowserWindow | null): Promise<HostImport> {
     const options = {
         title: "Export hosts",

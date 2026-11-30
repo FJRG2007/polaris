@@ -3,7 +3,7 @@
  *
  * The same rule the dashboard's vault screen follows: on an organization's shelf,
  * that organization's vault; on your own, your vault and any personal one
- * somebody let you into. A vault is recognised as an organization's by the id the
+ * somebody let you into. A vault is recognized as an organization's by the id the
  * server paired it with, so a personal vault shared with you - which is not any
  * organization's - stays on your own shelf.
  *

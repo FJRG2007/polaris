@@ -60,8 +60,8 @@ export function useSection(): [Section, (next: Section) => void] {
     return [section, choose];
 }
 
-/** A face: the picture when there is one, the initials in the person's colour
- *  when there is not - the same colour the dashboard draws them in. */
+/** A face: the picture when there is one, the initials in the person's color
+ *  when there is not - the same color the dashboard draws them in. */
 export function Face({
     image,
     name,
@@ -104,7 +104,7 @@ export function Face({
  * A menu that opens under its button and closes on a press outside it or Escape.
  *
  * Its own small thing rather than a library: the popup is 360 pixels and draws a
- * handful of controls, and this is the one behaviour it needs.
+ * handful of controls, and this is the one behavior it needs.
  */
 function Menu({
     open,

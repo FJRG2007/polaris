@@ -87,5 +87,5 @@ gone all three still open their apps and Home returns to the new launcher. No re
   a small Java helper that calls the package service cannot be run over ADB.
 - The unset Private DNS setting was changed to `dns.adguard-dns.com` (`private_dns_mode hostname`) and
   resolution kept working; the undo is `private_dns_mode opportunistic`.
-- Close ADB afterwards: USB debugging off, authorisations revoked, reboot, then `tools/adb-closed.py <tv ip>`
+- Close ADB afterwards: USB debugging off, authorizations revoked, reboot, then `tools/adb-closed.py <tv ip>`
   reported the port refused.

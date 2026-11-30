@@ -1,7 +1,7 @@
 /**
  * Which second factors an account accepts, and how many of them a sign-in owes.
  *
- * Modelled on how the large providers structure it: Google's 2-Step Verification
+ * Modeled on how the large providers structure it: Google's 2-Step Verification
  * lets an account hold several methods and asks for more ("Verify it's you") when
  * a sign-in looks unusual; Binance's security verification can require every
  * bound method at once; Keycloak's conditional step-up flows express the same

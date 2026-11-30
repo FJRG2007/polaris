@@ -15,7 +15,7 @@
  * apply icon changes to an installed app at all yet, and keeps the one it was
  * installed with.
  *
- * The colours are the dark theme's background (`--background` in the design
+ * The colors are the dark theme's background (`--background` in the design
  * tokens), the one a window opens on before the page has painted.
  */
 

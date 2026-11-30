@@ -1,6 +1,6 @@
 /**
  * Saying what the line did: one bell notification per event to the people who
- * can act on the connection, each under its own catalogue entry so a reader can
+ * can act on the connection, each under its own catalog entry so a reader can
  * mute any of them in their notification settings, and one automation event, so
  * "Internet comes back" and the rest can start whatever somebody built on them.
  *
@@ -26,7 +26,7 @@ const HREF = "/watch/connectivity";
 /** The automation event type behind the "connectivity" triggers. */
 export const CONNECTIVITY_EVENT_TYPE = "core.connectivity";
 
-/** The notification catalogue entry of each event. */
+/** The notification catalog entry of each event. */
 export const CONNECTIVITY_NOTICES = {
     down: "network.internetDown",
     up: "network.internetBack",

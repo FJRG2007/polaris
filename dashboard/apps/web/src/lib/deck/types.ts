@@ -29,7 +29,7 @@ export interface DeckOptionField {
     readonly max?: number;
 }
 
-/** One entry of the catalogue, as `GET /api/deck/actions` hands it out. */
+/** One entry of the catalog, as `GET /api/deck/actions` hands it out. */
 export interface DeckActionView {
     readonly id: string;
     readonly kind: DeckActionKind;
@@ -55,7 +55,7 @@ export interface DeckDialRange {
     readonly step: number;
 }
 
-/** Tone of a key: drawn as its colour. */
+/** Tone of a key: drawn as its color. */
 export type DeckTone = "ok" | "warn" | "bad" | "idle";
 
 /** What a key shows. */
@@ -161,7 +161,7 @@ export interface DeckCaller {
  *
  * Bound to a tool rather than to code of its own so the deck reaches exactly
  * what an assistant does, through the same checks: the tool is looked up in the
- * live catalogue, its scope checked against the key, its input parsed by its
+ * live catalog, its scope checked against the key, its input parsed by its
  * own schema. An app that is uninstalled has no tools and so no deck actions.
  */
 export interface AppDeckAction {

@@ -5,7 +5,7 @@ Polar Code sessions on an API-key model run today on an external coding CLI
 is the plan, and the record, for running those sessions on Polar's own agent
 instead, with the external CLIs kept only where a subscription needs them
 (Claude Code for a Claude plan, Codex for a ChatGPT plan, and the other
-vendor-signed tools the catalogue knows).
+vendor-signed tools the catalog knows).
 
 The operator's requirement is binding: a native session must do everything an
 OpenCode or Claude Code session does in Polar Code today, with tools and a
@@ -59,7 +59,7 @@ Until tests prove that, the CLI path stays the default.
   (`session-status.ts`), todos and questions (`session-asks.ts`), subagents
   (`session-subagents.ts`), the transcript path and history rows
   (`session-transcript.ts`, `session-history.ts`, `transcript-decoders.ts`).
-  OpenCode has no hooks: its catalogue row says `observe: "output"`, so
+  OpenCode has no hooks: its catalog row says `observe: "output"`, so
   Polaris only sees its terminal.
 - Permissions (`session-permissions.ts`): Claude Code's `PermissionRequest`
   hook posts to `/api/agents/sessions/<id>/permission` and waits up to 120 s
@@ -112,7 +112,7 @@ no blocker), **gap** (not planned for the first switch, with the reason).
 
 ### Tools
 
-| Behaviour | Claude Code | OpenCode | Native | Status |
+| Behavior | Claude Code | OpenCode | Native | Status |
 | --- | --- | --- | --- | --- |
 | Read a file with line numbers, offset/limit, empty-file and past-end notices | `Read` | `read` | `Read` in `lib/polar/native/tools/files.ts` | exists |
 | Read a directory listing | via `Bash ls` | `read` (directory) | `Read` on a directory lists it | exists |
@@ -141,9 +141,9 @@ no blocker), **gap** (not planned for the first switch, with the reason).
 | Code Mode / workflows / cron / artifacts / push | `Workflow`, `Cron*`, `Artifact`, `PushNotification` | `execute` | - | gap (Claude-product features, not used by Polar Code) |
 | Image generation | - | `experimental_image_generate` | - | gap (experimental upstream) |
 
-### Session behaviour
+### Session behavior
 
-| Behaviour | Claude Code session today | OpenCode session today | Native | Status |
+| Behavior | Claude Code session today | OpenCode session today | Native | Status |
 | --- | --- | --- | --- | --- |
 | Git: commit, push with the session credential helper | through `Bash` | through `shell` | through `Bash`; same `gitCredential` script and env | exists (same boot) |
 | Open a PR through the session's GitHub plumbing | `gh` with Polaris's `GH` shim, PR facts | same | same shell and shim | exists (same boot) |
@@ -240,11 +240,11 @@ tools (115 today) is replaced by the same MCP connector, in a separate change.
 
 A per-person setting, **Session engine**, on Polar's settings:
 
-- **Automatic** (default): today's behaviour while `NATIVE_SESSIONS_ENABLED`
+- **Automatic** (default): today's behavior while `NATIVE_SESSIONS_ENABLED`
   is off. Once it is on: native for API keys and Polar's providers, the vendor
   CLI for subscriptions and machine sign-ins.
 - **Polaris native**, **Claude Code**, **OpenCode**, and every other CLI the
-  catalogue knows.
+  catalog knows.
 
 The composer can override it for one session. An engine that cannot serve the
 picked model (a subscription only its vendor's tool signs in with, a CLI that

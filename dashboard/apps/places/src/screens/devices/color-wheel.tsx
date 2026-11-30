@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * A colour wheel for a light: hue around the circle, saturation from the white
- * centre out to the rim - the picker Home Assistant's more-info dialog and the
+ * A color wheel for a light: hue around the circle, saturation from the white
+ * center out to the rim - the picker Home Assistant's more-info dialog and the
  * Hue app both use, because one drag picks both at once.
  *
  * Home Assistant's is `ha-hs-color-picker` (Apache-2.0); this is adapted from
@@ -10,13 +10,13 @@
  *
  * Keyboard: Left and Right turn the hue, Up and Down move the saturation, Shift
  * takes bigger steps. Like the sliders beside it, what it shows moves at once,
- * a drag sends the colour it is let go on and keys are gathered for a moment
+ * a drag sends the color it is let go on and keys are gathered for a moment
  * (`useReleasedValue`).
  */
 
 import { cn, useReleasedValue } from "@polaris/ui";
 
-/** Keys turn a colour quicker than they step a temperature, so they settle sooner. */
+/** Keys turn a color quicker than they step a temperature, so they settle sooner. */
 const KEY_SETTLE_MS = 400;
 
 export interface HueSaturation {
@@ -24,8 +24,8 @@ export interface HueSaturation {
     readonly saturation: number;
 }
 
-/** Where on the wheel a colour sits, as a fraction of the radius from the
- *  centre: x to the right, y downwards. Hue 0 is at the top, turning clockwise,
+/** Where on the wheel a color sits, as a fraction of the radius from the
+ *  center: x to the right, y downwards. Hue 0 is at the top, turning clockwise,
  *  which is where the CSS conic gradient below starts it. */
 export function pointFromHs({ hue, saturation }: HueSaturation): { x: number; y: number } {
     const angle = (hue * Math.PI) / 180;
@@ -33,7 +33,7 @@ export function pointFromHs({ hue, saturation }: HueSaturation): { x: number; y:
     return { x: Math.sin(angle) * r, y: -Math.cos(angle) * r };
 }
 
-/** The colour under a point, given as offsets from the centre in the same unit
+/** The color under a point, given as offsets from the center in the same unit
  *  as the radius. A point past the rim is the rim. */
 export function hsFromPoint(dx: number, dy: number, radius: number): HueSaturation {
     if (radius <= 0 || (dx === 0 && dy === 0)) return { hue: 0, saturation: 0 };
@@ -42,7 +42,7 @@ export function hsFromPoint(dx: number, dy: number, radius: number): HueSaturati
     return { hue: Math.round((degrees + 360) % 360), saturation: Math.round(distance * 100) };
 }
 
-/** The colour after one key, or null for a key the wheel does not take. */
+/** The color after one key, or null for a key the wheel does not take. */
 export function stepHs(value: HueSaturation, key: string, big: boolean): HueSaturation | null {
     const by = big ? 15 : 5;
     switch (key) {
@@ -71,14 +71,14 @@ export function ColorWheel({
     className
 }: {
     label: string;
-    /** What a screen reader says for a colour, in the reader's language. */
+    /** What a screen reader says for a color, in the reader's language. */
     valueText: (value: HueSaturation) => string;
     value: HueSaturation | null;
     disabled: boolean;
     onCommit: (value: HueSaturation) => void;
     className?: string;
 }) {
-    // Held as a pair so a pick back onto the light's own colour is seen as one.
+    // Held as a pair so a pick back onto the light's own color is seen as one.
     const device: readonly [number, number] | null =
         value === null ? null : [value.hue, value.saturation];
     const held = useReleasedValue(

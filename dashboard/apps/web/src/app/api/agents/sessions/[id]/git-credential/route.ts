@@ -10,7 +10,7 @@
  * mints a token from the App installation on the repository's owner instead,
  * scoped to that one repository and to reading and writing its contents.
  *
- * Authorised by the session's own reporting token, which has to name the same
+ * Authorized by the session's own reporting token, which has to name the same
  * session as the URL, and which a finished session no longer has. The answer is
  * in git's credential format, because git is the only reader.
  */

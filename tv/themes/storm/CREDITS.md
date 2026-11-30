@@ -10,4 +10,4 @@ darkened under the clock and the dock for the TV:
 - 004.jpg: "Lightning Pritzerbe 01 (MK)" by Mathias Krumbholz, CC BY-SA 3.0
   https://commons.wikimedia.org/wiki/File:Lightning_Pritzerbe_01_(MK).jpg
 
-These photos keep their own licences above (CC BY 4.0, CC BY-SA 3.0), not the repository's MIT licence.
+These photos keep their own licenses above (CC BY 4.0, CC BY-SA 3.0), not the repository's MIT license.

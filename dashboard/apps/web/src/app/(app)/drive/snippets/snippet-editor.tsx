@@ -172,7 +172,7 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
         setError(null);
 
         // Sealing happens before anything leaves the browser, and the language is
-        // dropped with it: what the server stores is ciphertext, and labelling it
+        // dropped with it: what the server stores is ciphertext, and labeling it
         // would be a claim about bytes nobody there can read.
         const key = sealed ? await generateSealKey() : null;
         const payload = key

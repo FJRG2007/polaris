@@ -6,7 +6,7 @@
 
 ## Seen
 
-With new items on a check, Pay was greyed out next to Send and tapping it did
+With new items on a check, Pay was grayed out next to Send and tapping it did
 nothing, so a waiter could not tell why the check would not charge. With
 nothing new, Send stayed on screen disabled beside Pay. On a 360 px phone the
 two shared a row and "Marchar" was cut to "Marc...".

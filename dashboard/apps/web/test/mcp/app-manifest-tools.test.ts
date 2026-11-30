@@ -3,7 +3,7 @@
  * prefix and permission before its bundle loads, listed with the declared
  * input as their schema and the permission as their scope, run through the
  * bundle's handler, and answered only in the declared shape. An app the
- * catalogue delivers lists no tool its bundle builds without declaring it.
+ * catalog delivers lists no tool its bundle builds without declaring it.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";

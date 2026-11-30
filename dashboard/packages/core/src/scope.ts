@@ -38,7 +38,7 @@ export function formatScope(scope: WorkspaceScope): string {
 /**
  * Read a stored scope back.
  *
- * Anything unrecognised is the personal shelf rather than an error. This value
+ * Anything unrecognized is the personal shelf rather than an error. This value
  * arrives from a cookie, which is to say from whoever holds the browser: a
  * malformed one must land somewhere safe and empty-handed, and "your own things"
  * is the only scope that is always true for whoever is asking.

@@ -111,7 +111,7 @@ export interface BackgroundScene {
  * that could be an office, something with books in it, and something abstract
  * for when a real room is exactly what they are trying not to show.
  *
- * Photographs are from Unsplash under its licence; who took each one is in
+ * Photographs are from Unsplash under its license; who took each one is in
  * `public/backgrounds/NOTICE.txt`, beside the files.
  */
 export const BACKGROUND_SCENES: readonly BackgroundScene[] = (

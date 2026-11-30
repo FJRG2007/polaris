@@ -107,7 +107,7 @@ describe("what leaves in an export", () => {
     ]);
 
     it("is the table, with the evidence attached to the claim", () => {
-        // A table exported without its evidence is the rumour this whole kind
+        // A table exported without its evidence is the rumor this whole kind
         // exists to avoid.
         expect(comparison.comparisonRows([US, THEM], criteria, cells)).toEqual([
             ["Criterion", "Polaris", "Acme"],

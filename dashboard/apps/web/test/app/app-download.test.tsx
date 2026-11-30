@@ -56,7 +56,7 @@ describe("the desktop app's offer", () => {
 });
 
 /**
- * The download centre's rows, which name a platform rather than a filename.
+ * The download center's rows, which name a platform rather than a filename.
  *
  * The files on a release are named by their packagers - forge writes
  * `Polaris-0.2.0-arm64.dmg`, WXT writes `polaris-0.1.0-firefox.zip` - and none of

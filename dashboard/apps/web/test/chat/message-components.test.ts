@@ -89,7 +89,7 @@ describe("button styles, as Discord's", () => {
         expect(look("primary")).toEqual({ variant: "primary" });
         expect(look("secondary")).toEqual({ variant: "secondary" });
         expect(look("danger")).toEqual({ variant: "danger" });
-        // Green from the success tokens, never a colour of its own.
+        // Green from the success tokens, never a color of its own.
         expect(look("success").className).toContain("bg-success");
         expect(look("success").className).toContain("text-success-foreground");
         expect(componentLook(readComponents([{ type: "link", label: "Open", href: "/tasks" }])[0]!)).toEqual({

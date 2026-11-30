@@ -16,7 +16,7 @@
  *
  * The rules kept from the source:
  *   - A head is reviewed once: approved, changes requested, running or
- *     cancelled on the same commit all mean "not again" for an automatic pass.
+ *     canceled on the same commit all mean "not again" for an automatic pass.
  *   - A failed automatic pass is retried, up to a bound per head.
  *   - Drafts, closed and merged pull requests are not reviewed.
  * Changed here: the source waits for an idle worker and drives a live TUI;
@@ -60,7 +60,7 @@ export type ReviewVerdict = "approved" | "changes_requested";
 // Which tools can review
 // ---------------------------------------------------------------------------
 
-/** The tools that can review: catalogued ones with a documented headless mode,
+/** The tools that can review: cataloged ones with a documented headless mode,
  *  since a review is one prompt in and one answer out with nobody at the
  *  terminal. */
 export function reviewerClis(): core.AgentCli[] {
@@ -252,8 +252,8 @@ function quote(value: string): string {
 }
 
 /**
- * The tool's own command line, from the catalogue and a checked model only:
- * the first of its binaries found, installed with the catalogue's own command
+ * The tool's own command line, from the catalog and a checked model only:
+ * the first of its binaries found, installed with the catalog's own command
  * when none is (a home that never ran this tool).
  */
 export function reviewerCommand(cli: core.AgentCli, model: string | null): { line: string; env: Record<string, string> } {

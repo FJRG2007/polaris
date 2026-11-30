@@ -1,5 +1,5 @@
 /**
- * The rows of a computer's model list: every catalogue model with the variant
+ * The rows of a computer's model list: every catalog model with the variant
  * that suits that computer, what the estimate says of it, and where it stands
  * there (installed, pulling, paused, failed, or not yet). Shared by the
  * screen and its tests; pure, so it runs on the client.
@@ -37,7 +37,7 @@ export function jobPercent(job: Pick<core.LocalJob, "received" | "total">): numb
 
 function stateOf(model: core.CatalogueModel, facts: InstallFacts): InstallRowState {
     const tags = new Set(model.variants.map((variant) => variant.tag));
-    // Ollama names `x:latest` and `x` alike; the catalogue never uses the bare form.
+    // Ollama names `x:latest` and `x` alike; the catalog never uses the bare form.
     const present = facts.installed.find((tag) => tags.has(tag));
     const job = [...facts.jobs].reverse().find((one) => one.kind === "pull" && one.tag !== undefined && tags.has(one.tag));
     if (job?.tag && job.step === "pull") return { kind: "pulling", tag: job.tag, percent: jobPercent(job) };
@@ -51,9 +51,9 @@ function stateOf(model: core.CatalogueModel, facts: InstallFacts): InstallRowSta
 
 const ORDER: Record<InstallRowState["kind"], number> = { pulling: 0, paused: 1, failed: 2, installed: 3, available: 4 };
 
-/** Every catalogue model as a row: what is under way first, then what is
+/** Every catalog model as a row: what is under way first, then what is
  *  installed, then the rest best fit first (`recommendModels`). Without
- *  hardware the smallest variant is offered and the order is the catalogue's
+ *  hardware the smallest variant is offered and the order is the catalog's
  *  by size. Pure. */
 export function installRows(catalogue: core.ModelCatalogue, facts: InstallFacts): InstallRow[] {
     const rows: InstallRow[] = facts.hardware

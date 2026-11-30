@@ -29,4 +29,4 @@ The original Home activity was `com.google.android.tvlauncher/.MainActivity`. Th
 - The replacement launcher was installed and confirmed as Home. One package was disabled: the stock launcher.
 - No cold-boot check of a package list, no HDMI or tuner playback check, and no several-day debloat.
 - This note does not validate Launcher 3.0.
-- ADB was used for setup. Turn debugging off and revoke debugging authorisations when maintenance is finished.
+- ADB was used for setup. Turn debugging off and revoke debugging authorizations when maintenance is finished.

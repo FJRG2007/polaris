@@ -8,8 +8,8 @@
  * with the one you are on lit says both at a glance, which is why every service
  * that tells people this draws it the same way.
  *
- * Marks after the one in force are drawn in the same muted grey rather than in
- * their own colour: they have not happened, and a red dot on the screen of
+ * Marks after the one in force are drawn in the same muted gray rather than in
+ * their own color: they have not happened, and a red dot on the screen of
  * somebody who is fine is a warning about nothing.
  */
 
@@ -32,10 +32,10 @@ interface Restriction {
     readonly until: string | null;
 }
 
-/** The colour a step is drawn in when it is the one in force. Three tokens for
+/** The color a step is drawn in when it is the one in force. Three tokens for
  *  five steps: only ever one is lit, so the pairs cannot be confused with each
- *  other, and inventing two more semantic colours for this one screen would put
- *  colours in the design system that mean nothing anywhere else. */
+ *  other, and inventing two more semantic colors for this one screen would put
+ *  colors in the design system that mean nothing anywhere else. */
 const STEP_COLOURS: Record<AccountStanding, string> = {
     good: "bg-success",
     limited: "bg-warning",
@@ -117,10 +117,10 @@ export function StandingView({
                                         twice the size of the rest, so a row that
                                         took its height from its contents drew
                                         the lit column taller than its
-                                        neighbours - the line through it sat
+                                        neighbors - the line through it sat
                                         lower and the name under it lower still.
                                         Every column is the height of the biggest
-                                        mark, and the small ones centre in it. */}
+                                        mark, and the small ones center in it. */}
                                     <span className="flex h-6 w-full items-center">
                                         {/* Half a line either side, so the rail is
                                             continuous across the row and stops at

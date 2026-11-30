@@ -2,7 +2,7 @@
  * The passkeys on an account, as every surface that lists one describes them:
  * the security page's table, and the panel for a single device.
  *
- * One reader for both, because the facts a passkey is recognised by are derived
+ * One reader for both, because the facts a passkey is recognized by are derived
  * rather than stored - a credential registered before Polaris followed the
  * address is bound to the published one, one registered before it recorded the
  * browser belongs to no device, and the browser and system it names are read out

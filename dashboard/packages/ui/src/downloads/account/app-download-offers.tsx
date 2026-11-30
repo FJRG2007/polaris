@@ -89,11 +89,11 @@ export function ExtensionDownloadOffer({ download }: { download: AppDownload | n
 }
 
 /* -------------------------------------------------------------------------- */
-/* One file at a time, for the download centre                                 */
+/* One file at a time, for the download center                                 */
 /* -------------------------------------------------------------------------- */
 
 /**
- * What each row of the download centre is: a name somebody recognises, and the
+ * What each row of the download center is: a name somebody recognizes, and the
  * file for it.
  *
  * The rows are written out rather than generated from whatever the release

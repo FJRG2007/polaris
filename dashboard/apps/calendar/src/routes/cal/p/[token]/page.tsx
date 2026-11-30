@@ -1,7 +1,7 @@
 /**
  * A published calendar's public page: `/cal/p/<token>`. No session - the
  * token is the whole of the right to read it. Only what the link's mode shows
- * reaches the page: its name, colour and description, and the events the
+ * reaches the page: its name, color and description, and the events the
  * range route answers in that mode.
  */
 

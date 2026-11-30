@@ -94,7 +94,7 @@ describe("a recipient the header did not name", () => {
         expect(read?.to[0]?.address).toBe("ana@example.test");
     });
 
-    it("is matched however either side was capitalised", async () => {
+    it("is matched however either side was capitalized", async () => {
         message = stored([{ name: "", address: "Ana@Example.TEST" }], []);
         contacts = [{ address: "ana@example.test", name: "Ana Serrano", sentCount: 1, receivedCount: 0 }];
 

@@ -12,7 +12,7 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
  *
  * All three are always pickable. An option Polaris cannot serve today is still a
  * decision somebody is entitled to make - a runner pool that does not exist yet
- * gets created, a container engine that is off gets turned on - and greying it
+ * gets created, a container engine that is off gets turned on - and graying it
  * out left a screen that named two choices and offered one, with no route from
  * one state to the other. What a blocker gets instead is the reason and the way
  * out of it, stated where the choice is made.
@@ -87,7 +87,7 @@ export function ExecutionPicker({
                             options={offered.map((pool) => ({
                                 value: pool.id,
                                 // A pool that does not serve this repository yet is
-                                // offered and labelled as such, rather than silently
+                                // offered and labeled as such, rather than silently
                                 // producing a job nothing picks up.
                                 label: covering.has(pool.id) ? pool.name : t("repoDialog.notCovering", { name: pool.name })
                             }))}

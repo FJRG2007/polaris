@@ -4,7 +4,7 @@
  * One remembered device, opened.
  *
  * The list can say a device is remembered and offer to stop remembering it, and
- * that is the wrong place to stop: the thing somebody does after recognising a
+ * that is the wrong place to stop: the thing somebody does after recognizing a
  * device they no longer have is find out what it can still reach. That answer is
  * spread across the session table (once per name the deployment answers on) and
  * the passkey card on another page, and none of those rows say which device they

@@ -125,7 +125,7 @@ describe("a Drive source whose machine is down", () => {
         expect(markup).not.toContain("files-view");
     });
 
-    it("names the address it dialled", () => {
+    it("names the address it dialed", () => {
         // The reason on its own cannot be acted on: "does not resolve" is a
         // different afternoon depending on whether the address is a public name,
         // a machine name only the office knows, or an IP that has since moved.

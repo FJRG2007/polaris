@@ -37,7 +37,7 @@ export class MailFolderRoleMissing extends Error {
 }
 
 /** The folder with a role, or null. Never creates one: a mailbox with no folder
- *  for a role either has one under a name nobody recognised - which its owner
+ *  for a role either has one under a name nobody recognized - which its owner
  *  can point at, once - or genuinely has none, and then making it is their
  *  decision to take deliberately. */
 export async function findFolderForRole(

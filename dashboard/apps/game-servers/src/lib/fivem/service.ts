@@ -781,7 +781,7 @@ export async function applyFivemFirewallBans(
 
 /** What a server was created with, waiting for there to be a server. */
 export interface PendingSetup {
-    /** Config values to write, as `key` -> value, resolved against the catalogue. */
+    /** Config values to write, as `key` -> value, resolved against the catalog. */
     readonly settings: Readonly<Record<string, string>>;
 }
 
@@ -886,7 +886,7 @@ export interface FivemRule {
     /**
      * What the config holds, or null when it does not set it.
      *
-     * Always null for a setting the catalogue marks secret, whatever the file
+     * Always null for a setting the catalog marks secret, whatever the file
      * says: one of these is a Steam API key, and a screen that has no need to
      * print a credential back must not be sent one to print.
      */

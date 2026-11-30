@@ -6,7 +6,7 @@
  *
  * The window covers the work area of the screen the pointer is on and is
  * transparent, so the panel sits where the dashboard's palette sits in a
- * browser window: centred both ways, the same width, border, radius and shadow.
+ * browser window: centered both ways, the same width, border, radius and shadow.
  */
 
 import { createRoot } from "react-dom/client";

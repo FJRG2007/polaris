@@ -57,7 +57,7 @@ const IN_PROCESS_SERVER: McpServerInfo = {
     instructions: ""
 };
 
-/** Loaded on first use: the catalogue reaches every installed app's extension. */
+/** Loaded on first use: the catalog reaches every installed app's extension. */
 async function catalogueTools(): Promise<readonly McpTool<never>[]> {
     const { mcpTools } = await import("./catalog");
     return mcpTools();
@@ -65,7 +65,7 @@ async function catalogueTools(): Promise<readonly McpTool<never>[]> {
 
 /**
  * A connection to this Polaris's MCP server as `caller`. `tools` is the
- * catalogue to answer from; left out, the live one (`mcpTools`) is read once
+ * catalog to answer from; left out, the live one (`mcpTools`) is read once
  * per connection, so an app installed mid-conversation shows on the next turn.
  */
 export function connectInProcess(

@@ -4,7 +4,7 @@
  * What is pinned is what a model's words become: a day or a time is read on the
  * person's own clock, not the server's; a task is found by its exact name but
  * two of one name are named back rather than guessed between; and a reminder is
- * the caller's own - set ahead of now, and cancelled only by whoever set it.
+ * the caller's own - set ahead of now, and canceled only by whoever set it.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +34,7 @@ vi.mock("@polaris/db", () => ({
         taskReminder: { findMany: mocks.reminderFindMany, findFirst: mocks.reminderFindFirst }
     }
 }));
-// The rest of the catalogue loads with these tools; its operations are not under test here.
+// The rest of the catalog loads with these tools; its operations are not under test here.
 vi.mock("@/lib/deploy/api/surface", () => ({}));
 vi.mock("@/lib/display-prefs-service", () => ({
     resolveDisplayPreferencesFor: async () => ({ timeZone: "Europe/Madrid" })
@@ -242,7 +242,7 @@ describe("reminders", () => {
         ]);
     });
 
-    it("are cancelled only by whoever set them", async () => {
+    it("are canceled only by whoever set them", async () => {
         mocks.reminderFindFirst.mockResolvedValue(null);
         const other = await call("tasks_reminder_cancel", { reminder: REMINDER });
         expect(other.content[0]?.text).toBe("This account has no reminder with that id.");

@@ -75,8 +75,8 @@ export function AppNav({
     const t = useTranslations("nav");
     const label = useNavLabel();
     // The description an app is listed with, by its id. Every app in the
-    // catalogue has one in the `nav` namespace - the catalog test says so - and
-    // the catalogue's own English is the answer for one that does not yet.
+    // catalog has one in the `nav` namespace - the catalog test says so - and
+    // the catalog's own English is the answer for one that does not yet.
     const describe = (
         id: string,
         key: "description" | "guestDescription" | "otherwiseDescription",
@@ -162,7 +162,7 @@ export function AppNav({
  * The menu itself, from a list of apps already resolved for this reader - one
  * grid in the reader's order (see `launcherOrder`), the search, the arranging.
  * Apart from `AppNav` so it can be drawn from any list of apps, which is how it
- * is exercised with more apps than the catalogue holds.
+ * is exercised with more apps than the catalog holds.
  */
 export function AppLauncher({
     apps,

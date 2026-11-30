@@ -454,7 +454,7 @@ export interface CalendarEventView {
  * The account's events between two instants.
  *
  * `singleEvents` expands a recurring meeting into the occurrences that actually
- * fall in the window, which is the only form a calendar can draw. Cancelled
+ * fall in the window, which is the only form a calendar can draw. Canceled
  * occurrences come back too and are dropped: a meeting somebody called off is
  * not on the calendar.
  */

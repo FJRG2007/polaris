@@ -4,7 +4,7 @@
  * The same arrangement as the face beside it, for the same reasons: one URL
  * whatever the answer turns out to be, a transparent pixel rather than a 404 for
  * the accounts that have no banner - which is most of them - so a profile does
- * not fire a failed request every time it opens, and the colour drawn underneath
+ * not fire a failed request every time it opens, and the color drawn underneath
  * shows through either way.
  *
  * It answers to the same privacy setting the photo does. A banner is a picture
@@ -75,7 +75,7 @@ export async function GET(
 
     const bytes = await picture.load();
     // The row said there was a picture and the bytes did not arrive - a storage
-    // that is not answering this second. The colour underneath stands in, and
+    // that is not answering this second. The color underneath stands in, and
     // nothing is cached: this is a failure to fetch, not a fact about the account.
     if (!bytes) return blankAvatarResponse(NO_CACHE);
 

@@ -335,7 +335,7 @@ describe("hide and seek's manor in the world", () => {
                             gaps += 1;
                             if (!hung.has(`${x},${z}`))
                                 problems.push(`${seed} ${season} ${x},${z}: ${feet} with no painting`);
-                            // A room's little house (its banners coloured; a
+                            // A room's little house (its banners colored; a
                             // nook's are white) is one hiding place: no cellar
                             // under it, a hiding place inside another.
                             if (/white_wall_banner/.test(feet)) continue;

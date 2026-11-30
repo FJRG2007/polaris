@@ -43,4 +43,18 @@ describe("the antivirus guide", () => {
         notice.onAction?.("page");
         expect(page).toHaveBeenCalledTimes(1);
     });
+
+    it("offers to try a failed update again, first", () => {
+        const guide = vi.fn();
+        const page = vi.fn();
+        const retry = vi.fn();
+        const notice = antivirusNotice("update", { guide, page, retry }, "0.1.99");
+        expect(notice.actions).toEqual([
+            { id: "retry", text: "Try again" },
+            { id: "page", text: "Download page" }
+        ]);
+        notice.onAction?.("retry");
+        expect(retry).toHaveBeenCalledTimes(1);
+        expect(page).not.toHaveBeenCalled();
+    });
 });

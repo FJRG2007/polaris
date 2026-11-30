@@ -38,7 +38,7 @@ are in `config.json` in this folder and can be pushed with `tools/theme.ps1`:
 }
 ```
 
-The options come from `examples/chiq-ai-pont/README.md`, which documents them for the power-on behaviour,
+The options come from `examples/chiq-ai-pont/README.md`, which documents them for the power-on behavior,
 not for the volume key.
 
 The one other setting tried on this set was `power_on_home: true` with `key_filter` left at its default:

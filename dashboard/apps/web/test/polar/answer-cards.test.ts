@@ -1,5 +1,5 @@
 /**
- * The answer cards in the catalogue: a translation, the weather, the time in
+ * The answer cards in the catalog: a translation, the weather, the time in
  * other places and a conversion each take a whole payload, refuse one that
  * does not hold together (an unknown zone, a weather code WMO does not define,
  * a wrong conversion, a currency rate with no source), and read as Markdown.

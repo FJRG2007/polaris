@@ -1,6 +1,6 @@
 /**
  * The Install button exists only where the app can run the line: inside the
- * desktop app, on the system the line is for. Cancelling says nothing, and a
+ * desktop app, on the system the line is for. Canceling says nothing, and a
  * refusal is shown as the script said it.
  */
 
@@ -48,7 +48,7 @@ describe("the Install button", () => {
         expect(install).toHaveBeenCalledWith({ tool: "cli", browser: undefined });
     });
 
-    it("says nothing when the confirmation was cancelled", async () => {
+    it("says nothing when the confirmation was canceled", async () => {
         bridge(async () => ({ ok: false, reason: "cancelled" }));
         const { container } = line();
         fireEvent.click(await screen.findByRole("button"));

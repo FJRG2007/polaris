@@ -53,7 +53,7 @@ The installer refuses to run on a computer that runs a Polaris server, and the
 CLI refuses to start there. The server installs its own management command
 under the same two names (`/usr/local/bin/polaris` and `plr`, or
 `%LOCALAPPDATA%\Polaris\bin` on Windows), and whichever came first on `PATH`
-would silently answer for the other. A server is recognised by its own command
+would silently answer for the other. A server is recognized by its own command
 (by its header, not its name), its checkout (`/opt/polaris` or
 `%ProgramData%\Polaris`, or `POLARIS_INSTALL_DIR`), its secrets store
 (`/var/lib/polaris/secrets.env`), and, at install time only, a running `polaris`

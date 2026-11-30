@@ -85,7 +85,7 @@ export interface BusDeps {
     readonly now?: () => number;
 }
 
-/** Cut a serialised notice into payloads of at most `limit` characters of data. Pure. */
+/** Cut a serialized notice into payloads of at most `limit` characters of data. Pure. */
 export function cutNotice(node: string, id: string, json: string, limit = PIECE_LIMIT): string[] {
     const count = Math.max(1, Math.ceil(json.length / limit));
     return Array.from({ length: count }, (_, p) => JSON.stringify({ n: node, i: id, p, of: count, d: json.slice(p * limit, (p + 1) * limit) }));

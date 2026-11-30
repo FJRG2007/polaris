@@ -80,7 +80,7 @@ describe("Polaris's own paths, as the firewall knows them", () => {
         expect([...actual].filter((root) => root.startsWith("["))).toEqual([]);
     });
 
-    it("recognises the Marketplace logo that once banned its operator", () => {
+    it("recognizes the Marketplace logo that once banned its operator", () => {
         expect(isPolarisOwnPath("/logos/apps/phpmyadmin.svg")).toBe(true);
         expect(isPolarisOwnPath("/phpmyadmin/index.php")).toBe(false);
         expect(isPolarisOwnPath("/logos/../phpmyadmin")).toBe(false);

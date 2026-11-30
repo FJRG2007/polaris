@@ -318,7 +318,10 @@
         "pollAnonymous": "Los votos de esa encuesta son anónimos",
         "pollVotersHidden": "Quién eligió qué se verá cuando cierre",
         "sealedGroupFull": "Esta conversación privada está llena. Una cifrada de extremo a extremo admite {cap} personas: antes alguien debe salir.",
-        "roomMentionAdminsOnly": "Solo los administradores de este espacio pueden usar @everyone y @here"
+        "roomMentionAdminsOnly": "Solo los administradores de este espacio pueden usar @everyone y @here",
+        "moderationRulesRefused": "No se pudieron guardar esas reglas. Revisa cada regla y vuelve a intentarlo.",
+        "moderationRulesUnsigned": "Esas reglas no están firmadas con tu clave de cifrado actual. Recarga la página y guarda de nuevo.",
+        "moderationRulesStale": "Otra persona cambió estas reglas antes. Cierra el editor y vuelve a abrirlo."
     },
     "media": {
         "refused": {
@@ -3236,5 +3239,59 @@
         "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats cifrados si pierdes todos tus dispositivos.",
         "action": "Guardarlo ya",
         "later": "Ahora no"
+    },
+    "spaceModeration": {
+        "title": "Reglas de moderación",
+        "hintMember": "Se comprueban en tu dispositivo antes de enviar y al abrir un mensaje. Nadie lee tus mensajes para aplicarlas.",
+        "hintAdmin": "Firmadas con tu clave y comprobadas en el dispositivo de cada miembro. El servidor nunca lee mensajes cifrados para aplicarlas.",
+        "none": "Este espacio no tiene reglas de moderación.",
+        "active": "{count, plural, one {# regla activa} other {# reglas activas}} en este espacio.",
+        "off": "Las reglas están guardadas pero desactivadas.",
+        "unverified": "Este espacio tiene reglas que este dispositivo no pudo comprobar, así que no se aplica ninguna.",
+        "signedBy": "Firmadas por {name}",
+        "edit": "Editar reglas",
+        "view": "Ver reglas",
+        "banner": "Este espacio tiene reglas de moderación, comprobadas en tu dispositivo.",
+        "dialogDescription": "Los miembros ven el nombre de cada regla y lo que hace, no su lista. Una app modificada puede saltarse estas comprobaciones; los reportes y los baneos siguen aplicando.",
+        "enabled": "Activas",
+        "addRule": "Nueva regla",
+        "removeRule": "Quitar regla",
+        "ruleName": "Nombre",
+        "kind": "Comprueba",
+        "kinds": {
+            "words": "Palabras",
+            "regex": "Patrón",
+            "links": "Enlaces",
+            "files": "Archivos"
+        },
+        "values": {
+            "words": "Palabras o frases, una por línea. Pon * en un extremo para aceptar más letras.",
+            "regex": "Un patrón, sin distinguir mayúsculas.",
+            "links": "Dominios, uno por línea. Déjalo vacío para cualquier enlace.",
+            "files": "Extensiones, una por línea, como exe."
+        },
+        "action": "Acción",
+        "actions": {
+            "block": "Bloquear el mensaje",
+            "warn": "Avisar antes de enviar",
+            "blur": "Ocultar hasta abrirlo",
+            "report": "Ocultar y ofrecer reportar"
+        },
+        "save": "Firmar y guardar",
+        "saving": "Firmando...",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "unsigned": "Este dispositivo no tiene tu clave de cifrado, así que no puede firmar las reglas. Desbloquea aquí el cifrado de extremo a extremo.",
+        "unsafePattern": "Ese patrón podría ir lento con mensajes largos. Evita grupos repetidos como (a+)+.",
+        "invalidRule": "Cada regla necesita un nombre y al menos un valor.",
+        "noRules": "Aún no hay reglas.",
+        "blocked": "No enviado: incumple la regla del espacio \"{rule}\".",
+        "warn": "Esto coincide con la regla del espacio \"{rule}\". ¿Enviarlo igualmente?",
+        "reportWarn": "Esto coincide con la regla del espacio \"{rule}\". A quien lo lea se le ofrece reportarlo a los moderadores.",
+        "sendAnyway": "Enviar igual",
+        "keepEditing": "Seguir editando",
+        "hidden": "Oculto por la regla del espacio \"{rule}\".",
+        "show": "Mostrar",
+        "report": "Reportar"
     }
 }

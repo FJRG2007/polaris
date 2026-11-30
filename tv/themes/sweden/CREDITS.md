@@ -7,4 +7,4 @@ Wallpaper photos from Wikimedia Commons (Featured pictures), resized and darkene
 - 003.jpg: "Skeppsbron june 2013" by Arild Vågen, CC BY-SA 2.0
   https://commons.wikimedia.org/wiki/File:Skeppsbron_june_2013.jpg
 
-These photos keep their own licences above (CC BY-SA 4.0, CC BY 4.0, CC BY-SA 2.0), not the repository's MIT licence.
+These photos keep their own licenses above (CC BY-SA 4.0, CC BY 4.0, CC BY-SA 2.0), not the repository's MIT license.

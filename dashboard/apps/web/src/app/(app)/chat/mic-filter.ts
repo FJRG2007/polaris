@@ -169,7 +169,7 @@ export function keepingTime(audioSeconds: number, wallMs: number, running: boole
  * Krisp is the reason it exists. It is not published for anybody to install -
  * every integration of it in the open (LiveKit's, Twilio's) is bound to that
  * vendor's own cloud - so the only honest way to offer it is this: whoever holds
- * the licence hosts the build, and Polaris loads it.
+ * the license hosts the build, and Polaris loads it.
  */
 export interface LicensedFilter {
     createNode: (
@@ -275,7 +275,7 @@ export async function filterMic(
     limiter.attack.value = 0.003;
     limiter.release.value = 0.1;
 
-    // What the model left, read before the leveller so the gain never chases its
+    // What the model left, read before the leveler so the gain never chases its
     // own output.
     let probe: AnalyserNode | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -429,7 +429,7 @@ async function buildNode(
         const attempt = await licensedNode(context, licensed);
         if (attempt.node) return attempt;
         problem = attempt.problem;
-        // Falls through to the free model rather than to nothing: a licence that
+        // Falls through to the free model rather than to nothing: a license that
         // failed to load should not leave somebody worse off than a person who
         // never had one.
     }

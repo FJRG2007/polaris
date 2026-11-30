@@ -22,7 +22,7 @@
  * record and is reported, never taken over. The record is edited in place, so its
  * proxy flag and TTL are the operator's, and no second record is ever added.
  *
- * The earlier version recognised "ours" by the remembered detected address, read
+ * The earlier version recognized "ours" by the remembered detected address, read
  * just before detecting. Seventeen other places refresh that value, and once any
  * of them had, the old records looked like a stranger's and stayed stale for good.
  * The published address is written only here, so nothing else can move it.
@@ -53,7 +53,7 @@ import {
 /** The address Polaris last pointed its records at. Written only by this module. */
 export const PUBLISHED_KEY = "network.dnsPublishedIp";
 /** Addresses Polaris wrote into a record since the last run that published, so a
- *  record repointed by a run that partly failed is still recognised as ours. */
+ *  record repointed by a run that partly failed is still recognized as ours. */
 export const WRITTEN_KEY = "network.dnsWrittenIps";
 /** How many of those are kept: a run that never completes cannot grow the list. */
 const WRITTEN_MAX = 8;
@@ -113,7 +113,7 @@ export interface RepointPlan {
     /** Names already pointing only here. */
     readonly settled: readonly string[];
     /** Untagged records already at the current address that this instance published:
-     *  tagged in place so the next sync recognises them (the one-time backfill). */
+     *  tagged in place so the next sync recognizes them (the one-time backfill). */
     readonly adopt: readonly { readonly name: string; readonly record: CfDnsRecord }[];
 }
 

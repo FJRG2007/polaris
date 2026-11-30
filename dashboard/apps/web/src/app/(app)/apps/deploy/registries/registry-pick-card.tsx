@@ -3,7 +3,7 @@
 /**
  * Which registry login an image service pulls with.
  *
- * "Automatic" keeps the behaviour every service had before: the login whose
+ * "Automatic" keeps the behavior every service had before: the login whose
  * host matches the image. Picking one pins it. Only the logins this project may
  * use are offered - the organization's for an organization's project, the
  * owner's own otherwise - and the server checks that again.

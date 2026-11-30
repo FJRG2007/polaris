@@ -33,7 +33,7 @@ import { recordCameraHardware, relocateCamera, type FollowedCamera } from "./cam
 
 /** The answers that mean "this camera is spending its own charge". Derived from
  *  the list rather than written out again, so a fourth answer added later cannot
- *  be forgotten here - which would be this pass quietly dialling it. */
+ *  be forgotten here - which would be this pass quietly dialing it. */
 const BATTERY_POWER: readonly string[] = POWER_SOURCES.filter((source) => source !== "mains");
 import { OFFLINE_GRACE_MS } from "./availability";
 import {

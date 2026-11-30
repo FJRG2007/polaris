@@ -44,7 +44,7 @@ export async function lockStateAction(): Promise<lock.ChatLockState> {
 
 /**
  * The code's length when the reader hid the "Locked chats" entry, for Chat
- * search to recognise a code; null otherwise. Asked from the search panel on
+ * search to recognize a code; null otherwise. Asked from the search panel on
  * any page, so it answers null instead of redirecting a reader without Chat.
  */
 export async function searchLockAction(): Promise<number | null> {

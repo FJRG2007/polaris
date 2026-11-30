@@ -16,7 +16,7 @@
  *   the switch and the sign-out are server actions that read the cookies on the
  *   way in and hand back only names and opaque ids. So the endpoints refuse a
  *   request off the wire, the way the QR flow's do.
- * - **Enrolment of the session already open.** A session opened before this
+ * - **Enrollment of the session already open.** A session opened before this
  *   existed has no extra cookie, and the next sign-in would replace it without a
  *   trace. `enrollDeviceAccount` writes that cookie for the active session, with
  *   better-auth's own signing, before another account is added.
@@ -57,7 +57,7 @@ const MULTI_MARKER = "_multi-";
 
 /**
  * The multi-session plugin with its endpoints sealed off from the network, plus
- * the enrolment endpoint.
+ * the enrollment endpoint.
  */
 export function deviceAccountsPlugin(): BetterAuthPlugin {
     const plugin = multiSession({ maximumSessions: MAX_DEVICE_ACCOUNTS }) as BetterAuthPlugin;

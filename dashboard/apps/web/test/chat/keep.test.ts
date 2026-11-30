@@ -2,7 +2,7 @@
  * Keep in chat (ledger row 9): who may keep a disappearing message, that a
  * kept one stops expiring and gets its timer back when the last keep goes,
  * that its author can take every keep back or forbid keeping, and that the
- * instance policy and a group's owner-only switch are honoured.
+ * instance policy and a group's owner-only switch are honored.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

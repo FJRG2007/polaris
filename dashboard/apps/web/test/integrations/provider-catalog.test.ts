@@ -1,5 +1,5 @@
 /**
- * The provider catalogue as data: seeding is idempotent, an index download is
+ * The provider catalog as data: seeding is idempotent, an index download is
  * validated before anything is stored, an operator's own provider is checked
  * against everything already claimed, and the picker is paged in the database.
  * The store is an in-memory stand-in for the one table these functions touch.
@@ -73,7 +73,7 @@ beforeEach(() => {
     writes.length = 0;
 });
 
-describe("seeding the catalogue", () => {
+describe("seeding the catalog", () => {
     it("writes every seed once, and nothing on the next boot", async () => {
         const first = await catalog.seedProviderCatalog();
         expect(first.written).toBeGreaterThan(MODEL_PROVIDER_SEEDS.length);

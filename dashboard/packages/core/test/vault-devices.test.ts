@@ -44,7 +44,7 @@ describe("vaultClientKind", () => {
 
     it("has an entry for exactly the types that have a label", () => {
         // The drift this file exists to catch, put as the two tables covering the
-        // same numbers. Asserting "no labelled type is other" would be wrong rather
+        // same numbers. Asserting "no labeled type is other" would be wrong rather
         // than strict: 21 (SDK) and 22 (Server) are deliberately other, so that
         // check would have to be weakened the first time somebody read it, and a
         // check that gets weakened stops being one.

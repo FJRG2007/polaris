@@ -1,7 +1,7 @@
 /**
  * Security scans is part of every Polaris, so its once-a-minute job runs on
  * instances where nobody has ever opened the screen. With nothing configured it
- * must stay idle: a few reads of its own tables, no server dialled, no
+ * must stay idle: a few reads of its own tables, no server dialed, no
  * container started, and nothing written.
  */
 
@@ -71,7 +71,7 @@ describe("security scans job with nothing configured", () => {
         expect(writes).toEqual([]);
         // And the releases that went live lately, every few minutes, to scan a
         // new image once it runs; and the servers, whose images are listed every
-        // few hours (none here, so nothing is dialled).
+        // few hours (none here, so nothing is dialed).
         expect(new Set(reads)).toEqual(
             new Set([
                 "securityScan",

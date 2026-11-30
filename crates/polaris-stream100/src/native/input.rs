@@ -218,7 +218,7 @@ mod hid {
                     ..Default::default()
                 };
                 // SAFETY: buffer and overlapped are boxed and stay alive until
-                // the read completes or is cancelled in `drop`.
+                // the read completes or is canceled in `drop`.
                 let started = unsafe {
                     ReadFile(
                         self.file.0,

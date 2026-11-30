@@ -13,7 +13,7 @@
  *
  * Pulls go through Ollama's own `/api/pull`, which downloads from its
  * registry and checks every blob's digest; a stopped pull keeps what arrived,
- * so pulling again resumes it (Ollama's behaviour). Progress and failures are
+ * so pulling again resumes it (Ollama's behavior). Progress and failures are
  * machine words in `capabilities.localJobs`.
  */
 

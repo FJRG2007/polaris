@@ -415,7 +415,7 @@ export interface DomainLine {
     readonly health: string;
 }
 
-/** Only the source fields a caller needs to recognise the service by. The stored
+/** Only the source fields a caller needs to recognize the service by. The stored
  *  config is read field by field rather than passed through, so nothing that is
  *  ever added to it reaches a key by default, and a repository URL comes without
  *  the credentials it may carry. An unreadable config has none of these. */

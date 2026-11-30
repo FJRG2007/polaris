@@ -126,7 +126,7 @@ export async function availableHostPort(
  * first is not recorded anywhere until the application exists, so the second call
  * would hand out the same port again.
  *
- * The rules are otherwise `availableHostPort`'s: the preferred port is honoured
+ * The rules are otherwise `availableHostPort`'s: the preferred port is honored
  * whenever the run fits there, so the first server of a game lands where its
  * players' clients assume, and the search walks forward from it before wrapping so
  * the second lands beside the first.

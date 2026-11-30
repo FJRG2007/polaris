@@ -628,7 +628,7 @@ export async function setPrivacy(userId: string, settings: core.PrivacySettings)
     // A field the administrator locked is not this person's to change: whatever
     // the form sent for it is ignored, and the column and list they had stay as
     // they were, ready for the day the lock is lifted. Enforced here rather than
-    // in the form, which only greys the row out.
+    // in the form, which only grays the row out.
     const locks = await privacyLocks();
     const naming = core.PRIVACY_FIELDS.filter(
         (field) => !locks.has(field) && core.audienceNeedsList(settings[field].audience)

@@ -13,7 +13,7 @@ timeout and only moves on when the item at its head settles. One request that st
 for example across a line change or a restart, held everything behind it, and the
 list had nothing that could end the wait. A reload starts a new queue.
 
-Which request stalled was not observed in a browser. The queue's behaviour is read
+Which request stalled was not observed in a browser. The queue's behavior is read
 from the framework's source.
 
 ## The fix

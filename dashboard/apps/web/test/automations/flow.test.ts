@@ -1372,7 +1372,7 @@ describe("automation.finished", () => {
         });
     });
 
-    it("is not sent for a test run, a cancelled run says so, and the shelf's rate holds it", async () => {
+    it("is not sent for a test run, a canceled run says so, and the shelf's rate holds it", async () => {
         const seeded = await seed([pause("p")], [["t1", "next", "p"]]);
         const test = await engine.startRun({
             automationId: seeded.automationId,

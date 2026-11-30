@@ -209,7 +209,7 @@ describe("which machine a route belongs to", () => {
 });
 
 describe("a table per machine", () => {
-    it("holds only that machine's servers, each dialled on its own machine", async () => {
+    it("holds only that machine's servers, each dialed on its own machine", async () => {
         server("home", "t-local", 25570);
         server("away", "t-a", 25571);
         server("far", "t-b", 25572);

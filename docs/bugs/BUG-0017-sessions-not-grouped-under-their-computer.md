@@ -20,7 +20,7 @@ fix_commit: "fix(sessions): every session known to be on a computer is grouped u
 Account > Sessions showed a "DRAGON - Windows - 1 session" group holding only
 the Polaris Desktop session, while the browser session in use, the Brave
 extension, a Stream Deck sign-in and a command-line sign-in from the same
-computer sat ungrouped below it - several of them even labelled "DRAGON".
+computer sat ungrouped below it - several of them even labeled "DRAGON".
 
 ## Cause
 

@@ -23,4 +23,4 @@ photographs are in the public domain; NASA is credited as the source and does no
 - 10-aurora-over-canada.jpg: "ISS-46 Aurora over nocturnal Canada" by NASA (ISS Expedition 46), public domain
   https://commons.wikimedia.org/wiki/File:ISS-46_Aurora_over_nocturnal_Canada.jpg
 
-These photos are in the public domain, not under the repository's MIT licence.
+These photos are in the public domain, not under the repository's MIT license.

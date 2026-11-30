@@ -51,7 +51,7 @@ export const placesExtension: AppExtension = {
             // is also what restarts a relay whose camera connection stalled.
             everyMs: Number(process.env.POLARIS_HOME_WARM_MS) || MINUTE,
             // Leased: two runners telling the same relay to warm the same camera
-            // is the camera dropped and dialled twice.
+            // is the camera dropped and dialed twice.
             leaseMs: 5 * MINUTE,
             run: async () => (await import("./warm")).sweepWarmCameras()
         },

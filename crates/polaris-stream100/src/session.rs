@@ -156,12 +156,12 @@ pub const TRANSFER_LEN: usize = MAX_TRANSFER_PACKETS * PACKET_SIZE;
 
 /// What the session tells its display thread.
 enum Signal {
-    /// The controller asked for an acknowledgement.
+    /// The controller asked for an acknowledgment.
     Ack,
     Stop,
 }
 
-/// The display thread: the keep-alive, acknowledgements and the newest page.
+/// The display thread: the keep-alive, acknowledgments and the newest page.
 struct Display {
     signals: Sender<Signal>,
     thread: Option<JoinHandle<()>>,
@@ -233,7 +233,7 @@ impl<L: Link> Session<L> {
 
     /// Waits up to `timeout` for the next report; `Ok(None)` when none came.
     /// The display thread keeps the controller fed meanwhile; a request for
-    /// an acknowledgement is passed on to it.
+    /// an acknowledgment is passed on to it.
     pub fn next(&mut self, timeout: Duration) -> Result<Option<Report>, L::Error> {
         let Some(read) = self.link.read_report(&mut self.report, timeout)? else {
             return Ok(None);

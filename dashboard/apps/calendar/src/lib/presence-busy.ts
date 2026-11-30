@@ -3,7 +3,7 @@
  *
  * The same rule as free/busy: calendars the person owns (their own and the ones
  * synced from their accounts), not the ones marked "never show me as busy",
- * and not an event marked free, a cancelled one or one they declined. Only the
+ * and not an event marked free, a canceled one or one they declined. Only the
  * events reaching a short window around now are read, through the indexed
  * start and end columns, so this costs a page of rows for somebody whose day
  * is full and nothing for everybody else.

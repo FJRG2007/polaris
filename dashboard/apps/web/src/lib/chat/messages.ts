@@ -552,7 +552,7 @@ export type ChatAroundPage =
 const AROUND = PAGE / 2;
 
 /**
- * The page of a channel centred on one message, for a link that points at it.
+ * The page of a channel centered on one message, for a link that points at it.
  *
  * However old the message is, this is one bounded read either side of it rather
  * than a walk back through every page in between - which is what made a link to
@@ -1766,7 +1766,7 @@ export async function react(actor: ChatActor, input: core.ChatReactInput): Promi
  * client that has the messages has had them delivered, whatever it does next -
  * though it is no longer the only one: a screen told over the live channel that
  * something arrived says so too (`delivered.ts`), which is what lets the sender
- * see the grey pair before the colour.
+ * see the gray pair before the color.
  *
  * Only in a conversation of people, where there are ticks to move, and only for
  * a member: a membership row is what carries the mark, and somebody reading a
@@ -1787,7 +1787,7 @@ async function markDelivered(actor: ChatActor, channel: ChannelAccess): Promise<
  *
  * Announced, because nothing else says somebody caught up: the count on the
  * desktop they left open stayed until the page was reloaded, and the second tick
- * under the other person's message stayed grey for the same reason. Only
+ * under the other person's message stayed gray for the same reason. Only
  * announced when the mark actually moved - every early return above this is a
  * read that changed nothing - and only to the screens `readAudience` names.
  */
@@ -2966,7 +2966,7 @@ export async function decorateMessages(
                 .map((id) => groupInviteCardsFound.get(id))
                 .filter((card): card is ChatGroupInviteCard => card !== undefined),
             // A message whose author has since deleted their account carries no
-            // setting to honour, and a deleted one has nothing left to send.
+            // setting to honor, and a deleted one has nothing left to send.
             // Nor one carrying a file meant to be seen once: a forward would be a
             // second copy of exactly what was not to be kept.
             shielded: shielded.has(row.channelId),
@@ -3045,7 +3045,7 @@ async function receiptStateIn(actor: ChatActor, channelId: string): Promise<Rece
     // anybody, "on" draws everybody's whatever their accounts say.
     if (chatRules.receipts === "off") return null;
 
-    // One past the cap, so a conversation over it is recognised without reading
+    // One past the cap, so a conversation over it is recognized without reading
     // all of it.
     const others = await prisma.chatChannelMember.findMany({
         where: { channelId, userId: { not: actor.id } },
@@ -3070,7 +3070,7 @@ async function receiptStateIn(actor: ChatActor, channelId: string): Promise<Rece
         deliveredAt: other.lastDeliveredAt,
         allowed: allowed.has(other.userId)
     }));
-    // Withheld read receipts still draw one tick and then two, never the colour
+    // Withheld read receipts still draw one tick and then two, never the color
     // (see `ticksShown`): a one-to-one where either side turned them off reads
     // as delivered at most, which is what WhatsApp shows in the same case.
     return groupReceipts.ticksShown(marks) ? { group: channel.kind === "group", marks } : null;

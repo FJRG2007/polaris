@@ -7,7 +7,7 @@ a regression. Entries are sorted open/regressed first, then by severity.
 
 | ID | Title | Severity | Status | Location | CWE | Discovered |
 |----|-------|----------|--------|----------|-----|------------|
-| VULN-0056 | Organisation administrators could open any member's sealed chats through quorum recovery | High | Fixed | dashboard/apps/web/src/lib/chat/e2ee/handlers.ts | CWE-639 | 2026-11-29 |
+| VULN-0056 | Organization administrators could open any member's sealed chats through quorum recovery | High | Fixed | dashboard/apps/web/src/lib/chat/e2ee/handlers.ts | CWE-639 | 2026-11-29 |
 | VULN-0057 | An account on OPAQUE still sent its password in the clear on any failed proof | Medium | Fixed | dashboard/apps/web/src/lib/chat/e2ee/password-flows-client.ts | CWE-757 | 2026-11-29 |
 | VULN-0055 | A document's text can close the fence Polar reads it in and speak as the person | Low | Fixed | dashboard/apps/web/src/lib/polar/attachments.ts | CWE-1427 | 2026-11-29 |
 | VULN-0003 | Game server player lookup exposes any user's session IP addresses | Medium | Fixed | dashboard/apps/game-servers/src/screens/installed/minecraft-actions.ts | CWE-359 | 2026-09-28 |

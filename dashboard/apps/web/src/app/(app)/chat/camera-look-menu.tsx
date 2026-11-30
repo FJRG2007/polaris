@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Light, colour and framing, as the camera menu in a call offers them.
+ * Light, color and framing, as the camera menu in a call offers them.
  *
  * Three submenus rather than three lists: the camera menu already holds the
  * devices, the quality bar and the backgrounds, and eleven more rows under them

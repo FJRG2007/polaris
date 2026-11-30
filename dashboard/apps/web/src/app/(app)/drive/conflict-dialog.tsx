@@ -51,7 +51,7 @@ export function ConflictDialog({
     onDone
 }: {
     request: ConflictRequest | null;
-    /** The decision for every clash by its path, or null when the person cancelled. */
+    /** The decision for every clash by its path, or null when the person canceled. */
     onDone: (decisions: Map<string, ConflictChoice> | null) => void;
 }) {
     return (

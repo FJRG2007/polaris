@@ -76,7 +76,7 @@ Keep the header accurate: add the second unit's model, firmware and region rathe
 Explain each added or re-enabled package in a comment. If the folder's README says how many packages the list
 holds, that number moves with the list in the same edit (step 6). A list that disables the firmware updater says
 why in the header; keeping it enabled is preferred. `pm hide` or `pm block` needs the matching undo in the header.
-Edits to someone else's list are judgement calls, so say in the PR which TV you tested on and for how long. If the
+Edits to someone else's list are judgment calls, so say in the PR which TV you tested on and for how long. If the
 row should say something new, change the folder's `tv.json`, not the tables.
 
 Then run the tests: `python3 -m unittest discover -s tests -v`.

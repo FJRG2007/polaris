@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * A sender with no picture to be had is two letters on a colour, never a hole.
+ * A sender with no picture to be had is two letters on a color, never a hole.
  *
  * The face beside a conversation used to draw its picture and wait: an empty
  * circle for as long as the server spent looking for a mark, and for good when
@@ -74,7 +74,7 @@ describe("a sender's face", () => {
         expect(face(container).textContent).toBe("");
     });
 
-    it("is the same colour for the same address on every screen", () => {
+    it("is the same color for the same address on every screen", () => {
         const first = render(<SenderFace name="Ana" address="ana@example.test" />);
         const colour = face(first.container).style.backgroundColor;
         cleanup();

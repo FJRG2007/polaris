@@ -1,6 +1,6 @@
 /**
  * The pure half of the models on this deployment's servers: the picker's ids,
- * a server's hardware in the shape the catalogue's fit estimate reads, and a
+ * a server's hardware in the shape the catalog's fit estimate reads, and a
  * pull's progress as Ollama streams it. No database, no network, so each is
  * asserted on its own.
  */
@@ -12,7 +12,7 @@ import type { PolarProviderOption } from "@/lib/polar/models";
 /** The picker's provider for the models on the deployment's servers. */
 export const SERVER_MODELS_PROVIDER = "server-models";
 
-/** The catalogue app that runs one of those model servers. */
+/** The catalog app that runs one of those model servers. */
 export const ENGINE_APP = "polar-models-engine";
 
 export interface ServerModelRef {

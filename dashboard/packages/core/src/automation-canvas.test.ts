@@ -345,7 +345,7 @@ describe("placing nodes added in the list view", () => {
                 ).toBe(true);
     });
 
-    it("puts a step with no neighbour under everything, and lays out a graph with no positions at all", () => {
+    it("puts a step with no neighbor under everything, and lays out a graph with no positions at all", () => {
         const laid = canvas.layoutGraph(sample());
         const placed = canvas.placeNew({
             ...laid,

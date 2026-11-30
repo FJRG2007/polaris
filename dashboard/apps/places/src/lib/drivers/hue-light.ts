@@ -1,5 +1,5 @@
 /**
- * A Hue light's brightness, colour temperature and colour, as the bridge's CLIP
+ * A Hue light's brightness, color temperature and color, as the bridge's CLIP
  * v2 light resource carries them: `dimming.brightness` in percent,
  * `color_temperature.mirek` within `mirek_schema`, and `color.xy` in CIE xy.
  */
@@ -32,7 +32,7 @@ export function hueLightSettings(light: hue.HueLight): LightSettings | null {
                       max: miredsToKelvin(schema.mirek_minimum)
                   }
                 : null,
-        // The bridge says the colour only as xy; which hue that is is not read back.
+        // The bridge says the color only as xy; which hue that is is not read back.
         color: light.color ? { hue: null, saturation: null } : null
     };
 }

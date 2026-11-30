@@ -149,8 +149,8 @@ const NOTHING_COLLECTED: CollectedSignIn = { method: null, secondFactor: null, a
  *
  * Cleared whether or not anything was collectable, so one note is spent by one
  * session: two browsers signing the same account in at the same moment is the
- * way this loses, and the cost of losing it is one session labelled the way the
- * other one signed in - never a session labelled as somebody else's.
+ * way this loses, and the cost of losing it is one session labeled the way the
+ * other one signed in - never a session labeled as somebody else's.
  *
  * The two halves of a note are written by different requests, so the authorizer
  * is only handed over when the method says a scanned code is what it belongs to.

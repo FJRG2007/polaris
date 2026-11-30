@@ -407,7 +407,7 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
 
 /**
  * Permissions an app declares in its own manifest, registered when its manifest
- * is read (the published app catalogue, `docs/addons-delivery.md`). An app never
+ * is read (the published app catalog, `docs/addons-delivery.md`). An app never
  * edits this file: the lists above are the built-in defaults every install and
  * stored role already relies on, and an app's own permissions join them here at
  * runtime. Kept on the process (and the window) so every bundle layer and every
@@ -473,7 +473,7 @@ export function knownPermissions(): Permission[] {
 /**
  * Whether `permission` has the shape of an app's own (`<app>.<action>`) and is no
  * built-in one. A stored grant of such a permission is kept even when no app has
- * registered it now (an app the catalogue dropped, or one not read yet): saving
+ * registered it now (an app the catalog dropped, or one not read yet): saving
  * never strips or refuses it, and it is inert - `hasPermission` grants nothing for
  * a permission this Polaris does not know.
  */

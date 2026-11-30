@@ -95,7 +95,7 @@ So "the ramp returns with no service bound" was measured on the G09 alone until 
 control too. And the build string in
 the issue is not the one that note carries (`RTM5.220609.003/1585`, written on another unit of the same
 model), so treat the two as separate units until both fingerprints are read: the model, the firmware
-family and the behaviour are what they agree on.
+family and the behavior are what they agree on.
 
 That is still enough to unhook the mechanism from "this firmware": the volume keys take the early
 question from the window policy on Android 11 and 12, on two vendors, whenever a bound service holds
@@ -284,7 +284,7 @@ cleared.
 
 Which package answers the Input button here was not established. `com.sony.dtv.globalkeyoverlay` and
 `com.sony.dtv.devicecontrolservice` are installed and enabled on this set and are the obvious
-candidates, but no `logcat` line was captured naming one, so the row above records the behaviour and
+candidates, but no `logcat` line was captured naming one, so the row above records the behavior and
 not its cause. Nor was it checked whether the panel that opens is the launcher's own Inputs menu or
 Sony's - only that the button opens one. `HomeKeyService` was never bound, so there is no all-or-nothing
 bisect here, just the one helper's row and the control.
@@ -331,7 +331,7 @@ you do.
   hold volume after setting it rather than assume. Not checked: a reboot after the switch, or a soundbar or
   HDMI eARC setup. Not tried on the AS23 unit the bisect comes from.
 
-The first two are a toggle, not a fix: two one-line `settings` writes switch between the two behaviours
+The first two are a toggle, not a fix: two one-line `settings` writes switch between the two behaviors
 whenever you want, but never both at once.
 
 ## Both at once: a listener you start by hand

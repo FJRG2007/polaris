@@ -7,8 +7,8 @@
  * Ported from AI Elements (github.com/vercel/ai-elements,
  * packages/elements/src/tool.tsx at ca8be60), Apache-2.0 - see the LICENSE
  * beside this file. Changed: Tailwind 3 and Polaris status tokens instead of
- * fixed colours, a plain disclosure instead of the Radix collapsible, state
- * words from the catalogue, and the input painted by Polaris's own JSON
+ * fixed colors, a plain disclosure instead of the Radix collapsible, state
+ * words from the catalog, and the input painted by Polaris's own JSON
  * highlighter rather than the one AI Elements ships.
  */
 

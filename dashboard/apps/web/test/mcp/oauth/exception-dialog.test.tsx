@@ -69,7 +69,7 @@ describe("a connection's exception in the address dialog", () => {
                 "Only an administrator can let a connection past the network rules an administrator set."
             )
         ).toBeTruthy();
-        // Disabled by its fieldset, which is how the browser greys out every field
+        // Disabled by its fieldset, which is how the browser grays out every field
         // inside at once.
         expect(
             screen

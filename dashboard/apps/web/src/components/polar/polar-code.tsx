@@ -1133,6 +1133,7 @@ function CodeStart({
             if (command === "help") return setPrompt("/");
             if (command === "resume") return onHistory();
             if (command === "model") return setModelOpen(true);
+            if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
             if (command === "config") {
                 return void runConfigCommand(rest, t as never).then((done) =>
                     done.kind === "open"
@@ -1149,7 +1150,7 @@ function CodeStart({
     });
     // What was just sent, shown at once as the first message of the session
     // while the machine for it comes up, rather than a composer that only
-    // greys out for the minute that can take.
+    // grays out for the minute that can take.
     const [sent, setSent] = useState<string | null>(null);
     // Again after a send: the next session gets a spare of its own.
     useSpareWarmup(sent === null);
@@ -1299,7 +1300,7 @@ function CodeStart({
                                 provider: runModel?.provider ?? "",
                                 model: runModel?.model ?? null
                             },
-                            // This task's engine, honoured only where it can run the pick.
+                            // This task's engine, honored only where it can run the pick.
                             engine: engineOverride,
                             // One of the person's own agents: its instructions
                             // lead the task (`polarCodeStart`).
@@ -1866,6 +1867,7 @@ function CodeThread({
         if (command === "exit") return endSession();
         // The CLI holds this conversation: a side question would be a turn in it.
         if (command === "btw") return setInfo(t("slash.code.btwHere"));
+        if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
         if (command === "config") {
             return void runConfigCommand(rest, t as never).then((done) =>
                 done.kind === "open"

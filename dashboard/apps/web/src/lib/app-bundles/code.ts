@@ -17,7 +17,7 @@ import type { AppExtension, AppSlot } from "@/lib/app-extensions/types";
 
 type RouteModule = Record<string, unknown>;
 
-/** The apps this build carries a bundle for, and the ones the published catalogue adds that it can run. */
+/** The apps this build carries a bundle for, and the ones the published catalog adds that it can run. */
 export function knownApps(): string[] {
     return [...new Set([...Object.keys(bundleIndex()?.apps ?? {}), ...runnableIds()])];
 }

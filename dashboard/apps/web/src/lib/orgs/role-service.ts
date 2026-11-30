@@ -3,7 +3,7 @@
  *
  * An organization is a company, a studio, an agency or a household, and none of
  * them mean the same thing by "admin". So rather than a fixed ladder, each one
- * keeps its own list: a name people recognise, and the set of things holding it
+ * keeps its own list: a name people recognize, and the set of things holding it
  * lets you do. A membership stores the slug, which is why renaming a role leaves
  * every roster intact.
  *

@@ -78,7 +78,7 @@ async function settle(ms = 0): Promise<void> {
 }
 
 describe("the Talk button", () => {
-    it("asks for the microphone with echo cancelling, starts the talk, and sends what it hears", async () => {
+    it("asks for the microphone with echo canceling, starts the talk, and sends what it hears", async () => {
         render(withMessages(<TalkControl cameraId={CAMERA} support="yes" />));
         fireEvent.click(screen.getByRole("button", { name: "Talk" }));
         await settle();

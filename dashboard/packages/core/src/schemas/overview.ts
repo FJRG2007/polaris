@@ -10,7 +10,7 @@
  *
  * A saved layout holds only the cards the account has actually touched. A card
  * added to Polaris later is therefore not absent from an existing layout, it is
- * simply not mentioned in it, and the resolver puts it where the catalogue says
+ * simply not mentioned in it, and the resolver puts it where the catalog says
  * it belongs - the same reason a newly added notification event arrives unmuted
  * rather than silently off for everybody who saved their preferences first.
  */
@@ -92,7 +92,7 @@ export const MAX_APP_WIDGETS = 12;
  *  a list screen, which the app already has. */
 export const MAX_APP_WIDGET_TARGETS = 12;
 
-/** An app's id or a widget kind: what the catalogue and the app spell them as. */
+/** An app's id or a widget kind: what the catalog and the app spell them as. */
 const appSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
 
 /**
@@ -243,7 +243,7 @@ export function stringifyOverviewPreferences(preferences: OverviewPreferences): 
  * layout because the account once held the permission, or because somebody wrote
  * the blob by hand, and neither is a reason to draw it.
  *
- * A card the layout does not mention keeps its catalogue position rather than
+ * A card the layout does not mention keeps its catalog position rather than
  * being appended, so an account that only ever hid one card does not find the
  * next release's card at the bottom of a grid it never arranged.
  */
@@ -255,7 +255,7 @@ export function resolveOverviewLayout(
     const saved = new Map(preferences.widgets.map((widget) => [widget.id, widget]));
     const ordered: OverviewWidgetPreference[] = [];
 
-    // The reader's own order first, then whatever the catalogue has that they
+    // The reader's own order first, then whatever the catalog has that they
     // have never expressed an opinion about, in its own order. A card named twice
     // in a stored layout is kept once, at the first place it is named.
     for (const widget of preferences.widgets) {
@@ -266,7 +266,7 @@ export function resolveOverviewLayout(
     for (const [at, fallback] of DEFAULT_OVERVIEW_LAYOUT.entries()) {
         if (!allowed.has(fallback.id) || saved.has(fallback.id)) continue;
         const on = (id: OverviewWidgetId) => ordered.some((held) => held.id === id);
-        // Sit it next to the neighbour it ships beside: after the nearest one
+        // Sit it next to the neighbor it ships beside: after the nearest one
         // above it that is on screen, or failing that before the nearest one
         // below - a card that ships first must not fall to the bottom of the grid
         // just because everything above it happens to be hidden. With neither on
@@ -292,7 +292,7 @@ export function resolveOverviewLayout(
  *
  * Recorded since cards started sinking when empty. A layout saved before that
  * says nothing, so its order is the evidence: a list that still follows the
- * catalogue's order was only ever saved because something else changed (a size,
+ * catalog's order was only ever saved because something else changed (a size,
  * a hidden card), while one that breaks it was rearranged by hand.
  */
 export function overviewArranged(preferences: OverviewPreferences): boolean {
@@ -341,7 +341,7 @@ export function rankOverviewLayout(
  *
  * A key in the order that names no card here is skipped: the card was removed,
  * or is not drawn for this reader right now. A card the order does not name yet
- * is never lost: an Overview card added to the catalogue since sits after the
+ * is never lost: an Overview card added to the catalog since sits after the
  * one it follows in its own order (first, when nothing before it is placed), and
  * an app card added since goes at the end, where it was put.
  */

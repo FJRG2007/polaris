@@ -49,7 +49,7 @@ describe("the master playlist", () => {
 });
 
 describe("what the relay is asked for", () => {
-    it("asks for fragmented MP4 segments, which is the flavour Safari plays", () => {
+    it("asks for fragmented MP4 segments, which is the flavor Safari plays", () => {
         expect(hlsMasterPath("cam1", "main")).toBe(
             `/api/stream.m3u8?src=${encodeURIComponent(streamName("cam1", "main"))}&mp4`
         );

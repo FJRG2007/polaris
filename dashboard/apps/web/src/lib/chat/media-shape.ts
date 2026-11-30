@@ -6,7 +6,7 @@
  * and kept on the attachment. A reader then draws the bubble at its final size
  * with the blur inside it and fades the real picture in over it, which is what
  * WhatsApp, Telegram and Discord do: no list that jumps as pictures land, and no
- * grey rectangles while they come.
+ * gray rectangles while they come.
  *
  * The stand-in is a ThumbHash (https://evanw.github.io/thumbhash/): unlike a
  * BlurHash it keeps the aspect ratio and transparency, and it is about 25 bytes.

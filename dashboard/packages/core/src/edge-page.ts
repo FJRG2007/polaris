@@ -66,7 +66,7 @@ export interface EdgePageInput {
     readonly dir?: "ltr" | "rtl";
     /** The uppercase chip above the heading. */
     readonly badge: string;
-    /** Red for a refusal, grey for a name with nothing behind it. */
+    /** Red for a refusal, gray for a name with nothing behind it. */
     readonly tone: "danger" | "muted";
     /** The chip's icon, as the contents of a 24x24 stroked `<svg>`. */
     readonly icon: string;

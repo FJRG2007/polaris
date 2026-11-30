@@ -4,7 +4,7 @@
  * A side panel is a page of its own, so it is painted with the page background,
  * the same tone Deploy's service panel uses. The `elevated` tone is for what
  * genuinely floats over a page (a menu, a popover, a small dialog); filling a
- * whole-height panel with it reads as a grey slab and was asked out more than once.
+ * whole-height panel with it reads as a gray slab and was asked out more than once.
  */
 
 import { Dialog, DialogTitle, SheetContent } from "../src/components/dialog";

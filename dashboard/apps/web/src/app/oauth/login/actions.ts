@@ -65,7 +65,7 @@ export async function resolveIdentifier(identifier: string): Promise<string | nu
     // Only when that account accepts its username here. A username is public -
     // it is how somebody is mentioned, searched for and linked to - so an
     // account that turns this off is asking for the address to be required as
-    // well, and this is the one place that has to honour it. A username nobody
+    // well, and this is the one place that has to honor it. A username nobody
     // has and one that has turned this off answer alike, so the screen cannot be
     // used to find out which is which.
     return emailForUsername(value);

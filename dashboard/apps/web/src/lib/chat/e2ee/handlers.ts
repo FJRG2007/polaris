@@ -404,7 +404,7 @@ export async function handleKeys(request: Request): Promise<Response> {
             case "recovery-key-seal":
             case "recovery-key-resplit":
             case "recovery-key-complete":
-                // Organisation recovery was removed: nobody but the participants opens a sealed chat.
+                // Organization recovery was removed: nobody but the participants opens a sealed chat.
                 return json({ error: "retired" }, 410);
         }
     } catch (caught) {

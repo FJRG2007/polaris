@@ -89,7 +89,7 @@ describe("the closed-server flag", () => {
         expect(access.withExclusiveJoin("-exclusivejoin", true)).toBe("-exclusivejoin");
     });
 
-    it("is recognised whatever case it was written in", () => {
+    it("is recognized whatever case it was written in", () => {
         expect(access.isExclusiveJoin("-ExclusiveJoin")).toBe(true);
         expect(access.isExclusiveJoin("-PreventHibernation")).toBe(false);
         expect(access.isExclusiveJoin(undefined)).toBe(false);

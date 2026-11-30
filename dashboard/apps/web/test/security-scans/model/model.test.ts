@@ -152,7 +152,7 @@ describe("automatic updates output", () => {
         );
         expect(at.reboot).toBe("scheduled");
         expect(at.rebootAt?.getTime()).toBe(1764214200000);
-        // A cancelled one is gone from systemd, so nothing is scheduled.
+        // A canceled one is gone from systemd, so nothing is scheduled.
         expect(parse.parseUpdatesLog("POLARIS_REBOOT=cancelled").reboot).toBe("none");
     });
 

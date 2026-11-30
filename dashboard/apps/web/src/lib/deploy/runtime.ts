@@ -28,7 +28,7 @@ export interface TargetRow {
 /**
  * Ports for a target: the host daemon locally, or SSH for a remote Host.
  *
- * `signal` binds them to the lifetime of whatever they are serving, so a cancelled
+ * `signal` binds them to the lifetime of whatever they are serving, so a canceled
  * deploy stops the command it was running instead of only recording that it stopped.
  * Both backends carry it the same way: the work runs on the other side of a
  * connection, and that side ends the command when the connection does.

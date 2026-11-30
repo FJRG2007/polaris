@@ -81,6 +81,7 @@ import * as snapshots from "./session-snapshots";
 import * as computer from "@/lib/computers/computer-sessions";
 import { withCues } from "@/lib/agents/session-cues";
 import { polarPreferences } from "@/lib/polar/preferences";
+import { hookSourcesFor } from "@/lib/polar/user-hooks/store";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
     addSessionMessage,
@@ -205,7 +206,7 @@ interface Bootstrap {
      *  person's for Polaris to write into. */
     readonly skillsSync: string;
     /** `ENV=relative/path` pairs, space separated: which of `credentials` are
-     *  a file the tool keeps, and where. Names and paths from the catalogue. */
+     *  a file the tool keeps, and where. Names and paths from the catalog. */
     readonly credentialFiles: string;
     readonly mcpConfig: string;
     /** `mcpConfig` with the custom tools' server beside Polaris's own. The
@@ -258,7 +259,7 @@ interface Bootstrap {
 /**
  * What Polaris will run, and how it will watch it.
  *
- * The command is the bare binary for a catalogued tool and whatever the operator
+ * The command is the bare binary for a cataloged tool and whatever the operator
  * typed for a custom one. Nothing per-vendor is appended: a session talks to the
  * agent the way a person would, so the flags are the agent's business and stay
  * out of a list here that would rot in a month.
@@ -358,7 +359,7 @@ function workdirFor(session: SessionView): string {
  * boxes, and where that memory lives. Only where Polaris owns the home and it
  * is one person's: a server's home is already its owner's own, and a machine
  * everybody shares would hand one person's memory to the next. Must agree
- * with `sessionMemoryScope`, which is what the endpoint authorises by.
+ * with `sessionMemoryScope`, which is what the endpoint authorizes by.
  */
 function memoryDirFor(session: SessionView): string {
     if (session.place !== "local" || session.sharedHome || !session.ownerId || !session.repoFullName) return "";
@@ -410,6 +411,15 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     const sizing = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
     const maxAgents = sizing?.maxConcurrentAgents ?? null;
     const agent = agentCommandFor(session, enigma.enabled, maxAgents);
+    // The person's own hooks, handed to Claude Code in the settings file it
+    // already reads; unreadable is none, never a session that does not start.
+    const userHooks =
+        agent.cli.id === "claude" && session.ownerId
+            ? await hookSourcesFor(session.ownerId, { repository: session.repoFullName || null }).catch((error: unknown) => {
+                  console.error(`[agent-session] ${session.id}: hooks not read:`, error);
+                  return [];
+              })
+            : [];
     const credentials = await credentialEnvFor(session, agent.cli);
     const memoryDir = memoryDirFor(session);
     // Only the tools whose turn flags were checked against their own docs.
@@ -485,6 +495,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
                 headless: headless !== "",
                 memoryDir,
                 workflowSize: sizing?.workflowSize ?? null,
+                userHooks: userHooks.map((source) => source.config),
                 permissions:
                     agent.cli.id === "claude" ? claudePermissionSettings(await agentRulesFor(session.id)) : null
             })
@@ -502,7 +513,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
             : "",
         // The person's skills as set up in Polar, edits included. Only where
         // Polaris owns the home and it is one person's, as with memory; must
-        // agree with the endpoint, which authorises by the same rule.
+        // agree with the endpoint, which authorizes by the same rule.
         skillsSync:
             session.place === "local" && !session.sharedHome && session.ownerId
                 ? skillsSyncScript({ url: `${base}/api/agents/sessions/${session.id}/skills`, token })
@@ -1657,7 +1668,7 @@ export async function canSteerTurn(sessionId: string): Promise<boolean> {
 
 /**
  * Deliver a message into the turn the agent is on, so it reads it at its next
- * step and answers without stopping (Claude Code's own behaviour for a message
+ * step and answers without stopping (Claude Code's own behavior for a message
  * typed mid-turn). Only Chat can: the ACP steering extension or Codex's
  * `turn/steer`. A runner turn (`claude -p`) has no input to add to. False
  * whenever it was not delivered, so the caller queues it instead; never throws.

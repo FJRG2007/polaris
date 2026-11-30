@@ -75,7 +75,7 @@ export interface LinkPreviewView {
      *  and reads as one - "YouTube / BaityLive" over the title. */
     readonly author: string;
     readonly siteName: string;
-    /** The colour the site says it is, as `#rrggbb`, or null when it does not
+    /** The color the site says it is, as `#rrggbb`, or null when it does not
      *  say or says something unusable. */
     readonly accent: string | null;
     /** Whether there is a picture to ask Polaris for. The address itself never
@@ -588,7 +588,7 @@ async function describePage(url: URL): Promise<Described | null> {
 }
 
 /**
- * The colour a site says it is.
+ * The color a site says it is.
  *
  * The web app manifest first. `theme-color` in the page is the tint for the
  * browser's chrome around the page *as it is drawn now* - YouTube's says white,
@@ -597,7 +597,7 @@ async function describePage(url: URL): Promise<Described | null> {
  * fallback for the many sites that publish no manifest.
  *
  * Only `#rgb` and `#rrggbb` are taken. `rgba(255, 255, 255, .98)` and the named
- * colours are perfectly valid CSS and would go straight into a style attribute,
+ * colors are perfectly valid CSS and would go straight into a style attribute,
  * so the answer is narrowed to the one shape that cannot be anything else.
  */
 async function accentOf(html: string, url: URL): Promise<string | null> {
@@ -613,7 +613,7 @@ async function accentOf(html: string, url: URL): Promise<string | null> {
     return hexColour(meta(html, "theme-color"));
 }
 
-/** A colour written the one way it is allowed to be written here. */
+/** A color written the one way it is allowed to be written here. */
 function hexColour(value: unknown): string | null {
     if (typeof value !== "string") return null;
     const hex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim())?.[0];

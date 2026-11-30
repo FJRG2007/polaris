@@ -43,7 +43,7 @@ export interface GroupsState extends RowStore {
     readonly loadingGroup: string | null;
     readonly loadMore: (value: string) => void;
     /** Put a record in a group, before the row with `beforeId` (null: at the
-     *  end). Returns the place it was given between its new neighbours, and
+     *  end). Returns the place it was given between its new neighbors, and
      *  whether it went after a group whose last cards are not loaded yet. */
     readonly move: (
         record: CrmRecord,
@@ -62,7 +62,7 @@ type Kept = {
     }[];
 };
 
-/** The place between two neighbours: halfway, or a step past the one there is. */
+/** The place between two neighbors: halfway, or a step past the one there is. */
 export function placeBetween(before: number | undefined, after: number | undefined): number {
     if (before !== undefined && after !== undefined) return (before + after) / 2;
     if (after !== undefined) return after - 1;

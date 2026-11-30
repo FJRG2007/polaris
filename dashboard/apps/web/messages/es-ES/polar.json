@@ -211,7 +211,9 @@
         "fileMissing": "No se pudo leer {name} del almacenamiento y no se envió nada. Reinténtalo cuando el almacenamiento responda o vuelve a adjuntarlo.",
         "fileOverTurn": "{name} no cabía: un mensaje lleva hasta 24 MB de archivos. Envíalo en un mensaje aparte.",
         "tooManyRuns": "Ya hay {max} chats tuyos respondiendo. Espera a que acabe uno o detén uno y vuelve a probar.",
-        "running": "Este chat sigue respondiendo. Vuelve a probar cuando acabe."
+        "running": "Este chat sigue respondiendo. Vuelve a probar cuando acabe.",
+        "hookBlocked": "Uno de tus hooks ha parado este mensaje: {reason}",
+        "hookBlockedPlain": "Uno de tus hooks ha parado este mensaje. Cámbialo en los ajustes de Polar, en Hooks."
     },
     "queue": {
         "title": "Van después",
@@ -264,7 +266,8 @@
             "copy": "Copiar última respuesta",
             "btw": "Preguntar aparte sin interrumpir",
             "recap": "Un resumen breve de este chat",
-            "config": "Cambiar cuántos agentes usa Polar"
+            "config": "Cambiar cuántos agentes usa Polar",
+            "hooks": "Abrir tus hooks"
         },
         "code": {
             "help": "Ver los comandos",
@@ -298,7 +301,8 @@
             "memoryClose": "Cerrar memoria",
             "btw": "Preguntar aparte (en el chat de Polar)",
             "btwHere": "Las preguntas aparte funcionan en el chat de Polar. Aquí el agente lleva la conversación por su cuenta, así que preguntarle sería un turno más.",
-            "config": "Cambiar cuántos agentes usa una tarea"
+            "config": "Cambiar cuántos agentes usa una tarea",
+            "hooks": "Abrir tus hooks de las sesiones de Code"
         }
     },
     "context": {
@@ -669,7 +673,8 @@
             "providers": "Proveedores IA",
             "usage": "Uso",
             "skills": "Skills",
-            "agents": "Agentes"
+            "agents": "Agentes",
+            "hooks": "Hooks"
         },
         "browserSites": {
             "title": "Tu navegador",
@@ -1272,6 +1277,73 @@
             "configUnknown": "Usa workflow-size=small, medium, large, unrestricted o default, o agents-at-once=1 a 20.",
             "configSize": "Tamaño de flujo dinámico: {size}. Se aplica desde tu próximo mensaje.",
             "configAtOnce": "Agentes a la vez: {count}. Se aplica desde el próximo agente."
+        },
+        "hooks": {
+            "title": "Hooks",
+            "intro": "Comandos, peticiones web o revisiones del modelo que se ejecutan cuando Polar usa una herramienta, recibe un mensaje o termina un turno. Pueden bloquear o cambiar lo que pasa, con el formato de Claude Code.",
+            "where": "Los comandos solo se ejecutan dentro del entorno aislado de una sesión de Code. En el chat se ejecutan las peticiones web y las revisiones; los comandos se omiten.",
+            "json": "Hooks (JSON)",
+            "example": "Insertar un ejemplo",
+            "save": "Guardar",
+            "discard": "Descartar cambios",
+            "scope": {
+                "label": "Se aplica a",
+                "account": "Tu cuenta (en todas partes)",
+                "project": "Proyecto: {name}",
+                "repository": "Repositorio: {name}",
+                "addRepo": "Añadir repositorio",
+                "repoSearch": "Buscar repositorios",
+                "repoNone": "No hay repositorios"
+            },
+            "errors": {
+                "noAccess": "No tienes acceso a Polar.",
+                "viewingAs": "Estás viendo como otra persona.",
+                "invalid": "No se ha podido leer. Recarga la página y vuelve a probar.",
+                "invalid_json": "Esto no es JSON válido. Busca una coma o unas comillas que falten.",
+                "too_large": "Esto pasa de 64 KB. Quita algunos hooks.",
+                "issues": "Algunas entradas no se pueden ejecutar. Corrige las de la lista.",
+                "not_found": "Ese proyecto ya no existe. Elige otro.",
+                "rateLimited": "Demasiadas pruebas. Espera un minuto y vuelve a probar."
+            },
+            "issue": {
+                "unknown_event": "evento que Polar no ejecuta",
+                "not_a_list": "debe ser una lista de grupos",
+                "too_many": "tiene demasiadas entradas, las de más se omiten",
+                "invalid_group": "cada grupo necesita una lista \"hooks\"",
+                "invalid_handler": "faltan campos o son incorrectos para este tipo",
+                "unsupported_type": "este tipo no se ejecuta en Polar (usa command, http o prompt)",
+                "prompt_not_here": "los hooks prompt no se ejecutan en este evento",
+                "bad_matcher": "este matcher no es una expresión regular válida"
+            },
+            "test": {
+                "title": "Probar",
+                "intro": "Elige un evento para ver qué hooks coinciden y cómo lee Polar su respuesta.",
+                "event": "Evento",
+                "value": "Valor de {field}",
+                "matched": "Hooks que coinciden: {count}",
+                "none": "No se ejecuta nada en este evento.",
+                "runs": {
+                    "command": "Comando, en el entorno de la sesión",
+                    "http": "Petición web",
+                    "prompt": "Revisión IA"
+                },
+                "sample": "Una respuesta de ejemplo del comando",
+                "exitCode": "Cód. salida",
+                "stderr": "Salida de error",
+                "stdout": "Salida",
+                "runHttp": "Enviar las peticiones web",
+                "blocked": "Bloqueado: {reason}",
+                "decision": {
+                    "allow": "Permitido sin preguntar",
+                    "ask": "Polar te pregunta antes",
+                    "defer": "Pasa al permiso de siempre",
+                    "deny": "Rechazado"
+                },
+                "goesAhead": "Continúa",
+                "changedInput": "Se cambia la entrada de la herramienta.",
+                "context": "Añadido para el modelo: {text}",
+                "failed": "No ha contado: {text}"
+            }
         }
     },
     "temporary": {

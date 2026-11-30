@@ -204,7 +204,7 @@ async function readGen1(
                 )
             );
         });
-        // An RGBW2 is four white channels or one colour output; anything else
+        // An RGBW2 is four white channels or one color output; anything else
         // with lights answers on `light/N`.
         const path =
             type === "SHRGBW2" ? (text(status.mode) === "color" ? "color" : "white") : "light";

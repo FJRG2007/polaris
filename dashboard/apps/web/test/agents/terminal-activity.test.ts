@@ -68,7 +68,7 @@ describe("terminalActivity", () => {
         expect(terminalActivity("stakpak", approval)).toBe("blocked");
     });
 
-    it("never answers idle for an unrecognised screen", () => {
+    it("never answers idle for an unrecognized screen", () => {
         const noise = ["", "\x1b[2J", "random text", "─".repeat(40), "> ", "│ │"];
         for (const id of ["aider", "continue", "stakpak"])
             for (const output of noise) expect(terminalActivity(id, output), `${id}: ${JSON.stringify(output)}`).not.toBe("idle");

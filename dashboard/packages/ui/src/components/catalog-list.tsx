@@ -2,7 +2,7 @@
 
 /**
  * The "add an integration" flow's two lists, as Home Assistant draws them and
- * Places' Connect a device first did: a catalogue of makes with their marks,
+ * Places' Connect a device first did: a catalog of makes with their marks,
  * found by typing, and - once one is picked - the ways in it offers, as cards to
  * weigh up. Shared so connecting an AI provider and connecting a lock read as
  * the same step, and so neither screen keeps its own look-alike.
@@ -16,7 +16,7 @@ import { cn } from "../lib/cn";
 import { memo, type ReactNode } from "react";
 import { Check, ChevronRight } from "lucide-react";
 
-/** One row of a catalogue. */
+/** One row of a catalog. */
 export interface CatalogEntry {
     key: string;
     logo: ReactNode;
@@ -66,7 +66,7 @@ const CatalogRow = memo(function CatalogRow({ entry, onPick }: { entry: CatalogE
     );
 });
 
-/** The catalogue: the entries given, in the order given, scrolling on its own. */
+/** The catalog: the entries given, in the order given, scrolling on its own. */
 export function CatalogList({
     entries,
     onPick,

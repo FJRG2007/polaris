@@ -25,7 +25,7 @@ import { z } from "zod";
 /** What the picker's messages are told apart by, in both directions. */
 export const PICKER_CHANNEL = "polaris-picker";
 
-/** The most of an element's HTML kept: enough to recognise it, never a page. */
+/** The most of an element's HTML kept: enough to recognize it, never a page. */
 export const PICKED_HTML_MAX = 3_000;
 const SELECTOR_MAX = 600;
 const URL_MAX = 1_000;

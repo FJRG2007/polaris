@@ -9,7 +9,7 @@
  * The buttons over it come with the pointer and go when it rests. Right-clicking
  * the stream mutes it, sets its volume, pops it out and sets how far voices are
  * lowered while it plays; right-clicking a person in a call of two shows
- * combining greyed out.
+ * combining grayed out.
  */
 
 import { MessagesWrapper } from "../setup/i18n";
@@ -550,7 +550,7 @@ describe("combining from a person's menu", () => {
         </PersonMenu>
     );
 
-    it("is greyed out in a call of two, and live again with three", () => {
+    it("is grayed out in a call of two, and live again with three", () => {
         const { rerender } = render(menu(true), { wrapper: MessagesWrapper });
         fireEvent.contextMenu(screen.getByText("Bo"));
         const ask = screen.getByRole("menuitem", { name: /Ask them to combine audio/ });

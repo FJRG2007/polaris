@@ -1,7 +1,7 @@
 /**
  * The phone app's own connections - the notification service, the view-once
  * screen - carry the page's User-Agent but none of its client hints. The
- * session the page opened must still recognise them: a mismatch revokes it as
+ * session the page opened must still recognize them: a mismatch revokes it as
  * stolen.
  */
 

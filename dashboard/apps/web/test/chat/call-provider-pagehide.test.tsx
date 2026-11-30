@@ -3,7 +3,7 @@
 /**
  * The note `CallProvider` leaves as the page is left mid-call.
  *
- * `call-resume.test.ts` pins what the note is honoured for once it exists; this
+ * `call-resume.test.ts` pins what the note is honored for once it exists; this
  * pins that `CallProvider` actually writes one on `pagehide`, and only when the
  * page is really being left - a bfcache suspension (`event.persisted`) fires
  * `pagehide` too, and is not a departure, so it must write nothing.

@@ -4,7 +4,7 @@
  * What Polaris is allowed to say about a door, as opposed to what the account
  * says.
  *
- * Four fields, and three of them exist because the account is not organised the
+ * Four fields, and three of them exist because the account is not organized the
  * way a building is: one login can hold every lock a company owns, so the place
  * and the area are decided here, and the name typed here is kept rather than
  * overwritten on the next sync - "Warehouse side door" is worth more than "Smart

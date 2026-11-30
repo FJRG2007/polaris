@@ -1,8 +1,8 @@
 /**
- * The module's one connection to Polaris: sign-in, the catalogue, runs and the
+ * The module's one connection to Polaris: sign-in, the catalog, runs and the
  * state stream, with no Companion in it.
  *
- * The same behaviour as the Stream Deck plugin's hub, over the same client:
+ * The same behavior as the Stream Deck plugin's hub, over the same client:
  * a 401 anywhere stops everything and asks to sign in again; a 429 waits as
  * long as Polaris asked and stays online; a dropped stream reconnects with
  * backoff; and the stream is restarted (debounced) only when what it watches
@@ -53,7 +53,7 @@ export function accountName(account: { readonly name: string; readonly email: st
     return account.name || account.email;
 }
 
-/** How long the catalogue is trusted before it is asked for again. */
+/** How long the catalog is trusted before it is asked for again. */
 const CATALOGUE_TTL_MS = 10 * 60_000;
 /** A burst of feedbacks appearing is one stream restart. */
 const RESTART_DEBOUNCE_MS = 400;
@@ -61,7 +61,7 @@ const RESTART_DEBOUNCE_MS = 400;
 export class Connection {
     credentials: Credentials | null = null;
     catalogue: DeckAction[] = [];
-    /** The newest releases this Polaris knows of, from the last catalogue. */
+    /** The newest releases this Polaris knows of, from the last catalog. */
     latest: DeckReleases | null = null;
     current: Phase = { phase: "unset" };
     #address: string | null = null;

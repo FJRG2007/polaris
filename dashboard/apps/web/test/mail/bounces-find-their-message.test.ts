@@ -3,7 +3,7 @@
  *
  * The valuable half of this feature is the half that gives up. Marking a message
  * that arrived perfectly well as one that bounced is worse than never noticing a
- * bounce at all: the sender re-sends, apologises, or chases somebody who already
+ * bounce at all: the sender re-sends, apologizes, or chases somebody who already
  * has their message. So a report that cannot be confidently named a message
  * settles nothing, and the send stays "accepted, nothing came back" - which is
  * true.

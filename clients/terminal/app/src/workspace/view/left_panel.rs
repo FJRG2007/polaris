@@ -93,6 +93,9 @@ pub(crate) enum ToolPanelAvailability {
     Available,
     RequiresAccount,
     RequiresAi,
+    /// Signed in to Polaris, but the panel needs the vendor's cloud, which
+    /// this build has no account on.
+    NotInThisBuild,
 }
 
 impl ToolPanelView {
@@ -104,15 +107,14 @@ impl ToolPanelView {
             ToolPanelView::PtermDrive => {
                 if PtermDriveSettings::is_pterm_drive_available(app) {
                     ToolPanelAvailability::Available
-                } else {
+                } else if AuthStateProvider::as_ref(app).get().should_offer_sign_up() {
                     ToolPanelAvailability::RequiresAccount
+                } else {
+                    ToolPanelAvailability::NotInThisBuild
                 }
             }
             ToolPanelView::ConversationListView => {
-                if AuthStateProvider::as_ref(app)
-                    .get()
-                    .is_anonymous_or_logged_out()
-                {
+                if AuthStateProvider::as_ref(app).get().should_offer_sign_up() {
                     ToolPanelAvailability::RequiresAccount
                 } else if AISettings::as_ref(app).is_conversation_history_available(app) {
                     ToolPanelAvailability::Available
@@ -262,6 +264,10 @@ impl LeftPanelView {
                 "Sign in to access Agent conversations",
                 "Create an account and enable AI to access your conversation history.",
             ),
+            (ToolPanelView::PtermDrive, ToolPanelAvailability::NotInThisBuild) => (
+                "Polaris Terminal Drive is not available",
+                "Saving and sharing workflows, notebooks and prompts in the cloud is not part of Polaris Terminal.",
+            ),
             (ToolPanelView::ConversationListView, ToolPanelAvailability::RequiresAi) => (
                 "Turn on AI to access Agent conversations",
                 "Enable Polaris Terminal AI to access your conversation history.",
@@ -271,6 +277,12 @@ impl LeftPanelView {
                 | ToolPanelView::GlobalSearch { .. }
                 | ToolPanelView::PtermDrive,
                 ToolPanelAvailability::RequiresAi,
+            )
+            | (
+                ToolPanelView::ProjectExplorer
+                | ToolPanelView::GlobalSearch { .. }
+                | ToolPanelView::ConversationListView,
+                ToolPanelAvailability::NotInThisBuild,
             )
             | (
                 ToolPanelView::ProjectExplorer | ToolPanelView::GlobalSearch { .. },

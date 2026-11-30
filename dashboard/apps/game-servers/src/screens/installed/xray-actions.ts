@@ -7,7 +7,7 @@
  *
  * Reading the evidence is the moderators'; turning the honeypots on or off and
  * choosing what happens automatically is the managers'. Clearing a player is a
- * moderator's call, since it is the same judgement as deciding they cheated.
+ * moderator's call, since it is the same judgment as deciding they cheated.
  */
 
 import { z } from "zod";

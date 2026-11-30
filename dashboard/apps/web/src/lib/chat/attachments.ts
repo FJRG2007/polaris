@@ -88,7 +88,7 @@ export { isInlineImage };
  *
  * A fixed list rather than `startsWith("audio/")`, because the type comes from
  * an upload: this decides what a browser is told to do with somebody else's
- * bytes, and the safe answer for anything unrecognised is "save it".
+ * bytes, and the safe answer for anything unrecognized is "save it".
  */
 const PLAYABLE = new Set([
     "audio/webm",

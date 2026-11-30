@@ -1,7 +1,7 @@
 /**
  * The providers the Add sender picker lists, in the reader's language.
  *
- * The catalogue in core names each provider in English; a brand name stays as
+ * The catalog in core names each provider in English; a brand name stays as
  * it is, while "SMTP server" and every summary are translated here. `aliases`
  * are the other words people search for, which is how "sendinblue" finds Brevo
  * and "aws" finds Amazon SES.
@@ -43,7 +43,7 @@ export const POLARIS_MAIL = "polaris-mail";
 /**
  * The picker's rows: every provider, with no free-tier badge (the summary says
  * it). Adding a sender also offers Polaris's own mail server, first; editing one
- * does not, since an existing sender only changes provider within the catalogue.
+ * does not, since an existing sender only changes provider within the catalog.
  */
 export function providerOptions(t: Translate, { withPolarisMail }: { withPolarisMail: boolean }) {
     const providers = MAIL_PROVIDERS.map((slug) => ({

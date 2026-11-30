@@ -318,7 +318,7 @@ describe("inlinePolarFiles", () => {
 });
 
 describe("fileRoute", () => {
-    it("sends a file only to a model whose catalogue entry reads that kind", () => {
+    it("sends a file only to a model whose catalog entry reads that kind", () => {
         const pdfReader = { inputs: ["text", "image", "pdf"], attachment: true };
         const textOnly = { inputs: ["text"], attachment: false };
         expect(fileRoute("application/pdf", pdfReader)).toBe("file");

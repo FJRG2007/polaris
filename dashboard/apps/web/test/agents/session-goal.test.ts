@@ -1,6 +1,6 @@
 /**
  * A Code session's /goal: what the judge reads, what a turn did, and how a
- * judgement is saved and continued after the turn ends.
+ * judgment is saved and continued after the turn ends.
  */
 
 import { newGoal, type PolarGoal } from "@/lib/polar/goals";

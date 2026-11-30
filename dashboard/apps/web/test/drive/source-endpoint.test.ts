@@ -2,7 +2,7 @@
  * Which source Drive probes for reachability, and where.
  *
  * The answer decides whether a device can be opened at all, so a wrong port is
- * not a missed optimisation: it marks a live NAS as off and locks its files away
+ * not a missed optimization: it marks a live NAS as off and locks its files away
  * behind a badge. A port is therefore only ever used when the connection names it
  * or the protocol defines it - never when a vendor's default would have to be
  * guessed - and a source with no machine behind it is not probed at all.

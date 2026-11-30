@@ -291,7 +291,7 @@ export async function seedDefaultAutomations(repoId: string): Promise<void> {
                 condition: empty,
                 // Reviewing is what a new pull request wants, and leaving the mode
                 // unset would let the agent decide to implement something instead.
-                // Spelled as the runtime's own catalogue spells it.
+                // Spelled as the runtime's own catalog spells it.
                 mode: "Review",
                 instructions: "",
                 enabled: true

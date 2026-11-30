@@ -79,7 +79,7 @@ describe("what state a key is in", () => {
 });
 
 describe("what a key looks like in the list", () => {
-    it("shows the end, which is the half a person can recognise", () => {
+    it("shows the end, which is the half a person can recognize", () => {
         // Not the eight random characters of the public half: they identify the
         // row to Polaris and nothing to somebody reading a table.
         expect(list.maskedKey(key())).toBe("plk_...9f3c");

@@ -128,7 +128,7 @@ describe("deck routes", () => {
         expect((await run.POST(post("/api/deck/run", { action: "chat.unread" }))).status).toBe(401);
     });
 
-    it("hand a deck its catalogue and the newest releases, uncached, counted against its own key", async () => {
+    it("hand a deck its catalog and the newest releases, uncached, counted against its own key", async () => {
         const response = await actions.GET(get("/api/deck/actions"));
         expect(response.status).toBe(200);
         expect(response.headers.get("cache-control")).toBe("no-store");

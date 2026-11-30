@@ -8,7 +8,7 @@
  * refusal names what it can afford ("You requested up to 65536 tokens, but can
  * only afford 22800"), so the turn is asked again once at that size. An account
  * with nothing to spend is moved to the model's `:free` variant when the
- * catalogue lists one, and otherwise the turn fails saying this model needs
+ * catalog lists one, and otherwise the turn fails saying this model needs
  * credit, rather than looking like Polaris spent it.
  *
  * What happens when a model is refused for any other reason - another key,
@@ -38,7 +38,7 @@ export const POLAR_OUTPUT_FLOOR = 1_024;
  * A provider's own marker for a model's no-cost variant, for providers that
  * name free variants rather than price them: OpenRouter's `:free` suffix
  * (openrouter.ai/docs/api-reference/limits, "free model variants"). Every
- * other provider's free models are the ones the catalogue prices at zero.
+ * other provider's free models are the ones the catalog prices at zero.
  */
 const FREE_MARKERS: Readonly<Record<string, string>> = { openrouter: ":free" };
 
@@ -64,7 +64,7 @@ export function polarOutputTokens(option: {
     return declared > 0 ? Math.min(declared, POLAR_OUTPUT_DEFAULT) : POLAR_OUTPUT_DEFAULT;
 }
 
-/** Whether a model costs nothing: one the catalogue prices at zero both ways,
+/** Whether a model costs nothing: one the catalog prices at zero both ways,
  *  or one carrying its provider's own free-tier marker (`FREE_MARKERS`). An
  *  unknown price is not free. Pure. */
 export function isFreeModel(option: {

@@ -1006,7 +1006,7 @@ function HeaderButton({
 /**
  * The search box at the top of the column on the right - Discord's place for it,
  * above the profile or the member list rather than among the buttons. Same box
- * and same behaviour as the header's, only filling the column's width.
+ * and same behavior as the header's, only filling the column's width.
  */
 export function PanelSearch({
     channelName,

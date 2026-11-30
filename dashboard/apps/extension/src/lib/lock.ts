@@ -70,7 +70,7 @@ export const DEFAULT_TIMEOUT_MS = 15 * MINUTE;
  *
  * Storage is an external input like any other: it survives updates, it can be
  * edited by hand in a browser profile, and a value this file does not offer must
- * not become a deadline. Anything unrecognised - a string, a negative number, an
+ * not become a deadline. Anything unrecognized - a string, a negative number, an
  * hour nobody was offered - reads as unset, which is the safe direction because
  * the default is one of the shorter choices rather than the longest.
  */

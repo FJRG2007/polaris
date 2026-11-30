@@ -169,7 +169,7 @@ export interface ServiceDeviceOptions {
 /**
  * Open the service device of `owner` - the conversation id for Polar and the
  * game bridge, the webhook id for a webhook - register it, run `work` with it, and write what
- * it left. Serialised per device in this process and leased across processes,
+ * it left. Serialized per device in this process and leased across processes,
  * so `work` should be MLS operations only: anything slow (a model's answer)
  * belongs before or after it, outside the lease.
  */

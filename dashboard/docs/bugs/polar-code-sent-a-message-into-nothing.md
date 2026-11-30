@@ -44,7 +44,7 @@ its own.
    dashboard restarted therefore waited 59 seconds for a Node image to
    download.
 4. **Nothing on screen said it had been sent.** The composer kept the text and
-   greyed out until the server answered, and the session opened empty because
+   grayed out until the server answered, and the session opened empty because
    the first prompt is stored only once it reaches the agent.
 
 ## The fix

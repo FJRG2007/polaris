@@ -320,7 +320,7 @@ export function withLeftover(list: readonly Leftover[], leftover: Leftover | nul
     return leftover ? [...rest, leftover] : rest;
 }
 
-// ------------------------------------------------------------------ server flavour
+// ------------------------------------------------------------------ server flavor
 
 /** How this server's version spells marked items, and how high it may build. */
 export interface Flavour {

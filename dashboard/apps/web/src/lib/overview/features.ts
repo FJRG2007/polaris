@@ -1,7 +1,7 @@
 /**
  * What this instance has that an Overview card can be about.
  *
- * Separate from the catalogue because the catalogue is read in the browser - it
+ * Separate from the catalog because the catalog is read in the browser - it
  * carries the labels and the icons - and this asks the database. A card that
  * names a feature is offered only where that feature exists, so an instance that
  * has never installed a game server neither draws the card nor lists it in the

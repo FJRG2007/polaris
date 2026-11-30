@@ -1,5 +1,5 @@
 /**
- * The name a recorded voice message is sent under, and how one is recognised
+ * The name a recorded voice message is sent under, and how one is recognized
  * by it. Kept apart from the recorder so the server can tell one apart too,
  * and so the name and the pattern that reads it cannot drift.
  */

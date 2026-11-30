@@ -7,7 +7,7 @@
  * Pure, so what each box is taken for and what goes into it can be checked
  * without a browser. The page is read the way the rest of the extension reads
  * it (`FieldFacts`), plus `context`: the words of the group the box sits in,
- * because a box labelled "Día" says nothing about birth until its group says
+ * because a box labeled "Día" says nothing about birth until its group says
  * "Fecha de nacimiento".
  */
 

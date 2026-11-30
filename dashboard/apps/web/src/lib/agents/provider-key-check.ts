@@ -58,7 +58,7 @@ interface Probe {
     header: string;
     /** What precedes it in that header, when anything does. */
     prefix: string | null;
-    /** An address the catalogue store holds (the index's, an operator's own)
+    /** An address the catalog store holds (the index's, an operator's own)
      *  rather than one written here: asked through the guarded fetch. */
     guarded?: boolean;
     /** Anything else the vendor requires for the call to be understood. */
@@ -137,7 +137,7 @@ const PROBES: Record<string, Probe> = {
 };
 
 /**
- * The probe for one provider: the nine above, else the catalogue's (the seed
+ * The probe for one provider: the nine above, else the catalog's (the seed
  * table, the public index, operator-added providers). Only rows whose endpoint
  * actually refuses a request without a key carry one, which is why far fewer
  * are checkable than are listed: a provider that publishes its model list would

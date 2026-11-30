@@ -67,7 +67,7 @@ export const frameRibbon: ModeFrame = (size, t, o) => {
             const wob =
                 (0.16 * Math.sin(a * 3 - t * 1.7 + w * 0.22) + 0.07 * Math.sin(a * 5 + t * 1.1)) *
                 (o.wobMul ?? 1);
-            // A normal-direction wobble is cancelled by the re-normalisation below:
+            // A normal-direction wobble is canceled by the re-normalisation below:
             // the point lands back on the sphere, so the silhouette is pinned at R
             // and the deformation can only ever pull dots inward. Face-on instead
             // modulates the in-plane RADIUS, so lobes genuinely swell outward and

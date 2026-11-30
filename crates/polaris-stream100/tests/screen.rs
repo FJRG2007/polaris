@@ -30,7 +30,7 @@ fn hex(text: &str) -> Vec<u8> {
 
 /// Messages recorded from the official Windows software (CataclysmX/New-Hera-lunx,
 /// `driver/rust/hsm01-proto/src/frame.rs`, frames 311, 2079 and 2049 of its capture):
-/// the keep-alive, the start-up configuration, and an acknowledgement.
+/// the keep-alive, the start-up configuration, and an acknowledgment.
 const RECORDED_KEEPALIVE: &str =
     "534d2200b89a010010010a000000f465c80251010000000000000000000000001100";
 const RECORDED_CONFIG: &str = "534d1e007a7c24001431010064380004ffffffffffffffff04ffffffff00";
@@ -575,7 +575,7 @@ fn the_page_shows_each_knob_volume_as_a_bar() {
     let near_top = pixel(&frame, center, 106);
     assert_ne!(near_bottom, near_top);
     assert_ne!(near_top, background);
-    // Knob 2 is muted at 100%: filled to the top, in another colour.
+    // Knob 2 is muted at 100%: filled to the top, in another color.
     let muted_top = pixel(&frame, 180, 106);
     assert_ne!(muted_top, near_top);
     assert_ne!(muted_top, near_bottom);
@@ -930,7 +930,7 @@ fn a_new_look_sends_its_palette_once_and_redraws_the_whole_page() {
     painter.show(&page(41));
     let later = run(&mut painter, start + TILE_EVERY * 41, TILE_EVERY * 40);
     assert_eq!(palettes_in(&later), 0);
-    // A new background colour: its palette rides on the first tile, and the
+    // A new background color: its palette rides on the first tile, and the
     // page is drawn whole in it.
     let look = Look {
         background_color: "#203040".into(),
@@ -949,7 +949,7 @@ fn letters_have_smooth_edges_in_the_palette_shades() {
     let frame = render(&page(50)).unwrap();
     let theme = Theme::default();
     // The value "50%" under knob 1 (rows 52..80): more than the two flat
-    // colours a blown-up bitmap gives, and every one a palette colour.
+    // colors a blown-up bitmap gives, and every one a palette color.
     let mut seen = std::collections::BTreeSet::new();
     for y in 52..80 {
         for x in 0..120 {
@@ -1042,7 +1042,7 @@ fn a_call_action_draws_its_icon_beside_its_name_and_alone_without_one() {
     let frame = render(&icon_only).unwrap();
     assert!(inked(&frame, 120 + 50..120 + 70));
     assert!(!inked(&frame, 8..112));
-    // With a name, the icon moves left of the centre to make room for it.
+    // With a name, the icon moves left of the center to make room for it.
     let mut named = page(100);
     named.buttons = ["Mute mic", "", "", ""].map(String::from);
     named.button_icons = [Some(Glyph::Mic), None, None, None];
@@ -1074,7 +1074,7 @@ fn the_action_zone_style_draws_tiles_or_a_line_only_under_lit_buttons() {
     assert_eq!(pixel(&plain, 8, top + 1), background);
     assert_ne!(pixel(&boxed, 8, top + 1), background);
     assert_eq!(pixel(&boxed, 120 + 8, top + 1), background);
-    // The line sits at the zone's top, the accent colour, only under the lit button.
+    // The line sits at the zone's top, the accent color, only under the lit button.
     assert_ne!(pixel(&bar, 12, top), background);
     assert_eq!(pixel(&bar, 120 + 12, top), background);
 }

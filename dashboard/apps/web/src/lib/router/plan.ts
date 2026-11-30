@@ -511,7 +511,7 @@ function addedMark(device: string): string {
 }
 
 /** Written by whoever starts pppd, whose own file only appears once it has connected:
- *  a line with nobody answering would be dialled again on every round. */
+ *  a line with nobody answering would be dialed again on every round. */
 function sessionPid(device: string): string {
     return `${RUN_DIR}/pppd.${device}.pid`;
 }

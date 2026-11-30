@@ -111,7 +111,7 @@ export async function driveSourceStatuses(userId: string): Promise<SourceStatus[
                     identity && isLocalMachine({ address: endpoint.host }, identity)
                 ),
                 detail,
-                // What was dialled, so a refusal names something the reader can
+                // What was dialed, so a refusal names something the reader can
                 // act on rather than only what went wrong.
                 endpoint: `${endpoint.host}:${endpoint.port}`
             };

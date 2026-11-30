@@ -44,7 +44,7 @@ describe("tlsConnectOptions", () => {
         expect(options.checkServerIdentity!("x", {} as never)).toBeUndefined();
     });
 
-    it("checks the name the connection was saved with, not the address dialled", () => {
+    it("checks the name the connection was saved with, not the address dialed", () => {
         const options = tlsConnectOptions({ ...base, name: "db.example.com" })!;
         const right = options.checkServerIdentity!("203.0.113.9", {
             subject: { CN: "db.example.com" },

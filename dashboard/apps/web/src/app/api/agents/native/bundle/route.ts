@@ -5,7 +5,7 @@
  * Served from the instance for the reasons the agent runtime's bundle is
  * (`api/agents/runtime/bundle`): the engine a session runs is always the one
  * this Polaris was built with, and no registry or third party is in the path.
- * Unauthenticated for the same reason: one public artefact, no secret in it;
+ * Unauthenticated for the same reason: one public artifact, no secret in it;
  * the digest header is what a downloader checks.
  */
 

@@ -39,7 +39,7 @@ import {
     settingType
 } from "@polaris/ui";
 
-/** Only one provider exists today; the catalogue keeps the form data-driven. */
+/** Only one provider exists today; the catalog keeps the form data-driven. */
 const PROVIDER = SMS_PROVIDER_INFO.twilio;
 
 export function SmsSenderCard({

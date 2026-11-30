@@ -2,7 +2,7 @@
 
 /**
  * Connecting and managing a messaging channel. One dialog for both: the form
- * comes from the provider catalogue, and an existing channel's credential is
+ * comes from the provider catalog, and an existing channel's credential is
  * never sent back to the browser - an empty secret field means "keep it".
  *
  * WhatsApp Web has no credential: it waits for a QR scan, which this dialog

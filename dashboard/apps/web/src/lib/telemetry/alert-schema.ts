@@ -10,7 +10,7 @@ import * as core from "@polaris/core";
 export const ALERT_TRIGGERS = ["new", "frequency", "regression"] as const;
 export type AlertTrigger = (typeof ALERT_TRIGGERS)[number];
 
-/** The notification catalogue event each trigger sends. */
+/** The notification catalog event each trigger sends. */
 export const ALERT_EVENTS: Readonly<Record<AlertTrigger, string>> = {
     new: "telemetry.newIssue",
     frequency: "telemetry.issueSpike",

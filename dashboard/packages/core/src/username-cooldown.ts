@@ -3,7 +3,7 @@
  *
  * A username is not a preference, it is an address. It is on somebody's profile,
  * it is what a game server's allow-list was keyed to, it is what another person
- * types to start a conversation, and it is half of how anybody here recognises
+ * types to start a conversation, and it is half of how anybody here recognizes
  * anybody else. An account free to change it whenever it likes can walk away
  * from all of that on a whim - and can do it often enough that a name nobody saw
  * this morning is already someone else's.
@@ -41,7 +41,7 @@ export const USERNAME_COOLDOWN_MAX_DAYS = 365;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Read an operator's stored value, falling back to the default for anything
- *  that is not a number in range. Zero is honoured: it means no wait at all. */
+ *  that is not a number in range. Zero is honored: it means no wait at all. */
 export function usernameCooldownDays(stored: string | null | undefined): number {
     if (stored === null || stored === undefined || stored.trim() === "") return USERNAME_COOLDOWN_DAYS;
     const parsed = Number.parseInt(stored, 10);

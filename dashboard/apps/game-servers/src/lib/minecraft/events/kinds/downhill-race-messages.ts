@@ -1,7 +1,7 @@
 /**
  * What the players read in a downhill boat race, in each reader's language,
  * where it differs from the ice boat race's (`boat-race-messages.ts`): it is
- * raced once, down, so there are no laps. Written with `&` colour codes, like
+ * raced once, down, so there are no laps. Written with `&` color codes, like
  * the rest of the events' lines (`../messages.ts`).
  */
 

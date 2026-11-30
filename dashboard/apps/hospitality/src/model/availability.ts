@@ -4,7 +4,7 @@
  * venue's own clock (its zone, or the main zone of its country), so a server
  * running on UTC still opens happy hour at 18:00 in Sevilla.
  *
- * Pure: the order screen greys out what the server would refuse, from the
+ * Pure: the order screen grays out what the server would refuse, from the
  * same function.
  */
 

@@ -120,7 +120,7 @@ export async function listDriveJobs(ownerId: string): Promise<DriveJobView[]> {
  * and neither is doing anything wrong.
  *
  * The paths still pending, not the paths a job started with: what has already
- * been moved is gone from the listing anyway, and keeping it here would grey out
+ * been moved is gone from the listing anyway, and keeping it here would gray out
  * rows that no longer exist.
  */
 export async function pathsInFlight(connectionId: string): Promise<Set<string>> {

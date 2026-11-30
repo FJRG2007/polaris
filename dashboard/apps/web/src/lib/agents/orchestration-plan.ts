@@ -1,7 +1,7 @@
 /**
  * The rules of an orchestration run, without a database.
  *
- * Modelled on Orca's orchestration: a Run is a namespace and an inbox, a Task
+ * Modeled on Orca's orchestration: a Run is a namespace and an inbox, a Task
  * has a spec, the tasks it depends on and a status, a dispatch is one attempt of
  * a task in a session, workers report `worker_done` / `question` /
  * `escalation`, and a decision gate holds a task until somebody answers it.

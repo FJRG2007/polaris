@@ -32,7 +32,7 @@ and the [product guidelines](https://docs.elgato.com/guidelines/products):
 
 | Requirement                                                                                                  | Where                                                                            |
 | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| UUID holds the organisation and plugin name, actions prefixed by it, never changed after publishing          | `io.github.fjrg2007.polaris`, `.key`, `.dial`, `.timer`                          |
+| UUID holds the organization and plugin name, actions prefixed by it, never changed after publishing          | `io.github.fjrg2007.polaris`, `.key`, `.dial`, `.timer`                          |
 | Name without "Plugin", "Stream Deck" or the maker's name, 30 characters or fewer                             | `Polaris` (the brand name, which the maker-name rule exempts)                    |
 | Category set, same as the name                                                                               | `Polaris`                                                                        |
 | Action names without the author's name                                                                       | `Action`, `Device dial`, `Timer` (renamed from "Polaris key" and "Polaris dial") |
@@ -62,10 +62,10 @@ gallery later, as a 1920x960 PNG or a 1920x1080 MP4 under 250 MB.
 
 1. Sign in at [maker.elgato.com](https://maker.elgato.com) with an Elgato
    account (create one there if needed). The first sign-in asks you to create
-   your organisation: name it `Polaris` so it matches `Author` in the manifest.
+   your organization: name it `Polaris` so it matches `Author` in the manifest.
    If you choose another name, the manifest's `Author` has to change to it
    before you submit.
-2. In the organisation's settings, set a support link or email (the repository's
+2. In the organization's settings, set a support link or email (the repository's
    issues page works). Stripe is only needed for paid products; this one is free.
 3. Search the Marketplace for "Polaris". If another product already uses that
    name, pick another name now: it cannot be changed in Maker Console after the

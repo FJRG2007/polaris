@@ -2,7 +2,7 @@
 
 /**
  * The provider picker's pages. One action for the account's keys and the
- * deployment's: both pick from the same catalogue, and a signed-in person may
+ * deployment's: both pick from the same catalog, and a signed-in person may
  * see which providers exist whichever screen they are on.
  */
 

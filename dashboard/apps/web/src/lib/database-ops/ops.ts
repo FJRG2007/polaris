@@ -206,7 +206,7 @@ const READY_WAIT_MS = 3 * 60_000;
 /**
  * Wait until the engine accepts connections. A container that is up is not a
  * database that answers - PostgreSQL and MySQL take seconds more, and a first
- * start that initialises a data folder can take a minute.
+ * start that initializes a data folder can take a minute.
  */
 export async function waitReady(ports: RuntimePorts, context: InstanceContext): Promise<void> {
     const probe = readinessCommand({

@@ -11,7 +11,7 @@ address (Settings > Network on the projector).
 
 | | |
 |---|---|
-| **Disabled** (15 packages, never uninstalled) | Google feedback and consent, Privacy Sandbox ad services, federated learning, on-device personalisation, partner attribution, both retail-demo apps, the AirPlay receiver, Spotify, Max, the Google TV movies app, the setup wizard, the stock Google TV home and its partner rows. The full list with reasons is in [`debloat.txt`](debloat.txt) |
+| **Disabled** (15 packages, never uninstalled) | Google feedback and consent, Privacy Sandbox ad services, federated learning, on-device personalization, partner attribution, both retail-demo apps, the AirPlay receiver, Spotify, Max, the Google TV movies app, the setup wizard, the stock Google TV home and its partner rows. The full list with reasons is in [`debloat.txt`](debloat.txt) |
 | **Back after every boot** | The firmware turns `com.google.android.katniss` (Assistant) back on at each boot. The owner keeps it on, so the mic button works. To keep it off instead, uncomment `com.google.android.katniss` and `com.google.android.tv.assistant` in [`debloat.txt`](debloat.txt) and run `tools/disable.sh` on it again, which records them first so [Undo everything](#undo-everything) brings them back; after each boot, `tools/venv/bin/python -I tools/check.py --fix` re-disables what came back |
 | **Kept** | Chromecast built-in, Prime Video, YouTube + YouTube Music, Play Games, Nebula Play, Nebula Life, Netflix (see quirks), Google's Ambient Mode screensaver, and everything the projector needs: focus / keystone / battery settings, remote, Bluetooth pairing, HDMI inputs, USB media player, Dolby audio, keyboard, Play Store, firmware-update UI |
 | **Screensaver** | Google Ambient Mode: disabled at first with the screensaver switched to the built-in "Colors", then re-enabled on request and made the active screensaver again |
@@ -21,7 +21,7 @@ address (Settings > Network on the projector).
 
 1. **Google TV 14 gives Home to the setup wizard.** `cmd package set-home-activity` prints
    `Success`, but while setupwraith is enabled Home still resolves to
-   `setupwraith/.RecoveryActivity` and the new launcher never comes up (the same behaviour as
+   `setupwraith/.RecoveryActivity` and the new launcher never comes up (the same behavior as
    [xiaomi-tv-a-pro-2026](../xiaomi-tv-a-pro-2026/)). The whole setup-wizard package has to go;
    it is only used for first-time setup. Before disabling it we checked what it owns: on this unit
    it held one old hidden Wi-Fi network that was no longer connected — the network in use belongs
@@ -31,7 +31,7 @@ address (Settings > Network on the projector).
    ([docs/TROUBLESHOOTING.md](../../docs/TROUBLESHOOTING.md)) — re-enable setupwraith if your
    phone refuses to cast.
 2. **The firmware re-enables Assistant at every boot.** `com.google.android.katniss` comes back
-   enabled after each reboot, and its LED service with it (the same behaviour as the
+   enabled after each reboot, and its LED service with it (the same behavior as the
    [D2426 Capsule](../anker-nebula-d2426/) list). The owner keeps it on so the mic button works.
 3. **The remote's gear button cannot be revived.** It sends Linux KEY_MENU, the vendor keylayout
    maps it to KEYCODE_NOTIFICATION (83), and Android's GlobalKeyManager consumes it for the stock
@@ -98,7 +98,7 @@ made on the projector in Launcher settings.
 
 ADB was left on at the end of the setup, by choice. Port 5555 is plaintext, so close it when you no
 longer need it: Settings > Device Preferences > Developer options > revoke USB debugging
-authorisations, switch off Wireless debugging and USB debugging, restart, then check from the repo:
+authorizations, switch off Wireless debugging and USB debugging, restart, then check from the repo:
 
 ```bash
 tools/venv/bin/python tools/adb-closed.py <projector ip>

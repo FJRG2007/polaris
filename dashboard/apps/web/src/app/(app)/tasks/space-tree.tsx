@@ -11,7 +11,7 @@
  * Three things make it a tool rather than a menu. Folders nest as deep as the
  * work does, so one space can hold a client, that client's projects, and each
  * project's lists. Everything is rearranged by dragging, reported to the server
- * as the neighbours a row landed between rather than an index, so two people
+ * as the neighbors a row landed between rather than an index, so two people
  * tidying at once cannot renumber each other. And every row renames in place -
  * F2, Enter, or a double click - because a rename that costs a dialog is a
  * rename nobody does, and stale names are how a tree stops being trusted.

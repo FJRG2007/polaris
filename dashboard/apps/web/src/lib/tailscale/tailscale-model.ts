@@ -196,7 +196,7 @@ export const TAILSCALE_PRIORITY = 50;
  *  share. */
 export const TAILSCALE_APP_PRIORITY = 60;
 
-/** The edge itself, dialled from inside it: a request for an app's tailnet port is
+/** The edge itself, dialed from inside it: a request for an app's tailnet port is
  *  handed back to the edge under the app's own hostname. */
 export const EDGE_LOOPBACK = "https://traefik:443";
 
@@ -286,7 +286,7 @@ export function renderTailscaleRoute(
             "      headers:",
             "        customRequestHeaders:",
             `          Host: "${app.hostname}"`,
-            // The prefix is ours, not the app's: an app that honours it would write
+            // The prefix is ours, not the app's: an app that honors it would write
             // links under a path the browser never saw.
             `          X-Forwarded-Prefix: ""`
         );

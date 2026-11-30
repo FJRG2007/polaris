@@ -1,7 +1,7 @@
 # Magcubic HY320 Pro
 
 Observed on one owner's unit: **Android 14 (SDK 34)**, firmware **`Projector_20260713.153921`**.
-The separately maintained launcher source also recognises **`Projector_20261014.163241`**.
+The separately maintained launcher source also recognizes **`Projector_20261014.163241`**.
 That allowlist entry does not establish equivalent physical testing of all controls or the initial
 debugging route on the newer firmware; the observations below refer to the original build.
 The similarly named HY320, HY320 Mini, HY300 and HY300 Pro reports do not establish compatibility
@@ -10,10 +10,10 @@ firmware updates and unidentified projector components were kept.
 
 ## Home and projector controls
 
-Ordinary user APK installation and a third-party HOME handler worked with the owner's customised
+Ordinary user APK installation and a third-party HOME handler worked with the owner's customized
 Polaris TV-based launcher. Physical Home/Back, volume including held repeat, projector-control
 access, HDMI picture/audio and streaming playback were owner-confirmed during development.
-Normal reboot into that customised Home was also confirmed. These observations are not a physical
+Normal reboot into that customized Home was also confirmed. These observations are not a physical
 validation of every current upstream build or the new helper-free edition split, which awaits physical verification.
 
 Keep stock MagcubicOS installed and enabled. Its Home component is
@@ -37,7 +37,7 @@ recommendation to leave network debugging enabled. The saved baseline records th
    code at the terminal prompt. Then use `adb connect <projector-ip>:<connection-port>` with the
    separate connection endpoint shown by Wireless debugging. Do not publish codes or endpoints.
 4. After installation and verification, turn **Wireless debugging off**, remove the computer's
-   pairing and revoke debugging authorisations. Disable any vendor ADB/USB debugging enabled for
+   pairing and revoke debugging authorizations. Disable any vendor ADB/USB debugging enabled for
    setup. Check the used Wireless debugging port with `tools/adb-closed.py <projector-ip> <port>`
    before a normal reboot, then check port 5555 afterward with `tools/adb-closed.py <projector-ip>`.
    Only an explicit connection refusal establishes closure; a timeout is inconclusive.

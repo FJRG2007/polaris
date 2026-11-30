@@ -175,8 +175,8 @@ function CloseWord() {
  * A dialog that opens beside something rather than over everything.
  *
  * For a card that belongs to what was pressed - a person's name, say - where a
- * centred dialog behind a dimmed page would be the wrong weight. No overlay and
- * no centring: the caller places it (`style`) and opens the root with
+ * centered dialog behind a dimmed page would be the wrong weight. No overlay and
+ * no centering: the caller places it (`style`) and opens the root with
  * `modal={false}`, so the page stays live and a press anywhere else closes it.
  * Escape closes it too, and it is still a dialog to anybody reading the page
  * with a screen reader.

@@ -44,7 +44,7 @@ export function matchesQuery(provider: ArrangeableProvider, query: string | unde
 /**
  * The sections the screen draws: filtered, then each one with its connected
  * services first. The sort is stable, so within "connected" and "not connected"
- * every service keeps the catalogue's own order.
+ * every service keeps the catalog's own order.
  */
 export function arrangeProviders<T extends ArrangeableProvider>(
     providers: readonly T[],

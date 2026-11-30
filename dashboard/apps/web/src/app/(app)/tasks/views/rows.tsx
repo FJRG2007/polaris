@@ -885,7 +885,7 @@ export function ListView(props: ViewProps) {
                                 )}
                             </button>
                             {/* The status as the pill ClickUp heads a group with:
-                                its mark and its name, in its own colour. */}
+                                its mark and its name, in its own color. */}
                             {group.color ? (
                                 <span
                                     className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5"
@@ -1032,7 +1032,7 @@ export function ListView(props: ViewProps) {
                                                           // Let go on its own row: the
                                                           // place it is already in.
                                                           if (dragging === task.id) return;
-                                                          // Only the group is honoured
+                                                          // Only the group is honored
                                                           // while a search is on.
                                                           const at = orderable
                                                               ? neighbours(

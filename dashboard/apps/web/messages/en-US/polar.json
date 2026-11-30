@@ -211,7 +211,9 @@
         "fileMissing": "{name} could not be read from storage, so nothing was sent. Try again once your storage is reachable, or attach the file again.",
         "fileOverTurn": "{name} did not fit: one message carries up to 24 MB of files. Send it in a message of its own.",
         "tooManyRuns": "{max} of your chats are answering already. Wait for one to finish, or stop one, and try again.",
-        "running": "This chat is still answering. Try again once it finishes."
+        "running": "This chat is still answering. Try again once it finishes.",
+        "hookBlocked": "One of your hooks stopped this message: {reason}",
+        "hookBlockedPlain": "One of your hooks stopped this message. Change it in Polar's settings, under Hooks."
     },
     "queue": {
         "title": "Sends next",
@@ -264,7 +266,8 @@
             "copy": "Copy Polar's last answer",
             "btw": "Ask a side question without interrupting",
             "recap": "Get a short recap of this chat",
-            "config": "Change how many agents Polar uses"
+            "config": "Change how many agents Polar uses",
+            "hooks": "Open your hooks"
         },
         "code": {
             "help": "Show every command",
@@ -298,7 +301,8 @@
             "memoryClose": "Close memory",
             "btw": "Ask a side question (in Polar chat)",
             "btwHere": "Side questions work in Polar chat. Here the agent holds this conversation itself, so a question to it would become a turn of its own.",
-            "config": "Change how many agents a task uses"
+            "config": "Change how many agents a task uses",
+            "hooks": "Open your hooks for Code sessions"
         }
     },
     "context": {
@@ -669,7 +673,8 @@
             "providers": "AI providers",
             "usage": "Usage",
             "skills": "Skills",
-            "agents": "Agents"
+            "agents": "Agents",
+            "hooks": "Hooks"
         },
         "browserSites": {
             "title": "Your browser",
@@ -1272,6 +1277,73 @@
             "configUnknown": "Use workflow-size=small, medium, large, unrestricted or default, or agents-at-once=1 to 20.",
             "configSize": "Dynamic workflow size: {size}. It applies from your next message.",
             "configAtOnce": "Agents at once: {count}. It applies from the next agent."
+        },
+        "hooks": {
+            "title": "Hooks",
+            "intro": "Commands, web requests or model checks that run when Polar uses a tool, gets a message or ends a turn. They can block or change what happens, in the same format as Claude Code.",
+            "where": "Commands run only inside a Code session's sandbox. In Chat, web requests and model checks run and commands are skipped.",
+            "json": "Hooks (JSON)",
+            "example": "Insert an example",
+            "save": "Save",
+            "discard": "Discard changes",
+            "scope": {
+                "label": "Applies to",
+                "account": "Your account (everywhere)",
+                "project": "Project: {name}",
+                "repository": "Repository: {name}",
+                "addRepo": "Add a repository",
+                "repoSearch": "Search repositories",
+                "repoNone": "No repositories found"
+            },
+            "errors": {
+                "noAccess": "You do not have access to Polar.",
+                "viewingAs": "You are viewing as someone else.",
+                "invalid": "That could not be read. Reload the page and try again.",
+                "invalid_json": "This is not valid JSON. Look for a missing comma or quote.",
+                "too_large": "This is over 64 KB. Remove some hooks.",
+                "issues": "Some entries cannot run. Fix the ones listed below.",
+                "not_found": "That project no longer exists. Pick another one.",
+                "rateLimited": "Too many test runs. Wait a minute and try again."
+            },
+            "issue": {
+                "unknown_event": "not an event Polar runs",
+                "not_a_list": "must be a list of groups",
+                "too_many": "has too many entries, the extra ones are left out",
+                "invalid_group": "each group needs a \"hooks\" list",
+                "invalid_handler": "missing or wrong fields for this hook type",
+                "unsupported_type": "this hook type does not run in Polar (use command, http or prompt)",
+                "prompt_not_here": "prompt hooks do not run on this event",
+                "bad_matcher": "this matcher is not a valid regular expression"
+            },
+            "test": {
+                "title": "Try it",
+                "intro": "Pick an event to see which hooks match and how Polar reads their answer.",
+                "event": "Event",
+                "value": "Value of {field}",
+                "matched": "Hooks that match: {count}",
+                "none": "Nothing runs for this event.",
+                "runs": {
+                    "command": "Command, in the session's sandbox",
+                    "http": "Web request",
+                    "prompt": "Model check"
+                },
+                "sample": "A sample answer from the command",
+                "exitCode": "Exit code",
+                "stderr": "Error output",
+                "stdout": "Output",
+                "runHttp": "Send the web requests",
+                "blocked": "Blocked: {reason}",
+                "decision": {
+                    "allow": "Allowed without asking",
+                    "ask": "Polar asks you first",
+                    "defer": "Left to the usual permission check",
+                    "deny": "Refused"
+                },
+                "goesAhead": "Goes ahead",
+                "changedInput": "The tool's input is changed.",
+                "context": "Added for the model: {text}",
+                "failed": "Did not count: {text}"
+            }
         }
     },
     "temporary": {

@@ -843,7 +843,7 @@ describe("the personal recovery kit ops", () => {
         expect((await post("/api/e2ee/keys", { op: "put-recovery-code", akVersion: 1, envelope: "short" })).status).toBe(400);
     });
 
-    it("answers every organisation recovery op as retired (VULN-0056)", async () => {
+    it("answers every organization recovery op as retired (VULN-0056)", async () => {
         await adoptedAccount();
         expect((await post("/api/e2ee/keys", { op: "recovery-key-state" })).status).toBe(410);
     });

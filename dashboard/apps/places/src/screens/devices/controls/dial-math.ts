@@ -25,7 +25,7 @@ export function valueFromAngle(angle: number, range: ValueRange): number {
     return snapValue(range.min + clamped * (range.max - range.min), range);
 }
 
-/** The angle of a point given as offsets from the centre, x right and y down. */
+/** The angle of a point given as offsets from the center, x right and y down. */
 export function angleFromPoint(dx: number, dy: number): number {
     return (Math.atan2(dx, -dy) * 180) / Math.PI;
 }

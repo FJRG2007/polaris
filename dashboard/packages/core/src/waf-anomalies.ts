@@ -40,7 +40,7 @@ export type WafAnomalyKind = (typeof WAF_ANOMALY_KINDS)[number];
 export interface WafAnomaly {
     readonly kind: WafAnomalyKind;
     readonly ip: string;
-    /** The route it is about, already normalised. */
+    /** The route it is about, already normalized. */
     readonly route: string;
     /** Requests from this address to this route inside the window. */
     readonly hits: number;
@@ -54,7 +54,7 @@ export interface WafAnomaly {
 }
 
 /** Extensions that are served, not computed. A browser fetches each of these once
- *  and then honours the cache; hundreds of fetches from one address is not a browser. */
+ *  and then honors the cache; hundreds of fetches from one address is not a browser. */
 const STATIC_EXTENSIONS = [
     ".js",
     ".mjs",
@@ -145,7 +145,7 @@ export interface WafAnomalyInput extends WafAnomalyOptions {
     readonly exempt?: readonly string[];
 }
 
-/** The path with its query removed and a trailing slash normalised away, so the same
+/** The path with its query removed and a trailing slash normalized away, so the same
  *  route is one key however it was written. */
 export function routeOf(path: string | null | undefined): string {
     if (!path) return "/";

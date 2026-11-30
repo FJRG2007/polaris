@@ -32,7 +32,7 @@ function blockText(block: acp.ContentBlock | undefined): string {
     return block && block.type === "text" ? block.text : "";
 }
 
-/** A tool's result as text: its text content, else its raw output summarised. */
+/** A tool's result as text: its text content, else its raw output summarized. */
 function toolResultText(update: { content?: acp.ToolCallContent[] | null; rawOutput?: unknown }): string {
     const parts: string[] = [];
     for (const item of update.content ?? []) {
@@ -130,7 +130,7 @@ export class AcpNormalizer {
         return text ? { id: `${pending.id}:0`, text } : null;
     }
 
-    /** The end of a turn: the message being gathered is whole, and a cancelled
+    /** The end of a turn: the message being gathered is whole, and a canceled
      *  turn reads as one the person interrupted. */
     finish(stopReason?: acp.StopReason): HistoryRow[] {
         const rows = this.flush();

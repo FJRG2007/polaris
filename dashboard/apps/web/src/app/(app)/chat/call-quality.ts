@@ -14,7 +14,7 @@
  * says otherwise**. It opens every call at the best rung there is and only comes
  * down on evidence - see `driftAuto`. Somebody who would rather decide for
  * themselves picks a rung and it stays there, which is the point of the setting:
- * a laptop on tethered data and a desk on fibre want opposite things and neither
+ * a laptop on tethered data and a desk on fiber want opposite things and neither
  * is a bug.
  *
  * Auto used to stop one rung short, on the reasoning that the top is a decision
@@ -250,7 +250,7 @@ export interface AutoState {
  * thing that knows it is being held back, and by which of the two things that
  * hold it back. `qualityLimitationReason` is the whole reason auto can afford to
  * be greedy: "none" is the encoder saying it produced everything it was asked
- * for, which is a far better licence to ask for more than a guess from RTT.
+ * for, which is a far better license to ask for more than a guess from RTT.
  */
 export interface CallHealth {
     /** "excellent", "good", "poor", "lost" or "unknown". */

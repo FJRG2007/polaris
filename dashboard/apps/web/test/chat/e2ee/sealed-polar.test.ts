@@ -1,7 +1,7 @@
 /**
  * Server-run members in a sealed conversation: Polar never opens a sealed
  * question nor answers one, even where it was added before it stopped
- * (BUG-0079); a change it offered before is still cancelled sealed; a
+ * (BUG-0079); a change it offered before is still canceled sealed; a
  * webhook's post there is sealed by the webhook's device. Against a person's device over the route. Skipped where
  * the Node binding is not built (CI's MLS job requires it).
  */

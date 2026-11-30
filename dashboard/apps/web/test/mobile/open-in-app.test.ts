@@ -95,7 +95,7 @@ describe("an approval started somewhere else", () => {
         expect(arrivedFromOutside({ ...base, path: "/vault", landing: path })).toBe(false);
     });
 
-    it("leaves the neighbouring screens alone", () => {
+    it("leaves the neighboring screens alone", () => {
         expect(arrivedFromOutside({ ...base, path: "/vault" })).toBe(true);
         expect(arrivedFromOutside({ ...base, path: "/account/extensions" })).toBe(true);
         expect(arrivedFromOutside({ ...base, path: "/account/terminals" })).toBe(true);

@@ -3,7 +3,7 @@
  *
  * The registry lets every address field take a MAC; the account layer wraps each
  * driver so it is handed the IP the MAC answers on now, and stores the MAC back
- * whatever the driver returns. The network is a fake: a neighbour table that can
+ * whatever the driver returns. The network is a fake: a neighbor table that can
  * be rewritten (the router lending a new address), a subnet, and a record of
  * every knock - so what is checked is where the answer comes from, how often the
  * network is bothered, and that a device the router moved is followed.
@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 describe("finding where a MAC is", () => {
-    it("reads it from the neighbour table, whatever spelling the table uses", async () => {
+    it("reads it from the neighbor table, whatever spelling the table uses", async () => {
         table.set("10.0.1.40", "c8:f7:42:1a:2b:3c");
         await expect(locateMac(MAC)).resolves.toBe("10.0.1.40");
         expect(knocks).toBe(0);

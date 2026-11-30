@@ -2,7 +2,7 @@
  * The one thing an operator writes into the public pages: how to reach them.
  *
  * An address or a page, because both are real answers - a person running this
- * for their household gives an email, an organisation points at the contact form
+ * for their household gives an email, an organization points at the contact form
  * it already has. Neither is guessable from anything else on the deployment, so
  * it is asked for rather than derived, and left out entirely when unset instead
  * of printed as an empty line under a heading.

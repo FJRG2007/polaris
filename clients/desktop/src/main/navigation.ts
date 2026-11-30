@@ -56,7 +56,7 @@ export function isSafeExternalUrl(url: string): boolean {
  * What to do with a navigation of the main frame, or a window it opens.
  *
  * - `allow`    - the configured Polaris.
- * - `external` - somewhere else on the web: cancelled here and opened in the
+ * - `external` - somewhere else on the web: canceled here and opened in the
  *                system browser, so a link that has no `target` still works.
  * - `block`    - anything else (`data:`, `file:`, `javascript:`, unparseable).
  */

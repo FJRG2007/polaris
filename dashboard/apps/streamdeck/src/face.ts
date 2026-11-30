@@ -16,15 +16,15 @@ export type OptionValue = string | number | boolean | null;
 /** A Polaris key's own settings. A type rather than an interface, so it fits
  *  the SDK's JSON settings type. */
 export type KeySettings = {
-    /** The catalogue entry, by id. */
+    /** The catalog entry, by id. */
     action?: string;
     /** Its settings, as the inspector wrote them. */
     options?: { [name: string]: OptionValue };
     /** A name of the person's own, drawn instead of the action's. */
     label?: string;
-    /** Another catalogue entry run by a double press. */
+    /** Another catalog entry run by a double press. */
     double?: Binding;
-    /** Another catalogue entry run by holding the key. */
+    /** Another catalog entry run by holding the key. */
     hold?: Binding;
     /** Set, the key alternates: one press runs `action`, the next this. */
     alternate?: Binding;
@@ -36,7 +36,7 @@ export type KeySettings = {
     holdMs?: number;
 };
 
-/** One more catalogue entry a key runs, and its settings. */
+/** One more catalog entry a key runs, and its settings. */
 export type Binding = {
     action?: string;
     options?: { [name: string]: OptionValue };
@@ -81,7 +81,7 @@ export function drawsOwnState(settings: KeySettings, binding: Binding | null): b
     return sorted(runOptions(binding)) === sorted(watchOptions(settings, "key"));
 }
 
-/** How a catalogue entry's key is drawn: the call keys as tiles, the rest as
+/** How a catalog entry's key is drawn: the call keys as tiles, the rest as
  *  the plugin's tinted squares. */
 export function lookOf(entry: DeckAction): { look?: KeyLook } {
     if (entry.id === "call.hangup") return { look: "hangup" };

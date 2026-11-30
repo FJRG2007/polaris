@@ -280,7 +280,7 @@ async function oneAtATime<T>(roomId: string, work: () => Promise<T>): Promise<T>
 /**
  * A room was invited to (or dropped from) an organizer's event. Answers for the
  * room: holds the time when every occurrence is free, declines otherwise, and
- * lets go of the time when it is cancelled. A booking under the same UID by
+ * lets go of the time when it is canceled. A booking under the same UID by
  * somebody else is theirs: a request declines and a cancellation does nothing.
  * Returns the answer given, or null for an address that is no room.
  */

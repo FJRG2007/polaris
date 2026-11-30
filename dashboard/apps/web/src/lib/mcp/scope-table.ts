@@ -206,7 +206,7 @@ export type McpOnlyScope = keyof typeof MCP_ONLY_SCOPES;
 export type McpScope = Permission | McpOnlyScope;
 
 /**
- * Scopes that are honoured for the grants that hold them but never offered
+ * Scopes that are honored for the grants that hold them but never offered
  * again, each with what replaced it. `calendar.use` was the one calendar scope
  * before reading and changing were split; a grant that holds it keeps reading
  * its upcoming events, and an app that still asks for it by name is offered

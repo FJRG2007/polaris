@@ -90,7 +90,7 @@ The YouTube button sends 190 here. The G09 list maps 4065 for its YouTube button
 - **Check that ADB is really closed when you are done.** Here the USB debugging switch in Developer options
   did not take: `settings get global adb_enabled` still said `1`, and port 5555 was still open after a reboot.
   `tools/tv.py 'settings put global adb_enabled 0'` closed it. The connection drops mid-command, so a non-zero exit is
-  expected. Then revoke the authorisations on the TV, reboot, and check with `tools/adb-closed.py <tv-ip>`
+  expected. Then revoke the authorizations on the TV, reboot, and check with `tools/adb-closed.py <tv-ip>`
   ("Connection refused").
 - The UI runs at a 1920×1080 override on the 3840×2160 panel, at 60 Hz: the only display mode Android
   offers. This is the stock setting, not something the launcher changed.
@@ -270,8 +270,8 @@ Pushed with `tools/theme.sh` (`greeting_name` left out here):
   dock apps then lead the grid row under the dock, which `rows_below_dock` 0 keeps mostly off screen until
   Down is pressed.
 - `cinematic_home` was tried first. With a wallpaper it covers almost all of the picture with the focused
-  app's colour. With it off, the wallpaper shows and the ambient glow still tints it in the focused app's
-  colour.
+  app's color. With it off, the wallpaper shows and the ambient glow still tints it in the focused app's
+  color.
 - The `wallpapers/` collection was six 1920×1080 JPEGs drawn locally, 55 to 250 KB each. The
   collection loaded and showed one picture. An hourly change was not watched.
 
@@ -282,7 +282,7 @@ the three disabled before the session. Nothing came back. HOME still resolved to
 and `enabled_accessibility_services` still listed `InputKeyService` and `HomeKeyService`.
 
 To close: `tools/tv.py 'settings put global adb_wifi_enabled 0'`, then `'settings put global adb_enabled 0'`.
-The connection dropped during these two writes, and `tools/adb-closed.py <tv ip>` then reported 5555 closed. The owner revoked the USB debugging authorisations,
+The connection dropped during these two writes, and `tools/adb-closed.py <tv ip>` then reported 5555 closed. The owner revoked the USB debugging authorizations,
 removed the paired computer, switched Wireless debugging and USB debugging off, and rebooted. Afterwards:
 
 - `tools/adb-closed.py` reported `Connection refused`, and `adb mdns services` listed no ADB service.
@@ -494,7 +494,7 @@ this folder, so `debloat.txt` here is the list to run; this section records the 
 
 - **Port 5555 opened directly** with USB debugging and Network debugging on, unlike the Wireless-debugging-only
   65Q7D Pro and 65T8C. It came back by itself after both reboots done with debugging on.
-- **Closing worked from the switches:** Network debugging and USB debugging off, authorisations revoked, reboot;
+- **Closing worked from the switches:** Network debugging and USB debugging off, authorizations revoked, reboot;
   `tools/adb-closed.py` then answered `Connection refused`. The `adb_enabled` problem in the Q7C notes did not show.
 - **Windows, antivirus with HTTPS scanning (Avast):** `sdkmanager` and Gradle failed with `PKIX path building
   failed`, because the scanner re-signs TLS with a root that Windows trusts and Java does not. Passing
@@ -702,7 +702,7 @@ from the list returned.
 
 ### Closing ADB
 
-`tools/tv.py 'settings put global adb_enabled 0'` closed 5555 at once. The owner then revoked the authorisations
+`tools/tv.py 'settings put global adb_enabled 0'` closed 5555 at once. The owner then revoked the authorizations
 and restarted the TV, and `tools/adb-closed.py` reported `Connection refused` with no ADB service advertised over mDNS.
 
 ### Other checks

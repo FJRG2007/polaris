@@ -9,7 +9,7 @@
  * to express any position, which is all a board needs, and it costs no
  * dependency and no bundle.
  *
- * The drop reports the two neighbours rather than an index. The server turns
+ * The drop reports the two neighbors rather than an index. The server turns
  * those into an order key, so two people dragging at the same moment cannot
  * renumber each other's rows.
  *
@@ -86,7 +86,7 @@ import {
 } from "@polaris/ui";
 
 /**
- * Where a card was dropped, as neighbours rather than an index.
+ * Where a card was dropped, as neighbors rather than an index.
  *
  * A card says which half of it the pointer was in, so a card dragged downwards
  * lands under the one it was released over rather than above it. The body of a
@@ -139,7 +139,7 @@ export function columnStatusIds(columns: readonly core.StatusColumn[], key: stri
 }
 
 /** What a column is: a name, what it means for the work sitting in it, and the
- *  colour it is read by. */
+ *  color it is read by. */
 interface ColumnDraft {
     readonly name: string;
     readonly type: core.TaskStatusType;
@@ -245,7 +245,7 @@ function ColumnEditor({
 
 /**
  * A control in the card's corner. What is set reads as information and stays
- * visible; what is empty would only be a pair of grey placeholders on every
+ * visible; what is empty would only be a pair of gray placeholders on every
  * card, so it waits for the pointer, and never appears at all to somebody who
  * cannot edit the task.
  */
@@ -860,7 +860,7 @@ export function BoardView(props: ViewProps) {
 
     /** Move a column one place, for the reader who reached for the right button
      *  rather than for the header. The same reorder the drag writes, aimed at the
-     *  neighbour instead of at wherever the pointer was let go. */
+     *  neighbor instead of at wherever the pointer was let go. */
     const shiftColumn = async (key: string, delta: -1 | 1) => {
         if (!props.onReorderStatuses) return;
         const ids = columns.map((column) => column.id);

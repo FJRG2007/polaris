@@ -4,7 +4,7 @@
  * The Code sessions in Polar's list have what a chat's row has: a box to pick
  * several, a bar that removes the picked ones from the history at once, and
  * Share in the row's menu. A running session is never removed, and no row
- * carries a coloured state dot.
+ * carries a colored state dot.
  */
 
 import { MessagesWrapper } from "../setup/i18n";

@@ -96,7 +96,7 @@ launcher. Two buttons are handled by the firmware before any app sees them:
 ## When you are done
 
 Switch **USB debugging** and **Wireless debugging** off in Developer options, revoke the debugging
-authorisations there, restart, and check that ADB is closed:
+authorizations there, restart, and check that ADB is closed:
 
 ```bash
 tools/venv/bin/python tools/adb-closed.py <projector-ip>

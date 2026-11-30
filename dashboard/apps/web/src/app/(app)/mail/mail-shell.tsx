@@ -92,7 +92,7 @@ export interface MailContextValue {
      */
     readonly reloadLists: () => void;
     /**
-     * Mail moved: a message was filed, read, labelled, snoozed or sent.
+     * Mail moved: a message was filed, read, labeled, snoozed or sent.
      *
      * The answer to everything that changes messages rather than the shape of the
      * mailbox, and the difference from `refresh` is the router. Both halves of the
@@ -144,7 +144,7 @@ export interface MailContextValue {
      *
      * `null` takes the overlay back, which is what a refusal does. Dropped by
      * itself the moment the server's own list moves, so nothing has to remember
-     * to clear it after a success. A colour is Polaris' own rather than the mail
+     * to clear it after a success. A color is Polaris' own rather than the mail
      * server's and still goes through here: the write is quick, the render that
      * shows it was not.
      */
@@ -152,7 +152,7 @@ export interface MailContextValue {
         folderId: string,
         change: { name?: string; color?: string; gone?: boolean } | null
     ) => void;
-    /** The colour standing for one mailbox, so a row in a merged list says which
+    /** The color standing for one mailbox, so a row in a merged list says which
      *  mailbox it came from without being read. */
     readonly accountColor: (accountId: string) => string;
     readonly openComposer: (draft: ComposerSeed | null) => void;
@@ -584,7 +584,7 @@ export function MailShell({
     // `list-shelf`.
     const shelf = useListShelf(serverShelf, reloadLists);
 
-    // Worked out for the whole rail at once, because "which colour is free" is a
+    // Worked out for the whole rail at once, because "which color is free" is a
     // question about the others - see `coloursFor`.
     const colours = useMemo(() => coloursFor(accounts), [accounts]);
     const accountColor = useCallback(

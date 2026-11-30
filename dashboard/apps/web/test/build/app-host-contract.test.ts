@@ -67,7 +67,7 @@ const offered = (() => {
 const EAGER = [
     "appsCatalog.catalogApps",
     "appsCatalog.findApp",
-    // The rest of the catalogue's own vocabulary - what a setting accepts, how it
+    // The rest of the catalog's own vocabulary - what a setting accepts, how it
     // is spelled back, which ones are asked at install - read while a form is
     // being checked, synchronously, from the same list.
     "appsCatalog.envFormatHint",

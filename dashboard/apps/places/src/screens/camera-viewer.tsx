@@ -528,7 +528,7 @@ export function CameraViewer({
                                         ? undefined
                                         : streamSrc(camera.id, "main", transport)
                                 }
-                                // Its own measured shape, centred, and filled
+                                // Its own measured shape, centered, and filled
                                 // exactly: the browser's idea of the stream's
                                 // shape is the one that can be wrong.
                                 className={cn(

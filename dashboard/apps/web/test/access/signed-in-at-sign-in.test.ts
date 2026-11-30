@@ -90,7 +90,7 @@ describe("the sign-in page", () => {
         expect(await landing(() => LoginPage({ searchParams: noParams }))).toBe("/");
     });
 
-    it("honours where the link was pointing", async () => {
+    it("honors where the link was pointing", async () => {
         session = { id: "ada" };
         const params = Promise.resolve({ redirect: "/chat" });
         expect(await landing(() => LoginPage({ searchParams: params }))).toBe("/chat");
@@ -130,7 +130,7 @@ describe("the challenge page", () => {
 
     it("still falls back to the authenticator for somebody who is not signed in", async () => {
         // The challenge cannot be resolved from here, but better-auth may still
-        // honour the cookie. Somebody mid-sign-in keeps the code field.
+        // honor the cookie. Somebody mid-sign-in keeps the code field.
         expect(await landing(() => TwoFactorPage())).toBeNull();
     });
 });

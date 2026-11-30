@@ -245,7 +245,7 @@ export async function revealNoteShare(actor: access.NoteActor, noteId: string): 
  * The row goes rather than being marked revoked: there is one link per note, so
  * a kept row would only be a token nobody can use taking up the unique index the
  * next link needs. What replaces it is a new token, which is the correct
- * behaviour anyway - a link that was taken down and put back is not the same
+ * behavior anyway - a link that was taken down and put back is not the same
  * link.
  */
 export async function unpublishNote(actor: access.NoteActor, noteId: string): Promise<void> {

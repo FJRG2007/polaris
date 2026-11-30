@@ -1,10 +1,10 @@
 # Add-on delivery without a Polaris update
 
 An installed Polaris finds new apps and device plugins the way a phone's store
-finds an app published after the phone was bought: from a signed catalogue it
+finds an app published after the phone was bought: from a signed catalog it
 reads at runtime. A new app does not need a new dashboard image.
 
-## The two catalogues
+## The two catalogs
 
 | | Device plugins | Apps |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Both are `catalog.json` plus `catalog.json.sig` (`{"keyId", "signature"}`,
 Ed25519 over the exact bytes), signed with the same key: the repository secret
 `DEVICE_ADDONS_SIGNING_KEY` (key id `addons-2026-11`), whose public half is
 `PLUGIN_CATALOG_KEYS` in `@polaris/core/device-plugins`. No new secret and no
-key in the repository. The app catalogue says `"kind": "apps"` and has no
+key in the repository. The app catalog says `"kind": "apps"` and has no
 `plugins` list, so neither can be read as the other.
 
 ## Publishing an app
@@ -60,8 +60,8 @@ key in the repository. The app catalogue says `"kind": "apps"` and has no
    and the `tag` job names it `latest-app-<id>` once the suites are green, which
    keeps `ghcr-prune.yml` from deleting it.
 3. The `app-catalog` job then lists every opted-in app with that bundle's file,
-   digest and size, signs the catalogue and uploads it to the `app-catalog`
-   release. It runs only after `tag`, so the catalogue never names a bundle that
+   digest and size, signs the catalog and uploads it to the `app-catalog`
+   release. It runs only after `tag`, so the catalog never names a bundle that
    is not kept.
 
 ## On an installed Polaris
@@ -69,7 +69,7 @@ key in the repository. The app catalogue says `"kind": "apps"` and has no
 - **Reading.** `runtime-catalog.ts` answers from the copy it holds and refreshes
   behind it every 15 minutes. The last good copy (bytes and signature) is kept
   under `<data>/apps/.catalog/` and checked again when read back, so a server
-  that restarts offline still lists and runs its apps. A catalogue issued earlier
+  that restarts offline still lists and runs its apps. A catalog issued earlier
   than the one held is never taken, so an old signed copy cannot bring back a
   withdrawn app. Nothing about the server is sent, and neither hostd nor the
   updater is involved, so the limited edition works the same.
@@ -78,8 +78,8 @@ key in the repository. The app catalogue says `"kind": "apps"` and has no
   on the server and in the browser (`RuntimeAppsRegistrar` in the app layout).
   An id the image already carries stays the image's.
 - **Installing.** Installing records the app as a builtin; its bundle is fetched
-  by `ensureBundle` from the image's own registry by the digest the catalogue
-  pins (the catalogue never names where to fetch from) and refused unless it
+  by `ensureBundle` from the image's own registry by the digest the catalog
+  pins (the catalog never names where to fetch from) and refused unless it
   hashes to it. Screens are served under `/x/<id>`, one route in every image.
 - **Compatibility.** An entry is runnable when its host API is satisfied
   (`@polaris/app-host/version`, the caret rule), every permission it uses is one
@@ -87,7 +87,7 @@ key in the repository. The app catalogue says `"kind": "apps"` and has no
   core schema. Otherwise it is
   listed as "Needs Polaris X - Update", linking to Settings > Updates. An entry
   written for a host API this dashboard has moved past is not listed. An entry
-  this dashboard cannot read is dropped on its own; the rest of the catalogue
+  this dashboard cannot read is dropped on its own; the rest of the catalog
   still applies.
 
 The device plugin catalog follows the same per-entry rule: a plugin from a newer
@@ -108,7 +108,7 @@ host registers it at runtime:
 | --- | --- | --- |
 | Permissions, roles editor, role schema, API keys, view-as | `PERMISSIONS` / `PERMISSION_META` in `core/src/permissions.ts` | `permissionDefs` -> `registerAppPermissions`, read through `knownPermissions()` / `permissionMeta()` / `isKnownPermission()` / `permissionSchema` |
 | Minors | `MINOR_FLOOR` and the stage table in `core/src/minors.ts` | denied to a minor until a guardian allows them (`deniedPermissions` covers every known permission) |
-| Own paths (firewall) | `POLARIS_ROUTE_ROOTS` | none needed: every catalogue app is served under the one root `/x` |
+| Own paths (firewall) | `POLARIS_ROUTE_ROOTS` | none needed: every catalog app is served under the one root `/x` |
 | Nav, catalog, logo, names | `POLARIS_APPS`, `POLARIS_APP_CATALOG`, `catalog` messages | `nav`, `name`/`summary`/`description` per locale, `logo` |
 
 An app may only declare permissions under its own id (`<id>.<action>`); a key
@@ -129,7 +129,7 @@ An app's permissions are offered everywhere a built-in one is:
   read live in `auth/src/policies.ts`), so read-only also denies each app's
   `writes` permissions.
 
-A grant of a permission no app registers now - one whose app the catalogue
+A grant of a permission no app registers now - one whose app the catalog
 dropped, or one not read yet - is stored and inert. Saving a role, a key or a
 share that holds it is neither refused nor stripped (`permissionSchema` accepts
 any `<app>.<action>` shape outside a built-in area such as `drive.`, and
@@ -242,7 +242,7 @@ the ones already done. "Bundle" means the app's own bundle supplies it at
 runtime through `AppExtension` (`apps/web/src/lib/app-extensions/types.ts`):
 it already reaches an install without a Polaris update, but it is code, not a
 declared field, so the host cannot check its shape or gate it on a permission
-before the bundle loads. "Manifest" means a catalogue field, parsed by
+before the bundle loads. "Manifest" means a catalog field, parsed by
 `runtime-catalog-schema.ts` and registered under the app's id and permissions.
 
 | Surface | Manifest field | State |

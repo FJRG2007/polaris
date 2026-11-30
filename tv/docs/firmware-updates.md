@@ -16,7 +16,7 @@ it again with the stock `adb`. From there either route works: `adb tcpip 5555`, 
 [Doing it by hand](../README.md#doing-it-by-hand), which usually lasts only until the TV reboots, or
 keeping 5555 closed and checking over the paired transport, which the paragraph after the command below
 describes.
-Closing revoked this computer's authorisation, so the 5555 route asks "Allow USB debugging?" on the TV
+Closing revoked this computer's authorization, so the 5555 route asks "Allow USB debugging?" on the TV
 when the check connects, where the paired route asks for nothing: its code was entered when you paired.
 While ADB is closed the check can only report "could not reach the TV", even with the TV on and `TV_HOST`
 right. Close ADB the same way once you are done. With it open:

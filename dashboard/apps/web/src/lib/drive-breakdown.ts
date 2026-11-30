@@ -3,7 +3,7 @@
  *
  * A total is not an answer. "89 GB" tells somebody their disk is nearly full and
  * nothing about what to do next; what they need is the three lists everybody
- * opens a disk analyser for - the heaviest folders, the biggest single files,
+ * opens a disk analyzer for - the heaviest folders, the biggest single files,
  * and which kinds of file add up to the most - each one a place they can go and
  * look at.
  *

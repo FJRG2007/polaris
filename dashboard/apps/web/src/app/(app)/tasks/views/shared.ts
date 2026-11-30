@@ -18,7 +18,7 @@ import {
     type TaskStatusType
 } from "@polaris/core";
 
-/** A drag result, described by the neighbours it landed between. */
+/** A drag result, described by the neighbors it landed between. */
 export interface BoardMove {
     readonly taskId: string;
     /** The group it was dropped into: a status id when grouping by status, the
@@ -287,7 +287,7 @@ export interface ViewProps {
         color: string
     ) => Promise<string | null>;
     /** Reshape a column: what it is called, what it means for the work sitting in
-     *  it, and the colour it is read by. Supplied under the same rule as
+     *  it, and the color it is read by. Supplied under the same rule as
      *  `onCreateStatus`, and reports whether the change landed. */
     readonly onUpdateStatus?: (
         statusId: string,

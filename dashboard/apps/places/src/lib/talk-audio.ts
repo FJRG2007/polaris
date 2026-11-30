@@ -2,8 +2,8 @@
  * The voice sent to a camera's speaker, in the one shape the relay takes it.
  *
  * A Tapo camera plays G.711 A-law at 8 kHz and nothing else. The relay (go2rtc
- * 1.9.14) accepts a pushed stream on `POST /api/stream?dst=` and recognises it
- * by its first bytes; of what it recognises, only WAV can carry A-law - its
+ * 1.9.14) accepts a pushed stream on `POST /api/stream?dst=` and recognizes it
+ * by its first bytes; of what it recognizes, only WAV can carry A-law - its
  * MPEG-TS reader knows H.264, H.265, AAC and Opus and nothing else. So the
  * browser sends 16-bit PCM at 8 kHz, Polaris encodes it here, and the relay
  * hands the A-law to the camera untouched: no transcoder anywhere.

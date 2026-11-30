@@ -897,7 +897,7 @@ export function MinecraftPlayers({
                     { label: t("playersTab.player") },
                     // Left out entirely on Bedrock rather than drawn empty: it has
                     // no way to be asked what level somebody is on, and a column of
-                    // dashes reads as a server where nobody has levelled.
+                    // dashes reads as a server where nobody has leveled.
                     ...(bedrock ? [] : [{ label: t("playersTab.level") }]),
                     { label: t("playersTab.status") },
                     { label: t("playersTab.standing") },
@@ -1306,7 +1306,7 @@ function PlayerRow({
     onPress: (event: MouseEvent<HTMLTableRowElement>) => void;
     onBox: (event: MouseEvent) => void;
     /** Whether the server has been asked yet who is on it. Before that nobody is
-     *  offline - they are simply not known about, and a grey "Offline" against a
+     *  offline - they are simply not known about, and a gray "Offline" against a
      *  name that is playing is worse than saying nothing. */
     read: boolean;
     bedrock: boolean;

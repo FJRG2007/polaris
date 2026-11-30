@@ -71,7 +71,7 @@ import {
     useToast
 } from "@polaris/ui";
 
-/** The mark each kind is recognised by, before its name is read. */
+/** The mark each kind is recognized by, before its name is read. */
 const KIND_ICONS: Record<core.OfficeKind, typeof FileText> = {
     doc: FileText,
     sheet: Table2,
@@ -80,7 +80,7 @@ const KIND_ICONS: Record<core.OfficeKind, typeof FileText> = {
     comparison: Columns3
 };
 
-/** The colour each kind carries, which is the whole of how a list of five kinds
+/** The color each kind carries, which is the whole of how a list of five kinds
  *  is scanned. Deliberately the same five everywhere they appear. */
 const KIND_TONES: Record<core.OfficeKind, string> = {
     doc: "text-info",

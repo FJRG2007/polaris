@@ -44,7 +44,7 @@ const RETRY_MS = 60_000;
 /** How long one read of the list may take. */
 const LIST_TIMEOUT_MS = 5_000;
 
-/** Most bytes of list read: the whole catalogue is about 100 KB today. */
+/** Most bytes of list read: the whole catalog is about 100 KB today. */
 const LIST_MAX_BYTES = 2 * 1024 * 1024;
 
 const priceSchema = z.object({ price: z.number().nonnegative() });
@@ -101,7 +101,7 @@ function ownAddress(value: string): string | null {
     }
 }
 
-/** Modalities as the catalogue words them ("image/png" -> "image"). */
+/** Modalities as the catalog words them ("image/png" -> "image"). */
 function modalities(raw: readonly string[]): string[] {
     return [...new Set(raw.map((entry) => entry.split("/")[0]!).filter(Boolean))];
 }
@@ -202,7 +202,7 @@ export function zenBaseUrl(model: string): string {
     return cache.models.find((entry) => entry.id === model)?.baseUrl ?? ZEN_BASE_URL;
 }
 
-/** The free tier as one provider in Polar's catalogue. Pure. */
+/** The free tier as one provider in Polar's catalog. Pure. */
 export function zenProviderOption(models: readonly ZenModel[]): PolarProviderOption {
     return {
         provider: ZEN_FREE_SLUG,

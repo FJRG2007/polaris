@@ -85,10 +85,10 @@ CI runs clippy, tests and a release-profile check on all three platforms, and `c
 
 ## Tracking upstream
 
-`script/rebrand.py` performs the rename, so upstream changes can be merged by copying the new files in and running it again. It preserves what the rename must not touch: third-party repositories under the upstream organization, the external crates whose package names carry the upstream brand, the protobuf identifiers reached through `api::`, licence files, binary assets, and the classifier's tokenizer vocabulary.
+`script/rebrand.py` performs the rename, so upstream changes can be merged by copying the new files in and running it again. It preserves what the rename must not touch: third-party repositories under the upstream organization, the external crates whose package names carry the upstream brand, the protobuf identifiers reached through `api::`, license files, binary assets, and the classifier's tokenizer vocabulary.
 
 `/catch-up` does the whole pass, and `docs/upstream-sync.md` records where Polaris Terminal deliberately differs so a port does not silently undo one of these fixes.
 
 ## License and attribution
 
-Polaris Terminal is a fork of [warpdotdev/warp](https://github.com/warpdotdev/warp) and inherits its licensing. The `ptermui_core` and `ptermui` crates are [MIT](LICENSE-MIT); everything else is [AGPL v3](LICENSE-AGPL). The bundled plugins under `plugins/` are MIT and keep their own licence files. Warp is a trademark of its owners and this project is not affiliated with or endorsed by them.
+Polaris Terminal is a fork of [warpdotdev/warp](https://github.com/warpdotdev/warp) and inherits its licensing. The `ptermui_core` and `ptermui` crates are [MIT](LICENSE-MIT); everything else is [AGPL v3](LICENSE-AGPL). The bundled plugins under `plugins/` are MIT and keep their own license files. Warp is a trademark of its owners and this project is not affiliated with or endorsed by them.

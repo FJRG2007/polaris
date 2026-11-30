@@ -14,7 +14,7 @@
  *
  * Nothing here marks anything read on its own. A preview pane that marks
  * everything read as somebody arrows past it is the most complained-about
- * behaviour any mail client has ever shipped; opening a message deliberately is
+ * behavior any mail client has ever shipped; opening a message deliberately is
  * what marks it, and the toolbar can always put it back.
  */
 
@@ -1111,7 +1111,7 @@ const SHOWN_RECIPIENTS = 3;
  * A row of its own with its own label, rather than one sentence carrying both.
  * As a sentence it read as prose - "to a, b, copy to c" - which is why it needed
  * punctuation between the two halves, and why a long list had nowhere to be
- * folded without the fold landing mid-phrase. Two labelled rows is what every
+ * folded without the fold landing mid-phrase. Two labeled rows is what every
  * mail client does, and the labels line up in a column so the eye finds the
  * addresses at the same place on both.
  *
@@ -1339,7 +1339,7 @@ function MessageCard({
             mark();
             return;
         }
-        // Waited out, and cancelled by leaving. Somebody walking down a list with
+        // Waited out, and canceled by leaving. Somebody walking down a list with
         // the arrow keys passes over a dozen messages on the way to one, and the
         // wait is the whole difference between passing over and reading.
         const timer = setTimeout(mark, core.MAIL_MARK_READ_DELAY_MS);
@@ -1668,7 +1668,7 @@ function MessageCard({
                             ) : null}
                             {/* Gmail's one good idea about mailing lists: the
                                 way out at the top, beside who sent it, rather
-                                than in six-point grey under a footer nobody
+                                than in six-point gray under a footer nobody
                                 scrolls to. What pressing it does depends on
                                 what the sender published - see
                                 `unsubscribe-button`. */}

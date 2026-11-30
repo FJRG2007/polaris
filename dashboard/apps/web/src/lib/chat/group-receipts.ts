@@ -90,7 +90,7 @@ export function receiptAmong(marks: readonly MemberMark[], createdAt: Date): cor
  * them the per-member list. Whatever the read-receipt settings say: a reader who
  * turned their own off sees nobody's *read*, the same reciprocity a one-to-one
  * has, but still sees their messages arrive - one tick, then two, never the
- * colour - as WhatsApp does.
+ * color - as WhatsApp does.
  */
 export function ticksShown(marks: readonly MemberMark[]): boolean {
     return marks.length > 0 && marks.length <= GROUP_RECEIPT_MAX_MEMBERS - 1;

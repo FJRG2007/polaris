@@ -1,7 +1,7 @@
 # Hospitality - feature parity ledger
 
 What restaurant and bar point-of-sale products offer, and where Polaris's
-Hospitality app stands on each. Features only (behaviour a restaurant uses), no
+Hospitality app stands on each. Features only (behavior a restaurant uses), no
 code, schema or wording taken from any product. Source: each product's public
 feature pages and documentation, one pass, 2026-11-28.
 
@@ -13,11 +13,11 @@ Restaurant, **Rv** Revo XEF, **Ag** Agora, **La** Last.app, **Lo** Loyverse,
 Status: **done** (on branch `hospitality-app`), **partial**, **planned (Mn)**,
 **no** (out of scope, reason given).
 
-## Catalogue
+## Catalog
 
 | Feature | Products | Polaris |
 | --- | --- | --- |
-| Products and categories, colours per category | all | done (M1) |
+| Products and categories, colors per category | all | done (M1) |
 | Product images (upload, camera, paste) on the order grid | Sq To Ls Rv La Lo Od TB Su Gl | done (choose, camera, drop or paste; cropped square to WebP; stored on the NAS when there is one). Category pictures planned |
 | Variants / sizes (cana, doble, jarra) | all | done (sizes and extras edited in the product dialog: required groups, up to N, price per option) |
 | Modifier groups (required/optional, min/max, extra price) | all | done (M1) |
@@ -55,7 +55,7 @@ Status: **done** (on branch `hospitality-app`), **partial**, **planned (Mn)**,
 | Feature | Products | Polaris |
 | --- | --- | --- |
 | Kitchen / bar display per station | Sq To Ls Rv Ag La Od TB Gl | done (M3) |
-| Timers and colour by age | Sq To Ls Rv Od TB | done (M3: green, amber 10 min, red 20 min) |
+| Timers and color by age | Sq To Ls Rv Od TB | done (M3: green, amber 10 min, red 20 min) |
 | Bump (mark done), recall | Sq To Ls Rv Od TB | done (M3: tap to bump, undo instead of confirm) |
 | Pass / expo screen: what is ready per check, serve it, undo | Sq To Ls Rv TB | done (P2: Pass tab and linked-device work for POS and kitchen screens; ready checks first; served and undo) |
 | Pending dishes across tickets, prep times, late tickets | Sq To Ls Od | done (P2: in-progress strip with totals per dish, median prep time per dish over the last hour, Behind badge on tickets past their usual time) |
@@ -163,7 +163,7 @@ Numier describes them publicly; nothing of its code or wording is used.
 | --- | --- | --- |
 | TPV | The main till: tables, orders, payments, cash | done (M1-M4: menu, floor, orders, kitchen, payments, till X/Z, offline queue) |
 | PDA | An Android order taker with payment on it | partial: order screen works on a phone today; installable PWA + device linked by code (M5, data layer done) planned; card payment on the handheld depends on the terminal integration below |
-| COCINA | Kitchen monitor: touch, pass control, pending dishes | done: kitchen display (bump/recall per line, timers, colour by age), station display on a linked TV, pass screen, pending dishes and prep times, station messages, new-ticket sound (P2) |
+| COCINA | Kitchen monitor: touch, pass control, pending dishes | done: kitchen display (bump/recall per line, timers, color by age), station display on a linked TV, pass screen, pending dishes and prep times, station messages, new-ticket sound (P2) |
 | ONLINE | Managing every venue from anywhere | planned: the venue's own Polaris reached through Polaris's remote access, relay and domains, with no router configuration by the owner; cross-venue reports in A5 |
 | KIOSCO | Self-service kiosk paying by card | planned (M6, with the QR/kiosk work); card payment needs the terminal integration |
 | CARTA DIGITAL | QR menu for customers with live availability | planned (M6): menu, allergens, translations, 86 live |

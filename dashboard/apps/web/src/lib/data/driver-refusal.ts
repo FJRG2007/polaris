@@ -5,7 +5,7 @@
  * message describes the database out loud - its users, its rules, its paths. But
  * the commonest failures are the reader's to fix and say nothing private: the
  * password is wrong, the database name is wrong, nothing listens on that port.
- * Those are recognised here by their error code, never by their text, and said
+ * Those are recognized here by their error code, never by their text, and said
  * without repeating anything the error carried. Anything else stays generic.
  */
 

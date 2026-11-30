@@ -1,5 +1,5 @@
 /**
- * Registers the apps of the published catalogue with the screens that list
+ * Registers the apps of the published catalog with the screens that list
  * apps: the catalog every screen reads (`findApp`, the marketplace) and the rail
  * (`POLARIS_APPS`). The same on the server and in the browser, so both agree.
  *

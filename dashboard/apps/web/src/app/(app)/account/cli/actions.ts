@@ -5,7 +5,7 @@
  *
  * Both require a signed-in account, which is the whole of what approving one
  * proves: the CLI holds nothing until somebody already inside Polaris says so,
- * in a browser Polaris can see. Modelled on the extension's own
+ * in a browser Polaris can see. Modeled on the extension's own
  * (`account/extension/actions.ts`), throttle and audit included.
  */
 

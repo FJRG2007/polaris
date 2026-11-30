@@ -52,8 +52,8 @@ Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Write down 
 
 ### 3. Guide and lists
 - [ ] Guide: rows for channels 1 to 5; 1 to 3 have listings, 4 says "No guide information", the now line is at the current time.
-- [ ] Up/Down move between channels, Left/Right between programmes; Left from the first programme returns to the menu.
-- [ ] OK on a programme on air plays it; OK on a later one opens details with Watch and Favorite.
+- [ ] Up/Down move between channels, Left/Right between programs; Left from the first program returns to the menu.
+- [ ] OK on a program on air plays it; OK on a later one opens details with Watch and Favorite.
 - [ ] Hold OK: star appears; the Favorites page and the Favorites chip list it.
 - [ ] Live TV: categories (All, Favorites, Demo, Sport, Films), search "spo" finds Demo Sport, number "3" finds it too.
 - [ ] Home: Recently watched fills after playing; Favorites row; Apps row if apps are picked.
@@ -108,11 +108,11 @@ after scrolling should stay well under 150 MB total PSS. Settings > Animations o
 
 Passed on the TV:
 - Install over adb; first launch shows the welcome page; M3U form with the TV keyboard; Check reports "Found 5 channels, 1 skipped and a guide address".
-- Header guide (`x-tvg-url`) read; Guide grid with logos, now line, listings, "No guide information" rows; Left/Right/Up/Down keep the cursor's time; programme details for a later programme.
+- Header guide (`x-tvg-url`) read; Guide grid with logos, now line, listings, "No guide information" rows; Left/Right/Up/Down keep the cursor's time; program details for a later program.
 - Playback of HLS (H.264 + AAC, Media3 READY in about 3 s), channel up/down, number entry, previous channel, audio/subtitle menu, Back releases the player (`ExoPlayerImpl: Release`).
 - Errors: 404 stream message; unreachable host gives up after about 20 s (was 62 s before the load-retry limit).
 - Merge and fallback: channel 3's dead stream fails and plays from the second source about 3 s later.
-- Favourites by holding OK in the guide; Favorites page and Home rows; search by name and number.
+- Favorites by holding OK in the guide; Favorites page and Home rows; search by name and number.
 - Streaming apps: six installed apps detected through `<queries>` (Pluto TV, Tubi, Plex, YouTube TV, Sling TV, Philo), shown with their own banners as "Opens the app".
 - Database upgrade from schema 1 to 2 on an installed copy.
 - Memory: about 54 MB PSS while browsing.

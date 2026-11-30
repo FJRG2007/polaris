@@ -40,8 +40,8 @@ Administrators, Everyone.
   sign-in opens a password session, which the guard holds like any other until
   the person signs in with a key.
 
-- A covered account with no key yet enrols its first one from a session opened
-  with its password (and second factor, when it has one). That first enrolment
+- A covered account with no key yet enrolls its first one from a session opened
+  with its password (and second factor, when it has one). That first enrollment
   is as strong as that sign-in; every sign-in after it needs the key.
 - Somebody who has lost every key they registered cannot get past the screen,
   and no recovery path deletes keys. Until an administrator recovery for keys

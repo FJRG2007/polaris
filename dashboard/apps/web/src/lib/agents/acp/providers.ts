@@ -13,7 +13,7 @@
  * - Gemini CLI: `gemini --acp` (geminicli.com/docs/cli/acp-mode).
  * - Qwen Code: `qwen --acp` (qwen-code-docs, integration-zed); 0.16 or later.
  * - Kimi Code: `kimi acp` (kimi-cli reference, kimi-acp).
- * - Cursor: `agent acp` (cursor.com/docs/cli/acp). The catalogue's binary is
+ * - Cursor: `agent acp` (cursor.com/docs/cli/acp). The catalog's binary is
  *   `cursor-agent`, the name the Cursor installer keeps beside `agent`, so the
  *   one Polaris already resolves is the one started.
  * - Factory Droid: `droid exec --output-format acp` (docs.factory.com,
@@ -26,14 +26,14 @@
  * - Hermes Agent: `hermes acp` (hermes-agent.nousresearch.com, features/acp).
  *   It needs Hermes's `acp` extra; without it the agent exits at start.
  * - Command Code: `cmd acp` (commandcode.ai/docs/acp). `command-code` is the
- *   same entry file in the npm package, and the catalogue's first binary.
+ *   same entry file in the npm package, and the catalog's first binary.
  * - DeepSeek Harness: `dsh --profile acp` (the harness's apps/cli README).
  * - GitHub Copilot CLI: `copilot --acp`, stdio by default (docs.github.com,
  *   copilot/reference/acp-server).
  * - Antigravity: `agy acp` (antigravity.google/docs/cli/acp).
  *
  * Pi has no ACP mode of its own (only third-party adapters), and OpenCode 2
- * and Docker Agent are not in the catalogue, so none of them has a binding.
+ * and Docker Agent are not in the catalog, so none of them has a binding.
  *
  * Nothing here is typed by a person: the launch line is quoted word by word by
  * `acpLaunchCommand`, and a mode is only ever one the agent itself offered.
@@ -56,7 +56,7 @@ export function readSurface(raw: string | null | undefined): SessionSurface {
 }
 
 export interface AcpBinding {
-    /** The catalogue id (`agent-clis.ts`). */
+    /** The catalog id (`agent-clis.ts`). */
     readonly cli: string;
     /** The launch line, run in the session's checkout. */
     readonly argv: readonly string[];
@@ -129,7 +129,7 @@ const BINDINGS: readonly AcpBinding[] = [
     { cli: "agy", argv: ["agy", "acp"], minVersion: null, modes: {} }
 ];
 
-/** The binding for a catalogue id, or null for an agent that has none yet. */
+/** The binding for a catalog id, or null for an agent that has none yet. */
 export function acpBinding(cli: string): AcpBinding | null {
     return BINDINGS.find((binding) => binding.cli === cli) ?? null;
 }

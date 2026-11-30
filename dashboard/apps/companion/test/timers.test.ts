@@ -1,7 +1,7 @@
 /**
  * Timer buttons: kept on this machine unless set otherwise, the same timer for
  * every button set to it, Polaris timers counted down with Polaris's clock, and
- * the variables and colours a button reads.
+ * the variables and colors a button reads.
  */
 
 import * as timers from "../src/timers";
@@ -72,7 +72,7 @@ describe("which timer a button is set to", () => {
         expect(timers.streamKey(ref)).toMatch(/^timer:/);
     });
 
-    it("is run with the catalogue entry's own options and the press", () => {
+    it("is run with the catalog entry's own options and the press", () => {
         const ref = timers.refOf({ source: "polaris", timer: "focus", minutes: 25 });
         expect(timers.deckOptions(ref, "skip")).toEqual({
             timer: "focus",
@@ -250,7 +250,7 @@ describe("timer buttons", () => {
         expect(timers.timerOptions(TIMER, false).some((field) => field.id === "op")).toBe(false);
     });
 
-    it("pick from the timers the catalogue listed", () => {
+    it("pick from the timers the catalog listed", () => {
         expect(timers.timerChoices(TIMER).map((choice) => choice.id)).toEqual([
             "new",
             "focus",
@@ -259,7 +259,7 @@ describe("timer buttons", () => {
         expect(timers.timerChoices(undefined)).toEqual([{ id: "new", label: "A new timer" }]);
     });
 
-    it("are coloured by where the timer is, with its name and time", () => {
+    it("are colored by where the timer is, with its name and time", () => {
         expect(
             timers.timerStyle({ status: "running", remaining: "1:00", name: "Tea" }, true)
         ).toEqual({
@@ -273,7 +273,7 @@ describe("timer buttons", () => {
         });
     });
 
-    it("replace the catalogue's own timer entry, and come as presets", () => {
+    it("replace the catalog's own timer entry, and come as presets", () => {
         expect(mapping.runnable([TIMER])).toEqual([]);
         expect(mapping.watchable([TIMER])).toEqual([]);
         expect(mapping.presetSpecs([TIMER])).toEqual([]);

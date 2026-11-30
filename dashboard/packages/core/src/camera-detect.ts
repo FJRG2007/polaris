@@ -2,7 +2,7 @@
  * Turning what a detection model said into what a house cares about.
  *
  * The model answers in its own terms: a flat array of a few thousand candidate
- * boxes, in the coordinates of the square it was fed, labelled with one of
+ * boxes, in the coordinates of the square it was fed, labeled with one of
  * eighty classes from a research dataset. None of that is useful to somebody
  * looking at a list of events. This module is the whole distance between the
  * two, and every step of it is arithmetic, so all of it is testable with no
@@ -184,12 +184,12 @@ export interface Detection {
  * How a frame is fitted into the model's square.
  *
  * The picture is scaled by one factor in both axes - never stretched - and laid
- * in the top-left corner, with the rest of the square filled with flat grey.
+ * in the top-left corner, with the rest of the square filled with flat gray.
  * Keeping the aspect ratio matters: a model trained on people who are taller
  * than they are wide does measurably worse on people squashed into a square,
  * and the cost of not stretching is arithmetic rather than time.
  *
- * The top-left corner rather than the centre is the model's own convention, and
+ * The top-left corner rather than the center is the model's own convention, and
  * it is the one that makes putting a box back trivial: there is no offset to
  * subtract, only a scale to divide by.
  */
@@ -201,8 +201,8 @@ export interface Letterbox {
     readonly height: number;
 }
 
-/** The grey the empty part of the square is filled with. The model was trained
- *  against this exact value, so it is not a background colour - it is part of
+/** The gray the empty part of the square is filled with. The model was trained
+ *  against this exact value, so it is not a background color - it is part of
  *  the input format. */
 export const LETTERBOX_FILL = 114;
 

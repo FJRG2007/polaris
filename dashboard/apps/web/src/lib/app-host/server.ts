@@ -491,7 +491,7 @@ export const serverHost = {
     serverOptions: {
         readServerOptions: later(load.serverOptions, "readServerOptions")
     },
-    // The host's neighbour table (IP -> hardware address), for an app that is
+    // The host's neighbor table (IP -> hardware address), for an app that is
     // given a device by its MAC and has to find the address it was lent. Empty
     // where it cannot be read (no host daemon, no host-network container).
     hostNetwork: {

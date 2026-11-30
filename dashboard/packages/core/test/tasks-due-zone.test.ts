@@ -115,7 +115,7 @@ describe("zoned day boundaries", () => {
         expect(month.to.toISOString()).toBe("2026-11-30T22:59:59.999Z");
     });
 
-    it("leaves the device-local behaviour alone when no zone is given", () => {
+    it("leaves the device-local behavior alone when no zone is given", () => {
         const at = new Date(2026, 9, 26, 15, 0, 0);
         expect(engine.startOfDay(at).getTime()).toBe(new Date(2026, 9, 26).getTime());
         expect(engine.startOfDay(at, "auto").getTime()).toBe(new Date(2026, 9, 26).getTime());

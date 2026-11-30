@@ -31,6 +31,7 @@ describe("the session's routes and transcript", () => {
     it("points hooks at the session's routes and the model at the compatible API", () => {
         expect(sessionRoutes({ POLARIS_URL: "https://polaris.test", POLARIS_SESSION_ID: "s_123" })).toEqual({
             events: "https://polaris.test/api/agents/sessions/s_123/events",
+            hooks: "https://polaris.test/api/agents/sessions/s_123/hooks",
             permission: "https://polaris.test/api/agents/sessions/s_123/permission",
             tools: "https://polaris.test/api/agents/sessions/s_123/tools",
             web: "https://polaris.test/api/agents/sessions/s_123/web",

@@ -5,7 +5,7 @@
  *
  * Pure, and kept apart from the board that draws it, because these are the
  * parts that are wrong in every hand-rolled canvas - a line drawn from card
- * centre to card centre runs underneath both cards, a zoom that does not hold
+ * center to card center runs underneath both cards, a zoom that does not hold
  * the point under the pointer loses the reader's place - and they are numbers
  * to assert rather than things to verify by dragging cards around.
  */
@@ -100,12 +100,12 @@ export function boundsOf(rects: readonly Rect[]): Rect | null {
 
 /**
  * The zoom that fits every card in the frame with `pad` pixels to spare, and the
- * scroll that centres them.
+ * scroll that centers them.
  *
  * Never above 1: fitting two cards on a wide screen should not blow them up to
  * one and a half times their size. Never below the minimum either - past it a
  * card's name is unreadable, so a project that spreads further than that opens
- * at the minimum centred on its middle and is scrolled from there.
+ * at the minimum centered on its middle and is scrolled from there.
  */
 export function fitView(
     bounds: Rect,

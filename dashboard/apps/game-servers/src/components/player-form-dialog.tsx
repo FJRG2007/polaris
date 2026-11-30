@@ -94,7 +94,7 @@ export function PlayerFormDialog({
     );
 }
 
-/** One labelled field, with the reason it is refused underneath it rather than
+/** One labeled field, with the reason it is refused underneath it rather than
  *  somewhere else on the screen. */
 export function PlayerFormField({
     label,

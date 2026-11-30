@@ -2,7 +2,7 @@
  * OpenCode on any provider Polaris holds a key for.
  *
  * OpenCode reads its providers from the public model index (models.dev), the
- * same index Polaris's own catalogue comes from, so a provider's slug maps to
+ * same index Polaris's own catalog comes from, so a provider's slug maps to
  * OpenCode's provider id through the same `modelPrefix` a run uses, and the
  * model id is the index's own. The configuration goes in through
  * `OPENCODE_CONFIG_CONTENT`, which OpenCode loads above the repository's own
@@ -31,7 +31,7 @@ const OPENAI_COMPATIBLE_NPM = "@ai-sdk/openai-compatible";
 export interface OpencodeModelInput {
     /** Polaris's provider slug, as the chat picker names it. */
     readonly provider: string;
-    /** The model id, as the catalogue lists it. */
+    /** The model id, as the catalog lists it. */
     readonly model: string;
     readonly secret: string;
     /** The endpoint, for the gateway only. */

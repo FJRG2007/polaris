@@ -17,7 +17,7 @@ TV will turn off and can cancel the timer.
 Open **Schedule** in the timer picker. Add multiple wake or sleep events, choose any weekdays and a
 24-hour time for each. Times belong to the actual calendar day: Monday 01:00 means Monday morning.
 **Save** applies the list and its On/Off switch; Back discards edits. The schedule screen keeps
-Save visible below the scrolling event list. Wake and sleep entries use separate accent colours.
+Save visible below the scrolling event list. Wake and sleep entries use separate accent colors.
 
 Time and exclusion dates use D-pad numeric fields, without a keyboard or number buttons. Left/Right
 select a field, Up/Down change its value (holding accelerates), OK moves to the next field and then

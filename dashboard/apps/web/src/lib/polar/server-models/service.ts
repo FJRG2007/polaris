@@ -1,6 +1,6 @@
 /**
  * The models on this deployment's own servers: one Ollama per server an
- * administrator turns it on for (the `polar-models-engine` catalogue app), the
+ * administrator turns it on for (the `polar-models-engine` catalog app), the
  * models pulled into it, and the picker's list of them.
  *
  * Pulls run here, in the dashboard, streaming Ollama's progress into memory:
@@ -289,7 +289,7 @@ async function runPull(engineId: string, tag: string, entry: PullEntry): Promise
         if (!entry.controller.signal.aborted) entry.state = { ...entry.state, code: "offline" };
     } finally {
         const pulls = state.pulls.get(engineId);
-        // A finished pull is the list's now; a cancelled one is gone.
+        // A finished pull is the list's now; a canceled one is gone.
         if (entry.state.done || (entry.controller.signal.aborted && !entry.paused)) {
             if (pulls?.get(tag) === entry) pulls.delete(tag);
         }

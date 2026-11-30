@@ -47,7 +47,7 @@ const productSchema = z.object({
 
 /**
  * The hourly USD price among the products returned. Prefers the plain
- * `RunInstances` operation (no bundled licence); null when none carries an
+ * `RunInstances` operation (no bundled license); null when none carries an
  * hourly price.
  */
 export function readHourlyUsd(priceList: readonly string[]): number | null {

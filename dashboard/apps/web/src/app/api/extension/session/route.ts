@@ -88,7 +88,7 @@ export async function DELETE(request: Request): Promise<Response> {
     const token = bearerToken(request);
     if (!token) return gone();
     await revokeExtensionToken(token);
-    // Ended either way: a token nothing recognises is a connection that is
+    // Ended either way: a token nothing recognizes is a connection that is
     // already over, and saying so differently would be a way to test tokens.
     return Response.json({ ok: true });
 }

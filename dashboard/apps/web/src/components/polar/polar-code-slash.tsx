@@ -34,7 +34,8 @@ import {
     Square,
     SquareSlash,
     Target,
-    Wand2
+    Wand2,
+    Webhook
 } from "lucide-react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
@@ -73,6 +74,7 @@ const COMMAND_ICONS: Record<CodeCommand, SuggestionListItem["icon"]> = {
     copy: ClipboardCopy,
     btw: MessageCircleQuestion,
     config: SlidersHorizontal,
+    hooks: Webhook,
     exit: LogOut
 };
 

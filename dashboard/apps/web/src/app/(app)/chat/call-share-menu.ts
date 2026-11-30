@@ -65,7 +65,7 @@ export type ScreenSwap =
     | { readonly kind: "swapped"; readonly tracks: ScreenTracks }
     | { readonly kind: "failed"; readonly error: unknown };
 
-/** Whether the picker was closed rather than failed: cancelled, or refused. */
+/** Whether the picker was closed rather than failed: canceled, or refused. */
 export function pickerDeclined(error: unknown): boolean {
     const name = (error as Error | undefined)?.name;
     return name === "NotAllowedError" || name === "SecurityError" || name === "AbortError";

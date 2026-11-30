@@ -23,7 +23,7 @@ import {
     type TrackerIssue
 } from "../src/trackers.js";
 
-describe("the catalogue", () => {
+describe("the catalog", () => {
     it("says what every tracker needs, with exactly one secret each", () => {
         for (const tracker of ISSUE_TRACKERS) {
             const fields = ISSUE_TRACKER_FIELDS[tracker];
@@ -62,7 +62,7 @@ describe("statusTypeFromTracker", () => {
         expect(statusTypeFromName("Zzzz")).toBe("open");
     });
 
-    it("does not read a cancelled state as finished, which is a different column", () => {
+    it("does not read a canceled state as finished, which is a different column", () => {
         expect(statusTypeFromName("Won't do")).toBe("closed");
         expect(statusTypeFromName("Duplicate")).toBe("closed");
     });

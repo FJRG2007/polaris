@@ -127,7 +127,7 @@ describe("opening a screen", () => {
 });
 
 describe("marking entries seen from the app menu", () => {
-    it("is honoured even for an account that keeps its badges", async () => {
+    it("is honored even for an account that keeps its badges", async () => {
         clearOnVisit = false;
         marks = [
             { key: "dismissed.admin.update", mark: "new4567" },

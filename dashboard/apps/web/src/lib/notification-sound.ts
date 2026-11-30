@@ -9,7 +9,7 @@
  * silently missed by somebody who never opened this setting. The volume is the
  * other way round, kept on the account - see `notifications/sound-volume`.
  *
- * The tone is synthesised rather than shipped as an audio file: it is two short
+ * The tone is synthesized rather than shipped as an audio file: it is two short
  * notes, and generating them costs nothing to fetch and cannot arrive too late to
  * be heard.
  */

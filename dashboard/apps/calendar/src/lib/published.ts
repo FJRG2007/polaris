@@ -49,7 +49,7 @@ function forLink(
         if (mode !== "full" || todoClassification(item.todo) !== "PUBLIC") return null;
         return { ...item, todo: { ...item.todo, alarms: [], extra: [], extraComponents: [] } };
     }
-    // What the page leaves out - free time, cancelled events - the feed does too.
+    // What the page leaves out - free time, canceled events - the feed does too.
     const events = [item.master, ...item.overrides].filter((event): event is engine.CalendarEvent =>
         Boolean(event)
     );

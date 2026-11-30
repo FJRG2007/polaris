@@ -176,7 +176,7 @@ export function clientModsOf(raw: string | null | undefined): string[] {
  * Derived rather than stored: it is the instance's own secret over the install's
  * id, so there is nothing to keep, nothing to migrate, and a server removed takes
  * its link with it. Rotating the instance secret invalidates every pack link,
- * which is the behaviour anybody rotating that secret is asking for.
+ * which is the behavior anybody rotating that secret is asking for.
  */
 export function packToken(installedAppId: string): string {
     const secret = loadEnv().POLARIS_AUTH_SECRET || "";

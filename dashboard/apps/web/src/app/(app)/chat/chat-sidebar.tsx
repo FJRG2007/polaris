@@ -15,7 +15,7 @@
  * there is no other order a list of people has.
  *
  * A conversation with something unread is bold and carries a count. That is the
- * whole treatment: no colour, no dot as well as a number, and nothing that moves.
+ * whole treatment: no color, no dot as well as a number, and nothing that moves.
  *
  * A voice room lists who is in it. A count would not answer the question anybody
  * is asking, which is not "how many" but "is anyone I want to talk to in there".
@@ -1503,7 +1503,7 @@ function Row({
      * Whose conversation it is, for a direct message with one other person.
      *
      * The label of such a row IS somebody's name, so it wears what they chose:
-     * their plate behind the row and their colours across the letters. Absent on
+     * their plate behind the row and their colors across the letters. Absent on
      * a group, a channel or the link to what you saved - a plate belongs to a
      * person, and a room of four has no one person to take it from.
      */
@@ -1535,7 +1535,7 @@ function Row({
      *
      * Only on a row that is one person - a group of four has no one status to
      * show - and only while they are actually here, which the presence store
-     * already decides: a note under a grey dot is a line from a day that is
+     * already decides: a note under a gray dot is a line from a day that is
      * over. Truncated rather than wrapped, because the rail is narrow and a row
      * that grows to three lines pushes the conversation below it off the screen.
      */
@@ -2024,7 +2024,7 @@ function RowMenu({
             <ContextMenu onOpenChange={setPeeking}>
                 <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
                 <ContextMenuContent
-                    // On a phone it opens under the finger and centred on it,
+                    // On a phone it opens under the finger and centered on it,
                     // so the peek takes the screen's width (less a margin)
                     // whichever side of the screen the row was held on -
                     // beside the finger it only had the room to one side.

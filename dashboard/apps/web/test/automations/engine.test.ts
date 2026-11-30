@@ -242,7 +242,7 @@ describe("firings and modes", () => {
     });
 });
 
-describe("waits and cancelling", () => {
+describe("waits and canceling", () => {
     it("resumes a due wait from the rows alone", async () => {
         const seeded = await seed({
             steps: [{ node: wait("w") }, { node: say("a") }],

@@ -34,7 +34,7 @@ Two things met on that one visit only.
 job was `redirect()` to the reader's home (the first app their role opens, or
 their account page). That group draws every page inside its `loading.tsx`,
 which is a Suspense boundary - so by the time the page decided to leave, the
-frame had already gone out with a 200, and the redirect travelled inside the
+frame had already gone out with a 200, and the redirect traveled inside the
 stream instead of arriving as one. The browser carried it out while it was
 still hydrating.
 

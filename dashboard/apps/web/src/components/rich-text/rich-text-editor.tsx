@@ -795,7 +795,7 @@ interface PendingReference {
     readonly id: string;
 }
 
-/** The chips a paste produced that are still labelled with their own address. */
+/** The chips a paste produced that are still labeled with their own address. */
 function collectReferences(doc: { content?: unknown }): PendingReference[] {
     const found: PendingReference[] = [];
     const walk = (node: Record<string, unknown>) => {

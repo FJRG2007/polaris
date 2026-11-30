@@ -1,6 +1,6 @@
 "use client";
 
-/** The bookings made on one page: what is coming, what is past or cancelled. */
+/** The bookings made on one page: what is coming, what is past or canceled. */
 
 import Link from "next/link";
 import { useState } from "react";

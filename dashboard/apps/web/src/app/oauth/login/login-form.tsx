@@ -273,7 +273,7 @@ export function LoginForm({
     }
 
     /** Sign in with the device's passkey. The ceremony is the browser's; a
-     *  cancelled prompt just leaves the form as it was. With an account typed,
+     *  canceled prompt just leaves the form as it was. With an account typed,
      *  the prompt is narrowed to that account's passkeys so it goes straight to
      *  it - Windows Hello in the desktop app otherwise asks which one to use. */
     async function signInWithPasskey() {

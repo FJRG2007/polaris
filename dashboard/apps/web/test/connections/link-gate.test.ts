@@ -128,7 +128,7 @@ describe("offering a service nobody has been through yet", () => {
  * They are two switches because they answer two questions, and for the services
  * that arrive closed - Discord, Steam, Epic, Minecraft - the link is the entire
  * reason the operator connected the application: it is what lets a game server
- * recognise a player. A deployment that closed the door and thereby also took
+ * recognize a player. A deployment that closed the door and thereby also took
  * the linking away would have removed the feature in order to protect the
  * account, which is not the trade anybody asked for.
  *

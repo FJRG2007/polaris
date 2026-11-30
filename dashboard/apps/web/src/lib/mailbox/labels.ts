@@ -120,7 +120,7 @@ export async function applyLabel(
         return removed.count;
     }
 
-    // createMany with skipDuplicates rather than a loop: labelling a hundred
+    // createMany with skipDuplicates rather than a loop: labeling a hundred
     // selected messages is one statement, and applying a label that is already
     // on one of them is not an error.
     const added = await prisma.mailMessageLabel.createMany({

@@ -197,7 +197,7 @@ export async function openScreen(video: MediaTrackConstraints): Promise<MediaStr
     // Inside the desktop app, the app's screens and windows are offered in
     // Polaris's own picker first; the pick is handed over just before the
     // request below, which then shares exactly that. Closing it is the same
-    // answer as cancelling a browser's picker.
+    // answer as canceling a browser's picker.
     // The picker opens at once and fills itself in: listing what can be shared
     // takes the app most of a second on Windows. A capture device (a capture
     // card, a camera) picked there is opened as a camera and goes out as the
@@ -222,7 +222,7 @@ export async function openScreen(video: MediaTrackConstraints): Promise<MediaStr
                       video,
                       // Offered, never forced: the browser's picker has the box
                       // that says whether a tab's or the system's sound goes
-                      // with it. Raw, because echo cancelling a film against the
+                      // with it. Raw, because echo canceling a film against the
                       // call is what turns music into mush.
                       audio: {
                           echoCancellation: false,
@@ -240,7 +240,7 @@ export async function openScreen(video: MediaTrackConstraints): Promise<MediaStr
     try {
         return fitScreen(await ask(true));
     } catch (caught) {
-        // A refusal is the reader's own answer - cancelling the picker is what
+        // A refusal is the reader's own answer - canceling the picker is what
         // it usually is - and asking the same question twice over one press is
         // not something to do with it.
         if (isDenial(caught) || (caught as Error)?.name === "AbortError") throw caught;
@@ -398,7 +398,7 @@ export function stagesOf(room: {
     /** The sharer asked not to see their own stream: neither the local one nor
      *  the copy coming back from the server is drawn. */
     ownHidden?: boolean;
-    /** This browser's seat, which is how its own screen is recognised coming
+    /** This browser's seat, which is how its own screen is recognized coming
      *  back from the server. Not known for the first moment of a call. */
     participantId: string | null;
     screens: ReadonlyMap<string, MediaStream>;

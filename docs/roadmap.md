@@ -84,7 +84,7 @@ with limited UI for the same reason.
 
 What exists today:
 
-- The marketplace catalogue is a fixed set of apps defined in code
+- The marketplace catalog is a fixed set of apps defined in code
   (`dashboard/apps/web/src/lib/apps/catalog.ts`). There are no community apps
   yet.
 - Installable first-party apps (Game servers, Places, Calendar, CRM and others)
@@ -251,7 +251,7 @@ Source: [docs/game-servers-roadmap.md](game-servers-roadmap.md)
 Source: [docs/mail-roadmap.md](mail-roadmap.md)
 
 - **Done:** a local junk filter with per-mailbox learning; `.mbox` and `.eml`
-  import and export; forwarding as a filter action; folder colours; shared
+  import and export; forwarding as a filter action; folder colors; shared
   mailboxes handed out by an organization.
 - **Next, in order:** IMAP migration, message templates, webhooks with a
   delivery log, a contacts screen, and a standing forwarding address.
@@ -267,7 +267,7 @@ Source: [docs/office-roadmap.md](office-roadmap.md)
   Docs; Sheets on Univer with GenOffice's pivots, charts and `.xlsx` gateway;
   Diagrams; a structured Comparison document kind; Slides last. The file is the
   plan and the record of decisions; it does not mark which steps have landed.
-- **Not planned:** tldraw (its licence needs a paid commercial licence or a
+- **Not planned:** tldraw (its license needs a paid commercial license or a
   watermark); GenOffice's Electron shells and packaging. Desktop and mobile
   Office apps are out of scope for now. draw.io may come later as a second
   diagram kind.

@@ -39,7 +39,7 @@ export function stepAfter(failure: TvAttemptFailure): TvWaitStep | null {
     return null;
 }
 
-/** Polls and connects until the TV lets this computer in, it is cancelled, or time runs out. */
+/** Polls and connects until the TV lets this computer in, it is canceled, or time runs out. */
 export async function waitForTv<T>(options: TvWaitOptions<T>): Promise<TvWaitResult<T>> {
     const deadline = options.now() + options.timeoutMs;
     let step: TvWaitStep | null = null;

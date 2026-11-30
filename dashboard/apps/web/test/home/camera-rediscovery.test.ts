@@ -29,7 +29,7 @@ interface CameraRow {
 let cameras: CameraRow[] = [];
 /** Addresses at which a camera answers with a frame, keyed by camera id. */
 let answeringAt = new Map<string, string>();
-/** The neighbour table: IP -> MAC. */
+/** The neighbor table: IP -> MAC. */
 let neighbours = new Map<string, string>();
 
 const updates = vi.fn(async (args: { where: { id: string }; data: Partial<CameraRow> }) => {

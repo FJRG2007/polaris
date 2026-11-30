@@ -182,7 +182,7 @@ function statusFor(caught: unknown): Exclude<SourceStatus, "ok"> {
     return "error";
 }
 
-/** The longest a provider's own "retry after" is honoured for. */
+/** The longest a provider's own "retry after" is honored for. */
 const LONGEST_RETRY_AFTER_MINUTES = 6 * 60;
 
 /** When a failed source is tried again. */

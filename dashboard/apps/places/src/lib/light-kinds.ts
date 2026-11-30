@@ -1,6 +1,6 @@
 /**
  * What a light can be set to beyond on and off: how bright, how warm, what
- * colour.
+ * color.
  *
  * Pure and client-safe, like `air-kinds`: the devices screen, the overview card
  * and the service all read the same rules, so a slider is drawn only for a
@@ -24,7 +24,7 @@ const hue = z.number().finite().min(0).max(360);
  * Stored on the device row as one document, refreshed by every sync. A part is
  * present only when the light has it: `brightness` is null on a light that
  * only switches, `temperature` on one with a fixed white, `color` on one that
- * is not coloured. `level` is the brightness it last reported, in percent.
+ * is not colored. `level` is the brightness it last reported, in percent.
  */
 export const lightSettingsSchema = z.object({
     brightness: z.object({ level: percent.nullable() }).nullable(),
@@ -83,7 +83,7 @@ export function lightCommandIssue(
 }
 
 /** The settings once a command has landed: what the row shows the moment it is
- *  pressed. A colour and a white are one choice on the bulb, so picking one
+ *  pressed. A color and a white are one choice on the bulb, so picking one
  *  leaves the other unknown until the light says what it is showing. */
 export function applyLight(settings: LightSettings, command: LightCommand): LightSettings {
     switch (command.action) {
@@ -169,7 +169,7 @@ export function rgbToHs(
     };
 }
 
-/** Hue and saturation as CIE xy, the colour space Hue bridges take, through
+/** Hue and saturation as CIE xy, the color space Hue bridges take, through
  *  sRGB with gamma removed and the Wide RGB D65 matrix Philips documents. */
 export function hsToXy(hueDegrees: number, saturation: number): [number, number] {
     const linear = (channel: number) => {

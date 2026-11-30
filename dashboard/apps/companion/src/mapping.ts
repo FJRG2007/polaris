@@ -1,8 +1,8 @@
 /**
- * Polaris's deck catalogue, as Companion's actions, feedbacks, variables and
+ * Polaris's deck catalog, as Companion's actions, feedbacks, variables and
  * presets.
  *
- * The catalogue is the same one the Stream Deck plugin reads - already
+ * The catalog is the same one the Stream Deck plugin reads - already
  * filtered to what the signed-in account may use - so nothing here decides
  * what is allowed; it only reshapes each entry into the form Companion asks
  * for. Pure, so every shape is tested without a Companion.
@@ -11,7 +11,7 @@
  * - a `run`, `toggle` or `dial` entry is an action, its fields its options;
  *   a dial's level (1-100) is an option of its own, since a Companion button
  *   sets a level rather than turning to one;
- * - a `live` entry is a feedback that colours the button by the state Polaris
+ * - a `live` entry is a feedback that colors the button by the state Polaris
  *   sends, and a toggle also a yes/no feedback for "on";
  * - a `live` entry that needs nothing to be picked is also a variable, watched
  *   all the time, so `$(polaris:chat_unread)` works on any button;
@@ -66,7 +66,7 @@ type Field =
 /** Option values as Companion hands them back. */
 export type OptionValues = { [name: string]: unknown };
 
-/** The option a dial's level is set with, when the catalogue has none. */
+/** The option a dial's level is set with, when the catalog has none. */
 export const LEVEL_OPTION = "level";
 /** The feedback option that decides whether the value is drawn as text. */
 export const TEXT_OPTION = "_text";
@@ -192,7 +192,7 @@ export function deckOptions(
     return out;
 }
 
-/** Companion colours are 0xRRGGBB numbers. */
+/** Companion colors are 0xRRGGBB numbers. */
 export const COLORS = {
     white: 0xffffff,
     black: 0x000000,
@@ -201,14 +201,14 @@ export const COLORS = {
     warn: 0xb45309,
     bad: 0xb91c1c,
     off: 0x404040,
-    /** Polaris violet, the colour of its mark: where a call button rests. */
+    /** Polaris violet, the color of its mark: where a call button rests. */
     call: 0x7632ec,
     /** A hang-up button with no call to leave: dim red, still unmistakable. */
     hangup: 0x4a2328
 } as const;
 
 /**
- * The colour a call button rests on, like the Stream Deck's call tiles: violet
+ * The color a call button rests on, like the Stream Deck's call tiles: violet
  * for every call control, red for hanging up so it is never mistaken for the
  * others. Null for anything that is not a call control.
  */
@@ -218,8 +218,8 @@ export function restColor(deckId: string): number | null {
 }
 
 /**
- * The colour a toggle's "is on" feedback lights a button with: green, but for
- * the call's switches the colour their Stream Deck key turns - amber while
+ * The color a toggle's "is on" feedback lights a button with: green, but for
+ * the call's switches the color their Stream Deck key turns - amber while
  * nobody can hear you, red while the call is recorded - so a muted button
  * reads as a warning rather than as everything being fine.
  */
@@ -233,7 +233,7 @@ export function onStyle(entry: DeckAction): { bgcolor: number; color: number } {
     return { bgcolor: COLORS[ON_TONES[entry.id] ?? "ok"], color: COLORS.white };
 }
 
-/** How a button looks for a state: its colour from the tone, and - when the
+/** How a button looks for a state: its color from the tone, and - when the
  *  feedback is set to - the value or status line under the name. */
 export function stateStyle(
     label: string,
@@ -241,7 +241,7 @@ export function stateStyle(
     withText: boolean,
     deckId = ""
 ): { bgcolor: number; color: number; text?: string } {
-    // A call control at rest keeps its call colour rather than going grey.
+    // A call control at rest keeps its call color rather than going gray.
     const rest = restColor(deckId);
     if (!state) return { bgcolor: rest ?? COLORS.idle, color: COLORS.white };
     const resting = state.on === false || state.tone === "idle";
@@ -323,7 +323,7 @@ export function defaults(entry: DeckAction): Record<string, unknown> {
     return out;
 }
 
-/** The variables the catalogue gives: each standalone live entry's value. */
+/** The variables the catalog gives: each standalone live entry's value. */
 export function catalogueVariables(
     catalogue: readonly DeckAction[]
 ): { id: string; name: string }[] {
@@ -332,7 +332,7 @@ export function catalogueVariables(
         .map((entry) => ({ id: companionId(entry.id), name: entry.label }));
 }
 
-/** The variables that are always there, whatever the catalogue holds. */
+/** The variables that are always there, whatever the catalog holds. */
 export const FIXED_VARIABLES = [
     { id: "connection", name: "Connection to Polaris" },
     { id: "account", name: "Signed-in account" },

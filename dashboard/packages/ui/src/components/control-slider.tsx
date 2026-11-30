@@ -28,7 +28,7 @@ export interface ControlSliderProps extends ValueRange {
     valueText?: (value: number) => string;
     orientation?: "horizontal" | "vertical";
     /** `fill` grows from the start (brightness); `cursor` marks a point on a
-     *  track that is itself the scale (colour temperature). */
+     *  track that is itself the scale (color temperature). */
     mode?: "fill" | "cursor";
     /** A CSS background for the track, such as a warm-to-cold gradient. */
     track?: string;

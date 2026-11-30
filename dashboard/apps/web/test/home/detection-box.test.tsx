@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
  * The review-fix commit stopped placing the box against the tile it was
  * dropped into and started placing it against the picture inside that tile -
  * a 4:3 doorbell still in a 16:9 tile is letterboxed, and a box drawn as a
- * percentage of the whole tile lands over the grey bars rather than the
+ * percentage of the whole tile lands over the gray bars rather than the
  * person. These pin the two shapes doing that math correctly.
  */
 describe("DetectionBox", () => {

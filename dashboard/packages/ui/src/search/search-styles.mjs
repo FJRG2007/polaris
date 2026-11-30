@@ -26,7 +26,7 @@ const REM = /(-?\d*\.?\d+)rem\b/g;
  * A PostCSS plugin that makes the stylesheet work inside a shadow root on
  * somebody else's page: the tokens set on `:root` go on the host instead
  * (`:root.light` becomes `:host(.light)`), what `html` and `body` set (the face,
- * the colour, the line height) goes on the element marked `data-search-root`
+ * the color, the line height) goes on the element marked `data-search-root`
  * inside it - the host itself is reset with `all: initial`, so nothing the page
  * sets on it is inherited - and every `rem` becomes
  * pixels, since a rem is the page's own root size and a page is free to make it

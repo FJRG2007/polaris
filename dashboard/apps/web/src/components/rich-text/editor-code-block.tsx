@@ -4,17 +4,17 @@
  * A code block while it is being written.
  *
  * Two things were missing and they are the same thing. A fence typed into a note
- * had no way to say which language it was, so it was never coloured - and a
- * fence pasted with a language was coloured once it was read back and never
+ * had no way to say which language it was, so it was never colored - and a
+ * fence pasted with a language was colored once it was read back and never
  * while it was being written. So the block gets the chrome its read-only twin
- * has: the language, chosen from a list, and colour that follows what is typed.
+ * has: the language, chosen from a list, and color that follows what is typed.
  *
- * The colour is decorations rather than markup. The text in a code block belongs
+ * The color is decorations rather than markup. The text in a code block belongs
  * to the document - it is what gets saved, and what the caret moves through - so
  * nothing here may replace it. Highlight.js is asked for its HTML, that HTML is
  * walked for where each of its spans starts and stops, and those become inline
  * decorations over the text that is already there. The document is untouched; a
- * grammar that never loads costs nothing but grey.
+ * grammar that never loads costs nothing but gray.
  *
  * Grammars arrive late, the way they do everywhere else in Polaris: one chunk
  * per language, fetched when a block asks for it, and a redraw when it lands.
@@ -78,7 +78,7 @@ function decorationsFrom(html: string, base: number): Decoration[] {
 }
 
 /**
- * Every code block in the document, coloured with the grammars that are here.
+ * Every code block in the document, colored with the grammars that are here.
  *
  * The ones that are not are fetched, and `onLoad` is called when they land so
  * the caller can ask for this again. Asking twice for a grammar is free - the
@@ -109,7 +109,7 @@ function highlightDoc(doc: ProseNode, onLoad: () => void): DecorationSet {
 }
 
 /**
- * The colour, as a plugin.
+ * The color, as a plugin.
  *
  * Recomputed when the document changes, when a block's language changes, and
  * when a grammar arrives - and not otherwise, which is what keeps typing in a
@@ -127,7 +127,7 @@ function highlightPlugin(): Plugin {
             init: (_config, state: EditorState) => highlightDoc(state.doc, () => pending.redraw()),
             apply(transaction: Transaction, value: DecorationSet, _old, state) {
                 // The flag is the one a landed grammar sets: nothing in the
-                // document changed, and the colour still has to be worked out
+                // document changed, and the color still has to be worked out
                 // again. Everything else just moves what is already there, which
                 // is what keeps typing in a long note from re-reading every fence
                 // in it on every keystroke.
@@ -212,7 +212,7 @@ function CodeBlockShell({ node, updateAttributes, editor }: NodeViewProps) {
  * The block itself.
  *
  * StarterKit's, with the two things added: somewhere to choose the language, and
- * the colour that choice is for. The node and its attributes are unchanged, so
+ * the color that choice is for. The node and its attributes are unchanged, so
  * what is stored is the same fence it always was and a note written before this
  * existed opens exactly as it did.
  */

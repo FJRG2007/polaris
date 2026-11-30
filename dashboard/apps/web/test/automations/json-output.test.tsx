@@ -2,7 +2,7 @@
 
 /**
  * A step's input and output read as JSON does everywhere else in Polaris: with
- * the shared highlighter's colours, not as a grey block of plain text.
+ * the shared highlighter's colors, not as a gray block of plain text.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";

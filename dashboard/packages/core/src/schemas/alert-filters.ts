@@ -4,7 +4,7 @@
  *
  * Both only ever hold back the channels that reach somebody outside Polaris.
  * The bell is the record of what happened and is never filtered by either, and
- * an event the catalogue marks critical goes through a severity filter always
+ * an event the catalog marks critical goes through a severity filter always
  * and through quiet hours unless the account turned that off.
  */
 

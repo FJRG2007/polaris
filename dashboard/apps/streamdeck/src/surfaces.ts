@@ -1,5 +1,5 @@
 /**
- * The plugin's actions by their manifest id, and which part of the catalogue
+ * The plugin's actions by their manifest id, and which part of the catalog
  * each one offers. The general key and dial take everything of their kind; the
  * call, soundboard and Places actions take only their own, so their pickers are
  * short.
@@ -15,13 +15,13 @@ export const DIAL_UUID = `${PLUGIN_UUID}.dial`;
 export const TIMER_UUID = `${PLUGIN_UUID}.timer`;
 /** The Polaris folder key (`folder.ts`), which opens the bundled profile. */
 export const FOLDER_UUID = `${PLUGIN_UUID}.folder`;
-/** The same key and dial, offering only one part of the catalogue. */
+/** The same key and dial, offering only one part of the catalog. */
 export const CALL_UUID = `${PLUGIN_UUID}.call`;
 export const SOUND_UUID = `${PLUGIN_UUID}.sound`;
 export const PLACES_UUID = `${PLUGIN_UUID}.places`;
 export const PLACES_DIAL_UUID = `${PLUGIN_UUID}.places-dial`;
 
-/** Which catalogue entries an action of the plugin can be set to. The timer
+/** Which catalog entries an action of the plugin can be set to. The timer
  *  takes only Calendar's timers, for a timer kept in Polaris. */
 export type Surface = "key" | "dial" | "call" | "sound" | "places" | "places-dial" | "timer";
 
@@ -41,7 +41,7 @@ export function surfaceOf(manifestId: string): Surface | null {
     return SURFACES[manifestId] ?? null;
 }
 
-/** The catalogue entries a surface offers. */
+/** The catalog entries a surface offers. */
 export function offered(catalogue: readonly DeckAction[], surface: Surface): DeckAction[] {
     return catalogue.filter((entry) => {
         const dial = entry.kind === "dial";

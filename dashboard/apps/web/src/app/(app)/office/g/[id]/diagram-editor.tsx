@@ -16,7 +16,7 @@
  * see `lib/office/scene.ts`, which is where all of that reasoning lives.
  *
  * Loaded only in the browser. The canvas reaches for `window` as it
- * initialises, and a canvas rendered on a server is an error nobody can read.
+ * initializes, and a canvas rendered on a server is an error nobody can read.
  */
 
 import * as Y from "yjs";

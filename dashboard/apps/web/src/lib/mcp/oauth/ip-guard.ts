@@ -92,7 +92,7 @@ export async function grantAllowsIp(grant: GuardedGrant, ip: string | undefined)
  * Whether a call the account's network rules refused is let through by the
  * connection's exception.
  *
- * Honoured only while the account is an administrator's: those rules were
+ * Honored only while the account is an administrator's: those rules were
  * imposed by an administrator, and only an administrator may make an exception
  * to them - one set while the account was an administrator's stops counting the
  * moment it no longer is. `knownCountry` is the location the account check

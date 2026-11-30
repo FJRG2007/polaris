@@ -31,7 +31,7 @@ async function failure(
     caught: unknown,
     fallback: NamespaceKey<"deployServer">
 ): Promise<{ error: string }> {
-    console.error("polaris: a deploy behaviour action failed:", caught);
+    console.error("polaris: a deploy behavior action failed:", caught);
     return { error: await reply(fallback) };
 }
 

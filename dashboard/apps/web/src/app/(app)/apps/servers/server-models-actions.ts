@@ -2,7 +2,7 @@
 
 /**
  * The models on one of the deployment's servers, from its page: what it has,
- * the model server (Ollama) on it, and every catalogue model. Administrators
+ * the model server (Ollama) on it, and every catalog model. Administrators
  * only, like the rest of a server's page.
  */
 
@@ -20,7 +20,7 @@ export async function serverModelsAction(serverId: unknown): Promise<serverModel
     return serverModels.serverModelsView(parsed.data);
 }
 
-/** The newest model catalogue, for the rows. */
+/** The newest model catalog, for the rows. */
 export async function serverModelCatalogueAction(): Promise<core.ModelCatalogue> {
     await requirePermission("system.manage");
     return modelCatalogue();

@@ -127,7 +127,7 @@ export function transcriptionId(provider: string, model: string): string {
     return `${provider}/${model}`;
 }
 
-/** Every model a key is held for, grouped by provider in the catalogue's order. */
+/** Every model a key is held for, grouped by provider in the catalog's order. */
 export function transcriptionOptions(providers: {
     has(slug: string): boolean;
 }): TranscriptionOption[] {

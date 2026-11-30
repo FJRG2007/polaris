@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * What a task is, as a block of labelled rows at the top of the panel.
+ * What a task is, as a block of labeled rows at the top of the panel.
  *
  * The order is the one people read in: what state is it in, who has it, when is
  * it due, how urgent, how big, how long has it taken, what is it about. Anything
@@ -36,8 +36,8 @@ import {
 } from "lucide-react";
 
 /**
- * A labelled row. The icon column is what makes eight rows scannable rather
- * than a wall of grey labels.
+ * A labeled row. The icon column is what makes eight rows scannable rather
+ * than a wall of gray labels.
  *
  * On a phone the label goes above the value instead of beside it: a fixed
  * eight-rem column takes a third of the width there, and what is left cannot

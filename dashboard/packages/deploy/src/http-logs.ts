@@ -204,7 +204,7 @@ function fromJson(line: string): HttpLogEntry | null {
     // The origin's status first, since that is what the app actually answered - but
     // only when there was an origin. Traefik writes `OriginStatus: 0` for a request it
     // answered itself, and reading that as the status turns its 404 for an unrouted
-    // hostname into a line no jail and no chart can recognise.
+    // hostname into a line no jail and no chart can recognize.
     const origin = num(pick(obj, ["OriginStatus"]));
     const status =
         origin !== null && origin > 0

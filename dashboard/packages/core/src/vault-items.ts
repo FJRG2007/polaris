@@ -8,7 +8,7 @@
  * the model already leaves open, which is a custom field.
  *
  * So they are custom fields with agreed names. A Bitwarden client shows them as
- * fields, which is exactly what they are; Polaris recognises the names and draws
+ * fields, which is exactly what they are; Polaris recognizes the names and draws
  * them properly. Nothing is lost either way round, and an item exported from
  * here and opened somewhere else is still whole.
  *
@@ -191,7 +191,7 @@ export function couldBeMasterPassword(password: string): boolean {
  * that was supposed to survive that. Two secrets that are one secret protect
  * nothing twice.
  *
- * Equality is the case that matters, but only after normalising: `Hunter2!` and
+ * Equality is the case that matters, but only after normalizing: `Hunter2!` and
  * `hunter 2 !` are the same password with different typing, and a rule that
  * missed those would be a rule anybody can satisfy while changing nothing. So
  * both sides are lowercased and stripped to letters and digits before they are
@@ -286,7 +286,7 @@ export function writeRecoveryCodes(codes: readonly string[]): string {
 /**
  * Whether what is in the username box is an address.
  *
- * It nearly always is, which is the point: a field labelled "Username" holding
+ * It nearly always is, which is the point: a field labeled "Username" holding
  * `ada@example.com` invites somebody to wonder whether the site wanted something
  * else. Knowing which it is lets the screen say so instead.
  *

@@ -27,7 +27,7 @@ import { AGENT_SESSION_EVENTS, AGENT_SESSION_PLACES } from "../agent-sessions.js
 export const agentSessionPlaceSchema = z.enum(AGENT_SESSION_PLACES);
 export const agentSessionEventKindSchema = z.enum(AGENT_SESSION_EVENTS);
 
-/** The id of a catalogued tool, or `custom` for one the operator named. */
+/** The id of a cataloged tool, or `custom` for one the operator named. */
 export const agentCliIdSchema = z
     .string()
     .trim()

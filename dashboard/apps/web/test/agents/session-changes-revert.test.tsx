@@ -71,7 +71,7 @@ describe("SessionChanges accept and revert", () => {
         await waitFor(() => expect(state.lists).toBeGreaterThan(1));
     });
 
-    it("does nothing when the dialog is cancelled", async () => {
+    it("does nothing when the dialog is canceled", async () => {
         await openFile();
         fireEvent.click(screen.getByRole("button", { name: "Revert this file" }));
         const dialog = await screen.findByRole("dialog");

@@ -8,7 +8,7 @@
  * height the pictures and the controls needed - three of them only that one
  * fault seen from the microphone's side. Calling software that people use every
  * day settled on the same answer for this: the connection is one compact line
- * with a coloured signal, the detail is behind a press, and what is wrong with
+ * with a colored signal, the detail is behind a press, and what is wrong with
  * your microphone is marked on the microphone.
  *
  * So the notices are collected here, weighed by `call-notices`, and the most
@@ -235,7 +235,7 @@ export function useCallNotices(call: CallState): NoticeOrder<ShownNotice> {
     return arbitrateNotices(found);
 }
 
-/** How a notice of each weight is coloured. Status tokens only - see
+/** How a notice of each weight is colored. Status tokens only - see
  *  `test/design/status-tokens`. */
 const TONE: Readonly<Record<CallNotice["severity"], string>> = {
     // i18n-ignore: class names

@@ -54,7 +54,7 @@ const realLookup: Lookup = (host) =>
         ? Promise.reject(offlineError(host))
         : dnsLookup(host, { all: true, verbatim: true });
 
-/** Never dialled, by anybody. */
+/** Never dialed, by anybody. */
 const FORBIDDEN = new BlockList();
 FORBIDDEN.addSubnet("0.0.0.0", 8, "ipv4");
 FORBIDDEN.addSubnet("169.254.0.0", 16, "ipv4");
@@ -68,7 +68,7 @@ FORBIDDEN.addSubnet("ff00::", 8, "ipv6");
 // AWS's metadata service over IPv6.
 FORBIDDEN.addAddress("fd00:ec2::254", "ipv6");
 
-/** Dialled only by whoever runs the instance. */
+/** Dialed only by whoever runs the instance. */
 const INTERNAL = new BlockList();
 INTERNAL.addSubnet("127.0.0.0", 8, "ipv4");
 INTERNAL.addSubnet("10.0.0.0", 8, "ipv4");

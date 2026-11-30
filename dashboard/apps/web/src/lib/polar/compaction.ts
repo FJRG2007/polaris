@@ -4,12 +4,12 @@
  * Everything above the marker stays on screen and in the history; only what is
  * sent changes. Client-safe: no database, no provider.
  *
- * Modelled on Claude Code's `/compact [instructions]` and auto-compact
+ * Modeled on Claude Code's `/compact [instructions]` and auto-compact
  * (https://code.claude.com/docs/en/commands, /docs/en/context-window): the
  * summary takes the place of the history, optional instructions steer it, and
  * the automatic one fires as the context nears the model's window. From the
  * same tools' practice we keep the newest exchange verbatim on an automatic
- * compaction and send tool results cut short in the text being summarised.
+ * compaction and send tool results cut short in the text being summarized.
  */
 
 import { z } from "zod";
@@ -21,7 +21,7 @@ export const POLAR_SUMMARY_MAX = 20_000;
 export const POLAR_COMPACT_INSTRUCTIONS_MAX = 1000;
 /** Most messages before the marker an automatic compaction keeps verbatim. */
 export const POLAR_COMPACT_KEEP_MOST = 4;
-/** Longest tool result kept in the text that is summarised. */
+/** Longest tool result kept in the text that is summarized. */
 const TOOL_RESULT_CHARS = 500;
 /** Longest transcript one compaction reads, in characters. */
 export const POLAR_TRANSCRIPT_MAX = 400_000;
@@ -134,7 +134,7 @@ export function pathTo<T extends { id: string; parentId: string | null }>(
     return path;
 }
 
-/** The summary as the system prompt carries it: fenced, labelled as a record. */
+/** The summary as the system prompt carries it: fenced, labeled as a record. */
 export function fenceSummary(summary: string | null): string {
     if (!summary) return "";
     return [
@@ -222,7 +222,7 @@ export function transcriptLine(message: MessageLike, style: TranscriptStyle): st
 }
 
 /**
- * The text a compaction summarises: the previous summary, if any, then each
+ * The text a compaction summarizes: the previous summary, if any, then each
  * message, newest kept last. Cut from the front when it runs over, since the
  * previous summary already covers what came first.
  */
@@ -238,7 +238,7 @@ export function compactionTranscript(
     return previous ? `Summary so far:\n${previous}\n\nConversation since:\n${text}` : text;
 }
 
-/** The instructions the summariser runs under. */
+/** The instructions the summarizer runs under. */
 export function compactionSystem(instructions: string | null): string {
     const lines = [
         "You compact a conversation between a person and Polar, an assistant, so it can go on without the earlier messages.",
@@ -279,7 +279,7 @@ export function estimateTokens(text: string): number {
 /**
  * The model's window: the provider's own figure when its API reports one
  * (Anthropic `max_input_tokens`, Gemini `inputTokenLimit`), else the
- * catalogue's (models.dev `limit.context`), else null: no bar, never a guess.
+ * catalog's (models.dev `limit.context`), else null: no bar, never a guess.
  */
 export function contextWindowOf(sources: {
     provider?: number | null;
@@ -334,7 +334,7 @@ export function contextUsed(messages: readonly MessageLike[]): number {
 
 export type ContextLevel = "ok" | "warn" | "over";
 
-/** How full a window is, from 0, and how the bar colours it. */
+/** How full a window is, from 0, and how the bar colors it. */
 export function contextFill(
     used: number,
     window: number | null
@@ -346,7 +346,7 @@ export function contextFill(
 
 /**
  * The window assumed for auto-compact when neither the provider nor the
- * catalogue gives one (Automatic, a model the catalogue does not list): small
+ * catalog gives one (Automatic, a model the catalog does not list): small
  * enough to fit every model Polar offers tools to, so a long chat is
  * compacted before a provider refuses it rather than after. The context bar
  * still shows nothing for such a model; this is never shown as its size.

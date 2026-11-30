@@ -465,7 +465,7 @@ export async function announceDeployStarted(deploymentId: string): Promise<void>
 /**
  * Close an announced deploy out.
  *
- * GitHub has no cancelled state, so a stopped deploy lands on `error` with the
+ * GitHub has no canceled state, so a stopped deploy lands on `error` with the
  * reason in words: it did not succeed, and leaving it reading "in progress"
  * forever is the one outcome worth avoiding.
  */

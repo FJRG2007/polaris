@@ -90,7 +90,7 @@ Contributions to Polaris are welcome. Here is how you can contribute:
    `listing.json`, so Polaris's list counts it instead of listing it. Use it on
    every commit about one plugin; a change to the plugin system itself (the
    plugins page, the store, the host API) keeps the plain `plugins` scope. An
-   older `plugins` commit whose subject names a catalogued plugin ("Stream 100")
+   older `plugins` commit whose subject names a cataloged plugin ("Stream 100")
    is counted the same way.
 
 ## Working with a coding agent

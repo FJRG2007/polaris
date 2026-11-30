@@ -1,6 +1,6 @@
 ---
 id: VULN-0056
-title: Organisation administrators could open any member's sealed chats through quorum recovery
+title: Organization administrators could open any member's sealed chats through quorum recovery
 status: fixed
 severity: high
 cwe: CWE-639
@@ -20,24 +20,24 @@ fix_commit:
 Sealed chats promised that only a conversation's participants can read it. The
 quorum recovery built for "forgot the password and lost every device" broke
 that promise: each browser split its account key into shares sealed to the
-administrators of the account's first organisation (or the instance's
+administrators of the account's first organization (or the instance's
 administrators), and every room's history key was also sealed to an
-organisation recovery key (`ork:<id>`). Two of three custodians - one of one
-in an organisation with a single administrator - could rebuild a member's
-account key or open the history of every sealed room in the organisation.
+organization recovery key (`ork:<id>`). Two of three custodians - one of one
+in an organization with a single administrator - could rebuild a member's
+account key or open the history of every sealed room in the organization.
 
 ## Root cause / data flow
 `recovery-client.ts` and `account-key-client.ts` sealed shares of the account
 key to the custodians (`ChatRecoveryShare`); `mls-client.ts`
 (`sealToRecoveryKeys`) and `legacy-migration.ts` sealed each history key to
-the organisation recovery key (`ChatHistoryKey` with recipient `ork:`), whose
+the organization recovery key (`ChatHistoryKey` with recipient `ork:`), whose
 private half was itself split among the administrators
 (`ChatRecoveryKeyShare`). The request gate (`recovery-service.ts`) only
 required a recent password recovery, which an administrator can approve.
 
 ## Impact
 An administrator, alone or with one other, could read the sealed chats of
-anybody in the organisation without being a participant, and an attacker who
+anybody in the organization without being a participant, and an attacker who
 took over enough administrator accounts could do the same. End-to-end
 encryption was escrow in practice.
 
@@ -49,7 +49,7 @@ Escrow removed entirely:
   `put-history-keys` drops any `ork:` recipient, and browsers no longer split
   the key or seal to a recovery key.
 - Migration `20290120000000_chat_recovery_escrow_removed` deletes every share,
-  organisation recovery key, open request and `ork:` history key. Members'
+  organization recovery key, open request and `ork:` history key. Members'
   own envelopes are untouched.
 - Replacement: a personal recovery kit (chat-crypto `recovery-code`,
   `lib/chat/e2ee/recovery-kit-client.ts`). The account key is sealed under a

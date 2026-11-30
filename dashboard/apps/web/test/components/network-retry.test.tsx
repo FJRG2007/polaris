@@ -67,7 +67,7 @@ async function advance(ms: number) {
     });
 }
 
-describe("recognising a network failure", () => {
+describe("recognizing a network failure", () => {
     it("knows each browser's wording, and anything while the browser is offline", () => {
         for (const message of ["Failed to fetch", "network error", "Load failed", "NetworkError when attempting to fetch resource."]) {
             expect(retry.isNetworkError(new TypeError(message), true)).toBe(true);

@@ -1,8 +1,8 @@
 // Ported from thinking-orbs (github.com/Jakubantalik/Libraries.dev, MIT).
 // Morph: a dotted outline cycling circle -> triangle -> square -> circle -
 // the "shaping" state. Each shape is a continuous closed path
-// parameterised by arc length (top-centre start, clockwise). Every
-// frame the engine blends the two neighbouring paths, then lays the
+// parameterized by arc length (top-centre start, clockwise). Every
+// frame the engine blends the two neighboring paths, then lays the
 // dots EVENLY along the blended outline - spacing stays uniform at
 // every instant of the morph, holds and transitions alike. Plain
 // circle fills only: no canvas/SVG filters, fully cross-browser.

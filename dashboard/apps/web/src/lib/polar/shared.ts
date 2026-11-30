@@ -40,7 +40,7 @@ export const modelChoiceSchema = z.object({
     kind: z.enum(MODEL_KINDS).default("language"),
     /** Integration slug of the provider, `anthropic`, `google-ai`, `enigma`. */
     provider: z.string().trim().min(1).max(64),
-    /** The provider's own model id, as the catalogue lists it. */
+    /** The provider's own model id, as the catalog lists it. */
     model: z.string().trim().min(1).max(200),
     intelligence: z.enum(INTELLIGENCE_LEVELS).default("balanced"),
     payer: z.enum(PAYERS).nullable().default(null)
@@ -279,7 +279,7 @@ export function sendableTail<T extends { role: string }>(messages: readonly T[])
 }
 
 /**
- * The context as the model reads it: inside a fence, labelled as data. Text a
+ * The context as the model reads it: inside a fence, labeled as data. Text a
  * page shows can be written by anybody - a container name, a mail subject - so
  * it is never placed where the model would take it for an instruction.
  */
@@ -628,6 +628,7 @@ export const POLAR_CONTROL_COMMANDS = [
     "btw",
     "recap",
     "config",
+    "hooks",
     "help"
 ] as const;
 export type ControlCommand = (typeof POLAR_CONTROL_COMMANDS)[number];

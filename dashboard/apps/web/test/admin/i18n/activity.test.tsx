@@ -1,5 +1,5 @@
 /**
- * The audit trail's integrity line and the agent catalogue card, drawn in both
+ * The audit trail's integrity line and the agent catalog card, drawn in both
  * languages.
  *
  * The integrity line is one sentence put together from a count, an optional

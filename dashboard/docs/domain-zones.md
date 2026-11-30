@@ -99,7 +99,7 @@ A wildcard cannot replace the SRV record that keeps the port out of a Minecraft:
 address, because a wildcard may only be the leftmost label - `_minecraft._tcp.*.mc` is
 not one. So the SRV record was the last thing that still grew per server.
 
-A Java client puts the address it dialled into its handshake packet, before login and
+A Java client puts the address it dialed into its handshake packet, before login and
 in the clear, so a router reading that field can serve every world from one port.
 `mc-router` does that, watching a table Polaris writes (`lib/apps/minecraft/router-service`)
 in the same shape as the edge's own dynamic config - a file in a shared volume, no API

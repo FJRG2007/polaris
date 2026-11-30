@@ -5,7 +5,7 @@
  * address and the page is told nothing at all. The only signal is the cookie the
  * response sets for the ticket in the request - so a route that forgets it leaves
  * the bar in the corner saying "waiting for the server" for two minutes and then
- * apologising, for a file that arrived immediately.
+ * apologizing, for a file that arrived immediately.
  *
  * That is worse than the silence it replaced, which is why this is a rule over the
  * whole directory rather than a note in a review: the next route that serves a file

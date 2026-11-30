@@ -36,7 +36,7 @@ export const RUNNER_LIMITS = {
     frameBytes: 1024 * 1024,
     /** Largest prompt, in characters. */
     promptChars: 100_000,
-    /** Largest raw hook payload, in bytes once serialised. Same as the HTTP
+    /** Largest raw hook payload, in bytes once serialized. Same as the HTTP
      *  hook route's body limit. */
     hookBytes: 256 * 1024,
     /** Largest terminal chunk, in bytes before base64. */
@@ -255,7 +255,7 @@ export const runnerSessionEndedSchema = frame("session.ended", {
 });
 
 /** A vendor hook payload, exactly as the CLI handed it to its hook, relayed
- *  instead of posted over HTTP. The server normalises it the same way the
+ *  instead of posted over HTTP. The server normalizes it the same way the
  *  session's HTTP hook route does (`session-hooks.ts`). */
 export const runnerHookSchema = frame("hook", {
     sessionId: id,
@@ -265,7 +265,7 @@ export const runnerHookSchema = frame("hook", {
 });
 
 /** An event the runner observed itself, for a CLI without hooks: already in
- *  the normalised vocabulary of `agent-sessions.ts`. */
+ *  the normalized vocabulary of `agent-sessions.ts`. */
 export const runnerEventSchema = frame("event", {
     sessionId: id,
     kind: z.enum(AGENT_SESSION_EVENTS),
@@ -696,7 +696,7 @@ export const serverLocalConfigSchema = frame("local.config", {
 });
 
 /** One step on this computer's own models (`local-install`): install and
- *  start the runtime, remove it, pull a model (`sizeBytes` from the catalogue,
+ *  start the runtime, remove it, pull a model (`sizeBytes` from the catalog,
  *  for the disk check), stop a pull (`keep` leaves what arrived, so pulling
  *  again resumes: a pause), or delete a model. The runner answers through
  *  `capabilities.localJobs`. */
@@ -881,7 +881,7 @@ export function parseServerFrame(raw: string): ParsedFrame<ServerMessage> {
     return parseWith(serverMessageSchema, raw);
 }
 
-/** Serialise a server frame, validated, with the envelope filled in. Throws on
+/** Serialize a server frame, validated, with the envelope filled in. Throws on
  *  a frame this build would itself refuse, so a bug never reaches a runner. */
 export function encodeServerFrame(command: ServerCommand): string {
     return JSON.stringify(serverMessageSchema.parse({ v: RUNNER_PROTOCOL_VERSION, ...command }));

@@ -133,7 +133,7 @@ describe("unlock markers", () => {
         expect(marker).not.toContain(HASH);
     });
 
-    it("stops being honoured when it expires, whatever the cookie's own age says", () => {
+    it("stops being honored when it expires, whatever the cookie's own age says", () => {
         const marker = signUnlock("share", ID, grant, SECRET, T0);
         const end = T0 + UNLOCK_TTL_SECONDS * 1000;
         expect(verifyUnlock("share", ID, marker, grant, SECRET, end - 1)).toBe(true);
