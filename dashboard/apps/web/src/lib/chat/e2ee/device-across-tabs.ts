@@ -21,6 +21,7 @@
  */
 
 import type { MlsDevice, MlsDeviceStore } from "./mls-client";
+import { randomUuid } from "@polaris/core";
 
 const LOCK = "polaris-mls/device/";
 const GENERATION = "polaris-mls/generation/";
@@ -72,7 +73,7 @@ export async function deviceAcrossTabs(
     prepare?: (device: MlsDevice) => Promise<void>
 ): Promise<MlsDevice> {
     const key = GENERATION + device;
-    const token = environment.token ?? (() => crypto.randomUUID());
+    const token = environment.token ?? (() => randomUuid());
     let wrote = false;
     const tracked = noting(store, () => {
         wrote = true;

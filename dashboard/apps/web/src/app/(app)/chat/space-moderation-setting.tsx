@@ -31,6 +31,7 @@ import type { ChatChannelView } from "@/lib/chat/chat-service";
 import type { ServedPolicy } from "@/lib/chat/space-moderation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { loadSpaceModeration, publishSpaceModeration, useModerationContext } from "@/lib/chat/space-moderation-client";
+import { randomUuid } from "@polaris/core";
 
 /** A rule as the editor holds it: its list as one line per value. */
 interface DraftRule {
@@ -75,7 +76,7 @@ export function fromDraft(draft: DraftRule): { rule: rules.ModerationRule } | { 
     return parsed.success ? { rule: parsed.data } : { problem: "invalidRule" };
 }
 
-const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+const newId = () => randomUuid().replace(/-/g, "").slice(0, 16);
 
 export function SpaceModerationSetting({ channel }: { channel: ChatChannelView }) {
     const t = useTranslations("chat");

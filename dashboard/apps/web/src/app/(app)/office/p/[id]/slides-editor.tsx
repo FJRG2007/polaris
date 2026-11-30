@@ -90,6 +90,7 @@ import {
     Undo2
 } from "lucide-react";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
+import { randomUuid } from "@polaris/core";
 
 /** Every key the editor answers to, in the order a press is tried. */
 const KEYS = [
@@ -434,9 +435,9 @@ export function SlidesEditor({
         if (!slide || chosenBoxes.length === 0) return;
         const groups = new Map<string, string>();
         const copies = deck.stackOrder(chosenBoxes).map((box) => {
-            const copy = deck.copyOf(box, crypto.randomUUID());
+            const copy = deck.copyOf(box, randomUuid());
             if (!box.group) return copy;
-            if (!groups.has(box.group)) groups.set(box.group, crypto.randomUUID());
+            if (!groups.has(box.group)) groups.set(box.group, randomUuid());
             return { ...copy, group: groups.get(box.group)! };
         });
         edits.placeBoxes(doc, slide.id, copies);
@@ -628,13 +629,13 @@ export function SlidesEditor({
             return;
         }
         const boxes = event.clipboardData.getData(deck.CLIPBOARD_TYPE);
-        let pasted = boxes ? deck.readClipboard(boxes, () => crypto.randomUUID()) : [];
+        let pasted = boxes ? deck.readClipboard(boxes, () => randomUuid()) : [];
         if (pasted.length === 0) {
             // Plain words pasted onto a slide become a text box holding them,
             // as they do in every deck editor.
             const words = event.clipboardData.getData("text/plain").trim().slice(0, 20_000);
             if (!words) return;
-            pasted = [{ ...deck.newBox("text", crypto.randomUUID()), text: words }];
+            pasted = [{ ...deck.newBox("text", randomUuid()), text: words }];
         }
         event.preventDefault();
         // Pasted where its original still is, a box steps down and right until

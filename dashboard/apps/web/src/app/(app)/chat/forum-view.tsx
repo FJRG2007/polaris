@@ -51,6 +51,7 @@ import type { PickedFile } from "@/components/file-picker/picked-file";
 import { FilePickerDialog } from "@/components/file-picker/file-picker-dialog";
 import { listForumPostsAction, readForumAction, updateForumPostAction } from "./forum-actions";
 import type { ChatForumPostView, ChatForumView } from "@/lib/chat/forum";
+import { randomUuid } from "@polaris/core";
 
 interface Filter {
     readonly sort: core.ChatForumSort;
@@ -121,7 +122,7 @@ async function sendSealedPost(input: Parameters<typeof sendForumPost>[0]): Promi
         const id = await sealedChat.sendSealedMessage({
             channelId: input.channelId,
             body: input.body,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             title: input.title,
             forumTags: input.tagIds
         });

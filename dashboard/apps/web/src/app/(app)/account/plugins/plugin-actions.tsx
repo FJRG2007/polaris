@@ -27,6 +27,7 @@ import {
     type DeviceActionStep,
     type DeviceActionsView
 } from "@polaris/core/device-plugins";
+import { randomUuid } from "@polaris/core";
 
 type Words = ReturnType<typeof useTranslations>;
 type Step = DeviceActionStep;
@@ -122,7 +123,7 @@ export function argsFromText(text: string): string[] {
 }
 
 function newId(): string {
-    return globalThis.crypto.randomUUID().toLowerCase();
+    return randomUuid().toLowerCase();
 }
 
 /**

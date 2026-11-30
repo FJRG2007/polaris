@@ -33,6 +33,7 @@ import {
     type OutboxEvent,
     type OutboxSendResult
 } from "@/lib/chat/offline/outbox";
+import { randomUuid } from "@polaris/core";
 
 /** The words of an entry, as they are sealed while it waits. */
 type Words = Pick<OutboxEntry, "body" | "translation">;
@@ -189,7 +190,7 @@ export async function deliver(entry: Sendable): Promise<OutboxSendResult> {
             const id = await sealedChat.sendSealedMessage({
                 channelId: entry.channelId,
                 body: entry.body,
-                clientKey: entry.key ?? crypto.randomUUID(),
+                clientKey: entry.key ?? randomUuid(),
                 parentId: entry.parentId ?? null,
                 replyToId: entry.replyToId,
                 ...(entry.translation ? { translation: entry.translation } : {})

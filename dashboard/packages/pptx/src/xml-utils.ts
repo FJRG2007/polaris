@@ -3,6 +3,8 @@
  * Copyright 2026 Mainfunc, Inc.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
+
 /** XML escaping utilities (same as docx-engine's, used for patch generation). */
 
 /**
@@ -55,7 +57,7 @@ export function escapeXmlAttr(text: string): string {
 export function creationIdExtXml(): string {
   return (
     '<a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}">' +
-    `<a16:creationId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" id="{${globalThis.crypto.randomUUID().toUpperCase()}}"/>` +
+    `<a16:creationId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" id="{${randomUuid().toUpperCase()}}"/>` +
     '</a:ext>'
   )
 }

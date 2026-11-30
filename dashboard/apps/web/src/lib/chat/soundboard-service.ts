@@ -45,6 +45,7 @@ import {
     type ChatSpaceAccess
 } from "./access";
 import * as rules from "./soundboard";
+import { randomUuid } from "@polaris/core";
 
 /** One sound, as the screens draw it. */
 export interface SoundView {
@@ -421,7 +422,7 @@ export async function playSound(seat: MeetingSeat, ref: string): Promise<rules.S
 
     const message: rules.SoundPlayed = {
         ...played,
-        id: crypto.randomUUID(),
+        id: randomUuid(),
         from: seat.participantId,
         userId
     };

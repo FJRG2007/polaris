@@ -27,6 +27,7 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { Button, EmptyState, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { Bell, BellOff, Check, ChefHat, Clock, HandPlatter, Undo2 } from "lucide-react";
+import { randomUuid } from "@polaris/core";
 
 function minutesSince(iso: string, now: number): number {
     return Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
@@ -82,7 +83,7 @@ export function ExpoScreen() {
         setUndo(served ? lineIds : null);
         // Through the device's queue, like the kitchen's bumps: with the server away it waits here.
         queue
-            .submit([{ id: `serve:${served ? "out" : "back"}:${crypto.randomUUID()}`, kind: "serve", payload: { lineIds, served } }])
+            .submit([{ id: `serve:${served ? "out" : "back"}:${randomUuid()}`, kind: "serve", payload: { lineIds, served } }])
             .then((result) => {
                 if (result.refused.length > 0) {
                     setTickets(before);

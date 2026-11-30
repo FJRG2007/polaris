@@ -28,6 +28,7 @@ import type {
     PartStat,
     RecurrenceRule
 } from "./types";
+import { randomUuid } from "@polaris/core";
 
 type EventItem = Extract<CalendarItem, { component: "VEVENT" }>;
 
@@ -57,7 +58,7 @@ function bumped(before: CalendarEvent, after: CalendarEvent): CalendarEvent {
 }
 
 function newUid(): string {
-    return globalThis.crypto.randomUUID();
+    return randomUuid();
 }
 
 /** The part of a start that decides where every occurrence of a series sits

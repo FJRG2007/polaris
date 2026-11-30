@@ -58,6 +58,7 @@ import fileVoiceIcon from '../assets/file-voice.png'
 import fileDocumentIcon from '../assets/file-document.png'
 import fileGeneralIcon from '../assets/file-general.png'
 import { IconNewChat, IconSidebarCollapseLeft } from '../components/icons'
+import { randomUuid } from '@polaris/core/random-uuid'
 
 interface ToolActivity {
   name: string
@@ -821,7 +822,7 @@ export function AiPanel({
           resolve({ ok: false, error: tGlobal('aiErrStopped'), errKind: 'stopped' })
           return
         }
-        const requestId = crypto.randomUUID()
+        const requestId = randomUuid()
         let buf = ''
         let settled = false
         const finish = (r: LlmResult, cancelUpstream = false) => {

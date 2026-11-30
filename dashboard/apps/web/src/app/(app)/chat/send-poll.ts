@@ -8,6 +8,7 @@
 import * as core from "@polaris/core";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 import * as actions from "./actions";
+import { randomUuid } from "@polaris/core";
 
 export async function sendPoll(input: core.ChatPollCreateInput, notSent: string): Promise<{ id?: string; error?: string }> {
     if (!(await sealedChat.sealsSendsIn(input.channelId))) return actions.createPollAction(input);
@@ -18,7 +19,7 @@ export async function sendPoll(input: core.ChatPollCreateInput, notSent: string)
         const id = await sealedChat.sendSealedMessage({
             channelId,
             body: question,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             parentId: parsed.data.parentId ?? null,
             replyToId: parsed.data.replyToId ?? null,
             poll: { options },

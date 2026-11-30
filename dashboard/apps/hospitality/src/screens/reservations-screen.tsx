@@ -19,6 +19,7 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Hourglass, Phone, Plus, UserX, Users, X } from "lucide-react";
 import { Badge, Button, DateInput, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 type View = rules.ReservationView;
 
@@ -231,7 +232,7 @@ export function ReservationsScreen() {
                         setSeating(null);
                         patch(party.id, { status: "seated", tableId, seatedAt: new Date().toISOString() });
                         setData((d) => d && { ...d, busy: [...d.busy, tableId] });
-                        unwrap(() => stand.seatReservationAction({ id: party.id, tableId, orderId: crypto.randomUUID() }), t("errors.saveFailed"))
+                        unwrap(() => stand.seatReservationAction({ id: party.id, tableId, orderId: randomUuid() }), t("errors.saveFailed"))
                             .then(() => toast.show({ title: t("reservations.seated", { name: party.name, table: tableName(tableId) ?? "" }) }))
                             .catch((caught: Error) => {
                                 setData(before);
@@ -258,7 +259,7 @@ function PartyDialog(props: {
 }) {
     const t = useHospitalityT();
     const p = props.party;
-    const [id] = useState(() => p?.id ?? crypto.randomUUID());
+    const [id] = useState(() => p?.id ?? randomUuid());
     const [name, setName] = useState(p?.name ?? "");
     const [phone, setPhone] = useState(p?.phone ?? "");
     const [size, setSize] = useState(p ? String(p.partySize) : "");

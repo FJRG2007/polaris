@@ -8,6 +8,7 @@ import { sendFile, type Sent } from "@/components/transfers/move-file";
 import { viewOnceText, type ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { withoutFiles, type SendOutcome, type SendProgress, type SendTrack } from "./outgoing";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
+import { randomUuid } from "@polaris/core";
 
 /** Take a staged file back off the storage, for a send that failed after some of
  *  its files had already gone up. Best effort: the sweep is behind it. */
@@ -320,7 +321,7 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
             await sealedChat.scheduleSealedMessage({
                 channelId,
                 body,
-                clientKey: crypto.randomUUID(),
+                clientKey: randomUuid(),
                 parentId: fields.parentId ?? null,
                 replyToId: fields.replyToId ?? null,
                 files: refs,
@@ -331,7 +332,7 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
         const id = await sealedChat.sendSealedMessage({
             channelId,
             body,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             parentId: fields.parentId ?? null,
             replyToId: fields.replyToId ?? null,
             ...(message.translation ? { translation: message.translation } : {}),

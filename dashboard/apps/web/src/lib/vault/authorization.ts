@@ -33,6 +33,7 @@ import {
     newUserCode,
     type PendingAuthorization
 } from "@/lib/vault/authorization-code";
+import { randomUuid } from "@polaris/core";
 
 // What a code IS lives in `authorization-code`, which has no database import -
 // the screen that approves one is a client component, and anything it imports is
@@ -114,7 +115,7 @@ export async function openVaultAuthorization(
     // Two secrets, two jobs: the long one is the extension's proof that the
     // approval is its own, the short one is what a person reads and types.
     const deviceCode =
-        crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+        randomUuid().replace(/-/g, "") + randomUuid().replace(/-/g, "");
 
     // A collision on the short code is a taken row, not a failure: try again with
     // a fresh one rather than handing back a code somebody else is waiting on.

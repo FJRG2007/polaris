@@ -12,8 +12,9 @@ import { useHospitalityT } from "./i18n";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { Button, Checkbox, Input, cn } from "@polaris/ui";
 import { MAX_GROUPS, MAX_OPTIONS, MAX_PICKS, type DraftCheck, type GroupDraft, type OptionDraft } from "../model/modifier-draft";
+import { randomUuid } from "@polaris/core";
 
-const newId = () => crypto.randomUUID();
+const newId = () => randomUuid();
 
 export function ModifierEditor(props: { value: readonly GroupDraft[]; check: DraftCheck; onChange: (next: GroupDraft[]) => void }) {
     const t = useHospitalityT();

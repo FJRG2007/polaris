@@ -23,6 +23,7 @@ import { printReceiptAction, printRefundAction, readPaidChecksAction, refundActi
 import { sendOrQueue, type OfflineQueue } from "./offline";
 import { ReceiptQrButton } from "./receipt-qr";
 import { methodLabel, type Tender } from "../model/tenders";
+import { randomUuid } from "@polaris/core";
 
 export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void; queue: OfflineQueue; tenders?: readonly Tender[] }) {
     const t = useHospitalityT();
@@ -152,7 +153,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                     manager={props.manager}
                     onClose={() => setReopening(null)}
                     run={(reason, pin) =>
-                        sendOrQueue(props.queue, { id: reopening.id, kind: "reopen", payload: { orderId: reopening.id, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
+                        sendOrQueue(props.queue, { id: reopening.id, kind: "reopen", payload: { orderId: reopening.id, newOrderId: randomUuid(), reason } }, pin, reopenOrderAction).then((how) => {
                             if (how === "queued") return awaiting(reopening.id);
                             toast.show({ title: t("refund.reopened") });
                             changed();
@@ -279,7 +280,7 @@ function RefundDialog(props: {
                 if (!w || amount === null) return Promise.reject(new Error(t("refund.tooMuch")));
                 const lineIds = byItem ? [...chosen] : [];
                 const rollback = props.onOptimistic(w, amount, lineIds, tip);
-                const id = crypto.randomUUID();
+                const id = randomUuid();
                 const payload = { id, orderId: props.check.id, method: w.method, accountId: w.accountId, amount, tip, lineIds, reason };
                 const slip: { printed: PrintOutcome | null } = { printed: null };
                 const send = (p: Record<string, unknown>) => refundAction(p).then((answer) => ((slip.printed = answer.ok ? answer.printed : null), answer));

@@ -44,6 +44,7 @@
 import { MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
 import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
 import * as content from "@polaris/chat-crypto/message-content";
+import { randomUuid } from "@polaris/core";
 
 /** The hybrid ML-KEM-768 + X25519 suite (polaris_core::mls). */
 export const MLS_SUITE = 0x004f;
@@ -733,7 +734,7 @@ export class MlsDevice {
             forum?: { tagIds: readonly string[] };
         } = {}
     ): Promise<string> {
-        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? crypto.randomUUID());
+        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? randomUuid());
         const answer = await this.send({
             op: "send-sealed",
             channelId,
@@ -761,7 +762,7 @@ export class MlsDevice {
         plaintext: Uint8Array | PromiseLike<Uint8Array>,
         options: { clientKey?: string; parentId?: string | null; replyToId?: string | null; uploads?: readonly string[]; sendAt: string }
     ): Promise<string> {
-        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? crypto.randomUUID());
+        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? randomUuid());
         const answer = await this.send({
             op: "schedule-sealed",
             channelId,
@@ -852,7 +853,7 @@ export class MlsDevice {
         const key = await this.historyKey(channelId, epoch);
         // Never voted in the clear instead: the caller shows the vote as not counted.
         if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
-        const ballotId = crypto.randomUUID();
+        const ballotId = randomUuid();
         const binding = { conversationId: channelId, epoch, pollId, ballotId, voter };
         const sealed = await content.sealBallot(key, binding, content.encodeBallot(picks));
         return { ballotId, epoch: epoch.toString(), sealed: toText(sealed) };
@@ -871,7 +872,7 @@ export class MlsDevice {
         const key = await this.historyKey(channelId, epoch);
         // Never reacted in the clear instead: the caller shows the reaction as not taken.
         if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
-        const setId = crypto.randomUUID();
+        const setId = randomUuid();
         const binding = { conversationId: channelId, epoch, messageId, setId, reactor };
         const sealed = await content.sealReactions(key, binding, content.encodeReactions(emoji));
         return { setId, epoch: epoch.toString(), sealed: toText(sealed) };

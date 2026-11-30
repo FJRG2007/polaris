@@ -29,6 +29,7 @@ import {
     POLAR_ATTACHMENT_TYPES,
     polarAttachmentId
 } from "@/lib/polar/shared";
+import { randomUuid } from "@polaris/core";
 
 /** Under POLARIS_DATA_DIR, when the file stays on this server. */
 const LOCAL_FOLDER = "polar";
@@ -64,7 +65,7 @@ export async function storePolarAttachment(input: {
 }): Promise<PolarAttachmentView> {
     const name = safeName(input.name) || "file";
     const folder = `${ROOT}/${input.userId}`;
-    const path = `${folder}/${crypto.randomUUID()}${extname(name)}`;
+    const path = `${folder}/${randomUuid()}${extname(name)}`;
     const placed = await streamFile({
         target: await chatTarget(),
         localFolder: LOCAL_FOLDER,

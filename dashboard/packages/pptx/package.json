@@ -38,6 +38,7 @@
         "test": "vitest run --passWithNoTests"
     },
     "dependencies": {
+        "@polaris/core": "*",
         "fast-xml-parser": "5.11.2",
         "jszip": "3.10.2"
     }

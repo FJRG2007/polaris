@@ -37,6 +37,7 @@ import {
     renameSpaceEmojiAction,
     uploadSpaceEmojiAction
 } from "@/app/(app)/chat/emoji-actions";
+import { randomUuid } from "@polaris/core";
 
 /** One file chosen for upload and not in the list yet. */
 interface Staged {
@@ -196,7 +197,7 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
                       ? t("errors.emojiNameTaken")
                       : null);
             names.add(key);
-            return { key: crypto.randomUUID(), file, preview, name, error, sending: false };
+            return { key: randomUuid(), file, preview, name, error, sending: false };
         });
         setStaged((current) => [...current, ...items]);
         void (async () => {

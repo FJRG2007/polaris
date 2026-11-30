@@ -31,6 +31,7 @@ import {
 } from "@polaris/ui";
 import { useEffect, useId, useState } from "react";
 import { ArrowDown, ArrowUp, Play, Plus, Square, Trash2, X } from "lucide-react";
+import { randomUuid } from "@polaris/core";
 
 const CLASS_EFFECTS: readonly [motion.EffectClass, readonly motion.EffectKind[]][] = [
     ["entrance", motion.ENTRANCES],
@@ -93,9 +94,9 @@ export function MotionPanel({
             ...animations,
             ...targets.slice(0, room).map((target, at) =>
                 at === 0
-                    ? motion.newAnimation(crypto.randomUUID(), target)
+                    ? motion.newAnimation(randomUuid(), target)
                     : {
-                          ...motion.newAnimation(crypto.randomUUID(), target),
+                          ...motion.newAnimation(randomUuid(), target),
                           trigger: "withPrev" as const
                       }
             )

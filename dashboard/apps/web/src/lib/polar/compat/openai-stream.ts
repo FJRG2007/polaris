@@ -18,6 +18,7 @@
 
 import { openaiErrorBody, type CompatError } from "@/lib/polar/compat/errors";
 import type { FinishReason, LanguageModelUsage, TextStreamPart, ToolSet } from "ai";
+import { randomUuid } from "@polaris/core";
 
 export type Chunk = Record<string, unknown>;
 
@@ -69,7 +70,7 @@ export class ChatStreamWriter {
     private finished = false;
 
     constructor(private readonly options: ChatStreamOptions) {
-        this.id = options.id ?? `chatcmpl-${crypto.randomUUID().replaceAll("-", "")}`;
+        this.id = options.id ?? `chatcmpl-${randomUuid().replaceAll("-", "")}`;
         this.created = options.created ?? Math.floor(Date.now() / 1000);
     }
 

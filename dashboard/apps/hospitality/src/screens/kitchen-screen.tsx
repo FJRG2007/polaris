@@ -38,6 +38,7 @@ import { LoadFailed } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { byCourse, courseKey } from "../model/courses";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 function minutesSince(iso: string, now: number): number {
     return Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
@@ -101,7 +102,7 @@ export function KitchenScreen() {
         setUndo(ready ? lineIds : null);
         // Through the device's queue: with the server away the mark waits here and goes out once it is back.
         queue
-            .submit([{ id: `mark:${ready ? "ready" : "back"}:${crypto.randomUUID()}`, kind: "mark", payload: { lineIds, ready } }])
+            .submit([{ id: `mark:${ready ? "ready" : "back"}:${randomUuid()}`, kind: "mark", payload: { lineIds, ready } }])
             .then((result) => {
                 if (result.refused.length > 0) {
                     setTickets(before);

@@ -14,6 +14,7 @@ import { useHospitalityT } from "./i18n";
 import { Archive, Plus, RotateCcw } from "lucide-react";
 import { Button, Input, Switch, cn } from "@polaris/ui";
 import { MAX_TENDERS, TENDER_PRESETS, nameTaken, type Tender } from "../model/tenders";
+import { randomUuid } from "@polaris/core";
 
 type Rule = "inDrawer" | "change" | "refundSameWay";
 
@@ -24,7 +25,7 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
     const full = all.length >= MAX_TENDERS;
     const canAdd = draft.trim() !== "" && !full && !nameTaken(all, draft);
     const add = (tender: Omit<Tender, "id" | "archived">) => {
-        props.onChange([...all, { id: crypto.randomUUID(), archived: false, ...tender, name: tender.name.trim() }]);
+        props.onChange([...all, { id: randomUuid(), archived: false, ...tender, name: tender.name.trim() }]);
     };
     const addTyped = () => {
         if (!canAdd) return;

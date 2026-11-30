@@ -13,6 +13,8 @@
  * ordering rules are tested without a browser or a server.
  */
 
+import { randomUuid } from "@polaris/core";
+
 export interface QueuedEntry {
     readonly key: string;
     readonly createdAt: string;
@@ -89,12 +91,7 @@ export async function drainQueue<E extends QueuedEntry>(
     }
 }
 
-/** A version 4 UUID. `crypto.randomUUID` exists only on a secure origin, and
- *  Polaris is often reached over plain HTTP on a home network. */
+/** A version 4 UUID, on a plain-http page too. */
 export function newClientKey(): string {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    return randomUuid();
 }

@@ -52,6 +52,7 @@ import {
     getGoogleOAuthClient,
     googleAccessToken
 } from "@/lib/google-calendar/service";
+import { randomUuid } from "@polaris/core";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3";
@@ -512,7 +513,7 @@ export async function saveToGoogle(
         }
     }
     if (!copyId) {
-        const boundary = `polaris${crypto.randomUUID().replace(/-/g, "")}`;
+        const boundary = `polaris${randomUuid().replace(/-/g, "")}`;
         const url = new URL(`${DRIVE_UPLOAD}/files`);
         url.searchParams.set("uploadType", "multipart");
         url.searchParams.set("fields", "id");

@@ -28,6 +28,7 @@ import {
     Switch,
     isDirty
 } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 const ALL = "__all";
 
@@ -41,7 +42,7 @@ export interface WidgetChoices {
 
 export function blankWidget(object: CrmObject): model.Widget {
     return {
-        id: crypto.randomUUID(),
+        id: randomUuid(),
         title: "",
         object,
         chart: "number",

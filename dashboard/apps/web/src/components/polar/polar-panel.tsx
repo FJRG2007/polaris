@@ -250,6 +250,7 @@ import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
+import { randomUuid } from "@polaris/core";
 
 // ---------------------------------------------------------------------------
 // Page context
@@ -689,7 +690,7 @@ const EFFORT_KEY = "polar.effort.models";
 const TOGGLE_LEVELS: readonly Intelligence[] = ["fast", "deep"];
 
 function newId(): string {
-    return crypto.randomUUID();
+    return randomUuid();
 }
 
 /** A message's words alone, without the views it drew: what is read aloud. */

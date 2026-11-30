@@ -23,6 +23,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEven
 import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
 import { FOOTPRINT_GAP, clip, collisions, fitLabel, freeSpot, planLayout, spreadTables, type LabelRow } from "../model/floor-layout";
 import { Armchair, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { randomUuid } from "@polaris/core";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
     // One hue per step of the service, opaque so it stays clean on both themes:
@@ -526,7 +527,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                     className={TOUCH}
                     variant="outline"
                     onClick={() => {
-                        const key = crypto.randomUUID();
+                        const key = randomUuid();
                         setTables((all) => {
                             const fresh: Draft = { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 };
                             return [...all, { ...fresh, ...freeSpot(fresh, all) }];

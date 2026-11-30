@@ -44,6 +44,7 @@ import {
     startRolloutAction,
     type Result
 } from "./actions";
+import { randomUuid } from "@polaris/core";
 
 type T = NamespaceTranslator<"agentRollouts">;
 
@@ -931,7 +932,7 @@ function QueueDialog({
     const t = useTranslations("agentRollouts");
     const tc = useTranslations("common");
     // Minted once per dialog, so a submit that is sent twice is still one command.
-    const [id] = useState(() => crypto.randomUUID());
+    const [id] = useState(() => randomUuid());
     const kinds = queue.COMMAND_KINDS.filter(
         (kind) =>
             (kind !== "agent.update" || server.version !== null) &&

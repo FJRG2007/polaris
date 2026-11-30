@@ -25,6 +25,7 @@ import { NATIVE_ENGINE } from "@/lib/polar/native/engine-choice";
 import { GENERAL_SCOPE, getPlatformAgentDefaults, scopeOf, withTierGate } from "./agent-defaults-service";
 import { clearSessionWaiting, noticeSessionEnded, noticeSessionWaiting } from "./agent-notices";
 import * as subagents from "./session-subagents";
+import { randomUuid } from "@polaris/core";
 
 /**
  * A failure whose message is meant for whoever is reading the screen.
@@ -514,7 +515,7 @@ export async function createSession(
     input: SessionCreateInput
 ): Promise<{ session: SessionView; token: string }> {
     const token = generateToken();
-    const id = input.id ?? crypto.randomUUID();
+    const id = input.id ?? randomUuid();
     const record = await prisma.agentSession.create({
         data: {
             id,

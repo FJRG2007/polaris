@@ -34,6 +34,7 @@ import {
     type ChatActor,
     type ChatErrorText
 } from "./access";
+import { randomUuid } from "@polaris/core";
 
 /** Where the files go inside whichever storage chat writes to. */
 export const EMOJI_ROOT = "polaris/chat-emoji";
@@ -227,7 +228,7 @@ export async function uploadSpaceEmoji(
     if (!inspected.ok) throw new ChatRuleError(FILE_REFUSAL[inspected.problem]);
 
     const folder = `${EMOJI_ROOT}/${spaceId}`;
-    const path = `${folder}/${crypto.randomUUID()}${EXTENSION[inspected.mime]}`;
+    const path = `${folder}/${randomUuid()}${EXTENSION[inspected.mime]}`;
     let connectionId: string | null;
     try {
         const placed = await placeFile({
