@@ -2,7 +2,7 @@
  * What the kitchen and the pass read at a glance besides the tickets: how many
  * of each dish are being made right now (Numier's "platos en preparación"),
  * how long the station has been taking, and which tickets are running behind
- * what their dishes usually take (Agora's prioritising by preparation time).
+ * what their dishes usually take (Agora's prioritizing by preparation time).
  *
  * Prep time is the time from a line being sent to its bump. The usual time of
  * a dish is the median of its recent bumps, not the mean, so one ticket bumped
