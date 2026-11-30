@@ -35,6 +35,7 @@ import type { TwoFactorMethodStatus } from "@/lib/two-factor-delivery";
 import { Feedback, SettingCard, type SettingLock } from "./setting-card";
 import { LockdownCard } from "./lockdown-card";
 import { ChatRecoveryCard } from "./chat-recovery-card";
+import { KeyRotationCard } from "./key-rotation-card";
 import { SessionBindingCard } from "./session-binding-card";
 import type { AccountStanding } from "@/lib/account-lifecycle";
 import { setNewDeviceGraceAction, updateSessionLimitsAction } from "./actions";
@@ -456,6 +457,7 @@ export function SecurityView({
             {/* Last, because it is the end of the page: the emergency switch and
                 the two ways out, with nothing under them. */}
             {signIn ? <ChatRecoveryCard /> : null}
+            {signIn ? <KeyRotationCard /> : null}
 
             {signIn ? <LockdownCard standing={standing} lock={lock} /> : null}
 

@@ -281,7 +281,8 @@
             },
             "next": "Next, change your password, and if it was saved on that device, the passwords in your vault.",
             "changePassword": "Change password",
-            "close": "Close"
+            "close": "Close",
+            "rotateKeys": "Rotate my keys"
         }
     },
     "stepUp": {
@@ -710,5 +711,33 @@
         "kitCreated": "Created: {date}",
         "kitInstructions": "Keep this page somewhere safe. On a new device, sign in, open Account > Security and enter this code to get your encrypted chats back. Anyone with this code and your sign-in can read them.",
         "qrLabel": "Recovery code as a QR code"
+    },
+    "keyRotation": {
+        "title": "Encryption keys",
+        "description": "Your encrypted chats and Drive are locked with a key only your devices hold. Replace it if a device that had it is lost or used by somebody else. Your history stays readable.",
+        "recommended": "A lost or compromised device was reported. Replace your key now so it cannot read anything new.",
+        "statusRecommended": "Recommended",
+        "rotate": "Rotate my keys",
+        "dialogTitle": "Rotate your encryption keys",
+        "dialogIntro": "A new key is made on this device. Everything sent or saved from now on is sealed to it, and a device that only has the old key cannot read it. Your past chats and files stay readable here.",
+        "dialogOthers": "Your other devices will ask to be unlocked again with your password, a passkey, a QR code from this device or your recovery kit.",
+        "password": "Your password",
+        "passwordHint": "Needed so your password keeps opening your new key.",
+        "confirm": "Rotate keys",
+        "cancel": "Cancel",
+        "close": "Close",
+        "working": "Rotating...",
+        "done": "Done. Your account is on a new key.",
+        "newKit": "Your old recovery kit only opens the old key. Create a new one now.",
+        "createKit": "Create a new recovery kit",
+        "errors": {
+            "no-key": "This device does not have your current key. Rotate from a device that opens your encrypted chats.",
+            "password-needed": "Enter your password to continue.",
+            "wrong-password": "That password is not right.",
+            "drive-locked": "Your encrypted Drive could not be opened on this device, so its key cannot move with the new one. Try again from a device where Drive opens.",
+            "busy": "Too many tries. Wait a few minutes and try again.",
+            "step-up": "Confirm it is you first, then try again.",
+            "failed": "The rotation did not finish. Try again; it continues where it stopped and your current key keeps working meanwhile."
+        }
     }
 }

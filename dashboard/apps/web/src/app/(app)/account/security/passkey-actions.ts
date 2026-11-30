@@ -12,6 +12,7 @@
  * was otherwise enough to attach a permanent way in.
  */
 
+import { stepUpRefusal } from "@/lib/step-up-gate";
 import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
 import { requireUser } from "@/lib/session";
@@ -62,10 +63,12 @@ export async function notePasskeyAddedAction(): Promise<void> {
     await announceNewPasskey(user.id);
 }
 
-export async function removePasskeyAction(passkeyId: unknown): Promise<{ error?: string }> {
+export async function removePasskeyAction(passkeyId: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     if (typeof passkeyId !== "string")
         return { error: (await getTranslations("accountSecurity"))("errors.unknownPasskey") };
     // Scoped to the owner, so an id from somewhere else deletes nothing.

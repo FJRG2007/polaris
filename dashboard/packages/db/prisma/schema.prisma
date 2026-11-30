@@ -443,7 +443,10 @@ model User {
     mobileVoipTokens    MobileVoipToken[]
     chatAccountKey      ChatAccountKey?
     chatAccountKeyLocks ChatAccountKeyLock[]
+    chatAccountKeyGenerations ChatAccountKeyGeneration[]
+    chatAccountKeyRotation ChatAccountKeyRotation?
     driveE2eeAccount    DriveE2eeAccount?
+    driveE2eeKeyGenerations DriveE2eeKeyGeneration[]
     driveE2eeItems      DriveE2eeItem[]
     driveE2eeGrants     DriveE2eeGrant[]
     driveE2eeNodes      DriveE2eeNode[]
@@ -19456,8 +19459,56 @@ model ChatAccountKey {
     signPublicKey Bytes
     // X-Wing (X25519 + ML-KEM-768), 1216 bytes.
     hpkePublicKey Bytes
+    // Set by "Lost or compromised device": the owner's next visit to Security offers a rotation.
+    rotateRequestedAt DateTime?
     createdAt     DateTime @default(now())
     updatedAt     DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// An account key generation that was replaced (VULN-0058, the Keybase
+// per-user-key model): its public halves, the generation itself sealed under
+// the one after it (lock kind "generation"), and its signature over the next
+// generation's public keys. Kept for good, so the account's past history keys
+// and Drive records stay openable from the current generation.
+model ChatAccountKeyGeneration {
+    userId            String   @db.Uuid
+    akVersion         Int
+    signPublicKey     Bytes
+    hpkePublicKey     Bytes
+    sealedUnderNext   Bytes
+    handoverSignature Bytes
+    createdAt         DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, akVersion])
+}
+
+// A rotation that was started and not committed yet. Nothing reads it but the
+// commit, so an interrupted rotation leaves the current generation untouched
+// and the next start replaces it.
+model ChatAccountKeyRotation {
+    userId            String   @id @db.Uuid
+    fromVersion       Int
+    toVersion         Int
+    signPublicKey     Bytes
+    hpkePublicKey     Bytes
+    // The current generation sealed under the new one, and its signature over the new keys.
+    sealedUnderNext   Bytes
+    handoverSignature Bytes
+    // The new generation's password lock, written by the OPAQUE unlock only.
+    passwordEnvelope  Bytes?
+    // The Drive key's next generation, when the account has a Drive key.
+    driveVersion      Int?
+    driveSignPublicKey Bytes?
+    driveHpkePublicKey Bytes?
+    driveEnvelope     Bytes?
+    driveRootEnvelope Bytes?
+    driveSealedUnderNext Bytes?
+    createdAt         DateTime @default(now())
+    updatedAt         DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -21223,6 +21274,23 @@ model DriveE2eeAccount {
     updatedAt     DateTime  @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// A Drive key generation that was replaced along with the account key: its
+// public halves (old records are signed with it), its root envelope, and the
+// key itself wrapped under the generation after it.
+model DriveE2eeKeyGeneration {
+    userId          String   @db.Uuid
+    dkVersion       Int
+    signPublicKey   Bytes
+    hpkePublicKey   Bytes
+    rootEnvelope    Bytes
+    sealedUnderNext Bytes
+    createdAt       DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, dkVersion])
 }
 
 // One existing file's way through the migration (proposal 5): plain, sealed,

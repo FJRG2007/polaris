@@ -237,3 +237,138 @@ fn a_tag_that_cannot_be_a_url_falls_back_to_the_index() {
         assert_eq!(release_url(tag), RELEASES_URL);
     }
 }
+
+/// A release the way GitHub answers for one tag, carrying `assets`.
+fn published(tag: &str, assets: &[&str]) -> LatestRelease {
+    LatestRelease {
+        tag_name: tag.to_owned(),
+        draft: false,
+        prerelease: false,
+        assets: assets
+            .iter()
+            .map(|name| ReleaseAsset {
+                name: (*name).to_owned(),
+            })
+            .collect(),
+    }
+}
+
+const NEWEST: &str = "terminal-v0.2026.11.29.23.49.oss_00";
+const PREVIOUS: &str = "terminal-v0.2026.11.29.11.14.oss_00";
+const EXE: &str = "PolarisTerminalSetup.exe";
+const DMG: &str = "PolarisTerminal.dmg";
+
+/// BUG-0135: the newest release was public with the macOS image on it and the
+/// Windows installer still building. Windows keeps the previous release and
+/// says which newer one it is waiting for, instead of failing or offering a
+/// download that is not there.
+#[test]
+fn a_newer_release_without_this_systems_installer_is_held_back() {
+    let check = choose_release(
+        [
+            (NEWEST.to_owned(), Some(published(NEWEST, &[DMG]))),
+            (PREVIOUS.to_owned(), Some(published(PREVIOUS, &[EXE, DMG]))),
+        ],
+        EXE,
+    )
+    .expect("the previous release carries the installer");
+    assert_eq!(check.version.version, "v0.2026.11.29.11.14.oss_00");
+    assert_eq!(
+        check.held_back,
+        Some(Skipped {
+            tag: NEWEST.to_owned(),
+            kind: SkipKind::NoInstaller,
+        })
+    );
+    // macOS has its file on the newest, and takes it.
+    let mac = choose_release([(NEWEST.to_owned(), Some(published(NEWEST, &[DMG])))], DMG)
+        .expect("the newest carries the image");
+    assert_eq!(mac.version.version, "v0.2026.11.29.23.49.oss_00");
+    assert_eq!(mac.held_back, None);
+}
+
+/// A tag whose release is still a draft reads as no release at all to an
+/// unauthenticated caller, and is passed over the same way.
+#[test]
+fn a_tag_with_no_readable_release_is_passed_over() {
+    let check = choose_release(
+        [
+            (NEWEST.to_owned(), None),
+            (PREVIOUS.to_owned(), Some(published(PREVIOUS, &[EXE]))),
+        ],
+        EXE,
+    )
+    .expect("the previous release is usable");
+    assert_eq!(check.version.version, "v0.2026.11.29.11.14.oss_00");
+    assert_eq!(
+        check.held_back.map(|held| held.kind),
+        Some(SkipKind::NoRelease)
+    );
+}
+
+/// Nothing usable among the tags tried is an error that keeps every reason.
+#[test]
+fn no_usable_release_names_every_one_it_tried() {
+    let error = choose_release(
+        [
+            (NEWEST.to_owned(), Some(published(NEWEST, &[DMG]))),
+            (PREVIOUS.to_owned(), None),
+        ],
+        EXE,
+    )
+    .expect_err("neither can be installed on Windows");
+    assert_eq!(error.skipped.len(), 2);
+    assert_eq!(error.skipped[0].kind, SkipKind::NoInstaller);
+    assert_eq!(error.skipped[1].kind, SkipKind::NoRelease);
+}
+
+/// The settings page says why it stays on the installed version, naming the
+/// version it is waiting for, rather than "Up to date".
+#[test]
+fn a_held_back_release_is_explained_in_a_sentence() {
+    let check = || {
+        Ok(ReleaseCheck {
+            version: version_from_tag(PREVIOUS),
+            held_back: Some(Skipped {
+                tag: NEWEST.to_owned(),
+                kind: SkipKind::NoInstaller,
+            }),
+        })
+    };
+    let note = check_note(&check(), Some("v0.2026.11.29.11.14.oss_00"))
+        .expect("a newer release is waiting");
+    assert!(note.contains("v0.2026.11.29.23.49.oss_00"), "{note}");
+    assert!(note.contains("no installer for this system yet"), "{note}");
+
+    // The same answer seen from a build that already is the newest says nothing.
+    assert_eq!(
+        check_note(&check(), Some("v0.2026.11.29.23.49.oss_00")),
+        None
+    );
+
+    // Nothing held back: "Up to date" is the truth.
+    let clean: Result<ReleaseCheck> = Ok(ReleaseCheck {
+        version: version_from_tag(NEWEST),
+        held_back: None,
+    });
+    assert_eq!(check_note(&clean, Some("v0.2026.11.29.23.49.oss_00")), None);
+}
+
+/// No usable release at all, or a check that never reached GitHub, is said
+/// too - the page used to read "Up to date" after either.
+#[test]
+fn a_failed_check_is_explained_in_a_sentence() {
+    let none: Result<ReleaseCheck> = Err(NoUsableRelease {
+        skipped: vec![Skipped {
+            tag: NEWEST.to_owned(),
+            kind: SkipKind::NoRelease,
+        }],
+    }
+    .into());
+    let note = check_note(&none, Some("v0.2026.11.29.11.14.oss_00")).expect("explained");
+    assert!(note.contains("is still being published"), "{note}");
+
+    let unreachable: Result<ReleaseCheck> = Err(anyhow::anyhow!("failed to reach the GitHub API"));
+    let note = check_note(&unreachable, Some("v0.2026.11.29.11.14.oss_00")).expect("explained");
+    assert!(note.starts_with("Could not check for updates"), "{note}");
+}

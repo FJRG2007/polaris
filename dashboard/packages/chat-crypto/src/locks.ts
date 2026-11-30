@@ -29,7 +29,7 @@ import { canonical, concat, owned, randomBytes } from "./bytes";
 export const LOCK_ENVELOPE_VERSION = 1;
 
 /** Closed list. Anything else in an envelope is refused, never guessed at. */
-export const LOCK_KINDS = { device: 1, password: 2, "passkey-prf": 3, "recovery-code": 4 } as const;
+export const LOCK_KINDS = { device: 1, password: 2, "passkey-prf": 3, "recovery-code": 4, generation: 5 } as const;
 export type LockKind = keyof typeof LOCK_KINDS;
 
 const SALT_BYTES = 32;
@@ -43,7 +43,7 @@ const LABEL = "polaris/chat-e2ee/ak-lock/v1";
 export interface LockBinding {
     readonly userId: string;
     readonly kind: LockKind;
-    /** "password", the passkey's credential id, or the device store's id. */
+    /** "password", the passkey's credential id, the device store's id, or "next:<version>" for a generation. */
     readonly lockId: string;
     readonly akVersion: number;
 }
