@@ -22,6 +22,7 @@
  */
 
 import { IntentLink } from "@/components/intent-link";
+import { OpeningContext, useOpening, useRowIntent } from "./rail-intent";
 import { TypingWatch, useTypingIn, type ListTypist } from "./typing-everywhere";
 import * as actions from "./actions";
 import * as readMarks from "@/lib/chat/read-marks";
@@ -282,6 +283,8 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
     } = useChat();
     const params = useParams<{ channelId?: string; spaceId?: string }>();
     const open = params.channelId ?? null;
+    // The row pressed is marked at once; the address follows when the router answers.
+    const opening = useOpening(open);
     const spacePage = params.spaceId ?? null;
     const here = usePathname();
     // How many message requests wait, read once the rail is up and again on
@@ -559,6 +562,7 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
     );
 
     return (
+        <OpeningContext.Provider value={opening}>
         <div className="flex h-full min-h-0 flex-col">
             <TypingWatch />
             <div className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-border px-3">
@@ -1167,6 +1171,7 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                 </DialogContent>
             </Dialog>
         </div>
+        </OpeningContext.Provider>
     );
 
     async function rename(): Promise<void> {
@@ -1542,6 +1547,9 @@ function Row({
     // Or, when they said nothing, what they are playing or listening to.
     const where = usePresence(personId);
     const presence = presenceLine(where, useTranslations("components"), useDisplayFormat());
+    // Marked the moment it is pressed, and read ahead while the pointer rests on it.
+    const intent = useRowIntent(channel?.id ?? null, channel?.locked === true);
+    const marked = intent.opening ? intent.opening === channel?.id : active;
     const { viewerId: me } = useChat();
     // Somebody writing here says so in place of the presence line, as Discord's
     // list does; the detailed row puts it in place of the last message.
@@ -1554,13 +1562,18 @@ function Row({
             as={IntentLink}
             personId={personId}
             href={href}
+            onPointerEnter={intent.onPointerEnter}
+            onPointerLeave={intent.onPointerLeave}
+            onFocus={intent.onFocus}
+            onTouchStart={intent.onTouchStart}
+            onClick={intent.onClick}
             // Held back until this is the row under the pointer or the
             // conversation that is open. A gradient behind every row down a
             // column of thirty makes the column unreadable and paints over the
             // marks that said where you were - so here the plate IS those
             // marks.
             plate="active"
-            data-active={active ? "" : undefined}
+            data-active={marked ? "" : undefined}
             className={cn(
                 "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-card-hover data-[state=open]:bg-card-hover",
                 // A finger's height on a touch screen, whatever the row draws.
@@ -1570,7 +1583,7 @@ function Row({
                 roomy &&
                     "gap-3 rounded-lg py-2.5 text-[0.9375rem] md:gap-2 md:rounded-md md:py-1.5 md:text-sm",
                 detailed && "gap-3 rounded-lg py-2 md:gap-3 md:rounded-lg md:py-2",
-                active ? "bg-card-hover text-foreground" : "text-muted-foreground",
+                marked ? "bg-card-hover text-foreground" : "text-muted-foreground",
                 shout && "font-medium text-foreground"
             )}
         >
