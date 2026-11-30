@@ -530,7 +530,7 @@ function ModelSettingsDialog({
                     <DialogTitle>{t("localModels.studio.settingsTitle", { model: model.tag })}</DialogTitle>
                     <DialogDescription>{t("localModels.studio.settingsHint")}</DialogDescription>
                 </DialogHeader>
-                <div className="flex max-h-[60dvh] min-w-0 flex-col gap-5 overflow-y-auto pe-1">
+                <div className="flex max-h-[60dvh] min-w-0 flex-col gap-5 overflow-y-auto overscroll-contain pe-1">
                     <div className="flex flex-col gap-3">
                         <ToggleRow label={t("localModels.studio.offered")} hint={t("localModels.studio.offeredHint")} checked={offered} onChange={setOffered} />
                         <ToggleRow label={t("localModels.studio.onDemand")} hint={t("localModels.studio.onDemandHint")} checked={onDemand} onChange={setOnDemand} />
@@ -1057,7 +1057,7 @@ function PresetDialog({ t, preset, onClose, onSaved }: { t: Say; preset: PresetV
                     <DialogTitle>{preset ? t("localModels.studio.editPreset") : t("localModels.studio.newPreset")}</DialogTitle>
                     <DialogDescription>{t("localModels.studio.presetDialogHint")}</DialogDescription>
                 </DialogHeader>
-                <div className="flex max-h-[60dvh] min-w-0 flex-col gap-4 overflow-y-auto pe-1">
+                <div className="flex max-h-[60dvh] min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain pe-1">
                     <div className="flex flex-col gap-1">
                         <label className={settingType.small} htmlFor="preset-name">
                             {t("localModels.studio.presetName")}

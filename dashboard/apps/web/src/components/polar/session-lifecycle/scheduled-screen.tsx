@@ -561,7 +561,7 @@ function ScheduleHistory({ task, onClose }: { task: PersonalScheduleView; onClos
     return (
         <ui.Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
             <ui.SheetContent className="sm:w-[28rem]">
-                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
                     <ui.DialogTitle className="pe-8">{t("sessionLifecycle.scheduled.historyOf", { task: task.name || task.prompt.slice(0, 40) })}</ui.DialogTitle>
                     {failed ? (
                         <p className="text-sm text-muted-foreground">{t("sessionLifecycle.errors.loadFailed")}</p>
