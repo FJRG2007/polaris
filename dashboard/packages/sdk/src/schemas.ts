@@ -179,6 +179,9 @@ export const messageFrameSchema = z.object({
     role: z.enum(["user", "agent", "system"]),
     kind: z.string(),
     subject: z.string(),
+    /** The tool call a tool call or its result belongs to, so the two pair up.
+     *  Empty for anything else, and from a Polaris that predates it. */
+    ref: z.string().default(""),
     body: z.string(),
     at: z.string()
 });

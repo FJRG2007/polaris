@@ -3,7 +3,7 @@
 - Area: Desktop
 - Status: Fixed, watching
 - Reported: 2026-11-30 (owner: updating to 0.1.149 "did not go through" twice, the third try worked)
-- Versions affected: every desktop build up to 0.1.149 (the fix ships in 0.1.150)
+- Versions affected: every desktop build up to 0.1.149 (the fix ships in 0.1.151)
 
 ## Seen
 

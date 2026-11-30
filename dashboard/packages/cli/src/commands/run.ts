@@ -8,6 +8,12 @@
  * the session ends without finishing it, 3 when the agent stops to ask
  * somebody something.
  *
+ * `--output-format text|json|stream-json` prints what `claude -p` prints for
+ * the same flag (https://code.claude.com/docs/en/headless): the answer, one
+ * result object with `result` and `session_id`, or one message per line with
+ * the result last (`@polaris/sdk`'s `HeadlessTurn`). `--resume` is
+ * `--continue` under Claude Code's name.
+ *
  * Runs on an API key with agents.manage (POLARIS_TOKEN). The key `plr login`
  * stores is scoped to deploying, so an older Polaris that never heard of
  * sessions is not asked for more than it grants.
@@ -17,7 +23,7 @@ import type { Flags } from "../args.js";
 import { unreachableReason } from "../api.js";
 import { CliError, usage } from "../errors.js";
 import { requireSession, type Context } from "../context.js";
-import { createPolarisClient, PolarisApiError, type StreamFrame } from "@polaris/sdk";
+import { createPolarisClient, HeadlessTurn, PolarisApiError, turnOutcome, type StreamFrame, type TurnOutcome } from "@polaris/sdk";
 
 /** The agent stopped to ask somebody something. */
 export const EXIT_WAITING = 3;
@@ -45,13 +51,12 @@ function explain(caught: unknown, url: string): never {
     throw new CliError(`Could not reach ${url}: ${unreachableReason(caught)}.`);
 }
 
+const EXIT_CODES: Readonly<Record<TurnOutcome, number>> = { done: 0, failed: 1, waiting: EXIT_WAITING, ended: 1 };
+
 /** How a frame ends the run: an exit code, or null to keep following. */
 export function outcomeOf(frame: StreamFrame): number | null {
-    if (frame.type === "event" && frame.data.kind === "turn.end") return 0;
-    if (frame.type === "event" && frame.data.kind === "turn.failed") return 1;
-    if (frame.type === "session" && frame.data.state === "waiting") return EXIT_WAITING;
-    if (frame.type === "end") return 1;
-    return null;
+    const outcome = turnOutcome(frame);
+    return outcome === null ? null : EXIT_CODES[outcome];
 }
 
 function show(context: Context, frame: StreamFrame, json: boolean): void {
@@ -83,9 +88,11 @@ function show(context: Context, frame: StreamFrame, json: boolean): void {
 export async function run(context: Context, flags: Flags, args: readonly string[]): Promise<void> {
     const prompt = args.join(" ").trim();
     if (!prompt) throw usage('plr run needs a prompt: plr run "what to do".');
-    if (flags.continue !== undefined && !UUID.test(flags.continue))
-        throw usage("--continue takes a session id, as plr run --format json prints it.");
+    const resume = flags.continue ?? flags.resume;
+    if (resume !== undefined && !UUID.test(resume))
+        throw usage("--continue takes a session id, as plr run --output-format json prints it.");
     const json = flags.format === "json";
+    const headless = flags.outputFormat === "json" || flags.outputFormat === "stream-json" ? flags.outputFormat : null;
     const { connection } = await requireSession(context, flags);
     if (!connection.token) throw new CliError("Not signed in. Set POLARIS_TOKEN and POLARIS_URL.");
     const client = createPolarisClient({
@@ -97,8 +104,8 @@ export async function run(context: Context, flags: Flags, args: readonly string[
     let id: string;
     let after: string | undefined;
     try {
-        if (flags.continue !== undefined) {
-            const detail = await client.sessions.get(flags.continue);
+        if (resume !== undefined) {
+            const detail = await client.sessions.get(resume);
             id = detail.session.id;
             // Only what this prompt starts, not the session's whole history.
             after = detail.cursor;
@@ -112,7 +119,7 @@ export async function run(context: Context, flags: Flags, args: readonly string[
                 model: flags.model ?? ""
             });
             id = started.session.id;
-            if (!json)
+            if (!json && !headless)
                 context.io.err(
                     started.queuedAt === null
                         ? `Started ${id}.\n`
@@ -124,22 +131,29 @@ export async function run(context: Context, flags: Flags, args: readonly string[
     }
     if (json) context.io.out(`${JSON.stringify({ type: "started", session: id })}\n`);
 
+    const turn = new HeadlessTurn(id, { model: flags.model });
+    let outcome: TurnOutcome = "ended";
     let code = 1;
     // The first session frame is the state it had when the stream opened -
     // still "waiting" on a session this run just answered - not news.
     let opened = false;
     try {
         for await (const frame of client.sessions.events(id, { after })) {
-            show(context, frame, json);
+            if (headless === null) show(context, frame, json);
+            for (const message of turn.push(frame))
+                if (headless === "stream-json") context.io.out(`${JSON.stringify(message)}\n`);
             const snapshot = frame.type === "session" && !opened;
             if (frame.type === "session") opened = true;
-            const outcome = snapshot ? null : outcomeOf(frame);
-            if (outcome !== null) {
-                code = outcome;
+            const ends = snapshot ? null : turnOutcome(frame);
+            if (ends !== null) {
+                outcome = ends;
+                code = EXIT_CODES[ends];
                 break;
             }
         }
     } catch (caught) {
+        if (headless)
+            context.io.out(`${JSON.stringify(turn.result("ended", "The session's event stream was lost before the turn ended."))}\n`);
         explain(caught, connection.url);
     }
     if (flags.stop) {
@@ -149,6 +163,8 @@ export async function run(context: Context, flags: Flags, args: readonly string[
             explain(caught, connection.url);
         }
     }
+    // Printed whatever the outcome, as `claude -p` prints a failure as its result.
+    if (headless) context.io.out(`${JSON.stringify(turn.result(outcome))}\n`);
     if (code === EXIT_WAITING)
         throw new CliError(
             `The agent is waiting for an answer. Reply with: plr run --continue ${id} "<answer>"`,

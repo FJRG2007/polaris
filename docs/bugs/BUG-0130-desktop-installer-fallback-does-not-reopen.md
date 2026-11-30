@@ -3,7 +3,7 @@
 - Area: Desktop (Windows)
 - Status: Fixed, watching
 - Reported: 2026-11-30 (found while tracing BUG-0129)
-- Versions affected: every Windows build since the installer fallback (BUG-0042), up to 0.1.149 (the fix ships in 0.1.150)
+- Versions affected: every Windows build since the installer fallback (BUG-0042), up to 0.1.149 (the fix ships in 0.1.151)
 
 ## Seen
 
@@ -34,7 +34,7 @@ electron-builder's NSIS, so NSIS flags such as `--force-run` do not apply). Its
 `test/main/update-restart.test.ts` ("runs the installer fallback without
 --silent"): the fallback spawns `Polaris-Setup.exe` with no arguments and then
 quits. The test fails against the previous `updates.ts`. Not exercised on a real
-Windows install. Like BUG-0129, it first applies to the update after 0.1.150.
+Windows install. Like BUG-0129, it first applies to the update after 0.1.151.
 
 ## If it comes back
 

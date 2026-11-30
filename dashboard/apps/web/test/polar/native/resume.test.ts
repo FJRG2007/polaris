@@ -69,11 +69,26 @@ describe("polaris-agent command line", () => {
             resume: "abc-1",
             fork: false,
             mode: "plan",
-            model: null
+            model: null,
+            outputFormat: "text",
+            prompt: null
         });
         expect(parseArgs(["--resume", "a;b"])).toHaveProperty("error");
         expect(parseArgs(["--permission-mode", "yolo"])).toHaveProperty("error");
         expect(parseArgs(["--bogus"])).toHaveProperty("error");
+    });
+
+    it("takes a Claude Code headless command line: the prompt as an argument and an output format", () => {
+        expect(parseArgs(["-p", "Fix the build", "--output-format", "stream-json", "--verbose"])).toMatchObject({
+            oneTurn: true,
+            prompt: "Fix the build",
+            outputFormat: "stream-json"
+        });
+        expect(parseArgs(["-p", "--output-format", "yaml"])).toHaveProperty("error");
+        // Both are about one printed turn; interactive has neither.
+        expect(parseArgs(["Fix the build"])).toHaveProperty("error");
+        expect(parseArgs(["--output-format", "json"])).toHaveProperty("error");
+        expect(parseArgs(["-p", "one", "two"])).toHaveProperty("error");
     });
 
     it("continues a resumed id, and forks to a new id", () => {
