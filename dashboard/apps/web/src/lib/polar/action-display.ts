@@ -111,10 +111,14 @@ const FAMILY_OF: Readonly<Record<steps.CodeStepVerb, ActionFamily>> = {
     list: "explore",
     grep: "explore",
     glob: "explore",
+    // A language server's definitions and references: reading the code.
+    lookup: "explore",
     webSearch: "web",
     webFetch: "web",
     task: "task",
     todo: "todo",
+    // Reading the task list back carries no checklist to draw: its own words.
+    readPlan: "other",
     ask: "other",
     plan: "other",
     skill: "other",

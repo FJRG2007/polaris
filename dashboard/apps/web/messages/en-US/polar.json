@@ -2324,6 +2324,10 @@
                 "running": "Finding files",
                 "done": "Found files"
             },
+            "lookup": {
+                "running": "Looking up the code",
+                "done": "Looked up the code"
+            },
             "webSearch": {
                 "running": "Searching the web",
                 "done": "Searched the web"
@@ -2341,6 +2345,10 @@
             "todo": {
                 "running": "Updating the plan",
                 "done": "Updated the plan"
+            },
+            "readPlan": {
+                "running": "Checking the plan",
+                "done": "Checked the plan"
             },
             "ask": {
                 "running": "Asking you",
