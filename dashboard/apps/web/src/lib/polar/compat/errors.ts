@@ -39,13 +39,20 @@ export interface CompatError {
     message: string;
     /** Seconds a rate-limited caller should wait, when known. */
     retryAfter?: number;
+    /** A machine-readable reason, on the OpenAI wire's `code` (`no_tool_model`). */
+    code?: string;
+    /** The status when it is not the type's own (422 for a call no model can take). */
+    status?: number;
+    /** Headers the failure carries: the route a call took before every step
+     *  refused it (`router/headers.ts`). */
+    headers?: Record<string, string>;
 }
 
 export function compatError(type: CompatErrorType, message: string, retryAfter?: number): CompatError {
     return retryAfter === undefined ? { type, message } : { type, message, retryAfter };
 }
 
-const ERROR_KEYS = new Set(["type", "message", "retryAfter"]);
+const ERROR_KEYS = new Set(["type", "message", "retryAfter", "code", "status", "headers"]);
 
 /** Whether a value is a `CompatError` rather than what a step returns on success. */
 export function isCompatError(value: unknown): value is CompatError {
@@ -66,17 +73,18 @@ export function anthropicErrorBody(error: CompatError) {
 
 /** The OpenAI envelope. OpenAI has no 529; an overloaded upstream is a 503. */
 export function openaiErrorBody(error: CompatError) {
-    return { error: { message: error.message, type: error.type, param: null, code: null } };
+    return { error: { message: error.message, type: error.type, param: null, code: error.code ?? null } };
 }
 
 export function errorStatus(error: CompatError, wire: "anthropic" | "openai"): number {
+    if (error.status !== undefined) return error.status;
     const status = ERROR_STATUS[error.type];
     return wire === "openai" && status === 529 ? 503 : status;
 }
 
 /** The error as an HTTP response on one wire. */
 export function errorResponse(error: CompatError, wire: "anthropic" | "openai"): Response {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...error.headers };
     if (error.retryAfter !== undefined) headers["retry-after"] = String(error.retryAfter);
     return Response.json(wire === "anthropic" ? anthropicErrorBody(error) : openaiErrorBody(error), {
         status: errorStatus(error, wire),
@@ -127,8 +135,37 @@ export function providerError(error: unknown): CompatError {
 }
 
 /** Why resolving the model refused, in words the caller can act on. */
-export function refusalError(refusal: "no_key" | "unknown_model" | "unsupported_kind"): CompatError {
+export function refusalError(
+    refusal: "no_key" | "unknown_model" | "unsupported_kind" | "unknown_profile" | "no_tool_model" | "no_vision_model"
+): CompatError {
     switch (refusal) {
+        case "unknown_profile":
+            return {
+                ...compatError(
+                    "invalid_request_error",
+                    "This model id names a routing profile this account does not have. Use auto, auto:fast, auto:smart, auto:reliable, auto:balanced, auto:cheap, or auto:<profile> for a profile in Polar's routing settings."
+                ),
+                code: "unknown_profile",
+                status: 400
+            };
+        case "no_tool_model":
+            return {
+                ...compatError(
+                    "invalid_request_error",
+                    "The request sends tools, and no model it can be routed to supports tool calls."
+                ),
+                code: "no_tool_model",
+                status: 422
+            };
+        case "no_vision_model":
+            return {
+                ...compatError(
+                    "invalid_request_error",
+                    "The request sends images, and no model it can be routed to reads images."
+                ),
+                code: "no_vision_model",
+                status: 422
+            };
         case "no_key":
             return compatError(
                 "permission_error",

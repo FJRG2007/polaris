@@ -7,13 +7,14 @@
  * in `key-status-read.ts`.
  */
 
-import type { KeyHealthView, KeyState } from "@/lib/agents/key-limits";
+import type { KeyHealthView, KeyProbeView, KeyState } from "@/lib/agents/key-limits";
 
 /** What one key spent, as `keySpend` counts it. */
 export interface KeySpendView {
     requestsToday: number;
     tokensToday: number;
     tokensThisMonth: number;
+    requestsThisMonth?: number;
 }
 
 const NOTHING: KeySpendView = { requestsToday: 0, tokensToday: 0, tokensThisMonth: 0 };
@@ -34,7 +35,7 @@ function coolingState(reason: string | null): KeyState {
  * disagree about when a limit is reached. Pure.
  */
 export function keyStatus(
-    key: { coolingUntil: string | null; coolingReason: string | null },
+    key: { coolingUntil: string | null; coolingReason: string | null; probe?: KeyProbeView },
     spend: KeySpendView | undefined,
     allowance: KeyState,
     now = Date.now()
@@ -47,7 +48,9 @@ export function keyStatus(
         reason: cooling ? key.coolingReason : null,
         requestsToday: spent.requestsToday,
         tokensToday: spent.tokensToday,
-        tokensThisMonth: spent.tokensThisMonth
+        tokensThisMonth: spent.tokensThisMonth,
+        ...(spent.requestsThisMonth !== undefined ? { requestsThisMonth: spent.requestsThisMonth } : {}),
+        ...(key.probe ? { probe: key.probe } : {})
     };
 }
 

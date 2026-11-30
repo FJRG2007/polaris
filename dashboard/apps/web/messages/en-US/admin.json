@@ -3147,7 +3147,8 @@
             },
             "agents": {
                 "read": "See coding-agent repositories and runs",
-                "manage": "Enable repositories and start agent runs"
+                "manage": "Enable repositories and start agent runs",
+                "environments": "Keep the organization's Code environments"
             },
             "home": {
                 "read": "Watch the cameras and read what they saw",

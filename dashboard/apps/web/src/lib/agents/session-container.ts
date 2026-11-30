@@ -9,10 +9,13 @@
  */
 
 import * as commands from "./session-commands";
-import { sessionNetworks } from "./session-network";
+import { sealedNetwork, sessionNetwork, sessionNetworks } from "./session-network";
+import type { EgressPolicy } from "./environments/network";
+import { EGRESS_PROXY_COMMAND, egressProxyEnv, type InjectedHeader } from "./environments/egress-proxy";
 import { upWithSessionImage } from "./session-image";
 import { sessionLimits } from "./session-capacity";
 import { withContainerPorts } from "./session-ports";
+import type { ComposePullPolicy, ComposeSpecService } from "@polaris/deploy";
 
 /** Stamped on every session container, so the sweep finds them by label. */
 export const LABEL_KEY = "polaris.agent-session";
@@ -31,16 +34,74 @@ export interface ContainerTarget {
     readonly sharedHome: boolean;
 }
 
-/** Bring the container up with `env` and `script`. */
+/**
+ * Where a session goes on the network. Open: its own private network (for the
+ * preview) or the engine's default. Sealed, for an environment that restricts
+ * the network: the session is ONLY on a network created with no route out
+ * (`sealedNetwork`), and its egress proxy is on that one and on the
+ * session's ordinary one, so the proxy is the one way anywhere. Pure, so the
+ * layout - the session never on a network with a route - is asserted.
+ */
+export function containerNetworks(
+    target: { id: string },
+    policy: EgressPolicy | null,
+    open: string[]
+): { session: string[]; proxy: string[] | null; project: string[] } {
+    if (!policy) return { session: open, proxy: null, project: open };
+    const sealed = sealedNetwork(target.id);
+    const outward = sessionNetwork(target.id);
+    return { session: [sealed], proxy: [sealed, outward], project: [sealed, outward] };
+}
+
+/** The egress proxy's service, beside a sealed session or one whose
+ *  environment holds network secrets (a null policy: open, everything
+ *  tunneled). Small, and restarted with it: a session whose proxy is gone
+ *  reaches nothing, which is safe. The network secrets are in ITS
+ *  environment, never the session's. */
+export function egressService(
+    target: { id: string },
+    image: string,
+    pullPolicy: ComposePullPolicy,
+    policy: EgressPolicy | null,
+    networks: string[],
+    injection: readonly InjectedHeader[] = []
+): ComposeSpecService {
+    return {
+        name: commands.egressServiceName(target.id),
+        image,
+        pullPolicy,
+        env: egressProxyEnv(policy, injection),
+        ports: [],
+        volumes: [],
+        labels: { [LABEL_KEY]: target.id },
+        command: [...EGRESS_PROXY_COMMAND],
+        networks,
+        restart: "unless-stopped",
+        cpus: 0.5,
+        memoryMb: 256
+    };
+}
+
+/** Bring the container up with `env` and `script`. With a `policy`, sealed
+ *  behind its egress proxy, and never anything less: a network that cannot be
+ *  made fails the start rather than starting it open. With network secrets
+ *  (`injection`), its proxy beside it on its own networks to add them. */
 export async function startContainer(
     target: ContainerTarget,
     env: Record<string, string>,
-    script: string
+    script: string,
+    policy: EgressPolicy | null = null,
+    injection: readonly InjectedHeader[] = []
 ): Promise<void> {
     const name = commands.sessionContainerName(target.id);
     const limits = await sessionLimits();
     const hostId = target.hostId;
-    const up = (networks: string[]) =>
+    const up = (open: string[]) => {
+        const layout = containerNetworks(target, policy, open);
+        // Unsealed with network secrets: the proxy on the session's own
+        // networks (or the project's default one), reached by name.
+        const proxyNetworks = layout.proxy ?? (injection.length > 0 ? open : null);
+        return (
         upWithSessionImage(
             (image, pullPolicy) =>
                 withContainerPorts(hostId, (ports) =>
@@ -90,7 +151,7 @@ export async function startContainer(
                                 ],
                                 labels: { [LABEL_KEY]: target.id },
                                 command: commands.bootArgv(script),
-                                networks,
+                                networks: layout.session,
                                 // Back after a reboot of the box. The checkout is on the
                                 // box, so the boot finds it and reopens on it rather than
                                 // cloning over it - see PREPARE_WORKTREE - and the agent
@@ -101,24 +162,29 @@ export async function startContainer(
                                 // `sessionLimits` for where the numbers come from.
                                 cpus: limits.cpus,
                                 memoryMb: limits.memoryMb
-                            }
+                            },
+                            ...(proxyNetworks
+                                ? [egressService(target, image, pullPolicy, policy, proxyNetworks, injection)]
+                                : [])
                         ],
                         volumes: [],
-                        networks
+                        networks: layout.project
                     })
                 ),
             (image) => withContainerPorts(hostId, (ports) => ports.pull(image)),
             { machine: commands.SESSION_MACHINE_IMAGE, fallback: commands.SESSION_IMAGE },
             Date.now,
             hostId ?? undefined
-        );
+        ));
+    };
     const networks = sessionNetworks(target);
     try {
         await up(networks);
     } catch (error) {
         // A box out of address ranges still starts the session; only its
-        // preview is missing, and the workspace says so.
-        if (networks.length === 0 || !networkRefused(error)) throw error;
+        // preview is missing, and the workspace says so. Never a sealed one:
+        // without its networks it would start with a route out.
+        if (policy || networks.length === 0 || !networkRefused(error)) throw error;
         console.error(`[agent-session] ${target.id}: started without its own network:`, error);
         await up([]);
     }

@@ -57,16 +57,31 @@ export function receiveProgressNotice(notice: LiveNotice): void {
     if (notice.k === "progress") recordComputerProgress(notice.sessionId, notice.progress);
 }
 
+/** Why a runner could not start Polaris's own agent (`native:<reason>`). */
+export const NATIVE_END_REASONS = ["download", "digest", "node", "launch"] as const;
+export type NativeEndReason = (typeof NATIVE_END_REASONS)[number];
+
 /**
  * The failure a runner ended a session with (`toolchain:<tool>:<code>`,
- * `git:<step>`, `cli:<reason>`, `workspace:<reason>`), as the words to show.
- * Anything else is passed through unchanged: an older desktop's sentence.
+ * `git:<step>`, `cli:<reason>`, `workspace:<reason>`, `native:<reason>`), as
+ * the words to show. Anything else is passed through unchanged: an older
+ * desktop's sentence.
  */
 export function toolchainEndDetail(
     detail: string | null | undefined,
-    words: { failure: (code: (typeof core.TOOLCHAIN_FAILURES)[number]) => string; other: string }
+    words: {
+        failure: (code: (typeof core.TOOLCHAIN_FAILURES)[number]) => string;
+        other: string;
+        /** Polaris's own agent's reasons; absent reads as `other`. */
+        native?: (reason: NativeEndReason) => string;
+    }
 ): string | null {
     if (!detail) return null;
+    const native = /^native:([a-z]+)$/.exec(detail);
+    if (native) {
+        const reason = native[1] as NativeEndReason;
+        return words.native && (NATIVE_END_REASONS as readonly string[]).includes(reason) ? words.native(reason) : words.other;
+    }
     const match = /^toolchain:[a-z0-9-]+:([a-z]+)$/.exec(detail);
     if (match) {
         const code = match[1] as (typeof core.TOOLCHAIN_FAILURES)[number];

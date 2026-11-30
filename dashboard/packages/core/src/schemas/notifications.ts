@@ -1287,6 +1287,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "agent.schedule",
+        group: "agents",
+        label: "A scheduled task finished",
+        description: "The turn one of your scheduled tasks asked for finished, or the task could not run.",
+        level: "info",
+        target: "/polar/scheduled",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "agent.work",
         group: "agents",
         label: "A session's work could not be pushed",
@@ -1372,6 +1381,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // they walked away from is not worth a mail.
         level: "info",
         target: "/polar",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "polar.keyBudget",
+        group: "polar",
+        label: "An AI key is near or at its own limit",
+        description: "A provider key reached 80% or all of a daily or monthly cap you set on it.",
+        // A warning at most: the router already steps over a capped key, so
+        // nothing has failed; what is left to decide is whether to raise it.
+        level: "warning",
+        target: "/polar/settings/providers",
         defaults: { inapp: true, email: false }
     },
     // Alerts other systems post to an automation's alert address (lib/alerts). One event per

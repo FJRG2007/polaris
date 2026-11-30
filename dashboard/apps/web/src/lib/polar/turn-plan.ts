@@ -24,6 +24,7 @@ import {
     type ModelRefusal,
     type ResolvedModel
 } from "@/lib/polar/models";
+import type { RouteAsk } from "@/lib/polar/router/profile-route";
 
 export interface TurnPlan {
     resolved: ResolvedModel;
@@ -43,17 +44,21 @@ export async function planPolarTurn(
     picked: ModelChoice,
     signals: TurnSignals,
     access: PolarAccess,
-    agent: AgentWork | null = null
+    agent: AgentWork | null = null,
+    /** The conversation and what the turn needs of a model (`profile-route.ts`). */
+    ask?: RouteAsk
 ): Promise<TurnPlan | ModelRefusal> {
+    const resolve = (next: ModelChoice) =>
+        ask ? resolvePolarModel(userId, next, signals, access, { ask }) : resolvePolarModel(userId, next, signals, access);
     const polarWork = agent ? null : await polarAgentDefault(userId);
     const tries = agent ? agentTurnChoices(agent, picked) : polarTurnChoices(polarWork, picked);
     const listed = agent ?? polarWork;
     const keepsToList = listed?.modelPolicy === "required" && listed.models.length > 0;
     let choice: ModelChoice = tries[0] ?? picked;
-    let resolved = await resolvePolarModel(userId, choice, signals, access);
+    let resolved = await resolve(choice);
     for (const next of tries.slice(1)) {
         if (typeof resolved !== "string") break;
-        const attempt = await resolvePolarModel(userId, next, signals, access);
+        const attempt = await resolve(next);
         if (typeof attempt !== "string") {
             choice = next;
             resolved = attempt;
@@ -65,7 +70,7 @@ export async function planPolarTurn(
         if (first) {
             fellBackFrom = choice.model;
             choice = { ...choice, provider: first.provider, model: first.model, payer: null };
-            resolved = await resolvePolarModel(userId, choice, signals, access);
+            resolved = await resolve(choice);
         }
     }
     if (typeof resolved === "string") return resolved;
@@ -82,7 +87,7 @@ export async function planPolarTurn(
     const twin = resolved.automatic ? null : await sameModelElsewhere(userId, resolved.option, access);
     if (twin) others.push(twin);
     for (const next of later) {
-        const attempt = await resolvePolarModel(userId, next, signals, access);
+        const attempt = await resolve(next);
         if (typeof attempt !== "string") others.push(attempt);
     }
     return { resolved: followedBy(userId, resolved, others), choice, fellBackFrom };

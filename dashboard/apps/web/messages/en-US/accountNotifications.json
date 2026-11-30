@@ -562,6 +562,10 @@
             "label": "Polar finished while you were away",
             "description": "A Polar answer finished, stopped or needs you while you were elsewhere."
         },
+        "polarKeyBudget": {
+            "label": "An AI key is near or at its own limit",
+            "description": "A provider key reached 80% or all of a daily or monthly cap you set on it."
+        },
         "storageUnreachable": {
             "label": "Upload storage is not reachable",
             "description": "The storage files are saved to stopped answering, so new uploads are kept on this server. Only reaches administrators."
@@ -661,6 +665,10 @@
         "agentPrMerged": {
             "label": "A session's pull request was merged",
             "description": "The pull request a session opened was merged."
+        },
+        "agentSchedule": {
+            "label": "A scheduled task finished",
+            "description": "The turn one of your scheduled tasks asked for finished, or the task could not run."
         },
         "agentWork": {
             "label": "A session's work could not be pushed",

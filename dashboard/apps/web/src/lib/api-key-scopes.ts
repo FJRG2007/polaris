@@ -58,6 +58,7 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "games.manage": "Manage game servers",
     "agents.read": "Read agent runs",
     "agents.manage": "Manage agent repositories",
+    "agents.environments": "Keep shared Code environments",
     "home.read": "Watch cameras",
     "home.control": "Move cameras",
     "home.manage": "Manage cameras",
@@ -125,6 +126,7 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "games.manage": "Create servers, run console commands, and change settings.",
     "agents.read": "List enabled repositories and read run history.",
     "agents.manage": "Enable repositories, change how they run, and start runs.",
+    "agents.environments": "Create, change and delete the organization's Code environments.",
     "home.read": "Open a live view, take a snapshot, and read detections and clips.",
     "home.control": "Pan, tilt and zoom a camera, and dismiss what it reported.",
     "home.manage": "Add and remove cameras, and change how they detect and record.",
@@ -215,7 +217,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Agents",
-        scopes: ["agents.read", "agents.manage"],
+        scopes: ["agents.read", "agents.manage", "agents.environments"],
         levels: { read: ["agents.read"], write: ["agents.read", "agents.manage"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker

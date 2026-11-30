@@ -137,6 +137,8 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     fetch: "webFetch",
     task: "task",
     agent: "task",
+    // Claude Code's and Polaris' own word to an agent already started.
+    sendmessage: "task",
     todowrite: "todo",
     todoread: "todo",
     update_plan: "todo",
@@ -154,7 +156,16 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     toolsearch: "meta",
     // Polar's own way of finding a tool to load (`tool-relevance.ts`).
     find_tools: "meta",
-    listmcpresourcestool: "meta"
+    listmcpresourcestool: "meta",
+    readmcpresourcetool: "read",
+    // Polaris' own agent (`native/tools.ts`): the session's scheduled prompts
+    // are its plan, and a worktree move runs git. Its code intelligence and
+    // task list are worded above, as Claude Code's are.
+    croncreate: "todo",
+    crondelete: "todo",
+    cronlist: "todo",
+    enterworktree: "command",
+    exitworktree: "command"
 };
 
 const VERB_KINDS: Readonly<Record<CodeStepVerb, CodeStepKind>> = {

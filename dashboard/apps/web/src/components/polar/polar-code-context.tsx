@@ -10,6 +10,7 @@
  * branches in a submenu.
  */
 
+import type { NamespaceTranslator } from "@/lib/i18n/types";
 import Link from "next/link";
 import { settingsSection } from "@/lib/polar/settings-path";
 import type { PolarCodeChoices } from "@/lib/polar/code";
@@ -901,6 +902,17 @@ export function readPermissionMode(stored: string | null): core.SessionPermissio
     return core.sessionPermissionMode(stored) ?? "full";
 }
 
+/** A permission mode's name and hint. Auto's words live with the session
+ *  lifecycle, which added it; the four before it keep theirs. */
+export function permissionModeWords(
+    t: NamespaceTranslator<"polar">,
+    mode: core.SessionPermissionMode
+): { name: string; hint: string } {
+    if (mode === "auto")
+        return { name: t("sessionLifecycle.mode.autoName"), hint: t("sessionLifecycle.mode.autoHint") };
+    return { name: t(`code.mode.${mode}.name`), hint: t(`code.mode.${mode}.hint`) };
+}
+
 /** How the agent asks before it acts, picked beside the agent. Only for a tool
  *  whose questions Polaris can answer. */
 export function PermissionModePicker({
@@ -913,18 +925,19 @@ export function PermissionModePicker({
     disabled: boolean;
 }) {
     const t = useTranslations("polar");
+    const words = permissionModeWords(t, value);
     return (
         <SheetMenu>
             <SheetMenuTrigger disabled={disabled}>
                 <button
                     type="button"
-                    title={t(`code.mode.${value}.hint`)}
-                    aria-label={`${t("code.mode.label")}: ${t(`code.mode.${value}.name`)}`}
+                    title={words.hint}
+                    aria-label={`${t("code.mode.label")}: ${words.name}`}
                     className={cn(MODEL_TRIGGER, "disabled:opacity-60")}
                 >
                     <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
                     <span className="truncate text-foreground">
-                        {t(`code.mode.${value}.name`)}
+                        {words.name}
                     </span>
                 </button>
             </SheetMenuTrigger>
@@ -948,8 +961,8 @@ export function PermissionModeItems({
     return core.SESSION_PERMISSION_MODES.map((mode) => (
         <SheetMenuItem key={mode} onSelect={() => onChange(mode)} className="items-start">
             <span className="flex min-w-0 flex-col">
-                <span className="truncate">{t(`code.mode.${mode}.name`)}</span>
-                <span className="text-xs text-muted-foreground">{t(`code.mode.${mode}.hint`)}</span>
+                <span className="truncate">{permissionModeWords(t, mode).name}</span>
+                <span className="text-xs text-muted-foreground">{permissionModeWords(t, mode).hint}</span>
             </span>
             <Mark on={mode === value} />
         </SheetMenuItem>

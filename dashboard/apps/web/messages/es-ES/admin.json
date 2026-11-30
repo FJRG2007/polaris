@@ -3147,7 +3147,8 @@
             },
             "agents": {
                 "read": "Ver repositorios y ejecuciones de agentes de código",
-                "manage": "Activar repositorios e iniciar ejecuciones de agentes"
+                "manage": "Activar repositorios e iniciar ejecuciones de agentes",
+                "environments": "Gestionar los entornos de Code de la organización"
             },
             "home": {
                 "read": "Ver las cámaras y lo que han detectado",

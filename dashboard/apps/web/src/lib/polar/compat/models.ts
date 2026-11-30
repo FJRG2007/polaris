@@ -1,6 +1,7 @@
 /**
  * `GET /v1/models`: the ids an API key's owner can send as `model`. The
- * Claude tier ids come first, as free-claude-code lists them
+ * routing aliases come first (`auto`, `auto:<strategy>`, `auto:<profile>`,
+ * `routing.ts`), then the Claude tier ids, as free-claude-code lists them
  * (`api/model_catalog.py`), each landing on the tier route the person set;
  * then every `provider/model` they hold a key for. Each entry carries both
  * OpenAI's fields (`object`, `created`, `owned_by`) and Anthropic's (`type`,
@@ -11,7 +12,17 @@
 import { compatCaller } from "@/lib/polar/compat/auth";
 import { GATEWAY_PREFIX, NO_THINKING_PREFIX, TIER_MODEL_IDS } from "@/lib/polar/compat/route-model";
 import { errorResponse, isCompatError } from "@/lib/polar/compat/errors";
-import { polarModelOptions, type PolarProviderOption } from "@/lib/polar/models";
+import { polarModelOptions, withServerModels, type PolarProviderOption } from "@/lib/polar/models";
+import { polarRouting } from "@/lib/polar/router/store";
+import { routeAliasList, type RouteAliasEntry } from "@/lib/polar/routing";
+
+/** An alias's display name on the wire: English, as every other id here. */
+function aliasName(alias: RouteAliasEntry): string {
+    if (alias.kind === "active") return "Polar routing (default profile)";
+    if (alias.kind === "strategy") return `Polar routing (${alias.strategy})`;
+    return `Polar routing profile: ${alias.name ?? alias.id}`;
+}
+import { withFusionModels } from "@/lib/polar/quality/compat-quality";
 
 /** free-claude-code's placeholder date for models with no known release. */
 const UNKNOWN_DATE = "1970-01-01T00:00:00Z";
@@ -30,8 +41,9 @@ function entry(id: string, name: string, owner: string, released: string | null)
 }
 
 /** The listing for these options. Pure. */
-export function modelList(options: readonly PolarProviderOption[]) {
+export function modelList(options: readonly PolarProviderOption[], aliases: readonly RouteAliasEntry[] = []) {
     const data = [
+        ...aliases.map((alias) => entry(alias.id, aliasName(alias), "polaris", null)),
         ...TIER_MODEL_IDS.map((tier) => entry(tier.id, tier.name, "polaris", null)),
         ...options.flatMap((provider) =>
             provider.models.flatMap((model) => {
@@ -69,5 +81,11 @@ export function modelList(options: readonly PolarProviderOption[]) {
 export async function listModels(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "anthropic");
-    return Response.json(modelList(await polarModelOptions(caller.userId, caller.access)));
+    const [options, routing] = await Promise.all([
+        polarModelOptions(caller.userId, caller.access).then((listed) => withServerModels(listed, caller.access)),
+        polarRouting(caller.userId)
+    ]);
+    // Fusion is listed once the person holds more than one model to put on a panel.
+    const models = options.reduce((sum, provider) => sum + provider.models.length, 0);
+    return Response.json(await withFusionModels(modelList(options, routeAliasList(routing)), caller.userId, models > 1));
 }

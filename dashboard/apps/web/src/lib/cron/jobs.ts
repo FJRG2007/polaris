@@ -41,6 +41,8 @@ import { sweepOrphanUploads } from "@/lib/mailbox/uploads";
 import { sweepUploads } from "@/lib/chat/uploads";
 import { sweepUnsentPolarAttachments } from "@/lib/polar/attachments";
 import { sweepTemporaryPolarThreads } from "@/lib/polar/threads";
+import { probeDueKeys } from "@/lib/agents/key-probe";
+import { pruneBudgetAlerts, sweepKeyBudgets } from "@/lib/agents/key-budget-alerts";
 import { sweepEmptyGroups } from "@/lib/chat/chat-service";
 import { sweepViewOnce } from "@/lib/chat/view-once";
 import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
@@ -578,6 +580,28 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: HOUR,
         leaseMs: null,
         run: sweepUnsentPolarAttachments
+    },
+    {
+        key: "polar-key-probe",
+        // Every ten minutes, a bounded batch of the keys due: each key is asked
+        // every few hours at most, and backs off while its provider says
+        // nothing useful (`key-probe.ts`). Leased: one runner a deployment.
+        everyMs: 10 * MINUTE,
+        leaseMs: 15 * MINUTE,
+        run: () => probeDueKeys()
+    },
+    {
+        key: "polar-key-budgets",
+        // Every five minutes: an 80% warning an hour late has lost its point.
+        // Leased, and each alert is also claimed by a unique row, so a second
+        // runner could not send one twice anyway.
+        everyMs: 5 * MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: async () => {
+            const run = await sweepKeyBudgets();
+            await pruneBudgetAlerts().catch(() => 0);
+            return run;
+        }
     },
     {
         key: "polar-temporary-chats",

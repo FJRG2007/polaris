@@ -7,6 +7,7 @@
 import * as keys from "./actions";
 import * as logins from "./login-actions";
 import * as clouds from "./cloud-actions";
+import * as gateway from "./gateway-key-actions";
 
 export const ACCOUNT_ACTIONS = {
     keys: {
@@ -32,6 +33,12 @@ export const ACCOUNT_ACTIONS = {
         addCloudAccountAction: clouds.addCloudAccountAction,
         startDigitaloceanLoginAction: clouds.startDigitaloceanLoginAction,
         finishDigitaloceanLoginAction: clouds.finishDigitaloceanLoginAction
+    },
+    tools: {
+        preview: gateway.previewKeyImportAction,
+        importKeys: gateway.importKeysAction,
+        exportKeys: gateway.exportKeysAction,
+        strategy: gateway.setKeyStrategyAction
     }
 };
 

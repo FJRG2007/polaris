@@ -39,6 +39,10 @@ model User {
     polarProjects     PolarProject[]
     polarCommands     PolarCommand[]
     polarUsage        PolarUsage[]
+    polarRouteOutcomes PolarRouteOutcome[]
+    polarGatewayProfiles PolarGatewayProfile[]
+    polarGatewayKeys     PolarGatewayKey[]
+    polarGatewayTokens   PolarGatewayToken[]
     polarToolUses     PolarToolUse[]
     agentLimitHits    AgentLimitHit[]
     translateHistory  TranslateHistory[]
@@ -51,6 +55,11 @@ model User {
     polarCustomTools  PolarCustomTool[]
     polarPlugins      PolarPlugin[]
     polarHookSets     PolarHookSet[]
+    polarQualitySettings PolarQualitySettings?
+    polarModelPresets PolarModelPreset[]
+    polarModelPresetPicks PolarModelPresetPick[]
+    agentEnvironments AgentEnvironment[]
+    agentEnvironmentDefault AgentEnvironmentDefault?
     polarProjectToolApprovals PolarProjectToolApproval[]
     polarConnectors   PolarConnector[]
     polarSkills       PolarSkill[]
@@ -358,6 +367,7 @@ model User {
     agentSessionSchedules AgentSessionSchedule[]
     agentDefaults       AgentDefaults[]
     modelKeys           UserModelKey[]
+    modelKeyStrategies  ModelKeyStrategy[]
     linkedAccounts      UserConnection[]
     taskSpaces          TaskSpace[]
     taskSpaceMemberships TaskSpaceMember[]
@@ -1806,6 +1816,7 @@ model ApiKey {
     terminalInstance TerminalInstance?
     tvUpdate TvUpdateRequest?
     tvPreference TvPreference?
+    polarGateway PolarGatewayKey?
 
     @@index([userId])
     @@index([userId, kind])
@@ -9308,10 +9319,20 @@ model UserModelKey {
     // requests a minute, calls at once, requests and tokens a day, tokens a
     // month. "{}" is no limit of their own.
     limits          String   @default("{}")
+    // The periodic health probe (`lib/agents/key-probe.ts`): what the provider
+    // last said about the key ("unknown" | "ready" | "refused"), when, how many
+    // probes in a row learned nothing (the backoff), when it is due again, and
+    // the provider's own quota answer where it has one, as stringified JSON.
+    probeState      String   @default("unknown")
+    probedAt        DateTime?
+    probeFailures   Int      @default(0)
+    probeDueAt      DateTime?
+    probeQuota      String?
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
 
-    user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+    user         User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+    budgetAlerts ModelKeyBudgetAlert[]
 
     @@unique([userId, name])
     @@unique([userId, provider, secretFingerprint])
@@ -9320,6 +9341,41 @@ model UserModelKey {
     @@index([provider])
     // The daily expiry sweep reads by date across every account.
     @@index([expiresAt])
+    // The health probe reads the keys due next, oldest first.
+    @@index([probeDueAt])
+}
+
+// One budget alert sent for one key: its period ("d:2026-11-30", "m:2026-11")
+// and the share of a cap it announced (80 or 100). The unique index is the
+// dedupe: whichever process inserts the row is the one that sends, so two
+// dashboards sweeping at once never announce the same crossing twice.
+model ModelKeyBudgetAlert {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    keyId     String   @db.Uuid
+    period    String
+    level     Int
+    createdAt DateTime @default(now())
+
+    key UserModelKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+    @@unique([keyId, period, level])
+    @@index([createdAt])
+}
+
+// How Polar spreads calls over one owner's keys for one provider: "failover"
+// (the first healthy key in order, the default when no row exists),
+// "round_robin" or "least_used". `userId` null is the deployment's own keys;
+// the migration adds the partial unique index that makes that row single.
+model ModelKeyStrategy {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String?  @db.Uuid
+    provider  String
+    strategy  String   @default("failover")
+    updatedAt DateTime @updatedAt
+
+    user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, provider])
 }
 
 // One model a provider serves, as its public catalog describes it.
@@ -9622,15 +9678,32 @@ model AgentRun {
 // same one twice, and a firing missed while Polaris was down starts once.
 model AgentSessionSchedule {
     id            String    @id @default(uuid(7)) @db.Uuid
-    repoId        String    @db.Uuid
+    // The repository a fresh session per firing starts in. Null for a task
+    // that fires into an existing session (`targetSessionId`), which may be a
+    // workspace with no repository at all.
+    repoId        String?   @db.Uuid
     // The session starts as this person, through their own admission.
     createdById   String    @db.Uuid
+    // What the person calls it in "My scheduled tasks"; empty reads the prompt.
+    name          String    @default("")
     // The agent the session runs, an AGENT_CLIS id.
     cli           String
+    // A cron expression for a recurring task; empty for a run-once one.
     schedule      String
     timezone      String    @default("UTC")
+    // The one moment a run-once task fires, as an instant. Null for recurring.
+    runOnceAt     DateTime?
     prompt        String
     enabled       Boolean   @default(true)
+    // Each firing goes into this session instead of starting a new one, queued
+    // behind a turn that is running. A soft pointer: the session can be deleted
+    // and the task then says so on its next firing.
+    targetSessionId String? @db.Uuid
+    // Whether the person is told (bell and push) when a firing's turn finishes.
+    notify        Boolean   @default(true)
+    // Why the task is switched off for good: `fired` (a run-once task that ran),
+    // `invalid` (its schedule no longer parses), `target_gone`. Null otherwise.
+    endedReason   String?
     // Null when off, or for a schedule that never fires again.
     nextRunAt     DateTime?
     lastRunAt     DateTime?
@@ -9639,28 +9712,40 @@ model AgentSessionSchedule {
     createdAt     DateTime  @default(now())
     updatedAt     DateTime  @updatedAt
 
-    repo      AgentRepo                 @relation(fields: [repoId], references: [id], onDelete: Cascade)
+    repo      AgentRepo?                @relation(fields: [repoId], references: [id], onDelete: Cascade)
     createdBy User                      @relation(fields: [createdById], references: [id], onDelete: Cascade)
     runs      AgentSessionScheduleRun[]
 
     @@index([enabled, nextRunAt])
     @@index([repoId])
     @@index([createdById])
+    // "My scheduled tasks", newest first, a page at a time.
+    @@index([createdById, createdAt])
+    @@index([targetSessionId])
 }
 
 // One firing of a session schedule: the session it started, or why it did not.
 model AgentSessionScheduleRun {
     id         String   @id @default(uuid(7)) @db.Uuid
     scheduleId String   @db.Uuid
-    // started | queued | skipped | failed
+    // started | queued | delivered | skipped | failed
     status     String
+    // schedule (its own time came) | manual (somebody pressed "Run now")
+    trigger    String   @default("schedule")
     sessionId  String?  @db.Uuid
     error      String?
+    // When the turn this firing asked for finished (idle, ended or failed),
+    // and whether that was a failure; the completion notice is sent once, by
+    // whoever sets this first.
+    finishedAt DateTime?
+    outcome    String?
     createdAt  DateTime @default(now())
 
     schedule AgentSessionSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
     @@index([scheduleId, createdAt])
+    // A session's turn ending looks up the firings still waiting on it.
+    @@index([sessionId, finishedAt])
 }
 
 // A coding agent running right now, in a worktree of its own, on a machine
@@ -9789,6 +9874,16 @@ model AgentSession {
     // When the person who started it took it out of Polar's Code history. The
     // session stays, listed in Agents: it is a record of work that happened.
     polarHiddenAt DateTime?
+    // The starter's own labels, lowercased, at most SESSION_TAGS_MAX of them
+    // (lib/agents/session-tags.ts). Only the starter sees or changes them.
+    tags          String[]  @default([])
+    // When the agent's latest turn ended in an error (a `turn.failed`); cleared
+    // when the next turn starts or ends cleanly. What sets "Failed" apart from
+    // "Done" on a session that is still up.
+    turnFailedAt  DateTime?
+    // The session that asked for this one (an agent calling agent_session_start),
+    // by id rather than as a relation, like `parentId`: its child sessions.
+    spawnedById   String?   @db.Uuid
     hostId      String?   @db.Uuid
     // starting | working | waiting | idle | stopped | failed. Derived from the
     // events below and stored so a list does not have to replay every session it
@@ -9911,6 +10006,13 @@ model AgentSession {
     pullFacts SessionPullFacts[]
     reviews   SessionReview[]
     artifacts AgentSessionArtifact[]
+    webhooks  AgentSessionWebhook[]
+    // The Code environment it runs in (`lib/agents/environments`): its network
+    // policy, variables, secrets and setup script, read again on every start,
+    // so a change reaches the session the next time it starts. Null is none,
+    // which is how every session before environments ran.
+    environmentId String?           @db.Uuid
+    environment   AgentEnvironment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
 
     @@unique([tokenHash])
     @@index([repoId, createdAt])
@@ -9937,6 +10039,54 @@ model AgentSession {
     @@index([repoId, branch])
     // The session board's agent filter, newest first.
     @@index([cli, createdAt])
+    // A tag filter: GIN answers `tags @> ARRAY[...]`, always beside the
+    // starter's own `startedById` scope.
+    @@index([tags], type: Gin)
+    // The Archive view: one person's archived sessions.
+    @@index([startedById, polarHiddenAt])
+    @@index([spawnedById])
+    // Which live sessions run in an environment, asked before one is deleted.
+    @@index([environmentId, state])
+}
+
+// A URL that delivers whatever is posted to it, signed, into one session as a
+// message (lib/agents/session-webhooks.ts). The secret is sealed with the
+// master key, since verifying an HMAC needs the secret itself; it is shown to
+// its owner once, at creation.
+model AgentSessionWebhook {
+    id              String    @id @default(uuid(7)) @db.Uuid
+    sessionId       String    @db.Uuid
+    ownerId         String    @db.Uuid
+    name            String    @default("")
+    // The unguessable part of the URL; never the row id.
+    publicId        String    @unique
+    encryptedSecret Bytes
+    secretNonce     Bytes
+    secretKeyId     String
+    revokedAt       DateTime?
+    lastDeliveredAt DateTime?
+    deliveries      Int       @default(0)
+    createdAt       DateTime  @default(now())
+
+    session  AgentSession                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+    received AgentSessionWebhookDelivery[]
+
+    @@index([sessionId])
+    @@index([ownerId, createdAt])
+}
+
+// The deliveries a webhook accepted, by the sender's delivery id, kept for the
+// replay window so the same signed request is never delivered twice.
+model AgentSessionWebhookDelivery {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    hookId     String   @db.Uuid
+    deliveryId String
+    createdAt  DateTime @default(now())
+
+    hook AgentSessionWebhook @relation(fields: [hookId], references: [id], onDelete: Cascade)
+
+    @@unique([hookId, deliveryId])
+    @@index([createdAt])
 }
 
 // What GitHub last said about a pull request opened from a session's branch:
@@ -18147,6 +18297,19 @@ model PolarPlugin {
 // `scope` "account" applies everywhere they use Polar, "repository" only in
 // Code sessions on `target` (an owner/name, lowercased), "project" only in the
 // chats of the Polar project `target` names. Validated whole where written.
+// A person's model-quality settings for Polar: prompt compression for chat
+// and the compatible API, and their named Fusion panels (`fusion:<name>`).
+// Every field has a default in code; no row means all of them.
+model PolarQualitySettings {
+    ownerId       String   @id @db.Uuid
+    owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    compressChat  String   @default("off")
+    compressApi   String   @default("off")
+    fusionPresets Json     @default("[]")
+    fusionDefault String?
+    updatedAt     DateTime @updatedAt
+}
+
 model PolarHookSet {
     id        String   @id @default(uuid(7)) @db.Uuid
     ownerId   String   @db.Uuid
@@ -18158,6 +18321,175 @@ model PolarHookSet {
     updatedAt DateTime @updatedAt
 
     @@unique([ownerId, scope, target])
+}
+
+// One model on one of the deployment's model servers (`lib/polar/server-models`),
+// as an administrator set it up: the load settings and default inference
+// settings Polaris bakes into an Ollama profile (`profileTag`, made by Apply),
+// the system prompt laid over every answer, how long it stays loaded unused,
+// whether it is loaded on demand, and whether the picker offers it at all.
+// `engineId` is the model server's InstalledApp, by bare uuid as every install
+// is linked; turning that server off with its models deletes these rows.
+// A model with no row answers with the server's defaults.
+model PolarServerModelSetting {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    engineId     String    @db.Uuid
+    tag          String
+    offered      Boolean   @default(true)
+    loadOnDemand Boolean   @default(true)
+    idleMinutes  Int       @default(0)
+    load         Json      @default("{}")
+    inference    Json      @default("{}")
+    systemPrompt String    @default("")
+    profileTag   String?
+    // Which engine runs it: `ollama` (the server's Ollama, through the
+    // profile above) or `llamacpp` (a `llama-server` of its own, see
+    // `PolarLlamaRunner`). Every row written before llama.cpp is Ollama's.
+    engine       String    @default("ollama")
+    appliedAt    DateTime?
+    updatedById  String?   @db.Uuid
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    @@unique([engineId, tag])
+}
+
+// One loaded model run by llama.cpp: a `llama-server` container of its own on
+// the model server's machine (`lib/polar/local-models/llama.ts`), started with
+// every setting as a command-line flag (`args`, kept to show and to compare)
+// and reading the GGUF file Ollama downloaded and checked against the Hub.
+// Its port is published on the same private address as the model server's.
+// Removed when the model is unloaded; `status` and `code` are what the screen
+// words (`starting`, `ready`, `failed` with a code), never a log line.
+model PolarLlamaRunner {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    engineId    String   @db.Uuid
+    tag         String
+    draftTag    String?
+    port        Int
+    image       String
+    args        Json     @default("[]")
+    status      String   @default("starting")
+    code        String?
+    // Started by an answer rather than by Load: let go after its idle time.
+    onDemand    Boolean  @default(false)
+    startedById String?  @db.Uuid
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@unique([engineId, tag])
+    @@index([engineId])
+}
+
+// A Hugging Face download onto a model server, kept so a restart of the
+// dashboard does not lose it: a row still "downloading" with no pull running in
+// this process is shown paused, and Resume picks it up from the layers Ollama
+// kept. `ref` is Ollama's `hf.co/<repo>:<quant>`; `sha256` and `sizeBytes` are
+// what the Hub published, checked against what arrived.
+model PolarModelDownload {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    engineId      String   @db.Uuid
+    ref           String
+    repo          String
+    quant         String
+    sizeBytes     BigInt
+    sha256        String?
+    phase         String   @default("queued")
+    receivedBytes BigInt   @default(0)
+    code          String?
+    startedById   String?  @db.Uuid
+    createdAt     DateTime @default(now())
+    updatedAt     DateTime @updatedAt
+
+    @@unique([engineId, ref])
+    @@index([engineId, updatedAt])
+}
+
+// One person's inference preset for local models: LM Studio's presets, the
+// sampling settings and a system prompt, validated whole where written
+// (`lib/polar/local-models/params.ts`).
+model PolarModelPreset {
+    id           String                 @id @default(uuid(7)) @db.Uuid
+    ownerId      String                 @db.Uuid
+    owner        User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    name         String
+    inference    Json                   @default("{}")
+    systemPrompt String                 @default("")
+    createdAt    DateTime               @default(now())
+    updatedAt    DateTime               @updatedAt
+    picks        PolarModelPresetPick[]
+
+    @@unique([ownerId, name])
+}
+
+// Which of a person's presets a model answers them with: `modelKey` is the
+// picker's `provider/model`.
+model PolarModelPresetPick {
+    id        String           @id @default(uuid(7)) @db.Uuid
+    ownerId   String           @db.Uuid
+    owner     User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    modelKey  String
+    presetId  String           @db.Uuid
+    preset    PolarModelPreset @relation(fields: [presetId], references: [id], onDelete: Cascade)
+    createdAt DateTime         @default(now())
+
+    @@unique([ownerId, modelKey])
+    @@index([presetId])
+}
+
+// A Code environment: what a session's container may reach, the variables and
+// secrets it is handed and the script that prepares it, as Claude Code on the
+// web keeps them. Personal (ownerId set) or the organization's (ownerId null,
+// kept by whoever holds `agents.environments`). Secrets are one envelope sealed
+// with the master key; only their names are stored in the clear.
+model AgentEnvironment {
+    id                   String    @id @default(uuid(7)) @db.Uuid
+    ownerId              String?   @db.Uuid
+    owner                User?     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    // personal | organization
+    scope                String    @default("personal")
+    name                 String
+    description          String    @default("")
+    // none | limited | unrestricted
+    networkAccess        String    @default("limited")
+    allowedHosts         String[]  @default([])
+    allowPackageManagers Boolean   @default(true)
+    allowMcpServers      Boolean   @default(true)
+    // Plain, non-secret variables: { NAME: value }.
+    variables            Json      @default("{}")
+    secretNames          String[]  @default([])
+    encryptedSecrets     Bytes?
+    secretsNonce         Bytes?
+    secretsKeyId         String?
+    // Network secrets: [{ name, host, header, prefix }], never a value. The
+    // values are sealed apart and only ever reach a session's egress proxy.
+    networkSecrets          Json   @default("[]")
+    encryptedNetworkSecrets Bytes?
+    networkSecretsNonce     Bytes?
+    networkSecretsKeyId     String?
+    setupScript          String    @default("")
+    // Repositories ("owner/name", lowercase) it is meant for: a session on one
+    // of them starts in it unless another is picked.
+    repositories         String[]  @default([])
+    createdAt            DateTime  @default(now())
+    updatedAt            DateTime  @updatedAt
+    sessions             AgentSession[]
+    defaults             AgentEnvironmentDefault[]
+
+    @@index([ownerId, name])
+    @@index([scope, name])
+    @@index([repositories], type: Gin)
+}
+
+// The environment one person's sessions start in when none is picked.
+model AgentEnvironmentDefault {
+    userId        String           @id @db.Uuid
+    user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+    environmentId String           @db.Uuid
+    environment   AgentEnvironment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+    updatedAt     DateTime         @updatedAt
+
+    @@index([environmentId])
 }
 
 // A person's yes to a repository's own tools (`.polaris/tools`), for the exact
@@ -18362,24 +18694,46 @@ model PolarProject {
     createdAt    DateTime      @default(now())
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]
+    memories     PolarMemory[]
 
     @@index([ownerId, updatedAt(sort: Desc)])
 }
 
-// One thing Polar remembers about its person across chats: a short sentence the
-// person can read, change and delete in Polar's settings. Written by the
-// `polar_remember` tool or by hand; never carries a secret (refused on write).
+// One note Polar remembers about its person, in Claude Code's memory shape: a
+// kebab `name` unique per owner and scope, a one-line `description` the
+// prompt's index carries, a `kind` (user, feedback, project, reference) and a
+// longer `body` read only when recalled. `projectId` keeps a note to one Polar
+// project's chats; null is every chat. `scopeKey` is "person" or that project's
+// id, so the unique name holds per scope (a null column would not compare).
+// Written by the `polar_remember` tool (approved in the chat), by hand or by an
+// import; never carries a secret (refused on every write). `text` is the
+// one-line sentence rows had before notes, kept equal to `description`.
 // `threadId` is the chat it was learned in, kept only as a pointer.
 model PolarMemory {
-    id        String   @id @default(uuid(7)) @db.Uuid
-    userId    String   @db.Uuid
-    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-    text      String
-    threadId  String?  @db.Uuid
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+    id          String        @id @default(uuid(7)) @db.Uuid
+    userId      String        @db.Uuid
+    user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+    text        String        @default("")
+    name        String        @default("")
+    description String        @default("")
+    kind        String        @default("user")
+    body        String        @default("")
+    projectId   String?       @db.Uuid
+    project     PolarProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    scopeKey    String        @default("person")
+    pinned      Boolean       @default(false)
+    source      String        @default("chat")
+    useCount    Int           @default(0)
+    lastUsedAt  DateTime?
+    threadId    String?       @db.Uuid
+    createdAt   DateTime      @default(now())
+    updatedAt   DateTime      @updatedAt
 
+    @@unique([userId, scopeKey, name])
     @@index([userId, updatedAt(sort: Desc)])
+    @@index([userId, pinned, updatedAt(sort: Desc)])
+    @@index([userId, projectId])
+    @@index([projectId])
 }
 
 // Polar's per-person settings. No row reads as the defaults, so nobody needs
@@ -18611,12 +18965,75 @@ model PolarUsage {
     // kind of refusal that moved the call on.
     fellBackFrom String?
     fellBackKind String?
+    // Who called through the gateway (lib/polar/gateway): the Polaris API key,
+    // or the revocable URL token, and the client profile it was bound to. Null
+    // for every other surface and for rows before the gateway recorded them.
+    // Not relations: usage outlives the key, the token and the profile.
+    apiKeyId     String?  @db.Uuid
+    urlTokenId   String?  @db.Uuid
+    profileId    String?  @db.Uuid
+    // Answered from the gateway's response cache: no provider was called and
+    // the row records no tokens.
+    cached       Boolean  @default(false)
     createdAt    DateTime @default(now())
 
     @@index([userId, createdAt])
     @@index([payer, createdAt])
     @@index([threadId])
     @@index([keyId, createdAt])
+    // The model that last answered a thread, read when a turn sticks to it.
+    @@index([threadId, createdAt])
+    @@index([profileId, createdAt])
+    @@index([apiKeyId, createdAt])
+    @@index([urlTokenId, createdAt])
+    // The deployment-wide usage report reads a window across every account.
+    @@index([createdAt])
+}
+
+// How each model answered on each provider, deployment-wide, rolled up per
+// hour: what Polar's routing ranks models by (lib/polar/router/stats.ts).
+// Written as in-memory increments, flushed every half minute; rows older
+// than eight days are deleted, so the table holds at most a week of hours.
+model PolarRouteStat {
+    provider     String
+    model        String
+    // The start of the hour, UTC.
+    hour         DateTime
+    successes    Int      @default(0)
+    // Failures that are the model's: outage, busy, broken stream. A refused
+    // key or an empty account is the key's and is not counted.
+    failures     Int      @default(0)
+    latencyMsSum Float    @default(0)
+    latencyCount Int      @default(0)
+    ttftMsSum    Float    @default(0)
+    ttftCount    Int      @default(0)
+    updatedAt    DateTime @updatedAt
+
+    @@id([provider, model, hour])
+    @@index([hour])
+}
+
+// Every step a routed call took - the ones refused as well as the one that
+// answered - so a model's success rate can be read per person
+// (lib/polar/router/outcomes.ts). Buffered and written in batches; rows older
+// than thirty days are deleted.
+model PolarRouteOutcome {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    provider  String
+    model     String
+    // The stored key the step spent; null for a credential with no row.
+    keyId     String?  @db.Uuid
+    // "ok" for the step that answered, else the failure kind.
+    kind      String
+    latencyMs Int?
+    // "chat", "helper", "api", ...
+    surface   String   @default("chat")
+    createdAt DateTime @default(now())
+
+    @@index([userId, createdAt])
+    @@index([createdAt])
 }
 
 // How often one answer called one tool, for the usage screen's tool counts.
@@ -21444,4 +21861,63 @@ model DriveE2eeNode {
 
     @@unique([userId, parentId, nameTag])
     @@index([userId, parentId])
+}
+
+// A client profile of Polar's gateway (lib/polar/gateway/profiles.ts): what a
+// key or URL token bound to it is held to whatever the client sends - a system
+// prompt put first on every call, a model it always runs on, and monthly
+// ceilings counted from PolarUsage.profileId.
+model PolarGatewayProfile {
+    id              String   @id @default(uuid(7)) @db.Uuid
+    userId          String   @db.Uuid
+    user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    name            String
+    systemPrompt    String   @default("")
+    // A model id or alias every call runs on; null keeps what the client asks.
+    model           String?
+    // Monthly ceilings; null is no ceiling.
+    monthlyTokens   Int?
+    monthlyRequests Int?
+    createdAt       DateTime @default(now())
+    updatedAt       DateTime @updatedAt
+
+    keys   PolarGatewayKey[]
+    tokens PolarGatewayToken[]
+
+    @@index([userId, createdAt])
+}
+
+// A Polaris API key made from Polar's gateway screen, and the profile it is
+// bound to. Its row goes with the key.
+model PolarGatewayKey {
+    apiKeyId  String               @id @db.Uuid
+    apiKey    ApiKey               @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+    userId    String               @db.Uuid
+    user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+    profileId String?              @db.Uuid
+    profile   PolarGatewayProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+    createdAt DateTime             @default(now())
+
+    @@index([userId, createdAt])
+    @@index([profileId])
+}
+
+// A revocable URL token (/api/v1/t/<token>/...) for a client that cannot send
+// a header. Only the SHA-256 of the secret is kept; the prefix finds the row.
+model PolarGatewayToken {
+    id         String               @id @default(uuid(7)) @db.Uuid
+    userId     String               @db.Uuid
+    user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+    name       String
+    prefix     String               @unique
+    tokenHash  String               @unique
+    tail       String
+    profileId  String?              @db.Uuid
+    profile    PolarGatewayProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+    revokedAt  DateTime?
+    lastUsedAt DateTime?
+    createdAt  DateTime             @default(now())
+
+    @@index([userId, createdAt])
+    @@index([profileId])
 }

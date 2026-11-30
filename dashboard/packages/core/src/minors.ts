@@ -318,6 +318,7 @@ export const STAGE_PRESETS: Readonly<Record<PresetCapability, StageLevels>> = {
     "games.manage": BUILDER,
     "agents.read": BUILDER,
     "agents.manage": BUILDER,
+    "agents.environments": BUILDER,
     "home.read": [O, O, G, Y, Y],
     "home.control": BUILDER,
     "tools.use": EVERYDAY,

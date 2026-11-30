@@ -101,7 +101,7 @@ anything else is answered `error` `unknown_session`.
 | --- | --- |
 | `welcome` | `runnerId`, `protocol`, `limits` |
 | `heartbeat.ack` | |
-| `session.start` | `sessionId`, `cli`, `command`, `model`, `effort`, `permissionMode`, `repository` (`clone` with an https `url` and `fullName`, `path`, or `none`), `branch`, `baseRef`, `worktree`, `prompt`, `report: {url, token}`, `cols`, `rows` |
+| `session.start` | `sessionId`, `cli`, `command`, `model`, `effort`, `permissionMode`, `repository` (`clone` with an https `url` and `fullName`, `path`, or `none`), `branch`, `baseRef`, `worktree`, `prompt`, `report: {url, token}`, `cols`, `rows`, `native?` (`native-agent` only) |
 | `prompt` | `sessionId`, `text` |
 | `interrupt` | `sessionId` |
 | `session.stop` | `sessionId` |
@@ -119,6 +119,31 @@ session's hook script uses. The runner may post the CLI's hooks to
 `report.url` over HTTPS (exactly as a container does), or relay them as `hook`
 and `permission.request` frames. Both land in the same code
 (`lib/agents/session-hook-ingest.ts`).
+
+### Polaris's own agent (`native-agent`)
+
+A runner that lists `native-agent` in `capabilities.features` runs Polaris's own
+agent (`cli: "polaris-native"`, the `polaris-agent` program) as it runs any
+CLI. Its `session.start` carries `native`:
+
+- `bundle: {path, sha256, bytes}`: where the agent is on this Polaris
+  (`/api/agents/native/bundle`) and the digest it must have. The runner fetches
+  the path from the address it already dials, never an address in the frame,
+  checks the SHA-256 against the one the frame carried over the authenticated
+  socket (not a header of the download), and keeps it by digest under its own
+  folder, so the next session with the same build starts without a download.
+- `env`: the launch variables (`POLARIS_URL`, `POLARIS_SESSION_ID`,
+  `POLARIS_SESSION_TOKEN`, `POLARIS_MODEL`, `POLARIS_REPOSITORY`,
+  `POLARIS_EFFORT`), exactly these names, each one line. The runner adds its
+  own `POLARIS_WORKDIR`, `POLARIS_STATE_DIR` and `POLARIS_PLACE=computer`,
+  writes the session's `mcp.json` (Polaris's `/api/mcp` with the session token)
+  into the state folder, and starts `node <bundle>` in a terminal with the
+  managed Node first on the PATH. The token travels only in the environment,
+  never on a command line or in a log.
+
+A runner without the feature (an older desktop app) never gets such a start:
+the composer shows Polaris native disabled for that computer ("Update the app
+on that computer") and a start that names it is refused with the same advice.
 
 ### Local models (`local-models`)
 
