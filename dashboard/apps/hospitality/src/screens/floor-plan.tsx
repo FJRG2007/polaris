@@ -22,7 +22,7 @@ import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
 import { FOOTPRINT_GAP, clip, collisions, fitLabel, freeSpot, planLayout, spreadTables, type LabelRow } from "../model/floor-layout";
-import { Armchair, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { Armchair, BellRing, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
     // One hue per step of the service, opaque so it stays clean on both themes:
@@ -62,6 +62,8 @@ const TableMark = memo(function TableMark(props: {
     onLongPress: (id: string) => void;
     /** "My tables" is on and someone else serves this one. */
     dimmed?: boolean;
+    /** A guest at it is waiting: a round to accept, a call for the waiter or the bill. */
+    guest?: boolean;
 }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
@@ -94,7 +96,8 @@ const TableMark = memo(function TableMark(props: {
         order?.waiterName || null,
         booking ? t("floor.booked", { time: format.time(booking.at), name: booking.name, count: booking.partySize }) : null,
         order ? props.money(order.totals.total) : null,
-        minutes !== null ? t("floor.minutes", { count: minutes }) : null
+        minutes !== null ? t("floor.minutes", { count: minutes }) : null,
+        props.guest ? t("selfOrder.floorBadge") : null
     ].filter(Boolean).join(", ");
     return (
         <g
@@ -162,6 +165,12 @@ const TableMark = memo(function TableMark(props: {
                     </text>
                 </g>
             ))}
+            {props.guest ? (
+                <g data-guest-waiting className="pointer-events-none">
+                    <circle cx={table.x + table.width} cy={table.y} r={0.42} className="fill-amber-500 stroke-background" strokeWidth={0.08} />
+                    <BellRing x={table.x + table.width - 0.26} y={table.y - 0.26} width={0.52} height={0.52} strokeWidth={2.6} className="text-white" aria-hidden />
+                </g>
+            ) : null}
         </g>
     );
 });
@@ -367,6 +376,8 @@ export function FloorPlan(props: {
     onCloseEmpty: (order: OrderView) => void;
     /** "My tables": the signed-in waiter's id; tables others serve step back. */
     mine?: string | null;
+    /** Tables where a guest waits on the staff (self-order). */
+    guest?: ReadonlySet<string>;
 }) {
     const t = useHospitalityT();
     const money = useMoney(props.currency);
@@ -445,7 +456,7 @@ export function FloorPlan(props: {
                     aria-label={props.room.name}
                 >
                     {layout.tables.map((x) => (
-                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine)} />
+                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine)} guest={props.guest?.has(x.id) ?? false} />
                     ))}
                 </svg>
             </div>
