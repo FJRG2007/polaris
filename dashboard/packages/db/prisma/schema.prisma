@@ -19967,6 +19967,9 @@ model HospitalityProduct {
     available   Boolean  @default(true)
     // When it is sold: days, hours and channels (model/availability); null is always.
     schedule    Json?
+    // A set menu ("menú del día"): its courses and the dishes each one offers, with
+    // any supplement (model/set-menus); null for an ordinary product.
+    setMenu     Json?
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20117,6 +20120,11 @@ model HospitalityOrderLine {
     promoName String    @default("")
     // The area surcharge on this line, frozen like the price once it is sent.
     surcharge Int       @default(0)
+    // A dish chosen in a set menu: the set menu's line, which carries the price.
+    // The dish goes to its own station and course at no charge of its own.
+    setOf     String?   @db.Uuid
+    // The set menu's name, copied, so the kitchen reads which menu the dish is part of.
+    setName   String    @default("")
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

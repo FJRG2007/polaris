@@ -24,6 +24,7 @@ import { lineTotal, orderTotals } from "../model/pricing";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { refundable, refundedLines, refundProblem, type Refundable } from "../model/refunds";
 import { tenderRules, venueTenders } from "./tenders";
+import { SET_STATUS } from "../model/set-menus";
 import type { RefundInput, ReopenInput, WalkOutInput } from "../model/till-schemas";
 
 export interface PaidCheck {
@@ -236,7 +237,9 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
             });
         }
         const done = refundedLines(order.refunds);
-        const lines = order.lines.filter((l) => !done.has(l.id));
+        // A set menu's dishes go back with it, and not without it (they cost nothing of their own).
+        const kept = order.lines.filter((l) => !done.has(l.id));
+        const lines = kept.filter((l) => !l.setOf || kept.some((x) => x.id === l.setOf));
         const open = order.tableId ? await tx.hospitalityOrder.findFirst({ where: { tableId: order.tableId, status: { in: LIVE } }, select: { id: true } }) : null;
         // The table has a check of its own already: the lines join it, so one table is one check.
         const target = open?.id ?? input.newOrderId;
@@ -264,9 +267,11 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
             if (order.tableId) await tx.hospitalityTable.updateMany({ where: { id: order.tableId, dirtySince: { not: null } }, data: { dirtySince: null } });
         }
         if (lines.length > 0) {
+            // New ids, the set menus' dishes still tied to their set menu under its new id.
+            const fresh = new Map(lines.map((l) => [l.id, randomUUID()]));
             await tx.hospitalityOrderLine.createMany({
                 data: lines.map((l) => ({
-                    id: randomUUID(),
+                    id: fresh.get(l.id) ?? randomUUID(),
                     orderId: target,
                     productId: l.productId,
                     name: l.name,
@@ -279,8 +284,10 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
                     seat: l.seat,
                     station: l.station,
                     discount: (l.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
-                    // Already made: it never goes back to the kitchen.
-                    status: l.status === "pending" ? "pending" : "served",
+                    // Already made: it never goes back to the kitchen. A set menu's own line stays one.
+                    status: l.status === "pending" || l.status === SET_STATUS ? l.status : "served",
+                    setOf: l.setOf ? (fresh.get(l.setOf) ?? null) : null,
+                    setName: l.setName,
                     byName: l.byName,
                     sentAt: l.sentAt,
                     readyAt: l.readyAt

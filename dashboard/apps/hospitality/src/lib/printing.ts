@@ -314,6 +314,7 @@ export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[]
         course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course)),
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),
+        inSet: (name) => t("setMenu.ticket", { name }),
         pickup: t("print.order.pickup"),
         takeaway: t("print.order.takeaway")
     };
@@ -350,7 +351,7 @@ export async function printableOrder(orderId: string) {
         where: { id: orderId },
         select: {
             venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true,
-            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true }, orderBy: { createdAt: "asc" } },
+            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true, setOf: true, setName: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
     });

@@ -11,6 +11,7 @@ import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
 import { tenderList, tipPercentList } from "./tenders";
 import { STAFF_MODES } from "./staff-mode";
+import { setMenuSchema } from "./set-menus";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -85,7 +86,9 @@ export const productInput = z.object({
     imageUrl: z.string().trim().max(500).nullable().default(null).transform((v) => v || null)
         .refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v)),
     modifiers: z.array(modifierGroupSchema).max(10).default([]),
-    available: z.boolean().default(true)
+    available: z.boolean().default(true),
+    /** A set menu's courses (model/set-menus); null for an ordinary product. Left out by an older screen: kept as it is. */
+    setMenu: setMenuSchema.nullable().optional()
 });
 export type ProductInput = z.infer<typeof productInput>;
 

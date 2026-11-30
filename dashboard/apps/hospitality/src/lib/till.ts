@@ -50,6 +50,8 @@ export interface KitchenTicket {
         seat: number;
         /** Made again after it was sent: the kitchen shows it as a remake. */
         remake: boolean;
+        /** The set menu it was chosen in ("Menú del día"), or null for a dish ordered on its own. Absent on a cached copy. */
+        set?: string | null;
         /** What the dish contains that the guests cannot eat. */
         clash: Allergen[];
         modifiers: string[];
@@ -99,6 +101,7 @@ export async function readKitchen(venueId: string, station: string | null): Prom
             course: line.course,
             seat: line.seat,
             remake: line.remakeOf !== null,
+            set: line.setOf ? line.setName || null : null,
             clash: allergenClash((line.productId && contains.get(line.productId)) || [], line.order.allergies),
             modifiers,
             status: line.status,

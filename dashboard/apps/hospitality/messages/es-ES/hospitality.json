@@ -1599,5 +1599,51 @@
         "reports": "Elige un periodo para ver lo vendido",
         "menu": "Añade productos, precios y salones",
         "devices": "Vincula tablets, móviles y pantallas"
+    },
+    "setMenu": {
+        "new": "Nuevo menú",
+        "edit": "Editar menú",
+        "badge": "Menú",
+        "hint": "Se vende como una línea a su precio. Cada plato elegido va a su estación, en el pase que pongas aquí.",
+        "courses": "Pases",
+        "courseName": "Nombre",
+        "firesAs": "Pase en cocina",
+        "picks": "El cliente elige",
+        "optional": "Se puede omitir",
+        "dishes": "Platos",
+        "addDish": "Añadir plato",
+        "addCourse": "Añadir pase",
+        "supplement": "Suplemento",
+        "supplementHint": "El suplemento se suma al precio del menú cuando se elige ese plato. Déjalo vacío si no tiene.",
+        "removeDish": "Quitar {name}",
+        "removeCourse": "Quitar el pase {name}",
+        "fewer": "Uno menos",
+        "more": "Uno más",
+        "dishGone": "Ya no está en la carta",
+        "problems": {
+            "name": "Ponle nombre al pase.",
+            "options": "Añade al menos un plato.",
+            "supplement": "Escribe un importe como 3,50.",
+            "none": "Añade al menos un pase."
+        },
+        "defaults": {
+            "first": "Primeros",
+            "second": "Segundos",
+            "dessert": "Postre",
+            "drink": "Bebida"
+        },
+        "choose": "Elige {count}",
+        "chooseUpTo": "Hasta {count}",
+        "next": "Seguir",
+        "previous": "Atrás",
+        "noDishes": "Ninguno de estos platos sigue en la carta.",
+        "ticket": "Del {name}",
+        "dishesOf": "Platos de {name}",
+        "refused": {
+            "dishes": "Un menú solo puede ofrecer platos de esta carta, y no otros menús.",
+            "incomplete": "A {name} le falta una elección. Ábrelo y elige un plato en cada pase.",
+            "partOf": "Este plato es parte de {name}. Quita el menú entero.",
+            "splitWhole": "{name} se mueve entero, con sus platos. Muévelo todo."
+        }
     }
 }

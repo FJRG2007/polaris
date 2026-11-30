@@ -17,6 +17,7 @@ import * as events from "./events";
 import { publishHospitalityChange } from "./live";
 import type { Allergen } from "../model/allergens";
 import { readSchedule, type Schedule } from "../model/availability";
+import { dishesOffered, readSetMenu, type SetMenu } from "../model/set-menus";
 import { findDuplicates } from "../model/duplicates";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
 import { readTenders, readTipPercents, type Tender } from "../model/tenders";
@@ -108,6 +109,8 @@ export interface ProductView {
     readonly sold: number;
     /** When it is sold; null (or missing on a cached copy) is always. */
     readonly schedule?: Schedule | null;
+    /** Its courses when it is a set menu ("menú del día"); null (or missing on a cached copy) for an ordinary product. */
+    readonly setMenu?: SetMenu | null;
 }
 
 const SALES_WINDOW_MS = 30 * 24 * 60 * 60_000;
@@ -196,7 +199,8 @@ const PRODUCT_SELECT = {
     imageUrl: true,
     modifiers: true,
     available: true,
-    schedule: true
+    schedule: true,
+    setMenu: true
 } as const;
 
 /**
@@ -260,7 +264,8 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 imageUrl: p.imageUrl,
                 modifiers: readModifiers(p.modifiers),
                 available: p.available && (own?.available ?? true),
-                schedule: readSchedule(p.schedule)
+                schedule: readSchedule(p.schedule),
+                setMenu: readSetMenu(p.setMenu)
             };
         })
     };
@@ -335,7 +340,13 @@ export async function deleteCategory(id: string, actorId: string): Promise<void>
  * so a second device or an old screen cannot add the same product twice.
  */
 export async function saveProduct(input: ProductInput & { confirmDuplicate?: boolean }, actorId: string): Promise<string> {
-    const { id, modifiers, confirmDuplicate, ...rest } = input;
+    const { id, modifiers, confirmDuplicate, setMenu, ...rest } = input;
+    // A set menu offers dishes of this menu, never another set menu nor itself; its own options are its courses.
+    if (setMenu) {
+        const ids = [...new Set(setMenu.courses.flatMap((c) => c.options.map((o) => o.productId)))];
+        const dishes = await prisma.hospitalityProduct.findMany({ where: { id: { in: ids } }, select: { id: true, setMenu: true } });
+        if (!dishesOffered(setMenu, dishes, id)) throw new HospitalityRefusal("setMenu.refused.dishes");
+    }
     if (!confirmDuplicate) {
         const near = await prisma.hospitalityProduct.findMany({
             where: {
@@ -349,7 +360,11 @@ export async function saveProduct(input: ProductInput & { confirmDuplicate?: boo
             throw new HospitalityRefusal("menu.duplicate");
         }
     }
-    const data = { ...rest, modifiers: modifiers as unknown as Prisma.InputJsonValue };
+    const data = {
+        ...rest,
+        modifiers: (setMenu ? [] : modifiers) as unknown as Prisma.InputJsonValue,
+        ...(setMenu === undefined ? {} : { setMenu: setMenu === null ? Prisma.DbNull : (setMenu as unknown as Prisma.InputJsonValue) })
+    };
     const saved = id
         ? await prisma.hospitalityProduct.update({ where: { id }, data, select: { id: true } })
         : await prisma.hospitalityProduct.create({ data: { ...data, position: Date.now() }, select: { id: true } });
