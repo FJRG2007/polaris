@@ -404,7 +404,8 @@ export function PayDialog(props: {
     const format = useHospitalityFormat();
     const money = useMoney(props.currency);
     const left = Math.max(0, props.order.totals.total - props.order.paid);
-    const live = props.order.lines.filter((l) => l.status !== "void");
+    // A set menu's dishes are paid with its line, never as items of their own.
+    const live = props.order.lines.filter((l) => l.status !== "void" && !l.setOf);
     const open = live.filter((l) => !props.order.paidLineIds.includes(l.id));
     const [mode, setMode] = useState<PayMode>("whole");
     const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());

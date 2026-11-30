@@ -2713,6 +2713,9 @@
         "hospitality/src/screens/check-customer.tsx",
         "hospitality/src/screens/customers-screen.tsx",
         "hospitality/src/screens/card-page.tsx",
-        "hospitality/src/screens/card-qr.tsx"
+        "hospitality/src/screens/card-qr.tsx",
+        "hospitality/src/model/set-menus.ts",
+        "hospitality/src/screens/set-menu-editor.tsx",
+        "hospitality/src/screens/set-menu-picker.tsx"
     ]
 }

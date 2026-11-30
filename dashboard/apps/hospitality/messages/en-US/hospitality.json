@@ -2570,5 +2570,51 @@
         "open": "Open your card",
         "goneTitle": "Card not found",
         "gone": "This card does not exist or was erased."
+    },
+    "setMenu": {
+        "new": "New set menu",
+        "edit": "Edit set menu",
+        "badge": "Set menu",
+        "hint": "Sold as one line at its price. Each dish chosen goes to its own station, in the course you set here.",
+        "courses": "Courses",
+        "courseName": "Course name",
+        "firesAs": "Kitchen course",
+        "picks": "Guest chooses",
+        "optional": "Can be skipped",
+        "dishes": "Dishes",
+        "addDish": "Add a dish",
+        "addCourse": "Add a course",
+        "supplement": "Supplement",
+        "supplementHint": "A supplement is added to the set price when that dish is chosen. Leave it empty for none.",
+        "removeDish": "Remove {name}",
+        "removeCourse": "Remove the course {name}",
+        "fewer": "One fewer",
+        "more": "One more",
+        "dishGone": "No longer on the menu",
+        "problems": {
+            "name": "Give the course a name.",
+            "options": "Add at least one dish.",
+            "supplement": "Type an amount like 3,50.",
+            "none": "Add at least one course."
+        },
+        "defaults": {
+            "first": "Starters",
+            "second": "Mains",
+            "dessert": "Dessert",
+            "drink": "Drink"
+        },
+        "choose": "Choose {count}",
+        "chooseUpTo": "Up to {count}",
+        "next": "Next",
+        "previous": "Back",
+        "noDishes": "None of these dishes is on the menu any more.",
+        "ticket": "Part of {name}",
+        "dishesOf": "Dishes of {name}",
+        "refused": {
+            "dishes": "A set menu can only offer dishes of this menu, and not other set menus.",
+            "incomplete": "{name} is missing a choice. Open it and choose a dish in every course.",
+            "partOf": "This dish is part of {name}. Take the set menu off instead.",
+            "splitWhole": "{name} moves whole, with its dishes. Move all of it."
+        }
     }
 }

@@ -46,6 +46,9 @@ export interface PrintLine {
     readonly promoOff?: number;
     readonly promoName?: string;
     readonly surcharge?: number;
+    /** A dish chosen in a set menu: the set menu's line, and its name for the kitchen. */
+    readonly setOf?: string | null;
+    readonly setName?: string;
 }
 
 export interface PrintOrder {
@@ -111,6 +114,8 @@ export interface TicketWords {
     readonly seat?: (seat: number) => string;
     /** "REMAKE", printed before a remade line's name. */
     readonly remake?: string;
+    /** "Menú del día", under a dish chosen in that set menu; left out, nothing is printed. */
+    readonly inSet?: (name: string) => string;
     /** "Order", the label of a takeaway's number; left out, it prints as the table. */
     readonly pickup?: string;
     /** "TAKEAWAY", printed over the number on a station order. */
@@ -179,9 +184,13 @@ function paymentMethod(method: string): "cash" | "card" | "other" {
     return method === "cash" || method === "card" ? method : "other";
 }
 
-/** The lines that count on a bill or a receipt: what was ordered and not voided. */
+/**
+ * The lines that count on a bill or a receipt: what was ordered and not
+ * voided. A set menu's dishes are on its own line, as its options; their own
+ * lines are the kitchen's.
+ */
 function billed(order: PrintOrder): PrintLine[] {
-    return order.lines.filter((l) => l.status !== "void");
+    return order.lines.filter((l) => l.status !== "void" && !l.setOf);
 }
 
 function pricedLines(lines: readonly PrintLine[], words?: TicketWords): NonNullable<TicketDocumentInput["lines"]> {
@@ -395,7 +404,10 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
             name: [l.remakeOf && words.remake ? `${words.remake}:` : "", l.name, l.seat && words.seat ? `(${words.seat(l.seat)})` : ""].filter(Boolean).join(" ").slice(0, 500),
             unitPrice: 0,
             total: 0,
-            modifiers: l.modifiers.map((m) => ({ label: m.name, amount: 0 })),
+            modifiers: [
+                ...(l.setOf && l.setName && words.inSet ? [{ label: words.inSet(l.setName).slice(0, 200), amount: 0 }] : []),
+                ...l.modifiers.map((m) => ({ label: m.name, amount: 0 }))
+            ],
             course: words.course(l.course),
             ...(l.note ? { note: l.note.slice(0, 200) } : {})
         })),

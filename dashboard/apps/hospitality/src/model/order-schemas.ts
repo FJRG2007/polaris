@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ALLERGEN_KEYS, allergenList } from "./allergens";
 import { PIN_ROLES } from "./discount-limits";
 import { deliveryDetails } from "./delivery-schemas";
+import { setPickSchema } from "./set-menus";
 
 const id = z.string().uuid();
 
@@ -51,13 +52,19 @@ export const addLinesInput = z.object({
                 modifierIds: z.array(z.string().min(1).max(40)).max(40).default([]),
                 note: z.string().trim().max(200).default(""),
                 course: z.number().int().min(0).max(9).default(0),
-                seat: z.number().int().min(0).max(99).default(0)
+                seat: z.number().int().min(0).max(99).default(0),
+                // The dishes chosen when the product is a set menu (model/set-menus); a line queued before set menus has none.
+                set: z.array(setPickSchema).max(30).default([])
             })
         )
         .min(1)
         .max(200)
 });
-export type AddLinesInput = z.infer<typeof addLinesInput>;
+type ParsedAddLines = z.infer<typeof addLinesInput>;
+/** As parsed, except that a caller in this process may leave out `set` for a line that is not a set menu. */
+export type AddLinesInput = Omit<ParsedAddLines, "lines"> & {
+    lines: Array<Omit<ParsedAddLines["lines"][number], "set"> & { set?: ParsedAddLines["lines"][number]["set"] }>;
+};
 
 /**
  * `course` fires that course only; null fires what is pending. With `hold`,

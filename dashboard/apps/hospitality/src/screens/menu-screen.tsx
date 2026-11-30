@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
+import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -66,6 +66,8 @@ import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { ModifierEditor } from "./modifier-editor";
 import { RecipeField } from "./stock-recipes";
 import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
+import { SetMenuEditor } from "./set-menu-editor";
+import { checkSetDrafts, toSetDrafts, toSetMenu, type SetCourseDraft } from "../model/set-menus";
 
 const TAX_RATES = [0, 400, 1000, 2100];
 
@@ -93,7 +95,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
     const [failed, setFailed] = useState<string | null>(null);
     const [category, setCategory] = useState<string | null>(null);
-    const [editing, setEditing] = useState<ProductView | "new" | null>(null);
+    const [editing, setEditing] = useState<ProductView | "new" | "newSet" | null>(null);
     const [editingCategory, setEditingCategory] = useState<CategoryView | "new" | null>(null);
     const [pricing, setPricing] = useState(false);
     /** Areas, offers and charges: a manager's, and out of the way until opened. */
@@ -177,6 +179,11 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                             // With no category yet a product has nowhere to go: the button opens the category first instead of sitting disabled.
                             <Button className={TOUCH} data-primary-action onClick={() => (menu.categories.length ? setEditing("new") : setEditingCategory("new"))}>
                                 <Plus aria-hidden /> {t("menu.newProduct")}
+                            </Button>
+                        ) : null}
+                        {manager && menu && menu.categories.length > 0 ? (
+                            <Button className={TOUCH} variant="outline" onClick={() => setEditing("newSet")}>
+                                <ListChecks aria-hidden /> {t("setMenu.new")}
                             </Button>
                         ) : null}
                         <DropdownMenu>
@@ -313,7 +320,10 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                     <span className={cn("line-clamp-2 break-words font-medium leading-snug", basic && "text-lg")} title={p.name}>
                                                         <Highlight text={p.name} query={query} />
                                                     </span>
-                                                    <span className={cn("font-semibold tabular-nums", basic && "text-lg")}>{money(p.price)}</span>
+                                                    <span className={cn("flex min-w-0 items-center gap-1.5 font-semibold tabular-nums", basic && "text-lg")}>
+                                                        {money(p.price)}
+                                                        {p.setMenu ? <span className="truncate rounded bg-muted px-1.5 text-xs font-medium text-muted-foreground">{t("setMenu.badge")}</span> : null}
+                                                    </span>
                                                     {p.allergens.length ? (
                                                         <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>
                                                             {p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}
@@ -348,8 +358,9 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 
             {editing && menu ? (
                 <ProductDialog
-                    key={editing === "new" ? "new" : editing.id}
-                    product={editing === "new" ? null : editing}
+                    key={typeof editing === "string" ? editing : editing.id}
+                    product={typeof editing === "string" ? null : editing}
+                    asSet={editing === "newSet" || (typeof editing !== "string" && Boolean(editing.setMenu))}
                     products={menu.products}
                     money={money}
                     onOpen={setEditing}
@@ -470,6 +481,8 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 function ProductDialog(props: {
     product: ProductView | null;
+    /** A set menu ("menú del día"): its courses are edited instead of sizes and extras. */
+    asSet?: boolean;
     /** The loaded menu: a likely duplicate is shown as the person types, before anything is sent. */
     products: ProductView[];
     money: (cents: number) => string;
@@ -511,6 +524,19 @@ function ProductDialog(props: {
     const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(p?.schedule ?? null);
     const [groups, setGroups] = useState<GroupDraft[]>(() => toDrafts(p?.modifiers ?? [], format.typed));
     const groupCheck = useMemo(() => checkDrafts(groups), [groups]);
+    const asSet = props.asSet === true;
+    const [courses, setCourses] = useState<SetCourseDraft[]>(() =>
+        p?.setMenu
+            ? toSetDrafts(p.setMenu, format.typed)
+            : [
+                  { id: crypto.randomUUID(), name: t("setMenu.defaults.first"), course: 1, picks: 1, required: true, options: [] },
+                  { id: crypto.randomUUID(), name: t("setMenu.defaults.second"), course: 2, picks: 1, required: true, options: [] },
+                  { id: crypto.randomUUID(), name: t("setMenu.defaults.dessert"), course: 3, picks: 1, required: true, options: [] }
+              ]
+    );
+    const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);
+    // A set menu offers dishes of the menu: never another set menu, nor itself.
+    const offerable = useMemo(() => props.products.filter((x) => !x.setMenu && x.id !== p?.id).map((x) => ({ id: x.id, name: x.name })), [props.products, p?.id]);
     const cents = parsePrice(price);
     const [keepBoth, setKeepBoth] = useState(false);
     const existing = useMemo(() => toMenuProducts(props.products), [props.products]);
@@ -519,11 +545,11 @@ function ProductDialog(props: {
         [existing, p?.id, categoryId, name, sku]
     );
     const unresolved = duplicates.length > 0 && !keepBoth;
-    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && groupCheck.ok;
+    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && (asSet ? setCheck.ok : groupCheck.ok);
     const categoryName = (id: string) => props.categories.find((c) => c.id === id)?.name ?? "";
     return (
         <FormDialog
-            title={p ? t("product.edit") : t("product.new")}
+            title={asSet ? (p ? t("setMenu.edit") : t("setMenu.new")) : p ? t("product.edit") : t("product.new")}
             ready={ready}
             onClose={props.onClose}
             submit={() =>
@@ -537,11 +563,13 @@ function ProductDialog(props: {
                             price: cents ?? 0,
                             taxRateBp,
                             taxClass,
-                            allergens,
+                            // A set menu's allergens are its dishes', read from each dish chosen.
+                            allergens: asSet ? [] : allergens,
                             sku: sku || null,
                             station: p?.station ?? null,
                             imageUrl: imageUrl || null,
-                            modifiers: toGroups(groups),
+                            modifiers: asSet ? [] : toGroups(groups),
+                            setMenu: asSet ? toSetMenu(courses) : null,
                             available: p?.available ?? true,
                             confirmDuplicate: keepBoth,
                             ...(sendTranslations ? { translations } : {})
@@ -611,9 +639,13 @@ function ProductDialog(props: {
             </div>
             <TranslationsField value={translations} onChange={setTranslations} description />
             <ScheduleField value={schedule} onChange={setSchedule} />
-            <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
-            <RecipeField productId={p?.id ?? null} price={cents} taxRateBp={taxRateBp} />
-            <fieldset className="flex flex-col gap-2">
+            {asSet ? (
+                <SetMenuEditor value={courses} check={setCheck} dishes={offerable} onChange={setCourses} />
+            ) : (
+                <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
+            )}
+            {asSet ? null : <RecipeField productId={p?.id ?? null} price={cents} taxRateBp={taxRateBp} />}
+            <fieldset className={cn("flex flex-col gap-2", asSet && "hidden")}>
                 <legend className="text-sm font-medium">{t("product.allergens")}</legend>
                 <div className="flex flex-wrap gap-1.5">
                     {ALLERGEN_KEYS.map((a) => {
