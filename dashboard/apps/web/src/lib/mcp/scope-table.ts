@@ -98,6 +98,7 @@ export const PERMISSION_CATEGORIES: Readonly<Record<Permission, McpCategory>> = 
     "games.manage": "games",
     "agents.read": "development",
     "agents.manage": "development",
+    "agents.environments": "development",
     "home.read": "home",
     "home.control": "home",
     "home.manage": "home",

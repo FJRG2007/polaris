@@ -27,6 +27,11 @@ export function connectionDedupKey(accountId: string, status: string): string {
     return `${CONNECTION_EVENT}:${accountId}:${status}`;
 }
 
+/** Where a connection alert opens: the devices page narrowed to that account. */
+export function connectionAlertHref(accountId: string): string {
+    return `/places/devices?account=${encodeURIComponent(accountId)}`;
+}
+
 export async function tellConnectionFailed(accountId: string, status: string): Promise<void> {
     if (!ATTENTION_STATUSES.has(status)) return;
     try {
@@ -54,7 +59,9 @@ export async function tellConnectionFailed(accountId: string, status: string): P
             body:
                 why ||
                 (lapsed ? t("connectionAlerts.lapsed.body") : t("connectionAlerts.refused.body")),
-            href: "/places/devices",
+            // That account's devices, with its sign-in banner and the button
+            // that fixes it - not every device in the place.
+            href: connectionAlertHref(accountId),
             metadata: { accountId },
             dedupKey: connectionDedupKey(accountId, status)
         });

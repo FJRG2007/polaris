@@ -13,6 +13,7 @@
  */
 
 import { GPU_SCRIPT, parseGpuReport, type GpuReport } from "./gpu/nvidia";
+import { DRM_SCRIPT, parseDrmReport, type DrmReport } from "./gpu/drm";
 
 /** Consumers are ranked and cut here rather than in the UI, so the session carries
  *  a screenful instead of every process on a busy machine. */
@@ -67,6 +68,9 @@ export interface ServerMetrics {
     /** The machine's NVIDIA cards and the processes on them. Absent from a
      *  reading taken before cards were read, empty on a machine without one. */
     readonly gpu?: GpuReport;
+    /** The machine's AMD and Intel cards, and whether a container can be handed
+     *  them. Absent from a reading taken before they were read. */
+    readonly drm?: DrmReport;
     readonly probedAt: string;
 }
 
@@ -150,7 +154,11 @@ fi
 { ps -eo pcpu,rss,comm --sort=-pcpu 2>/dev/null || ps -A -o pcpu,rss,comm -r 2>/dev/null; } \\
     | awk 'NR > 1 && NR <= ${CONSUMER_LIMIT} + 1 { printf "process=%s\\t%s\\t%s\\n", \$1, \$2, \$3 }'
 
-${GPU_SCRIPT}`;
+${GPU_SCRIPT}
+${DRM_SCRIPT}`;
+
+/** The lines `DRM_SCRIPT` prints, read by `parseDrmReport` rather than as fields. */
+const DRM_KEYS = new Set(["drm", "kfd", "kfd_dev", "pcigpu", "drm_arch"]);
 
 /** Turn the probe's lines into the report, ignoring anything it did not recognize. */
 export function parseProbe(output: string): ServerMetrics {
@@ -165,6 +173,7 @@ export function parseProbe(output: string): ServerMetrics {
         const value = line.slice(separator + 1).trim();
         if (!value) continue;
         if (key === "gpu" || key === "gpuproc") continue;
+        if (DRM_KEYS.has(key)) continue;
         if (key === "netif") {
             const reading = netInterface(value);
             if (reading) netInterfaces.push(reading);
@@ -196,6 +205,7 @@ export function parseProbe(output: string): ServerMetrics {
         netInterfaces,
         consumers: rank(consumers),
         gpu: parseGpuReport(output),
+        drm: parseDrmReport(output),
         probedAt: new Date().toISOString()
     };
 }

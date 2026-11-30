@@ -67,6 +67,17 @@ import {
 } from "./call-signals";
 import { useToast } from "@polaris/ui";
 import { useVoiceGate } from "./voice-gate";
+import { measureVoice } from "./voice-level";
+import { MUTE_CAUSE, sayMuteCause, type MuteCause } from "./mute-cause";
+import {
+    OUTPUT_CHECK_MS,
+    SILENT_OUTPUT_CHECKS,
+    deviceGone,
+    reacquireMic,
+    swallowedVoice,
+    watchMic,
+    type MicTrouble
+} from "./mic-watch";
 import { ownEcho, playClip, stopClips } from "./soundboard-player";
 import { soundboardPrefs } from "./soundboard-prefs";
 import {
@@ -235,6 +246,13 @@ const CONNECTED = "connected" as Room["state"];
  *  reader rejoining a call that was about to come back. */
 const CONNECTING = "connecting" as Room["state"];
 const RECONNECTING = "reconnecting" as Room["state"];
+/** What the call says after the microphone was reopened - see `recoverDevice`. */
+const RECOVERED_NOTICE = {
+    same: "callRoom.micReconnected",
+    default: "callRoom.micSwitchedToDefault",
+    lost: "callRoom.micLost"
+} as const;
+
 const SIGNAL_RECONNECTING = "signalReconnecting" as Room["state"];
 const DISCONNECTED = "disconnected" as Room["state"];
 
@@ -364,6 +382,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  which the track's own flag stops saying once a gate is closing it. */
     const micOnRef = useRef(true);
     micOnRef.current = micOn;
+    /** What last turned the microphone off, as said to the room - see
+     *  `mute-cause`. Empty while nothing has. */
+    const muteCauseRef = useRef("");
     /** Whether the microphone was on when this browser deafened, so
      *  undeafening gives back what it took. */
     const micBeforeDeafen = useRef(true);
@@ -847,6 +868,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // the state a browser that could not open one is in, and drawing
                 // it as live is the same lie in the other direction.
                 [MUTED]: mic.current?.enabled ? "0" : "1",
+                [MUTE_CAUSE]: mic.current?.enabled ? "" : muteCauseRef.current,
                 [DEAFENED]: deafenedRef.current ? "1" : "",
                 [RECORDING]: recordingRef.current ? "1" : "",
                 [AUDIO_GROUP]: groupRef.current ?? "",
@@ -1216,13 +1238,23 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * track - which is what tells everybody else, without a message of our own.
      */
     const setVoiceEnabled = useCallback(
-        (on: boolean) => {
+        (on: boolean, cause?: MuteCause) => {
             if (mic.current) mic.current.enabled = on;
             if (filtered.current) filtered.current.track.enabled = on;
+            // What turned it off travels with the mute, so "it muted me on its
+            // own" can be answered by hovering the icon. Given only by the
+            // callers that decide; re-applying a state leaves the cause alone.
+            if (cause !== undefined || on) {
+                const next = on ? "" : sayMuteCause(cause ?? null);
+                if (next !== muteCauseRef.current) {
+                    muteCauseRef.current = next;
+                    if (cause && cause !== "gate") console.info("call: microphone off -", cause);
+                }
+            }
             // Said out loud as well as done, so it reaches whoever joins next. The
             // publication's own flag only travels to the browsers that were in the
             // room when it changed.
-            say({ [MUTED]: on ? "0" : "1" });
+            say({ [MUTED]: on ? "0" : "1", [MUTE_CAUSE]: muteCauseRef.current });
             const publication = room.current?.localParticipant.getTrackPublication(MICROPHONE);
             if (!publication?.track) return;
             if (on) void publication.track.unmute().catch(() => undefined);
@@ -1267,7 +1299,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     useVoiceGate({
         micOn,
         track: voiceSettings().advancedActivity ? (filteredTrack ?? micTrack) : micTrack,
-        setSending: setVoiceEnabled
+        setSending: useCallback((on: boolean) => setVoiceEnabled(on, "gate"), [setVoiceEnabled])
     });
 
     /**
@@ -2290,6 +2322,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // without this a press opens a microphone - see `call-muted`.
                 if (mic.current && (resumed ? !resumed.micOn : callMuted())) {
                     mic.current.enabled = false;
+                    muteCauseRef.current = sayMuteCause(resumed ? "you" : "remembered");
                     setMicOn(false);
                 }
                 // Deafened already - pressed while the microphone was still
@@ -2302,6 +2335,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         ? resumed.micBeforeDeafen
                         : mic.current.enabled;
                     mic.current.enabled = false;
+                    muteCauseRef.current = sayMuteCause("deafen");
                     micOnRef.current = false;
                     setMicOn(false);
                 }
@@ -2760,7 +2794,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     /** The device swap, reachable from the controls above where it is declared.
      *  Reopening a track that has ended is the same operation as picking a
      *  different one, and it is two hundred lines further down. */
-    const reopen = useRef<((kind: "audio" | "video", deviceId: string) => void) | null>(null);
+    const reopen = useRef<((kind: "audio" | "video", deviceId: string) => Promise<boolean>) | null>(null);
     /** Whether this machine has already been told it cannot keep up. Said once
      *  per call: the browser reports the limitation continuously, and a sentence
      *  that reappears every few seconds is one people stop reading. */
@@ -2792,7 +2826,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         // believing they were audible. Reopened from the device instead, which
         // is the path a swap already goes down.
         if (track.readyState !== "live") {
-            reopen.current?.("audio", track.getSettings().deviceId ?? "default");
+            // Pressed to be heard: the reopened device comes up live, and the
+            // remembered mute goes with it. Reopening it with whatever the dead
+            // one was left at kept somebody muted who had just pressed unmute.
+            if (!micOnRef.current && !deafenedRef.current) {
+                micOnRef.current = true;
+                setMicOn(true);
+                setCallMuted(false);
+            }
+            void reopen.current?.("audio", track.getSettings().deviceId ?? "");
             return;
         }
         // Decided from what the person asked for, not from `track.enabled`:
@@ -2827,7 +2869,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (undeafened) sound("undeafen");
         else if (next.micOn !== micOnRef.current) sound(next.micOn ? "unmute" : "mute");
         micOnRef.current = next.micOn;
-        setVoiceEnabled(next.micOn);
+        setVoiceEnabled(next.micOn, "you");
         setMicOn(next.micOn);
         // Kept for the next room. Only a deliberate press is remembered:
         // deafening also silences the microphone, and coming back tomorrow
@@ -3176,7 +3218,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (forced.current.serverMuted) micBeforeForce.current = next.micOn;
         if (mic.current) {
             micOnRef.current = micOnNow;
-            setVoiceEnabled(micOnNow);
+            setVoiceEnabled(
+                micOnNow,
+                forced.current.serverMuted ? "moderator" : next.deafened ? "deafen" : "you"
+            );
             setMicOn(micOnNow);
         }
         say({ [DEAFENED]: next.deafened ? "1" : "" });
@@ -3206,29 +3251,42 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         return () => window.removeEventListener("pagehide", note);
     }, [meetingId]);
 
-    /** Swap one input for another, mid-call. */
+    /**
+     * Swap one input for another, mid-call. Resolves whether it worked.
+     *
+     * `recovering` is the microphone being reopened after the browser took it
+     * away: a failure is the caller's to report (it tries another device first),
+     * and the device it lands on is not remembered as the person's choice. An
+     * empty id asks for the system's default.
+     */
     const chooseDevice = useCallback(
-        (kind: "audio" | "video", deviceId: string) => {
+        (kind: "audio" | "video", deviceId: string, recovering = false): Promise<boolean> => {
             const constraints: MediaStreamConstraints =
                 kind === "audio"
-                    ? { audio: micConstraints(deviceId) }
+                    ? { audio: micConstraints(deviceId || undefined) }
                     : { video: quality.cameraConstraints(levelNow("camera"), deviceId) };
-            void navigator.mediaDevices
+            return navigator.mediaDevices
                 .getUserMedia(constraints)
                 .then(async (stream) => {
                     const track =
                         kind === "audio" ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
-                    if (!track) return;
+                    if (!track) return false;
                     const previous = kind === "audio" ? mic.current : camera.current;
                     previous?.stop();
                     if (kind === "audio") {
-                        track.enabled = !deafened && micOn;
+                        // What the person asked for now, not what this callback
+                        // was made with: a reopen after the device went away can
+                        // run long after the render that made it.
+                        track.enabled = !deafenedRef.current && micOnRef.current;
                         mic.current = track;
-                        setMicrophoneId(deviceId);
+                        // The gate and the watch below follow this; a swap that
+                        // did not say so left them on a stopped device.
+                        setMicTrack(track);
+                        setMicrophoneId(track.getSettings().deviceId ?? (deviceId || null));
                         // Remembered for this browser, so the next call and the
                         // next voice message use the microphone somebody went to
                         // the trouble of picking.
-                        setMicDevice(deviceId);
+                        if (!recovering && deviceId) setMicDevice(deviceId);
                         // Rebuilt against the new device: the old graph was
                         // reading from the track just stopped.
                         await startFilter();
@@ -3248,14 +3306,16 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         if (cameraOn) await publish(CAMERA, outgoingCamera());
                     }
                     publishLocalPreview();
+                    return true;
                 })
-                .catch(() => setError("Polaris could not open that device."));
+                .catch(() => {
+                    if (!recovering) setError("Polaris could not open that device.");
+                    return false;
+                });
         },
         [
             cameraOn,
-            deafened,
             levelNow,
-            micOn,
             outgoingCamera,
             outgoingMic,
             publish,
@@ -3270,13 +3330,125 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     }, [chooseDevice]);
 
     const chooseMicrophone = useCallback(
-        (deviceId: string) => chooseDevice("audio", deviceId),
+        (deviceId: string) => void chooseDevice("audio", deviceId),
         [chooseDevice]
     );
     const chooseCamera = useCallback(
-        (deviceId: string) => chooseDevice("video", deviceId),
+        (deviceId: string) => void chooseDevice("video", deviceId),
         [chooseDevice]
     );
+
+    /**
+     * Get the microphone back when the browser or the system took it away - see
+     * `mic-watch`. The same device if it is still there, the default one if not,
+     * and said in the call either way: a silent mute is the failure this exists
+     * for. What the person asked for is kept - somebody muted stays muted on the
+     * new device, somebody talking is heard again.
+     */
+    const recovering = useRef(false);
+    const recoverDevice = useCallback(
+        (trouble: MicTrouble) => {
+            const lost = mic.current;
+            if (!lost || recovering.current || !room.current) return;
+            recovering.current = true;
+            console.warn("call: the microphone was taken away -", trouble);
+            void reacquireMic(lost.getSettings().deviceId, (id) => chooseDevice("audio", id, true))
+                .then((outcome) => {
+                    toastRef.current.show({
+                        key: "call-mic-recovered",
+                        title: words.current(RECOVERED_NOTICE[outcome])
+                    });
+                    if (outcome !== "lost") return;
+                    // Nothing could be opened. Shown as off, with the reason,
+                    // rather than as a live button over a dead device; pressing
+                    // unmute tries again.
+                    lost.stop();
+                    micOnRef.current = false;
+                    setVoiceEnabled(false, "device-lost");
+                    setMicOn(false);
+                })
+                .finally(() => {
+                    recovering.current = false;
+                });
+        },
+        [chooseDevice, setVoiceEnabled]
+    );
+
+    useEffect(() => {
+        if (!micTrack) return;
+        return watchMic(micTrack, (trouble) => {
+            if (mic.current === micTrack) recoverDevice(trouble);
+        });
+    }, [micTrack, recoverDevice]);
+
+    // The filter going quiet under a live microphone: the published track is
+    // unmuted, so everybody sees the person as on, and carries nothing. Its
+    // clock can keep running while it does (which the stall watch cannot see),
+    // so what goes out is compared with what comes in, and a voice swallowed
+    // for a few seconds rebuilds the filter - and on a second time, sends the
+    // microphone without it. Both measured on copies, so a mute is not read as
+    // a fault: a disabled track is skipped, not measured.
+    useEffect(() => {
+        if (!micTrack || !filteredTrack) return;
+        const copies: MediaStreamTrack[] = [];
+        const copy = (track: MediaStreamTrack): MediaStreamTrack | null => {
+            try {
+                const made = track.clone();
+                made.enabled = true;
+                copies.push(made);
+                return made;
+            } catch {
+                return null;
+            }
+        };
+        const rawCopy = copy(micTrack);
+        const sentCopy = copy(filteredTrack);
+        const raw = rawCopy ? measureVoice(rawCopy) : null;
+        const sent = sentCopy ? measureVoice(sentCopy) : null;
+        let misses = 0;
+        const timer =
+            raw && sent
+                ? setInterval(() => {
+                      if (!micTrack.enabled || !filteredTrack.enabled) {
+                          misses = 0;
+                          return;
+                      }
+                      if (!swallowedVoice(raw.read(), sent.peak())) {
+                          misses = 0;
+                          return;
+                      }
+                      misses += 1;
+                      if (misses < SILENT_OUTPUT_CHECKS) return;
+                      misses = 0;
+                      console.warn("call: the noise filter is sending silence; rebuilding it");
+                      recoverMic.current?.();
+                  }, OUTPUT_CHECK_MS)
+                : null;
+        return () => {
+            if (timer) clearInterval(timer);
+            raw?.stop();
+            sent?.stop();
+            for (const made of copies) made.stop();
+        };
+    }, [micTrack, filteredTrack]);
+
+    // A device unplugged does not always end its track first, so the list of
+    // inputs is asked as well whenever it changes.
+    useEffect(() => {
+        const devices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
+        if (!micTrack || !devices?.addEventListener) return;
+        const check = () => {
+            void devices
+                .enumerateDevices()
+                .then((list) => {
+                    if (mic.current !== micTrack) return;
+                    if (deviceGone(micTrack.getSettings().deviceId, list)) recoverDevice("ended");
+                })
+                .catch(() => undefined);
+        };
+        devices.addEventListener("devicechange", check);
+        return () => devices.removeEventListener("devicechange", check);
+    }, [micTrack, recoverDevice]);
 
     /**
      * Change how much is done to the microphone, mid-call.
@@ -3320,6 +3492,13 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     filtered.current = null;
                     setMicFilter(null);
                     setFilteredTrack(null);
+                    // Said, because it changes how they sound and they did not
+                    // ask for it.
+                    console.warn("call: the noise filter kept stopping; sending the microphone without it");
+                    toastRef.current.show({
+                        key: "call-filter-dropped",
+                        title: words.current("callRoom.micFilterDropped")
+                    });
                 } else if (!(await startFilter())) {
                     return;
                 }
@@ -4130,7 +4309,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 micBeforeGroup.current = mic.current?.enabled ?? true;
             }
             if (mic.current?.enabled) {
-                setVoiceEnabled(false);
+                setVoiceEnabled(false, "room-audio");
                 setMicOn(false);
             }
             return;
@@ -4358,7 +4537,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             micBeforeForce.current = micOnRef.current;
             if (mic.current) {
                 micOnRef.current = false;
-                setVoiceEnabled(false);
+                setVoiceEnabled(false, next.audience ? "stage" : "moderator");
                 setMicOn(false);
             }
         }

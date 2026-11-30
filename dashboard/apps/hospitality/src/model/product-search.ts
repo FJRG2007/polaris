@@ -40,6 +40,23 @@ export function searchProducts<P extends SearchableProduct>(
     return found.sort((a, b) => a.rank - b.rank || a.index - b.index).map((f) => f.product);
 }
 
+/** A code as a scanner or a keyboard gives it: folded, every space dropped. */
+const codeKey = (value: string) => fold(value).replace(/\s+/g, "");
+
+/**
+ * The one product whose code (SKU or barcode) is exactly what was typed or
+ * scanned, for Enter to put it on the order. Null when nothing has that code,
+ * or when more than one product does: two products sharing a barcode is a menu
+ * mistake, and guessing between them would ring up the wrong one, so the
+ * screen only filters and the waiter taps.
+ */
+export function exactCodeMatch<P extends SearchableProduct>(products: readonly P[], query: string): P | null {
+    const code = codeKey(query);
+    if (!code) return null;
+    const found = products.filter((p) => p.sku !== null && codeKey(p.sku) === code);
+    return found.length === 1 ? (found[0] ?? null) : null;
+}
+
 export interface TextPart {
     readonly text: string;
     readonly match: boolean;

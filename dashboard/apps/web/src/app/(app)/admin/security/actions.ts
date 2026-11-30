@@ -17,7 +17,6 @@ import { recordAudit } from "@/lib/audit-service";
 import { instanceSecuritySchema } from "@polaris/core";
 import { phoneSenderReady } from "@/lib/messaging/code-senders";
 import { getInstanceSecurity, setInstanceSecurity } from "@/lib/instance-security";
-import { setPlayerAddressesShared } from "@/lib/player-address-policy";
 
 /**
  * What the form sends: the policy, and whether the administrator accepted the risk
@@ -82,18 +81,4 @@ export async function saveInstanceSecurityAction(
     });
     revalidatePath("/admin/security");
     return { ok: t("security.saved") };
-}
-
-/** Whether the people running a game server are shown where other accounts sign in from. */
-export async function savePlayerAddressesSharedAction(input: unknown): Promise<{ error?: string }> {
-    const admin = await requireAdmin();
-    if (typeof input !== "boolean") return { error: (await getTranslations("admin"))("security.errors.onOrOff") };
-    await setPlayerAddressesShared(input);
-    await recordAudit({
-        actorId: admin.id,
-        action: "instance.games.player-addresses.updated",
-        metadata: { shared: input }
-    });
-    revalidatePath("/admin/security");
-    return {};
 }

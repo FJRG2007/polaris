@@ -5,6 +5,7 @@
  */
 
 import type { ModifierChoiceGroup } from "./modifiers";
+import { SET_STATUS } from "./set-menus";
 
 interface FiredLine {
     readonly productId: string | null;
@@ -18,6 +19,8 @@ interface FiredLine {
     readonly seat?: number;
     /** Set on a remake, which is never a round of its own. */
     readonly remakeOf?: string | null;
+    /** Set on a dish chosen in a set menu. */
+    readonly setOf?: string | null;
 }
 
 interface Orderable {
@@ -35,9 +38,12 @@ export interface RepeatedLine<P> {
     readonly modifierIds: string[];
 }
 
-/** The lines of the most recent send, voided ones and remakes left out. */
+/**
+ * The lines of the most recent send, voided ones and remakes left out. Set
+ * menus are left out too: each guest chooses their own dishes again.
+ */
 export function lastRound<L extends FiredLine>(lines: readonly L[]): L[] {
-    const fired = lines.filter((l) => l.sentAt !== null && l.status !== "void" && !l.remakeOf);
+    const fired = lines.filter((l) => l.sentAt !== null && l.status !== "void" && l.status !== SET_STATUS && !l.setOf && !l.remakeOf);
     const last = fired.reduce<string | null>((at, l) => (at === null || l.sentAt! > at ? l.sentAt : at), null);
     return last === null ? [] : fired.filter((l) => l.sentAt === last);
 }

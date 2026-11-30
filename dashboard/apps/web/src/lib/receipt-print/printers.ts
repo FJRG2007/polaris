@@ -68,6 +68,33 @@ export type PrintTicketResult =
     | { readonly ok: true; readonly jobId: string; readonly created: boolean }
     | { readonly ok: false; readonly reason: "missing" | "busy" };
 
+/** A printer's paper settings as the encoder takes them; null when the printer is gone. */
+async function profileOf(printerId: string): Promise<print.PrinterProfile | null> {
+    const printer = await prisma.receiptPrinter.findUnique({
+        where: { id: printerId },
+        select: { paper: true, columns: true, codepage: true, codepageNumber: true, impact: true }
+    });
+    if (!printer) return null;
+    return print.printerProfileSchema.parse({
+        paper: printer.paper,
+        codepage: printer.codepage,
+        ...(printer.columns === null ? {} : { columns: printer.columns }),
+        ...(printer.codepageNumber === null ? {} : { codepageNumber: printer.codepageNumber }),
+        impact: printer.impact
+    });
+}
+
+/** Queues bytes for a printer under the caller's key; a full queue is answered, not thrown. */
+async function queueBytes(printerId: string, key: string, bytes: Uint8Array): Promise<PrintTicketResult> {
+    try {
+        const job = await queue.enqueue(printerId, key, bytes);
+        return { ok: true, jobId: job.id, created: job.created };
+    } catch (caught) {
+        if (caught instanceof queue.QueueFullError) return { ok: false, reason: "busy" };
+        throw caught;
+    }
+}
+
 /**
  * Lays a ticket out for the printer and queues it. `jobKey` is the caller's
  * idempotency key: the same key for the same printer prints once. Throws a
@@ -76,24 +103,19 @@ export type PrintTicketResult =
 export async function printTicket(printerId: string, document: print.TicketDocumentInput, labels: print.TicketLabels, jobKey: string): Promise<PrintTicketResult> {
     const ticket = print.ticketDocumentSchema.parse(document);
     const key = z.string().min(1).max(200).parse(jobKey);
-    const printer = await prisma.receiptPrinter.findUnique({
-        where: { id: printerId },
-        select: { paper: true, columns: true, codepage: true, codepageNumber: true, impact: true }
-    });
-    if (!printer) return { ok: false, reason: "missing" };
-    const profile = print.printerProfileSchema.parse({
-        paper: printer.paper,
-        codepage: printer.codepage,
-        ...(printer.columns === null ? {} : { columns: printer.columns }),
-        ...(printer.codepageNumber === null ? {} : { codepageNumber: printer.codepageNumber }),
-        impact: printer.impact
-    });
-    const bytes = print.encodeEscPos(print.ticketToPrint(ticket, labels), profile);
-    try {
-        const job = await queue.enqueue(printerId, key, bytes);
-        return { ok: true, jobId: job.id, created: job.created };
-    } catch (caught) {
-        if (caught instanceof queue.QueueFullError) return { ok: false, reason: "busy" };
-        throw caught;
-    }
+    const profile = await profileOf(printerId);
+    if (!profile) return { ok: false, reason: "missing" };
+    return queueBytes(printerId, key, print.encodeEscPos(print.ticketToPrint(ticket, labels), profile));
+}
+
+/**
+ * Opens the cash drawer wired to a printer (`ESC p`) and prints nothing: a
+ * "no sale", or cash put in or taken out. Queued like a ticket, under the
+ * caller's key, so a retried request opens it once.
+ */
+export async function openDrawer(printerId: string, jobKey: string): Promise<PrintTicketResult> {
+    const key = z.string().min(1).max(200).parse(jobKey);
+    const profile = await profileOf(printerId);
+    if (!profile) return { ok: false, reason: "missing" };
+    return queueBytes(printerId, key, print.encodeEscPos({ blocks: [{ type: "drawer" }] }, profile));
 }

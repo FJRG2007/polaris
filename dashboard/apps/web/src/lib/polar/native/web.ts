@@ -21,6 +21,7 @@
 
 import { z } from "zod";
 import type { NativeTool, ToolOutput } from "@/lib/polar/native/tools";
+import { refusedAddress } from "@/lib/polar/native/addresses";
 
 export const WEB_CACHE_MS = 15 * 60_000;
 const WEB_CACHE_MOST = 50;
@@ -145,6 +146,9 @@ export const webFetchTool: NativeTool<z.infer<typeof fetchInput>> = {
     async run(input, { web, ask, signal }) {
         if (!web) return fail("Reading the web is not available in this session.");
         const address = input.url.replace(/^http:\/\//i, "https://");
+        // Refused here before Polaris's guarded fetch refuses it again on the server.
+        const refused = refusedAddress(address, { schemes: ["https"] });
+        if (refused) return fail(`${refused} WebFetch reads public web pages only; for a server of this session, use Bash with curl.`);
         const offset = input.offset ?? 0;
         const key = `${address}\u0000${offset}`;
         const cached = pages.get(key);

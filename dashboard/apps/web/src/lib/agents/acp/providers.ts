@@ -88,7 +88,10 @@ const BINDINGS: readonly AcpBinding[] = [
             ask: ["default"],
             edits: ["acceptEdits"],
             plan: ["plan"],
-            full: ["bypassPermissions"]
+            full: ["bypassPermissions"],
+            // Claude Code's classifier mode where the adapter offers it; else
+            // "default", which asks for everything (the safe side of auto).
+            auto: ["auto", "default"]
         }
     },
     { cli: "gemini", argv: ["gemini", "--acp"], minVersion: null, modes: {} },
@@ -113,7 +116,7 @@ const BINDINGS: readonly AcpBinding[] = [
         // Kimchi's documented ACP modes: default (asks before writes), plan
         // (read-only), auto (asks only before destructive steps), yolo.
         // `auto` is not "accept edits", so edits has no candidate.
-        modes: { ask: ["default"], plan: ["plan"], full: ["yolo"] }
+        modes: { ask: ["default"], plan: ["plan"], full: ["yolo"], auto: ["auto"] }
     },
     { cli: "hermes", argv: ["hermes", "acp"], minVersion: null, modes: {} },
     {
@@ -164,5 +167,8 @@ export function acpModeFor(
     for (const id of binding.modes[mode] ?? []) {
         if (available.some((candidate) => candidate.id === id)) return id;
     }
+    // An agent with no mode of its own for auto asks instead: auto promises
+    // that every risky action is asked, and asking for all of them keeps it.
+    if (mode === "auto") return acpModeFor(binding, "ask", available);
     return null;
 }

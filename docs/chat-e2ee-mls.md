@@ -743,7 +743,7 @@ The owner's decision: off by default, tested on their own install in one or a
 few chosen chats, and released to everyone only once it works. So sealed chat
 has a fourth state, `pilot`, beside `on`, `held` and `off` (`flag.ts`).
 
-- **Where it lives.** Two `Setting` rows, written from Admin > Security, "End-to-end
+- **Where it lives.** Two `Setting` rows, written from Polaris apps > Chat > Settings (Admin > Security until 2026-11-30), "End-to-end
   encrypted chat": `chat.e2ee.rollout` (`pilot`, `held`, or unset for off) and
   `chat.e2ee.pilotChannels` (a JSON list of channel ids, at most 50). No `.env`
   key: an install that never received one turns it on from the screen. The

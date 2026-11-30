@@ -559,13 +559,31 @@
         "remember": "Recordar",
         "forget": "Olvidar"
     },
+    "memoryNotes": {
+            "kinds": {
+                "user": "Sobre ti",
+                "feedback": "Pautas",
+                "project": "Proyecto",
+                "reference": "Referencia"
+            },
+            "kindHints": {
+                "user": "Quién eres y qué prefieres.",
+                "feedback": "Cómo quieres que trabaje Polar.",
+                "project": "Trabajo en curso y su contexto.",
+                "reference": "Dónde encontrar las cosas."
+            },
+            "tools": {
+                "recall": "Recordar nota",
+                "update": "Editar memoria"
+            }
+    },
     "settings": {
         "open": "Ajustes de Polar",
         "title": "Ajustes de Polar",
         "intro": "Lo que Polar recuerda, las herramientas que usa, lo que ves en tus chats y lo que guardas.",
         "memory": {
             "title": "Memoria",
-            "intro": "Datos que Polar tiene presentes entre chats. Pídele recordar u olvidar algo, o edítalos aquí.",
+            "intro": "Notas que Polar tiene presentes entre chats. Cada chat ve un índice breve y lee una nota entera cuando la necesita. Pídele recordar u olvidar algo, o edita las notas aquí.",
             "toggle": "Usar y guardar recuerdos",
             "off": "Memoria apagada. Polar no lee ni guarda recuerdos; los guardados siguen aquí.",
             "empty": "Nada guardado aún.",
@@ -579,12 +597,67 @@
             "kind": "recuerdos",
             "clearTitle": "¿Borrar todos los recuerdos?",
             "clearQuestion": "Polar olvidará todo lo guardado aquí. Tus chats se quedan.",
+                "search": "Buscar recuerdos",
+                "kindFilter": "Tipo",
+                "scopeFilter": "Dónde",
+                "allKinds": "Todos",
+                "allScopes": "Todos",
+                "fields": {
+                    "name": "Nombre",
+                    "description": "Descripción",
+                    "body": "Detalles",
+                    "kind": "Tipo",
+                    "scope": "Se aplica a"
+                },
+                "namePlaceholder": "prefiere-sistema-metrico",
+                "nameHint": "Palabras en minúscula unidas por guiones. Si lo dejas vacío, se crea a partir de la descripción. Enlázala desde otra nota con [[nombre]].",
+                "bodyPlaceholder": "Detalles opcionales",
+                "bodyHint": "Opcional. En las notas de pautas y de proyecto, añade líneas “Why:” (por qué) y “How to apply:” (cómo aplicarla).",
+                "scopes": {
+                    "person": "Cada chat",
+                    "project": "Solo {name}"
+                },
+                "pin": "Fijar",
+                "unpin": "Desfijar",
+                "pinned": "Fijada",
+                "sources": {
+                    "chat": "Guardada en un chat",
+                    "manual": "Añadida por ti",
+                    "import": "Importada"
+                },
+                "recalled": "{count, plural, =0 {Nunca consultada} one {Consultada una vez} other {Consultada # veces}}",
+                "links": "Enlaza a",
+                "backlinks": "Enlazada desde",
+                "missing": "Ningún recuerdo se llama {name}.",
+                "show": "Ver detalles",
+                "hide": "Menos detalles",
+                "export": "Exportar",
+                "import": "Importar",
+                "importing": "Importando…",
+                "imported": "{created} añadidos, {updated} actualizados, {skipped} omitidos, {refused} rechazados.",
+                "importErrors": {
+                    "large": "El archivo pasa de 1 MB.",
+                    "json": "El archivo no es JSON.",
+                    "version": "El archivo viene de un Polaris más reciente.",
+                    "shape": "El archivo no es una exportación de memoria.",
+                    "empty": "El archivo no tiene recuerdos.",
+                    "rate_limited": "Demasiadas importaciones. Espera un poco.",
+                    "failed": "No se pudo importar el archivo. Reinténtalo."
+                },
+                "noMatch": "Ningún recuerdo coincide.",
+                "count": "{shown} de {total}",
             "errors": {
                 "too_long": "Menos de {most} caracteres.",
                 "secret": "Parece una contraseña o clave. Polar nunca las guarda.",
                 "full": "Memoria llena. Borra alguno antes.",
                 "rate_limited": "Demasiados cambios. Espera un poco.",
-                "failed": "No se pudo guardar el cambio. Reinténtalo."
+                "failed": "No se pudo guardar el cambio. Reinténtalo.",
+                    "empty": "Ponle una descripción.",
+                    "invalid_name": "Usa minúsculas, números y guiones.",
+                    "invalid_kind": "Elige un tipo.",
+                    "name_taken": "Ya hay otro recuerdo con ese nombre ahí.",
+                    "no_project": "Ese proyecto no está disponible.",
+                    "not_found": "Ese recuerdo ya no existe."
             }
         },
         "tools": {
@@ -1934,7 +2007,6 @@
         "bulkDeleteTitle": "¿Quitar {count, plural, one {# sesión} other {# sesiones}} del historial?",
         "bulkDeleteQuestion": "{count, plural, one {# sesión sale} other {# sesiones salen}} de esta lista. Las sesiones se conservan.",
         "bulkDeleteKeepsLive": "{count, plural, one {# en marcha se queda} other {# en marcha se quedan}}.",
-        "steps": "{count, plural, one {# paso} other {# pasos}}",
         "where": "Lugar de trabajo",
         "workspaceHint": "Un espacio vacío",
         "searchRepos": "Buscar repositorios",
@@ -2187,21 +2259,6 @@
             "updateDeps": "Actualiza dependencias viejas",
             "cleanUp": "Limpia código que nadie usa"
         },
-        "stepsOf": "{count, plural, one {# paso} other {# pasos}}: {parts}",
-        "stepKinds": {
-            "command": "{count, plural, one {# comando} other {# comandos}}",
-            "edit": "{count, plural, one {# edición} other {# ediciones}}",
-            "read": "{count, plural, one {# archivo leído} other {# archivos leídos}}",
-            "search": "{count, plural, one {# búsqueda} other {# búsquedas}}",
-            "web": "{count, plural, one {# consulta web} other {# consultas web}}",
-            "task": "{count, plural, one {# ayudante} other {# ayudantes}}"
-        },
-        "stepState": {
-            "running": "En curso",
-            "done": "Hecho",
-            "failed": "Falló",
-            "ended": "Sin salida"
-        },
         "step": {
             "command": "Comando",
             "noOutput": "No devolvió nada",
@@ -2267,6 +2324,10 @@
                 "running": "Buscando archivos",
                 "done": "Buscó archivos"
             },
+            "lookup": {
+                "running": "Consultando el código",
+                "done": "Consultó el código"
+            },
             "webSearch": {
                 "running": "Buscando en la web",
                 "done": "Buscó en la web"
@@ -2284,6 +2345,10 @@
             "todo": {
                 "running": "Actualizando el plan",
                 "done": "Actualizó el plan"
+            },
+            "readPlan": {
+                "running": "Revisando el plan",
+                "done": "Revisó el plan"
             },
             "ask": {
                 "running": "Preguntándote",
@@ -2861,6 +2926,320 @@
     },
     "localModels": {
         "label": "Tus equipos",
+        "studio": {
+            "llama": {
+                "engine": "Motor",
+                "engines": {
+                    "ollama": "Ollama",
+                    "llamacpp": "llama.cpp"
+                },
+                "engineHint": "llama.cpp ejecuta este modelo en un servidor propio, con todos los ajustes de carga de abajo. Al guardar se reinicia si está cargado.",
+                "notGguf": "Solo los modelos descargados de Hugging Face pueden ir en llama.cpp: su archivo es el que publicó el Hub, comprobado al llegar.",
+                "perAnswer": "Ollama solo lo lee como valor por defecto del modelo; llama.cpp lo lee en cada respuesta.",
+                "serverOnly": "Ollama lo fija para todo el servidor, en Servidor.",
+                "serverDefault": "El del servidor",
+                "draftMax": "Máx. tokens de borrador",
+                "draftMin": "Mín. tokens de borrador",
+                "draftNone": "Sin borrador",
+                "draftHint": "Un modelo más pequeño de la misma familia propone tokens que este comprueba, y las respuestas llegan antes. Solo se ofrecen los modelos de este servidor que llama.cpp puede emparejar con él.",
+                "draftNo": {
+                    "same": "El propio modelo",
+                    "not-gguf": "No es de Hugging Face",
+                    "larger": "No es más pequeño",
+                    "architecture": "Otra arquitectura",
+                    "vocab": "Otro vocabulario"
+                },
+                "draftWarn": {
+                    "name": "Su nombre es de otra familia: comprueba que comparte el tokenizador de este modelo.",
+                    "vocab-unknown": "Aquí no se conoce el tamaño de su vocabulario; llama.cpp lo comprueba al cargarlo."
+                },
+                "status": {
+                    "starting": "Iniciando",
+                    "loading": "Leyendo modelo",
+                    "ready": "En marcha",
+                    "failed": "Detenido"
+                },
+                "failure": {
+                    "memory": "No hay memoria suficiente para cargarlo con estos ajustes. Baja el contexto o las capas en GPU.",
+                    "load": "llama.cpp no pudo leer el archivo del modelo.",
+                    "architecture": "Esta versión de llama.cpp no conoce la arquitectura del modelo.",
+                    "draft": "El modelo borrador no comparte el vocabulario de este modelo.",
+                    "port": "Su puerto ya estaba ocupado en el servidor.",
+                    "gpu": "No se le pudo asignar la tarjeta gráfica del servidor.",
+                    "image": "El servidor no pudo descargar llama.cpp. Comprueba que llega a internet.",
+                    "exited": "Se detuvo de forma inesperada.",
+                    "start": "No se pudo iniciar en el servidor.",
+                    "file": "El archivo del modelo ya no está en el servidor."
+                },
+                "measured": "Escribe {speed} tokens/s, lee {prompt} tokens/s",
+                "acceptance": "{percent} % de los tokens de borrador aceptados",
+                "draftWith": "Borrador: {model}",
+                "onBackend": {
+                    "cuda": "En la tarjeta gráfica (CUDA)",
+                    "rocm": "En la tarjeta gráfica (ROCm)",
+                    "vulkan": "En la tarjeta gráfica (Vulkan)"
+                },
+                "onCpu": "En el procesador",
+                "cardUnused": "La tarjeta gráfica de este servidor no se puede asignar a llama.cpp, así que los modelos que ejecuta usan el procesador.",
+                "cardUnusedWhy": {
+                    "swarm": "Este servidor despliega como una pila de swarm, que no puede asignar una tarjeta gráfica a un contenedor, así que llama.cpp ejecuta sus modelos en el procesador.",
+                    "update": "La tarjeta gráfica AMD o Intel de esta máquina llegará a llama.cpp cuando Polaris se actualice desde Ajustes. Hasta entonces, sus modelos se ejecutan en el procesador.",
+                    "driver": "La tarjeta gráfica AMD o Intel de este servidor no tiene ningún controlador cargado en su sistema, así que llama.cpp no puede usarla y ejecuta sus modelos en el procesador."
+                },
+                "flags": "Iniciado con",
+                "errors": {
+                    "not-gguf": "llama.cpp solo ejecuta modelos descargados de Hugging Face.",
+                    "unverified": "El archivo de este modelo no coincide con lo que publicó Hugging Face, así que llama.cpp no lo ejecuta.",
+                    "draft": "Ese modelo borrador no puede hacer de borrador para este modelo.",
+                    "ports": "Este servidor no tiene más puertos para otro modelo de llama.cpp."
+                }
+            },
+            "nav": "Modelos locales",
+            "title": "Modelos locales",
+            "intro": "Los modelos abiertos de los servidores de esta instalación. Mira qué está cargado y lo rápido que responde, y elige un ajuste tuyo para cada modelo.",
+            "introAdmin": "Ejecuta modelos abiertos en tus propios servidores, como LM Studio en un equipo: búscalos en Hugging Face, mira si cabe cada tamaño, descárgalos, cárgalos y ajústalos. Todo se queda en tus servidores.",
+            "unread": "No se han podido leer los modelos locales. Inténtalo de nuevo en un momento.",
+            "noServers": "Aún no hay modelos en tus servidores",
+            "noServersHint": "Tus administradores deciden qué servidores ejecutan modelos. Cuando uno lo haga, sus modelos aparecerán aquí.",
+            "server": "Servidor",
+            "thisServer": "Este servidor",
+            "turningOn": "Iniciando el servidor de modelos. La primera vez tarda unos minutos.",
+            "notAnswering": "El servidor de modelos de este servidor no responde. Puede estar reiniciándose; esta página lo vuelve a intentar sola.",
+            "tabs": {
+                "models": "Modelos",
+                "discover": "Descubrir",
+                "downloads": "Descargas",
+                "server": "Servidor",
+                "presets": "Ajustes"
+            },
+            "engine": {
+                "none": "Sin servidor",
+                "installing": "Iniciando",
+                "stopped": "Detenido",
+                "failed": "Falló",
+                "noneTitle": "Este servidor aún no ejecuta modelos",
+                "failedTitle": "El servidor de modelos no arrancó",
+                "noneHint": "Polaris ejecuta aquí un servidor de modelos (Ollama), solo en una dirección privada. Tus modelos se descargan en este servidor y nunca salen de él.",
+                "installingHint": "El servidor de modelos se está iniciando. Su imagen ocupa unos cientos de megabytes, así que el primer inicio tarda unos minutos.",
+                "turnOn": "Activar",
+                "retry": "Reintentar"
+            },
+            "disk": "{used} de modelos en disco, {free} libres",
+            "memory": "{count, plural, =0 {Nada cargado} one {# cargado, {size} en memoria, {gpu} en la GPU} other {# cargados, {size} en memoria, {gpu} en la GPU}}",
+            "empty": "Sin modelos descargados",
+            "emptyHint": "Tus administradores aún no ofrecen ningún modelo en este servidor.",
+            "emptyAdmin": "Busca uno en Descubrir y descárgalo.",
+            "capability": {
+                "vision": "Visión",
+                "tools": "Herramientas",
+                "thinking": "Razona",
+                "embedding": "Embeddings"
+            },
+            "loading": "Cargando",
+            "loaded": "Cargado",
+            "hidden": "Oculto",
+            "fit": {
+                "gpu": "GPU entera",
+                "split": "GPU parcial",
+                "cpu": "Solo CPU",
+                "tooLarge": "Demasiado",
+                "estimated": "Estimado: {speed} tokens/s, {size} de memoria"
+            },
+            "inMemory": "{size} en memoria, {gpu}% en la GPU",
+            "context": "Contexto {tokens, number}",
+            "keptLoaded": "Siempre activo",
+            "unloadsIn": "{minutes, plural, =0 {Se descarga en menos de un minuto} one {Se descarga en # minuto} other {Se descarga en # minutos}}",
+            "speed": "{speed} tokens/s, primer token en {ttft, number} ms ({answers, plural, one {# respuesta} other {# respuestas}})",
+            "someIgnored": "{count, plural, one {# ajuste que el servidor de modelos no lee} other {# ajustes que el servidor de modelos no lee}}",
+            "presetFor": "Ajuste para {model}",
+            "modelDefaults": "Del modelo",
+            "load": "Cargar",
+            "unload": "Descargar",
+            "settings": "Ajustes",
+            "remove": "Quitar",
+            "loadingNow": "Cargando el modelo. Uno grande tarda un minuto.",
+            "modelKind": "modelo",
+            "removeHint": "Sus archivos se borran de este servidor, con sus ajustes. Volver a descargarlo tarda lo mismo que la primera vez.",
+            "removed": "Modelo quitado",
+            "saved": "Ajustes aplicados",
+            "clamped": "Se han ajustado algunos valores para que quepa",
+            "clamp": {
+                "context-trained": "El contexto se ha recortado a aquel con el que se entrenó el modelo.",
+                "context-memory": "El contexto se ha recortado a lo que cabe en la memoria de este servidor.",
+                "layers": "Las capas en GPU se han recortado a las del modelo.",
+                "threads": "Los hilos se han recortado a los núcleos de este servidor.",
+                "no-gpu": "Este servidor no tiene una GPU que el servidor de modelos pueda usar, así que no va ninguna capa a ella."
+            },
+            "settingsTitle": "Ajustes de {model}",
+            "settingsHint": "Se aplican como un perfil de este modelo en su servidor: cada respuesta, desde Chat, Code o la API, los usa. Cambiar los ajustes de carga vuelve a cargar el modelo.",
+            "offered": "Ofrecido a la gente",
+            "offeredHint": "Desactivado, el modelo sigue en el servidor pero nadie puede elegirlo.",
+            "onDemand": "Cargar al pedirlo",
+            "onDemandHint": "Se carga la primera vez que alguien le pregunta algo. Desactivado, solo se ofrece mientras está cargado.",
+            "idle": "Descargar tras (minutos sin uso)",
+            "idleHint": "0 usa el tiempo del propio servidor. Un modelo que nadie usa se libera para que quepan otros.",
+            "loadHeading": "Carga",
+            "defaultsHeading": "Respuestas por defecto",
+            "systemPrompt": "Prompt de sistema",
+            "systemPromptHint": "Se ponen al principio de cada conversación con este modelo, antes del ajuste de cada persona.",
+            "apply": "Aplicar",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "reach": {
+                "ignored": "Ollama no lee este valor.",
+                "server": "Se define para todo el servidor, en Servidor."
+            },
+            "loadField": {
+                "contextLength": "Long. de contexto",
+                "gpuLayers": "Capas en GPU",
+                "threads": "Hilos de CPU",
+                "batchSize": "Tamaño lote",
+                "seed": "Semilla",
+                "ropeFreqBase": "Base RoPE",
+                "ropeFreqScale": "Escala RoPE",
+                "useMmap": "Mapear el archivo",
+                "useMlock": "Fijar en RAM (mlock)",
+                "draftModel": "Modelo borrador (decodificación especulativa)",
+                "draftIgnored": "Ollama no tiene decodificación especulativa, así que no se usa un modelo borrador.",
+                "gpuLayersHint": "-1 pone en la GPU todas las que quepan.",
+                "trained": "El modelo se entrenó para {tokens, number} tokens."
+            },
+            "inference": {
+                "temperature": "Temperatura",
+                "topP": "Top P",
+                "topK": "Top K",
+                "minP": "Min P",
+                "repeatPenalty": "Penal. repetición",
+                "presencePenalty": "Penal. presencia",
+                "frequencyPenalty": "Penal. frecuencia",
+                "maxTokens": "Tokens máx.",
+                "seed": "Semilla",
+                "stop": "Textos de parada",
+                "stopHint": "Separadas por comas, hasta ocho.",
+                "jsonSchema": "Salida estructurada (esquema JSON)",
+                "jsonSchemaHint": "Cada respuesta es un JSON que cumple este esquema. No se usa mientras el modelo llama a herramientas.",
+                "jsonSchemaInvalid": "Esto no es un esquema JSON que Polaris pueda usar (un objeto con un tipo, de 16.000 caracteres como mucho)."
+            },
+            "search": "Buscar en Hugging Face",
+            "searchPlaceholder": "Busca modelos, p. ej. qwen3 o gemma",
+            "format": "Formato",
+            "sort": "Orden",
+            "sorts": {
+                "downloads": "Más descargados",
+                "likes": "Más gustados",
+                "trending": "Tendencia",
+                "updated": "Recientes"
+            },
+            "mlxHint": "Los modelos MLX solo funcionan en Apple Silicon, en LM Studio en un Mac. El servidor de modelos de tus servidores ejecuta GGUF, así que estos se pueden ver pero no descargar aquí.",
+            "staffPicks": "Selección",
+            "noHits": "Nada en Hugging Face coincide con eso.",
+            "uses": {
+                "vision": "Visión",
+                "tools": "Herramientas",
+                "embedding": "Embeddings",
+                "reasoning": "Razona",
+                "code": "Código"
+            },
+            "gated": "Acceso limitado",
+            "hitStats": "{downloads, number} descargas, {likes, number} me gusta",
+            "params": "{count} mil millones de parámetros",
+            "trainedContext": "Entrenado para {tokens, number} tokens",
+            "projector": "Proyector de visión {size}",
+            "plannedContext": "Contexto previsto",
+            "contextOption": "{tokens, number} tokens",
+            "noQuants": "Este repositorio no tiene ningún archivo GGUF que Polaris pueda leer.",
+            "estimatedSpeed": "Unos {speed} tokens/s",
+            "maxContext": "Caben hasta {tokens, number} tokens",
+            "checked": "Verificado",
+            "blocked": {
+                "sharded": "Dividido en partes: el servidor de modelos no puede unirlas",
+                "ambiguous": "Varios archivos comparten este tamaño",
+                "mlx": "MLX: solo en Mac"
+            },
+            "download": "Descargar",
+            "downloadStarted": "Descarga iniciada",
+            "noDownloads": "Sin descargas",
+            "noDownloadsHint": "Los modelos que descargues desde Descubrir aparecen aquí mientras llegan.",
+            "phase": {
+                "queued": "En espera",
+                "downloading": "Descargando",
+                "verifying": "Verificando",
+                "paused": "En pausa",
+                "done": "Hecho",
+                "failed": "Falló",
+                "canceled": "Cancelada"
+            },
+            "received": "{done} de {total}",
+            "failure": {
+                "offline": "El servidor de modelos ha dejado de responder. Reanudar sigue donde se quedó.",
+                "checksum": "Lo que ha llegado no coincide con el archivo que publica Hugging Face, así que se ha borrado.",
+                "size": "Lo que ha llegado no tiene el tamaño que publica Hugging Face, así que se ha borrado.",
+                "disk": "El disco de este servidor está lleno.",
+                "not-found": "Hugging Face no tiene este archivo, o pide iniciar sesión.",
+                "registry": "Hugging Face ha rechazado la descarga. Inténtalo más tarde."
+            },
+            "pause": "Pausar",
+            "resume": "Reanudar",
+            "cancelDownload": "Cancelar",
+            "clear": "Quitar",
+            "engineSettings": {
+                "intro": "Se aplican a todos los modelos de este servidor. Guardar reinicia el servidor de modelos, lo que descarga todos los modelos.",
+                "flashAttention": "Flash attention",
+                "flash": {
+                    "auto": "Automático",
+                    "on": "Sí",
+                    "off": "No"
+                },
+                "kvCacheType": "Tipo de caché KV",
+                "kvCacheHint": "q8_0 reduce a la mitad la memoria de la caché con poca pérdida; q4_0, a la cuarta parte. Necesita flash attention.",
+                "maxLoaded": "Modelos cargados a la vez",
+                "maxLoadedHint": "0 deja que el servidor decida según su memoria.",
+                "keepAliveMinutes": "Descargar tras (minutos)",
+                "keepAliveMinutesHint": "Cuánto sigue cargado un modelo tras su última respuesta, salvo que su propio ajuste diga otra cosa.",
+                "parallel": "Respuestas a la vez",
+                "parallelHint": "Por modelo. Cada una más ocupa memoria para su propio contexto.",
+                "restartName": "servidor de modelos",
+                "restartTitle": "Reiniciar servidor de modelos",
+                "restartQuestion": "Guardar reinicia el servidor de modelos de este servidor y se descargan todos los modelos cargados. Las respuestas en curso se detienen.",
+                "restart": "Reiniciar",
+                "restarting": "Reiniciando el servidor de modelos"
+            },
+            "presetsHint": "Tus propios ajustes de cómo te responde un modelo. Elige uno por modelo en Modelos.",
+            "newPreset": "Nuevo ajuste",
+            "editPreset": "Editar ajuste",
+            "noPresets": "Aún no hay ajustes",
+            "noPresetsHint": "Un ajuste guarda una temperatura, unas instrucciones o un esquema JSON con un nombre.",
+            "usedBy": "{count, plural, =0 {No elegido para ningún modelo} one {Elegido para # modelo} other {Elegido para # modelos}}",
+            "structured": "JSON",
+            "edit": "Editar",
+            "deletePreset": "Borrar ajuste",
+            "presetKind": "ajuste",
+            "presetDialogHint": "Se aplica a cada respuesta de los modelos para los que lo elijas. Se marcan los valores que un servidor de modelos no puede tomar en cada respuesta.",
+            "presetName": "Nombre",
+            "errors": {
+                "absent": "Este servidor no tiene un servidor de modelos en marcha.",
+                "unreachable": "El servidor de modelos no ha respondido. Inténtalo de nuevo en un momento.",
+                "unknown-model": "Ese modelo ya no está en este servidor.",
+                "too-large": "Este modelo no cabe en la memoria de este servidor con ese contexto.",
+                "invalid": "Esos ajustes no son válidos.",
+                "not-found": "Hugging Face no tiene ese modelo.",
+                "blocked": "El servidor de modelos no puede descargar ese archivo.",
+                "disk": "No hay disco libre suficiente en este servidor para esa descarga y las que están en curso.",
+                "busy": "Esa descarga sigue en curso.",
+                "rate-limited": "Demasiadas búsquedas a la vez. Inténtalo dentro de un minuto.",
+                "unavailable": "Hugging Face no responde ahora mismo. Inténtalo más tarde.",
+                "exists": "Ya tienes un ajuste con ese nombre.",
+                "missing": "Ese ajuste ya no existe.",
+                "limit": "Has llegado al máximo de ajustes que puedes guardar.",
+                "forbidden": "No puedes cambiar esto.",
+                "gone": "Ese servidor ya no existe.",
+                "public": "La dirección de este servidor es pública, así que no se inicia en él el servidor de modelos.",
+                "unknown": "Polaris aún no conoce la dirección de este servidor.",
+                "swarm": "Este servidor ejecuta un swarm, que publicaría el servidor de modelos en todas sus direcciones.",
+                "view-as": "Estás viendo como otra persona, así que no se guarda nada.",
+                "too-large-body": "Es demasiado para guardarlo de una vez."
+            }
+        },
         "errors": {
             "offline": "Abre Polaris en ese equipo para usar aquí sus modelos.",
             "unreachable": "{server} no responde en tu equipo. Inícialo y vuelve a probar.",
@@ -3060,5 +3439,1017 @@
     },
     "serverModels": {
         "label": "Tus servidores"
+    },
+    "actionDisplay": {
+        "state": {
+            "running": "En curso",
+            "waiting": "Esperando tu respuesta",
+            "done": "Hecho",
+            "failed": "Falló",
+            "denied": "Denegado",
+            "ended": "Sin terminar"
+        },
+        "failed": "{count, plural, one {# falló} other {# fallaron}}",
+        "elapsed": {
+            "seconds": "{seconds} s",
+            "minutes": "{minutes} min {seconds} s",
+            "hours": "{hours} h {minutes} min"
+        },
+        "group": {
+            "command": {
+                "running": "{count, plural, one {Ejecutando # comando} other {Ejecutando # comandos}}",
+                "done": "{count, plural, one {Ejecutó # comando} other {Ejecutó # comandos}}"
+            },
+            "read": {
+                "running": "{count, plural, one {leyendo # archivo} other {leyendo # archivos}}",
+                "done": "{count, plural, one {leyó # archivo} other {leyó # archivos}}"
+            },
+            "list": {
+                "running": "{count, plural, one {listando # carpeta} other {listando # carpetas}}",
+                "done": "{count, plural, one {listó # carpeta} other {listó # carpetas}}"
+            },
+            "grep": {
+                "running": "{count, plural, one {buscando # patrón} other {buscando # patrones}}",
+                "done": "{count, plural, one {buscó # patrón} other {buscó # patrones}}"
+            },
+            "glob": {
+                "running": "{count, plural, one {buscando archivos} other {buscando archivos # veces}}",
+                "done": "{count, plural, one {buscó archivos una vez} other {buscó archivos # veces}}"
+            },
+            "edit": {
+                "running": "{count, plural, one {editando # archivo} other {editando # archivos}}",
+                "done": "{count, plural, one {editó # archivo} other {editó # archivos}}",
+                "runningOne": "Editando {file}",
+                "doneOne": "Editó {file}"
+            },
+            "write": {
+                "running": "{count, plural, one {creando # archivo} other {creando # archivos}}",
+                "done": "{count, plural, one {creó # archivo} other {creó # archivos}}",
+                "runningOne": "Creando {file}",
+                "doneOne": "Creó {file}"
+            },
+            "delete": {
+                "running": "{count, plural, one {borrando # archivo} other {borrando # archivos}}",
+                "done": "{count, plural, one {borró # archivo} other {borró # archivos}}",
+                "runningOne": "Borrando {file}",
+                "doneOne": "Borró {file}"
+            },
+            "webSearch": {
+                "running": "{count, plural, one {buscando en la web} other {buscando en la web # veces}}",
+                "done": "{count, plural, one {buscó en la web una vez} =2 {buscó en la web dos veces} other {buscó en la web # veces}}"
+            },
+            "webFetch": {
+                "running": "{count, plural, one {leyendo # página} other {leyendo # páginas}}",
+                "done": "{count, plural, one {leyó # página} other {leyó # páginas}}"
+            },
+            "task": {
+                "running": "{count, plural, one {Ejecutando # subagente} other {Ejecutando # subagentes}}",
+                "done": "{count, plural, one {Ejecutó # subagente} other {Ejecutó # subagentes}}"
+            },
+            "todo": {
+                "running": "Actualizando las tareas",
+                "done": "Actualizó las tareas"
+            },
+            "mcp": {
+                "running": "{count, plural, one {Usando {server}} other {Usando {server} # veces}}",
+                "done": "{count, plural, one {Usó {server} una vez} other {Usó {server} # veces}}"
+            },
+            "other": "{label}, {count, plural, one {una vez} other {# veces}}"
+        },
+        "mcp": {
+            "one": "{tool} en {server}",
+            "server": "Servidor",
+            "args": "Argumentos"
+        },
+        "command": {
+            "exit": "Código de salida {code}",
+            "stderr": "Errores"
+        },
+        "output": {
+            "copy": "Copiar salida",
+            "cut": "{count, plural, one {# línea más sin mostrar} other {# líneas más sin mostrar}}"
+        },
+        "read": {
+            "lines": "Líneas {from}-{to}",
+            "from": "Desde la línea {from}"
+        },
+        "search": {
+            "hits": "{count, plural, =0 {Sin coincidencias} one {# coincidencia} other {# coincidencias}}",
+            "more": "{count, plural, one {y # más} other {y # más}}",
+            "in": "en {path}"
+        },
+        "web": {
+            "query": "Búsqueda",
+            "page": "Página",
+            "sources": "Fuentes"
+        },
+        "task": {
+            "now": "Ahora: {step}",
+            "report": "Informe"
+        },
+        "todo": {
+            "label": "Tareas",
+            "completed": "Hecha",
+            "in_progress": "En curso",
+            "pending": "Pendiente"
+        },
+        "diff": {
+            "added": "{count, plural, one {# línea añadida} other {# líneas añadidas}}",
+            "removed": "{count, plural, one {# línea quitada} other {# líneas quitadas}}",
+            "addedLine": "Añadida:",
+            "removedLine": "Quitada:",
+            "none": "Sin cambios que mostrar",
+            "label": "Cambios en {file}",
+            "labelAny": "Cambios",
+            "showAll": "Ver todos los cambios"
+        },
+        "steps": {
+            "more": "{count, plural, one {Ver # paso más} other {Ver # pasos más}}",
+            "earlier": "{count, plural, one {Ver # paso anterior} other {Ver # pasos anteriores}}"
+        }
+    },
+    "gatewayQuality": {
+        "nav": "Calidad",
+        "intro": "Haz que el mismo modelo responda aquí tan bien como en cualquier otro sitio, y deja que varios modelos respondan juntos.",
+        "compress": {
+            "title": "Compresión de prompts",
+            "intro": "Envía al modelo menos de una conversación larga, para que un chat largo siga cabiendo y cueste menos. Apagada salvo que la actives.",
+            "chat": "En el chat",
+            "api": "Por la API",
+            "apiHint": "Se usa cuando una petición no pide un modo con la cabecera X-Polar-Compress.",
+            "modes": {
+                "off": "Ninguna",
+                "lossless": "Sin pérdida",
+                "standard": "Estándar",
+                "aggressive": "Agresiva"
+            },
+            "hints": {
+                "off": "Todo se envía tal cual.",
+                "lossless": "Solo lo que no cambia nada: espacios de más, resultados de herramientas repetidos e imágenes antiguas.",
+                "standard": "Además resume la parte media y antigua de la conversación; los tres últimos turnos quedan palabra por palabra.",
+                "aggressive": "Lo resume todo salvo la primera petición y el turno actual."
+            }
+        },
+        "fusion": {
+            "title": "Fusión",
+            "intro": "Fusión pregunta a varios modelos a la vez y un juez escribe una respuesta a partir de las suyas. Elige Fusión en la lista de modelos, o envía fusion como modelo por la API.",
+            "pickerName": "Fusión",
+            "pickerNote": "Responden varios modelos y un juez escribe la respuesta.",
+            "pickerPreset": "Fusión: {name}",
+            "default": "Fusión a secas usa",
+            "defaultAuto": "Un panel que elige Polar",
+            "defaultHint": "El panel de Polar es el primer modelo de hasta tres de tus proveedores.",
+            "presets": "Tus paneles",
+            "empty": "Aún no hay paneles. Polar elige uno por ti hasta que hagas el tuyo.",
+            "add": "Nuevo panel",
+            "name": "Nombre",
+            "nameHint": "Minúsculas, números y guiones. Úsalo como fusion:{name}.",
+            "strategy": "Estrategia",
+            "strategies": {
+                "synthesize": "Combinar respuestas",
+                "select": "Elegir la mejor",
+                "consensus": "Seguir a la mayoría"
+            },
+            "judge": "Juez",
+            "judgeAuto": "Lo elige Polar",
+            "panel": "Panel",
+            "member": "Modelo {number}",
+            "addMember": "Añadir modelo",
+            "removeMember": "Quitar modelo",
+            "remove": "Borrar panel",
+            "limits": "De {least} a {most} modelos por panel, hasta {presets} paneles."
+        },
+        "save": "Guardar",
+        "discard": "Descartar",
+        "saved": "Guardado",
+        "errors": {
+            "noAccess": "No puedes usar Polar.",
+            "viewingAs": "Estás viendo como otra persona, así que aquí no se puede cambiar nada.",
+            "invalid": "Algunos de estos ajustes no se leen. Revisa el nombre y los modelos de cada panel.",
+            "unknownModel": "Un panel nombra un modelo que ahora no puedes usar. Elige otro.",
+            "rateLimited": "Demasiados cambios a la vez. Vuelve a intentarlo en un minuto."
+        }
+    },
+    "gatewayRouting": {
+        "profiles": {
+            "title": "Perfiles de enrutado",
+            "intro": "Cada perfil es una lista de modelos y una forma de ordenarlos. Automático y el id de modelo auto usan el predeterminado; auto:nombre elige otro.",
+            "defaultName": "General",
+            "defaultBadge": "Principal",
+            "add": "Nuevo perfil",
+            "addTitle": "Nuevo perfil de enrutado",
+            "renameTitle": "Renombrar perfil",
+            "name": "Nombre",
+            "nameHint": "Se usa como auto:nombre en un id de modelo. Letras y números; palabras de estrategia como fast o cheap están reservadas.",
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "select": "Editar {name}",
+            "move": "Mover {name}",
+            "moveHint": "Arrastra y ordena",
+            "makeDefault": "Hacer {name} el predeterminado",
+            "makeDefaultShort": "Principal",
+            "rename": "Renombrar {name}",
+            "renameShort": "Renombrar",
+            "remove": "Quitar {name}",
+            "removeShort": "Quitar",
+            "removeTitle": "¿Quitar {name}?",
+            "removeBody": "Su lista se va con él. Un id de modelo que lo nombre deja de funcionar.",
+            "removeConfirm": "Quitar",
+            "summary": "{strategy} - {count, plural, one {# modelo} other {# modelos}}",
+            "full": "Puedes tener hasta {most} perfiles."
+        },
+        "strategy": {
+            "label": "Orden de {name}",
+            "names": {
+                "balanced": "Equilibrado",
+                "smart": "Más listo",
+                "fast": "Más rápido",
+                "reliable": "Más fiable",
+                "cheap": "Más barato",
+                "custom": "En su orden"
+            },
+            "hints": {
+                "balanced": "Pondera cuánto responde cada modelo, lo rápido que es, lo que puede hacer y lo que cuesta.",
+                "smart": "Prefiere los modelos más capaces: contexto amplio, razonamiento, herramientas e imágenes.",
+                "fast": "Prefiere los modelos que empiezan a responder antes.",
+                "reliable": "Prefiere los modelos que más responden sin fallar.",
+                "cheap": "Prefiere los modelos gratuitos y baratos.",
+                "custom": "Pregunta a los modelos en el orden en que los pusiste."
+            }
+        },
+        "pool": {
+            "label": "Usar solo los modelos de esta lista",
+            "hint": "Desactivado: Polar elige entre todos los modelos que puedes usar y luego recurre a esta lista."
+        },
+        "sessions": {
+            "title": "Conversaciones",
+            "intro": "Cómo una conversación se queda en un modelo entre mensajes.",
+            "sticky": "Seguir con el mismo modelo",
+            "stickyHint": "Una conversación conserva el modelo que la respondió durante este tiempo, salvo que falle.",
+            "stickyOff": "No",
+            "minutes": "{count} min",
+            "hours": "{count, plural, one {# hora} other {# horas}}",
+            "handoff": "Avisar al nuevo modelo del relevo",
+            "handoffHint": "Cuando una conversación pasa a otro modelo, este recibe una nota breve para mantener el hilo coherente.",
+            "taskShare": "Sesgo por tarea",
+            "taskShareHint": "Cuánto mueve una petición de código o de chat el peso entre rapidez e inteligencia.",
+            "percent": "{value} %"
+        },
+        "scores": {
+            "title": "Puntuaciones",
+            "intro": "Cómo le ha ido a cada modelo últimamente, puntuado según el orden {strategy}.",
+            "empty": "Aún no hay llamadas. Las puntuaciones aparecen cuando tus modelos empiezan a responder.",
+            "failed": "No se pudieron cargar las puntuaciones.",
+            "retry": "Reintentar",
+            "none": "-",
+            "ms": "{value} ms",
+            "seconds": "{value} s",
+            "noCalls": "Sin uso esta semana",
+            "success": "{rate} % de {count, plural, one {# llamada} other {# llamadas}}",
+            "latency": "Mediana {value}",
+            "ttft": "Primer token {value}",
+            "scoreHint": "Puntuación {score} de 100"
+        },
+        "picker": {
+            "strategies": {
+                "fast": "Automático - rápido",
+                "smart": "Automático - listo",
+                "reliable": "Automático - fiable",
+                "balanced": "Automático - equilibrado",
+                "cheap": "Automático - barato"
+            },
+            "profile": "Perfil: {name}"
+        },
+        "answer": {
+            "after": "Respondió {model} tras {count, plural, one {# alternativa} other {# alternativas}}."
+        },
+        "refusals": {
+            "unknown_profile": "Ese perfil de enrutado ya no existe. Elige otro o Automático.",
+            "no_tool_model": "Ninguno de los modelos a los que puede ir esto usa herramientas. Añade uno que pueda a tu enrutado.",
+            "no_vision_model": "Ninguno de los modelos a los que puede ir esto lee imágenes. Añade uno que pueda o envía el mensaje sin la imagen."
+        },
+        "errors": {
+            "profileName": "Usa un nombre con letras o números que no sea una palabra de estrategia como fast o cheap.",
+            "duplicateProfile": "Ya tienes un perfil con este nombre.",
+            "tooManyProfiles": "Puedes tener hasta 8 perfiles. Quita uno para añadir otro.",
+            "unknownProfile": "Ese perfil ya no existe. Recarga la página.",
+            "lastProfile": "Deja al menos un perfil.",
+            "tooFast": "Demasiados cambios a la vez. Vuelve a intentarlo en un minuto."
+        },
+        "admin": {
+            "detail": "Detalle de tiempos en la API",
+            "detailHint": "Añade X-Fallback-Detail, con lo que tardó cada modelo rechazado, a las respuestas de la API compatible."
+        }
+    },
+    "environments": {
+        "nav": "Entornos",
+        "title": "Entornos",
+        "intro": "Lo que puede alcanzar el contenedor de una sesión de Code, las variables y secretos que recibe y el script que lo prepara antes de que arranque el agente.",
+        "whenItApplies": "Una sesión toma su entorno al arrancar. Un cambio llega a las sesiones en marcha la próxima vez que arrancan. Las sesiones en tus propios servidores y equipos no usan ninguno.",
+        "add": "Nuevo entorno",
+        "empty": "Aún no hay entornos. Sin uno, las sesiones alcanzan cualquier host y arrancan sin nada preparado.",
+        "isDefault": "Principal",
+        "scope": {
+            "personal": "Tuyo",
+            "organization": "Organización"
+        },
+        "clearDefault": "Dejar de usar por defecto",
+        "makeDefault": "Usar por defecto",
+        "duplicate": "Duplicar",
+        "edit": "Editar",
+        "delete": "Eliminar",
+        "kind": "entorno",
+        "deleteHint": "Las sesiones que ya terminaron y se reabran después arrancarán sin él. Una sesión que no ha terminado impide eliminarlo.",
+        "duplicated": "Duplicado como {name}.",
+        "deleted": "Se eliminó {name}.",
+        "saved": "Se guardó {name}.",
+        "summary": {
+            "limited": "{count, plural, =0 {Red limitada} one {Red limitada, # host} other {Red limitada, # hosts}}",
+            "variables": "{count, plural, one {# variable} other {# variables}}",
+            "secrets": "{count, plural, one {# secreto} other {# secretos}}",
+            "script": "script inicial",
+            "networkSecrets": "{count, plural, one {# secreto de red} other {# secretos de red}}"
+        },
+        "network": {
+            "none": {
+                "name": "Sin red",
+                "hint": "El contenedor no alcanza nada salvo lo que la propia sesión necesita."
+            },
+            "limited": {
+                "name": "Limitada",
+                "hint": "El contenedor alcanza los hosts de la lista y, mientras esté activado, los registros de paquetes que permite Claude Code en la web."
+            },
+            "unrestricted": {
+                "name": "Total",
+                "hint": "El contenedor alcanza cualquier host, como las sesiones sin entorno."
+            },
+            "always": "Siempre accesibles, para que la sesión funcione: este Polaris, GitHub y el proveedor e instalador del agente. Todo pasa por un proxy que rechaza las direcciones privadas."
+        },
+        "issue": {
+            "required": "Obligatorio.",
+            "tooLong": "Demasiado largo.",
+            "tooMany": "Demasiadas entradas.",
+            "control": "Contiene un carácter de control.",
+            "hostShape": "Solo un nombre de host, como api.example.com.",
+            "hostWildcard": "Sin comodines. Indica cada host.",
+            "hostAddress": "Sin direcciones IP. Indica el nombre del host.",
+            "hostInternal": "Un nombre de red privada, que una sesión nunca alcanza.",
+            "duplicate": "Repetido, o como variable y como secreto a la vez.",
+            "nameShape": "Letras, dígitos y guiones bajos, sin empezar por un dígito.",
+            "reserved": "Polaris define este nombre por su cuenta.",
+            "line": "No es una línea NOMBRE=valor.",
+            "unclosed": "Unas comillas que nunca se cierran.",
+            "repoShape": "No es un repositorio, como propietario/nombre.",
+            "headerShape": "No es un nombre de cabecera, como Authorization.",
+            "headerReserved": "Esta cabecera es de la conexión, así que no puede llevar un secreto.",
+            "prefixShape": "Una palabra, como Bearer, o ninguna.",
+            "hostNotAllowed": "Este entorno nunca deja que la sesión alcance este host. Permítelo antes."
+        },
+        "editTitle": "Editar entorno",
+        "newTitle": "Nuevo entorno",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "fields": {
+            "name": "Nombre",
+            "scope": "Quién puede usarlo",
+            "description": "Descripción",
+            "network": "Acceso a la red",
+            "hosts": "Hosts permitidos",
+            "hostsHint": "Nombres de host exactos, de uno en uno. Sin comodines, puertos ni direcciones.",
+            "packages": "Gestores de paquetes",
+            "packagesHint": "npm, PyPI, crates.io, Go, Maven, RubyGems, Docker Hub y los demás registros y herramientas de la lista por defecto de Claude Code en la web.",
+            "mcp": "Permitir tus servidores MCP",
+            "mcpHint": "Los hosts de los servidores MCP que añadiste en Conectores.",
+            "variables": "Variables de entorno",
+            "variablesHint": "Un NOMBRE=valor por línea, como en un archivo .env. Pon entre comillas un valor con espacios, un # o varias líneas. Quien use este entorno puede leerlas, así que guarda las claves como secretos.",
+            "secrets": "Variables secretas",
+            "secretsHint": "Se pasan a la sesión como variables de entorno y aquí no se vuelven a mostrar. El agente puede leerlas: para una clave de API, un secreto de red la deja fuera de su alcance.",
+            "secretName": "Nombre del secreto",
+            "secretValue": "Valor",
+            "networkSecrets": "Secretos de red",
+            "networkSecretsHint": "El proxy de red de la sesión los añade a cada petición HTTPS al host, en la cabecera que indiques. El valor nunca entra en el contenedor: el agente puede llamar a la API y no puede leer la clave.",
+            "networkName": "Nombre del secreto de red",
+            "networkHost": "Host",
+            "networkHeader": "Cabecera",
+            "networkPrefix": "Prefijo",
+            "networkPrefixOther": "Otra palabra",
+            "networkValue": "Valor secreto",
+            "networkValueKeep": "Déjalo vacío para mantener el valor guardado",
+            "networkBasicHint": "Con Basic, un valor escrito como usuario:contraseña se codifica por ti.",
+            "setup": "Script inicial",
+            "setupSize": "{used} de {most} KB",
+            "setupHint": "Bash, que se ejecuta tras clonar y antes del agente, como root en el contenedor y antes de la preparación del propio repositorio. Vuelve a ejecutarse cuando cambia. Si falla, el agente no arranca.",
+            "repositories": "Repositorios para los que es",
+            "repositoriesHint": "Una sesión en uno de ellos arranca en este entorno salvo que elijas otro."
+        },
+        "secretUnsaved": "Sin guardar",
+        "removeSecret": "Quitar {name}",
+        "addSecret": "Añadir",
+        "networkBinding": "{host} - {header}",
+        "prefixNone": "Ninguno",
+        "prefixOther": "Otro",
+        "editNetworkSecret": "Editar {name}",
+        "removeNetworkSecret": "Quitar {name}",
+        "updateNetworkSecret": "Aplicar",
+        "addNetworkSecret": "Añadir secreto de red",
+        "cancelNetworkSecret": "Cancelar",
+        "refusal": {
+            "proxyFailed": "No se pudo iniciar con la sesión el proxy de red que necesita su entorno, así que la sesión no se inició. Vuelve a intentarlo en un momento.",
+            "secretsOnlyHere": "El entorno de esta sesión tiene secretos de red, que solo añade la propia máquina de este Polaris."
+        },
+        "errors": {
+            "noAccess": "No tienes acceso a Polar.",
+            "viewingAs": "Estás viendo como otra persona, así que aquí no se puede cambiar nada.",
+            "rateLimited": "Demasiados cambios en un minuto. Vuelve a intentarlo en breve.",
+            "issues": "Corrige primero los campos marcados abajo.",
+            "inUse": "{count, plural, one {# sesión que no ha terminado se ejecuta en él.} other {# sesiones que no han terminado se ejecutan en él.}} Detenlas o pásalas a otro entorno primero.",
+            "notFound": "Ese entorno ya no existe.",
+            "forbidden": "Solo un administrador, o quien pueda gestionar los entornos de la organización, puede cambiar este.",
+            "tooMany": "Ya hay tantos entornos como se pueden guardar. Elimina uno primero.",
+            "nameTaken": "Ya existe un entorno con ese nombre.",
+            "secretsUnreadable": "Sus secretos ya no se pueden abrir porque la clave maestra cambió. Quítalos y vuelve a introducirlos.",
+            "notContainer": "Solo una sesión en los contenedores de Polaris se ejecuta en un entorno."
+        },
+        "pick": {
+            "label": "Entorno",
+            "auto": "Automático ({name})",
+            "autoNone": "Automático (ninguno)",
+            "none": "Sin entorno"
+        },
+        "session": {
+            "open": "Entorno",
+            "title": "Entorno de la sesión",
+            "intro": "Lo que puede alcanzar el contenedor de esta sesión y con qué está preparado.",
+            "reading": "Leyendo...",
+            "unreadable": "No se pudo leer el entorno ahora mismo.",
+            "notContainer": "Esta sesión se ejecuta en un servidor o equipo tuyo, donde los entornos no se aplican.",
+            "current": "Ahora: {name}",
+            "unknown": "un entorno que ya no puedes ver",
+            "nextStart": "Un cambio se aplica la próxima vez que arranque esta sesión. La máquina en marcha conserva lo que tenía al arrancar.",
+            "whenReopened": "Un cambio se aplica cuando se reabra esta sesión.",
+            "saved": "Guardado. Se aplica la próxima vez que arranque la sesión.",
+            "manage": "Gestionar entornos",
+            "close": "Cerrar",
+            "save": "Guardar",
+            "errors": {
+                "invalid": "No se pudo leer esa elección.",
+                "forbidden": "No puedes cambiar esta sesión.",
+                "rateLimited": "Demasiados cambios en un minuto. Vuelve a intentarlo en breve.",
+                "notFound": "Esa sesión o ese entorno no es uno que puedas usar.",
+                "notContainer": "Solo una sesión en los contenedores de Polaris se ejecuta en un entorno."
+            }
+        }
+    },
+    "sessionLifecycle": {
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "mode": {
+            "autoName": "Auto",
+            "autoHint": "Trabaja sin preguntar, pero pregunta antes de algo arriesgado: borrar, subir cambios, publicar o salir fuera."
+        },
+        "board": {
+            "failed": "Fallidas",
+            "failedEmpty": "Ninguna sesión ha fallado."
+        },
+        "filters": {
+            "allTags": "Todas",
+            "tag": "Por etiqueta",
+            "status": "Estado"
+        },
+        "status": {
+            "all": "Todos",
+            "live": "En marcha",
+            "needs_you": "Te necesita",
+            "working": "Trabajando",
+            "failed": "Fallida",
+            "done": "Hecha"
+        },
+        "sessions": {
+            "title": "Sesiones",
+            "short": "Sesiones",
+            "linkHint": "Todas las sesiones que iniciaste, por etiqueta y estado, y el archivo.",
+            "active": "Activas",
+            "archived": "Archivadas",
+            "viewLabel": "Qué sesiones",
+            "search": "Buscar sesiones",
+            "empty": "Todavía no has iniciado ninguna sesión.",
+            "noArchived": "No hay nada archivado.",
+            "noMatch": "Ninguna sesión coincide con estos filtros."
+        },
+        "tags": {
+            "label": "Etiquetas",
+            "none": "Aún sin etiquetas.",
+            "add": "Nueva etiqueta",
+            "placeholder": "Etiqueta y pulsa Intro",
+            "remove": "Quitar la etiqueta {tag}",
+            "edit": "Editar etiquetas",
+            "filterBy": "Ver las sesiones con {tag}",
+            "selected": "Etiqueta {tag}:",
+            "rename": "Renombrar",
+            "renameTitle": "Renombrar la etiqueta en todas",
+            "renameHint": "Todas las sesiones con {tag} pasan a tener el nombre nuevo.",
+            "newName": "Nombre nuevo",
+            "deleteEverywhere": "Quitar de todas",
+            "kind": "etiqueta",
+            "deleteTitle": "Quitar la etiqueta",
+            "deleteQuestion": "¿Quitar {tag} de todas las sesiones que la tienen? Las sesiones se quedan.",
+            "deleteConfirm": "Quitar"
+        },
+        "archive": {
+            "title": "Archivo",
+            "archive": "Archivar",
+            "unarchive": "Desarchivar",
+            "live": "Una sesión en marcha no se puede archivar. Detenla antes.",
+            "done": "Archivada. Está en Sesiones, en Archivadas.",
+            "restored": "De vuelta en tu historial de Code."
+        },
+        "children": {
+            "title": "Sesiones que inició",
+            "none": "Esta sesión no ha iniciado ninguna.",
+            "interrupt": "Interrumpir su turno",
+            "stop": "Detenerla"
+        },
+        "send": {
+            "title": "Enviar a sesión",
+            "open": "Enviar",
+            "hint": "Envía un mensaje a otra de tus sesiones. El agente sabrá que viene de esta sesión, y espera a que termine el turno en curso.",
+            "fromSession": "El agente que lo recibe sabrá qué sesión lo envió. Espera a que termine el turno en curso.",
+            "fromYou": "Le llega al agente como un mensaje tuyo. Espera a que termine el turno en curso.",
+            "to": "Para",
+            "message": "Mensaje",
+            "send": "Enviar",
+            "done": {
+                "sent": "Enviado.",
+                "queued": "En cola: sale cuando termine el turno actual.",
+                "reopened": "La sesión había terminado. Se vuelve a iniciar con tu mensaje."
+            }
+        },
+        "webhooks": {
+            "title": "Webhooks",
+            "hint": "Una URL a la que otro servicio envía datos. Cada entrega firmada se convierte en un mensaje en esta sesión y la despierta.",
+            "name": "Nombre del webhook",
+            "namePlaceholder": "Nombre, como CI",
+            "create": "Crear",
+            "unnamed": "Webhook sin nombre",
+            "count": "{count, plural, one {# entrega} other {# entregas}}",
+            "url": "URL",
+            "secret": "Secreto",
+            "once": "Copia el secreto ahora: no se vuelve a mostrar.",
+            "signing": "Firma cada POST: envía {timestamp} (segundos Unix), {delivery} (un id único) y {signature} como sha256= seguido del HMAC-SHA256 en hexadecimal de timestamp.delivery.body con el secreto. Se rechazan las peticiones con más de cinco minutos de desfase o repetidas.",
+            "saved": "Ya lo guardé",
+            "revoke": "Revocar",
+            "kind": "webhook",
+            "revokeTitle": "Revocar este webhook",
+            "revokeQuestion": "Su URL deja de funcionar al momento. Lo que siga enviando a ella se rechaza."
+        },
+        "continue": {
+            "title": "Seguir en otro dispositivo",
+            "hint": "Abre esta misma sesión en la app de escritorio o envía su enlace a tu móvil. Cuando haya terminado también puedes llevarla a uno de tus ordenadores con Continuar en.",
+            "desktop": "Abrir en la app",
+            "share": "Compartir",
+            "copied": "Enlace copiado."
+        },
+        "details": {
+            "open": "Detalles de sesión"
+        },
+        "picker": {
+            "label": "Sesión",
+            "placeholder": "Elige una sesión",
+            "search": "Buscar en tus sesiones",
+            "empty": "Ninguna sesión coincide."
+        },
+        "scheduled": {
+            "title": "Mis tareas programadas",
+            "short": "Programadas",
+            "intro": "Prompts que se ejecutan solos: una vez a una hora o según un calendario. Cada ejecución inicia una sesión nueva o va a una de las tuyas.",
+            "new": "Nueva tarea",
+            "newTitle": "Nueva tarea programada",
+            "editTitle": "Editar tarea programada",
+            "empty": "Aún no hay tareas programadas.",
+            "emptyHint": "Ejecuta un prompt mañana a las nueve, cada día laborable o en una sesión que ya está trabajando.",
+            "enabled": "Activa",
+            "runNow": "Ejecutar",
+            "history": "Historial",
+            "historyOf": "Historial de {task}",
+            "edit": "Editar",
+            "remove": "Eliminar",
+            "removed": "Tarea eliminada.",
+            "kind": "tarea programada",
+            "removeTitle": "Eliminar esta tarea",
+            "removeQuestion": "Deja de ejecutarse y su historial se va con ella. Las sesiones que inició se quedan.",
+            "summary": "{when} · {target}",
+            "onceAt": "Una vez, {when} ({zone})",
+            "recurringAt": "{when} ({zone})",
+            "intoSession": "en {session}",
+            "goneSession": "una sesión que ya no existe",
+            "newIn": "sesión nueva de {agent} en {repo}",
+            "newWorkspace": "sesión nueva de {agent}, sin repositorio",
+            "next": "Próxima {when}",
+            "off": "Desactivada",
+            "neverRan": "Aún no se ha ejecutado.",
+            "openSession": "Abrir sesión",
+            "manual": "A mano",
+            "ended": {
+                "fired": "Ya ejecutada",
+                "invalid": "Calendario ilegible",
+                "target_gone": "Sesión borrada"
+            },
+            "status": {
+                "started": "Iniciada",
+                "queued": "En cola",
+                "delivered": "Entregada",
+                "skipped": "Omitida",
+                "failed": "Fallida"
+            },
+            "outcome": {
+                "done": "Terminada",
+                "failed": "Turno fallido"
+            },
+            "ran": {
+                "started": "Se inició una sesión.",
+                "queued": "En cola: sale cuando quede libre un hueco o el turno en curso.",
+                "delivered": "Enviada a la sesión.",
+                "skipped": "Omitida: la sesión que inició la última vez sigue trabajando.",
+                "failed": "No se pudo ejecutar. Su historial dice por qué."
+            },
+            "name": "Nombre",
+            "namePlaceholder": "Opcional, como Revisión diaria",
+            "when": "Cuándo",
+            "once": "Una vez",
+            "recurring": "Se repite",
+            "runAt": "Fecha y hora",
+            "timezone": "Zona horaria",
+            "runAtInvalid": "Elige una fecha, una hora y una zona horaria.",
+            "scheduleInvalid": "No se puede leer ese calendario o esa zona horaria.",
+            "where": "Dónde se ejecuta",
+            "targetNew": "Sesión nueva",
+            "targetSession": "Sesión existente",
+            "agent": "Agente",
+            "repo": "Repositorio",
+            "noRepo": "Sin repositorio",
+            "queuedHint": "Si la sesión está ocupada, el prompt espera a que termine su turno. Una sesión terminada se vuelve a iniciar con él.",
+            "pickSession": "Elige una sesión.",
+            "prompt": "Prompt",
+            "promptPlaceholder": "Qué debe hacer el agente cada vez",
+            "promptMissing": "Escribe qué debe hacer el agente.",
+            "notify": "Avisarme cuando termine cada ejecución"
+        },
+        "notices": {
+            "doneTitle": "Tarea programada terminada: {task}",
+            "doneBody": "El turno que pidió ha terminado. Abre la sesión para leerlo.",
+            "failedTitle": "Falló una tarea programada: {task}",
+            "failedBody": "El turno del agente terminó con un error. Abre la sesión para ver qué pasó.",
+            "notRunTitle": "Una tarea programada no se ejecutó: {task}",
+            "notRunBody": "Polaris no pudo iniciarla. Su historial en Mis tareas programadas dice por qué.",
+            "skippedTitle": "Tarea programada omitida: {task}",
+            "skippedBody": "La sesión que inició su última ejecución seguía trabajando, así que esta se omitió."
+        },
+        "errors": {
+            "noAccess": "No tienes acceso a las sesiones de Code aquí.",
+            "invalid": "No se pudo leer esa petición.",
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "loadFailed": "No se pudo cargar.",
+            "gone": "Esa sesión no es tuya o ya no existe.",
+            "busy": "Cambió mientras lo editabas. Inténtalo de nuevo.",
+            "tagInvalid": "Una etiqueta tiene hasta 32 letras, dígitos, guiones, puntos o barras.",
+            "tooManyTags": "Una sesión tiene como mucho {max} etiquetas.",
+            "tooManyHooks": "Una sesión tiene como mucho {max} webhooks.",
+            "archiveLive": "Solo se puede archivar una sesión terminada.",
+            "scheduleInvalid": "Faltan campos de la tarea o no se pueden leer.",
+            "child": {
+                "notFound": "Esa no es una sesión que haya iniciado esta.",
+                "notLive": "Esa sesión no está en marcha.",
+                "notFinished": "Solo se puede archivar una sesión terminada.",
+                "failed": "La sesión no respondió. Inténtalo de nuevo."
+            },
+            "send": {
+                "notFound": "Las dos sesiones tienen que ser tuyas.",
+                "self": "Elige otra sesión: esta es la que envía.",
+                "gone": "Esa sesión ya no existe.",
+                "kept": "El trabajo de esa sesión está guardado en su contenedor, así que aún no puede volver a iniciarse.",
+                "queueFull": "Esa sesión ya tiene tantos mensajes esperando como admite.",
+                "failed": "La sesión no aceptó el mensaje. Inténtalo de nuevo."
+            },
+            "schedule": {
+                "notFound": "Esa tarea no es tuya o se eliminó.",
+                "tooMany": "Puedes tener como mucho {max} tareas programadas.",
+                "past": "Esa hora ya ha pasado. Elige una posterior.",
+                "repo": "Ese repositorio no es tuyo.",
+                "session": "Esa sesión no la iniciaste tú.",
+                "invalid": "No se puede leer ese calendario o esa hora.",
+                "busy": "Se ejecutó hace un momento. Espera unos segundos."
+            }
+        }
+    },
+    "gatewayKeys": {
+        "limits": {
+            "tokensPerMinute": "Tokens por minuto",
+            "requestsPerMonth": "Peticiones al mes"
+        },
+        "probe": {
+            "ready": "Funciona",
+            "refused": "Rechazada por el proveedor",
+            "unknown": "Sin confirmar",
+            "checked": "Comprobada",
+            "left": "Quedan {left}",
+            "leftOf": "Quedan {left} de {limit}",
+            "noCap": "Sin tope en esta clave"
+        },
+        "alerts": {
+            "what": {
+                "requestsPerDay": "peticiones hoy",
+                "tokensPerDay": "tokens hoy",
+                "requestsPerMonth": "peticiones este mes",
+                "tokensPerMonth": "tokens este mes"
+            },
+            "nearTitle": {
+                "day": "{name} se acerca a su límite diario",
+                "month": "{name} se acerca a su límite mensual"
+            },
+            "reachedTitle": {
+                "day": "{name} llegó a su límite diario",
+                "month": "{name} llegó a su límite mensual"
+            },
+            "nearBody": "{provider}: {used} de {cap} {what}. Polar pasa a la siguiente clave cuando llegue al límite.",
+            "reachedBody": "{provider}: {used} de {cap} {what}. Polar usa las otras claves del proveedor hasta que el límite se reinicie."
+        },
+        "errors": {
+            "tooLong": "Es demasiado para leerlo de una vez. Pega 64 KB como mucho.",
+            "slowDown": "Demasiados intentos en poco tiempo. Espera un momento y vuelve a intentarlo.",
+            "pickSome": "Elige al menos una clave para importar.",
+            "failed": "No se ha podido hacer. Vuelve a intentarlo."
+        },
+        "tools": {
+            "title": "Importar, exportar y rotación",
+            "hint": "Trae claves desde un archivo .env, guarda una copia y elige cómo se reparten las llamadas entre las claves de un proveedor.",
+            "import": "Importar",
+            "export": "Exportar"
+        },
+        "strategy": {
+            "title": "Cómo usan las llamadas las claves de cada proveedor",
+            "hint": "Se aplica a proveedores con dos claves o más.",
+            "none": "Añade una segunda clave a un proveedor para repartir sus llamadas entre ambas.",
+            "failover": "En orden",
+            "round_robin": "Por turnos",
+            "least_used": "Menos usada",
+            "failoverHint": "Responde la primera clave que funciona; la siguiente solo si falla.",
+            "round_robinHint": "Cada llamada empieza por la siguiente clave que funciona.",
+            "least_usedHint": "Va primero la clave que funciona con menos llamadas hoy.",
+            "keys": "{count, plural, one {# clave} other {# claves}}",
+            "label": "Cómo usan las llamadas las claves de {provider}"
+        },
+        "import": {
+            "title": "Importar claves de un .env",
+            "hint": "Pega el archivo. Cada variable se asocia a su proveedor, se comprueba con el proveedor y se guarda cifrada. No se guarda nada hasta que elijas.",
+            "paste": "Contenido",
+            "placeholder": "GROQ_API_KEY=gsk_...\nOPENROUTER_API_KEY=sk-or-...",
+            "read": "Leer claves",
+            "store": "{count, plural, one {Importar # clave} other {Importar # claves}}",
+            "done": "Hecho",
+            "nothing": "No se encontró ninguna clave en lo que pegaste.",
+            "pick": "Importar",
+            "pickOne": "Importar {variable}",
+            "variable": "Variable",
+            "provider": "Proveedor",
+            "key": "Clave",
+            "state": "Estado",
+            "unmatched": "No reconocida",
+            "unchecked": "No comprobable",
+            "duplicates": {
+                "stored": "Ya añadida",
+                "paste": "Repetida"
+            },
+            "outcome": {
+                "added": "Añadida",
+                "warning": "Sin comprobar",
+                "refused": "Rechazada",
+                "duplicate": "Omitida",
+                "unknown": "Omitida"
+            },
+            "noProvider": "Ningún proveedor usa esa variable.",
+            "duplicate": "Esa clave ya está guardada o aparece dos veces.",
+            "skipped": "{count, plural, one {# línea no era una variable y se omitió} other {# líneas no eran variables y se omitieron}}: {lines}."
+        },
+        "export": {
+            "title": "Exportar",
+            "hint": "Descarga como archivo las claves de esta lista.",
+            "format": "Formato",
+            "formats": {
+                "json": "JSON",
+                "env": ".env",
+                "csv": "CSV"
+            },
+            "secrets": "Incluir las propias claves",
+            "secretsHint": "Sin esto, el archivo solo lleva nombres, proveedores y claves enmascaradas. Con esto, primero se te pide confirmar que eres tú, y cualquiera con el archivo puede usar las claves.",
+            "run": "Descargar",
+            "confirmFirst": "Confirma que eres tú para exportar las propias claves.",
+            "stepUpTitle": "Confirma que eres tú",
+            "stepUpHint": "El archivo tendrá todas las claves en texto plano."
+        },
+        "keyless": {
+            "title": "Proveedores sin clave",
+            "hint": "Se ofrecen a todas las cuentas, después de sus propias claves y las de la instalación. El acceso anónimo es una cuota compartida y limitada, y algunos de estos proveedores guardan lo que se envía. Desactivados hasta que actives uno.",
+            "switch": "Usar {provider} sin clave"
+        },
+        "webhook": {
+            "title": "Webhook de alertas",
+            "hint": "Opcional. Cada alerta de una clave que llega al 80 % o al total de un límite también se publica aquí como JSON. Debe ser una dirección https pública.",
+            "placeholder": "https://hooks.example.com/polaris",
+            "save": "Guardar",
+            "clear": "Quitar",
+            "invalid": "Escribe una dirección pública que empiece por https://, o déjalo vacío."
+        },
+        "analytics": {
+            "range24h": "24 horas",
+            "successRate": "Tasa de éxito",
+            "failures": "Desvíos",
+            "cacheHits": "De caché",
+            "avgAnswer": "Respuesta media",
+            "successNote": "El éxito cuenta las respuestas que dio el primer proveedor consultado; una llamada que pasó a otra clave o modelo cuenta como un fallo del proveedor que dejó.",
+            "perDay": "Peticiones por día",
+            "perHour": "Peticiones por hora",
+            "requestsLabel": "{count, plural, one {# petición} other {# peticiones}} en este periodo",
+            "requestsTip": "{when}: {count, plural, one {# petición} other {# peticiones}}",
+            "byProvider": "Por proveedor",
+            "byKey": "Por clave",
+            "byPerson": "Por persona",
+            "provider": "Proveedor",
+            "key": "Clave",
+            "person": "Persona",
+            "removedKey": "Clave borrada",
+            "someonesKey": "Clave de una persona",
+            "removedPerson": "Cuenta eliminada",
+            "deploymentTitle": "Uso en toda la instalación",
+            "deploymentIntro": "Las llamadas a Polar de todas las cuentas en un periodo, por proveedor, por clave y por persona.",
+            "failed": "No se pudo leer el informe de uso. Vuelve a intentarlo."
+        }
+    },
+    "nativeParity": {
+        "commands": {
+            "cost": "Ver los tokens usados en la sesión",
+            "effort": "Fijar cuánto piensa el agente",
+            "permissions": "Ver el modo y los permisos dados",
+            "agents": "Listar los tipos de subagente",
+            "mcp": "Ver los servidores MCP conectados",
+            "rewind": "Volver a una petición anterior",
+            "addDir": "Dejar al agente usar otra carpeta",
+            "status": "Ver modelo, modo y tareas de fondo",
+            "todos": "Ver la lista de tareas y las de fondo",
+            "doctor": "Revisar herramientas y configuración",
+            "outputStyle": "Listar o cambiar el estilo de salida",
+            "skills": "Listar habilidades"
+        }
+    },
+    "gatewayApi": {
+        "nav": "API",
+        "title": "Polar como API",
+        "intro": "Conecta otros programas a Polar: usan tus modelos, tu enrutado y tus alternativas, y lo que gastan aparece en tu uso.",
+        "addresses": {
+            "title": "Direcciones",
+            "intro": "Cada tipo de cliente usa una dirección base distinta. Todos usan una clave de las de abajo.",
+            "openai": "Compatible con OpenAI",
+            "openaiHint": "Chat completions, completions, responses, embeddings, imágenes, audio, modelos y uso.",
+            "anthropic": "Anthropic y Claude Code",
+            "anthropicHint": "El cliente añade /v1/messages por su cuenta.",
+            "gemini": "Gemini y Gemini CLI",
+            "geminiHint": "El cliente añade /v1beta por su cuenta. Escribe la / de un id de modelo como ~.",
+            "ollama": "Ollama",
+            "ollamaHint": "Polaris ya usa /api, así que los clientes de Ollama tienen su propia dirección: el cliente añade /api/tags, /api/chat, etc. detrás. La activa un administrador.",
+            "ollamaMode": {
+                "off": "Desactivada: no responde nada hasta que se active abajo.",
+                "loopback": "Activa, para clientes en el propio servidor de Polaris, con una clave o token de URL.",
+                "key": "Activa, para cualquier cliente con una clave o token de URL."
+            }
+        },
+        "keys": {
+            "title": "Claves",
+            "intro": "Claves de API de Polaris que solo pueden usar Polar. Cada una puede seguir un perfil de cliente.",
+            "new": "Nueva clave",
+            "newHint": "La clave se muestra una sola vez, justo al crearla.",
+            "empty": "Aún no has creado claves aquí. También sirven las de Cuenta > Claves de API con acceso a Polar.",
+            "expires": "Caduca",
+            "never": "Nunca",
+            "days": "{count, plural, one {En # día} other {En # días}}",
+            "revokeTitle": "¿Revocar {name}?",
+            "revokeHint": "Todos los clientes que la usan dejan de funcionar al momento. No se puede deshacer."
+        },
+        "tokens": {
+            "title": "Tokens de URL",
+            "intro": "Para un cliente al que solo se le puede dar una dirección: el token va en la propia dirección. Revócalo en cuanto se filtre.",
+            "new": "Nuevo token",
+            "newHint": "La dirección se muestra una sola vez, justo al crearla. Solo se guarda su huella.",
+            "empty": "No hay tokens de URL.",
+            "revokeTitle": "¿Revocar {name}?",
+            "revokeHint": "Todas las direcciones con este token dejan de funcionar al momento."
+        },
+        "profiles": {
+            "title": "Perfiles de cliente",
+            "intro": "Reglas que se aplican a una clave o token de URL, envíe lo que envíe el cliente.",
+            "new": "Nuevo perfil",
+            "editTitle": "Editar perfil",
+            "editHint": "Los cambios se aplican a todas las claves y tokens que siguen este perfil.",
+            "empty": "No hay perfiles. Una clave sin perfil solo sigue tu propio enrutado.",
+            "label": "Perfil",
+            "none": "Sin perfil",
+            "noRules": "Aún sin reglas",
+            "hasPrompt": "Prompt impuesto",
+            "pinned": "Siempre {model}",
+            "tokenCap": "{count, plural, one {# token al mes} other {# tokens al mes}}",
+            "requestCap": "{count, plural, one {# petición al mes} other {# peticiones al mes}}",
+            "prompt": "Prompt de sistema",
+            "promptPlaceholder": "Eres el asistente de...",
+            "promptHint": "Se envía primero en cada llamada. Un cliente puede añadir sus instrucciones detrás, pero no quitarlo ni sustituirlo.",
+            "model": "Modelo",
+            "anyModel": "El que pida el cliente",
+            "monthlyTokens": "Tokens al mes",
+            "monthlyRequests": "Peticiones al mes",
+            "noCap": "Sin límite",
+            "deleteTitle": "¿Eliminar {name}?",
+            "deleteHint": "Se revocan las claves y tokens que lo siguen, para que ningún cliente pierda sus reglas sin darse cuenta."
+        },
+        "snippets": {
+            "title": "Conectar un cliente",
+            "intro": "Configuraciones listas que leen la clave de POLAR_API_KEY, así que al copiarlas no llevan ningún secreto.",
+            "client": "Cliente",
+            "model": "Modelo",
+            "copy": "Copiar",
+            "clients": {
+                "curl": "curl",
+                "openai": "SDK de OpenAI",
+                "anthropic": "SDK de Anthropic",
+                "claudeCode": "Claude Code",
+                "codex": "Codex",
+                "continue": "Cursor y Continue",
+                "geminiCli": "Gemini CLI",
+                "ollama": "Clientes de Ollama"
+            },
+            "hints": {
+                "curl": "Un chat completion desde una terminal.",
+                "openai": "Cualquier SDK de OpenAI usa la misma dirección base y la misma clave.",
+                "anthropic": "Cualquier SDK de Anthropic usa la misma dirección base y la misma clave.",
+                "claudeCode": "Los modelos por nivel de Claude Code siguen tu enrutado de los ajustes de Polar.",
+                "codex": "Codex habla la API Responses con la dirección compatible con OpenAI.",
+                "continue": "Continue lee este archivo. En Cursor, pon la dirección y la clave en los ajustes de modelos.",
+                "geminiCli": "Gemini CLI envía la clave como enviaría una de Google.",
+                "ollama": "La mayoría de clientes de Ollama aceptan la dirección. Uno que no pueda enviar clave usa una dirección con token de URL."
+            }
+        },
+        "secret": {
+            "title": "Cópialo ahora",
+            "once": "Es la única vez que se muestra. Guárdalo en un lugar seguro.",
+            "key": "Clave",
+            "tokenOpenai": "Dirección compatible con OpenAI",
+            "tokenOllama": "Dirección Ollama"
+        },
+        "admin": {
+            "title": "Para todo este Polaris",
+            "intro": "Solo los administradores ven esto. Se aplica a las llamadas de todos.",
+            "cache": "Caché de respuesta",
+            "cacheHint": "Devuelve la misma respuesta a la misma petición exacta en vez de pagarla otra vez. Las respuestas de cada persona son solo suyas; una petición puede excluirse con X-Polar-Cache: off.",
+            "ttlSeconds": "Se guarda (segundos)",
+            "maxEntries": "Máx. respuestas",
+            "maxMegabytes": "Máx. memoria (MB)",
+            "temperatureMax": "Hasta temperatura",
+            "ollama": "Acceso Ollama",
+            "ollamaModes": {
+                "off": "Desactivada",
+                "loopback": "Solo este servidor",
+                "key": "Desde fuera, con clave"
+            },
+            "ollamaHint": "Cada llamada sigue necesitando una clave o un token de URL.",
+            "saved": "Guardado."
+        },
+        "lastUsed": "Usada <time></time>",
+        "neverUsed": "Nunca usada",
+        "notLive": "Revocada o caducada",
+        "name": "Nombre",
+        "edit": "Editar",
+        "delete": "Eliminar",
+        "revoke": "Revocar",
+        "create": "Crear",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "done": "Hecho",
+        "errors": {
+            "noAccess": "Esta cuenta no tiene permiso para usar Polar.",
+            "viewingAs": "Estás viendo como otra persona, así que no se puede cambiar nada.",
+            "invalid": "Revisa el formulario e inténtalo de nuevo.",
+            "not_found": "Eso ya no existe.",
+            "too_many": "Has llegado al máximo que puede tener una cuenta.",
+            "rateLimited": "Demasiadas claves nuevas en poco tiempo. Inténtalo más tarde.",
+            "adminOnly": "Solo un administrador puede cambiar esto.",
+            "wholeNumber": "Los límites son números enteros mayores que cero, o vacíos para ninguno."
+        }
+    },
+    "nativeLaunch": {
+        "notOnComputer": "Actualiza la app de ese equipo",
+        "refusedOnComputer": "Polaris nativo necesita la última versión de la app de Polaris en {name}. Instala allí su actualización y vuelve a iniciar la tarea, o elige otro motor.",
+        "notBuilt": "Polaris nativo no está disponible en este Polaris ahora mismo. Elige otro motor; los administradores pueden instalar la última actualización desde Ajustes.",
+        "ended": {
+            "download": "Tu equipo no ha podido descargar Polaris nativo de este Polaris. Comprueba que puede llegar a este Polaris y vuelve a intentarlo.",
+            "digest": "Polaris nativo no ha llegado entero a tu equipo, así que no se ha iniciado. Vuelve a intentarlo.",
+            "node": "Tu equipo no tiene Node.js para ejecutar Polaris nativo y Polaris no ha podido instalarlo allí. Vuelve a intentarlo o elige otro motor.",
+            "launch": "Polaris nativo no ha podido iniciarse en tu equipo. Vuelve a intentarlo o elige otro motor."
+        }
     }
 }

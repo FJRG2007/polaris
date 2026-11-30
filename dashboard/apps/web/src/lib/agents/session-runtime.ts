@@ -51,6 +51,8 @@ import { ANTHROPIC_HEADERS_ENV } from "@/lib/agents/agent-providers";
 import { chatCredentialFor, secretForAccount, sessionSecretsFor } from "@/lib/agents/model-keys";
 import { machineLoginChosen } from "@/lib/agents/machine-logins";
 import { opencodeModelEnv } from "@/lib/agents/opencode-model";
+import { nativeLaunchEnv, nativeModelId } from "@/lib/agents/native-launch";
+import { readerWords } from "@/lib/i18n/reader-words";
 import * as attachments from "@/lib/agents/session-attachments";
 import {
     GitHubStatusError,
@@ -83,6 +85,15 @@ import * as computer from "@/lib/computers/computer-sessions";
 import { withCues } from "@/lib/agents/session-cues";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { hookSourcesFor } from "@/lib/polar/user-hooks/store";
+import { EnvironmentRefusal, environmentForBoot } from "@/lib/agents/environments/store";
+import {
+    egressSessionEnv,
+    environmentBoot,
+    environmentEnv,
+    needsEgressProxy,
+    type EnvironmentBoot
+} from "@/lib/agents/environments/apply";
+import { getCapabilities } from "@polaris/config";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
     addSessionMessage,
@@ -228,6 +239,11 @@ interface Bootstrap {
     readonly repoSetup: string;
     /** Whether a failing setup script stops the session before the agent starts. */
     readonly repoSetupRequired: boolean;
+    /** The Code environment the session runs in, made into boot values
+     *  (`environments/apply.ts`), or null for none. */
+    readonly environment: EnvironmentBoot | null;
+    /** The proxy variables of a session whose network is restricted. */
+    readonly proxyEnv: Record<string, string>;
     /** The repository's .polaris/agents as the coding tools' own agent files
      *  (`sessionAgentFiles`), JSON in base64, or empty for none. */
     readonly repoAgents: string;
@@ -255,6 +271,9 @@ interface Bootstrap {
      *  home is the person's own and moving Polaris into it would hijack every
      *  agent they ever start there. See `AGENT_HOME`. */
     readonly home: string;
+    /** The native agent's launch variables (`native-launch.ts`), empty for
+     *  every other tool. */
+    readonly nativeEnv: Record<string, string>;
 }
 
 /**
@@ -422,6 +441,12 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
               })
             : [];
     const credentials = await credentialEnvFor(session, agent.cli);
+    const environment = environmentBoot(await environmentOf(session), {
+        baseUrl: base,
+        cli: agent.cli.id,
+        install: agent.cli.install,
+        agentEnv: credentials
+    });
     const memoryDir = memoryDirFor(session);
     // Only the tools whose turn flags were checked against their own docs.
     const headless = agent.cli.headless?.join(" ") ?? "";
@@ -434,7 +459,9 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         stateDir: stateDirFor(session),
         // Claude takes its hooks and its MCP servers from flags, so Polaris's
         // own files never have to be written into the repository.
-        agentConfig: agent.cli.id === "claude" ? "claude" : "",
+        // The native agent takes Claude Code's flags, and reads the MCP
+        // registration from the state directory by itself.
+        agentConfig: agent.cli.id === "claude" ? "claude" : agent.cli.id === core.NATIVE_AGENT_CLI ? "native" : "",
         agentBinary: agent.binary,
         agentCommand: agent.command,
         agentInstall: agent.install,
@@ -548,6 +575,10 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         gitIdentityScope: session.place === "host" ? "missing" : session.sharedHome ? "repo" : "global",
         repoSetup: setup?.setupScript.trim() ? asFile(setup.setupScript) : "",
         repoSetupRequired: setup?.setupRequired ?? false,
+        environment,
+        // Where the proxy is, and where its authority is fetched from when it
+        // adds network secrets. The secrets themselves never come this way.
+        proxyEnv: egressSessionEnv(environment, commands.egressServiceName(session.id)),
         repoAgents: agentFiles,
         // Only into a home Polaris made, as with the first run: a server's
         // home is the person's own, and its policies are theirs.
@@ -570,7 +601,19 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
             ? { ...agent.cli.autonomyEnv }
             : {},
         runAs: session.place === "host" ? "" : commands.CONTAINER_USER,
-        home: session.place === "host" ? "" : commands.AGENT_HOME
+        home: session.place === "host" ? "" : commands.AGENT_HOME,
+        nativeEnv:
+            agent.cli.id === core.NATIVE_AGENT_CLI
+                ? nativeLaunchEnv({
+                      baseUrl: base,
+                      sessionId: session.id,
+                      token,
+                      modelChoice: session.modelChoice,
+                      effort: session.effort,
+                      place: session.place,
+                      repoFullName: session.repoFullName
+                  })
+                : {}
     };
 }
 
@@ -784,6 +827,9 @@ export async function refreshCredentials(sessionId: string): Promise<void> {
 async function modelEnvFor(session: SessionView): Promise<Record<string, string>> {
     const choice = session.modelChoice;
     if (!choice) return {};
+    // The native agent is told its model at launch (`POLARIS_MODEL`) and
+    // calls it through Polaris: no key and no variable of a tool's.
+    if (session.cli === core.NATIVE_AGENT_CLI) return {};
     // A tool that signs in its own way and only needs to be told the model:
     // the variable its documentation names, and nothing about keys.
     if (core.agentCliById(session.cli)?.model?.env) return core.agentModelEnv(session.cli, choice.model);
@@ -891,6 +937,42 @@ async function repoCuesFor(sessionId: string): Promise<string> {
     return row?.repo?.cues ?? "";
 }
 
+/**
+ * The session's environment, read as it is now. Only a container on this
+ * Polaris takes one: a server or a computer is somebody's own machine, and
+ * neither its network nor its setup is Polaris's to decide. A refusal from
+ * the store (deleted, no longer the owner's, secrets that cannot be opened)
+ * stops the start with its own sentence.
+ */
+async function environmentOf(session: SessionView) {
+    let environment;
+    try {
+        environment = await environmentForBoot(session.id, session.ownerId);
+    } catch (error) {
+        if (error instanceof EnvironmentRefusal) throw new SessionRefusal(error.message);
+        throw error;
+    }
+    if (environment && session.place !== "local") {
+        throw new SessionRefusal(
+            "Environments apply to sessions in Polaris's own containers. Pick no environment for a session on a server or a computer."
+        );
+    }
+    return environment;
+}
+
+/**
+ * Whether a restricted network can be enforced where the session is going,
+ * or the sentence that says why not. Fail closed: a session whose environment
+ * limits its network never starts where the limit cannot be applied - on a
+ * pool server, or beside a host daemon too old to make a sealed network.
+ */
+export function egressRefusal(hostId: string | null, capabilities: { privateNetworks: boolean; sealedNetworks?: boolean }): string | null {
+    if (hostId) return "This session's environment limits its network, which only this Polaris's own machine can enforce.";
+    if (!capabilities.privateNetworks || !capabilities.sealedNetworks)
+        return "This session's environment limits its network, and this Polaris cannot enforce that yet. Install the latest update from Settings, or pick an environment with full network access.";
+    return null;
+}
+
 async function repoSetupFor(
     repoId: string
 ): Promise<{ setupScript: string; setupRequired: boolean } | null> {
@@ -923,6 +1005,9 @@ function asFile(contents: string): string {
  */
 function bootEnv(boot: Bootstrap): Record<string, string> {
     return guardEnv({
+        // The environment's variables and secrets first, so every name of
+        // Polaris's below wins (the schema keeps them from using those anyway).
+        ...environmentEnv(boot.environment),
         GITHUB_REPOSITORY: boot.repoFullName,
         GIT_AUTH_HEADER: boot.cloneHeader,
         POLARIS_WORKDIR: boot.workdir,
@@ -987,7 +1072,11 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // started under it (see PREVIEW_PROMPT).
         POLARIS_PREVIEW_BASE: boot.previewBase,
         ...sizingEnv(boot),
+        ...boot.nativeEnv,
         ...boot.autonomyEnv,
+        // The egress proxy, where the network is restricted: after everything
+        // of the environment's, so nothing it sets can point elsewhere.
+        ...boot.proxyEnv,
         // The tool's own variable naming that file. Before the credentials, so
         // nothing Polaris sets for its hooks can take a credential's place.
         ...(boot.agentHookConfig ? { [boot.agentHookConfig.env]: boot.agentHookConfig.path } : {}),
@@ -1081,6 +1170,8 @@ export function guardEnv(env: Record<string, string>): Record<string, string> {
  */
 export async function startSession(session: SessionView, token: string): Promise<void> {
     try {
+        // Polaris's own agent on a computer is the desktop app's to fetch and
+        // start; one from before it is refused there (`startOnComputer`).
         if (session.place === "computer") {
             await computer.startOnComputer(session, token);
             await markSessionStarted(session.id, "", "");
@@ -1125,9 +1216,19 @@ export async function startSession(session: SessionView, token: string): Promise
  */
 async function startPlaced(session: SessionView, boot: Bootstrap): Promise<void> {
     const box = await totalCeiling();
+    // A restricted network is enforced only on this box, so the session is
+    // placed nowhere else, and refused when this box cannot enforce it either.
+    const sealed = boot.environment?.policy ? boot.environment.policy : null;
+    if (sealed) {
+        const refused = egressRefusal(null, getCapabilities());
+        if (refused) throw new SessionRefusal(refused);
+    }
+    // Network secrets go to this box's own daemon and nowhere else, so a
+    // session that carries them is placed here too.
+    const boxOnly = needsEgressProxy(boot.environment);
     const place = async (current: SessionView, exclude: string[]) => {
         try {
-            return await placement.placeSession(current, box, exclude);
+            return await placement.placeSession(current, box, exclude, { boxOnly });
         } catch (error) {
             if (error instanceof placement.PoolFull) {
                 throw new SessionRefusal(
@@ -1156,6 +1257,29 @@ async function startPlaced(session: SessionView, boot: Bootstrap): Promise<void>
 
 async function startLocally(session: SessionView, boot: Bootstrap): Promise<void> {
     const env = bootEnv(boot);
+    const policy = boot.environment?.policy ?? null;
+    const injection = boot.environment?.injection ?? [];
+    if (needsEgressProxy(boot.environment)) {
+        // Checked again where the container is made: never anywhere but here.
+        const refused = policy
+            ? egressRefusal(session.hostId, getCapabilities())
+            : session.hostId
+              ? (await readerWords("polar"))("environments.refusal.secretsOnlyHere")
+              : null;
+        if (refused) throw new SessionRefusal(refused);
+        // Never a spare: it was started on an open network, with no proxy,
+        // before anybody picked an environment.
+        try {
+            await startContainer(session, env, commands.SESSION_BOOT, policy, injection);
+        } catch (error) {
+            // Fail closed, in a sentence: the session never starts without the
+            // proxy its environment needs. What the engine said is logged.
+            if (error instanceof SessionRefusal) throw error;
+            console.error(`[agent-session] ${session.id}: not started with its egress proxy:`, error);
+            throw new SessionRefusal((await readerWords("polar"))("environments.refusal.proxyFailed"));
+        }
+        return;
+    }
     // A spare started while the message was typed already runs under this
     // session's name, past the slow part of a boot. See `session-spares`.
     if (await claimSpare(session, env)) return;
@@ -1612,7 +1736,11 @@ export async function changeSessionMode(
     if (!args || !placement) throw new Error("That session no longer exists.");
     await steer(
         sessionId,
-        commands.permissionModeCommand(stateDirFor(placement), args[1]!, commands.modePresses(from, to)),
+        // The native agent switches with its own `/config mode=`, not with
+        // Claude Code's Shift+Tab cycle.
+        placement.cli === core.NATIVE_AGENT_CLI
+            ? commands.nativeModeCommand(stateDirFor(placement), args[1]!)
+            : commands.permissionModeCommand(stateDirFor(placement), args[1]!, commands.modePresses(from, to)),
         "The agent's terminal did not take the mode"
     );
 }
@@ -1624,10 +1752,16 @@ export async function changeSessionMode(
 export async function changeSessionModel(sessionId: string, model: string): Promise<void> {
     const placement = await sessionPlacement(sessionId);
     if (!placement) throw new Error("That session no longer exists.");
-    if (placement.place === "computer") return computer.settingsOnComputer(sessionId, { model });
+    // The native agent names a model as the compatible API does, under the
+    // provider the session was started on; "default" is Polar's Automatic.
+    const named =
+        placement.cli === core.NATIVE_AGENT_CLI
+            ? nativeModelId({ provider: (await sessionViewById(sessionId))?.modelChoice?.provider ?? "", model })
+            : model;
+    if (placement.place === "computer") return computer.settingsOnComputer(sessionId, { model: named });
     await steer(
         sessionId,
-        commands.modelCommand(stateDirFor(placement), model),
+        commands.modelCommand(stateDirFor(placement), named),
         "The agent's terminal did not take the model"
     );
 }

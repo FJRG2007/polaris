@@ -81,6 +81,8 @@ describe("the fetch a chat to a provider's endpoint is made with", () => {
     it("is the library's own for an endpoint written into the code", () => {
         expect(catalogAddressed("openrouter")).toBe(false);
         languageModel(credential("openrouter"), "m");
-        expect(made[0]?.fetch).toBeUndefined();
+        // Shaped for the provider's family (`quality/provider-request.ts`),
+        // over the runtime's own fetch rather than the guarded one.
+        expect((made[0]?.fetch as { base?: unknown } | undefined)?.base).toBeUndefined();
     });
 });

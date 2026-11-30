@@ -94,13 +94,19 @@ jobs:
         include:
           - os: windows-latest
             arch: x64
+          # GitHub's macOS runners are scarce: a build that never gets one
+          # (BUG-0162) must not hold the release back from every other
+          # platform. That Mac keeps its last version until the next release.
           - os: macos-latest
             arch: arm64
+            optional: true
           - os: macos-latest
             arch: x64
+            optional: true
           - os: ubuntu-latest
             arch: x64
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: 45
     defaults:
       run:
@@ -416,8 +422,8 @@ jobs:
           for arch in arm64 x64; do
             zip="$(find installers -path "*/zip/darwin/$arch/*.zip" -print -quit)"
             if [ -z "$zip" ]; then
-              echo "No macOS $arch zip to point the update feed at." >&2
-              exit 1
+              echo "::warning::No macOS $arch build in this release; that Mac stays on its version until the next one."
+              continue
             fi
             node clients/desktop/build/mac-feed.cjs "$arch" "$version" "https://github.com/$REPOSITORY/releases/download/$TAG/$(basename "$zip")" installers
           done

@@ -2,7 +2,7 @@
 
 /**
  * The sealed-chat pilot in a conversation's details (lib/chat/e2ee/pilot.ts):
- * for an instance admin while Admin > Security tests end-to-end encrypted chat
+ * for an instance admin while Chat's settings test end-to-end encrypted chat
  * in chosen chats, the switch that puts this one under test. Renders nothing
  * for anybody else, or with the pilot off - the server answers null then.
  */

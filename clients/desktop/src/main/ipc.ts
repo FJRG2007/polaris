@@ -15,7 +15,7 @@ import { overlayHeight, titleBarColorsSchema } from "@/shared/title-bar";
 import { runningPrograms } from "./game-detect";
 import { chooseShare, endShare, listShareSources, SOURCE_ID } from "./screen-share";
 import { canDrawOnShare, drawOnShare, stopDrawing } from "./annotate-overlay";
-import { strokeSchema } from "@/shared/annotate";
+import { markSchema, strokeSchema } from "@/shared/annotate";
 import { setCallHotkeys } from "./call-hotkeys";
 import {
     followTextSize as followWidgetTextSize,
@@ -548,6 +548,13 @@ export function registerIpc(host: IpcHost): void {
         if (!fromPolaris(event)) return false;
         const stroke = strokeSchema.safeParse(raw);
         return stroke.success ? drawOnShare(stroke.data) : false;
+    });
+
+    // The same, with the name of whoever drew it (see `markSchema`).
+    ipcMain.handle(CHANNELS.markOnShare, (event, raw: unknown): boolean => {
+        if (!fromPolaris(event)) return false;
+        const mark = markSchema.safeParse(raw);
+        return mark.success ? drawOnShare(mark.data) : false;
     });
 
     ipcMain.handle(CHANNELS.canDrawOnShare, (event): boolean => fromPolaris(event) && canDrawOnShare());

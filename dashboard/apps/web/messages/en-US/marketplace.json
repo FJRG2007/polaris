@@ -152,7 +152,8 @@
         "needsSettings": "Settings you fill in: {fields}.",
         "needsOnce": "One install serves everyone on this Polaris.",
         "needsPermission": "Installing it needs permission to manage apps.",
-        "settings": "Settings"
+        "settings": "Settings",
+        "settingsNeedUpdate": "The version of this app running here has no settings on this page yet. Update it under Apps below to see them."
     },
     "templateDeploy": {
         "title": "Deploy {name}",

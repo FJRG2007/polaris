@@ -19,6 +19,7 @@ import {
     agentTakesModel,
     CUSTOM_AGENT_CLI,
     isKnownAgentCli,
+    NATIVE_AGENT_CLI,
     SAFE_MODEL_ID,
     SESSION_PERMISSION_MODES
 } from "../agent-clis.js";
@@ -103,7 +104,7 @@ export type SessionModelChoice = z.infer<typeof sessionModelChoiceSchema>;
 
 /** The tools that can take a provider and model from Polaris rather than from
  *  their own login. */
-export const MODEL_CHOICE_AGENT_CLIS: readonly string[] = ["opencode"];
+export const MODEL_CHOICE_AGENT_CLIS: readonly string[] = ["opencode", NATIVE_AGENT_CLI];
 
 /**
  * Starting a session.
@@ -202,7 +203,13 @@ export const startAgentSessionSchema = z
         /** The provider and model, for a tool that takes them from Polaris. */
         modelChoice: sessionModelChoiceSchema.nullable().default(null),
         /** Files for the first prompt, placed in the working directory. */
-        attachments: sessionAttachmentsSchema
+        attachments: sessionAttachmentsSchema,
+        /**
+         * The Code environment it runs in: an id, "none" for no environment,
+         * or null for whichever applies - the one kept for this repository,
+         * else the person's default. Only a container session takes one.
+         */
+        environmentId: z.union([z.string().uuid(), z.literal("none")]).nullable().default(null)
     })
     .refine((value) => value.cli !== CUSTOM_AGENT_CLI || Boolean(value.command), {
         message: "Enter the command that starts the agent",

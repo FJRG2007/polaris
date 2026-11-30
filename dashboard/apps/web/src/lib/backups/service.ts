@@ -351,9 +351,14 @@ function summarize(failures: readonly { destination: string; reason: string }[])
     return failures.map((failure) => `${failure.destination}: ${failure.reason}`).join("; ").slice(0, 1000);
 }
 
+/** Where a failed backup's notice opens: the resource it was protecting. */
+export function backupFailureHref(resourceId: string): string {
+    return `/apps/backups/${encodeURIComponent(resourceId)}`;
+}
+
 /** Tell somebody a scheduled backup did not land, when the plan asks for it. */
 async function notifyFailure(
-    row: { ownerId: string; name: string; planId: string | null },
+    row: { id: string; ownerId: string; name: string; planId: string | null },
     outcome: BackupOutcome
 ): Promise<void> {
     const policy = await policyFor(row.planId);
@@ -367,7 +372,10 @@ async function notifyFailure(
                 ? t("notices.failed", { name: row.name })
                 : t("notices.partial", { name: row.name }),
         body: summarize(outcome.failures) || t("notices.noneAccepted"),
-        href: "/apps/backups",
+        // The protected thing itself, whose history shows this run - not the
+        // list of everything protected.
+        href: backupFailureHref(row.id),
+        metadata: { resourceId: row.id, pointId: outcome.pointId },
         // A backup that did not land is worth acting on; one that landed
         // everywhere but a bucket is worth knowing about.
         level: outcome.status === "failed" ? "danger" : "warning",

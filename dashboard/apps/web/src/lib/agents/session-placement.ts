@@ -228,21 +228,26 @@ export async function placeSession(
     boxCeiling: number,
     /** Servers that just refused this session: it goes elsewhere, as E2B
      *  retries a refused start on another node. */
-    exclude: readonly string[] = []
+    exclude: readonly string[] = [],
+    /** Only this box: a session whose environment restricts its network,
+     *  which only this box can enforce (`environments/egress-proxy.ts`). */
+    options: { readonly boxOnly?: boolean } = {}
 ): Promise<string | null> {
     if (session.place !== "local") return session.hostId;
     if (session.sharedHome || session.useMachineLogin) return null;
     const pool = await readPool();
     if (pool.servers.length === 0) return null;
     // Placed once: a session that already names a server stays on it, where
-    // its checkout is.
+    // its checkout is - except one that may only run here, which is refused
+    // by the runtime rather than moved off its checkout.
     if (session.hostId) return session.hostId;
     const [candidates, home] = await Promise.all([
         poolCandidates(pool, boxCeiling),
         homeOf(session.ownerId, session.id)
     ]);
     const open = candidates.filter(
-        (candidate) => !candidate.hostId || !exclude.includes(candidate.hostId)
+        (candidate) =>
+            (!candidate.hostId || !exclude.includes(candidate.hostId)) && (!options.boxOnly || !candidate.hostId)
     );
     const chosen = choosePlacement(open, home);
     if (chosen === undefined) throw new PoolFull("Every server Polar Code may use is full.");

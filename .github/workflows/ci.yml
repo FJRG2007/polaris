@@ -13,28 +13,45 @@ on:
   # On main too. The publish calls this once per daemon, scoped to that daemon's
   # crate (`crate` below), so a test failure in a device plugin's crate no longer
   # holds the dashboard image back - on 2026-11-27 a `polaris-stream100` manifest
-  # test did exactly that. The whole workspace is still checked on main, here, as
-  # its own run that gates no image. The concurrency group carries the workflow
+  # test did exactly that. The rest of the workspace is checked on main, here, as
+  # its own run that gates no image (see `push` below for what it leaves out). The concurrency group carries the workflow
   # name and the crate, so this run and the publish's calls never queue behind or
   # replace one another.
+  # Main only. A branch is checked by its pull request: a push to a branch with a
+  # pull request ran every job twice, once per event, on the same commit
+  # (BUG-0153). A branch with no pull request yet can be checked by hand.
+  #
+  # On main the two daemons and the Rust core are left out here, because they are
+  # checked elsewhere on the same commit: the publish calls this workflow once per
+  # daemon (`crate` below) whenever that daemon's image is rebuilt, and rust-core.yml
+  # checks the polaris-core crates with more features and targets than this does.
+  # What is left is the rest of the workspace: the native host and the device
+  # plugins' crates - and the daemons too when the push changed the toolchain or
+  # the workspace manifest or lock (see `Select the crate`).
   push:
+    branches: [main]
     paths:
       - "crates/**"
-      - "vendor/**"
+      - "!crates/polaris-hostd/**"
+      - "!crates/polaris-tunnel/**"
+      - "!crates/polaris-core*/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
-      - ".github/scripts/tunnel-inputs.py"
       - ".github/workflows/ci.yml"
+  # The polaris-core crates are rust-core.yml's (see above); the daemons are
+  # checked here, since no publish runs for a pull request.
   pull_request:
     paths:
       - "crates/**"
+      - "!crates/polaris-core*/**"
       - "vendor/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/scripts/tunnel-inputs.py"
       - ".github/workflows/ci.yml"
+  workflow_dispatch:
   workflow_call:
     inputs:
       crate:
@@ -42,18 +59,21 @@ on:
         type: string
         default: ""
 
-# A superseded run is stopped on a branch, and left to finish on the default one.
-# GitHub records a cancelled run as a failure against its commit - a red mark on
-# work that was fine - and main's history is the one people read. Elsewhere nobody
-# is looking at the superseded commit, so the runner is worth more than the mark.
-#
 # Keyed by workflow and crate as well as ref: inside a publish run `github.workflow`
 # is the publish's name, so the calls there never share a queue with this
 # workflow's own run on the same ref - sharing one let a pending run replace the
 # other, which reads as a cancelled gate and a dashboard that is never tagged.
+#
+# Only a pull request stops a superseded run. Anything else - a push to main or
+# to a branch, a schedule, a dispatch - gets a queue of its own per commit, so it
+# is never cancelled and never left pending behind another run. GitHub hangs
+# every run's checks on the commit, not the branch: the same commit pushed to a
+# branch and to main, or two quick pushes to main (a third run in a group replaces
+# the pending one even with cancel-in-progress off), each used to put a cancelled
+# check, a red X, on main's commit with nothing broken.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ inputs.crate || 'all' }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.workflow }}-${{ inputs.crate || 'all' }}-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Incremental compilation is for a machine that keeps its target directory
@@ -81,10 +101,35 @@ jobs:
         id: scope
         env:
           CRATE: ${{ inputs.crate }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           if [ -z "$CRATE" ]; then
-            { echo "fmt=--all"; echo "clippy="; echo "test=--all"; } >> "$GITHUB_OUTPUT"
+            # The whole workspace but what is checked elsewhere on the same commit
+            # (see `on:`). Formatting stays workspace-wide: it takes seconds.
+            skip="--exclude polaris-core --exclude polaris-core-vectors --exclude polaris-core-node --exclude polaris-core-usb --exclude polaris-core-wasm --exclude polaris-core-opaque-wasm"
+            # The daemons are left to the publish on main, except when the push
+            # changed the toolchain or the workspace manifest or lock: the publish
+            # does not rebuild a daemon for a new toolchain, nor for a lock change
+            # that does not reach it, and pushes often land on main with no pull
+            # request to have tested them. A push base that cannot be read keeps
+            # them in.
+            if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+              shared=true
+              if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
+                 && git fetch --no-tags --quiet --depth=1 origin "$BEFORE" \
+                 && changed=$(git diff --name-only "$BEFORE" HEAD); then
+                grep -qxE 'Cargo\.toml|Cargo\.lock|rust-toolchain\.toml' <<< "$changed" || shared=false
+              fi
+              if [ "$shared" = false ]; then
+                skip="$skip --exclude polaris-hostd --exclude polaris-tunnel"
+              else
+                echo "The toolchain or the workspace manifest or lock changed (or the push base is unknown): the daemons are checked here too."
+              fi
+            fi
+            { echo "fmt=--all"; echo "clippy=--workspace $skip"; echo "test=--workspace $skip"; } >> "$GITHUB_OUTPUT"
           elif [[ "$CRATE" =~ ^[a-z0-9_-]+$ ]]; then
             { echo "fmt=-p $CRATE"; echo "clippy=-p $CRATE"; echo "test=-p $CRATE"; } >> "$GITHUB_OUTPUT"
           else

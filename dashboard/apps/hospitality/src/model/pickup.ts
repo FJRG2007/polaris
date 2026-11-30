@@ -3,6 +3,8 @@
  * calling screen shows. Pure, so the board's rules are asserted in a test.
  */
 
+import { SET_STATUS } from "./set-menus";
+
 /** How long a called number stays on the screen when nobody marks it collected. */
 export const CALLED_FOR_MS = 30 * 60_000;
 
@@ -52,6 +54,7 @@ export function callingBoard(rows: readonly PickupRow[], now: number): CallingBo
 
 /** Whether every line the kitchen got is ready (or already taken from the pass), so the number can be called. */
 export function allFiredReady(statuses: readonly string[]): boolean {
-    const live = statuses.filter((s) => s !== "void");
+    // A set menu's own line never goes to a station: its dishes are what is made.
+    const live = statuses.filter((s) => s !== "void" && s !== SET_STATUS);
     return live.length > 0 && live.every((s) => s === "ready" || s === "served");
 }

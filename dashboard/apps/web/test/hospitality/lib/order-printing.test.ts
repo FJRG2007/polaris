@@ -232,6 +232,21 @@ describe("printBill", () => {
 });
 
 describe("printKitchen", () => {
+    it("sends each dish of a set menu to its own station, saying which set menu it is part of, and bills the set menu as one line", async () => {
+        const set = { ...line("s1", "kitchen", "set"), name: "Menú del día", unitPrice: 1450, modifiers: [{ name: "Salmorejo", price: 0 }, { name: "Copa de vino", price: 0 }], setOf: null, setName: "" };
+        const dish = (id: string, name: string, station: string, course: number) => ({ ...line(id, station), name, unitPrice: 0, course, setOf: "s1", setName: "Menú del día" });
+        db.order = orderRow({ status: "open", lines: [set, dish("d1", "Salmorejo", "kitchen", 1), dish("d2", "Copa de vino", "bar", 0)] });
+        db.printers = { till: TILL, stations: { kitchen: KITCHEN, bar: BAR } };
+        db.list.mockImplementation(async () => printersWith({}));
+        await expect(printing.printKitchen(O1, ["d1", "d2"], waiter)).resolves.toEqual({ kitchen: "printed", bar: "printed" });
+        const docs = calls().map((c) => ({ printer: c.printer, doc: c.doc as unknown as { lines: Array<{ name: string; modifiers?: Array<{ label: string }> }> } }));
+        expect(docs.map((d) => [d.printer, d.doc.lines.map((l) => l.name)])).toEqual([[KITCHEN, ["Salmorejo"]], [BAR, ["Copa de vino"]]]);
+        expect(docs[0]?.doc.lines[0]?.modifiers?.[0]?.label).toMatch(/Menú del día/);
+        db.printTicket.mockClear();
+        await printing.printBill(O1, waiter, false);
+        expect(calls()[0]?.doc.lines.map((l) => l.name)).toEqual(["Menú del día"]);
+    });
+
     it("prints the fired lines on their station's printer, and nothing for a station without one", async () => {
         db.order = orderRow({ status: "open" });
         await expect(printing.printKitchen(O1, ["l1", "l2"], waiter)).resolves.toEqual({ kitchen: "printed" });

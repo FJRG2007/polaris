@@ -17,7 +17,7 @@ import { Badge, Button, cn } from "@polaris/ui";
 import { LogOut } from "lucide-react";
 import { SystemMark } from "@/components/client-marks";
 import { DeviceAddress } from "@/components/device-address";
-import { ActivityLink, HostName, MachineBadge, PinButton } from "@/components/sessions-table";
+import { ActivityLink, FoldedColumns, HostName, MachineBadge, PinButton } from "@/components/sessions-table";
 import type { Machine } from "@/lib/device-sessions/machines";
 import { DEVICE_SESSION_KINDS, deviceSessionLabel } from "@/lib/device-sessions/kinds";
 import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
@@ -87,14 +87,14 @@ export function DeviceSessionRows({
                                         <span
                                             className={cn(
                                                 "min-w-0 truncate text-muted-foreground",
-                                                !compact && "md:hidden"
+                                                !compact && "xl:hidden"
                                             )}
                                         >
                                             {session.os}
                                         </span>
                                         <Badge
                                             variant="neutral"
-                                            className={cn(!compact && "md:hidden")}
+                                            className={cn(!compact && "xl:hidden")}
                                         >
                                             {app}
                                         </Badge>
@@ -128,29 +128,28 @@ export function DeviceSessionRows({
                                                   )
                                               })}
                                     </p>
-                                    <p
-                                        className={cn(
-                                            "truncate text-xs text-muted-foreground",
-                                            !compact && "lg:hidden"
-                                        )}
-                                    >
-                                        {lastUsedAt
-                                            ? t.rich("sessionsTable.whereAndWhen", {
-                                                  where:
-                                                      address ??
-                                                      t("sessionsTable.addressNotRecorded"),
-                                                  time: () => (
-                                                      <RelativeTime key="time" iso={lastUsedAt} />
-                                                  )
-                                              })
-                                            : t("sessionsTable.appSignIn.notUsedYet")}
-                                    </p>
+                                    <FoldedColumns
+                                        where={
+                                            lastUsedAt
+                                                ? t.rich("sessionsTable.whereAndWhen", {
+                                                      where:
+                                                          address ??
+                                                          t("sessionsTable.addressNotRecorded"),
+                                                      time: () => (
+                                                          <RelativeTime key="time" iso={lastUsedAt} />
+                                                      )
+                                                  })
+                                                : t("sessionsTable.appSignIn.notUsedYet")
+                                        }
+                                        host={session.host}
+                                        compact={compact}
+                                    />
                                 </div>
                             </div>
                         </td>
                         {compact ? null : (
                             <>
-                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                     <span className="flex items-center gap-2">
                                         {app}
                                         {session.version ? (
@@ -160,7 +159,7 @@ export function DeviceSessionRows({
                                         ) : null}
                                     </span>
                                 </td>
-                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                     <span className="flex items-center gap-2">
                                         <SystemMark os={session.os} />
                                         <span
@@ -176,7 +175,7 @@ export function DeviceSessionRows({
                                         address={{ ip: address ?? null, publicIp: null }}
                                     />
                                 </td>
-                                <td className="hidden max-w-[12rem] px-3 py-2 text-xs xl:table-cell">
+                                <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
                                     <HostName host={session.host} />
                                 </td>
                                 <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">

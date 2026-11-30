@@ -36,6 +36,7 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { LoadFailed } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
+import { DeliveryStrip } from "./delivery-parts";
 import { byCourse, courseKey } from "../model/courses";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
@@ -199,6 +200,7 @@ export function KitchenScreen() {
                                     ) : null}
                                     <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums 2xl:text-2xl"><Clock className="size-4 2xl:size-6" aria-hidden /> {t("kitchen.minutes", { count: waited })}</span>
                                 </header>
+                                {ticket.delivery ? <DeliveryStrip address={ticket.delivery.address} wantedAt={ticket.delivery.wantedAt} large /> : null}
                                 <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg 2xl:text-2xl" : "2xl:text-xl"} />
                                 <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                                     {byCourse(ticket.lines).flatMap((group, _i, groups) => [
@@ -223,6 +225,7 @@ export function KitchenScreen() {
                                                         {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums 2xl:text-base">{t("seats.short", { seat: line.seat })}</span> : null}
                                                         {line.remake ? <span className="shrink-0 rounded bg-amber-100 px-1 text-xs font-bold text-amber-900 2xl:text-base dark:bg-amber-900/40 dark:text-amber-200">{t("remake.badge")}</span> : null}
                                                     </span>
+                                                    {line.set ? <span className="truncate text-xs font-medium text-sky-800 dark:text-sky-300 2xl:text-lg" title={line.set}>{t("setMenu.ticket", { name: line.set })}</span> : null}
                                                     <ClashMark clash={line.clash ?? []} />
                                                     {line.modifiers.length ? <span className="text-sm text-muted-foreground 2xl:text-xl">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm font-medium text-amber-700 dark:text-amber-400 2xl:text-xl">{line.note}</span> : null}

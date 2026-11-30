@@ -76,6 +76,7 @@ import type {
     StagedArtifact
 } from "@/lib/backups/sources/types";
 import type { SessionUser } from "@/lib/session";
+import type { ApiKeyPrincipal } from "@/lib/api-key-auth";
 import type { TargetRow } from "@/lib/deploy/runtime";
 import type { InstallCopyProgress, InstallCopySource } from "@/lib/apps/install-duplicate";
 import type {
@@ -114,6 +115,7 @@ const load = {
     receiptPrinters: once(() => import("@/lib/receipt-print/printers")),
     accessForget: once(() => import("@/lib/access/forget")),
     activityLive: once(() => import("@/lib/presence-activity/live")),
+    apiKeyAuth: once(() => import("@/lib/api-key-auth")),
     apiSession: once(() => import("@/lib/api-session")),
     automations: once(() => import("@/lib/automations/app-bridge")),
     automationsAppEvents: once(() => import("@/lib/automations/app-events")),
@@ -203,7 +205,8 @@ export const serverHost = {
         listPrinters: later(load.receiptPrinters, "listPrinters"),
         savePrinter: later(load.receiptPrinters, "savePrinter"),
         removePrinter: later(load.receiptPrinters, "removePrinter"),
-        printTicket: later(load.receiptPrinters, "printTicket")
+        printTicket: later(load.receiptPrinters, "printTicket"),
+        openDrawer: later(load.receiptPrinters, "openDrawer")
     },
     accessGrants: {
         dropGrantsFor: later(load.accessGrants, "dropGrantsFor"),
@@ -229,6 +232,12 @@ export const serverHost = {
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")
+    },
+    // Host API 1.5: an app's own REST routes answer a Polaris API key, with the
+    // same checks /api/v1 runs (the owner's network rules, the key's scopes cut
+    // to what the owner holds now) and the call counted on the key's usage.
+    apiKeyAuth: {
+        authenticateApiKey: later(load.apiKeyAuth, "authenticateApiKey")
     },
     // Something a deck key shows changed - a Calendar timer paused - so that
     // account's decks read it now rather than on their next tick.
@@ -692,6 +701,7 @@ declare module "@polaris/app-host" {
     interface AppHost extends ServerHost {}
     interface AppHostTypes {
         AppAutomationsFilter: AppAutomationsFilter;
+        ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;

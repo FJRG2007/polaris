@@ -148,6 +148,8 @@ export function toPicture(x: number, y: number, box: Box, aspect: number | null)
 /** A stroke as it is drawn: whose, which pen, its points so far. */
 export interface Stroke {
     readonly key: string;
+    /** The seat that drew it. */
+    readonly from: string;
     readonly color: string;
     readonly points: Point[];
     /** When its last point arrived, which is what its fading counts from. */
@@ -168,6 +170,7 @@ export function addStroke(board: Board, from: string, message: StrokeMessage, no
     }
     board.set(key, {
         key,
+        from,
         color: STROKE_COLORS[message.color] ?? STROKE_COLORS[0],
         points: [...message.points],
         last: now
@@ -181,7 +184,7 @@ export function addStroke(board: Board, from: string, message: StrokeMessage, no
 }
 
 /** How visible a stroke is now: whole while it is held, then fading to none. */
-export function strokeAlpha(stroke: Stroke, now: number): number {
+export function strokeAlpha(stroke: { readonly last: number }, now: number): number {
     const age = now - stroke.last;
     if (age <= HOLD_MS) return 1;
     return Math.max(0, 1 - (age - HOLD_MS) / FADE_MS);
@@ -198,6 +201,74 @@ export function pruneBoard(board: Board, now: number): boolean {
 /** Whether a stroke from `from` on `on`'s share is to be believed. */
 export function mayDraw(from: string, on: string, annotators: readonly string[]): boolean {
     return from !== on && annotators.includes(from);
+}
+
+/**
+ * Each author once, at the last point of their newest stroke: where the name
+ * tag beside somebody's pen goes, the way Slack labels whoever is drawing.
+ */
+export function penTips(
+    board: Board
+): { readonly from: string; readonly color: string; readonly at: Point; readonly last: number }[] {
+    const newest = new Map<string, Stroke>();
+    for (const stroke of board.values()) {
+        if (stroke.points.length === 0) continue;
+        const held = newest.get(stroke.from);
+        if (!held || stroke.last >= held.last) newest.set(stroke.from, stroke);
+    }
+    return [...newest.values()].map((stroke) => ({
+        from: stroke.from,
+        color: stroke.color,
+        at: stroke.points[stroke.points.length - 1] ?? [0, 0],
+        last: stroke.last
+    }));
+}
+
+/** The pen somebody starts with: one of the colors, the same for a seat on
+ *  every screen, so two people drawing at once are told apart before either
+ *  picks one. */
+export function seatColor(seat: string): number {
+    let hash = 0;
+    for (let index = 0; index < seat.length; index++) {
+        hash = (hash * 31 + seat.charCodeAt(index)) >>> 0;
+    }
+    // The last pen is white, kept for picking: it vanishes on a light page.
+    return hash % (STROKE_COLORS.length - 1);
+}
+
+/** How many drawing messages one seat may send a second, and in a burst. A
+ *  pen sends about 25 a second (`SEND_EVERY_MS`); a long stroke a few more. */
+export const MESSAGES_PER_SECOND = 40;
+export const MESSAGES_BURST = 80;
+/** How many senders the gate remembers; a call is far smaller than this. */
+const SENDERS_MAX = 512;
+
+/**
+ * A token bucket per sender, so one browser flooding the room with strokes or
+ * requests cannot make every other screen paint or prompt without end. Answers
+ * whether this message from `from` is taken.
+ */
+export function createRateGate(
+    perSecond = MESSAGES_PER_SECOND,
+    burst = MESSAGES_BURST
+): (from: string, now: number) => boolean {
+    const buckets = new Map<string, { tokens: number; at: number }>();
+    return (from, now) => {
+        let bucket = buckets.get(from);
+        if (!bucket) {
+            if (buckets.size >= SENDERS_MAX) {
+                const oldest = buckets.keys().next().value;
+                if (oldest !== undefined) buckets.delete(oldest);
+            }
+            bucket = { tokens: burst, at: now };
+            buckets.set(from, bucket);
+        }
+        bucket.tokens = Math.min(burst, bucket.tokens + ((now - bucket.at) / 1000) * perSecond);
+        bucket.at = now;
+        if (bucket.tokens < 1) return false;
+        bucket.tokens -= 1;
+        return true;
+    };
 }
 
 /** A fresh stroke id. Unique enough among one sender's strokes in a few seconds. */

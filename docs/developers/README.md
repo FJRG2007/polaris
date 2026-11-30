@@ -76,6 +76,9 @@ Adding an MCP tool, a `polaris_search` provider or a scope category:
 Running a coding agent from a script, CI or your own code (`plr run`, the
 `polaris-run` GitHub Action, `@polaris/sdk`): [`polaris-run.md`](polaris-run.md).
 
+Connecting another system (accounting, bookings, stock) to Hospitality's
+menu, orders, invoices, stock and sales: [`hospitality-api.md`](hospitality-api.md).
+
 Reporting into Polaris from your own code: the visit tracker in
 [`analytics.md`](analytics.md), and Sentry SDKs pointed at Telemetry in
 [`telemetry.md`](telemetry.md).

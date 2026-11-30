@@ -15,6 +15,7 @@ import { z } from "zod";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { NativeTool, ToolOutput } from "@/lib/polar/native/tools";
+import { confineIn } from "@/lib/polar/native/paths";
 
 /** A notebook whose cells come to more than this is refused whole. */
 export const NOTEBOOK_MAX_CHARS = 256 * 1024;
@@ -110,19 +111,22 @@ const editInput = z.object({
 export const notebookEditTool: NativeTool<z.infer<typeof editInput>> = {
     name: "NotebookEdit",
     description: [
-        "Replace, insert or delete one cell of a Jupyter notebook (.ipynb), by the cell id the Read output shows.",
-        "Read the notebook first. edit_mode defaults to replace; insert adds a cell after cell_id (or first) and needs cell_type.",
-        "Replacing a code cell clears its saved outputs."
-    ].join(" "),
+        "Completely replaces the contents of a specific cell in a Jupyter notebook (.ipynb file) with new source. Jupyter notebooks are interactive documents that combine code, text, and visualizations, commonly used for data analysis and scientific computing.",
+        "The notebook_path parameter must be an absolute path, not a relative path. The cell_id is the id the Read output shows for the cell (cell-N for a notebook from before cell ids).",
+        "Use edit_mode=insert to add a new cell after the cell with cell_id (at the start when cell_id is omitted); it needs cell_type. Use edit_mode=delete to delete the cell with cell_id.",
+        "Read the notebook first. Replacing a code cell clears its execution count and saved outputs."
+    ].join("\n"),
     schema: editInput,
     gate: "edit",
     writes: true,
     async run(input, { ws, state }) {
-        const file = path.resolve(state.cwd, input.notebook_path);
+        const where = await confineIn(ws, state, input.notebook_path, "write");
+        if ("error" in where) return fail(where.error);
+        const file = where.path;
         if (path.extname(file) !== ".ipynb") return fail(`${file} is not a notebook; use Edit for other files.`);
         const info = await ws.stat(file);
         if (!info) return fail(`Notebook does not exist: ${file}`);
-        if (!state.read.has(file)) return fail(`Read ${file} before editing it.`);
+        if (!state.read.has(file)) return fail(`File has not been read yet. Read ${file} first before editing it.`);
         const raw = (await ws.readFile(file)).toString("utf8");
         if (raw.includes("�")) return fail(`${file} is not valid UTF-8; nothing was written.`);
         const notebook = parseNotebook(raw);

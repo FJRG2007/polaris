@@ -98,6 +98,22 @@ export async function removeServer(venueId: string, id: string, actor: Actor): P
     });
 }
 
+/**
+ * A person's own PIN, typed on a shared device or the dashboard. Wrong PINs
+ * count with the approval guesses of the same device or person, five in ten
+ * minutes, so a short PIN cannot be found by trying. Also the time clock's.
+ */
+export async function checkStaffPin(actor: Actor, venueId: string, pinHash: string, pin: string | undefined): Promise<void> {
+    const failures = await prisma.hospitalityAuditEvent.count({
+        where: { venueId, kind: "approval.fail", at: { gte: new Date(Date.now() - WINDOW_MS) }, payload: { path: ["by"], equals: actor.id } }
+    });
+    if (failures >= MAX_FAILURES) throw new HospitalityRefusal("approval.locked");
+    if (!pin || !(await verifyLinkPassword(pin, pinHash))) {
+        await audit(prisma, actor, { venueId, kind: "approval.fail", payload: { by: actor.id } });
+        throw new HospitalityRefusal("staff.wrongPin");
+    }
+}
+
 /** What a shared device shows before service: the venue's mode, its people and who is on it now. */
 export interface OnDutyView {
     readonly mode: StaffMode;
@@ -130,14 +146,7 @@ export async function takeOver(input: TakeOverInput, actor: Actor): Promise<{ na
     if (!person) throw new HospitalityRefusal("staff.gone");
     if (asksPin(mode, person.pinHash !== null)) {
         if (!person.pinHash) throw new HospitalityRefusal("staff.noPin", { name: person.name });
-        const failures = await prisma.hospitalityAuditEvent.count({
-            where: { venueId, kind: "approval.fail", at: { gte: new Date(Date.now() - WINDOW_MS) }, payload: { path: ["by"], equals: actor.id } }
-        });
-        if (failures >= MAX_FAILURES) throw new HospitalityRefusal("approval.locked");
-        if (!input.pin || !(await verifyLinkPassword(input.pin, person.pinHash))) {
-            await audit(prisma, actor, { venueId, kind: "approval.fail", payload: { by: actor.id } });
-            throw new HospitalityRefusal("staff.wrongPin");
-        }
+        await checkStaffPin(actor, venueId, person.pinHash, input.pin);
     }
     await prisma.$transaction(async (tx) => {
         await tx.hospitalityDevice.update({ where: { id: actor.id }, data: { staffId: person.id, staffSince: new Date() } });

@@ -22,6 +22,7 @@ import type { CategoryView, ProductView } from "../lib/catalog";
 import type { PricingView, AreaView } from "../lib/pricing-admin";
 import { bulkPreview, minuteText, parseMinute } from "../model/check-view";
 import { CHANNELS, type Channel, type Schedule } from "../model/availability";
+import { DeliveryTermsForm } from "./delivery-settings";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PROMOTION_KINDS, promotionSchema, STACKING, type PromotionInput } from "../model/promotions";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, SegmentedControl, Select, Skeleton, Switch, cn, useToast } from "@polaris/ui";
@@ -232,7 +233,10 @@ export function PricingDialog(props: { venueId: string; currency: string; produc
                     ) : tab === "promotions" ? (
                         <OfferList view={view} onAdd={() => setEditingOffer("new")} onEdit={setEditingOffer} onChanged={saved} onFail={fail} />
                     ) : (
-                        <ChargesForm key={`${view.serviceBp}:${view.promoStacking}:${view.timeZone}`} view={view} onSaved={saved} onFail={fail} />
+                        <>
+                            <ChargesForm key={`${view.serviceBp}:${view.promoStacking}:${view.timeZone}`} view={view} onSaved={saved} onFail={fail} />
+                            <DeliveryTermsForm venueId={props.venueId} onFail={fail} />
+                        </>
                     )}
                 </div>
             </DialogContent>

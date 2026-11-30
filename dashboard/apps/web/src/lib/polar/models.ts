@@ -23,8 +23,9 @@ import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import { createMistral } from "@ai-sdk/mistral";
-import { PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
+import { endpointForKey, PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
 import { configuredFetch } from "@/lib/safe-fetch";
 import { catalogEndpoint, catalogProvider } from "@/lib/integrations/provider-catalog-snapshot";
 import { polarRouting } from "@/lib/polar/router/store";
@@ -38,7 +39,18 @@ import {
     type PlannedStep,
     type RoutedModel
 } from "@/lib/polar/router/plan";
-import type { RouteTarget } from "@/lib/polar/routing";
+import { activeProfileOf, type RouteTarget } from "@/lib/polar/routing";
+import type { RouteContext } from "@/lib/polar/router/plan";
+import { hydrateRouteStats } from "@/lib/polar/router/stats";
+import { fitsNeeds, needsRefusal, NO_NEEDS, type CallNeeds } from "@/lib/polar/router/capabilities";
+import {
+    conversationModels,
+    orderForRoute,
+    routeRequestFor,
+    type RouteAsk,
+    type RouteRequest
+} from "@/lib/polar/router/profile-route";
+import type { StickyModel } from "@/lib/polar/router/sticky";
 import { modelProviderName } from "@/lib/agents/model-key-providers";
 import {
     isAutomatic,
@@ -211,7 +223,7 @@ export async function withSubscription(
         localModels.localModelRunners(userId).catch(() => []),
         // The models on the deployment's own servers, for whoever `polar.servers` lets in.
         access?.servers
-            ? import("@/lib/polar/server-models/service").then((service) => service.serverModelEntries()).catch(() => [])
+            ? import("@/lib/polar/local-models/runtime").then((runtime) => runtime.pickerEntries()).catch(() => [])
             : Promise.resolve([])
     ]);
     const served = localModels.localModelsProvider(local, words?.local ?? "Your computers");
@@ -222,6 +234,22 @@ export async function withSubscription(
         ...(served ? [served] : []),
         ...(onServers ? [onServers] : [])
     ];
+}
+
+/**
+ * `options` and the models on the deployment's model servers, for whoever
+ * `polar.servers` lets in: what the gateway (`/v1`) lists and routes to, so a
+ * server model is named there like any other (`server-models/<id>`).
+ */
+export async function withServerModels(
+    options: PolarProviderOption[],
+    access: Pick<PolarAccess, "servers">,
+    name = "Your servers"
+): Promise<PolarProviderOption[]> {
+    if (!access.servers || options.some((entry) => entry.provider === serverModels.SERVER_MODELS_PROVIDER)) return options;
+    const entries = await import("@/lib/polar/local-models/runtime").then((runtime) => runtime.pickerEntries()).catch(() => []);
+    const provider = serverModels.serverModelsProvider(entries, name);
+    return provider ? [...options, provider] : options;
 }
 
 /**
@@ -522,7 +550,16 @@ export function reasoningFor(
 }
 
 /** Why a choice cannot be served, as a code the screen has words for. */
-export type ModelRefusal = "no_key" | "unknown_model" | "unsupported_kind";
+export type ModelRefusal =
+    | "no_key"
+    | "unknown_model"
+    | "unsupported_kind"
+    /** `auto:<name>` names no routing profile this person has. */
+    | "unknown_profile"
+    /** The call sends tools and no model it may land on calls them. */
+    | "no_tool_model"
+    /** The call sends images and no model it may land on reads them. */
+    | "no_vision_model";
 
 export interface ResolvedModel {
     model: LanguageModel;
@@ -565,9 +602,14 @@ export function withStandIn(resolved: ResolvedModel, ...sources: StandInSource[]
     const head = stepsOf(resolved);
     const origin = head[0]!.provider;
     return {
-        ...resolvedOf([...head, ...sources.map(fixedStep)], (kind, provider) => {
-            if (provider === origin) resolved.onRefused?.(kind);
-        }),
+        ...resolvedOf(
+            [...head, ...sources.map(fixedStep)],
+            (kind, provider) => {
+                if (provider === origin) resolved.onRefused?.(kind);
+            },
+            false,
+            resolved.routed?.context
+        ),
         automatic: resolved.automatic,
         onRefused: resolved.onRefused,
         base: resolved.base ?? resolved.model
@@ -611,7 +653,12 @@ export function followedBy(
     }
     const steps = breadthFirst(all, STEPS_MOST);
     return {
-        ...resolvedOf(steps, (kind, provider) => rememberRefusal(userId, provider, kind), true),
+        ...resolvedOf(
+            steps,
+            (kind, provider) => rememberRefusal(userId, provider, kind),
+            true,
+            resolved.routed?.context ?? { userId }
+        ),
         automatic: resolved.automatic,
         base: resolved.base ?? resolved.model
     };
@@ -622,12 +669,14 @@ export function followedBy(
 function resolvedOf(
     steps: readonly PlannedStep[],
     onRefused?: (kind: FailureKind, provider: string, model: string) => void,
-    chosenByPolar = false
+    chosenByPolar = false,
+    context: RouteContext = {}
 ): ResolvedModel {
     const routed = routedModel(
         steps,
         (kind, step) => onRefused?.(kind, step.provider, step.option.model),
-        chosenByPolar
+        chosenByPolar,
+        context
     );
     const head = steps[0]!;
     return {
@@ -752,7 +801,18 @@ export async function resolvePolarModel(
 ): Promise<ResolvedModel | ModelRefusal> {
     if (choice.kind !== "language") return "unsupported_kind";
     const granted = access ?? (await polarAccessFor(userId));
-    if (isAutomatic(choice)) return resolveAutomatic(userId, signals, granted, options);
+    if (isAutomatic(choice)) {
+        // `auto`, `auto:<strategy>` and `auto:<profile>` are all Automatic,
+        // routed by the profile and strategy the id names (`routing.ts`).
+        const routing = await polarRouting(userId);
+        const request = await routeRequestFor(userId, routing, choice.model, options.ask);
+        if (request === "unknown_profile") return "unknown_profile";
+        return resolveAutomatic(userId, signals, granted, options, request);
+    }
+    // A panel of models and a judge (`quality/fusion-resolve.ts`), loaded on use.
+    if (choice.provider === "fusion") {
+        return (await import("@/lib/polar/quality/fusion-resolve")).resolveFusion(userId, choice, signals, granted, options.fusion);
+    }
     const listed = await polarModelOptions(userId, granted);
     // The subscription is planned like any model, as the first step or a
     // fallback, only while a computer that runs it is online.
@@ -762,6 +822,8 @@ export async function resolvePolarModel(
     if (choice.payer && !provider.payers.includes(choice.payer)) return "no_key";
     const option = provider.models.find((model) => model.model === choice.model);
     if (!option) return "unknown_model";
+    const needs = options.ask?.needs ?? NO_NEEDS;
+    if (!fitsNeeds(option, needs)) return needsRefusal(needs, [option]);
     const held =
         onComputer(choice.provider)
             ? [{ ...SUBSCRIPTION_CREDENTIAL, provider: choice.provider }]
@@ -774,16 +836,38 @@ export async function resolvePolarModel(
     const routing = await polarRouting(userId);
     const keysOf = credentialCache(userId, granted);
     const entries: PlanEntry[] = [];
+    // A model picked by hand falls back through the default profile's list.
+    const profile = activeProfileOf(routing);
     if (credentials.length > 0) entries.push(entryOf(userId, option, credentials, catalogue, options.reasoning));
     if (subscription) {
         entries.push(entryOf(userId, subscription, [SUBSCRIPTION_CREDENTIAL], catalogue, options.reasoning));
     }
     if (routing.pinnedFallsBack || options.fallBack) {
-        entries.push(...(await fallbackEntries(userId, routing.fallbacks, catalogue, keysOf)));
+        entries.push(...(await fallbackEntries(userId, profile.fallbacks, catalogue, keysOf, needs)));
     }
     await endOnZen(entries, userId, granted, signals, catalogue);
     const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
-    return resolvedOf(steps, (kind, slug, model) => rememberRefusal(userId, slug, kind, model));
+    return resolvedOf(
+        steps,
+        (kind, slug, model) => rememberRefusal(userId, slug, kind, model),
+        false,
+        routeContext(userId, options.ask, (await conversationModels(userId, routing, options.ask?.conversation)).previous)
+    );
+}
+
+/** Who a call is for and the conversation it continues, for the router. */
+function routeContext(
+    userId: string,
+    ask: RouteAsk | undefined,
+    previous: StickyModel | null
+): RouteContext {
+    const conversation = ask?.conversation ?? null;
+    return {
+        userId,
+        surface: ask?.surface ?? "chat",
+        conversation,
+        handoff: previous ? { provider: previous.provider, model: previous.model } : null
+    };
 }
 
 /** OpenCode Zen's free tier as the last step of a plan (`zen-stand-in.ts`). */
@@ -817,6 +901,12 @@ export interface ResolveOptions {
     /** Walk the fallback list even for a model named by hand: a coding tool's
      *  tier is configured routing, not a pick the person made in the moment. */
     fallBack?: boolean;
+    /** What the caller knows of the call: its conversation, its task type,
+     *  what it needs of a model (`router/profile-route.ts`). */
+    ask?: RouteAsk;
+    /** For a Fusion choice: the request's own panel and where its calls are
+     *  recorded (`quality/fusion-resolve.ts`). */
+    fusion?: import("@/lib/polar/quality/fusion-resolve").FusionOptions;
 }
 
 /** The keys of each provider for one call, read once per provider. */
@@ -834,16 +924,23 @@ function credentialCache(userId: string, access: PolarAccess) {
 /** A model on one of the deployment's model servers, over its own transport
  *  (`server-models/transport.ts`): the host here is a placeholder the fetch
  *  replaces with the server's address. */
-function serverLanguageModel(id: string): LanguageModel {
+function serverLanguageModel(userId: string, id: string): LanguageModel {
     const ref = serverModels.readServerModelId(id);
     if (!ref) throw new Error("polar: not a server model");
     return createOpenAICompatible({
         name: "polaris-server",
         baseURL: "http://engine/v1",
+        includeUsage: true,
         // Loaded on the first call: the transport reaches SSH and the database.
+        // The answer names the model's profile and carries the person's preset
+        // (`local-models/runtime.ts`), and is timed on its way back.
         fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-            const transport = await import("@/lib/polar/server-models/transport");
-            return transport.engineFetch(ref.engineId)(input, init);
+            const [runtime, presets] = await Promise.all([
+                import("@/lib/polar/local-models/runtime"),
+                import("@/lib/polar/local-models/presets")
+            ]);
+            const modelKey = `${serverModels.SERVER_MODELS_PROVIDER}/${id}`;
+            return runtime.answerFetch(ref.engineId, ref.tag, () => presets.presetFor(userId, modelKey))(input, init);
         }) as typeof fetch
     })(ref.tag);
 }
@@ -863,7 +960,7 @@ function entryOf(
         reasoning,
         build: (credential) =>
             option.provider === serverModels.SERVER_MODELS_PROVIDER
-                ? serverLanguageModel(option.model)
+                ? serverLanguageModel(userId, option.model)
                 : option.provider === localModels.LOCAL_MODELS_PROVIDER
                 ? subscriptionLanguageModel(userId, option.model, localModels.readLocalModelId(option.model))
                 : option.provider === CLAUDE_SUBSCRIPTION_PROVIDER
@@ -886,14 +983,15 @@ async function fallbackEntries(
     userId: string,
     targets: readonly RouteTarget[],
     options: readonly PolarProviderOption[],
-    keysOf: (provider: string) => Promise<ChatCredential[]>
+    keysOf: (provider: string) => Promise<ChatCredential[]>,
+    needs: CallNeeds = NO_NEEDS
 ): Promise<PlanEntry[]> {
     const entries: PlanEntry[] = [];
     for (const target of targets) {
         const option = options
             .find((entry) => entry.provider === target.provider)
             ?.models.find((model) => model.model === target.model);
-        if (!option) continue;
+        if (!option || !fitsNeeds(option, needs)) continue;
         const keys = await keysOf(target.provider);
         const credentials = target.keyId ? keys.filter((key) => key.keyId === target.keyId) : keys;
         if (credentials.length === 0) continue;
@@ -949,15 +1047,26 @@ export function languageModel(
                 // A person's own endpoint reaches public addresses only, checked at
                 // every connect; the deployment's (an administrator's) may be on
                 // the local network, like an Ollama beside Polaris.
-                ...(credential.source !== "instance" ? { fetch: configuredFetch(OWN_ENDPOINT_STREAM_MS) } : {})
+                fetch: providerRequestFetch(
+                    GATEWAY_SLUG,
+                    credential.source !== "instance" ? configuredFetch(OWN_ENDPOINT_STREAM_MS) : undefined
+                )
             })(model);
         default: {
+            // A key that carries its own address (Cloudflare's account) is split
+            // into the endpoint and the credential sent there.
+            const keyed = endpointForKey(credential.provider, apiKey);
+            if (!keyed && credential.provider === "cloudflare-workers-ai") throw new Error("polar: a Workers AI key is account_id:token");
+            if (keyed && keyed.apiKey !== apiKey) {
+                return createOpenAICompatible({ name: credential.provider, baseURL: keyed.endpoint.baseUrl, apiKey: keyed.apiKey })(model);
+            }
             const endpoint =
                 PROVIDER_ENDPOINTS[credential.provider] ?? catalogEndpoint(credential.provider);
             // An endpoint read from the store rather than written here (the
             // index's, an operator's own) is an address somebody else chose, so
             // every call to it goes through the guarded fetch.
-            const fetch = catalogAddressed(credential.provider) ? endpointFetch() : undefined;
+            // Shaped for the provider's family on the way out (`quality/provider-request.ts`).
+            const fetch = providerRequestFetch(credential.provider, catalogAddressed(credential.provider) ? endpointFetch() : undefined);
             if (endpoint?.api === "anthropic") {
                 return createAnthropic({ apiKey, baseURL: endpoint.baseUrl, fetch })(model);
             }
@@ -1069,7 +1178,9 @@ export async function sameModelElsewhere(
     const entries = await sameModelEntries(userId, option, options, credentialCache(userId, access));
     if (entries.length === 0) return null;
     const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
-    return steps.length > 0 ? resolvedOf(steps, (kind, slug, model) => rememberRefusal(userId, slug, kind, model)) : null;
+    return steps.length > 0
+        ? resolvedOf(steps, (kind, slug, model) => rememberRefusal(userId, slug, kind, model), false, { userId })
+        : null;
 }
 
 /**
@@ -1089,12 +1200,22 @@ async function resolveAutomatic(
     userId: string,
     signals: TurnSignals,
     access: PolarAccess,
-    resolve: ResolveOptions = {}
+    resolve: ResolveOptions = {},
+    request: RouteRequest
 ): Promise<ResolvedModel | ModelRefusal> {
-    const [listed] = await Promise.all([polarModelOptions(userId, access), hydrateCooldowns(userId)]);
+    const [listed] = await Promise.all([
+        polarModelOptions(userId, access),
+        hydrateCooldowns(userId),
+        hydrateRouteStats()
+    ]);
     const keysOf = credentialCache(userId, access);
     const options = await withOpenRouterStanding(userId, listed, keysOf);
-    const candidates = automaticCandidates(
+    const profile = request.profile;
+    const context = routeContext(userId, resolve.ask, request.previous);
+    if (profile.pool === "chain" && profile.fallbacks.length > 0) {
+        return resolveChain(userId, signals, access, resolve, request, options, keysOf, context);
+    }
+    const ruled = automaticCandidates(
         options,
         signals,
         failingProviders(userId),
@@ -1102,6 +1223,11 @@ async function resolveAutomatic(
         garbledModels(userId),
         unusableModels(userId)
     );
+    // Only models that can take the call: one that sends tools or images is
+    // never handed to a model that would ignore them.
+    const fitting = ruled.filter((option) => fitsNeeds(option, request.needs));
+    if (ruled.length > 0 && fitting.length === 0) return needsRefusal(request.needs, ruled);
+    const candidates = orderForRoute(fitting, (option) => option, { ...request, pool: "automatic" });
     const route = autoRoute(signals);
     for (const [index, option] of candidates.entries()) {
         const credentials = await keysOf(option.provider);
@@ -1116,13 +1242,12 @@ async function resolveAutomatic(
         const paid = isFreeModel(option)
             ? []
             : mine.filter((entry) => !isFreeModel(entry)).slice(0, SAME_PROVIDER_MORE);
-        const routing = await polarRouting(userId);
         const entries: PlanEntry[] = [
             entryOf(userId, option, credentials, options, resolve.reasoning),
             ...paid.map((entry) => entryOf(userId, entry, credentials, options)),
             ...(await sameModelEntries(userId, option, options, keysOf)),
             ...free.map((entry) => entryOf(userId, entry, credentials, options)),
-            ...(await fallbackEntries(userId, routing.fallbacks, options, keysOf))
+            ...(await fallbackEntries(userId, profile.fallbacks, options, keysOf, request.needs))
         ];
         const seen = new Set([option.provider]);
         for (const entry of later) {
@@ -1144,10 +1269,56 @@ async function resolveAutomatic(
         await endOnZen(entries, userId, access, signals, options);
         const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
         return {
-            ...resolvedOf(steps, (kind, slug, model) => rememberRefusal(userId, slug, kind, model), true),
+            ...resolvedOf(steps, (kind, slug, model) => rememberRefusal(userId, slug, kind, model), true, context),
             automatic: route,
             onRefused: (kind) => rememberRefusal(userId, option.provider, kind)
         };
     }
     return "no_key";
+}
+
+/**
+ * A profile that keeps to its own list (`pool: "chain"`): only the models on
+ * it that can take the call, in the order its strategy ranks them (as written
+ * for `custom`), the conversation's sticky model first, each on the key it
+ * names or on every key held for its provider; then OpenCode Zen's free tier,
+ * as every plan ends. "no_key" when no model on the list has a key.
+ */
+async function resolveChain(
+    userId: string,
+    signals: TurnSignals,
+    access: PolarAccess,
+    resolve: ResolveOptions,
+    request: RouteRequest,
+    options: readonly PolarProviderOption[],
+    keysOf: (provider: string) => Promise<ChatCredential[]>,
+    context: RouteContext
+): Promise<ResolvedModel | ModelRefusal> {
+    const listed = request.profile.fallbacks.flatMap((target) => {
+        const option = options
+            .find((entry) => entry.provider === target.provider)
+            ?.models.find((model) => model.model === target.model);
+        return option ? [{ target, option }] : [];
+    });
+    const fitting = listed.filter((entry) => fitsNeeds(entry.option, request.needs));
+    if (listed.length > 0 && fitting.length === 0) {
+        return needsRefusal(request.needs, listed.map((entry) => entry.option));
+    }
+    const ordered = orderForRoute(fitting, (entry) => entry.option, { ...request, pool: "chain" });
+    // The first model runs at the effort the call asked; the rest at their own.
+    const targets = ordered.map((entry, index) =>
+        index === 0 && resolve.reasoning && entry.target.reasoning === "inherit"
+            ? { ...entry.target, reasoning: resolve.reasoning }
+            : entry.target
+    );
+    const entries = await fallbackEntries(userId, targets, options, keysOf, request.needs);
+    if (entries.length === 0) return "no_key";
+    await endOnZen(entries, userId, access, signals, options);
+    const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
+    const lead = entries[0]!.option.provider;
+    return {
+        ...resolvedOf(steps, (kind, slug, model) => rememberRefusal(userId, slug, kind, model), true, context),
+        automatic: autoRoute(signals),
+        onRefused: (kind) => rememberRefusal(userId, lead, kind)
+    };
 }
