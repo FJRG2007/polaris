@@ -507,16 +507,26 @@ impl VersionInfoWidget {
             action: MainPageAction,
         }
 
+        // Why "Up to date" would not be the truth: a newer release this system
+        // cannot install yet, or a check that failed. Said in full under the
+        // version rather than squeezed into the status.
+        let mut check_note = None;
         let (status_content, call_to_action_content) = if ContextFlag::PromptForVersionUpdates
             .is_enabled()
         {
             let ansi_red: ColorU = appearance.theme().terminal_colors().bright.red.into();
             match autoupdate::get_update_state(app) {
                 AutoupdateStage::NoUpdateAvailable => (
-                    Some(StatusContent {
-                        text: "Up to date",
-                        color: faded_text_color,
-                    }),
+                    match autoupdate::get_check_note(app) {
+                        Some(note) => {
+                            check_note = Some(note);
+                            None
+                        }
+                        None => Some(StatusContent {
+                            text: "Up to date",
+                            color: faded_text_color,
+                        }),
+                    },
                     Some(CallToActionContent {
                         text: "Check for updates",
                         action: MainPageAction::CheckForUpdate,
@@ -701,6 +711,18 @@ impl VersionInfoWidget {
                 .with_margin_top(5.)
                 .finish(),
         );
+        if let Some(note) = check_note {
+            version_info.add_child(
+                Container::new(
+                    Text::new(note, appearance.ui_font_family(), REGULAR_TEXT_FONT_SIZE)
+                        .with_color(faded_text_color)
+                        .soft_wrap(true)
+                        .finish(),
+                )
+                .with_margin_top(5.)
+                .finish(),
+            );
+        }
         version_info.finish()
     }
 }
