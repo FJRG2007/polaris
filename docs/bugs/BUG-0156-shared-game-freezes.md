@@ -1,6 +1,6 @@
 ---
 id: BUG-0156
-title: A shared game freezes, lags both computers, and turns a slow viewer's voices robotic
+title: A shared game freezes, lags both computers, turns a slow viewer's voices robotic, and a first share can arrive blank
 status: fixed-watching
 area: calls / screen share
 location: dashboard/apps/web/src/app/(app)/chat/call-quality.ts
@@ -11,6 +11,8 @@ related:
   - dashboard/apps/web/src/app/(app)/chat/call-pressure.ts
   - dashboard/apps/web/src/app/(app)/chat/call-layer.ts
   - dashboard/apps/web/src/app/(app)/chat/screen-preview.ts
+  - dashboard/apps/web/src/app/(app)/chat/call-share-pause.ts
+  - dashboard/apps/web/src/app/(app)/chat/call-share-heal.ts
   - dashboard/docker/docker-compose.yml
   - docs/bugs/BUG-0036-watched-screen-share-arrives-at-540p.md
 reported: 2026-11-30
@@ -190,6 +192,105 @@ for 3 s -> still held; watch stopped -> back to the top copy.
 - How often Windows reports `serious` while a game runs: if it does so
   constantly, Automatic will hold the share at a lower rung during games, which
   is the intended trade.
+
+## Third pass: what Discord does that we did not
+
+### Why Discord does not lag
+
+Discord sends a shared screen as one hardware H.264 stream, and its default
+is 720p30 (higher resolutions and 60 fps are opt-in). We sent three VP8 copies of the
+source at up to 60 fps, encoded by libvpx in software, so the sharer's CPU
+paid for every copy and the viewer decoded VP8 in software as well.
+
+Measured in headless Chromium with the GPU on (`run.cjs`, `GPU=1`), the same
+high-motion source, 16-core machine with an NVIDIA card:
+
+| Share as sent | Encoder (from `outbound-rtp.encoderImplementation`) | Sharer CPU |
+|---|---|---|
+| VP8, 3 copies, 1440p60 (before) | libvpx, software | 1.12 cores |
+| H.264, 2 copies, 1080p30 (after) | `MediaFoundationVideoEncodeAccelerator` (NVIDIA H.264 Encoder MFT), hardware | 0.35 cores |
+
+The viewer's decoder for the H.264 share was `D3D11VideoDecoder` (hardware).
+On the throttled slow viewer (`link.cjs`) the voice concealment went from
+16.6% (robotic) with the 3 Mbps copy to 1.5% once the video was paused or
+lighter, as in the table above. 1080p H.264 is not capped by the profile
+level. `mediaCapabilities.encodingInfo` with `type: "webrtc"` reported
+`powerEfficient: false` even while the hardware encoder was in use, so it is
+not used to detect one.
+
+### Fix
+
+- **H.264 for a shared screen** when the call is not end-to-end encrypted
+  (`use-sfu-call.ts`, `videoCodec`), with the client's VP8 backup for a viewer
+  that cannot decode it. Encrypted calls stay on VP8. Only one extra copy
+  (720p15) is sent beside the top one (`screenLayers`).
+- **Automatic opens a share at 1080p30, like Discord**
+  (`SCREEN_LADDER.ceiling = "high"` in `call-quality.ts`). The source at
+  60 fps is still on the quality menu for whoever picks it; Automatic never
+  climbs into it on its own.
+- **"Stream paused", like Discord** (`call-share-pause.ts`). A shared window
+  that is minimized films nothing: the browser either mutes the track or stops
+  delivering frames. The sharer's browser reads both - the track's mute, and a
+  window (`displaySurface: "window"`) whose `media-source` frame count stood
+  still for 6 s or is being filmed at 1 px - and says it in the `sharePaused`
+  participant attribute. The sharer sees the existing notice ("everybody sees
+  it paused") and a "Stream paused" cover on their own tile; every viewer's
+  tile draws "Stream paused - <name>'s window is minimized or hidden" over the
+  last frame instead of a frozen or empty picture. Both clear as soon as the
+  frames move again. A whole screen or a tab is never read as paused from a
+  still frame count. The viewer's share heal does not resubscribe a share its
+  sharer says is paused.
+
+### The blank first share (field report)
+
+Somebody shared, the viewers saw an empty tile, and stopping and sharing again
+fixed it.
+
+What the code allowed: the sharer's share heal (`call-share-heal.ts`) only
+acted on a publish that failed or a reconnection. A publication that went up
+cleanly while its sender put no frames on the wire was never noticed by the
+sharer, whose own preview is drawn from the capture and looked perfect. Two
+ways it happens, neither reproduced here:
+
+1. A window picked while minimized or covered starts with nothing to film. The
+   viewers' subscription has no first frame, and there was nothing on either
+   side saying why. Now that is "Stream paused" on both sides, and it clears
+   when the window comes back.
+2. The capture moves but the encoder or the transport sends nothing (an
+   encoder that failed to start, a sender left without a track). Now the sharer
+   reads its own sender every 2.5 s: a capture that has been moving for 4 s
+   with `framesSent` still 0 on every copy is published again on the existing
+   backoff, at most 3 times per pick (`watchSend`).
+
+On the viewer side, a subscription that is on show and has never decoded a
+frame was already let go and taken again after 5 s, up to 3 times
+(`watchShare`); a fresh subscription makes the media server ask the sharer
+for a keyframe, which is how a viewer requests one through LiveKit's client
+(it has no public keyframe request). That heal now skips a share whose sharer
+says it is paused.
+
+### Verified
+
+- `test/chat/call-quality.test.ts`: Automatic opens and stays at 1080p30, the
+  source stays pickable, the data saver walks from there.
+- `test/chat/call-share-pause.test.tsx`: when a window is paused, that it
+  clears on the next frames, that a still screen or tab never is, the
+  attribute reaching `peerState`, and both covers in en-US and es-ES.
+- `test/chat/call-share-heal.test.ts`: a capture with nothing sent is put up
+  again, a share that sent one frame is left alone, a paused capture is not
+  judged, and the republish budget holds across publications.
+- Headless Chrome render of both covers (sharer and viewer) at 160x90,
+  320x180 and 640x360, light and dark, en-US and es-ES, with a long name: every
+  line stays inside the tile.
+
+### Not verified
+
+- A real minimized window on Windows: whether Chrome's capturer mutes the
+  track, stops the frames, or keeps repeating the last frame for a visible but
+  still window. If a still visible window is ever read as paused, the cover
+  clears on its next frame.
+- The blank first share itself was not reproduced; the fixes cover both shapes
+  the code allowed.
 
 ## If it happens again
 
