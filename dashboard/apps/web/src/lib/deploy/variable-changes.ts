@@ -152,24 +152,26 @@ export function changeCount(changes: VariableChanges): number {
     return changes.set.length + changes.secrecy.length + changes.remove.length;
 }
 
+/** What can be wrong with a new variable, for the editor to say in the reader's words. */
+export type DraftProblem = "noName" | "keyShape" | "alreadySet" | "listedTwice" | "tooLong" | "control";
+
 /** What is wrong with each new variable, by its temporary id; empty when nothing is. */
 export function draftErrors(
     rows: readonly VariableRow[],
     draft: VariableDraft
-): Record<string, string> {
-    const errors: Record<string, string> = {};
+): Record<string, DraftProblem> {
+    const errors: Record<string, DraftProblem> = {};
     const removed = new Set(draft.removed);
     const existing = new Set(rows.filter((row) => !removed.has(row.id)).map((row) => row.key));
     const seen = new Set<string>();
     for (const item of draft.added) {
         const key = item.key.trim();
-        if (!key) errors[item.tempId] = "Give it a name";
-        else if (!VARIABLE_KEY.test(key)) errors[item.tempId] = VARIABLE_KEY_MESSAGE;
-        else if (existing.has(key))
-            errors[item.tempId] = `${key} is already set - change it in its row`;
-        else if (seen.has(key)) errors[item.tempId] = `${key} is listed twice`;
-        else if (item.value.length > MAX_VALUE) errors[item.tempId] = "That value is too long";
-        else if (hasControlCharacter(item.value)) errors[item.tempId] = envValueMessage(key);
+        if (!key) errors[item.tempId] = "noName";
+        else if (!VARIABLE_KEY.test(key)) errors[item.tempId] = "keyShape";
+        else if (existing.has(key)) errors[item.tempId] = "alreadySet";
+        else if (seen.has(key)) errors[item.tempId] = "listedTwice";
+        else if (item.value.length > MAX_VALUE) errors[item.tempId] = "tooLong";
+        else if (hasControlCharacter(item.value)) errors[item.tempId] = "control";
         seen.add(key);
     }
     return errors;

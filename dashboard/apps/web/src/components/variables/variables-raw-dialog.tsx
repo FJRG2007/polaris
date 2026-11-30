@@ -9,8 +9,8 @@
  * What is typed back is the scope's complete new set (`stageReplacement`): a
  * line deleted is a variable removed. Nothing is saved from here; Update stages
  * the difference into the editor's changes, where it is reviewed and saved like
- * any other edit. The values come from the server in one request
- * (`revealEnvScopeAction`), which writes down which secrets were shown.
+ * any other edit. The values come in one request (`loadValues` - for Deploy,
+ * `revealEnvScopeAction`, which writes down which secrets were shown).
  *
  * The text is painted and searched the way the Drive code viewer's is - it is
  * the same surface (`CodeSurface`) and the same find bar, on Ctrl+F - and the
@@ -46,7 +46,6 @@ import {
     shortcutPressed
 } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
-import * as polls from "./deploy-polls";
 
 /** The highlight.js grammar each format is painted with: a `.env` reads as
  *  INI's key = value lines, comments included. */
@@ -62,16 +61,18 @@ function rawSettled(entries: readonly RawEntry[]): string[] {
 }
 
 export function VariablesRawDialog({
-    scope,
-    scopeId,
+    loadValues,
+    secrets,
     rows,
     draft,
     canWrite,
     onClose,
     onUpdate
 }: {
-    scope: "application" | "environment" | "group";
-    scopeId: string;
+    /** Every stored value by id, read once when the dialog opens. */
+    loadValues: () => Promise<{ values?: Record<string, string>; error?: string }>;
+    /** Whether new variables can be secret, which a box then asks. */
+    secrets: boolean;
     rows: readonly VariableRow[];
     /** The changes staged so far, written into the text so Update keeps them. */
     draft: VariableDraft;
@@ -109,8 +110,7 @@ export function VariablesRawDialog({
 
     useEffect(() => {
         let live = true;
-        void polls
-            .envScopeValues({ scope, scopeId })
+        void loadValues()
             .then((result) => {
                 if (!live) return;
                 if (result.values) {
@@ -127,7 +127,7 @@ export function VariablesRawDialog({
         };
         // The rows and changes on screen when it opened are the set it shows.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [scope, scopeId]);
+    }, []);
 
     function refusal(said: RawRefusal): string {
         if (said.error === "notText") return t("variables.raw.notText", { key: said.key });
@@ -183,7 +183,7 @@ export function VariablesRawDialog({
             setError(refusal(read));
             return;
         }
-        onUpdate(read.entries, values, newAreSecrets);
+        onUpdate(read.entries, values, secrets && newAreSecrets);
     }
 
     return (
@@ -299,7 +299,7 @@ export function VariablesRawDialog({
                             {error}
                         </p>
                     )}
-                    {canWrite && (
+                    {canWrite && secrets && (
                         <label className="flex items-center gap-2 text-xs text-muted-foreground">
                             <Checkbox
                                 checked={newAreSecrets}

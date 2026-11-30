@@ -32,3 +32,16 @@ capacity-constrained, so a Mac build can fail without any code being wrong.
 
 A run where a macOS runner is actually missing; the next tag exercises the
 normal path.
+
+## Recurred: `desktop-v0.1.158`
+
+The first fix was not enough. On `desktop-v0.1.158` the macOS arm64 build
+again got no runner, and GitHub ended it `cancelled`, not `failure`.
+`continue-on-error` only covers a failure, so the matrix still did not
+succeed, and `release` (`needs.build.result == 'success'`) and
+`windows-signpath` were skipped. Windows, Linux and macOS x64 had built.
+
+- `release` and `windows-signpath` now run unless the build matrix was
+  skipped or the run was canceled.
+- A new release step requires the Windows and Linux builds, so a failure
+  there still stops the release; only a missing Mac is tolerated.

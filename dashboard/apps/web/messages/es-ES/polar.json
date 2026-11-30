@@ -3821,7 +3821,7 @@
             "mcp": "Permitir tus servidores MCP",
             "mcpHint": "Los hosts de los servidores MCP que añadiste en Conectores.",
             "variables": "Variables de entorno",
-            "variablesHint": "Un NOMBRE=valor por línea, como en un archivo .env. Pon entre comillas un valor con espacios, un # o varias líneas. Quien use este entorno puede leerlas, así que guarda las claves como secretos.",
+            "variablesHint": "Añádelas una a una o pega un .env entero en el editor de texto. Quien use este entorno puede leerlas, así que guarda las claves como secretos.",
             "secrets": "Variables secretas",
             "secretsHint": "Se pasan a la sesión como variables de entorno y aquí no se vuelven a mostrar. El agente puede leerlas: para una clave de API, un secreto de red la deja fuera de su alcance.",
             "secretName": "Nombre del secreto",

@@ -423,7 +423,7 @@ export function commandArg(arg: string): string {
  * Polaris starts itself. A store's launcher started that way - Steam's
  * `steam.exe`, the Epic Games Launcher, a browser - is only a messenger that
  * hands the request to the copy already running, and it exits without doing so
- * (BUG-0164, BUG-0020): nothing opens and nothing says why. Explorer starts it
+ * (BUG-0167, BUG-0020): nothing opens and nothing says why. Explorer starts it
  * the way a double-click on the desktop would. Packaged apps were already
  * started this way, which is why they opened and store games did not.
  */

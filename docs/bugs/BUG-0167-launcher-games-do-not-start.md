@@ -1,4 +1,4 @@
-# BUG-0164: Enter on a game in the launcher did nothing
+# BUG-0167: Enter on a game in the launcher did nothing
 
 - Area: Desktop / launcher
 - Status: Fixed, watching
