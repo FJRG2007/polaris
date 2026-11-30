@@ -13,6 +13,7 @@
 
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
+import { numberLocaleFor } from "@polaris/core";
 import { hospitalityTFor } from "./i18n";
 import { formatMoney } from "../model/money-format";
 import type { HospitalityKey } from "../../messages";
@@ -34,18 +35,25 @@ export interface OfflineStepAlert {
     readonly stepId: string;
 }
 
+/** The venue's money as its own country writes it, like its receipts (see
+ *  `ticketLocale` in printing.ts), with the words in the manager's language. */
+function venueNumbers(language: string, country: string) {
+    const locale = numberLocaleFor(language, country ? country.slice(0, 2).toUpperCase() : null);
+    return { number: (value: number | null | undefined, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options).format(value ?? 0) };
+}
+
 export async function tellManagers(alert: OfflineStepAlert): Promise<void> {
     try {
         const [managers, venue, order] = await Promise.all([
             host.accessHolders.usersWithPermission("hospitality.manage"),
-            prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true } }),
+            prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true, country: true } }),
             prisma.hospitalityOrder.findUnique({ where: { id: alert.orderId }, select: { ticketNo: true } })
         ]);
         if (!venue) return;
         await Promise.allSettled(
             managers.map(async (userId) => {
                 const { t, locale } = await hospitalityTFor(userId);
-                const format = { number: (value: number | null | undefined, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options).format(value ?? 0) };
+                const format = venueNumbers(locale, venue.country);
                 const ticket = order?.ticketNo ?? t("managerAlert.noTicket");
                 const title = t(`managerAlert.${alert.step}.${alert.outcome}`, { venue: venue.name, ticket });
                 const parts = [
@@ -94,13 +102,13 @@ export async function tellZClosed(alert: ZClosedAlert): Promise<void> {
     try {
         const [managers, venue] = await Promise.all([
             host.accessHolders.usersWithPermission("hospitality.manage"),
-            prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true } })
+            prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true, country: true } })
         ]);
         if (!venue) return;
         await Promise.allSettled(
             managers.map(async (userId) => {
                 const { t, locale } = await hospitalityTFor(userId);
-                const format = { number: (value: number | null | undefined, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options).format(value ?? 0) };
+                const format = venueNumbers(locale, venue.country);
                 const money = (cents: number) => formatMoney(format, cents, venue.currency);
                 const difference = alert.counted - alert.expected;
                 const drawer =

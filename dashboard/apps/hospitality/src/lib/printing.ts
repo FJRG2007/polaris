@@ -27,6 +27,7 @@ import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
+import { numberLocaleFor } from "@polaris/core";
 import { ticketDocumentSchema, ticketToPrint, type PrintBlock } from "@polaris/core/receipt-print";
 import { lineTotal } from "../model/pricing";
 import { inDrawer, methodLabel, readTenders, readTipPercents, type Tender } from "../model/tenders";
@@ -235,12 +236,12 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
     if (actor.device && actor.venueId !== refund.order.venueId) throw new HospitalityRefusal("print.notFound");
     const venue = await prisma.hospitalityVenue.findUniqueOrThrow({
         where: { id: refund.order.venueId },
-        select: { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true }
+        select: { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, country: true }
     });
     const tenders = readTenders(venue.tenders);
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
-    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const given = new Set(refund.lineIds);
     const lines = refund.order.lines
         .filter((l) => given.has(l.id))
@@ -330,7 +331,20 @@ function ticketLabels(t: HospitalityTranslator) {
     };
 }
 
-const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true } as const;
+const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, country: true } as const;
+
+/**
+ * The locale a venue's papers are printed with: the words stay in the language
+ * of whoever pressed Print, but amounts, rates and dates are written the way the
+ * venue's country writes them - a receipt in Madrid reads "12,50 €" even when
+ * the till is in English, and never the region of whoever happens to reprint it.
+ * A venue with no country yet follows the language, as it always did.
+ */
+async function ticketLocale(country: string | null | undefined): Promise<string> {
+    const language = await host.i18nRequest.getLocale();
+    // A venue's country may carry a subdivision ("ES-CN"); the country decides.
+    return numberLocaleFor(language, country ? country.slice(0, 2).toUpperCase() : null);
+}
 
 /** The venue's tip suggestions for the bill: none when it does not take tips. */
 function billTips(venue: { tipsEnabled: boolean; tipPercents: number[] }): number[] {
@@ -394,7 +408,7 @@ export async function printReceipt(orderId: string, actor: Actor, again: boolean
     if (order.status !== "paid") throw new HospitalityRefusal("print.notPaid");
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
-    const [t, locale, link] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale(), quietly("receipt link", () => receiptLink(orderId))]);
+    const [t, locale, link] = await Promise.all([hospitalityT(), ticketLocale(venue.country), quietly("receipt link", () => receiptLink(orderId))]);
     const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t, readTenders(venue.tenders)), kickDrawer: !again, drawer: (m) => inDrawer(m, readTenders(venue.tenders)) });
     // The QR opens the same receipt on the customer's phone; a link that could not be made prints without it.
     // A takeaway's QR is also how the guest hears it is ready (`lib/pickup-push`), so the paper says so.
@@ -435,7 +449,7 @@ export async function readReceipt(token: string): Promise<TicketDocumentInput | 
     if (!row || row.status !== "paid") return null;
     const found = await printableOrder(row.id);
     if (!found) return null;
-    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(found.venue.country)]);
     return receiptTicket({ venue: found.venue, order: found.print, locale, at: found.order.closedAt ?? new Date(), words: ticketWords(t, readTenders(found.venue.tenders)), kickDrawer: false });
 }
 
@@ -462,7 +476,7 @@ export async function printBill(orderId: string, actor: Actor, again: boolean): 
     if (order.status === "paid" || order.status === "void" || order.status === "walkout") throw new HospitalityRefusal("orders.closed");
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
-    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t, readTenders(venue.tenders)), tips: billTips(venue) });
     return send(venue.printers, till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
 }
@@ -478,7 +492,7 @@ export async function printShift(
     const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: input.venueId }, select: VENUE_HEADER });
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
-    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const tenders = readTenders(venue.tenders);
     const document = shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) });
     return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
@@ -506,7 +520,7 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
     }
     const outcomes: KitchenPrint = {};
     if (![...byStation.keys()].some((station) => stations[station])) return outcomes;
-    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const words = ticketWords(t, readTenders(venue.tenders));
     for (const [station, lines] of byStation) {
         const printerId = stations[station];
