@@ -85,9 +85,11 @@ vi.mock("../../src/main/launcher-apps", () => ({
 }));
 vi.mock("../../src/main/game-detect", async (original) => ({ ...(await original<typeof import("../../src/main/game-detect")>()), runningPrograms: vi.fn(() => Promise.resolve([])) }));
 vi.mock("../../src/main/open-external", () => ({ openExternal: vi.fn() }));
+vi.mock("../../src/main/notices", () => ({ showNotice: vi.fn() }));
 
 const launcher = await import("../../src/main/launcher");
 const apps = await import("../../src/main/launcher-apps");
+const notices = await import("../../src/main/notices");
 
 
 type Row = { kind: string; title: string; subtitle: string; game?: boolean; store?: string };
@@ -121,6 +123,21 @@ afterEach(() => {
 });
 
 describe("games in the launcher", () => {
+    it("starts the game Enter is pressed on, and says so when it could not (BUG-0160)", async () => {
+        const window = windows[0]!;
+        const rows = (await ask("fortnite")) as (Row & { id: string; })[];
+        const row = rows.find((found) => found.title === "Fortnite");
+        expect(row).toBeDefined();
+        vi.mocked(apps.openListedApp).mockReturnValueOnce(true);
+        const run = handlers.get("launcher:run")!;
+        const event = { sender: window.webContents, senderFrame: { parent: null, url: "file:///launcher/index.html" } };
+        expect(await run(event, row!.id)).toBe(true);
+        expect(apps.openListedApp).toHaveBeenCalledWith("epic:Fortnite", expect.any(Function));
+        const onFailed = vi.mocked(apps.openListedApp).mock.calls.at(-1)![1]!;
+        onFailed("The Epic Games Launcher isn't installed, so Fortnite can't be started from here.");
+        expect(notices.showNotice).toHaveBeenCalledWith(expect.objectContaining({ title: "Fortnite didn't open", body: "The Epic Games Launcher isn't installed, so Fortnite can't be started from here." }));
+    });
+
     it("lists a store game with the apps, as a game of its store", async () => {
         const rows = await ask("hollow");
         expect(rows.find((row) => row.title === "Hollow Knight")).toMatchObject({ kind: "app", game: true, store: "Steam", subtitle: "Steam" });

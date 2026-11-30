@@ -28,10 +28,12 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { app, shell } from "electron";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { shellStart, ShellUnavailable } from "./default-browser";
 import type { StoreGame } from "./game-detect";
 import { exeDescription } from "./launcher-exe-info";
 import { shortcutIcon, urlShortcutIcon } from "./launcher-icons";
-import { readFileSync, watch, type FSWatcher } from "node:fs";
+import { mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { gameFolders, isPackagedAppId, isVettedLaunchUri, regQuery, storeApps, type AppLaunch } from "./launcher-stores";
 import * as programs from "./launcher-programs";
@@ -388,30 +390,149 @@ export function startProgram(file: string, args: readonly string[], cwd?: string
     });
 }
 
-function start(file: string, args: readonly string[], cwd?: string): void {
-    void startProgram(file, args, cwd);
+/** What starting a listed app goes through: swapped for recorders in the tests, so nothing starts. */
+export interface StartSystem {
+    /** Hand a target to the desktop's Explorer (`shellStart`); rejects with `ShellUnavailable` when it cannot take it. */
+    readonly shellStart: (target: string) => Promise<void>;
+    /** Electron's `shell.openExternal`, inside Polaris's own process. */
+    readonly openExternal: (uri: string) => Promise<void>;
+    /** Electron's `shell.openPath`: an empty string, or why it failed. */
+    readonly openPath: (path: string) => Promise<string>;
+    /** A shortcut that starts `file` with `args` in `cwd`, written where Polaris keeps its own; its path, or null. */
+    readonly shortcut: (file: string, args: readonly string[], cwd: string | undefined) => string | null;
+    /** Whether a link scheme has a program registered to open it. */
+    readonly schemeRegistered: (scheme: string) => Promise<boolean>;
+    /** Run a program directly, as Polaris's own child: only when Explorer cannot. */
+    readonly run: (file: string, args: readonly string[], cwd: string | undefined) => Promise<boolean>;
+    readonly exists: (path: string) => Promise<boolean>;
 }
 
-/** Open the listed app with this `path`, the way it was listed. Anything not listed is ignored. */
-export function openListedApp(path: string): boolean {
-    const app = cached?.apps.find((candidate) => candidate.path === path);
-    if (!app) return false;
-    const launch = app.launch ?? { kind: "open", path: app.path };
-    switch (launch.kind) {
-        case "open":
-            void shell.openPath(launch.path);
-            return true;
-        case "uri":
-            if (!isVettedLaunchUri(launch.uri)) return false;
-            void shell.openExternal(launch.uri).catch(() => undefined);
-            return true;
-        case "packaged":
-            if (!isPackagedAppId(launch.id)) return false;
-            start(join(process.env.SystemRoot ?? "C:\\Windows", "explorer.exe"), [`shell:AppsFolder\\${launch.id}`]);
-            return true;
-        case "exe":
-            if (!/\.exe$/i.test(launch.path)) return false;
-            start(launch.path, launch.args ?? [], launch.cwd);
-            return true;
+/** The store each launch link belongs to, named the way the person knows it. */
+const SCHEME_STORES: Readonly<Record<string, string>> = { steam: "Steam", "com.epicgames.launcher": "the Epic Games Launcher", uplay: "Ubisoft Connect" };
+
+/** An argument as Windows reads it back out of a command line: quoted when it holds a space. */
+export function commandArg(arg: string): string {
+    return /\s/.test(arg) ? `"${arg}"` : arg;
+}
+
+/**
+ * Hand `target` to Explorer, so it starts outside Polaris's process tree; else,
+ * for a target Explorer cannot take (a comma in it, no Explorer), `fallback`.
+ *
+ * Why Explorer: every Polaris process runs inside a job, and so does whatever
+ * Polaris starts itself. A store's launcher started that way - Steam's
+ * `steam.exe`, the Epic Games Launcher, a browser - is only a messenger that
+ * hands the request to the copy already running, and it exits without doing so
+ * (BUG-0160, BUG-0020): nothing opens and nothing says why. Explorer starts it
+ * the way a double-click on the desktop would. Packaged apps were already
+ * started this way, which is why they opened and store games did not.
+ */
+async function throughShell(target: string, system: StartSystem, fallback: () => Promise<void>): Promise<void> {
+    try {
+        await system.shellStart(target);
+    } catch (error) {
+        if (!(error instanceof ShellUnavailable)) throw error;
+        await fallback();
     }
+}
+
+/**
+ * Start a listed app the way it was listed, outside Polaris's process tree.
+ * Answers null once it was handed on, or the sentence that says why it could
+ * not be started - never nothing, so a press on Enter is always answered.
+ * What the started program then does is its own: Explorer cannot tell.
+ */
+export async function startListedApp(listed: InstalledApp, system: StartSystem): Promise<string | null> {
+    const launch = listed.launch ?? { kind: "open" as const, path: listed.path };
+    const failed = `Polaris couldn't start ${listed.label}.`;
+    const gone = `${listed.label} isn't there anymore. It may have been uninstalled.`;
+    try {
+        switch (launch.kind) {
+            case "open": {
+                if (!(await system.exists(launch.path))) return gone;
+                let reason = "";
+                await throughShell(launch.path, system, async () => {
+                    reason = await system.openPath(launch.path);
+                });
+                return reason ? failed : null;
+            }
+            case "uri": {
+                if (!isVettedLaunchUri(launch.uri)) return failed;
+                const scheme = launch.uri.slice(0, launch.uri.indexOf(":"));
+                if (!(await system.schemeRegistered(scheme))) {
+                    const store = SCHEME_STORES[scheme] ?? "its store";
+                    return `${store.charAt(0).toUpperCase()}${store.slice(1)} isn't installed, so ${listed.label} can't be started from here.`;
+                }
+                await throughShell(launch.uri, system, () => system.openExternal(launch.uri));
+                return null;
+            }
+            case "packaged": {
+                if (!isPackagedAppId(launch.id)) return failed;
+                await throughShell(`shell:AppsFolder\\${launch.id}`, system, () => Promise.reject(new Error("Explorer is not available")));
+                return null;
+            }
+            case "exe": {
+                if (!/\.exe$/i.test(launch.path)) return failed;
+                if (!(await system.exists(launch.path))) return gone;
+                const args = launch.args ?? [];
+                if (args.some((arg) => arg.includes("\""))) return failed;
+                const direct = async () => {
+                    if (!(await system.run(launch.path, args, launch.cwd))) throw new Error(`${launch.path} did not start`);
+                };
+                // Explorer passes no arguments, so a program is handed to it as a
+                // shortcut that carries them, and its working folder.
+                const link = system.shortcut(launch.path, args, launch.cwd);
+                await (link ? throughShell(link, system, direct) : direct());
+                return null;
+            }
+        }
+    } catch (error) {
+        console.warn(`Starting ${listed.path} failed:`, error);
+        return failed;
+    }
+}
+
+/** Where the shortcuts the launcher starts programs through are kept. */
+function launchFolder(): string | null {
+    try {
+        return join(app.getPath("userData"), "launch");
+    } catch {
+        return null;
+    }
+}
+
+const startSystem: StartSystem = {
+    shellStart: (target) => (process.platform === "win32" ? shellStart(target) : Promise.reject(new ShellUnavailable("Explorer is Windows only"))),
+    openExternal: (uri) => shell.openExternal(uri),
+    openPath: (path) => shell.openPath(path),
+    shortcut: (file, args, cwd) => {
+        const folder = launchFolder();
+        if (!folder || process.platform !== "win32") return null;
+        try {
+            mkdirSync(folder, { recursive: true });
+            // One file per program, arguments and folder, so two starts never share one.
+            const name = `${createHash("sha256").update(JSON.stringify([file, args, cwd ?? ""])).digest("hex").slice(0, 32)}.lnk`;
+            const path = join(folder, name);
+            return shell.writeShortcutLink(path, "create", { target: file, args: args.map(commandArg).join(" "), ...(cwd ? { cwd } : {}) }) ? path : null;
+        } catch {
+            return null;
+        }
+    },
+    schemeRegistered: async (scheme) => (await regQuery([`HKCR\\${scheme}\\shell\\open\\command`, "/ve"])) !== null,
+    run: (file, args, cwd) => startProgram(file, args, cwd),
+    exists: (path) => stat(path).then(() => true, () => false)
+};
+
+/**
+ * Open the listed app with this `path`, the way it was listed. Anything not
+ * listed is ignored (false). The start happens after this returns; when it
+ * fails, `onFailed` is told why, in a sentence for the person.
+ */
+export function openListedApp(path: string, onFailed?: (reason: string) => void): boolean {
+    const listed = cached?.apps.find((candidate) => candidate.path === path);
+    if (!listed) return false;
+    void startListedApp(listed, startSystem).then((reason) => {
+        if (reason) onFailed?.(reason);
+    });
+    return true;
 }

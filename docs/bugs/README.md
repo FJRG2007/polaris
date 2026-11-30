@@ -148,3 +148,4 @@ Security findings are not kept here; they live in
 | BUG-0152 | Every commit started workflows for things it did not touch | CI | Fixed, watching | .github/workflows/rust-core.yml, .github/workflows/terminal.yml, .github/workflows/extension-version-check.yml | 2026-11-30 |
 | BUG-0158 | GTA V Enhanced from the Rockstar Games Launcher was shown as "GTAV Enhanced" with no art | Desktop / presence | Fixed, watching | clients/desktop/src/main/launcher-stores.ts, dashboard/apps/web/src/lib/presence-activity/game-art-sources.ts | 2026-11-30 |
 | BUG-0159 | Polaris Desktop opened one link in two browser tabs | Desktop | Fixed, watching | clients/desktop/src/main/open-external.ts, clients/desktop/src/main/deep-links.ts | 2026-11-30 |
+| BUG-0160 | Enter on a game in the launcher did nothing | Desktop / launcher | Fixed, watching | clients/desktop/src/main/launcher-apps.ts, clients/desktop/src/main/launcher.ts, clients/desktop/src/main/default-browser.ts | 2026-11-30 |
