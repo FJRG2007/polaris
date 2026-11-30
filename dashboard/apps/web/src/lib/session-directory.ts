@@ -245,7 +245,7 @@ function toSessionView(
  * answers on several names and the cookie is host-only, so the same person is
  * usually signed in more than once and every one of those is theirs to see.
  *
- * `currentSessionId` only decides which row is labelled, so an administrator
+ * `currentSessionId` only decides which row is labeled, so an administrator
  * reading somebody else's list passes their own and gets no match, which is
  * exactly right - none of those sessions is the one they are reading from.
  */
@@ -612,7 +612,7 @@ export async function decideLoginApproval(
                 lastSeenAt: new Date(),
                 // Who let it in, kept on the session rather than only in the log:
                 // the list of what is signed in is where somebody notices a device
-                // they do not recognise, and "and this one was let in by the
+                // they do not recognize, and "and this one was let in by the
                 // laptop I lost" is the answer they need in the same place.
                 ...(await approver(userId, bySessionId))
             }

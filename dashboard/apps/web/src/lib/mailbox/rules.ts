@@ -228,7 +228,7 @@ export async function filterHeaderNames(accountId: string, limit = 16): Promise<
  * that breaks on the day somebody reorders an import.
  *
  * Each action is tried on its own. One that fails - the mail server refused the
- * move, the mailbox has no folder recognised as its Trash - is logged and the
+ * move, the mailbox has no folder recognized as its Trash - is logged and the
  * rest still run. It used to throw out of the sync that delivered the message:
  * the pass stopped there, the mailbox was marked unreachable, and because the
  * message was already stored the next pass saw it as old and never judged it
@@ -292,7 +292,7 @@ async function performAction(
                         headerId: await headerIdOf(messageId)
                     }
                 })
-                // Already labelled is not a failure: a rule re-run over a
+                // Already labeled is not a failure: a rule re-run over a
                 // mailbox must be able to do nothing.
                 .catch(() => undefined);
             break;

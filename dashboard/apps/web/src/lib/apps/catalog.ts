@@ -190,7 +190,7 @@ export interface AppManifest {
     dashboard: AppDashboardKind;
     /** Required when installMethod is "compose-template". */
     template?: AppComposeTemplate;
-    /** A licence the operator has to accept before the app may run (Minecraft's
+    /** A license the operator has to accept before the app may run (Minecraft's
      *  EULA). Shown on the install button; installing is the acceptance. */
     consent?: { label: string; url: string };
     /** Only one instance per Polaris (e.g. the messaging hub); the wizard then
@@ -263,11 +263,11 @@ export interface AppManifest {
      */
     legacy?: boolean;
     /**
-     * The Polaris release an app from the published catalogue needs, when this
+     * The Polaris release an app from the published catalog needs, when this
      * dashboard is older: listed, not installable, with "needs Polaris X - Update".
      */
     needsPolaris?: string;
-    /** Came from the published catalogue (`runtime-catalog-schema.ts`), not this image. */
+    /** Came from the published catalog (`runtime-catalog-schema.ts`), not this image. */
     runtime?: { readonly version: string };
 }
 
@@ -1700,9 +1700,9 @@ const runtime = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.app
 }) as { apps: readonly AppManifest[]; all: readonly AppManifest[] | null };
 
 /**
- * Apps from the published catalogue, beside the ones this image carries. An id
+ * Apps from the published catalog, beside the ones this image carries. An id
  * this image already has stays the image's, so an app baked in keeps working
- * exactly as it did. Called on the server when the catalogue is read and in the
+ * exactly as it did. Called on the server when the catalog is read and in the
  * browser by `RuntimeAppsRegistrar`.
  */
 export function setRuntimeApps(apps: readonly AppManifest[]): void {
@@ -1711,7 +1711,7 @@ export function setRuntimeApps(apps: readonly AppManifest[]): void {
     runtime.all = runtime.apps.length ? [...POLARIS_APP_CATALOG, ...runtime.apps] : null;
 }
 
-/** The apps registered from the published catalogue. */
+/** The apps registered from the published catalog. */
 export function catalogRuntimeApps(): readonly AppManifest[] {
     return runtime.apps;
 }

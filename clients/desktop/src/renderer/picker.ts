@@ -2,7 +2,7 @@
  * The app's own dropdown, in place of a native `<select>`: the browser's
  * select draws the operating system's menu, which looks like no part of
  * Polaris. This one is drawn as the dashboard's `Select` (@polaris/ui) is - a
- * bordered trigger with a chevron, a floating list on the surface colour with
+ * bordered trigger with a chevron, a floating list on the surface color with
  * a check on the chosen row - and behaves as it does: arrows, Home/End,
  * Enter/Space, Escape, a typed letter jumps, a click outside closes.
  *

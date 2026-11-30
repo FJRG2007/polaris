@@ -3,7 +3,7 @@
 /**
  * A device on a wall panel is its state and one big press; a tap on the card
  * opens a full-screen sheet with the controls it really has and no others:
- * a dimmer only on a light that dims, a colour only on a coloured one, a
+ * a dimmer only on a light that dims, a color only on a colored one, a
  * switch on a plug, and its battery with a warning once it is low.
  */
 
@@ -72,7 +72,7 @@ describe("a device tile", () => {
         expect(screen.getByRole("switch")).toBeTruthy();
     });
 
-    it("draws brightness, warmth and colour for a light that has all three", () => {
+    it("draws brightness, warmth and color for a light that has all three", () => {
         render(
             withMessages(
                 <DeviceTile

@@ -12,7 +12,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as protocol from "@/lib/agents/session-browser-protocol";
 import { ArrowLeft, ArrowRight, Bot, MousePointer2, RotateCw } from "lucide-react";
 
-/** How long to wait before dialling the stream again after it ended. */
+/** How long to wait before dialing the stream again after it ended. */
 const RETRY_MS = 3_000;
 
 type Problem = { message: string; failure: string } | null;

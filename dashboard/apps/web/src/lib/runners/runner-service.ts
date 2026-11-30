@@ -218,7 +218,7 @@ export async function liveRunnerNames(hostId: string | null, exceptPoolId?: stri
 
 /** What a machine can be asked to do, read off the machine itself. The pool form
  *  asks for this before it offers isolation choices, so nobody picks one the
- *  machine cannot honour, or a concurrency the machine cannot carry. */
+ *  machine cannot honor, or a concurrency the machine cannot carry. */
 export interface RunnerHostReadiness {
     platform: string;
     arch: string;

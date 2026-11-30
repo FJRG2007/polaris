@@ -1,6 +1,6 @@
 /**
  * A Polar access module that lets everybody in and spends whatever the key
- * store hands over - the behaviour a route test is written against when the
+ * store hands over - the behavior a route test is written against when the
  * access policy is not what it is about. The policy itself is asserted in
  * `access.test.ts`.
  */

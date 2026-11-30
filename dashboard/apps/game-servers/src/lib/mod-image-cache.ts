@@ -113,7 +113,7 @@ export async function warmModImages(
  * picture, and a full disk or a read-only volume is a reason to serve the image
  * anyway rather than to fail the request that fetched it.
  *
- * Written to a neighbouring name and moved into place, so a reader never opens a
+ * Written to a neighboring name and moved into place, so a reader never opens a
  * half-written file - two tabs drawing the same mods screen will genuinely do
  * this at the same moment.
  */

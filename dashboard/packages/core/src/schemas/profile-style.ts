@@ -1,12 +1,12 @@
 /**
  * What the appearance panel is allowed to save.
  *
- * The interesting rule is that every choice is checked against the catalogue it
+ * The interesting rule is that every choice is checked against the catalog it
  * claims to come from, here, rather than being stored as whatever string
  * arrived. These values end up in a `style` attribute on a page other people
- * read, so an unchecked one is a colour somebody else picked for your name at
+ * read, so an unchecked one is a color somebody else picked for your name at
  * best and a way into the stylesheet at worst. Refusing anything that is not an
- * id we shipped, and any colour that is not six hex digits, is what makes the
+ * id we shipped, and any color that is not six hex digits, is what makes the
  * rendering side able to interpolate without escaping anything.
  *
  * Null is a real answer everywhere: it is how each of the four is turned off,
@@ -29,7 +29,7 @@ const hexField = z
     .toLowerCase()
     .refine((value) => readHex(value) !== null, "A color has to be six hex digits, like #4f8ef7");
 
-/** One of a catalogue's ids, or nothing. Built from the catalogue rather than
+/** One of a catalog's ids, or nothing. Built from the catalog rather than
  *  written out, so an entry added or withdrawn there is added or withdrawn
  *  here without anybody remembering to. */
 function idField(catalogue: readonly { readonly id: string }[], what: string) {
@@ -61,7 +61,7 @@ export const profileStyleSchema = z.object({
     nameplate: idField(NAMEPLATES, "nameplate"),
     effect: idField(PROFILE_EFFECTS, "profile effect"),
     /**
-     * Either a catalogue id or a composed look - see `nameLookOf`, which is the
+     * Either a catalog id or a composed look - see `nameLookOf`, which is the
      * one place that decides which it is. Validated by round-tripping through
      * the reader rather than by a second parser here: two things that both
      * decide what a name style is are two things that drift, and the one that

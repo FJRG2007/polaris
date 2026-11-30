@@ -3,7 +3,7 @@
 /**
  * The tab bar along the bottom of every screen on a phone, the way Discord,
  * Telegram and Signal move between their few places: Home, the apps this
- * account opens most, the notification centre and "You" - the account screen
+ * account opens most, the notification center and "You" - the account screen
  * (see AccountSheet). Below `sm` only; from there up the same places are the
  * app menu, the bell and the face in the header, and nothing changes.
  *
@@ -41,7 +41,7 @@ import { useEffect, useState } from "react";
  *  in all, as many as a phone's width holds with a readable name under each. */
 export const PHONE_TAB_APPS = 2;
 
-/** Where the notification centre is; the bell goes to the same page. */
+/** Where the notification center is; the bell goes to the same page. */
 const NOTIFICATIONS_PATH = "/account/notifications";
 
 /** Apps that already have a tab of their own: Home is the Overview, and "You"

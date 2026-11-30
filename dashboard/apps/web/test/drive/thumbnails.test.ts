@@ -20,7 +20,7 @@ import { thumbnailKind, withinCeiling } from "@/lib/drive-thumbnail-kind";
 const MB = 1024 * 1024;
 
 describe("what a file manager can draw", () => {
-    it("draws the things somebody would recognise by sight", () => {
+    it("draws the things somebody would recognize by sight", () => {
         for (const name of ["holiday.JPG", "scan.png", "logo.svg", "frame.heic", "shot.webp"]) {
             expect(thumbnailKind(name), name).toBe("image");
         }

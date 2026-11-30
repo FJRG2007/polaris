@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The bot profile actions end to end below the session: admins only, the token
- * read on the server, Telegram's refusals worded in the real catalogue (a rate
+ * read on the server, Telegram's refusals worded in the real catalog (a rate
  * limit as minutes or hours to wait), and every change audited.
  */
 

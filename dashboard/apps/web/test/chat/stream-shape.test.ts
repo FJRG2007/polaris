@@ -3,7 +3,7 @@
 /**
  * A shared screen's frame rate and resolution, chosen by the sharer.
  *
- * What is pinned: a preset is recognised whatever menu set it; a chosen shape
+ * What is pinned: a preset is recognized whatever menu set it; a chosen shape
  * is what opens, encodes and tunes the share (not the ladder's rung); "Source"
  * names no size; nothing unreadable in storage reaches a constraint; and a
  * sharer who hid their own stream sees neither copy of it.

@@ -5,7 +5,7 @@
  * organization's name and shared writing guide.
  *
  * The organization is the caller's claim (the mailbox or task space the text
- * is written in), so it is honoured only for a member; anybody else gets the
+ * is written in), so it is honored only for a member; anybody else gets the
  * rewrite without it rather than an error. Server-only.
  */
 

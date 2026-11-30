@@ -267,7 +267,7 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
 /**
  * Close out runs nothing ever reported back on.
  *
- * A run whose dispatch succeeded but whose job was cancelled at the GitHub end,
+ * A run whose dispatch succeeded but whose job was canceled at the GitHub end,
  * or whose container was killed with the box, leaves a row that says "running"
  * for ever. Left alone that is worse than a failure: the screen shows work in
  * progress that stopped hours ago, and the run's callback token stays live.
@@ -301,7 +301,7 @@ export async function sweepStaleRuns(): Promise<number> {
     return closed;
 }
 
-/** Whether this run can still be cancelled. */
+/** Whether this run can still be canceled. */
 export function isCancellable(state: AgentRunState): boolean {
     return !isTerminalRunState(state);
 }

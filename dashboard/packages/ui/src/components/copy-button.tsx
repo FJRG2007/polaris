@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Copy one value to the clipboard, with the check-mark acknowledgement.
+ * Copy one value to the clipboard, with the check-mark acknowledgment.
  *
  * A check mark shown for a copy that did not happen is worse than no check mark
  * at all: whoever trusts it pastes whatever was in the clipboard before - the
  * DNS record that never reached the registrar's form, the command that never
- * reached the terminal. Hence the acknowledgement waits for the write, and a
+ * reached the terminal. Hence the acknowledgment waits for the write, and a
  * refused one leaves the icon alone.
  */
 
@@ -20,7 +20,7 @@ import { useUiStrings } from "../lib/ui-strings";
 const COPIED_MS = 1500;
 
 /**
- * The acknowledgement on its own, for a copy control drawn somewhere else - a
+ * The acknowledgment on its own, for a copy control drawn somewhere else - a
  * message action, a code block. `copied` turns true only once the clipboard has
  * the value, and back after `COPIED_MS`.
  */

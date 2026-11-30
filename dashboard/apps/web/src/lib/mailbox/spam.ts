@@ -154,7 +154,7 @@ function identitiesOf(
  * that is not this mailbox's own memory. It is read in the same pass so it costs
  * no extra wait, it answers from the platform's cache whenever it can, and it
  * answers nothing at all when no provider is configured, which is the normal
- * case. It can never fail the judgement: a provider that is slow, out of quota
+ * case. It can never fail the judgment: a provider that is slow, out of quota
  * or broken leaves the filter with exactly what it had before.
  */
 async function knowledgeFor(
@@ -247,7 +247,7 @@ async function knowledgeFor(
  *
  * `part` is what the sync has just read off the server for this message's
  * preview, passed on so the judge sees the links and the paragraph it is written
- * to read. Optional, and an empty one is a judgement on the subject and the
+ * to read. Optional, and an empty one is a judgment on the subject and the
  * preview alone - which is what this was before it was passed.
  */
 export async function judgeArrival(

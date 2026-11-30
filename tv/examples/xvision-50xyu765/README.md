@@ -58,7 +58,7 @@ set: a PlayStation 5 answered with its name, and TvInputManager listed it as a c
 "PlayStation 5 · HDMI 1" with a Connected dot. With this folder's `config.json` the Inputs pill opens CVTE's picker
 instead (see "Inputs pill" below), so the names only show where the dropdown is used. What was seen on the tested set:
 
-- **Ports match the labels.** The PS5 reported `1.0.0.0`, `2.0.0.0` and `3.0.0.0` in the sockets labelled HDMI 1, 2
+- **Ports match the labels.** The PS5 reported `1.0.0.0`, `2.0.0.0` and `3.0.0.0` in the sockets labeled HDMI 1, 2
   and 3, which are `HW6`, `HW7` and `HW8`.
 - **A moved cable can leave the old port.** In socket 3 the PS5 announced `3.0.0.0` only in `<Active Source>`, which
   does not update Android's device list, so the dropdown kept "HDMI 1" until a rescan:

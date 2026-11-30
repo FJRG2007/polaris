@@ -167,7 +167,7 @@ export interface QueryResult {
  * than offering an edit it cannot aim.
  *
  * The value is a parameter, never text spliced into a statement. Column and
- * table names are checked against the catalogue the driver just read and then
+ * table names are checked against the catalog the driver just read and then
  * quoted, which is the same rule every other read here follows.
  */
 export interface CellEdit {
@@ -251,7 +251,7 @@ export const POSTGRES_SYSTEM_SCHEMA_LIKE = "pg\\_%";
 /**
  * The schemas an engine hands back that nobody keeps their own tables in.
  *
- * Postgres returns `information_schema` and its `pg_*` catalogues alongside the
+ * Postgres returns `information_schema` and its `pg_*` catalogs alongside the
  * one somebody actually uses, and they sort first. MySQL does the same with its
  * own bookkeeping databases.
  */
@@ -274,7 +274,7 @@ const SYSTEM_NAMESPACES = new Set([
  *
  * **It lives here, once, and the server is the only caller.** It was briefly in
  * the browser as well, which is the bug it now exists to prevent: the screen
- * labelled the selector `public` while the server had read its relations from
+ * labeled the selector `public` while the server had read its relations from
  * whichever schema sorted first, so the box named one schema and listed another -
  * and opening a table from that list asked for it under the name in the box.
  * Where a table of that name existed in both, that is rows from the wrong schema

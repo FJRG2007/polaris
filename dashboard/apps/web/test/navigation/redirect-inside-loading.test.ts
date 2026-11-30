@@ -6,7 +6,7 @@
  * The address is `/`, and `/` was a page in the signed-in group whose whole job
  * was `redirect()` to the reader's home. That group draws every page inside its
  * `loading.tsx`, which is a Suspense boundary, so the frame had already gone out
- * with a 200 by the time the page decided to leave: the redirect travelled inside
+ * with a 200 by the time the page decided to leave: the redirect traveled inside
  * the stream, the browser carried it out while still hydrating, and the React
  * Next 15 ships commits a half-rendered router when anything else talks to it at
  * that moment. The reload worked because it was a reload of `/home`.
@@ -91,7 +91,7 @@ describe("redirects under a loading boundary", () => {
         expect(existsSync(join(APP_DIR, "(app)", "page.tsx"))).toBe(false);
     });
 
-    it("recognises the shape it forbids", () => {
+    it("recognizes the shape it forbids", () => {
         const page = `import { redirect } from "next/navigation";
             export default async function Index() { redirect(await home()); }`;
         const guarded = `import { redirect } from "next/navigation";

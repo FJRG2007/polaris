@@ -11,7 +11,7 @@
  * navigation, and the person reading it cannot even tell whether the fault is
  * theirs.
  *
- * The failure worth recognising by name is the one that is not a fault at all. A
+ * The failure worth recognizing by name is the one that is not a fault at all. A
  * tab open across an update is holding chunks and action ids from a build that
  * has been replaced; nothing can be retried away, and fetching the new build
  * cures it. So it is reloaded from once, before anybody is shown anything - and

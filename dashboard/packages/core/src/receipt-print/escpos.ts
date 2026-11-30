@@ -4,7 +4,7 @@
  * Command bytes are Epson's ESC/POS reference (the TM-T20/T88 command set) as
  * python-escpos and node-escpos also emit them: `ESC @` reset, `ESC t` code page,
  * `ESC E` bold, `ESC -` underline, `GS B` reverse, `GS !` size, `ESC r` second
- * colour, `ESC a` alignment, `GS ( k` QR (model 2, error level M), `GS v 0` raster
+ * color, `ESC a` alignment, `GS ( k` QR (model 2, error level M), `GS v 0` raster
  * image, `GS V` feed-and-cut, `ESC p` drawer pulse and `ESC B` buzzer (the
  * compatibles' beeper; an Epson without the optional buzzer ignores it).
  *

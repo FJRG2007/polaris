@@ -127,7 +127,7 @@ describe("every write that moves what somebody reaches raises one", () => {
 describe("a write to what access is worked out from", () => {
     it("raises a change whichever path made it, naming the account when it can", async () => {
         const { accessWriteOf } = await import("@polaris/db");
-        // An organisation member added, an invitation accepted: no screen called
+        // An organization member added, an invitation accepted: no screen called
         // publishAccessChange for these, and a tab never heard of them.
         expect(accessWriteOf("OrganizationMember", "create", { data: { orgId: "o", userId: "u1" } })).toEqual({
             model: "OrganizationMember",

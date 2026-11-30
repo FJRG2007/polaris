@@ -123,7 +123,7 @@ first unit's remote-key measurements or preferred feature choices above.
   HDMI opened the system passthrough player. Protected TV/HDMI content could produce
   empty screenshots, so the focused/resumed activity was checked instead.
 - Reezn (`com.rmedia.rplayer`) stopped working while AdGuard Private DNS was enabled.
-  After the DNS filter was removed on 28 October, its catalogue loaded and the owner
+  After the DNS filter was removed on 28 October, its catalog loaded and the owner
   confirmed the app worked again. Reezn remained installed and enabled throughout.
   No blocked-domain analysis or controlled re-enable test was performed, so the exact
   cause is unconfirmed. This is a compatibility observation, not a DNS setup procedure.

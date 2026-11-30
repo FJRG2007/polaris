@@ -4,7 +4,7 @@
  * Loading the extension by hand, step by step, for the browser in front of the
  * reader.
  *
- * Modelled on the router guide, because it is the same kind of job: a sequence
+ * Modeled on the router guide, because it is the same kind of job: a sequence
  * carried out somewhere Polaris cannot reach, where every value has to be exact.
  * So the browser is detected and preselected but stays a picker, the address is
  * shown verbatim with a copy button rather than as an anchor no browser would

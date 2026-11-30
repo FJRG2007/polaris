@@ -1,5 +1,5 @@
 /**
- * An app delivered by the published catalogue brings its kinds of alert and its
+ * An app delivered by the published catalog brings its kinds of alert and its
  * settings page in its manifest: the kinds are accepted by the same checks a
  * built-in alert passes (listed, ruled, validated), filed under "apps" with the
  * app's name, and go when the app is withdrawn; its settings page is one of its
@@ -86,7 +86,7 @@ describe("an app's kinds of alert, from its manifest", () => {
         expect(notificationEvents().slice(0, NOTIFICATION_EVENTS.length)).toEqual(NOTIFICATION_EVENTS);
     });
 
-    it("is labelled in the reader's language and goes when the app is withdrawn", () => {
+    it("is labeled in the reader's language and goes when the app is withdrawn", () => {
         deliver([bakery], "es-ES");
         expect(notificationEvent("bakery.oven-hot")?.label).toBe("Panaderia: Horno demasiado caliente");
         deliver([]);

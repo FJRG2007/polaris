@@ -6,7 +6,7 @@
  * Account > Notifications, so both screens show and lift the same thing and
  * dispatch enforces it with no second rule. An app maps to the notification
  * groups the registry gives it (`notificationGroups` in `lib/apps`), plus a
- * hold of its own when its alerts are not catalogue events - Chat. An app with
+ * hold of its own when its alerts are not catalog events - Chat. An app with
  * neither has nothing to mute and is not offered the option.
  *
  * Pure, so the server action, the menu and the tests read one answer.

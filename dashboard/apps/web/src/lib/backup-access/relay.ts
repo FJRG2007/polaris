@@ -543,7 +543,7 @@ export function relayConfigs(
  * published port to a running container, so whatever publishes the game ports is
  * recreated each time one is added or removed; when that was the web link itself,
  * every new server took every hostname behind the relay down until both ends had
- * dialled each other again. Now only the side link is recreated, and only the side
+ * dialed each other again. Now only the side link is recreated, and only the side
  * ports blink while it shakes hands again.
  *
  * On the relay end the side helper publishes the side ports and is found by name

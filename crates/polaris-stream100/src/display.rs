@@ -59,7 +59,7 @@ pub const SCREEN_ON: [u8; 5] = [0x12, 0, 0, 0, 0];
 /// Screen off (standby).
 pub const SCREEN_OFF: [u8; 5] = [0x13, 0, 0, 0, 0];
 /// Screen configuration showing the host's own background: screen type 0,
-/// background type `0xff`, then colours and an action-zone style that a
+/// background type `0xff`, then colors and an action-zone style that a
 /// custom background does not use.
 pub const CUSTOM_BACKGROUND: [u8; 16] = [0x38, 0x00, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 /// The keep-alive the official SDK sends every 500 ms: `0x10 0x01`, the
@@ -337,8 +337,8 @@ impl IndexedFrame {
 
     /// Converts RGB pixels (row-major, 3 bytes each, `WIDTH x HEIGHT`).
     ///
-    /// An image of at most 256 distinct colours (the usual case for a mixer
-    /// page: flat backgrounds, text, icons) keeps every colour exactly. Above
+    /// An image of at most 256 distinct colors (the usual case for a mixer
+    /// page: flat backgrounds, text, icons) keeps every color exactly. Above
     /// that it falls back to a fixed 3-3-2 palette, which is lossy but needs
     /// no search and never varies between two renders of the same image.
     pub fn from_rgb(rgb: &[u8]) -> Option<Self> {

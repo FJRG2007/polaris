@@ -1,5 +1,5 @@
 /**
- * That cancelling a deploy stops the deploy, and not merely the record of it.
+ * That canceling a deploy stops the deploy, and not merely the record of it.
  *
  * This is the half that is easy to get wrong and impossible to see from the UI: a
  * cancel that writes "cancelled" and leaves the build running looks identical to one
@@ -85,7 +85,7 @@ beforeEach(() => {
     handedSignal = undefined;
 });
 
-describe("cancelling a deploy that is running", () => {
+describe("canceling a deploy that is running", () => {
     it("trips the signal the work is running under", async () => {
         // The run resolves only once it is aborted - which is what a real one does when
         // the connection it is streaming over is destroyed under it.
@@ -100,7 +100,7 @@ describe("cancelling a deploy that is running", () => {
             });
         });
 
-        // Wait for the runner to have handed the ports their signal before cancelling.
+        // Wait for the runner to have handed the ports their signal before canceling.
         while (!handedSignal) await new Promise((resolve) => setTimeout(resolve, 5));
         await cancelDeployment("dep-1", "owner-1");
         await aborted;
@@ -133,8 +133,8 @@ describe("cancelling a deploy that is running", () => {
     it("never promotes a release whose cancel reached the row before its own verdict", async () => {
         // The cancel landed between the runner's abort check and its write - or came
         // from a process whose signal this one never sees. The row already says
-        // cancelled, so the runner's verdict is refused, and promoting anyway is what
-        // left a cancelled deploy marked as the service's active release.
+        // canceled, so the runner's verdict is refused, and promoting anyway is what
+        // left a canceled deploy marked as the service's active release.
         const finished = executeDeployment("dep-4", TARGET as never, "owner-1", async () => {
             if (row) row.status = "cancelled";
             return { ok: true, imageTag: "img:4" };
@@ -144,8 +144,8 @@ describe("cancelling a deploy that is running", () => {
         expect(promoted).not.toHaveBeenCalled();
     });
 
-    it("does not start a deploy that was cancelled while it waited its turn", async () => {
-        // The queue is FIFO per target, so a deploy can be cancelled before anything has
+    it("does not start a deploy that was canceled while it waited its turn", async () => {
+        // The queue is FIFO per target, so a deploy can be canceled before anything has
         // happened. Starting it then would ignore the operator outright.
         row = { status: "cancelled" };
         const run = vi.fn(async () => ({ ok: true }));

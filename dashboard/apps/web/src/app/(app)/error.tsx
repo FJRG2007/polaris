@@ -19,7 +19,7 @@
  * ids from a build that is gone, and the server answers the next click with
  * `Server Action "..." was not found on the server` - which is not a fault in the
  * page, cannot be retried away, and is cured by fetching the new build. So it is
- * recognised and reloaded from, once, before anybody is shown an error at all.
+ * recognized and reloaded from, once, before anybody is shown an error at all.
  *
  * Nor does a request that never reached the server - the desktop app opening a
  * second before the network settled. That is retried by itself, with the page's
@@ -56,7 +56,7 @@ export default function AppError({
         console.error(error);
         if (!staleBuild) reportClientError(error, "app");
         setAttempts(countFailure(error));
-        // Not every stale build says so in words the patterns below recognise. Ask
+        // Not every stale build says so in words the patterns below recognize. Ask
         // outright, so the banner can name the cause even when this screen cannot.
         void checkForNewBuild();
     }, [error, staleBuild]);

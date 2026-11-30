@@ -2711,7 +2711,7 @@ async function acidPickups(
 
 /**
  * The boss bar through an acid rain, once it has started: what the sky is
- * doing, what comes next and when, in the sky's colour - and the last seconds
+ * doing, what comes next and when, in the sky's color - and the last seconds
  * of a calm ticked off to everybody in. Null for anything else, before
  * "Go!" and once the time is up.
  */

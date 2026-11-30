@@ -133,7 +133,7 @@ impl Engine {
         self.encoders.iter_mut().for_each(Encoder::discard);
     }
 
-    /// The running programs the desktop's game detection recognises, by
+    /// The running programs the desktop's game detection recognizes, by
     /// program key (`program_key`), for the Games category.
     pub fn set_games(&mut self, keys: impl IntoIterator<Item = String>) {
         // The desktop's keys keep `.exe` and may carry a folder; the sessions

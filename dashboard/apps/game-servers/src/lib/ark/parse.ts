@@ -2,7 +2,7 @@
  * Reading what an ARK server said back.
  *
  * Everything here is console prose, not a schema, so each parser is written to
- * survive lines it does not recognise: the command is run through arkmanager,
+ * survive lines it does not recognize: the command is run through arkmanager,
  * which prints its own banner before the server's answer, and the answer itself
  * has changed shape between releases.
  *
@@ -14,7 +14,7 @@
  */
 
 export interface ArkPlayer {
-    /** The character name, which is what a moderator recognises. */
+    /** The character name, which is what a moderator recognizes. */
     readonly name: string;
     /** Their SteamID64, which is what a rule is written against. */
     readonly steamId: string;

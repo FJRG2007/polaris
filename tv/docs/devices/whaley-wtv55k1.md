@@ -96,7 +96,7 @@ packages hidden again.
 
 - `pm trim-caches` needs a suffix: `1G` works, a bare number fails with
   "Invalid suffix".
-- Overwrite-installing a **running** app is cancelled by the ROM;
+- Overwrite-installing a **running** app is canceled by the ROM;
   `am force-stop <pkg>` first.
 - The shell cannot read `/data/app` or other packages' data dirs, so no
   per-app size audit is possible.

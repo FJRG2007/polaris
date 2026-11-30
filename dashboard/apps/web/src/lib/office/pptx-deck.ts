@@ -6,7 +6,7 @@
  * absolute positioning. It is seven hundred lines and it is an approximation:
  * it has no theme inheritance, no layout or master chain, no gradient or picture
  * fills, no charts, no tables, no text measurement. A deck built from a template
- * - which is every deck anybody is given - draws in the wrong colours at the
+ * - which is every deck anybody is given - draws in the wrong colors at the
  * wrong sizes, and the reader has no way to know that is what they are seeing.
  *
  * The real engine is in the repository and was not being used. `@polaris/pptx`
@@ -85,7 +85,7 @@ export async function renderPptxDeck(
         slides.push(
             buildRenderSlide(slide, opened.deck.size, {
                 fitWidthPx,
-                // Bound to the page: a themed SVG takes its colours from the
+                // Bound to the page: a themed SVG takes its colors from the
                 // chain of the slide it is on, and two pages can sit on
                 // different layouts. Everything else the deck carries is shared.
                 media: media(slide.path),

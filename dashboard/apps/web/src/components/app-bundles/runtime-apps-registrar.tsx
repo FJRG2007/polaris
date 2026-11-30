@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Hands the browser the apps of the published catalogue before the screens
+ * Hands the browser the apps of the published catalog before the screens
  * under it render, so a store card, the rail and `findApp` know an app this
  * image was built without. Renders nothing.
  */

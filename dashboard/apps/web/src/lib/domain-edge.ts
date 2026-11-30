@@ -89,7 +89,7 @@ function guardUrl(): string {
  * which is deliberate - it is what makes "block the public internet" a setting an
  * operator can make from their own network and still undo afterwards.
  *
- * A require-login rule is not honoured here. The dashboard already has a login of its
+ * A require-login rule is not honored here. The dashboard already has a login of its
  * own, and sending its visitors round the guard's cross-domain handoff to reach it
  * would be a redirect loop, not a second factor.
  */

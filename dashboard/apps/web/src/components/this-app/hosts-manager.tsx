@@ -699,7 +699,7 @@ function HostTransfer({ hosts, count, onImported }: { hosts: bridge.DesktopHosts
                         </Button>
                     </div>
                     {showQr && count > 0 && (
-                        // Fixed light colours: a QR has to stay readable in dark mode.
+                        // Fixed light colors: a QR has to stay readable in dark mode.
                         <div className="self-start rounded-md bg-white p-2">
                             {link ? (
                                 <QRCodeSVG value={link} size={176} bgColor="#ffffff" fgColor="#000000" aria-label={t("hosts.qrLabel")} />

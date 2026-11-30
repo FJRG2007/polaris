@@ -6,7 +6,7 @@
  * an operator's own), so without this a picker offers only the one model its
  * row names. Each such endpoint is asked `GET {baseUrl}/models` - the
  * OpenAI-compatible list, `{ data: [{ id }] }` - and what it answers is stored
- * in the model catalogue under the provider's slug, refreshed with the rest of
+ * in the model catalog under the provider's slug, refreshed with the rest of
  * it once a day.
  *
  * Bounded everywhere, because the address is somebody else's choice: at most

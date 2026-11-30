@@ -549,7 +549,7 @@ const desktopHostImportSchema = z.discriminatedUnion("ok", [
     z.object({ ok: z.literal(false), error: z.string().max(2000).nullable() })
 ]);
 
-/** What taking in or writing out a list did. An error of null means it was cancelled. */
+/** What taking in or writing out a list did. An error of null means it was canceled. */
 export type DesktopHostImport = z.infer<typeof desktopHostImportSchema>;
 
 export function readDesktopHostImport(raw: unknown): DesktopHostImport {

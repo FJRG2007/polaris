@@ -4,7 +4,7 @@
  * What is pinned: a response written as several lines is counted once from its
  * last line, the response counted by the previous read is not counted again,
  * a synthetic or subagent-free line with no usage is ignored, the cost uses
- * the catalogue price with cache multipliers, and a write that lost a race to
+ * the catalog price with cache multipliers, and a write that lost a race to
  * another read adds nothing.
  */
 

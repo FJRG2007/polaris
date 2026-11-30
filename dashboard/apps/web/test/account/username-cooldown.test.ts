@@ -118,7 +118,7 @@ describe("the operator's own wait", () => {
         rows = [{ id: "ana", username: "ana", usernameChangedAt: new Date(NOW.getTime() - 2 * DAY) }];
     });
 
-    it("is honoured when it is shorter than the default", async () => {
+    it("is honored when it is shorter than the default", async () => {
         const result = await updateUserProfile("ana", { username: "anaR" }, { now: NOW, cooldownDays: 1 });
         expect(result.error).toBeUndefined();
     });

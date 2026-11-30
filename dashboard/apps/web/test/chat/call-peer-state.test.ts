@@ -4,7 +4,7 @@
  * The bug this holds down needed two people, two browsers and a call server to
  * see, and none of that is needed to state it: join a call with your microphone
  * already off, have somebody join after you, and they see you unmuted for the
- * rest of the call. The mute rode on the signalling of a publication that
+ * rest of the call. The mute rode on the signaling of a publication that
  * already existed, so it reached everybody who was in the room at the time and
  * nobody who arrived later - who were handed a track whose muted flag was
  * settled at publish, a moment before the mute.

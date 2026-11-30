@@ -1,6 +1,6 @@
 /**
  * The suggested next message: after an answer finishes, one short message the
- * person would plausibly send next, shown greyed in the empty composer for
+ * person would plausibly send next, shown grayed in the empty composer for
  * Tab to take - the way Claude Code's prompt suggestions sit in an empty
  * input: Tab accepts into the box, typing dismisses, and Enter on the empty
  * box sends nothing (claudeissues.com/issue/57449, /issue/14500 on accidental

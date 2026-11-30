@@ -25,7 +25,7 @@ import { z } from "zod";
 /* -------------------------------------------------------------------------- */
 
 /** One DNS label: letters, digits and inner dashes, 63 at most. Punycode is letters
- *  and digits already, so an internationalised name passes as its `xn--` form. */
+ *  and digits already, so an internationalized name passes as its `xn--` form. */
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**

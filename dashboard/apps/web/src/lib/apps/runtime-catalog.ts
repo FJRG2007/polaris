@@ -1,5 +1,5 @@
 /**
- * The published app catalogue, as this dashboard holds it.
+ * The published app catalog, as this dashboard holds it.
  *
  * Signed the way the device plugin catalog is - Ed25519 over the exact bytes,
  * the public keys in `@polaris/core/device-plugins`, `catalogSigned` checking
@@ -9,7 +9,7 @@
  *
  * Read stale-while-revalidate. The last good copy is kept on the data volume,
  * bytes and signature, and checked again when it is read back, so a server that
- * restarts offline still lists and runs the apps it had. A catalogue issued
+ * restarts offline still lists and runs the apps it had. A catalog issued
  * earlier than the one held is never taken, so replaying an old signed copy
  * cannot bring back a withdrawn app or an older build.
  *
@@ -34,7 +34,7 @@ import {
     type RuntimeAppView
 } from "./runtime-catalog-schema";
 
-/** How long a held catalogue is used before a refresh is started. */
+/** How long a held catalog is used before a refresh is started. */
 const FRESH_MS = 15 * 60_000;
 /** How long a failed fetch waits before the next is tried. */
 const RETRY_MS = 60_000;
@@ -56,7 +56,7 @@ function cacheDir(): string {
     return join(bundleRoot(), ".catalog");
 }
 
-/** The catalogue in `bytes`, or null unless `signature` is a trusted key's over exactly them. */
+/** The catalog in `bytes`, or null unless `signature` is a trusted key's over exactly them. */
 export function openAppCatalog(bytes: Uint8Array, signature: string, keys?: Parameters<typeof catalogSigned>[2]): RuntimeAppCatalog | null {
     if (bytes.byteLength > APP_CATALOG_MAX_BYTES || !catalogSigned(bytes, signature, keys)) return null;
     try {
@@ -123,7 +123,7 @@ function refresh(): Promise<void> {
             if (!catalog || !bytes || !signature) state.failedAt = Date.now();
             else if (newerOrSame(catalog, state.held?.catalog ?? null)) {
                 hold(catalog);
-                await keep(bytes, signature).catch((error: unknown) => console.error("polaris: app catalogue not kept:", error));
+                await keep(bytes, signature).catch((error: unknown) => console.error("polaris: app catalog not kept:", error));
             } else if (state.held) state.held.at = Date.now();
         } catch {
             state.failedAt = Date.now();
@@ -135,7 +135,7 @@ function refresh(): Promise<void> {
 }
 
 /**
- * The catalogue held, or null when none was ever read. Answers with what is
+ * The catalog held, or null when none was ever read. Answers with what is
  * held and refreshes behind it; only a server that has never had one waits for
  * the network, and then for one fetch at most.
  */
@@ -159,7 +159,7 @@ export async function primeAppCatalog(): Promise<void> {
 
 /**
  * What the browser registers, in the viewer's locale, from what is held now.
- * Never waits: a server that has no catalogue yet lists none and asks for one.
+ * Never waits: a server that has no catalog yet lists none and asks for one.
  */
 export function heldRuntimeAppViews(locale: string): RuntimeAppView[] {
     void appCatalog().catch(() => undefined);

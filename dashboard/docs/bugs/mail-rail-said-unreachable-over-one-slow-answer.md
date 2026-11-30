@@ -63,7 +63,7 @@ is already shown as unreachable.
 
 ## The general rule
 
-A comment that states a server's behaviour as a fact ("not going to answer
+A comment that states a server's behavior as a fact ("not going to answer
 after X") is a claim about a system Polaris does not control, and providers
 change without telling anybody who wrote that comment. Treat a slow but
 occasional answer as weather, and only turn a repeated one into an incident

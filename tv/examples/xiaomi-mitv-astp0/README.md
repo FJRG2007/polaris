@@ -28,7 +28,7 @@ AV is **HW1 on this unit**, not the HW2 used by some other Xiaomi/Redmi
 records. Do not copy a sibling model's input mapping without checking
 `dumpsys tv_input`. The config does not hide any inputs or guess tuner mappings.
 
-A PS5 appeared as a CEC child input under HDMI 2, labelled
+A PS5 appeared as a CEC child input under HDMI 2, labeled
 `Playback_1 · HDMI2`. Its parent is `Hdmi2InputService/HW6`. The vendor source
 number belongs to that physical parent; the CEC child number is not the
 player's `input` value. Current Home already resolves the parent for

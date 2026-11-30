@@ -20,7 +20,7 @@ export const SEEN_EVERY_MS = 60_000;
 export const DEVICE_COOKIE = "polaris_hospitality_device";
 
 /**
- * A code from random bytes, without modulo bias: a byte that would favour the
+ * A code from random bytes, without modulo bias: a byte that would favor the
  * first letters of the alphabet is skipped. Null when the bytes ran out, so
  * the caller asks for more rather than getting a short code.
  */

@@ -2,7 +2,7 @@
  * "Wait for CI": a push to a service that has it on is deployed only once every
  * GitHub check on that commit has finished successfully.
  *
- * Modelled on Railway's setting of the same name (docs.railway.com, "GitHub
+ * Modeled on Railway's setting of the same name (docs.railway.com, "GitHub
  * autodeploys - Wait for CI"): the push is held while checks run, skipped while
  * one has failed, and deployed when they are all green. What is read is the
  * commit's check runs, latest run per name, so a re-run that turns green

@@ -166,7 +166,7 @@ describe("calendar invitations", () => {
         ]);
     });
 
-    it("does not bring back a copy the attendee already put in the trash when the event is cancelled", async () => {
+    it("does not bring back a copy the attendee already put in the trash when the event is canceled", async () => {
         const id = await save([bob.email]);
         const uid = db.byId("calendarObject", id)!.uid;
         const copy = copyOf(bob.id, uid)!;

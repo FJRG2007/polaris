@@ -186,7 +186,7 @@ shelves that do not opt in stay plain and browsable, as today.
 | Selection as zip (`download-zip`) | Streaming zip written in the Service Worker |
 | Archive password detection | Reads the first opened chunk on the client |
 | VirusTotal or other scanning | Optional hash lookup from the client when opening a file somebody else shared; dangerous-type warning from the sealed metadata |
-| Google-linked office files | Cannot be zero knowledge (Google reads them); labelled as not end-to-end encrypted, or refused (decision 6) |
+| Google-linked office files | Cannot be zero knowledge (Google reads them); labeled as not end-to-end encrypted, or refused (decision 6) |
 | Polar and MCP `drive_*` tools | Run on a device that holds the keys, or a visible per-folder grant to a server-run member, as in chat (decision 6) |
 | Third-party WebDAV/rclone | Not possible without a Polaris client; the CLI and desktop client do the crypto |
 | Disk moves, quota, folder sizes | Unchanged: blobs are opaque and their sizes are known |
@@ -294,7 +294,7 @@ About 34 agent days, then the audit.
    a "Re-encrypt now" action.
 6. Google-linked office files and server-run access (Polar, MCP tools): refused
    in an encrypted drive, or allowed per folder with a visible "not end-to-end
-   encrypted" label? Recommended: allowed per folder, labelled.
+   encrypted" label? Recommended: allowed per folder, labeled.
 7. Size padding (Padmé, up to about 12% more storage): on by default?
    Recommended: on.
 8. Personal drives on a NAS: accept opaque blobs on the share, or keep personal
@@ -312,7 +312,7 @@ limited (6); Google integrations off inside an encrypted Drive (6); recovery
 kit saved before migration (3); 14-day holding area (4); Padme on (7); NAS
 sources allowed (8).
 
-One change from 3.13: the organisation quorum that could rebuild `AK` was
+One change from 3.13: the organization quorum that could rebuild `AK` was
 removed (VULN-0056), so `DK` is sealed under `AK` and inherits exactly the
 person's own locks (password, device, passkey PRF, QR approval, the recovery
 kit). The kit gate checks the chat recovery-code lock for the current `AK`

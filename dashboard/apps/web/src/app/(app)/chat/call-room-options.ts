@@ -57,7 +57,7 @@ export const CALL_ROOM_OPTIONS: Partial<RoomOptions> = {
      *
      * Chromium fires it in the page the moment a link with no target is
      * followed, before anything has decided whether the navigation happens.
-     * In the desktop app a link to another site is then cancelled and handed
+     * In the desktop app a link to another site is then canceled and handed
      * to the system browser (`contain()` in the desktop's `windows.ts`), so
      * the page never goes anywhere - but the call had already been dropped,
      * mid-sentence, by clicking a link somebody pasted into the chat. A plain

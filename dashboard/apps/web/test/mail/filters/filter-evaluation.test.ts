@@ -380,7 +380,7 @@ describe("the filter schema", () => {
             source.indexOf("/* Rules"),
             source.indexOf("/* Reading and searching")
         );
-        // Every sentence the rules' schema says, capitalised and with a space in
+        // Every sentence the rules' schema says, capitalized and with a space in
         // it - which in that section is only ever a refusal.
         const sentences = [...rules.matchAll(/"([A-Z][^"]*\s[^"]*)"/g)].map((match) => match[1]!);
         expect(sentences.length).toBeGreaterThan(15);

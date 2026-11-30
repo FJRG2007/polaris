@@ -4,7 +4,7 @@
  * Whether somebody is actually attending to this tab.
  *
  * Two questions, and both have to be yes. `visibilityState` answers the first:
- * a backgrounded tab and a minimised window are `hidden`, and a browser reports it
+ * a backgrounded tab and a minimized window are `hidden`, and a browser reports it
  * promptly. It does not answer the second - a window with a video call, an editor
  * or a game on top of it is still `visible`, because nothing about the page
  * changed, only what is in front of it. `document.hasFocus()` is what notices

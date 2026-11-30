@@ -145,7 +145,7 @@ export function PhoneRegionProvider({ country, children }: { country: string | n
 /** What the field reports for `digits` typed as a number of `country`. */
 function reported(digits: string, country: PhoneCountry): string {
     if (!digits) return "";
-    // A whole number drops its trunk prefix (the 0 a UK number is dialled with
+    // A whole number drops its trunk prefix (the 0 a UK number is dialed with
     // at home); a partial one is reported as typed, for the form to call
     // incomplete.
     return toE164(digits, country) ?? `+${phoneCallingCode(country)}${digits}`;

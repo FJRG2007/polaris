@@ -13,12 +13,12 @@ export const dynamic = "force-dynamic";
  *
  * Asked for when the picker opens rather than kept warm: the answer is only
  * needed by somebody looking at one, and a server with no mods answers with
- * nothing before it touches a network. The vanilla catalogue is a static file and
+ * nothing before it touches a network. The vanilla catalog is a static file and
  * is untouched by this, so the picker draws its grid at once either way and these
  * arrive alongside.
  *
  * Gated on reading the server, the same as the bag this hands items into.
- * Answering with an empty catalogue rather than an error when the mods cannot be
+ * Answering with an empty catalog rather than an error when the mods cannot be
  * resolved: the picker still hands out vanilla items and still takes a typed id,
  * which is where it was before this existed.
  */

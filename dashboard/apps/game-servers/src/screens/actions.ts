@@ -511,7 +511,7 @@ export async function deleteGameServerAction(installedAppId: string): Promise<{ 
         // And so is everything that only described this server: the bags it was
         // keeping copies of, and the decisions still waiting for players who will
         // never join it again.
-        // Including where it sat on somebody's list: a favourite of a server that
+        // Including where it sat on somebody's list: a favorite of a server that
         // is gone is a row nothing will ever read again - and the passwords its
         // players set, which nothing can ask about any more.
         await Promise.all([

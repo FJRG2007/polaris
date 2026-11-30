@@ -317,7 +317,7 @@ describe("Hercules Stream 100 plugin", () => {
             const words = view.wordsFor("en-US");
             for (const setting of manifest.settings) {
                 // The look styles are picked from the device's own thumbnails on the page,
-                // labelled by the manifest; the preview script draws none of them.
+                // labeled by the manifest; the preview script draws none of them.
                 if (setting.kind === "choice" && !PICKED_FROM_THUMBNAILS.has(setting.key)) {
                     // Only the choices the preview draws: what a knob follows, the page, the name size and the fits.
                     const labels = setting.key === "display" ? words.displays : setting.key === "labelSize" ? words.labelSizes : setting.key.endsWith("Fit") ? words.fits : /^knob\d$/.test(setting.key) ? words.categories : null;

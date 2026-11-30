@@ -71,7 +71,7 @@ describe("where a voice settles", () => {
  * A voice, not a constant level: syllables of a voiced sound with gaps between
  * them and pauses between phrases, from a fixed seed so every run hears the same
  * one. Close enough to speech for what is measured here, which is how the
- * leveller's 100 ms readings of a 2048-sample window add up over a minute.
+ * leveler's 100 ms readings of a 2048-sample window add up over a minute.
  */
 function voice(seconds: number, activeDb: number): Float32Array {
     const rate = 48_000;
@@ -116,7 +116,7 @@ function activeLevelDb(samples: Float32Array): number {
     return 10 * Math.log10(active.reduce((total, power) => total + power, 0) / active.length);
 }
 
-/** Put a voice through the leveller the way `filterMic` does - a reading of the
+/** Put a voice through the leveler the way `filterMic` does - a reading of the
  *  last 2048 samples every 100 ms, the gain ramped towards each new value - and
  *  answer how loud the last third of it goes out. */
 function levelledDb(input: Float32Array): number {
@@ -136,7 +136,7 @@ function levelledDb(input: Float32Array): number {
 }
 
 describe("what a voice goes out at, against the fixed makeup it replaced", () => {
-    // Reported as everybody in a call sounding quieter after the leveller
+    // Reported as everybody in a call sounding quieter after the leveler
     // shipped. With a 0 dB floor these came out 3.8, 3.8 and 1.3 dB below.
     it.each([-14, -18, -22])("leaves an ordinary voice at %i dBFS where it was", (level) => {
         const input = voice(60, level);

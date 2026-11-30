@@ -51,7 +51,7 @@ started `com.mitv.screensaver/.RenderActivity` after several minutes. Its
 private timeout was `screen_saver_timeout=240000`. This is not the standard
 Android dream path.
 
-On this unit, a device-local accessibility helper recognised that window,
+On this unit, a device-local accessibility helper recognized that window,
 sent `com.duokan.intent.action.exit.screensaver`, and returned to the launcher.
 A deliberate `show.screensaver` test returned to the clean UI and the
 screensaver's main process exited.

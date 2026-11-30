@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const calls = vi.hoisted(() => ({
     log: [] as Array<{ provider: string; model: string; tools: string[] }>,
     refuse: new Map<string, unknown>(),
-    // More catalogue rows for one test, cleared before each.
+    // More catalog rows for one test, cleared before each.
     extra: [] as unknown[]
 }));
 
@@ -279,12 +279,12 @@ describe("the models a Copilot login offers", () => {
         releaseDate: null
     });
 
-    it("keeps the whole catalogue when the login's own listing could not be read", () => {
+    it("keeps the whole catalog when the login's own listing could not be read", () => {
         const catalogue = [option("gpt-4.1"), option("claude-sonnet-4")];
         expect(models.copilotOptions(catalogue, null, "GitHub Copilot")).toEqual(catalogue);
     });
 
-    it("offers only what the login lists, with Copilot's window, then the ones the catalogue lacks", () => {
+    it("offers only what the login lists, with Copilot's window, then the ones the catalog lacks", () => {
         const catalogue = [option("gpt-4.1"), option("claude-sonnet-4"), option("o3")];
         const listed = [
             { id: "claude-sonnet-4", name: "Claude Sonnet 4", contextTokens: 128_000 },
@@ -461,7 +461,7 @@ describe("the person's OpenRouter key, whatever else they hold", () => {
 });
 
 describe("models that cannot call tools", () => {
-    it("never reach the catalogue Polar picks from, so no turn is sent to one", () => {
+    it("never reach the catalog Polar picks from, so no turn is sent to one", () => {
         const rows = parseCatalogPayload({
             groq: {
                 models: {

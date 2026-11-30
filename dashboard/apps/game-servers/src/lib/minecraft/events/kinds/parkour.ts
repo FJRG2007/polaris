@@ -613,7 +613,7 @@ export const SCORES_REMOVED = [
 ];
 
 /** A racer coming in: at their checkpoint, not finished, and on the racers'
- *  team - only if they are on none of the server's own, whose colour and
+ *  team - only if they are on none of the server's own, whose color and
  *  prefix are theirs to keep. */
 export function racerScores(name: string, checkpoint: number): string[] {
     return [

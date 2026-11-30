@@ -129,7 +129,7 @@ describe("asking the provider", () => {
 });
 
 describe("which window the bar uses", () => {
-    it("is the provider's, else the catalogue's, else none", () => {
+    it("is the provider's, else the catalog's, else none", () => {
         expect(contextWindowOf({ provider: 1_000_000, catalogue: 200_000 })).toBe(1_000_000);
         expect(contextWindowOf({ provider: null, catalogue: 200_000 })).toBe(200_000);
         expect(contextWindowOf({ provider: null, catalogue: 0 })).toBeNull();

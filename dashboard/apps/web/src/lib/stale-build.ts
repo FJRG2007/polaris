@@ -94,7 +94,7 @@ export function reloadForNewBuild(): boolean {
  *
  * Bounded by its own count in session storage, so a build that is genuinely
  * missing a file is a page that stops trying, not a page that reloads forever.
- * Written in plain ES5 with no outside references, because it is serialised
+ * Written in plain ES5 with no outside references, because it is serialized
  * with `toString` - see `CHUNK_RECOVERY_SCRIPT`.
  */
 export function recoverMissingChunks(): void {

@@ -32,7 +32,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=/opt/homebrew/share/android-
   TV_HOST=<tv ip> STOCK_LAUNCHER=none bash build-and-install.sh
 ```
 `STOCK_LAUNCHER=none` because this set's stock launcher, `com.htc.htclauncherhighenglishd08`, is not
-one of the launchers `build-and-install.sh` recognises: without it the script stops at "not a stock
+one of the launchers `build-and-install.sh` recognizes: without it the script stops at "not a stock
 launcher this script knows". Home is then set by hand, and the stock launcher stays as a fallback:
 
 ```sh
@@ -63,7 +63,7 @@ Home path and is open as #1799, and when it lands this note goes away.
 ## Security
 This TV has `ro.adb.secure` unset, meaning port 5555 accepts any device on the network without
 a prompt. ADB was left open during setup. When done, turn off USB debugging and Network/ADB
-debugging on the TV (Settings > Developer Options), revoke USB debugging authorisations, and
+debugging on the TV (Settings > Developer Options), revoke USB debugging authorizations, and
 reboot. Verify with:
 ```sh
 tools/adb-closed.py <tv ip>

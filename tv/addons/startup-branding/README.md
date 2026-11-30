@@ -1,6 +1,6 @@
 # Startup & Branding
 
-A welcome screen of your own for the TV: your picture (a logo, a family photo, a room name), a background colour
+A welcome screen of your own for the TV: your picture (a logo, a family photo, a room name), a background color
 and a line of text such as "Welcome to the Den", full screen for a few seconds or until Back or OK. Pick the picture,
 how it's scaled (Fit, Fill, Stretch or Original) and where it sits, see it in a live 16:9 preview beside the
 settings, and preview it full screen. A Compatibility screen says plainly what this TV allows without root and what
@@ -15,7 +15,7 @@ restart: see [Limits](#limits). It never pretends to be part of the TV's startup
 
 ## What's on it
 
-- **Welcome Screen**: Custom (picture, colour, text), Black (a plain black screen) or Off.
+- **Welcome Screen**: Custom (picture, color, text), Black (a plain black screen) or Off.
 - **Preview**: the welcome screen full screen, exactly as it will look.
 - **Custom Image**: the picture, Scaling, Position, a live preview and the full-screen preview. PNG, JPEG or WebP up
   to 15 MB; pictures are checked by their first bytes, and big ones are decoded only as large as the screen needs.
@@ -79,7 +79,7 @@ The home app is in front after every boot, so it can do what an add-on can't. A 
   add-on, `io.github.maxhayim.startupbranding/.Welcome`).
 - Once per boot, when Home first appears, the launcher starts it. If the welcome screen is off, `.Welcome` closes at
   once, so nothing shows.
-- Nothing else changes: no permissions for the launcher, no change to Home's behaviour while the setting is off.
+- Nothing else changes: no permissions for the launcher, no change to Home's behavior while the setting is off.
 
 That needs the maintainer's say-so and its own pull request. Mapping a remote button to `.Welcome` through the
 launcher's app keys works the same way, once those can target an activity.

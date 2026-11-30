@@ -13,7 +13,7 @@
  * peterh/liner's `promptUnsupported`): with neither its input nor its output a
  * terminal, it prints the prompt `> `, reads a line, and prints the answer with
  * a newline after it - and the next prompt, and once the input runs out one
- * last prompt with nothing after it. Its colouring puts a reset (`ESC[0m`) after
+ * last prompt with nothing after it. Its coloring puts a reset (`ESC[0m`) after
  * every newline inside an answer, so a line of an answer never starts with the
  * prompt, and an answer reads exactly as `rcon-cli <command>` prints it alone.
  * Anything else on a line of its own - the tool's own complaint about a command
@@ -30,7 +30,7 @@
  */
 
 const PROMPT = "> ";
-/** What the tool's colouring puts after every newline inside an answer. */
+/** What the tool's coloring puts after every newline inside an answer. */
 const RESET = "\u001b[0m";
 /** The line the tool takes as the end of its session rather than as a command. */
 const EXIT = "exit";

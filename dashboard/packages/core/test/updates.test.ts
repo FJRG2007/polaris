@@ -100,7 +100,7 @@ describe("when an update installs", () => {
 /**
  * Where an update comes from. The two answers mean very different work - a
  * download, or ten minutes of building - so an unreadable setting must land on
- * the cheap one, and nothing outside the pair may be honoured: the same word is
+ * the cheap one, and nothing outside the pair may be honored: the same word is
  * handed to a script that runs as root on the host.
  */
 describe("update source", () => {

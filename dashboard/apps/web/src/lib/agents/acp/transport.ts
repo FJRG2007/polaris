@@ -4,7 +4,7 @@
  * The pipe is two files on the session's machine (`pipe-commands.ts`), reached
  * one command at a time. Reading is polling: quick while the agent is talking,
  * backing off to a second while it is quiet, so an idle session costs one
- * short command a second rather than a busy loop. Writing is serialised and cut
+ * short command a second rather than a busy loop. Writing is serialized and cut
  * into pieces a single command can carry.
  *
  * The byte streams are handed to the SDK's own newline-delimited JSON framing,

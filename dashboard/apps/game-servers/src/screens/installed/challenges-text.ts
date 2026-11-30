@@ -2,7 +2,7 @@
  * The words of the Challenges tab, from the app's own catalogs
  * (`messages/<locale>/challenges.json`), in the language the page is drawn in.
  *
- * The catalogue's challenge titles and explanations are the one exception:
+ * The catalog's challenge titles and explanations are the one exception:
  * they are the same bilingual data the game reads its lines from
  * (`lib/minecraft/challenges/catalog.ts`), picked here by the same language.
  */
@@ -16,12 +16,12 @@ import { gameCatalogs, type ChallengesKey } from "../../../messages";
 export type ChallengesT = Translator<ChallengesKey>;
 export type PanelLanguage = catalog.Language;
 
-/** The catalogue's language for a page locale: Spanish for Spanish, else English. */
+/** The catalog's language for a page locale: Spanish for Spanish, else English. */
 export function languageOf(locale: string): PanelLanguage {
     return locale.toLowerCase().startsWith("es") ? "es" : "en";
 }
 
-/** The tab's translator, the page's locale and the catalogue's language. */
+/** The tab's translator, the page's locale and the catalog's language. */
 export function useChallengesText(): { t: ChallengesT; locale: string; language: PanelLanguage } {
     const locale = hostUi.i18nProvider.useLocale();
     return {

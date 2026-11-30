@@ -7,17 +7,17 @@
  * file was sent to them either way. The point is consent: a photograph of the
  * last page of something, or a screenshot of a result nobody has watched yet,
  * arriving unasked in a room is a thing that cannot be unseen. Covering it moves
- * the decision from the sender's judgement to the reader's.
+ * the decision from the sender's judgment to the reader's.
  *
  * Two covers, because the two things being covered are not alike:
  *
  *   Text is hidden, not blurred. A run of words behind a blur is still a run of
- *   words with a recognisable shape, and blurred text is the one thing on a
+ *   words with a recognizable shape, and blurred text is the one thing on a
  *   screen that reads as broken rather than deliberate. It becomes a flat block
  *   the width of what it hides, and pressing it turns the block into the words.
  *
  *   A picture is blurred, and the blur is clipped to the picture's own edges.
- *   An unclipped blur spills its colour past the frame as a halo, which is the
+ *   An unclipped blur spills its color past the frame as a halo, which is the
  *   difference between a covered photograph and a glowing smudge. The layer over
  *   it is a chip that names it, not a wash across the whole thing: washing the
  *   picture out on top of blurring it hides nothing extra and looks like a

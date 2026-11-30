@@ -30,7 +30,7 @@ to its first prompt - stamped with `completed_ts: Local::now()` and exit code
 130, the code already used for Ctrl-C and shown by the block list as
 interrupted rather than failed.
 
-The quit can still be cancelled after this runs, so `save_block` now deletes
+The quit can still be canceled after this runs, so `save_block` now deletes
 any existing row for the same pane and block id before inserting: the command
 finishing normally later overwrites its interrupted copy instead of appearing
 twice.

@@ -30,7 +30,7 @@ file for the browser build.
   server build still uses `dist`.
 - `packages/core/src/automation-schema.ts`: a default parameter's arrow body is
   wrapped in parentheses; Next's compiler refused `in` there unwrapped. No
-  behaviour change.
+  behavior change.
 
 After (production build of this branch): `/oauth/login` loads 32 scripts,
 639 KB gzipped, down from 982 KB; the largest chunk it loads is 121 KB gzipped.

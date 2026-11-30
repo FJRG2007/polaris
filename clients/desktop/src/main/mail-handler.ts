@@ -6,7 +6,7 @@
  * application*: a `Capabilities` key naming the link types it handles, a
  * `RegisteredApplications` entry pointing at it, and a ProgID with the command
  * to run. `app.setAsDefaultProtocolClient("mailto")` writes none of those - it
- * claims `HKCU\Software\Classes\mailto`, which Windows ignores in favour of the
+ * claims `HKCU\Software\Classes\mailto`, which Windows ignores in favor of the
  * person's own choice - so Polaris never appeared there.
  *
  * This only makes Polaris one of the choices. Which app opens a link stays the

@@ -32,7 +32,7 @@ export type Fit = "contain" | "cover";
  * Where the picture sits inside the box it was drawn in.
  *
  * Both shapes are width over height. The picture is scaled until it just fits,
- * so one axis fills and the other is the ratio of the two shapes - and centred,
+ * so one axis fills and the other is the ratio of the two shapes - and centered,
  * which is what `m-auto` against a full inset does with the size below.
  */
 function pictureFrame(
@@ -79,7 +79,7 @@ export function DetectionBox({
      * the amount that is hardest to notice - close enough to look deliberate.
      * `contain` letterboxes, which is what a viewer showing a whole frame does;
      * `cover` crops, which is what a tile on a wall does so that a grid of
-     * cameras has no grey bars in it.
+     * cameras has no gray bars in it.
      */
     fit?: Fit;
 }) {

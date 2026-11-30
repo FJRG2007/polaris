@@ -132,7 +132,7 @@ describe("showing a saved SSH key", () => {
         expect(result).toEqual({ error: "refusals.noStoredKey" });
     });
 
-    it("says there is no key when the connection is not tunnelled", async () => {
+    it("says there is no key when the connection is not tunneled", async () => {
         state.rows = [savedRow({ sshMode: null })];
 
         expect(await sshPublicKeyAction(CONN)).toEqual({ error: "refusals.noStoredKey" });

@@ -10,7 +10,7 @@
  * connection (Beekeeper Studio and DBeaver hold one per open connection, pgAdmin
  * keeps a small pool per server), a session here is:
  *
- * - **one route**: the SSH client of a tunnelled connection, kept open, with each
+ * - **one route**: the SSH client of a tunneled connection, kept open, with each
  *   database socket a channel multiplexed over it (`forwardOut` per accepted
  *   socket, which is how `listenForward` already works);
  * - **a small pool of drivers** (`PER_SESSION`), each one database login, lent

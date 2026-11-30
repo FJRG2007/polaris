@@ -32,7 +32,7 @@ export interface PlaceView {
     readonly name: string;
     readonly kind: string;
     readonly address: string;
-    /** Where it is on the Earth, rounded to about a kilometre, for the sun.
+    /** Where it is on the Earth, rounded to about a kilometer, for the sun.
      *  Null until somebody sets it. */
     readonly location: Coordinate | null;
     /** How many cameras are in it, for the switcher and the list. */
@@ -49,7 +49,7 @@ function degrees(min: number, max: number, message: string) {
 
 /**
  * A place's coordinate as it is saved: a latitude and a longitude on the Earth,
- * rounded to 2 decimals (about a kilometre) - by the dialog as it is typed and
+ * rounded to 2 decimals (about a kilometer) - by the dialog as it is typed and
  * again by the server, which never keeps more than that. Null clears it. The
  * messages are catalog keys under `placeDialog.errors`.
  */

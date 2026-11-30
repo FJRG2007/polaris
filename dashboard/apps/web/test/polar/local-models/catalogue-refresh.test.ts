@@ -1,7 +1,7 @@
 import * as core from "@polaris/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** The published catalogue, a day newer than the bundled one. */
+/** The published catalog, a day newer than the bundled one. */
 const PUBLISHED: core.ModelCatalogue = { ...core.BUNDLED_MODEL_CATALOGUE, updated: "9999-12-31" };
 const HOUR = 60 * 60_000;
 /** A real clock reading: the module's retry window counts from zero. */

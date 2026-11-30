@@ -62,7 +62,7 @@ describe("listening for the room", () => {
         for (let slot = 1; slot < NEARBY_SLOTS; slot += 1) {
             const apart = binOf(slotHz(slot), RATE, FFT) - binOf(slotHz(slot - 1), RATE, FFT);
             // Well clear of the two bins either side that a reading is taken
-            // over, so one device's tone cannot be counted as its neighbour's.
+            // over, so one device's tone cannot be counted as its neighbor's.
             expect(apart).toBeGreaterThan(8);
         }
     });

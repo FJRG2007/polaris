@@ -58,7 +58,7 @@ describe("what a camera can reach somebody with", () => {
         expect(resolveRule({ "places.tamper": off }, "places.tamper").inapp).toBe(false);
     });
 
-    it("does not raise anything the catalogue does not carry", () => {
+    it("does not raise anything the catalog does not carry", () => {
         // The id the old code wrote straight into the table. Nothing declares
         // it, and nothing may go back to using it.
         expect(NOTIFICATION_EVENTS.some((event) => event.id === "home.event")).toBe(false);

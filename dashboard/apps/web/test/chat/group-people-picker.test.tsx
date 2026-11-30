@@ -5,7 +5,7 @@
  *
  * The server refuses anybody who is not a friend or a colleague. A picker that
  * let them be chosen anyway would assemble a group, name it, and then fail on
- * the button - so somebody who cannot be added is drawn greyed out with the
+ * the button - so somebody who cannot be added is drawn grayed out with the
  * reason, cannot be picked, and is offered the request that would change it
  * when their own setting would take one.
  */
@@ -116,7 +116,7 @@ describe("picking people for a group", () => {
 });
 
 describe("picking somebody to write to", () => {
-    it("keeps the wider search, with nobody greyed out", async () => {
+    it("keeps the wider search, with nobody grayed out", async () => {
         const user = userEvent.setup();
         render(<Harness forGroup={false} onPicked={() => undefined} />, {
             wrapper: MessagesWrapper

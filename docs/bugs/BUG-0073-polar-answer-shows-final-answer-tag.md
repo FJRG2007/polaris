@@ -36,7 +36,7 @@ parts, previews, titles and suggestions as text.
 
 ## Fix
 
-`control-tags.ts` is a streaming scanner, modelled on the AI SDK's
+`control-tags.ts` is a streaming scanner, modeled on the AI SDK's
 `extractReasoningMiddleware` (it holds back a tag split across chunks), that
 knows all of the markup above: thinking becomes reasoning parts (shown as
 Polar's thinking), answer wrappers and template tokens are dropped, unknown

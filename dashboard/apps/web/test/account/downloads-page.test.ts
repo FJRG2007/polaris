@@ -63,7 +63,7 @@ describe("when nothing has been published", () => {
     });
 
     it("no longer sends the reader to the repository to build it", async () => {
-        // Said in two places, and only one of them was the download centre: the
+        // Said in two places, and only one of them was the download center: the
         // offer drawn on the preferences and clients screens carried the same
         // instruction to go and build it from a checkout.
         expect(flat(await files)).not.toContain("It is built from this repository");

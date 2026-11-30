@@ -219,7 +219,7 @@ describe("what the second visit costs", () => {
         expect(drawn?.byteLength).toBeGreaterThan(0);
     });
 
-    it("refuses a drawing that declares entities, before the rasteriser sees it", async () => {
+    it("refuses a drawing that declares entities, before the rasterizer sees it", async () => {
         // Four hundred bytes anybody can upload. Handed to the image library it
         // holds a core and a gigabyte and does not come back, and nothing above
         // it can end that: the work is inside a native call.

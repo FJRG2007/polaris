@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { clientBrand } from "@/lib/mcp/oauth/client-brand";
 
-describe("recognising a connected app", () => {
+describe("recognizing a connected app", () => {
     it("names the local tools that sign in through this computer", () => {
         expect(clientBrand("Claude Code", ["http://localhost:53124/callback"])).toBe("claude-code");
         expect(clientBrand("Claude Code (polaris)", ["http://127.0.0.1/callback"])).toBe(

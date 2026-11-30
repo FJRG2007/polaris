@@ -36,7 +36,7 @@ export interface GameServerSeed {
     /** Whether they may delete it. The owner's, and an administrator's. */
     canRemove: boolean;
     /** Where THIS viewer keeps it. Not a property of the server: the same one is
-     *  its owner's favourite and one of four somebody else was invited to help
+     *  its owner's favorite and one of four somebody else was invited to help
      *  with. */
     favorite: boolean;
     archived: boolean;
@@ -153,7 +153,7 @@ export function filterServers(
 /**
  * The rows in the order they are read in.
  *
- * Favourites first whatever the sort, because that is what starring one is for: a
+ * Favorites first whatever the sort, because that is what starring one is for: a
  * list reordered by player count that buries the server somebody lives in has not
  * done what they asked. Below them, the chosen column, and the name to break every
  * tie - without it a table of stopped servers reshuffles itself on every poll.

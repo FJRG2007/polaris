@@ -175,7 +175,7 @@ describe("switchAccountAction", () => {
 });
 
 describe("prepareAddAccountAction", () => {
-    it("enrols the active session so the next sign-in cannot replace it", async () => {
+    it("enrolls the active session so the next sign-in cannot replace it", async () => {
         expect(await actions.prepareAddAccountAction()).toEqual({});
         expect(set.map((cookie) => cookie.name)).toEqual(["polaris.session_token_multi-enrolled"]);
     });

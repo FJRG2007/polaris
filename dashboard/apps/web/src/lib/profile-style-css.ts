@@ -1,7 +1,7 @@
 /**
- * A catalogue choice as CSS.
+ * A catalog choice as CSS.
  *
- * The catalogue in `@polaris/core` is parameters - colours, a width, an angle -
+ * The catalog in `@polaris/core` is parameters - colors, a width, an angle -
  * and this is the one place they become properties. Two reasons it is a module
  * rather than a handful of inline objects: every one of these values ends up in
  * a `style` attribute on a page other people read, so having a single seam
@@ -10,7 +10,7 @@
  * face on a card and a face in a preview, which is three components that must
  * not each invent their own ring.
  *
- * Everything here is pure and takes a catalogue entry rather than an id, so the
+ * Everything here is pure and takes a catalog entry rather than an id, so the
  * check that an id is one Polaris shipped has already happened by the time
  * anything gets here.
  */
@@ -50,7 +50,7 @@ export function ringGlow(decoration: AvatarDecoration, size: number): string | u
 export function nameplateCss(plate: Nameplate): CSSProperties {
     // Worked out rather than declared. It used to be a flag on the plate, which
     // is a decision made once against a preview and then applied to a row whose
-    // second line - the status somebody set - is drawn in the product's own grey
+    // second line - the status somebody set - is drawn in the product's own gray
     // and disappeared into the gradient. Measured against BOTH stops, because
     // the letters land on both and a choice made against one end fails at the
     // other. See `@polaris/core/contrast`.
@@ -67,20 +67,20 @@ export function nameplateCss(plate: Nameplate): CSSProperties {
 }
 
 /**
- * A name painted in its owner's colours.
+ * A name painted in its owner's colors.
  *
  * The gradient is clipped to the glyphs, which every browser Polaris supports
  * does through `background-clip: text`. `color: transparent` is what makes the
  * clip visible - and it is also what makes this the one style here with a
  * fallback worth thinking about: a browser that ignores the clip would draw an
- * invisible name, so the colour is set from the gradient's first stop first and
+ * invisible name, so the color is set from the gradient's first stop first and
  * only then made transparent. A name is not a place to be clever.
  *
  * A moving one is the same gradient tiled and walked across the letters by
- * exactly one tile per cycle, which is why its last colour is its first: the
+ * exactly one tile per cycle, which is why its last color is its first: the
  * frame the walk ends on is the frame it started from, so there is no instant
  * where it jumps back to the beginning. Exactly 90 degrees for the same reason -
- * a slanted gradient meets the next tile at a slightly different colour on every
+ * a slanted gradient meets the next tile at a slightly different color on every
  * line of the letters, and the join stops being invisible.
  */
 /**
@@ -126,7 +126,7 @@ const FACES: Record<NameFont, CSSProperties> = {
  * The faces that carry their own weight.
  *
  * Every display face here is checked in at one weight, and asking a browser for
- * a bolder one it does not have gets a synthesised bold: the outline smeared
+ * a bolder one it does not have gets a synthesized bold: the outline smeared
  * sideways, which on a face that is already heavy is a name that looks blurred.
  * So the effects that want weight - the ones that need a stem to hang an outline
  * or a shadow on - only ask for it where a real bold exists.
@@ -153,13 +153,13 @@ function ramp(colors: readonly string[]): string {
 }
 
 /**
- * The same stops, closed on the colour they opened with.
+ * The same stops, closed on the color they opened with.
  *
  * A moving gradient walks exactly one tile per cycle, so the frame it ends on is
  * the frame it began from - but only if the last stop is the first one again.
- * Two colours walked as-is meet their own seam every six seconds, which is a
- * name that flinches, in every list its owner appears in. The catalogue got this
- * right by writing the first colour twice; a look somebody composed has no way
+ * Two colors walked as-is meet their own seam every six seconds, which is a
+ * name that flinches, in every list its owner appears in. The catalog got this
+ * right by writing the first color twice; a look somebody composed has no way
  * to, so it is closed here.
  */
 function loop(colors: readonly string[]): string {
@@ -183,13 +183,13 @@ function throughLetters(image: string, moving: boolean): CSSProperties {
  * A name, painted the way its owner chose.
  *
  * Seven effects, and the reason there are seven rather than one is that a
- * gradient was the only thing the old catalogue could make - so every name that
- * was anything at all was the same idea in different colours.
+ * gradient was the only thing the old catalog could make - so every name that
+ * was anything at all was the same idea in different colors.
  *
  * What none of them touch is the size or the face's metrics. `toon` and `pop`
  * carry weight because an outline needs a stem to sit on and a hard shadow needs
  * something to cast one, and that is as far as it goes: a name a row taller than
- * its neighbours is not personalisation, it is a fight over a column.
+ * its neighbors is not personalization, it is a fight over a column.
  */
 export function nameLookCss(look: NameLook): CSSProperties {
     const face = FACES[look.font];
@@ -198,7 +198,7 @@ export function nameLookCss(look: NameLook): CSSProperties {
 
     switch (look.effect) {
         case "plain":
-            // The letterforms and nothing else. Whatever colour the name would
+            // The letterforms and nothing else. Whatever color the name would
             // have had where it is drawn, it still has - which is the point:
             // this is how somebody wears a face in a list without their name
             // becoming the brightest thing in it.
@@ -208,7 +208,7 @@ export function nameLookCss(look: NameLook): CSSProperties {
             return { ...face, color: first };
 
         case "neon":
-            // The glow is three shadows of the same colour at growing radii,
+            // The glow is three shadows of the same color at growing radii,
             // which is what makes it read as light coming off the letters
             // rather than as a blurred copy behind them.
             return {
@@ -268,7 +268,7 @@ export function nameLookCss(look: NameLook): CSSProperties {
     }
 }
 
-/** The old shape, kept for the catalogue entries the picker still draws as
+/** The old shape, kept for the catalog entries the picker still draws as
  *  swatches. Everything that paints a real name goes through `nameLookCss`. */
 export function nameStyleCss(style: NameStyle): CSSProperties {
     return nameLookCss({
@@ -280,7 +280,7 @@ export function nameStyleCss(style: NameStyle): CSSProperties {
 }
 
 /**
- * The class a name wears while its colours are moving, or nothing.
+ * The class a name wears while its colors are moving, or nothing.
  *
  * A class rather than more of the object above because keyframes cannot be
  * written in a `style` attribute, and the walk has to be one - see

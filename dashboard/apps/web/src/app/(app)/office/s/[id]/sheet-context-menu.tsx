@@ -15,7 +15,7 @@
  * the engine's menu tree through the engine's own context-menu service (see
  * `routeContextMenu` in the editor).
  *
- * The data side (title keys, icons, colours) is `lib/office/sheet-menu`.
+ * The data side (title keys, icons, colors) is `lib/office/sheet-menu`.
  */
 
 import {
@@ -344,7 +344,7 @@ function Action({
     );
 }
 
-/** An item with a submenu of choices - the colour of a tab, a hidden sheet to
+/** An item with a submenu of choices - the color of a tab, a hidden sheet to
  *  show again. */
 function Choices({
     item,

@@ -18,7 +18,7 @@
  * at three the question stops being who and becomes who is next.
  *
  * The chair can lower one, and anybody can lower their own. Lowering somebody
- * else's is a request their browser honours rather than something done to them -
+ * else's is a request their browser honors rather than something done to them -
  * see `call-signals`, which is also where the check that it came from the chair
  * lives.
  */

@@ -166,7 +166,7 @@ export function ThreadPanel({
     // below the fold - which would look like the link went to the wrong place.
     useEffect(() => {
         if (!highlightId || messages === null) return;
-        // The newest reply is shown whole at the bottom rather than centred, so
+        // The newest reply is shown whole at the bottom rather than centered, so
         // a picture in it that loads afterwards is not cut off below the fold.
         const newest = messages[messages.length - 1]?.id === highlightId;
         document

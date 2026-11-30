@@ -1,13 +1,13 @@
 /**
  * Shamir secret sharing over GF(2^8), byte by byte, from the audited
  * `shamir-secret-sharing` package (privy-io; Cure53 and Zellic audits), vendored
- * in `./vendor/shamir-secret-sharing` with its licence and a note of the exact
+ * in `./vendor/shamir-secret-sharing` with its license and a note of the exact
  * version and tarball integrity. The AES field, x^8 + x^4 + x^3 + x + 1.
  *
  *     share = y(secret.length) || x(1)
  *
  * The package refuses a threshold or a share count below 2. Recovery needs
- * 1 of 1 (an organisation with a single administrator), so a threshold of 1 is
+ * 1 of 1 (an organization with a single administrator), so a threshold of 1 is
  * handled here as the degree-0 polynomial it is - every share is the secret
  * behind its own x - and a single share is read the same way. Everything else
  * goes to the package untouched.

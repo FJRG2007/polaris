@@ -135,7 +135,7 @@ describe("the marks on the pickers", () => {
         );
         expect(linux).toContain("Linux");
         expect(linux).toContain("<svg");
-        // Apple's and Tux's marks follow the text colour, so they read on a
+        // Apple's and Tux's marks follow the text color, so they read on a
         // dark surface as well as a light one.
         expect(mac).toContain('fill="currentColor"');
         expect(linux).toContain('fill="currentColor"');

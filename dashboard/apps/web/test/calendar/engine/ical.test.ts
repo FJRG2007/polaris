@@ -96,7 +96,7 @@ describe("round trip parse -> serialize -> parse", () => {
 });
 
 describe("parseCalendarText", () => {
-    it("reads the calendar's name, colour and zone", () => {
+    it("reads the calendar's name, color and zone", () => {
         const google = engine.parseCalendarText(fixture("icaljs-daily-recur.ics"));
         expect(google.name).toBe("calmozilla1@gmail.com");
         expect(google.timezone).toBe("America/Los_Angeles");

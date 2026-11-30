@@ -162,7 +162,7 @@ export function AccountMenu({
     const [open, setOpen] = useState(false);
     const phone = usePhone();
     /**
-     * When this face was last pressed, for recognising the second press of a
+     * When this face was last pressed, for recognizing the second press of a
      * double without the browser's help.
      *
      * `dblclick` cannot do it here. A browser fires that event only when both

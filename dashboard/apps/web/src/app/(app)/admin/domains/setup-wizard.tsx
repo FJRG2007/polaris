@@ -244,7 +244,7 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
     if (!state) {
         return (
             // The section's own heading, because none of it waits on the read: the setup
-            // is recognisable and its place on the page is held while the state - which
+            // is recognizable and its place on the page is held while the state - which
             // re-checks DNS and looks up the public IP - is still on its way.
             <PageSection
                 title={t("domainsSetup.title")}

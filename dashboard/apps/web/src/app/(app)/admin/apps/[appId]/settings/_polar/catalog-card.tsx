@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * The model catalogue, and when it was last read.
+ * The model catalog, and when it was last read.
  *
  * It refreshes itself daily, so this exists for the two moments waiting is the
  * wrong answer: a deployment that has just come up and has nothing yet, and a
  * model released this morning that somebody wants to pick today. The count is
- * here because an empty catalogue is otherwise invisible - the pickers simply
+ * here because an empty catalog is otherwise invisible - the pickers simply
  * offer less, and nobody would know to look.
  */
 
@@ -21,7 +21,7 @@ import { refreshModelCatalogAction, setInstanceKeySharingAction } from "./agent-
 /**
  * Whether an account with no key of its own runs on the deployment's.
  *
- * Sits beside the catalogue because both answer the same question from
+ * Sits beside the catalog because both answer the same question from
  * different ends: which models can be picked, and whose account pays when one
  * is. Turning it off does not break a deployment quietly - accounts that have
  * brought their own keys keep working, and the ones that have not are told on

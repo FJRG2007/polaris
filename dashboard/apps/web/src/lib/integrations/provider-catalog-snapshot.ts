@@ -1,7 +1,7 @@
 /**
- * The AI provider catalogue as the synchronous readers see it.
+ * The AI provider catalog as the synchronous readers see it.
  *
- * The catalogue lives in the database (`provider-catalog.ts`): seeded from the
+ * The catalog lives in the database (`provider-catalog.ts`): seeded from the
  * table in `model-providers.ts`, widened from the public model index and added
  * to by operators. Three readers need it on paths that cannot wait on a query -
  * which provider a model slug needs a key for, the variable a run reads it from,
@@ -25,12 +25,12 @@ import {
 /** Where a row came from, which decides who may rewrite it. */
 export type CatalogSource = "seed" | "index" | "custom";
 
-/** One provider, as every reader of the catalogue needs it. */
+/** One provider, as every reader of the catalog needs it. */
 export interface CatalogProvider extends ModelProviderSeed {
     source: CatalogSource;
 }
 
-/** The seed table, as catalogue rows. */
+/** The seed table, as catalog rows. */
 export function seedCatalogProviders(): CatalogProvider[] {
     return MODEL_PROVIDER_SEEDS.map((seed) => ({ ...seed, source: "seed" as const }));
 }
@@ -55,7 +55,7 @@ export function catalogRevision(): number {
 }
 
 /**
- * Replace the catalogue with what the store holds. A seed row the store lacks
+ * Replace the catalog with what the store holds. A seed row the store lacks
  * (a store that could not be written) is kept, so the seeded providers never
  * disappear from a running process because a write failed.
  */

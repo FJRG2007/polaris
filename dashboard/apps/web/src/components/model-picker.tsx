@@ -5,7 +5,7 @@
  *
  * This used to be a plain list of one model per connected provider, so somebody
  * with a Groq key could pick `gpt-oss-120b` and nothing else, with nothing on the
- * screen to say what it holds. The list now comes from the downloaded catalogue,
+ * screen to say what it holds. The list now comes from the downloaded catalog,
  * and each row carries the two facts that decide whether a choice was a good one:
  * how much the model can hold, and what it costs to fill it.
  *
@@ -13,7 +13,7 @@
  * That is the plan's per-minute allowance, no provider publishes it, and a badge
  * implying otherwise would be the same false confidence the old list gave.
  *
- * The field still accepts free text. The catalogue can lag a model released this
+ * The field still accepts free text. The catalog can lag a model released this
  * morning, and a picker that refused to let somebody type it would make Polaris
  * the reason they cannot use it.
  */
@@ -42,7 +42,7 @@ const MODEL_FIELDS: readonly SearchField<PickerModel>[] = [
     { text: (model) => model.provider }
 ];
 
-/** Loaded once per session: the catalogue changes daily at most, and a dialog
+/** Loaded once per session: the catalog changes daily at most, and a dialog
  *  reopened while deciding should not go back for it. */
 let cached: PickerModel[] | null = null;
 
@@ -53,7 +53,7 @@ export function formatContext(tokens: number): string {
     return `${Math.round(tokens / 1000)}K`;
 }
 
-/** Price per million input tokens, as the catalogue publishes it. */
+/** Price per million input tokens, as the catalog publishes it. */
 function formatCost(cost: number | null): string | null {
     if (cost === null || !Number.isFinite(cost)) return null;
     if (cost === 0) return "free";
@@ -64,7 +64,7 @@ export interface ModelPickerProps {
     /** The chosen slug, or null for whatever the caller calls inheriting. */
     value: string | null;
     onChange: (slug: string | null) => void;
-    /** The catalogue, narrowed to the providers this deployment has keys for. */
+    /** The catalog, narrowed to the providers this deployment has keys for. */
     load: () => Promise<PickerModel[]>;
     /** Shown as the empty choice. Null removes it, for a field that must be set. */
     inheritLabel?: string | null;
@@ -135,7 +135,7 @@ export function ModelPicker({
         [onChange]
     );
 
-    // Free text the catalogue does not carry is a real choice, not a mistake: a
+    // Free text the catalog does not carry is a real choice, not a mistake: a
     // model released today, or a provider Polaris does not index. Offered only
     // when it looks like a specifier, since a bare word is not one.
     const typed = query.trim();
@@ -159,7 +159,7 @@ export function ModelPicker({
                 ) : null}
             </button>
 
-            {/* bg-card, not bg-popover: there is no popover colour in the preset,
+            {/* bg-card, not bg-popover: there is no popover color in the preset,
                 so that class paints nothing and the list comes out see-through
                 over whatever is under it. */}
             {open ? (

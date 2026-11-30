@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Text with Minecraft's colours and styles, edited the way people expect to:
- * select a word, press a colour. Written by the server's description first, and
+ * Text with Minecraft's colors and styles, edited the way people expect to:
+ * select a word, press a color. Written by the server's description first, and
  * shared now with everything else that sends formatted text to the game - an
  * announcement's title, subtitle, action bar and chat line.
  *
@@ -91,7 +91,7 @@ export function FormattedTextField({
      * Apply a code to whatever is selected.
      *
      * The selection is wrapped, not replaced, and the formatting after it is put
-     * back - so colouring a word colours that word. With nothing selected the
+     * back - so coloring a word colors that word. With nothing selected the
      * code lands at the caret and applies from there on, which is what the game
      * does with it.
      */
@@ -124,11 +124,11 @@ export function FormattedTextField({
     );
 
     /**
-     * A colour outside the sixteen, applied from the caret onwards.
+     * A color outside the sixteen, applied from the caret onwards.
      *
-     * Not toggled over a selection the way a named colour is. Sixteen shades can be
+     * Not toggled over a selection the way a named color is. Sixteen shades can be
      * reasoned about as a set - is this one on, take it off - and sixteen million
-     * cannot, so this does what a colour code does in the game: it holds until
+     * cannot, so this does what a color code does in the game: it holds until
      * something changes it.
      */
     const applyHex = useCallback(
@@ -222,7 +222,7 @@ export function FormattedTextField({
                 ))}
                 {/* Anything the sixteen do not have. Modern servers draw it;
                     one old enough not to shows the nearest it knows, which is
-                    the game's own behaviour rather than something to guard. */}
+                    the game's own behavior rather than something to guard. */}
                 <label
                     className="relative size-6 cursor-pointer overflow-hidden rounded border border-border transition-transform hover:scale-110"
                     title={t("textField.anyOtherColor")}

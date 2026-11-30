@@ -6,7 +6,7 @@
  * typed after it: a space, then a sentence, all pointing at the URL and none of
  * it said so by the person writing. The schema is where that is decided, so the
  * schema is what this asserts - a mark spec that flipped back would take the
- * behaviour with it.
+ * behavior with it.
  */
 
 import { getSchema } from "@tiptap/core";

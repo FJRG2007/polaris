@@ -1,5 +1,5 @@
 /**
- * A key check sent to an endpoint the catalogue store holds - an operator's own
+ * A key check sent to an endpoint the catalog store holds - an operator's own
  * provider, or one the public index added - goes through the guarded fetch, so
  * a name that resolves inside the network is refused when the check runs, not
  * only when the row was saved.

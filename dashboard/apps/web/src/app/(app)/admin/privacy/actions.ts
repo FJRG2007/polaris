@@ -131,7 +131,7 @@ export async function setSealedDeviceDaysAction(days: unknown): Promise<{ error?
 /**
  * Hold one privacy field to its default for every account, or hand it back.
  * While locked, each account's own choice is kept but not read, and the account
- * screen greys the row out; the lock is enforced where the field is resolved,
+ * screen grays the row out; the lock is enforced where the field is resolved,
  * so no client can save its way past it.
  */
 export async function setPrivacyLockAction(

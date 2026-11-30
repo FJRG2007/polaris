@@ -20,7 +20,7 @@ import { callJson } from "../http";
 
 export const COMPUTE_SERVICE = "services/6F81-5844-456A";
 export const BILLING_SCOPE = "https://www.googleapis.com/auth/cloud-billing.readonly";
-/** The most pages one read walks, so a catalogue that grows cannot run away. */
+/** The most pages one read walks, so a catalog that grows cannot run away. */
 const MAX_PAGES = 20;
 
 const moneySchema = z.object({

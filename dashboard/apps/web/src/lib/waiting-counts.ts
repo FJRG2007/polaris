@@ -43,7 +43,7 @@ const ADMIN_SCREEN_COUNT: Readonly<Record<string, (queue: AdminQueue) => number>
     "/admin/apps": (queue) => queue.apps ?? 0
 };
 
-/** The Management app's id, as the app catalogue has it. */
+/** The Management app's id, as the app catalog has it. */
 const ADMIN_APP_ID = "admin";
 
 /**

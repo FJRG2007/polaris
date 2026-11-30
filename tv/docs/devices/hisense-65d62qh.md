@@ -6,7 +6,7 @@ and its launcher config in
 [`examples/hisense-65d62qh/config.json`](../../examples/hisense-65d62qh/config.json). **That list is
 debloat only: it keeps the stock Home `com.jamdeo.tv.vod` enabled.** The launcher handover further
 down was tried on this same set as a separate experiment and is *not* part of the list — it is here
-because the two failures it runs into are firmware behaviour no package list can work around.
+because the two failures it runs into are firmware behavior no package list can work around.
 
 ## Observed firmware
 

@@ -1,10 +1,10 @@
 /**
- * The two tools that keep a growing catalogue findable.
+ * The two tools that keep a growing catalog findable.
  *
  * `polaris_search` finds a thing - a door, a server, a note - across every app
  * the connection reaches, by whatever the person called it, and says which
  * tool acts on it (`lib/mcp/search.ts`). `polaris_tools` finds a tool: the
- * catalogue grouped by category, narrowed by what the model is trying to do.
+ * catalog grouped by category, narrowed by what the model is trying to do.
  *
  * `tools/list` holds every tool the connection's scopes reach, and does not
  * change while it is connected. Hiding tools until they are asked for would
@@ -24,8 +24,8 @@ import * as core from "@polaris/core";
 import { MCP_CATEGORIES, type McpCategory } from "../scope-table";
 import { offeredTo, toolCategory, toolScopes, type McpCaller, type McpTool } from "../protocol";
 
-/** The catalogue as the caller sees it - never a tool it switched off - and
- *  every app's search provider, loaded when a call runs: the catalogue module
+/** The catalog as the caller sees it - never a tool it switched off - and
+ *  every app's search provider, loaded when a call runs: the catalog module
  *  imports this one. */
 async function catalogue(caller: McpCaller) {
     const { mcpSearchProviders, mcpTools } = await import("../catalog");

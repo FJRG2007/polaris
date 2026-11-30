@@ -1,6 +1,6 @@
 001.jpg is an original illustration drawn for Polaris TV and released CC0 1.0, no photo and no third-party
-material. The other wallpapers are photos from Wikimedia Commons, each under its own licence (CC0, public domain, CC BY or CC BY-SA), not the
-repository's MIT licence. Changes made to every photo (002-008): cropped to 16:9 with the subject moved up and to the right,
+material. The other wallpapers are photos from Wikimedia Commons, each under its own license (CC0, public domain, CC BY or CC BY-SA), not the
+repository's MIT license. Changes made to every photo (002-008): cropped to 16:9 with the subject moved up and to the right,
 where Home leaves the picture uncovered, resized to 1920x1080, colour-graded toward a night look (cooler shadows on
 the moonlit ones; 004 and 007 were taken by day in fog and are darkened to dusk) and darkened toward the bottom and
 the top-left corner so the dock and the clock stay readable. Adaptations of the CC BY-SA pictures stay under CC BY-SA.
@@ -21,14 +21,14 @@ the top-left corner so the dock and the clock stay readable. Adaptations of the 
 - 008.jpg: "Full moon over Gullmarn fjord at Holma Marina 2.jpg" by W.carter, CC BY-SA 4.0
   https://commons.wikimedia.org/wiki/File:Full_moon_over_Gullmarn_fjord_at_Holma_Marina_2.jpg
 
-Licences: CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ · CC BY 4.0
+Licenses: CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ · CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/ · CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 
-The pictures' names, authors and licences are listed here and in `wallpapers/captions.txt`; this theme keeps
+The pictures' names, authors and licenses are listed here and in `wallpapers/captions.txt`; this theme keeps
 `wallpaper_captions` off, so nothing is written over the picture.
 
 The launcher's Halloween icons (the jack-o'-lantern on the network pill, lit and dark, the bat on Inputs and in the
-first-Home flight, the ghost on Settings) are from Microsoft's Fluent Emoji 3D, MIT licence, Copyright (c)
+first-Home flight, the ghost on Settings) are from Microsoft's Fluent Emoji 3D, MIT license, Copyright (c)
 Microsoft Corporation: https://github.com/microsoft/fluentui-emoji. The lit and dark pumpkins are the same picture
 with the carved face recoloured.
 

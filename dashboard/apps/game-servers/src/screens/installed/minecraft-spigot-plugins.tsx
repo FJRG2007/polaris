@@ -4,7 +4,7 @@
  * Plugins from SpigotMC.
  *
  * A second shelf rather than a second source inside the first one, because the
- * two catalogues do not behave alike and pretending otherwise is what would
+ * two catalogs do not behave alike and pretending otherwise is what would
  * mislead. Modrinth publishes which loader and which release each build targets,
  * so the browser beside this one can say "this will not load here" before
  * anything is installed. SpigotMC publishes a page and a list of versions its

@@ -3,7 +3,7 @@
  * list answers them: a 2-gang switch with a socket on the same plate (neutral
  * required) and a 1-gang switch without neutral. Their status sets are the
  * standard Tuya switch (`kg`) points: `switch_<n>` per gang, `countdown_<n>`,
- * `relay_status` (power-on behaviour), `light_mode` (indicator) and
+ * `relay_status` (power-on behavior), `light_mode` (indicator) and
  * `child_lock`. Some 2-gang plates expose the socket as a third relay
  * (`switch_3`), others leave it always live and report only the two gangs -
  * both are covered.

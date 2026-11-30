@@ -11,7 +11,7 @@ initialize 0, session/new 1, session/prompt 2.
 binding (`lib/agents/acp/providers.ts`): initialize, a new session, and a turn
 with a message in chunks, a tool call that asks for permission and completes,
 and the end of the turn. They are composed from the protocol's schema and each
-vendor's documented ACP behaviour (the Claude adapter's modes are Claude Code's
+vendor's documented ACP behavior (the Claude adapter's modes are Claude Code's
 permission modes; Cursor documents `agent` / `plan` / `ask` and the
 `allow-once` / `reject-once` options), not captured from a running CLI: no agent
 was run to make them. Line order: initialize (id 0), session/new (id 1), the

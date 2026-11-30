@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The composer's beam runs only while Polar streams, fades out instead of
- * vanishing, takes its colours from the theme and stays away entirely for
+ * vanishing, takes its colors from the theme and stays away entirely for
  * someone who asked for less motion.
  */
 
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe("the beam's stylesheet", () => {
-    it("is scoped to its own beam and coloured by the theme tokens", () => {
+    it("is scoped to its own beam and colored by the theme tokens", () => {
         const css = beamCss("b1", 12, true);
         expect(css).toContain('[data-beam="b1"]');
         expect(css).toContain("hsl(var(--primary)");

@@ -38,7 +38,7 @@ export default async function PolarisAppSettingsPage({
     await requireAdmin();
     const { appId } = await params;
     if (builtInHasSettings(appId)) return <BuiltInSettings appId={appId} />;
-    // The catalogue is static: an id it does not know is a real 404, decided now.
+    // The catalog is static: an id it does not know is a real 404, decided now.
     // Whether the app has settings here at all depends on what is installed, so
     // that is decided in the region (`loader.tsx`), after the shell paints.
     const app = findStoreApp(appId);

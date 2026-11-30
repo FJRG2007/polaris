@@ -2,7 +2,7 @@
  * What the remembered-devices list actually puts on screen.
  *
  * This is the surface a person reaches for after noticing their phone was not
- * asked for a code - so it has to show the facts a device is recognisable by,
+ * asked for a code - so it has to show the facts a device is recognizable by,
  * mark the one they are reading it on, and offer to end each pass on its own.
  * The whole point of the card is that ending one is not ending all of them, so
  * the per-row control is what is pinned here.
@@ -57,7 +57,7 @@ function render(devices: TrustedDeviceRow[]): string {
 }
 
 describe("the remembered-devices card", () => {
-    it("names every column a device is recognised by", () => {
+    it("names every column a device is recognized by", () => {
         const markup = render([device()]);
         for (const column of ["Device", "Address", "Domain", "Remembered", "Until"]) {
             expect(markup).toContain(`>${column}</th>`);
@@ -96,7 +96,7 @@ describe("the remembered-devices card", () => {
     });
 
     // Ending the pass is not the only thing somebody wants to do about a device
-    // they have just recognised - what it can still reach is the other half.
+    // they have just recognized - what it can still reach is the other half.
     it("opens each device, named so it can be told apart", () => {
         const markup = render([
             device(),

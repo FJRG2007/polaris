@@ -12,7 +12,7 @@
  * So the crop is a question now, asked once, in the shape the answer will be
  * drawn in. Drag to move, zoom to fill, and what is inside the frame is exactly
  * what everybody else will see. Doing nothing and pressing Save gives the middle
- * - the old behaviour is the default, not the only option.
+ * - the old behavior is the default, not the only option.
  *
  * The framing is held as a point of the image (0..1 on each axis) plus a zoom
  * rather than as pixels on screen, so the frame can be measured, resized by a
@@ -98,8 +98,8 @@ const CENTRED: Framing = { x: 0.5, y: 0.5, zoom: 1 };
  * The part of the picture the frame is over, in source pixels.
  *
  * At zoom 1 this is the largest rectangle of the wanted shape that fits inside
- * the picture, centred - which is the crop Polaris used to take without asking.
- * Zooming shrinks it; the centre is clamped so the frame can never hang off the
+ * the picture, centered - which is the crop Polaris used to take without asking.
+ * Zooming shrinks it; the center is clamped so the frame can never hang off the
  * edge and leave a strip of nothing in somebody's banner.
  *
  * The whole of the cropping is this function: everything else is pointers and
@@ -187,7 +187,7 @@ export function ImageCropDialog({
 
     const frameWidth = Math.max(0, Math.min(boardWidth - SPILL * 2, frameCap(shape.ratio)));
     const frameHeight = frameWidth / shape.ratio;
-    // Centred sideways in whatever the dialog is wide, so the two halves of the
+    // Centered sideways in whatever the dialog is wide, so the two halves of the
     // picture that are being cut off are shown in equal measure.
     const frameLeft = Math.max(0, (boardWidth - frameWidth) / 2);
     const crop = source ? cropRect(source.width, source.height, shape, framing) : null;

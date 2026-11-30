@@ -182,7 +182,7 @@ const aroundSchema = z.object({
     proof: proofSchema
 });
 
-/** The window centred on one message, for a link to it - or why there is none. */
+/** The window centered on one message, for a link to it - or why there is none. */
 export async function readAroundAction(
     input: unknown
 ): Promise<{ page?: ChatAroundPage; error?: string }> {
@@ -292,7 +292,7 @@ export interface GroupCandidate {
 /**
  * The people a group picker may offer - the same search, with the group rule
  * applied to every result (`group-reach.ts`): friends and colleagues can be
- * picked, anybody else is shown greyed out with the reason, and the server
+ * picked, anybody else is shown grayed out with the reason, and the server
  * refuses them again however the request arrives.
  *
  * Who may be picked first, so the names that can be used are not pushed below
@@ -353,7 +353,7 @@ export async function searchGroupPeopleAction(
 }
 
 /**
- * Ask somebody the group picker greyed out to be friends.
+ * Ask somebody the group picker grayed out to be friends.
  *
  * A way in, not a second implementation: every refusal - a block, their own
  * setting - belongs to the friends service and is said by it. Anything else is

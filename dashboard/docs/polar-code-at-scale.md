@@ -89,7 +89,7 @@ Measured on a home server: creating the container 0.36 s, installing tmux
   attaches Polaris's containers to; the live ones are kept in the reconcile's
   wanted list so an update re-attaches them. A box with no address range left
   starts the session without one, and only its preview is missing. On a pool
-  server the container is dialled at its address there through the pooled SSH
+  server the container is dialed at its address there through the pooled SSH
   connection.
 - Which ports: the listening sockets in `/proc/net/tcp*`, read every 5 s while
   the pane is open. One bound to the container's loopback is named with what

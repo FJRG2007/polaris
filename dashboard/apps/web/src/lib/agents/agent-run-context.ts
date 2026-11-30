@@ -69,7 +69,7 @@ export interface RunContextPayload {
         xrepo: LinkedRepoAccess | null;
     };
     apiToken: string;
-    /** Always false. The upstream shape carries a funded-model programme Polaris
+    /** Always false. The upstream shape carries a funded-model program Polaris
      *  has no equivalent for, and claiming it would change which models the run
      *  believes it may use. */
     oss: boolean;
@@ -133,7 +133,7 @@ const TOP_MODES = AGENT_RUN_MODES.filter((mode) => !(mode in PARENT_MODE));
 /**
  * Build the context for a run.
  *
- * `modes` is left empty: the runtime ships its own catalogue (Build, Review and
+ * `modes` is left empty: the runtime ships its own catalog (Build, Review and
  * the rest) and this field is for adding custom ones, which Polaris does not yet
  * offer. `modeInstructions` is how every piece of operator prose reaches the
  * agent; `learnings` is only the agent's own notes, because the runtime writes

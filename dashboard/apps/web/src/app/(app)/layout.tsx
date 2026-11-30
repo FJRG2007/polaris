@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             {/* Before the screens, so an installable app's components find the
                 dashboard's pieces when they render. */}
             <ProvideAppHostUi />
-            {/* Apps published after this image: what the held catalogue lists, never waiting on it. */}
+            {/* Apps published after this image: what the held catalog lists, never waiting on it. */}
             <RuntimeAppsRegistrar apps={heldRuntimeAppViews(locale)} />
             <SessionKeeper />
             {/* How long this screen took to load, into Polaris' own Telemetry. */}

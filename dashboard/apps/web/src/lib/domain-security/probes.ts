@@ -3,7 +3,7 @@
  *
  * Every probe is bounded on its own - a timeout on each connection or request,
  * a cap on every body read - and only ever talks to public addresses: a name
- * that resolves to a private one is not dialled, so a domain somebody points at
+ * that resolves to a private one is not dialed, so a domain somebody points at
  * their LAN cannot turn an audit into a scan of it. DNS is asked of the public
  * resolvers (what the internet sees), DNSSEC of a validating DNS-over-HTTPS
  * resolver, and registration of the registry's own RDAP server, found through

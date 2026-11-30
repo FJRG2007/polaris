@@ -12,7 +12,7 @@
  * A sleeping window never starts anything by itself: a server that woke at three
  * in the morning on a timer would only find itself empty and stop again. What does
  * start one is a player trying to join it, which the router sees because a Java
- * client names the address it dialled before it logs in - so a server that shares
+ * client names the address it dialed before it logs in - so a server that shares
  * the port can be left asleep and still be there when somebody turns up. On a
  * server that keeps its own port there is nothing listening while it is down, and
  * coming back is a window that says on, or somebody pressing start.
@@ -217,7 +217,7 @@ export function MinecraftSchedule({
                             {/* Only a rule that says "sleep when empty" ever reads
                                 this, so on a schedule where none does it is a
                                 number somebody sets and then waits for nothing to
-                                happen. Shown greyed with the reason rather than
+                                happen. Shown grayed with the reason rather than
                                 hidden: disappearing fields are their own puzzle. */}
                             <Field label={t("schedule.emptyFor")}>
                                 <div className="flex items-center gap-2">

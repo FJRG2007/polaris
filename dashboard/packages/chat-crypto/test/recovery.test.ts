@@ -114,7 +114,7 @@ describe("quorum recovery", () => {
     });
 });
 
-describe("organisation recovery key", () => {
+describe("organization recovery key", () => {
     it("derives one pair per seed and seals history only it opens", async () => {
         const { sealHybrid, openHybrid } = await import("../src/hybrid-envelope");
         const first = await recovery.recoveryKeyPair(key(5));

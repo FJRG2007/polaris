@@ -38,8 +38,8 @@ const CLASS_EFFECTS: readonly [motion.EffectClass, readonly motion.EffectKind[]]
     ["exit", motion.EXITS]
 ];
 
-/** Each class's colour, as PowerPoint marks entrances green, emphasis gold and
- *  exits red - with its name beside it, never the colour alone. */
+/** Each class's color, as PowerPoint marks entrances green, emphasis gold and
+ *  exits red - with its name beside it, never the color alone. */
 const CLASS_DOT: Readonly<Record<motion.EffectClass, string>> = {
     entrance: "bg-emerald-500",
     emphasis: "bg-amber-500",

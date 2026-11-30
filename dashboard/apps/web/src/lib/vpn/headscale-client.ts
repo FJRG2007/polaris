@@ -3,7 +3,7 @@
  * checked against a schema before Polaris reads a field of it.
  *
  * The API is grpc-gateway over Headscale's gRPC service with its default
- * marshaller, which writes field names in lowerCamelCase (`ipAddresses`,
+ * marshaler, which writes field names in lowerCamelCase (`ipAddresses`,
  * `lastSeen`) and 64-bit ids as strings. Both spellings are accepted here, and
  * an id as a number too, because the gateway's options are Headscale's to change
  * and a device list that stops parsing is a screen that goes blank.

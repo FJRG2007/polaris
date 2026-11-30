@@ -417,7 +417,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                         at once. Out here because a transfer outlives
                                         the screen it was started from: somebody who
                                         sends a recording and then goes to read their
-                                        mail has not cancelled anything. */}
+                                        mail has not canceled anything. */}
                                                                                 <TransfersView />
                                                                                 <SeasonalFrame
                                                                                     allowed={

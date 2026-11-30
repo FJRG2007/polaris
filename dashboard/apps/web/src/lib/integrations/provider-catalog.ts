@@ -1,14 +1,14 @@
 /**
- * The AI provider catalogue, stored.
+ * The AI provider catalog, stored.
  *
  * A marketplace of thousands cannot be a TypeScript array: every provider added
  * would be a release, and every screen that drew the list would ship all of it.
- * So the catalogue is rows (`ModelProviderEntry`), filled from three places:
+ * So the catalog is rows (`ModelProviderEntry`), filled from three places:
  *
  *   - builtin and seed rows, written from code on every boot (the hand-written
  *     registry entries and the table in `model-providers.ts`). Idempotent: a
  *     row already matching its code is not written again.
- *   - index rows, from the public model index (models.dev) on the catalogue's
+ *   - index rows, from the public model index (models.dev) on the catalog's
  *     daily refresh. Validated, bounded in size, sent with the last ETag, and a
  *     failed or empty download keeps the rows already stored.
  *   - custom rows, an OpenAI- or Anthropic-compatible endpoint an operator adds
@@ -303,7 +303,7 @@ export async function ensureProviderCatalog(force = false): Promise<void> {
             loadedAt = Date.now();
         } catch (error) {
             console.error(
-                "polaris: provider catalogue not read:",
+                "polaris: provider catalog not read:",
                 error instanceof Error ? error.message : "unknown"
             );
         } finally {
@@ -549,7 +549,7 @@ export interface ProviderHit {
 }
 
 /**
- * One page of the catalogue, filtered and searched in the database. The
+ * One page of the catalog, filtered and searched in the database. The
  * hand-written providers come first, then by name. `next` is the offset of the
  * following page, or null on the last.
  */
@@ -665,7 +665,7 @@ export async function listCustomProviders(): Promise<CustomProviderView[]> {
     }));
 }
 
-/** When the index was last read into the catalogue, and the last failure. */
+/** When the index was last read into the catalog, and the last failure. */
 export async function providerIndexState(): Promise<{
     refreshedAt: string | null;
     providers: number;

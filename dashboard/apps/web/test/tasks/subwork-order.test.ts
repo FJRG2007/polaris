@@ -2,7 +2,7 @@
  * Checklists, their steps and a task's dependencies are arranged the way tasks
  * are: the screen shows the drop the moment it is released, a drop that leaves
  * everything where it was writes nothing, and the up and down buttons name the
- * same neighbours a drag one place over would.
+ * same neighbors a drag one place over would.
  */
 
 import { describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ const edge = (id: string, direction: "blocking" | "waitingOn"): DependencyView =
 });
 
 describe("placing a row", () => {
-    it("puts it between the neighbours the drop named", () => {
+    it("puts it between the neighbors the drop named", () => {
         expect(ids(order.placeRow(rows, "a", { beforeId: "c", afterId: "d" }))).toEqual([
             "b",
             "c",
@@ -61,7 +61,7 @@ describe("placing a row", () => {
 });
 
 describe("moving one place with the buttons", () => {
-    it("names the neighbours a drag one row over would", () => {
+    it("names the neighbors a drag one row over would", () => {
         expect(order.shiftPosition(rows, "c", -1)).toEqual({ beforeId: "a", afterId: "b" });
         expect(order.shiftPosition(rows, "b", 1)).toEqual({ beforeId: "c", afterId: "d" });
         expect(ids(order.placeRow(rows, "c", order.shiftPosition(rows, "c", -1)!))).toEqual([

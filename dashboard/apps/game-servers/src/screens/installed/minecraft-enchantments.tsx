@@ -8,7 +8,7 @@
  * palette for what is about to be given - so both offer the same enchantments
  * for an item and refuse the same sets. What is offered is what fits the item on
  * this server's version; an enchantment a mod added is shown by its id and can
- * still be levelled and taken off.
+ * still be leveled and taken off.
  *
  * Every change is checked against the schema the action checks it with.
  */

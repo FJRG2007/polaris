@@ -16,7 +16,7 @@ import type { ZodType, ZodTypeDef } from "zod";
 export const CALL_TIMEOUT_MS = 20_000;
 /** How many times a call is tried when the provider answers 429 or 503. */
 const ATTEMPTS = 3;
-/** The longest a Retry-After is honoured for; longer is reported, not waited on. */
+/** The longest a Retry-After is honored for; longer is reported, not waited on. */
 const MAX_BACKOFF_MS = 10_000;
 
 /** A provider refused or could not be reached. `message` is safe to show. */

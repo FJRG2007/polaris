@@ -60,7 +60,7 @@ export interface WafJail {
     readonly findTimeSec: number;
     /** How long the ban lasts, in seconds. */
     readonly banTimeSec: number;
-    /** What `maxRetry` counts, so the operator's field is labelled with the thing they
+    /** What `maxRetry` counts, so the operator's field is labeled with the thing they
      *  are actually setting a limit on. */
     readonly counts: WafJailUnit;
 }
@@ -300,7 +300,7 @@ function counts(jail: WafJailId, entry: HttpLogLike): boolean {
  * permanent.
  *
  * What this deliberately does not do is protect the account. An address is
- * spared, and the account behind it keeps whatever standing its behaviour has
+ * spared, and the account behind it keeps whatever standing its behavior has
  * earned - that is a different mechanism, aimed at the right target, and it does
  * not cut off the people sharing the router.
  */
@@ -399,7 +399,7 @@ export const DEFAULT_WAF_JAILS: readonly WafJail[] = [
     }
 ];
 
-/** How much longer each repeat offence lasts, and where that stops. A first ban is
+/** How much longer each repeat offense lasts, and where that stops. A first ban is
  *  the jail's own time; the fourth is eight times it, and never more than a week. */
 const ESCALATION_CAP = 8;
 const BAN_SECONDS_MAX = 7 * 24 * 3600;
@@ -448,7 +448,7 @@ export function detectWafBans(input: WafJailInput): WafBanVerdict[] {
     if (active.length === 0 || entries.length === 0) return [];
 
     // Credential probing rides on the probes jail rather than being its own switch:
-    // it is the same judgement about the same traffic, only drawn harder, so an
+    // it is the same judgment about the same traffic, only drawn harder, so an
     // operator who has turned that jail off has turned this off with it.
     const probes = active.find((jail) => jail.id === "probes");
 

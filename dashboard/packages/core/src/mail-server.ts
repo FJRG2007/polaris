@@ -1,6 +1,6 @@
 /**
  * A mail server Polaris runs: what it is, what the operator may ask of it, and
- * the judgements that do not need the network to make.
+ * the judgments that do not need the network to make.
  *
  * The engine is Stalwart, run as a Deploy service so it gets the same logs,
  * terminal, metrics and restart every other service has. The requests it is
@@ -106,7 +106,7 @@ export function portVerdict(
  * Relay providers. The hosts, ports, usernames and SPF includes are each
  * provider's published values; a provider whose SPF include is specific to the
  * account (Resend, Oracle) has none here on purpose - publishing a guessed one
- * turns a DNS check green for a mechanism the provider does not honour.
+ * turns a DNS check green for a mechanism the provider does not honor.
  */
 export const RELAY_PROVIDERS = [
     {

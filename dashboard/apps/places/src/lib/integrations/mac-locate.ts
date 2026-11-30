@@ -12,7 +12,7 @@
  *
  * 1. What was found last time, for a few minutes. A sync of a house with ten
  *    devices on one hub asks once, not ten times.
- * 2. The host's neighbour table - which IP answered as which hardware address.
+ * 2. The host's neighbor table - which IP answered as which hardware address.
  *    One read serves every device, and it is shared for half a minute.
  * 3. The connection's own way of finding its units, where it has one (a Gree
  *    scan answers with each unit's MAC). This is what works where the table
@@ -44,7 +44,7 @@ export type OwnLookup = (mac: string) => Promise<string | null>;
 
 /** What this reaches out to, so tests can stand in for the network. */
 export interface LocateNetwork {
-    /** The neighbour table: the host's, plus this machine's own where it has one. */
+    /** The neighbor table: the host's, plus this machine's own where it has one. */
     neighbours(): Promise<NeighbourTable>;
     /** Send one empty datagram to each address, so the host resolves them. */
     knock(addresses: readonly string[]): Promise<void>;
@@ -225,7 +225,7 @@ export function forgetMac(mac: string): void {
 
 /**
  * The hardware address each of these answered as, from a fresh read of the
- * neighbour table - for a scan whose answers carry no MAC of their own. Just
+ * neighbor table - for a scan whose answers carry no MAC of their own. Just
  * having been asked by the scan is what put them in the table.
  */
 export async function macsAt(addresses: readonly string[]): Promise<Map<string, string>> {

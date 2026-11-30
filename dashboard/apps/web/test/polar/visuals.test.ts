@@ -1,5 +1,5 @@
 /**
- * The views Polar can draw: the catalogue refuses a payload that does not fit
+ * The views Polar can draw: the catalog refuses a payload that does not fit
  * it, a formula is parsed and never run as code, and every view reads as
  * Markdown and - when it is a grid - as CSV.
  */
@@ -21,7 +21,7 @@ const table = {
     }
 };
 
-describe("the catalogue", () => {
+describe("the catalog", () => {
     it("takes each kind it lists", () => {
         const ok = [
             table,

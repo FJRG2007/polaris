@@ -4,7 +4,7 @@
  * The phone numbers on the account, listed the way the email addresses are:
  * each with its Primary and Confirmed marks, an "Add phone number" header button
  * opening a dialog with the country picker that asks the password next, and a code box that only opens
- * under the number the code went to, labelled with that number.
+ * under the number the code went to, labeled with that number.
  */
 
 import { MessagesWrapper } from "../setup/i18n";
@@ -97,7 +97,7 @@ describe("PhoneCard", () => {
         await waitFor(() => expect(actions.send).toHaveBeenCalledWith("new-id"));
     });
 
-    it("opens Add empty again after a number was typed and cancelled (BUG-0078)", async () => {
+    it("opens Add empty again after a number was typed and canceled (BUG-0078)", async () => {
         renderCard([PRIMARY]);
         openAdd();
         fireEvent.change(addField(), { target: { value: "+34 600 111 444" } });

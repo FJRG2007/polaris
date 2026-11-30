@@ -16,7 +16,7 @@
  * event - and tells the owner. The visitor's manage link cancels or moves it.
  *
  * Once written, the booking follows its event (`followEvent`): deleted,
- * cancelled or declined by the owner, the booking is cancelled and the visitor
+ * canceled or declined by the owner, the booking is canceled and the visitor
  * told; moved, the booking moves with it.
  *
  * Server-only.
@@ -1120,7 +1120,7 @@ export async function cancelBookingAsOwner(user: SessionUser, bookingId: string)
     await cancelConfirmed(booking, true);
 }
 
-/** Tell a visitor their booking was cancelled from the owner's side, in the
+/** Tell a visitor their booking was canceled from the owner's side, in the
  *  language they booked in, with the page's link when it still takes bookings. */
 async function mailCancelled(booking: BookingRow): Promise<void> {
     const page = booking.page;
@@ -1150,7 +1150,7 @@ async function declinedByOwner(ownerId: string, event: engine.CalendarEvent): Pr
 /**
  * Keep the bookings an event was written for in step with it, whichever way it
  * changed - an edit here, the trash, or a pull from the owner's provider. An
- * event deleted, cancelled or declined by the owner cancels its booking, which
+ * event deleted, canceled or declined by the owner cancels its booking, which
  * frees the slot and tells the visitor; an event moved moves its booking.
  * Bookings that already took place are left as they were.
  */

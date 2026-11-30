@@ -1,7 +1,7 @@
 /**
  * An account without vault access, through the real worker.
  *
- * The connection says `can.vault`, and Polar's entries have long honoured
+ * The connection says `can.vault`, and Polar's entries have long honored
  * `can.polar`. The vault's did not: a browser holding a vault session kept the
  * vault row, the page marks and the save offers for an account Polaris had
  * already said may not use one. These pin each of those, and that a popup

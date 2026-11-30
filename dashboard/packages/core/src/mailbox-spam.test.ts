@@ -131,7 +131,7 @@ describe("what the sending server said", () => {
         );
     });
 
-    it("counts a pass in the message's favour", () => {
+    it("counts a pass in the message's favor", () => {
         const signals = spam.authenticationSignals({
             "authentication-results": "mx; spf=pass; dkim=pass; dmarc=pass"
         });
@@ -281,7 +281,7 @@ describe("what the mailbox has learned about a sender", () => {
         expect(signal?.id).toBe("reputation_junk_sender");
     });
 
-    it("counts a good record in the message's favour", () => {
+    it("counts a good record in the message's favor", () => {
         const signal = spam.reputationSignal(
             knows({ reputation: [{ kind: "domain", junkCount: 0, goodCount: 8 }] })
         );
@@ -376,7 +376,7 @@ describe("the words a message is learned by", () => {
     });
 });
 
-describe("recognising the same mailing again", () => {
+describe("recognizing the same mailing again", () => {
     it("gives two copies of one campaign the same fingerprint", () => {
         const first = message({ fromAddress: "a@one.ru", subject: "Your parcel is waiting" });
         const second = message({ fromAddress: "b@two.ru", subject: "Your parcel is waiting" });
@@ -515,7 +515,7 @@ describe("a brand's own mail from a domain the table does not hold", () => {
         // The rule that keeps a real receipt out of Junk: the table of domains
         // is hand-written and no hand-written table is complete, so a message
         // that links to the brand it names is that brand's message. It is only
-        // worth anything if the judgement can see a body - which is why the sync
+        // worth anything if the judgment can see a body - which is why the sync
         // now hands over the part it has already read.
         const bill = message({
             subject: "Tu factura de Endesa",

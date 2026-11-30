@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The host stand, rendered: a titled page whose sections each have a heading
- * the list is labelled by, a count beside it, an empty section drawn as a
+ * the list is labeled by, a count beside it, an empty section drawn as a
  * dashed placeholder that says so, and the parties of a section in one
  * bordered list. Light and dark only differ by the design tokens.
  */

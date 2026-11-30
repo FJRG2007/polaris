@@ -83,11 +83,11 @@ export interface Box extends BoxFrame {
      *  scale with the slide instead of being a point size that means nothing on
      *  a projector. Shown as points on a 540-point-high slide (`pointsOf`). */
     readonly size: number;
-    /** The words' colour, a hex. Empty means the slide's own text colour. */
+    /** The words' color, a hex. Empty means the slide's own text color. */
     readonly color: string;
     /** What the box is filled with: a hex, `transparent`, or empty for none. */
     readonly fill: string;
-    /** Left, centre or right. */
+    /** Left, center or right. */
     readonly align: (typeof ALIGNS)[number];
     /** Top, middle or bottom. */
     readonly valign: (typeof VALIGNS)[number];
@@ -100,7 +100,7 @@ export interface Box extends BoxFrame {
     readonly list: (typeof LISTS)[number];
     /** What a shape box draws. */
     readonly shape: ShapeKind;
-    /** The outline's colour, a hex; empty for none. A line's own colour. */
+    /** The outline's color, a hex; empty for none. A line's own color. */
     readonly stroke: string;
     /** The outline's width, as a fraction of the slide's height. */
     readonly strokeWidth: number;
@@ -189,7 +189,7 @@ export function stepPoints(fraction: number, by: number): number {
 /** The widths the outline menu offers, in points. */
 export const STROKE_POINTS = [1, 2, 3, 4, 6, 8, 12] as const;
 
-/** What a new shape is filled with, and its words' colour on that fill. */
+/** What a new shape is filled with, and its words' color on that fill. */
 export const SHAPE_FILL = "#7c5cff";
 const SHAPE_TEXT = "#ffffff";
 /** What a new line is drawn in. */
@@ -261,12 +261,12 @@ export function newBox(kind: BoxKind, id: string, shape: ShapeKind = "rect"): Bo
     };
 }
 
-/** What a new table's borders are drawn in: a grey that reads on a light
+/** What a new table's borders are drawn in: a gray that reads on a light
  *  slide and on a dark one. */
 export const TABLE_BORDER = "#9aa3ad";
 
 /**
- * A new table, `rows` by `cols`, centred across most of the slide, its header
+ * A new table, `rows` by `cols`, centered across most of the slide, its header
  * filled with `accent` - as a table inserted in Google Slides takes the theme.
  * As tall as its rows need at the size its words start at, never taller than
  * most of the slide.
@@ -291,7 +291,7 @@ export function newTableBox(id: string, rows: number, cols: number, accent: stri
     };
 }
 
-/** A new chart of `chart`'s numbers, centred, a little over half the slide. */
+/** A new chart of `chart`'s numbers, centered, a little over half the slide. */
 export function newChartBox(id: string, chart: charts.SlideChart): Box {
     const w = 0.6;
     const h = 0.62;
@@ -323,9 +323,9 @@ export function titleBox(id: string): Box {
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
-/** A colour as a box may hold one: a hex, `transparent`, or empty. Anything
+/** A color as a box may hold one: a hex, `transparent`, or empty. Anything
  *  else - a stored value from an older or a hostile writer - is `fallback`, so
- *  nothing but a colour ever reaches a style. */
+ *  nothing but a color ever reaches a style. */
 export function readColor(value: unknown, fallback: string): string {
     if (value === "" || value === "transparent") return value;
     return typeof value === "string" && HEX.test(value) ? value : fallback;
@@ -403,7 +403,7 @@ export function holdsText(box: Pick<Box, "kind" | "shape">): boolean {
 }
 
 /** Whether a box can be typed into - one that holds words, or a table's cells -
- *  and so whether the format bar's face, size, emphasis, colour and alignment
+ *  and so whether the format bar's face, size, emphasis, color and alignment
  *  apply to it: a table's cells are formatted whole. */
 export function typable(box: Pick<Box, "kind" | "shape">): boolean {
     return holdsText(box) || box.kind === "table";
@@ -490,7 +490,7 @@ export type Arrange = (typeof ARRANGE)[number];
  * chosen - are moved `how`: only the boxes whose place actually changes, so a
  * box already on top brought to the front writes nothing. Several boxes keep
  * their order among themselves. "Forward" and "backward" step each past one
- * neighbour that is not moving with it, as in Google Slides.
+ * neighbor that is not moving with it, as in Google Slides.
  */
 export function arrange(
     boxes: readonly Box[],
@@ -576,7 +576,7 @@ export type Handle = (typeof HANDLES)[number];
 export interface ResizeOptions {
     /** Shift: the box keeps its proportions. */
     readonly keepRatio?: boolean;
-    /** Alt: the box grows from its centre, so both opposite sides move. */
+    /** Alt: the box grows from its center, so both opposite sides move. */
     readonly fromCenter?: boolean;
 }
 
@@ -771,7 +771,7 @@ export function snapAngle(start: Point, end: Point, stepDegrees = 15): Point {
  *  moving the box sends its position rather than the whole picture again. */
 export const IMAGE_PREFIX = "image:";
 
-/** A picture's frame as it is inserted: its own proportions, centred, as large
+/** A picture's frame as it is inserted: its own proportions, centered, as large
  *  as `largest` of the slide in either direction. */
 export function imageFrame(width: number, height: number, largest = 0.6): BoxFrame {
     // How many slide-heights tall a picture one slide-width wide would be.
@@ -922,8 +922,8 @@ export function readClipboard(raw: string, newId: () => string): Box[] {
 // Themes and backgrounds
 // ---------------------------------------------------------------------------
 
-/** A deck's look: the colour of its slides, the colour and faces of its
- *  words, and the colour a new shape is filled with. */
+/** A deck's look: the color of its slides, the color and faces of its
+ *  words, and the color a new shape is filled with. */
 export interface DeckTheme {
     readonly background: string;
     readonly text: string;
@@ -932,7 +932,7 @@ export interface DeckTheme {
     readonly bodyFont: FontFamily;
 }
 
-/** The themes on offer, plainest first - a handful, each a colour set and a
+/** The themes on offer, plainest first - a handful, each a color set and a
  *  pair of faces, the way Google Slides' theme panel starts. */
 export const THEMES = {
     light: {
@@ -1013,7 +1013,7 @@ export function readTheme(stored: ReadonlyMap<string, unknown>): DeckTheme {
     };
 }
 
-/** Which offered theme a deck's colours are, if they are exactly one of them;
+/** Which offered theme a deck's colors are, if they are exactly one of them;
  *  the faces may have been changed since. */
 export function themeIdOf(theme: DeckTheme): ThemeId | null {
     return (
@@ -1062,7 +1062,7 @@ export function hasOwnBackground(
     return solid(backgrounds.get(slideId), "") !== "";
 }
 
-/** A colour a slide's background may be set to: a solid hex, nothing else. */
+/** A color a slide's background may be set to: a solid hex, nothing else. */
 export function readBackground(value: unknown): string | null {
     const kept = solid(value, "");
     return kept || null;
@@ -1328,7 +1328,7 @@ export function canDistribute(chosen: readonly Box[]): boolean {
 
 /**
  * Where chosen boxes go when they are spaced evenly across (`x`) or down
- * (`y`): the first and the last stay, and every gap between neighbours
+ * (`y`): the first and the last stay, and every gap between neighbors
  * becomes the same.
  */
 export function distributeBoxes(chosen: readonly Box[], axis: "x" | "y"): Map<string, BoxFrame> {

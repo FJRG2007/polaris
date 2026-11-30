@@ -176,7 +176,7 @@ const MARKUP_HEAD = 4096;
 const MARKUP_CEILING = 1024 * 1024;
 
 /**
- * Whether this is markup nobody should hand to a rasteriser.
+ * Whether this is markup nobody should hand to a rasterizer.
  *
  * An SVG is the one thing in the drawable set that is a DOCUMENT rather than
  * pixels, and an XML document may declare entities in terms of each other. Five

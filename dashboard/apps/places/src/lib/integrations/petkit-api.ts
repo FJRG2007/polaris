@@ -2,10 +2,10 @@
  * The PETKIT cloud, as their phone app speaks it.
  *
  * PETKIT publishes no API. What is here is the protocol as the community
- * library `pypetkitapi` (Jezza34000/py-petkit-api, MIT licence) documents it
+ * library `pypetkitapi` (Jezza34000/py-petkit-api, MIT license) documents it
  * by speaking it, and as the Home Assistant integration built on it
- * (Jezza34000/homeassistant_petkit, MIT licence) drives a litter box with it.
- * Reimplemented from that behaviour, not copied:
+ * (Jezza34000/homeassistant_petkit, MIT license) drives a litter box with it.
+ * Reimplemented from that behavior, not copied:
  *
  * - https://github.com/Jezza34000/py-petkit-api/blob/main/pypetkitapi/const.py
  *   `PetkitDomain`, `PetkitEndpoint`, `Header`, `CLIENT_NFO`, `LOGIN_DATA`,

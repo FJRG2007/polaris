@@ -254,7 +254,7 @@ async function copyFrom(
 /**
  * Put the organizer's event into a Polaris attendee's own calendar, keeping
  * whatever they already answered and the reminders they set on their copy; or
- * mark their copy cancelled. An event of the attendee's own, or of somebody
+ * mark their copy canceled. An event of the attendee's own, or of somebody
  * else, that carries the same UID is left alone.
  */
 async function deliverInternal(

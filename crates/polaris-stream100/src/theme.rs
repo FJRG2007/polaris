@@ -1,13 +1,13 @@
-//! How the screen looks: its colours, its label size, a background picture
+//! How the screen looks: its colors, its label size, a background picture
 //! and a picture per knob, and the palette all of it is drawn with.
 //!
-//! The panel takes 256 RGB565 colours ([`crate::display`]). The palette is a
+//! The panel takes 256 RGB565 colors ([`crate::display`]). The palette is a
 //! function of the look alone, never of what a page shows, so a redraw never
 //! changes it: changing it remaps every pixel already on the panel at once,
-//! which is a whole screen of wrong colours until the new tiles land. Its
-//! first entries are the page's own colours, then shades of each text colour
+//! which is a whole screen of wrong colors until the new tiles land. Its
+//! first entries are the page's own colors, then shades of each text color
 //! over the background (so smooth letters keep their edges), then, with a
-//! picture, that picture's own colours (median cut).
+//! picture, that picture's own colors (median cut).
 //!
 //! Every value has a default that draws today's page, so an install that
 //! never set any of it looks the same.
@@ -76,9 +76,9 @@ pub enum ActionZone {
     /// The name alone, over the background.
     #[default]
     Plain,
-    /// Each name on a tile of the bar's track colour.
+    /// Each name on a tile of the bar's track color.
     Boxed,
-    /// A line in the accent colour over each name.
+    /// A line in the accent color over each name.
     Bar,
 }
 
@@ -321,7 +321,7 @@ pub fn fit_picture(source: &image::RgbaImage, width: usize, height: usize, fit: 
     out
 }
 
-/// Palette slots of the page's own colours, by role.
+/// Palette slots of the page's own colors, by role.
 pub const BACKGROUND: usize = 0;
 pub const TEXT: usize = 1;
 pub const DIM: usize = 2;
@@ -329,16 +329,16 @@ pub const TRACK: usize = 3;
 pub const FILL: usize = 4;
 pub const MUTED: usize = 5;
 pub const DIVIDER: usize = 6;
-/// The page's colours.
+/// The page's colors.
 pub const ROLES: usize = 7;
-/// Shades between the background and each text colour, the two ends left out.
+/// Shades between the background and each text color, the two ends left out.
 pub const SHADES: usize = 14;
-/// The colours whose edges are smoothed over the background.
+/// The colors whose edges are smoothed over the background.
 const SMOOTHED: [usize; 4] = [TEXT, DIM, FILL, MUTED];
-/// The first slot a picture's colours take.
+/// The first slot a picture's colors take.
 pub const PICTURE_SLOTS_FROM: usize = ROLES + SMOOTHED.len() * SHADES;
 
-/// Today's colours, by role.
+/// Today's colors, by role.
 pub const DEFAULT_COLORS: [(u8, u8, u8); ROLES] = [
     (16, 18, 22),
     (240, 242, 245),
@@ -364,7 +364,7 @@ pub struct Theme {
     pub palette: [u16; PALETTE_COLORS],
     /// The RGB each palette slot shows.
     shown: Vec<(u8, u8, u8)>,
-    /// Nearest palette slot per RGB565 colour, filled as colours come up.
+    /// Nearest palette slot per RGB565 color, filled as colors come up.
     nearest: Mutex<Vec<u16>>,
 }
 
@@ -518,7 +518,7 @@ impl Theme {
         &self.look
     }
 
-    /// The palette slot that shows `color` best: the page's own colours
+    /// The palette slot that shows `color` best: the page's own colors
     /// exactly, anything else the nearest slot.
     pub fn index_of(&self, color: (u8, u8, u8)) -> u8 {
         let key = usize::from(display::rgb565(color.0, color.1, color.2));
@@ -549,7 +549,7 @@ fn distance(a: (u8, u8, u8), b: (u8, u8, u8)) -> u32 {
     2 * d(a.0, b.0) + 4 * d(a.1, b.1) + 3 * d(a.2, b.2)
 }
 
-/// A picture laid over a solid colour, so it has no transparent part left.
+/// A picture laid over a solid color, so it has no transparent part left.
 fn flatten(mut picture: Picture, under: (u8, u8, u8)) -> Picture {
     for pixel in picture.rgba.chunks_exact_mut(4) {
         let (red, green, blue) = mix(under, (pixel[0], pixel[1], pixel[2]), pixel[3]);
@@ -571,7 +571,7 @@ fn opaque_samples(picture: &Picture) -> Vec<(u8, u8, u8)> {
         .collect()
 }
 
-/// At most `count` colours standing for `samples`: the box of colours with
+/// At most `count` colors standing for `samples`: the box of colors with
 /// the widest spread is cut at its median along that channel until there
 /// are `count` boxes, and each box gives its mean (Heckbert's median cut).
 pub fn median_cut(samples: &mut [(u8, u8, u8)], count: usize) -> Vec<(u8, u8, u8)> {

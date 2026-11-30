@@ -9,7 +9,7 @@
  *
  * The row that has been asked once and is still arriving is the only one that
  * gets any emphasis. It is also the only one this screen can do anything more
- * about - a list that ignored an unsubscribe is not going to honour a second
+ * about - a list that ignored an unsubscribe is not going to honor a second
  * one, so what it offers there is the block, which does not depend on the
  * sender's cooperation.
  */
@@ -144,7 +144,7 @@ function Row({
     subscription: MailSubscriptionView;
     /** The mailbox this sender writes to, or "" where there is only one. */
     mailbox: string;
-    /** That mailbox's own colour, the same one the rail and every merged list
+    /** That mailbox's own color, the same one the rail and every merged list
      *  draw it with. */
     colour: string;
     format: ReturnType<typeof useDisplayFormat>;

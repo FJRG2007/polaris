@@ -159,7 +159,7 @@ describe("Registered games", () => {
         expect(saved.mock.calls[0]?.[0].customGames).toEqual([]);
     });
 
-    it("greys every game out while sharing is off", () => {
+    it("grays every game out while sharing is off", () => {
         draw({ share: false });
         expect(screen.queryByText("No game detected")).toBeNull();
         expect(

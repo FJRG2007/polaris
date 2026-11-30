@@ -2,7 +2,7 @@
  * The browsing actions are counted, and an edited connection drops its sessions.
  *
  * Every browsing call reaches somebody's database, so past a generous budget a
- * minute they are refused before anything is dialled; and a save, a removal or
+ * minute they are refused before anything is dialed; and a save, a removal or
  * a newly trusted key closes the sessions held for that connection, so the next
  * call is answered by what it is now.
  */

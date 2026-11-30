@@ -6,7 +6,7 @@
 
 ## Seen
 
-On the sign-in screen the QR beside the password form stayed a grey skeleton,
+On the sign-in screen the QR beside the password form stayed a gray skeleton,
 or showed a code that later went away and was not replaced.
 
 ## Cause

@@ -3,7 +3,7 @@
 /**
  * The enchantments dialog on a stack a player holds: it opens on what the stack
  * has, saves only a set that differs and that the action would accept, and
- * shows a mod's enchantment by its id so it can still be levelled or removed.
+ * shows a mod's enchantment by its id so it can still be leveled or removed.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";

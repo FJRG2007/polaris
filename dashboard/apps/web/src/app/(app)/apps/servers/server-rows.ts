@@ -63,7 +63,7 @@ export async function listServerRows(userId: string): Promise<ServerRow[]> {
         ...hosts
             .filter((host) => host.id !== localHost?.id)
             .map((host) => {
-                // The column is free-form TEXT: an unrecognised value reads as unset
+                // The column is free-form TEXT: an unrecognized value reads as unset
                 // rather than taking the page down on a missing copy entry.
                 const environment = serverEnvironmentSchema.catch("unknown").parse(host.environment);
                 return {

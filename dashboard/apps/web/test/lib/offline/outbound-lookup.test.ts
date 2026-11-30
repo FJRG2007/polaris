@@ -1,7 +1,7 @@
 /**
  * Name lookups with the internet gone. The resolver below never answers an
  * outside name until told to - the hanging `getaddrinfo` of a dead line - and the
- * local names a dashboard calls itself and its neighbours by must still be
+ * local names a dashboard calls itself and its neighbors by must still be
  * answered at once, while outside ones fail fast once the first has failed.
  */
 
@@ -107,7 +107,7 @@ describe("createOutboundLookup", () => {
         expect(resolver.pending).toHaveLength(8);
     });
 
-    it("honours a numeric family the way dns.lookup does", async () => {
+    it("honors a numeric family the way dns.lookup does", async () => {
         const { lookup } = setup();
         expect(await ask(lookup, "localhost", 6)).toMatchObject({ address: "::1", family: 6 });
     });

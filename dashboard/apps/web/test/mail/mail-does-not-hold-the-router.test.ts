@@ -48,7 +48,7 @@ function actionBody(source: string, name: string): string {
 /**
  * The actions that only move mail.
  *
- * Filing, reading, labelling, snoozing, and throwing a draft away. Each changes
+ * Filing, reading, labeling, snoozing, and throwing a draft away. Each changes
  * rows and counts and nothing the server renders, so none of them may revalidate
  * Mail's layout. Sending is not here because it is no longer an action at all -
  * see `sending-does-not-hold-the-router`.
@@ -67,7 +67,7 @@ const MOVES_MAIL = [
 /**
  * The actions that change the shape of a mailbox.
  *
- * A mailbox connected or removed, a folder made, renamed or coloured, a label
+ * A mailbox connected or removed, a folder made, renamed or colored, a label
  * written, a rule added, a sync. These DO redraw the frame: the rail's endpoint
  * carries the mailboxes, the folders and the counts, and nothing else the layout
  * resolves - the labels and the sending identities come back only with the
@@ -159,7 +159,7 @@ describe("the one way mail that moved is drawn again", () => {
     });
 
     it("is what the screens that move mail actually call", async () => {
-        // A conversation filed from inside it, pinned, labelled or marked read,
+        // A conversation filed from inside it, pinned, labeled or marked read,
         // and a message sent or brought back. None of those may reach the router.
         for (const file of ["thread-view.tsx", "composer.tsx"]) {
             const source = await readFile(`${MAIL}${file}`, "utf8");

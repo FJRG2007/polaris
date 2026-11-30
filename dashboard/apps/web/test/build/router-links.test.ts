@@ -41,7 +41,7 @@ function apiLinks(source: string): string[] {
 }
 
 describe("router links", () => {
-    it("recognises the mistake it is looking for", () => {
+    it("recognizes the mistake it is looking for", () => {
         const source = 'import Link from "next/link";\n<Link\n    href={`/api/files/${id}`}\n    download\n>';
         expect(apiLinks(source)).toEqual(["/api/files/${id}"]);
         expect(apiLinks('import Link from "next/link";\n<Link href="/apps">')).toEqual([]);

@@ -100,7 +100,7 @@ export class S3Driver implements StorageDriver {
         });
     }
 
-    /** Absolute URL for a key, honouring virtual-host vs path addressing. */
+    /** Absolute URL for a key, honoring virtual-host vs path addressing. */
     private url(key: string, query?: Record<string, string | undefined>): string {
         const encodedKey = key.split("/").map(encodeURIComponent).join("/");
         const base = this.pathStyle

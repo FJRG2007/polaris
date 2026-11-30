@@ -153,7 +153,7 @@ const DRIFT_MS = (5 + 17) * 1000;
 
 /** Whether this device has drifted this season today, kept per device. A
  *  browser that will not store it drifts on every load, which is the old
- *  behaviour and harmless. */
+ *  behavior and harmless. */
 function driftedToday(season: core.Season): boolean {
     const key = `polaris.seasonDrift.${season}`;
     const today = new Date().toDateString();

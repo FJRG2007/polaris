@@ -3,18 +3,18 @@
 /**
  * What the server's mods add, as the panel holds it.
  *
- * The vanilla catalogue is a static file and is the same on every server; this is
+ * The vanilla catalog is a static file and is the same on every server; this is
  * the other half, and it is per server - it depends on which mods are on that
  * one's list. So it is fetched from the server's own route, once per server for
  * a few minutes at a time, and appended to the grid when it arrives rather than
  * waited for: the picker draws its 1396 vanilla pictures immediately either way.
  *
- * The pictures are kept in a map beside the catalogue because two different
+ * The pictures are kept in a map beside the catalog because two different
  * screens draw them and only one of them knows which server it is looking at. The
- * picker asks for the catalogue; the inventory grid just has item ids in its slots
+ * picker asks for the catalog; the inventory grid just has item ids in its slots
  * and needs a picture for each. Rather than thread the install through every slot,
  * the map is shared and the icons subscribe to it, so a bag full of SecurityCraft
- * fills in as soon as the catalogue lands.
+ * fills in as soon as the catalog lands.
  *
  * Keyed by item id alone. Two servers running different builds of the same mod
  * would share an entry, which is the same picture drawn from a different build -
@@ -177,7 +177,7 @@ async function fetchModItems(installedAppId: string, t: ModItemsText): Promise<M
  * Which says the modded items are there at all, and that is the point of it: they
  * are ranked behind the vanilla ones, so an operator who types nothing sees the
  * same 120 vanilla tiles they saw before and concludes their mods are still
- * missing. Naming the mod to type is what turns the catalogue into something
+ * missing. Naming the mod to type is what turns the catalog into something
  * findable rather than something that has to be guessed at.
  *
  * Nothing at all on a server with no mods, which is where this started.
@@ -215,7 +215,7 @@ export function forgetModItems(): void {
 }
 
 /**
- * The picture for a modded item, once its server's catalogue has been read.
+ * The picture for a modded item, once its server's catalog has been read.
  *
  * `tag` is the item's data as SNBT, when the caller has it: an item whose kinds
  * are told apart by a tag (a TaCZ gun's `GunId`) is drawn as the kind it is, and

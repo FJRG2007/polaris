@@ -7,7 +7,7 @@
  * answers met, not met or impossible with a short reason. It cannot approve
  * anything and is never asked to.
  *
- * A judgement is saved only over the goal it judged (`goal-store.ts`), so a
+ * A judgment is saved only over the goal it judged (`goal-store.ts`), so a
  * goal cleared or replaced while its turn ran is never brought back.
  *
  * Server-only.
@@ -79,7 +79,7 @@ const judgementSchema = z.object({
     reason: z.string().trim().min(1)
 });
 
-/** The judge's reply as a judgement, or null when it is not one. */
+/** The judge's reply as a judgment, or null when it is not one. */
 export function parseJudgement(raw: string): GoalJudgement {
     const found = /\{[\s\S]*\}/.exec(raw);
     if (!found) return null;
@@ -226,7 +226,7 @@ export interface GoalCheck {
 
 /**
  * Judges the goal when the answer's turn finishes, inside the same stream:
- * the judgement goes into the answer as a part, just before its finish, so
+ * the judgment goes into the answer as a part, just before its finish, so
  * the screen knows whether to send the next turn and the stored answer keeps
  * the verdict. A turn waiting on an approval, stopped, or failed is passed
  * through untouched and judged after the turn that finishes it.

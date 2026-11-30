@@ -32,7 +32,7 @@ export function sheetCellKey(sheetId: string, row: number, column: number): stri
 }
 
 /** Read one back. Null for anything that is not one, which is a row somebody
- *  hand-edited or a document from a build that spelt it differently. */
+ *  hand-edited or a document from a build that spelled it differently. */
 export function readSheetCellKey(
     key: string
 ): { sheetId: string; row: number; column: number } | null {

@@ -227,7 +227,7 @@ function WorkRow({ item }: { item: CodeItem }) {
     );
 }
 
-/** The state, before the title is read. Four shapes and four colours, which is
+/** The state, before the title is read. Four shapes and four colors, which is
  *  what GitHub itself settled on and what everybody who reads these already
  *  knows. */
 export function StateIcon({ state, kind }: { state: CodeItem["state"]; kind: CodeKind }) {

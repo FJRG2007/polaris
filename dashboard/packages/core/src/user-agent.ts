@@ -8,7 +8,7 @@
  *
  * Both inputs are the caller's to write, so this is a label and never an input
  * to a decision. The reading is coarse for the same reason: a claim is worth
- * repeating at the resolution somebody can recognise their own device by, and no
+ * repeating at the resolution somebody can recognize their own device by, and no
  * finer.
  *
  * The user-agent on its own cannot name a Chromium browser that rebadges Chrome.
@@ -35,7 +35,7 @@ export interface ClientReading {
     browserVersion: string | null;
     os: string;
     /** The operating system's version, where the claim carries one. Null on
-     *  Linux, which names no version, and on anything unrecognised. */
+     *  Linux, which names no version, and on anything unrecognized. */
     osVersion: string | null;
     /** "Brave on Windows" - the single string a table cell or a card shows. */
     label: string;

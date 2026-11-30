@@ -3,7 +3,7 @@
  *
  * The screen never sees the key: it is told whether the deck is connected,
  * to which Polaris and as whom, how a connect it started is going, and the
- * catalogue entries the action it belongs to can be set to.
+ * catalog entries the action it belongs to can be set to.
  */
 
 import { z } from "zod";

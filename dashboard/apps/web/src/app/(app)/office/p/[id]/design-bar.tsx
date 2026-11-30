@@ -77,7 +77,7 @@ export function DesignBar({
     background: string;
     /** Whether the slide has one of its own rather than the theme's. */
     ownBackground: boolean;
-    /** A colour for this slide, or `null` for the theme's. */
+    /** A color for this slide, or `null` for the theme's. */
     onBackground: (color: string | null) => void;
     /** This slide's background made the theme's, so every slide has it. */
     onBackgroundEverywhere: () => void;

@@ -3,7 +3,7 @@
 /**
  * Picking the provider a key belongs to.
  *
- * The catalogue runs to thousands of providers, so the browser is never handed
+ * The catalog runs to thousands of providers, so the browser is never handed
  * it: the shared async select reads it a page at a time from the server as the
  * menu opens, narrows it there as somebody types (debounced, an older search
  * aborted), and reads the next page as the list is scrolled towards its end,

@@ -46,7 +46,7 @@ one shop are one hunt rather than a hundred.
 
 A follow-up review pass added a deadline to both: a caller waiting behind a
 full gate or an in-flight resolution now gives up after a bound instead of
-waiting forever, and a wait that every caller has abandoned is cancelled
+waiting forever, and a wait that every caller has abandoned is canceled
 rather than left to run for nobody - the gate takes the task out of its queue,
 and a shared lookup with no callers left has its own lookup aborted.
 

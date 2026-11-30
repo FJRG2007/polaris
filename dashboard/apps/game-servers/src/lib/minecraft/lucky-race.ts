@@ -72,7 +72,7 @@ export const COURSE = {
     floor: 64,
     /** The lobby floor's height. */
     lobby: 100,
-    /** Each lane's centre line. Twelve apart, so a trap's lava in one lane
+    /** Each lane's center line. Twelve apart, so a trap's lava in one lane
      *  never reaches the next. */
     lanes: [-18, -6, 6, 18] as const,
     /** The lanes' back wall. */

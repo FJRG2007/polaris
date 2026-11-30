@@ -13,7 +13,7 @@ captures are still missing.
   id to its slugs, in display order. The first slug is the card preview; all of
   them are the page's gallery.
 - An app with no entry shows a placeholder drawn from its icon, name and
-  summary on its own colour. It is never a mocked-up screen, and an app without
+  summary on its own color. It is never a mocked-up screen, and an app without
   a capture is never in the Featured row.
 - `test/apps/app-screenshots.test.ts` fails if a mapped file is missing from
   `public/marketplace` in any theme or language.

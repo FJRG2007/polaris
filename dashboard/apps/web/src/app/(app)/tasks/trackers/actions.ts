@@ -116,7 +116,7 @@ export async function saveTrackerAction(input: unknown): Promise<{ error?: strin
     }
 
     const config = { ...value.config };
-    // The one field that becomes an address this server calls. Normalised to the
+    // The one field that becomes an address this server calls. Normalized to the
     // single form everything below stores and reads, then checked: a site is a
     // hostname, and anything else is a way to point Polaris at its own network.
     if (value.provider === "jira") {

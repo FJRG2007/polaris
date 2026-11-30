@@ -1,11 +1,11 @@
 # Hercules Stream 100: parity with Stream Control
 
-What Hercules Stream Control 2.05 lets a person customise on the Stream 100,
+What Hercules Stream Control 2.05 lets a person customize on the Stream 100,
 and where Polaris stands on each. Sources: the official user manual
 (`Hercules-Stream-100_user_manual.pdf`, ts.hercules.com: "Controlling tracks",
 "Controlling actions", "Customization", "Graphic settings", "Custom icon"),
 Hercules' Stream Control page ("customize styles, colors and icons"), the
-Stream Control release notes (VU meter colour fix in 1.3.2), and the settings
+Stream Control release notes (VU meter color fix in 1.3.2), and the settings
 file read from an installed copy (`hercules-stream100.md`, "The official
 software").
 
@@ -17,14 +17,14 @@ Status: **have** (before this change), **added** (this change), **not yet**
 | Stream Control | Polaris | Status |
 | --- | --- | --- |
 | Background picture, 480 x 272 (Graphic settings) | `backgroundImage`, cut to 480 x 272 on the page, cover or contain (`backgroundFit`) | added |
-| Background colour | `backgroundColor` (Stream Control has none: its background is a picture) | added |
-| Text colour | `textColor` | added |
-| VU meter colour | `accentColor`, for every knob's volume bar | added (one colour for all knobs, not one per knob) |
+| Background color | `backgroundColor` (Stream Control has none: its background is a picture) | added |
+| Text color | `textColor` | added |
+| VU meter color | `accentColor`, for every knob's volume bar | added (one color for all knobs, not one per knob) |
 | VU meter solid or gradient levels | `barFill`: solid or a gradient, beside `meterStyle` picked from previews | have (0.1.28) |
 | Change the appearance of the VU meters and the action area | `labelSize` (knob name size) | have |
 | Track icon from a library or a custom 32 x 32 picture | `knob1Image`..`knob4Image`, cut square on the page, drawn at 40 x 40, contain or cover (`knobImageFit`) | added (custom image, or one of the page's icon gallery: search, categories, a color, drawn at the device's size; set from the selected knob on the drawing of the device) |
 | ON / OFF status icon (OFF shown while muted) | `knob1OffImage`..`knob4OffImage`: a picture of its own while the knob is muted | have (0.1.28) |
-| Inactive source greyed | a dash when nothing it follows plays | have |
+| Inactive source grayed | a dash when nothing it follows plays | have |
 | Track name, up to 10 characters | `knob1Name`..`knob4Name` (`text` setting kind), else the name of what it follows | have (0.1.28) |
 | Action icon and name on the screen above each button | the action zone: each lit button's action name under its knob, on the device and on the page's drawing (call actions named by the plugin, custom and launcher actions by the app in `polaris.state` `actions`) | added (0.1.26, name only; no action icon yet) |
 | Volume shown for 1.5 s while turning | the volume is always shown | have |
@@ -48,7 +48,7 @@ Status: **have** (before this change), **added** (this change), **not yet**
 | OBS / Streamlabs scenes, filters, record, stream, sound | record, live, scene next/previous and source mute through obs-websocket 5 or Streamlabs Desktop | have (0.1.28; filters not yet) |
 | Discord mute and deafen | Polaris call mic and deafen | have (Polaris' own calls) |
 | Button LEDs: off / on / flashing by state | driven by the plugin from the action's state | have |
-| LED colour | - | not possible: the Stream 100's button LEDs have one colour |
+| LED color | - | not possible: the Stream 100's button LEDs have one color |
 | Profiles | profiles that switch by call, meeting, game, app in front, or by hand | have (meeting and app in front on Windows) |
 | Export / import a profile | Export and Import on the profiles card: one profile to a `.polaris-profile.json` file and back as a new one; its custom actions arrive turned off | added (Polaris for desktop 0.1.148) |
 | Profiles in the account | profiles besides Default kept on the Polaris account, the same on every computer; a profile changed on two computers keeps both versions | added (Polaris for desktop 0.1.148; Stream Control has no account sync) |

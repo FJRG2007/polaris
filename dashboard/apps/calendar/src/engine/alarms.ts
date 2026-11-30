@@ -6,7 +6,7 @@
  * END); an all-day occurrence starts at midnight in the reader's zone, so "on
  * the day at 9:00" is +540 minutes from the start. An absolute trigger fires
  * once, whatever the recurrence. An override's own alarms replace the series'
- * for its occurrence, and a cancelled occurrence has none.
+ * for its occurrence, and a canceled occurrence has none.
  */
 
 import type { RuleTranslator } from "./rule";

@@ -22,8 +22,8 @@ function manifest(settings: unknown[]): unknown {
     };
 }
 
-describe("colour and picture settings", () => {
-    it("keep a colour or a picture that fits and fall back to the plugin's own for anything else", () => {
+describe("color and picture settings", () => {
+    it("keep a color or a picture that fits and fall back to the plugin's own for anything else", () => {
         expect(plugins.readPluginSettingValues(SETTINGS, { backgroundColor: "#AABBCC", backgroundImage: PNG })).toEqual({ backgroundColor: "#AABBCC", backgroundImage: PNG });
         expect(plugins.readPluginSettingValues(SETTINGS, { backgroundColor: "red", backgroundImage: "https://example.test/a.png" })).toEqual({ backgroundColor: "", backgroundImage: "" });
         expect(plugins.readPluginSettingValues(SETTINGS, { backgroundImage: "data:image/svg+xml;base64,PHN2Zz4=" }).backgroundImage).toBe("");

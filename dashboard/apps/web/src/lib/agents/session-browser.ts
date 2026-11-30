@@ -1,7 +1,7 @@
 /**
  * The dashboard's side of the worker browser: watching it and steering it, by
- * dialling the container's listener (session-browser-mcp.ts) the way a
- * preview is dialled. The caller has already checked that the reader owns the
+ * dialing the container's listener (session-browser-mcp.ts) the way a
+ * preview is dialed. The caller has already checked that the reader owns the
  * session; this adds the key the container answers to, which never leaves the
  * server.
  *

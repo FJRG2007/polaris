@@ -5,8 +5,8 @@
  * the two lines under it.
  *
  * The MOTD is the reason this is a screen rather than a text field. It carries
- * formatting codes whose effects are not visible in the source - a colour silently
- * clears bold, formatting runs across the line break, and centring depends on the
+ * formatting codes whose effects are not visible in the source - a color silently
+ * clears bold, formatting runs across the line break, and centering depends on the
  * pixel width of a font nobody has in their head. Without a preview the only way to
  * see what you wrote is to save, restart the server and go and look at it, so the
  * preview is the point and it renders on every keystroke.
@@ -277,7 +277,7 @@ function MotdCard({
  *
  * Deliberately styled like the game rather than like the dashboard: the whole
  * question being answered is "what will this look like there", and a preview in the
- * dashboard's own type and colours would answer a different one.
+ * dashboard's own type and colors would answer a different one.
  */
 function MotdPreview({ name, lines }: { name: string; lines: mc.MotdSpan[][] }) {
     const t = useGameText("minecraft");
@@ -449,7 +449,7 @@ function scaleToIcon(file: File): Promise<string> {
                 return;
             }
             // Cover rather than stretch: a wide banner squashed into a square reads
-            // as a broken upload, where a centre crop reads as the icon they picked.
+            // as a broken upload, where a center crop reads as the icon they picked.
             const side = Math.min(image.width, image.height);
             context.drawImage(
                 image,

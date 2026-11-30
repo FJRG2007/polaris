@@ -56,7 +56,7 @@ export function ClimateControls({
     canControl: boolean;
     busy: DeviceAction | null;
     onAct: (action: DeviceAction, command?: ClimateCommand) => void;
-    /** The panel's version: labelled, with the extras. The row keeps to what is
+    /** The panel's version: labeled, with the extras. The row keeps to what is
      *  reached for every day. */
     detailed?: boolean;
     className?: string;

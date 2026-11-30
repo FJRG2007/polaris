@@ -320,7 +320,7 @@ describe("key log route", () => {
         state.reach.set(CHANNEL, new Set([ALICE, BOB]));
         const inside = (await (await handleKeyLog(request({ op: "proofs", channelId: CHANNEL, userIds: [BOB, CAROL] }))).json()) as { entries: { userId: string }[] };
         expect(inside.entries.map((e) => e.userId)).toEqual([BOB]);
-        // Organisation recovery is gone: no custodian is vouched for anybody (VULN-0056).
+        // Organization recovery is gone: no custodian is vouched for anybody (VULN-0056).
         const recovery = (await (await handleKeyLog(request({ op: "proofs", recovery: true, userIds: [BOB, CAROL] }))).json()) as { entries: unknown[] };
         expect(recovery.entries).toEqual([]);
     });

@@ -812,7 +812,7 @@ describe("connector tools", () => {
     it("sends a connector's tools once discovery loads them, and names the service in the prompt", async () => {
         state.connectors = [STRIPE];
         const [first] = await offeredBy(body());
-        // Discovery, not the catalogue: a person with hundreds of connector
+        // Discovery, not the catalog: a person with hundreds of connector
         // tools is not sent every schema on every request.
         expect(first).toContain("find_tools");
         expect(first).not.toContain(NAME);
@@ -990,7 +990,7 @@ describe("Polar on the web", () => {
         expect(names).toContain("delete_task");
     });
 
-    it("sends Polaris's discovery, not its catalogue, until a tool is loaded", async () => {
+    it("sends Polaris's discovery, not its catalog, until a tool is loaded", async () => {
         const names = await offered(body());
         expect(names).toContain("find_tools");
         expect(names).not.toContain("read_tasks");

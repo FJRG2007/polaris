@@ -28,13 +28,13 @@ import type { TaskRow } from "@/lib/tasks/facts";
 import { McpRefusal, type McpCaller, type McpTool, type McpToolResult } from "../protocol";
 import { defineMcpSearch, preferMatches } from "../search";
 
-/** The actor shape the task layer authorises against, built from the key. */
+/** The actor shape the task layer authorizes against, built from the key. */
 async function actorFor(caller: McpCaller): Promise<access.TaskActor> {
     return { id: caller.userId, isAdmin: caller.isAdmin };
 }
 
 /** A task row, flattened to what a model needs to reason about it and nothing
- *  else. Ids are kept because the next tool call needs them; orders, colours and
+ *  else. Ids are kept because the next tool call needs them; orders, colors and
  *  tracked seconds are dropped because no decision turns on them. */
 function summarize(row: TaskRow): Record<string, unknown> {
     return {
@@ -201,7 +201,7 @@ async function wallInstant(userId: string, value: string): Promise<{ at: Date; t
         throw new McpRefusal(`There is no day ${value.slice(0, 10)}.`);
     const timed = parts[4] !== undefined;
     // Loaded when a date is read: the preferences reach the session layer, which
-    // the rest of the catalogue has no need of.
+    // the rest of the catalog has no need of.
     const { resolveDisplayPreferencesFor } = await import("@/lib/display-prefs-service");
     const { timeZone } = await resolveDisplayPreferencesFor(userId);
     const at = core.zonedInstant(

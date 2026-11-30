@@ -26,7 +26,7 @@ export default async function AdminSecurityPage() {
     const t = await getTranslations("admin");
 
     return (
-        // Narrow page, as Uploads: the column is centred in the content area,
+        // Narrow page, as Uploads: the column is centered in the content area,
         // header included, rather than left against the rail.
         <div className="mx-auto flex w-full max-w-2xl flex-col">
             <PageHeader title={t("security.title")} description={t("security.description")} />

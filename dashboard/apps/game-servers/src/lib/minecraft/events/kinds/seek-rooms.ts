@@ -1520,7 +1520,7 @@ const TOYS: Template = {
 /** The seasons' rooms: a house draws them only in their season. */
 export const SEASONAL: readonly Template[] = [PARLOUR, WITCH, PUMPKINS, PRESENTS, CABIN, TOYS];
 
-/** The season's colours, for its banners. */
+/** The season's colors, for its banners. */
 const COLOURS: Readonly<Record<Decoration, readonly [string, string]>> = {
     halloween: ["orange", "purple"],
     winter: ["red", "green"]
@@ -1533,7 +1533,7 @@ const WEB_REACH = 5;
 /**
  * A touch of the season for the house's own rooms, while it lasts
  * (`seek-manor.drawManor`): in each corner, out of everybody's way, webs or
- * greenery up under the ceiling, a banner in the season's colours, and a
+ * greenery up under the ceiling, a banner in the season's colors, and a
  * pumpkin lantern or a present on the floor. Only into what the room left
  * free - never a doorway, a nook, a hiding place or what stands over one -
  * and nothing that burns in a room with a fire.

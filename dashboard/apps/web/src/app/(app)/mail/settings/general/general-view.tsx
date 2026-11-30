@@ -5,7 +5,7 @@
  *
  * Written as questions somebody can answer without knowing what the setting is
  * called: not "auto-advance", but what should happen after you file one. Each is
- * a real behaviour that existed before this screen did, with the old constant as
+ * a real behavior that existed before this screen did, with the old constant as
  * its default - so nothing changes for anybody who never opens this.
  *
  * The reading layout sits here too, and says out loud that it is remembered for

@@ -2,7 +2,7 @@
 
 /**
  * What can be written into a formatted field, on the screen that has one:
- * every value Polaris fills in, what it shows, and the colour codes.
+ * every value Polaris fills in, what it shows, and the color codes.
  *
  * Drawn from the same list the field completes from and the server fills in
  * (`text-vars`), so it can never offer a value that is refused, nor leave out one

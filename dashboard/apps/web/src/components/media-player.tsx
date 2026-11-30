@@ -8,7 +8,7 @@
  * affordances in every browser - Safari's have no speed control, Firefox's put
  * the fullscreen button somewhere else - so a product that uses them looks
  * borrowed and behaves differently depending on where it is opened. This is one
- * set of controls, in Polaris' own colour, everywhere: a clip in a conversation,
+ * set of controls, in Polaris' own color, everywhere: a clip in a conversation,
  * a recording in Drive, a camera's footage, and the preview of something that
  * has not been sent yet.
  *

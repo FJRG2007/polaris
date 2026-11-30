@@ -48,7 +48,7 @@ describe("parseUsageAnswer", () => {
 });
 
 describe("cliPriceSlugs", () => {
-    it("names the catalogue slugs a CLI's model may be under", () => {
+    it("names the catalog slugs a CLI's model may be under", () => {
         expect(cliPriceSlugs("openai", "gpt-5")).toEqual(["openai/gpt-5"]);
         expect(cliPriceSlugs("openrouter", "anthropic/claude-sonnet-4.5")).toEqual([
             "anthropic/claude-sonnet-4.5",
@@ -65,7 +65,7 @@ describe("cliPriceSlugs", () => {
 });
 
 describe("usageTotals", () => {
-    it("takes a reported cost as it is and prices the rest from the catalogue", async () => {
+    it("takes a reported cost as it is and prices the rest from the catalog", async () => {
         const totals = await usageTotals(
             [
                 row({ f: 1, c: 0.5, i: 100, o: 10 }),

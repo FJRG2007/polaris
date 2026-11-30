@@ -92,7 +92,7 @@ export function parseMatterPath(path: string | null | undefined): {
 }
 
 /**
- * The relay's source for a Matter camera: go2rtc's own WebRTC signalling
+ * The relay's source for a Matter camera: go2rtc's own WebRTC signaling
  * format (`webrtc:ws://...`, internal/webrtc/client.go), which carries the
  * camera's speaker as well as its picture. The token is the bridge's password;
  * the source lives only in the relay's configuration, never on a screen.

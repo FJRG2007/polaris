@@ -3,11 +3,11 @@
  *
  * Every answer records the provider's own token counts (the AI SDK's
  * `totalUsage`, summed over every step of the turn) in `PolarUsage`. The cost
- * is worked out from the model catalogue's prices, which `model-catalog.ts`
+ * is worked out from the model catalog's prices, which `model-catalog.ts`
  * downloads from https://models.dev/api.json - an index that copies each
  * provider's published per-million-token prices (input and output, USD). A
  * model the index carries no price for gets no cost at all: tokens only, never
- * a guess. Cached-input and reasoning discounts are not modelled, so the cost
+ * a guess. Cached-input and reasoning discounts are not modeled, so the cost
  * is an estimate and the screen says so.
  *
  * The ceilings are the administrator's existing agent usage rules
@@ -40,7 +40,7 @@ export interface AnswerUsage {
     /** What the turn's last step read and wrote: the conversation as the
      *  next turn will send it, for the context bar. */
     contextTokens?: number;
-    /** Estimated from the catalogue's prices; null when it has none. */
+    /** Estimated from the catalog's prices; null when it has none. */
     costUsd: number | null;
 }
 

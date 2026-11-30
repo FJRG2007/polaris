@@ -23,7 +23,7 @@ const APP = "018f2b7a-0000-7000-8000-0000000000d1";
 
 const calls: string[] = [];
 
-/** The applications table, as much of it as this behaviour depends on: which
+/** The applications table, as much of it as this behavior depends on: which
  *  server a service is on, and whether it is currently running there. Both change
  *  as the move progresses, and the teardown that follows reads them again - a mock
  *  that answered every query the same way would hide that. */

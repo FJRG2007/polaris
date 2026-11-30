@@ -340,7 +340,7 @@ export async function clearWorkKept(sessionId: string): Promise<void> {
     }
 }
 
-/** A background run finished. A cancelled one is not news: somebody pressed it. */
+/** A background run finished. A canceled one is not news: somebody pressed it. */
 export async function noticeRunFinished(
     runId: string,
     state: "succeeded" | "failed"

@@ -55,8 +55,8 @@ in [CITATION.cff](CITATION.cff).
 - **Agent Orchestrator** (github.com/OrchestratorInc/agent-orchestrator),
   Apache License 2.0. The coding-agent logos under
   `dashboard/apps/web/public/logos/agents/` are copied from its
-  `frontend/src/renderer/assets/agents/`, and the agent catalogue entries listed
-  in [docs/agent-catalogue.md](docs/agent-catalogue.md) were written from its
+  `frontend/src/renderer/assets/agents/`, and the agent catalog entries listed
+  in [docs/agent-catalog.md](docs/agent-catalog.md) were written from its
   adapter source. The session hook files and hook activity mapping
   (`dashboard/packages/core/src/agent-hook-files.ts`,
   `dashboard/apps/web/src/lib/agents/hook-activity.ts`) are ported from its

@@ -3,7 +3,7 @@
 /**
  * The answer cards as drawn: a translation names both languages in the
  * reader's locale, copies the translation and reads it aloud only where the
- * browser can; the weather shows now and the days ahead with labelled
+ * browser can; the weather shows now and the days ahead with labeled
  * conditions; the time card shows each place against the first and keeps
  * ticking when it shows "now"; a conversion shows its result, input and how.
  */

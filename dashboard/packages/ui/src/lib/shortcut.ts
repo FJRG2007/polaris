@@ -88,7 +88,7 @@ export function formatShortcut(
     const modifierNames = apple ? APPLE_KEYS : PC_KEYS;
     const keyNames = apple ? APPLE_NAMES : { ...PC_NAMES, ...localNames };
 
-    // Modifiers are taken off the front while they are recognised, and whatever
+    // Modifiers are taken off the front while they are recognized, and whatever
     // is left is the key - rejoined, so `Mod++` and `Mod+-` survive without the
     // separator eating the thing being pressed.
     const tokens = spec.split("+");

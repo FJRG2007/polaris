@@ -10,7 +10,7 @@
  * Over the network or over a USB cable: the TV's own Wireless debugging can be
  * one a set switches straight back off, and a cable needs none of it.
  *
- * What it does not: PROMPT.md's closing also revokes USB debugging authorisations,
+ * What it does not: PROMPT.md's closing also revokes USB debugging authorizations,
  * checks the Wireless debugging port, reboots the set and checks again. Nobody
  * asked this window to restart their TV, so those stay with the tools in `tv/`,
  * as does debloating, which needs a person's choices per set.
@@ -851,7 +851,7 @@ export function registerTvInstall(fromTv: (event: IpcMainInvokeEvent) => boolean
         const run = search;
         publish({ phase: "searching", found: [] });
         const { found, heard } = await findTvs(run).catch(() => ({ found: [], heard: new Map<string, TvAnnouncement>() }));
-        // A cancelled search has already handed the controls back.
+        // A canceled search has already handed the controls back.
         if (run !== search) return state;
         busy = false;
         searcher = null;

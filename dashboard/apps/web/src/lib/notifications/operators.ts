@@ -16,7 +16,7 @@ import type { NotificationLevel, Permission } from "@polaris/core";
 export interface OperatorAlert {
     /** Who is told: the people allowed to act on it. */
     permission: Permission;
-    /** A catalogue event id. */
+    /** A catalog event id. */
     event: string;
     title: string;
     body: string;

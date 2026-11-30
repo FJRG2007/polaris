@@ -27,7 +27,7 @@
  * the machine's other applications the way a desktop client does - nothing in a
  * browser reaches them - so what this turns down is Polaris's own sound, which
  * is the half that matters when somebody is on speakers: the room coming back at
- * you while you speak is what an echo canceller spends its life fighting.
+ * you while you speak is what an echo canceler spends its life fighting.
  */
 
 import { Volume2 } from "lucide-react";

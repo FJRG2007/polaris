@@ -61,7 +61,7 @@ describe("the icons a page names", () => {
     it("leaves a vector mark behind a raster one", () => {
         // An SVG is the same drawing at any size, so it is worth having - but a
         // browser only allowed to treat it as a picture cannot be relied on to
-        // carry its colours, so it loses a tie.
+        // carry its colors, so it loses a tie.
         const found = iconLinks(
             `<head><link rel="icon" href="/logo.svg" type="image/svg+xml">
              <link rel="icon" href="/logo.png" sizes="128x128"></head>`,

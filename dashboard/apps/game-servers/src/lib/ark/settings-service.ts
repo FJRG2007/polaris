@@ -10,7 +10,7 @@
  *
  * Nothing here takes effect on a running world. ARK reads all of it at start, so
  * every write is followed by "at the next start" on the screen rather than by a
- * pretence that a slider moved something.
+ * pretense that a slider moved something.
  */
 
 import { gameMessage } from "../game-message";
@@ -54,7 +54,7 @@ export interface ArkRules {
      *  Only ever shown, never written. */
     readonly live: Readonly<Record<string, string>>;
     /** Why there is nothing to show, when there is nothing. A stopped server is
-     *  the usual answer, and it is not an error - the catalogue is Polaris' and
+     *  the usual answer, and it is not an error - the catalog is Polaris' and
      *  can be drawn either way. */
     readonly reason: string | null;
 }

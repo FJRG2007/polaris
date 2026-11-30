@@ -53,7 +53,7 @@ describe("InventoryGrid", () => {
         expect(markup).toContain(">64</span>");
     });
 
-    it("names the armour by what it is worn as", () => {
+    it("names the armor by what it is worn as", () => {
         const markup = renderToStaticMarkup(
             <InventoryGrid items={[{ slot: 103, id: "minecraft:diamond_helmet", count: 1 }]} />
         );

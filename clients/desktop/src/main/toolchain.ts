@@ -258,7 +258,7 @@ export async function prepareToolchain(downloads: readonly pins.ToolchainDownloa
 }
 
 /** Install one tool on its own (the local-model runtime), with the same
- *  checks, progress words and Try-again behaviour as a session's toolchain. */
+ *  checks, progress words and Try-again behavior as a session's toolchain. */
 export async function installTool(item: pins.ToolchainDownload, deps: ToolchainDeps): Promise<{ ok: true; } | { ok: false; code: ToolchainFailure; }> {
     if (toolReady(deps.root, deps.platform, item)) return { ok: true };
     try {

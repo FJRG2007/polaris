@@ -1,7 +1,7 @@
 /**
  * Experience a prize pays, spent first on the player's worn-down Mending gear.
  *
- * Somebody near the end of the game carries a Mending sword and armour, and a
+ * Somebody near the end of the game carries a Mending sword and armor, and a
  * prize of levels on the bar is of little use to them; what the experience
  * would have done for them is repair. So before a prize of levels goes on the
  * bar, the experience it is worth is counted in points - from the level they

@@ -108,7 +108,7 @@ describe("WebAssembly in Node", () => {
     });
 
     it("a module that does not load falls back", async () => {
-        // A fresh glue instance: the shared one is already initialised and would ignore the bytes.
+        // A fresh glue instance: the shared one is already initialized and would ignore the bytes.
         core.useWasm(() => core.loadWasmBinding(`${glueUrl}?broken`, new Uint8Array([0, 1, 2, 3])));
         core.setMode("probe", "rust");
         expect(await core.ready()).toBe("load-failed");

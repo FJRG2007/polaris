@@ -68,7 +68,7 @@ export function streamShape(
 
 /**
  * Where the stream is drawn in the viewer: its own shape, as large as fits the
- * frame (the dialog, or the whole screen) and centred in it.
+ * frame (the dialog, or the whole screen) and centered in it.
  *
  * The element is given the picture's shape rather than left to the browser,
  * and the picture fills it exactly (`object-fill`), because the browser's idea
@@ -82,7 +82,7 @@ export function streamBox(shape: number | null): { aspectRatio: string; width: s
 /**
  * The size, as a share of a box of shape `surface`, of a picture of shape
  * `picture` drawn to cover it: a wider picture is full height and overhangs on
- * the sides, a narrower one full width and overhangs above and below. Centred
+ * the sides, a narrower one full width and overhangs above and below. Centered
  * by the caller, which crops the overhang.
  */
 export function coverBox(

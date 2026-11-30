@@ -19,7 +19,7 @@ import { playerAccessAction } from "./installed/minecraft-actions";
 
 export interface GamesFirewallSectionProps {
     readonly installedAppId: string;
-    /** Which game it plays, or null for one no game in the catalogue claims. */
+    /** Which game it plays, or null for one no game in the catalog claims. */
     readonly game: string | null;
     /** Minecraft's player list, read on the server so it paints with the page. */
     readonly access: PlayerAccessView | null;

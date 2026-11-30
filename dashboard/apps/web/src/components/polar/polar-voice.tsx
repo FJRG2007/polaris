@@ -616,7 +616,7 @@ export function VoiceCall(props: VoiceCallProps) {
         }
     }, []);
 
-    /** Plays one sentence of audio, through an analyser when the page may. */
+    /** Plays one sentence of audio, through an analyzer when the page may. */
     const playAudio = useCallback((blob: Blob) => {
         const url = URL.createObjectURL(blob);
         const player = new Audio(url);

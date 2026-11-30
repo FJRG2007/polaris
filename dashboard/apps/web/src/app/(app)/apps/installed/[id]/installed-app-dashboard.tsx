@@ -105,7 +105,7 @@ export function InstalledAppDashboard({
     // read as a contradiction when the container had gone down underneath it.
     const [liveStatus, setLiveStatus] = useState<string | null>(null);
     // Said by the panel rather than read off the word, which is in the reader's
-    // language. "Not running" is still recognised from a panel built before the
+    // language. "Not running" is still recognized from a panel built before the
     // tone was passed.
     const [liveDanger, setLiveDanger] = useState(false);
     const reportStatus = useCallback((label: string | null, tone?: "danger") => {

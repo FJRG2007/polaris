@@ -240,7 +240,7 @@ describe("the classic phases", () => {
         expect(classic?.levelType).toBe(FLAT_LEVEL_TYPE);
     });
 
-    it("walks ten phases from plains to the End, each a level with a name, colour and length", () => {
+    it("walks ten phases from plains to the End, each a level with a name, color and length", () => {
         const file = levels(phases.phasesFile());
         expect([...file.keys()]).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
         expect(file.get("0")?.slice(0, 3)).toEqual(["'Level: 0 - Plains'", "GREEN", "100"]);

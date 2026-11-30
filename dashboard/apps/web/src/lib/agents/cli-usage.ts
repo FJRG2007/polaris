@@ -9,12 +9,12 @@
  * found there is this session's.
  *
  * A cost the tool reported is taken as it is; anything else is priced from
- * the model catalogue the way `session-usage.ts` prices Claude's turns.
+ * the model catalog the way `session-usage.ts` prices Claude's turns.
  * Totals only ever grow: a tool that prunes its old records does not take
  * back what was already counted.
  *
  * Ported from Agent Orchestrator (Apache-2.0), backend/internal/service/usage
- * (collector.go source roots) and backend/internal/pricing (catalogue prices).
+ * (collector.go source roots) and backend/internal/pricing (catalog prices).
  */
 
 import { z } from "zod";
@@ -85,7 +85,7 @@ export function parseUsageAnswer(output: string): UsageRow[] | null {
     return parsed.success ? parsed.data.rows : null;
 }
 
-/** The catalogue slugs a CLI's provider and model may be filed under. Pure. */
+/** The catalog slugs a CLI's provider and model may be filed under. Pure. */
 export function cliPriceSlugs(provider: string, model: string): string[] {
     if (!model || model === "Tools/summaries" || model === "unknown") return [];
     const slugs: string[] = [];

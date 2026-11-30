@@ -115,7 +115,7 @@ export const ticketDocumentSchema = z.object({
     currency: z.string().regex(/^[A-Z]{3}$/),
     /** BCP 47 locale for numbers and dates, e.g. "es-ES". */
     locale: z.string().min(2).max(35),
-    /** Business name, tax id, address: printed centred at the top. */
+    /** Business name, tax id, address: printed centered at the top. */
     header: z.array(ticketTextSchema).max(20).default([]),
     /** Ticket number, table, waiter, date: printed under the header. */
     meta: z.array(z.object({ label: text, value: text })).max(20).default([]),

@@ -120,7 +120,7 @@ describe("the MODS list", () => {
         expect(login.withMod(mods, URL)).toBe(mods);
     });
 
-    it("recognises a build written with another address", () => {
+    it("recognizes a build written with another address", () => {
         expect(
             login.hasMod("http://10.0.0.2:3000/api/minecraft/mod/key/polaris-neoforge-1.21.4.jar")
         ).toBe(true);

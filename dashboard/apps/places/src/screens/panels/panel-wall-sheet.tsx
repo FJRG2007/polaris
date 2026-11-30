@@ -4,7 +4,7 @@
  * The full-screen sheet a wall card opens: everything a device or a room has
  * beyond the card's one press. A card never scrolls; this is where the rest
  * lives, the way a Home Assistant tile opens its more-info dialog and a Google
- * Home favourite opens its controller on a long press.
+ * Home favorite opens its controller on a long press.
  */
 
 import { X } from "lucide-react";

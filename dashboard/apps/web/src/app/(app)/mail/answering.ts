@@ -84,7 +84,7 @@ export function replySeed(
  * What a forward starts with.
  *
  * The block above the original is the one every client writes and every reader
- * recognises, which matters more here than anywhere else: a forward with no
+ * recognizes, which matters more here than anywhere else: a forward with no
  * header is a message whose recipient cannot tell who originally sent it.
  *
  * The original's files are brought over by the composer once it opens

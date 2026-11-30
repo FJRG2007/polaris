@@ -588,7 +588,7 @@ export function TasksWidget({ data }: { data: Loaded<OverviewTasks> }) {
  * The same logo the games table leads with, for the same reason: a list of
  * servers of several games is scanned for "the ARK one" long before it is read.
  * The state rides on the corner rather than replacing it, because both facts are
- * why somebody looked - and a game nothing in the catalogue claims falls back to
+ * why somebody looked - and a game nothing in the catalog claims falls back to
  * the plain dot rather than to a gap where a mark should be.
  */
 function GameMark({ game, running }: { game: string | null; running: boolean }) {

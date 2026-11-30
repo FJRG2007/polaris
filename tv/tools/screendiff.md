@@ -19,7 +19,7 @@ tools/venv/bin/python tools/screendiff.py shots/before.png shots/after.png \
 |---|---|
 | `--mask x0,y0,x1,y1` | Left out of the comparison. Repeatable. Only for what changes by itself: clock, greeting, stats line, wallpaper caption. |
 | `--blur x0,y0,x1,y1` | Pixelated in both screenshots of the pair. Repeatable. For the Wi-Fi name, account pictures. It doesn't affect the comparison. |
-| `--out PNG` | The labelled pair, at `--scale` (default 0.5). A name that is the `before` or the `after` file is refused before either is read, so a mistyped `--out` cannot overwrite a screenshot. |
+| `--out PNG` | The labeled pair, at `--scale` (default 0.5). A name that is the `before` or the `after` file is refused before either is read, so a mistyped `--out` cannot overwrite a screenshot. |
 | `--diff PNG` | The differing pixels, white on black. The same rule: neither screenshot may be named. |
 | `--labels` | The two labels over the pair, comma-separated (`Before,After` by default); anything but two is refused. |
 | `--threshold N` | Channel difference to ignore (default 8, compression noise). |

@@ -74,7 +74,7 @@ export async function setLanHostsAction(id: unknown, hosts: unknown): Promise<{ 
     return sent ? {} : { error: t("computers.local.offline") };
 }
 
-/** The models Polaris offers to install: the published catalogue, or the copy
+/** The models Polaris offers to install: the published catalog, or the copy
  *  in this build while that cannot be read. */
 export async function modelCatalogueAction(): Promise<core.ModelCatalogue> {
     await requirePermission("agents.manage");

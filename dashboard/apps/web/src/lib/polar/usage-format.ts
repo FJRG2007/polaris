@@ -1,6 +1,6 @@
 /**
  * How Polar's spend reads on screen: token counts in the reader's own digits,
- * and an estimated cost in US dollars - the currency the catalogue's prices are
+ * and an estimated cost in US dollars - the currency the catalog's prices are
  * published in - with enough places that a fraction of a cent is not shown as
  * nothing.
  *

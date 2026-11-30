@@ -22,7 +22,7 @@ export function pluginViewUrl(id: string, view: string): string {
     return `${PLUGIN_VIEW_SCHEME}://${id}/${encodeURIComponent(view.split("/").pop() ?? view)}`;
 }
 
-/** The design tokens handed to a view, so it draws in the page's own colours. */
+/** The design tokens handed to a view, so it draws in the page's own colors. */
 export const PLUGIN_VIEW_TOKENS = [
     "--background",
     "--foreground",

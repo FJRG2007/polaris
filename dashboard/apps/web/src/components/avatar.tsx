@@ -198,7 +198,7 @@ export function Avatar({
      * where one is drawn at a size the dot would swallow.
      */
     status?: boolean;
-    /** What the colour under the initials is derived from, when the id is not
+    /** What the color under the initials is derived from, when the id is not
      *  the right thing to tell faces apart by - a sender, who has no account
      *  here, is told apart by their address. */
     tint?: string;
@@ -217,7 +217,7 @@ export function Avatar({
     lazy?: boolean;
     /**
      * Whether they are writing to the reader right now, the way Discord's lists
-     * say it: the dot stretches into a pill of three dots, in the same colour.
+     * say it: the dot stretches into a pill of three dots, in the same color.
      *
      * For the lists only - the conversations, a room's members - where the
      * caller already holds who is typing; the conversation itself says it in a
@@ -276,7 +276,7 @@ export function Avatar({
     // tells somebody whether to wait a minute or an afternoon.
     const auto = presence ? null : (known?.auto ?? null);
     const autoWord = auto ? t(`presenceAuto.${autoPresenceWord(auto)}`) : null;
-    // Hovering a grey dot says when they were last here, where both sides allow it.
+    // Hovering a gray dot says when they were last here, where both sides allow it.
     const format = useDisplayFormat();
     const seenWord = presence ? "" : lastSeenLine(known, t, format);
     // A 404 is the ordinary answer for somebody with no picture anywhere, so it
@@ -469,7 +469,7 @@ export function Avatar({
             </span>
         );
     }
-    // Nothing until it is known: a grey dot that turns green a moment later
+    // Nothing until it is known: a gray dot that turns green a moment later
     // reads as somebody's status changing rather than as an answer arriving.
     // And nothing on a face too small to carry one - below this the dot is
     // larger than the initials it covers.
@@ -625,14 +625,14 @@ export function AvatarStack({
     const shown = people.slice(0, Math.max(1, max));
     const rest = Math.max(0, (total ?? people.length) - shown.length);
     // The cutout only exists to part faces that overlap. On a lone face there is
-    // nothing to part, and a stroke in the page's colour drawn on a card or a
+    // nothing to part, and a stroke in the page's color drawn on a card or a
     // row reads as a dark border - and, with the wrapper below taller than the
     // face, as a second person half hidden behind the first.
     const overlapping = shown.length + (rest > 0 ? 1 : 0) > 1;
     return (
         // The overlap is the point: a row of faces that touch reads as a group,
         // and a row of faces that do not reads as a list. The ring is what keeps
-        // it legible - without a stroke in the page's own colour between them,
+        // it legible - without a stroke in the page's own color between them,
         // three overlapping circles are one shape.
         <span className={cn("flex items-center -space-x-2 rtl:space-x-reverse", className)}>
             {shown.map((person) => (

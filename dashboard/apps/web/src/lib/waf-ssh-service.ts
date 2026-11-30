@@ -191,7 +191,7 @@ export async function liftHostBlocks(ip: string): Promise<{ hosts: number; lifte
  *
  * Hosts are read one at a time rather than in parallel: this is background
  * maintenance against machines that may be small, and opening an SSH session to all
- * of them at once is a worse neighbour than taking a few seconds longer.
+ * of them at once is a worse neighbor than taking a few seconds longer.
  */
 export async function runSshJails(now = Date.now()): Promise<{ hosts: number; banned: number }> {
     const jails = (await getWafJails()).filter((jail) => jail.id === "ssh-auth" && jail.enabled);

@@ -211,7 +211,7 @@ happening.
 - **Live transcription** (`stores/liveTranscription.ts`): needs a speech service
   behind it, which is a container an operator would have to run.
 - **Breakout rooms**, **SIP dial-in**: both are large, and both are features of an
-  organisation running scheduled meetings rather than of a chat with calls in it.
+  organization running scheduled meetings rather than of a chat with calls in it.
 - **Server-side recording** (`docs/recording.md`): a headless browser joins the
   call, records it, and uploads through a chunked public WebDAV share. It is the
   right answer for an installation with an operator, and the wrong one here - see

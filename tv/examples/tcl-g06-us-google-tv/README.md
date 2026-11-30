@@ -69,7 +69,7 @@ TV_HOST=<tv ip> tools/theme.sh --reset
 
 ## When you are done
 
-Revoke the USB debugging authorisations, switch **USB debugging** off in Developer options, restart, and
+Revoke the USB debugging authorizations, switch **USB debugging** off in Developer options, restart, and
 check that ADB is closed:
 
 ```bash

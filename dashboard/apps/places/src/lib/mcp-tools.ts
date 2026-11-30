@@ -310,7 +310,7 @@ const devicesTool = () =>
  * Inside Places the panel's Open button is `unlatch`, a word nobody says.
  * Offered under it, a model asked to open a door unlocked it instead - twice -
  * which leaves the door shut. So the name here is the button's, and the hint
- * says what tells it from its neighbours. A `Record` over every action, so one
+ * says what tells it from its neighbors. A `Record` over every action, so one
  * added to Places without a name and a hint here does not compile. The
  * internal name is still accepted, for a client that learned it.
  */

@@ -15,7 +15,7 @@ import { readFile } from "node:fs/promises";
 
 export const PREVIEW_SIZE = { width: 1200, height: 630 } as const;
 
-/** The design tokens of the dark theme, as the renderer needs them: literal colours. */
+/** The design tokens of the dark theme, as the renderer needs them: literal colors. */
 const COLORS = {
     background: "hsl(225, 12%, 5%)",
     card: "hsl(225, 11%, 9%)",

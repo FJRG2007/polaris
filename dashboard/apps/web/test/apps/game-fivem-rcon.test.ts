@@ -42,7 +42,7 @@ describe("the reply", () => {
         expect(rcon.parseRconReply(long)).toBe("first line\nsecond line");
     });
 
-    it("takes the console's own colour codes out", () => {
+    it("takes the console's own color codes out", () => {
         expect(rcon.parseRconReply(reply("^2started ^7resource"))).toBe("started resource");
     });
 
@@ -52,7 +52,7 @@ describe("the reply", () => {
 });
 
 describe("a refusal", () => {
-    it("is recognised however the build words it", () => {
+    it("is recognized however the build words it", () => {
         expect(rcon.isRconRefusal("Invalid password.")).toBe(true);
         expect(rcon.isRconRefusal("The server must set rcon_password to use this command")).toBe(true);
     });

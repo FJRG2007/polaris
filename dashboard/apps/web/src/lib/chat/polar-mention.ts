@@ -355,7 +355,7 @@ export function mentionPrompt(
         "</conversation>",
         "",
         // The message the question answers, which may be far above the last
-        // twenty: "summarise this", replied to a message from last week.
+        // twenty: "summarize this", replied to a message from last week.
         ...(repliedTo
             ? [
                   "<replied_to>",

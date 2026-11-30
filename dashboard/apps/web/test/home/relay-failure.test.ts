@@ -59,7 +59,7 @@ describe("why a camera would not open", () => {
     });
 });
 
-describe("a failure nothing recognises", () => {
+describe("a failure nothing recognizes", () => {
     it("hands back the relay's own words rather than a shrug", () => {
         expect(relaySaid('ERR > error="something nobody has seen before"')).toBe(
             "something nobody has seen before"

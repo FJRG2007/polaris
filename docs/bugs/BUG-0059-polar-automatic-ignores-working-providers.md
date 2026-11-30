@@ -26,7 +26,7 @@ instead of reading the inventory, and could not give an item with its data.
 
 ## Cause
 
-- Copilot's catalogue listed models the login's own `/models` does not serve,
+- Copilot's catalog listed models the login's own `/models` does not serve,
   so Automatic picked them and every turn on them failed.
 - Cooldowns lived in one process only: a restart or another worker forgot
   which providers had just refused, and a refused provider's free models sat

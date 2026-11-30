@@ -5,7 +5,7 @@
  * somebody's repository - so the builders are asserted instead. What is checked
  * is the part a reading would not catch: that nothing from a prompt reaches a
  * shell unquoted, that the boot script interpolates nothing at all, and that an
- * event Polaris does not recognise moves nothing.
+ * event Polaris does not recognize moves nothing.
  */
 
 import { spawnSync } from "node:child_process";
@@ -267,7 +267,7 @@ describe("the tool's own first-run wizard", () => {
         // Every key was read off an installed Claude Code. The flag is the one
         // its own startup tests before showing the wizard; the trust key is the
         // one its own message names as the alternative to the dialog; and the
-        // colour scheme lives in the settings file rather than beside them,
+        // color scheme lives in the settings file rather than beside them,
         // which is exactly the sort of thing that cannot be guessed.
         const run = answer(claude.firstRun, { workdir: "/session/repo" });
         expect(run.read(".claude/.claude.json")).toEqual({
@@ -360,7 +360,7 @@ describe("the tool's own first-run wizard", () => {
 
     it("never overrules a choice that is the person's to make", () => {
         // The other half of the same rule. Trust is Polaris's answer about a
-        // folder Polaris made; a colour scheme is not Polaris's business at all.
+        // folder Polaris made; a color scheme is not Polaris's business at all.
         const run = answer(claude.firstRun, {
             workdir: "/session/repo",
             before: { ".claude/settings.json": { theme: "light" } }
@@ -470,7 +470,7 @@ describe("the tool's own first-run wizard", () => {
         // Through the one quoting function, so an apostrophe in a value is a
         // character rather than the end of the string and the start of a
         // command. Nothing here comes from a person today, and that is exactly
-        // why it is asserted: the next answer added to the catalogue will.
+        // why it is asserted: the next answer added to the catalog will.
         const answers = [{ file: ".x.json", json: { note: "it's a value" } }];
         expect(commands.firstRunScript(answers)).toContain(shellQuote(JSON.stringify(answers)));
     });
@@ -505,7 +505,7 @@ describe("knowing there is an agent to type into", () => {
         expect(ready).toContain("#{pane_tty}");
     });
 
-    it("still answers for an agent whose terminal cannot be recognised", () => {
+    it("still answers for an agent whose terminal cannot be recognized", () => {
         // An operator's own command may be a script that reads a line at a time
         // and is perfectly ready. The flag going stale is the second answer, so
         // that session gets its prompt a minute in rather than never.

@@ -39,7 +39,7 @@ presses after the Home had settled.
 Two conclusions that surprised us:
 
 - **`clipPath` is a software fallback here.** A rounded clip on a large view turned every frame into
-  a CPU rasterisation of the whole banner, photo included. It looked like "the photo is expensive"
+  a CPU rasterization of the whole banner, photo included. It looked like "the photo is expensive"
   until the photo was tested without any photo at all: the cost stayed.
 - **A layer is cheaper than being redrawn.** The static banner was re-recorded on every frame of the
   grid's focus spring even though nothing in it changed; `LAYER_TYPE_HARDWARE` dropped those frames

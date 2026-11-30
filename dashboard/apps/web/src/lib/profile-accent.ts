@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * The colour a profile falls back to when nobody has put a banner up.
+ * The color a profile falls back to when nobody has put a banner up.
  *
- * Almost nobody will. A profile whose top half is a grey rectangle for everybody
+ * Almost nobody will. A profile whose top half is a gray rectangle for everybody
  * except the three people who uploaded a picture is worse than no banner at all,
  * so the default is taken from the one thing that account already has: its face.
- * The most abundant colour in somebody's photo, drawn as a band with a shade of
+ * The most abundant color in somebody's photo, drawn as a band with a shade of
  * itself, is a banner they never had to choose and that still belongs to them -
  * which is exactly what every client that does this is doing.
  *
@@ -17,17 +17,17 @@
  * never been near the database. One canvas of 16 by 16 pixels, once per person
  * per page, costs nothing and cannot be out of date.
  *
- * The maths is separate from the fetching so it can be tested without a browser.
+ * The math is separate from the fetching so it can be tested without a browser.
  */
 
 import { useEffect, useState } from "react";
 import { avatarUrl, orgAvatarUrl } from "@/lib/avatar-url";
 
-/** Whose picture the colour is taken from. An organization has a mark where a
+/** Whose picture the color is taken from. An organization has a mark where a
  *  person has a face, and both are asked for the same way. */
 export type AccentSubject = "user" | "org";
 
-/** A colour, the way CSS wants to be handed one. */
+/** A color, the way CSS wants to be handed one. */
 export interface Accent {
     /** 0-360. */
     readonly hue: number;
@@ -42,9 +42,9 @@ export function cssColor(accent: Accent): string {
 }
 
 /**
- * The band drawn behind a profile: the colour, and a shade of itself.
+ * The band drawn behind a profile: the color, and a shade of itself.
  *
- * A flat rectangle of one colour reads as a missing image; the same colour
+ * A flat rectangle of one color reads as a missing image; the same color
  * walked a little around the wheel and a little darker reads as a decision. The
  * step is small on purpose - this is a background for somebody else's face, not
  * a gradient anybody should notice.
@@ -62,24 +62,24 @@ function clamp(value: number, low: number, high: number): number {
     return Math.min(high, Math.max(low, value));
 }
 
-/** How wide a slice of the wheel counts as one colour. Fifteen degrees keeps a
+/** How wide a slice of the wheel counts as one color. Fifteen degrees keeps a
  *  red shirt and an orange wall apart without splitting one of them in two. */
 const BUCKET_DEGREES = 15;
 
-/** Below this a pixel is grey rather than a colour, and counting it as one would
+/** Below this a pixel is gray rather than a color, and counting it as one would
  *  make every photograph with a lot of sky or skin come out beige. */
 const COLOURFUL = 0.12;
 
 /**
- * The most abundant colour in a picture, or null when there is not one.
+ * The most abundant color in a picture, or null when there is not one.
  *
- * Pixels are weighted by how colourful they are rather than counted: a
+ * Pixels are weighted by how colorful they are rather than counted: a
  * photograph is mostly muddy midtones, and a plain count hands the answer to
- * whichever grey there happens to be the most of. Fully transparent pixels and
+ * whichever gray there happens to be the most of. Fully transparent pixels and
  * the extremes of black and white are left out for the same reason - they are
  * the background of a cut-out, not what the picture is of.
  *
- * Null means the picture had no colour in it at all (a black-and-white photo, a
+ * Null means the picture had no color in it at all (a black-and-white photo, a
  * blank pixel); the caller has its own fallback and this must not invent one.
  */
 export function dominantColor(pixels: Uint8ClampedArray): Accent | null {
@@ -110,7 +110,7 @@ export function dominantColor(pixels: Uint8ClampedArray): Accent | null {
     if (!best || best.weight === 0) return null;
 
     // Averaged around the circle rather than arithmetically: hue 350 and hue 10
-    // are neighbours, and their mean is 0 rather than 180.
+    // are neighbors, and their mean is 0 rather than 180.
     const hue = (((Math.atan2(best.sin, best.cos) * 180) / Math.PI) + 360) % 360;
     return {
         hue,
@@ -142,7 +142,7 @@ function toHsl(red: number, green: number, blue: number): { hue: number; saturat
 }
 
 /**
- * The colour worked out for one account, remembered for the session.
+ * The color worked out for one account, remembered for the session.
  *
  * A profile is opened, closed and opened again; the same face should not be
  * decoded twice. Module level rather than component state, for the same reason
@@ -151,7 +151,7 @@ function toHsl(red: number, green: number, blue: number): { hue: number; saturat
 const known = new Map<string, Accent | null>();
 
 /** How big a picture is sampled at. Any bigger is more pixels saying the same
- *  thing; any smaller and a face's own colour starts to disappear into the
+ *  thing; any smaller and a face's own color starts to disappear into the
  *  background it was photographed against. */
 const SAMPLE = 16;
 
@@ -183,8 +183,8 @@ export function useAccent(id: string | null, kind: AccentSubject = "user"): Acce
         picture.decoding = "async";
         picture.onload = () => {
             // The blank pixel served for an account with no photo is one pixel
-            // across. There is nothing to take a colour from, and the tint the
-            // initials are drawn on is a better answer than a colour invented
+            // across. There is nothing to take a color from, and the tint the
+            // initials are drawn on is a better answer than a color invented
             // from a transparent pixel.
             const accent = picture.naturalWidth > 1 ? sample(picture) : null;
             known.set(userId, accent);
@@ -205,7 +205,7 @@ export function useAccent(id: string | null, kind: AccentSubject = "user"): Acce
 
 /** Draw the picture small and read the pixels back. Null when the browser will
  *  not give them up - a canvas with no 2D context, or bytes it considers
- *  cross-origin - which is a colour not found rather than an error. */
+ *  cross-origin - which is a color not found rather than an error. */
 function sample(picture: HTMLImageElement): Accent | null {
     try {
         const canvas = document.createElement("canvas");

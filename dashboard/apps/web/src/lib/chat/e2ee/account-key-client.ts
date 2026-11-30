@@ -268,6 +268,24 @@ export async function deviceAccountHpke(): Promise<{ hpkePublicKey: Uint8Array; 
     }
 }
 
+/**
+ * `bytes` signed with the account's own signing key from this browser's lock
+ * (a space's moderation rules, `space-moderation-client.ts`); null when this
+ * browser holds no copy of the published key. The key itself is not kept.
+ */
+export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: string; akVersion: number; signature: Uint8Array } | null> {
+    const state = await keyState();
+    const held = state ? await fromDevice(state) : null;
+    if (!state || !held) return null;
+    try {
+        const { privateKey } = await account.accountSigningKeyPair(held.accountKey);
+        const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, new Uint8Array(bytes)));
+        return { userId: state.userId, akVersion: held.akVersion, signature };
+    } finally {
+        held.accountKey.fill(0);
+    }
+}
+
 async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
     await deviceLock.createDeviceLock(deviceStore(), userId, held.accountKey, held.akVersion);
 }

@@ -33,7 +33,7 @@ describe("what is worth carrying", () => {
 
     it("keeps an empty value, which is a value somebody set", () => {
         // Not the same as a variable that is missing: "" is how a flag gets
-        // turned off, and dropping it would silently change behaviour.
+        // turned off, and dropping it would silently change behavior.
         expect(carriable({ FEATURE_X: "" })).toEqual({ FEATURE_X: "" });
     });
 
@@ -52,7 +52,7 @@ describe("which of them anybody was meant to see", () => {
     });
 
     it("except what a framework compiles into the browser", () => {
-        // Masking one of these would be theatre: it is already in the page
+        // Masking one of these would be theater: it is already in the page
         // source of the site that was just deployed.
         for (const key of [
             "NEXT_PUBLIC_API_URL",

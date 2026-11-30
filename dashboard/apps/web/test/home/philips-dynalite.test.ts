@@ -199,7 +199,7 @@ describe("areas as lights", () => {
         );
     });
 
-    it("refuses a connection with no areas or a bad port before dialling anything", async () => {
+    it("refuses a connection with no areas or a bad port before dialing anything", async () => {
         await expect(philipsDynaliteDriver.list({ host: "192.168.1.50" })).rejects.toThrow(
             "List the area numbers to bring in"
         );

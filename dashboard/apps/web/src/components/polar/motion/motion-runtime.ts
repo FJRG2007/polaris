@@ -2,7 +2,7 @@
 
 /**
  * What every animated Polar piece shares: whether motion is welcome, whether
- * the page is dark, the colour a theme token holds, and one animation loop per
+ * the page is dark, the color a theme token holds, and one animation loop per
  * element that stops while the element is offscreen or the tab is hidden.
  *
  * The theme is read from the tokens themselves (`--foreground`), not from a

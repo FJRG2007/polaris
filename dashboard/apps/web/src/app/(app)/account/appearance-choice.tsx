@@ -4,7 +4,7 @@
  * The two shapes every appearance option is offered in.
  *
  * A chip when the answer fits in a word painted the way it will be - an effect,
- * a face, a colour - and a tile when the answer is a picture and the word under
+ * a face, a color - and a tile when the answer is a picture and the word under
  * it is only there so a screen reader has something to say and so two people can
  * name the same one out loud.
  *
@@ -30,7 +30,7 @@ export function Choice({
     onClick: () => void;
     label: string;
     style?: CSSProperties;
-    /** For a treatment that needs keyframes as well as properties - the colours
+    /** For a treatment that needs keyframes as well as properties - the colors
      *  of a moving name are a class, since a `style` attribute cannot hold one. */
     labelClass?: string;
     children?: ReactNode;

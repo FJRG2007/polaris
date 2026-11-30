@@ -1,11 +1,11 @@
 /**
- * The tools installable apps offer over MCP, as the catalogue exposes them.
+ * The tools installable apps offer over MCP, as the catalog exposes them.
  *
  * What is pinned is the promise to whoever connects an assistant: an app that
  * is not installed has no tools on the list, a call to one is a call to a tool
  * that does not exist, and its scopes are offered to nobody. Installed, its
  * tools are listed and called like core's - refused without their scope - and
- * a tool that breaks the catalogue's rules, or an app whose hook fails, never
+ * a tool that breaks the catalog's rules, or an app whose hook fails, never
  * takes the rest of the list down with it.
  */
 
@@ -136,7 +136,7 @@ describe("an app's MCP tools", () => {
         expect(result.content[0]?.text).toBe("The sprinklers are not answering.");
     });
 
-    it("leave out a tool that breaks the catalogue's rules, and keep the rest", async () => {
+    it("leave out a tool that breaks the catalog's rules, and keep the rest", async () => {
         state.installed.add("garden");
         const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
         state.extensions = [

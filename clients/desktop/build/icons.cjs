@@ -9,7 +9,7 @@
  * never runs this.
  *
  * macOS icons sit inside a margin (an 824-pixel body on a 1024 canvas, Apple's
- * grid) so the mark is the size of its neighbours in the Dock; the others fill
+ * grid) so the mark is the size of its neighbors in the Dock; the others fill
  * their square, as Windows and Linux icons do.
  */
 

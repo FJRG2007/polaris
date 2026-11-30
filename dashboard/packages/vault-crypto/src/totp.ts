@@ -118,7 +118,7 @@ export function totpKey(value: string): string | null {
 /**
  * The `otpauth://` link a QR code carries, so the same key can be added to an
  * authenticator app: the stored link as it is, or one written for a bare
- * secret, labelled by the site and the account it signs in to.
+ * secret, labeled by the site and the account it signs in to.
  */
 export function otpauthUri(
     value: string,

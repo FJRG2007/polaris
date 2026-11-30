@@ -3,7 +3,7 @@
  *
  * Home is one install per Polaris rather than one per person: there is a single
  * house, and everybody who lives in it is looking at the same cameras. That is
- * the whole reason this is not modelled on the game servers, where every owner
+ * the whole reason this is not modeled on the game servers, where every owner
  * runs their own.
  *
  * The install carries the owner whose storage and servers the cameras run on, so
@@ -125,7 +125,7 @@ export async function managesHome(user: SessionUser, reach: PlacesReach): Promis
  *
  * `home.read` is what the people who live somewhere hold, and it is still the
  * whole answer for them. But one camera or one door can be lent to somebody who
- * holds nothing at all - the cleaner, the neighbour, a security team given the
+ * holds nothing at all - the cleaner, the neighbor, a security team given the
  * yard - and for them the permission check is not the question: what they were
  * lent is. So this asks both, and hands back what they reach so the screen can
  * draw that and nothing else.

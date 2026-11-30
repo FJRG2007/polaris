@@ -4,11 +4,11 @@
  * A fenced block of code, as it is read.
  *
  * Three backticks and a language is how people already write code in a chat, and
- * until now Polaris drew what came back as grey monospace. This gives it the
+ * until now Polaris drew what came back as gray monospace. This gives it the
  * chrome the rest of the world has taught everybody to expect: the language it
- * declared, a button to take the whole thing, and colour.
+ * declared, a button to take the whole thing, and color.
  *
- * **The colour arrives late on purpose.** The grammar is a separate chunk, so
+ * **The color arrives late on purpose.** The grammar is a separate chunk, so
  * the block is on screen as plain text on the first paint and repaints once the
  * grammar lands. A message list that waited for a Python grammar before drawing
  * a message would be a message list that waits.

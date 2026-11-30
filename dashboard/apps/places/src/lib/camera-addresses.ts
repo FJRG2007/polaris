@@ -10,7 +10,7 @@
  * moved there and the relay pointed at it, with nobody touching anything.
  *
  * Only for a camera this server reaches itself: one held by another server's
- * relay is on a network whose neighbour table this server cannot read.
+ * relay is on a network whose neighbor table this server cannot read.
  *
  * Server-only.
  */

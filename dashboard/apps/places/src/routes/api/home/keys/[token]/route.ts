@@ -21,7 +21,7 @@ const bodySchema = z.object({
     action: z.enum(DEVICE_ACTIONS),
     /** Which device, for a room's link. */
     deviceId: z.string().uuid().optional(),
-    /** A light's level or colour, for a wall panel's link. */
+    /** A light's level or color, for a wall panel's link. */
     command: deviceCommandSchema.optional(),
     where: z.unknown().optional()
 });

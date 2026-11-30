@@ -39,7 +39,7 @@ export interface PickedPerson {
  *
  * `unavailable` is why they cannot be picked HERE, in words, when the search
  * decided they cannot. They are still shown - the person typing their name knows
- * they exist, and an empty list reads as a broken search - but greyed out with
+ * they exist, and an empty list reads as a broken search - but grayed out with
  * the reason, so nobody is offered and then refused.
  */
 export interface FoundPerson extends PickedPerson {

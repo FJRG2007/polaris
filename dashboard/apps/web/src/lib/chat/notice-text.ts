@@ -175,7 +175,7 @@ export type NoticePart =
  * mention.
  *
  * The reader is "you", which is what every messenger does and what stops
- * somebody being told their own name did something. Capitalised in the first
+ * somebody being told their own name did something. Capitalized in the first
  * position and not after it, because the first mention in each of these
  * sentences is its subject: "You added Grace", "Grace added you".
  */

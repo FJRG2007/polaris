@@ -1,11 +1,11 @@
 /**
  * Official brand marks used in the UI (GitHub, Docker, Cloudflare, Steam). Kept as
- * inline SVG so they inherit `currentColor` (or their fixed brand colour) and need
+ * inline SVG so they inherit `currentColor` (or their fixed brand color) and need
  * no network fetch or icon dependency. Add new marks here rather than pasting raw
  * SVG into feature components.
  *
  * Each one is the vendor's own mark rather than something drawn to look like it: a
- * logo nobody recognises is worse than no logo, and it is somebody else's
+ * logo nobody recognizes is worse than no logo, and it is somebody else's
  * trademark either way.
  */
 
@@ -47,7 +47,7 @@ export function CloudflareMark(props: SVGProps<SVGSVGElement>) {
 
 export function TpLinkMark(props: SVGProps<SVGSVGElement>) {
     // TP-Link's own mark (Simple Icons, sourced from tp-link.com), the brand
-    // behind Tapo and VIGI. Its brand colour is a light teal (#4ACBD6) that
+    // behind Tapo and VIGI. Its brand color is a light teal (#4ACBD6) that
     // barely shows on a white surface, so it is drawn in currentColor - a single
     // flat shape, the monochrome form the mark is published in.
     return (
@@ -67,7 +67,7 @@ export function TpLinkMark(props: SVGProps<SVGSVGElement>) {
 
 export function ShellyMark(props: SVGProps<SVGSVGElement>) {
     // Shelly's own mark (Simple Icons, sourced from shelly.com), in its brand
-    // blue. A mid-tone that reads on both surfaces, so it keeps its colour.
+    // blue. A mid-tone that reads on both surfaces, so it keeps its color.
     return (
         <svg
             viewBox="0 0 24 24"
@@ -162,7 +162,7 @@ export function NukiMark(props: SVGProps<SVGSVGElement>) {
     // currentColor rather than in their black: Nuki ship a white version of this
     // for dark backgrounds themselves, so recolouring the type to the surface is
     // their practice rather than ours. The dot keeps the brand yellow, which is
-    // the whole of the colour in this mark.
+    // the whole of the color in this mark.
     //
     // Wider than it is tall, unlike every mark above it. Give it a width class as
     // well as a height, or a square box will letterbox it.
@@ -199,7 +199,7 @@ export function NukiMark(props: SVGProps<SVGSVGElement>) {
 
 export function VercelMark(props: SVGProps<SVGSVGElement>) {
     // Vercel's whole mark is one triangle, and their brand guide has it in the
-    // foreground colour on whatever it sits on - so currentColor is the vendor's
+    // foreground color on whatever it sits on - so currentColor is the vendor's
     // own instruction rather than a convenience.
     return (
         <svg
@@ -292,7 +292,7 @@ export function TailscaleMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function GoogleMark(props: SVGProps<SVGSVGElement>) {
-    // Google's "G" in its four brand colours, as the brand guide requires
+    // Google's "G" in its four brand colors, as the brand guide requires
     // wherever the mark stands for signing in with a Google account.
     return (
         <svg
@@ -494,7 +494,7 @@ export function GiphyMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function KrispMark(props: SVGProps<SVGSVGElement>) {
-    // Krisp's own icon, which they publish as one path in a single colour - so
+    // Krisp's own icon, which they publish as one path in a single color - so
     // it is drawn in currentColor like every other monochrome mark here, and
     // stays legible on the light theme as well as the dark ones.
     return (
@@ -512,7 +512,7 @@ export function KrispMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function EnigmaMark(props: SVGProps<SVGSVGElement>) {
-    // Enigma's own basic mark, published as one flat colour, so it is drawn in
+    // Enigma's own basic mark, published as one flat color, so it is drawn in
     // currentColor here like the other monochrome marks.
     return (
         <svg
@@ -577,7 +577,7 @@ export function SpotifyMark(props: SVGProps<SVGSVGElement>) {
 
 export function BitwardenMark(props: SVGProps<SVGSVGElement>) {
     // Bitwarden's official shield, monochrome so it sits beside the lucide icons
-    // in the same colour rather than as the one blue thing on the page.
+    // in the same color rather than as the one blue thing on the page.
     return (
         <svg
             viewBox="0 0 24 24"
@@ -592,7 +592,7 @@ export function BitwardenMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function MicrosoftMark(props: SVGProps<SVGSVGElement>) {
-    // Microsoft's four-square symbol in its own colours, which is how the brand
+    // Microsoft's four-square symbol in its own colors, which is how the brand
     // guidelines have it - a monochrome Microsoft square reads as nothing at all.
     return (
         <svg
@@ -613,7 +613,7 @@ export function MicrosoftMark(props: SVGProps<SVGSVGElement>) {
 // Payment networks
 //
 // The vault names the brand from the card number as it is typed, and a mark is
-// what somebody recognises before they have read the word. These are the
+// what somebody recognizes before they have read the word. These are the
 // vendors own marks, taken from the Simple Icons set (the icon files are CC0;
 // the trademarks stay their owners), drawn in currentColor so they sit on any
 // surface the dashboard has.

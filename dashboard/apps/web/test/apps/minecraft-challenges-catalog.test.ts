@@ -1,5 +1,5 @@
 /**
- * The challenge catalogue as data: all of it there, in both languages, and
+ * The challenge catalog as data: all of it there, in both languages, and
  * every template carrying the anti-exploit rule it claims to.
  */
 
@@ -36,7 +36,7 @@ const REVERSIBLE = [
     "dried_kelp"
 ];
 
-describe("the challenge catalogue", () => {
+describe("the challenge catalog", () => {
     it("has all 86 templates in 11 categories, and the four streak rules", () => {
         expect(catalog.TEMPLATES).toHaveLength(86);
         expect(new Set(catalog.TEMPLATES.map((one) => one.id)).size).toBe(86);

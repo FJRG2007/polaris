@@ -1,6 +1,6 @@
 /**
  * The one place a check's prices come from on the server: the price of a
- * product in an area (catalogue -> venue -> area), the area's surcharge, the
+ * product in an area (catalog -> venue -> area), the area's surcharge, the
  * promotions on the check, and what moving a check to another area changes.
  * Every write that changes what a check holds calls `repriceOrder` inside its
  * own transaction, so the promotion on each line is always the one the

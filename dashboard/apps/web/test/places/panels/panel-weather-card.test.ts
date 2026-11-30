@@ -24,7 +24,7 @@ const MADRID = {
 };
 
 describe("geocoding", () => {
-    it("reads a place, its region and country, kept to about a kilometre", () => {
+    it("reads a place, its region and country, kept to about a kilometer", () => {
         const places = parseGeocoding({
             results: [MADRID, { ...MADRID, id: 2, name: "Madrid", admin1: "Iowa", country: "United States" }]
         });

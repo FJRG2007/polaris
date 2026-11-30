@@ -1,5 +1,5 @@
 /**
- * POST /api/polar/threads/:id/compact - summarises the conversation up to one
+ * POST /api/polar/threads/:id/compact - summarizes the conversation up to one
  * message and saves the summary as a compaction marker under it, so later
  * turns send the summary and what follows instead of the whole history
  * (`/compact [instructions]`, and the automatic one near the model's window).

@@ -11,7 +11,7 @@
  * An alert starts a run of the automation; what happens next is its steps.
  * "Notify about the alert" delivers through `notify` as one of the `alerts.*`
  * events, so everything a reader set for notifications - muting the group or
- * one severity, its hours, quiet hours - applies. Urgent is the catalogue's
+ * one severity, its hours, quiet hours - applies. Urgent is the catalog's
  * critical one and comes through quiet hours; min never reaches a device.
  */
 

@@ -34,5 +34,5 @@ Other manufacturer and recommendation packages were changed during the same setu
 - Confirmed the TV model and software identifiers in Android Settings.
 - Confirmed the original HOME activity, installed the replacement launcher, and verified its activity after the handover.
 - No cold boot, multi-day stability, antenna scan, channel playback, HDMI switching, casting, or full physical-remote test was performed after the package changes.
-- ADB was used for setup. Turn debugging off and revoke debugging authorisations when maintenance is finished.
+- ADB was used for setup. Turn debugging off and revoke debugging authorizations when maintenance is finished.
 

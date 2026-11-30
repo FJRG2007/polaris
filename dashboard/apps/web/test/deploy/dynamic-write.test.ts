@@ -117,7 +117,7 @@ describe("writing a file the edge watches", () => {
 
     it("waits out a rename that was refused rather than losing the routes", async () => {
         // Two writers landing on one file at the same moment is ordinary here, and
-        // a filesystem that refuses the second rename instead of serialising it
+        // a filesystem that refuses the second rename instead of serializing it
         // would otherwise tell that caller its routes did not land when the bytes
         // were already written. Windows does exactly this, which is where the
         // intermittent EPERM in this suite came from.

@@ -1136,8 +1136,8 @@ function TimedEntry({
 /**
  * A task's mark: a check once it is done, a cross once it was closed, and the
  * status's own shape before that. The finished ones are drawn in the faded
- * foreground rather than the status colour, so a done task reads as a tick at
- * any size instead of as a coloured dot.
+ * foreground rather than the status color, so a done task reads as a tick at
+ * any size instead of as a colored dot.
  */
 function TaskMark({ task }: { task: TaskRow }) {
     if (task.statusType === "done")

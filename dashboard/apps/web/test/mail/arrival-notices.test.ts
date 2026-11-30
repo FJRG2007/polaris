@@ -4,7 +4,7 @@
  * What a new email's desktop notice says, and when it is raised.
  *
  * The notice used to carry the sender's bare name as its title, which read as a
- * chat message or anything else in the system's notice centre. And the cursor
+ * chat message or anything else in the system's notice center. And the cursor
  * stood still while Polaris had somebody's attention, so the first frame after
  * they looked away announced every unread message since - up to an hour late.
  * A frame seen while watched now moves the cursor instead.

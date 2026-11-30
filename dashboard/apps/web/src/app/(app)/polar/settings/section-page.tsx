@@ -126,7 +126,7 @@ async function SkillsSection({ userId, readOnly }: { userId: string; readOnly: b
     return <PolarSkills initial={initial} summaries={summaries} readOnly={readOnly} />;
 }
 
-/** Enigma's settings and skills, from the person's own tier and the pinned catalogue. */
+/** Enigma's settings and skills, from the person's own tier and the pinned catalog. */
 async function EnigmaSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
     const [{ resolved }, catalogue] = await Promise.all([ownEnigma(userId), enigmaCatalogue()]);
     const summaries = await overrideSummaries(userId, catalogue.skills);

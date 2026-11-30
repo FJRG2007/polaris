@@ -2,8 +2,8 @@
  * Every MCP tool is named for a person, in every locale.
  *
  * A permission's info button lists what it lets an app do, one line per tool,
- * read from the tools themselves. A tool its catalogue does not name would
- * show there under its English title on a Spanish screen, so every catalogue
+ * read from the tools themselves. A tool its catalog does not name would
+ * show there under its English title on a Spanish screen, so every catalog
  * names exactly the tools it owns: core's in the dashboard's `mcp.tools`, each
  * app's in its own `mcp-tools.json`, with nothing left over from a tool that
  * is gone.

@@ -96,7 +96,7 @@ export interface WriteContext {
      *  file is a copy, so nobody in it is sent an invitation. */
     readonly fromImport?: boolean;
     /** The object is leaving this calendar for another: its provider copy goes,
-     *  but nobody is told the event was cancelled. */
+     *  but nobody is told the event was canceled. */
     readonly moving?: boolean;
     /** The write is somebody answering an invitation: the organizer hears back. */
     readonly reply?: {
@@ -172,7 +172,7 @@ function organizerFor(user: SessionUser): engine.Person {
 
 /**
  * The event an editor's input describes, on top of what it replaces so every
- * property the editor does not show - Google's colour id, Apple's travel time,
+ * property the editor does not show - Google's color id, Apple's travel time,
  * an attachment - survives the edit.
  */
 export function eventFromInput(
@@ -530,8 +530,8 @@ export async function moveEvent(
 }
 
 /**
- * Colour a whole event (RFC 7986 COLOR on the series and every override), or
- * give it back the calendar's colour with null.
+ * Color a whole event (RFC 7986 COLOR on the series and every override), or
+ * give it back the calendar's color with null.
  */
 export async function setEventColor(
     user: SessionUser,

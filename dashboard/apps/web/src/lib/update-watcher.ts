@@ -512,7 +512,7 @@ function earliest(a: Date | null, b: Date | null): Date | null {
 /** One pass: notice, then install if it is time to. */
 export async function checkForUpdate(): Promise<void> {
     // An update waiting is shown on the Apps list, never on the bell (the
-    // catalogue marks it `offBell`). Builds before that left a row on every
+    // catalog marks it `offBell`). Builds before that left a row on every
     // operator's bell; once per container is enough to clear them.
     if (!bellSwept) {
         await deleteNotificationsByType([READY_EVENT]);
@@ -612,7 +612,7 @@ export function startUpdateWatcher(): void {
         void notifyGithubPermissionGap();
         // Same reasoning, and the same shape: an indexed read on almost every
         // tick, one download a day. Nothing waits on it - the model pickers cope
-        // with an empty catalogue - so a failure is logged at debug and retried
+        // with an empty catalog - so a failure is logged at debug and retried
         // on the next tick rather than reported to anybody.
         void refreshModelCatalogIfStale().catch(() => undefined);
     };

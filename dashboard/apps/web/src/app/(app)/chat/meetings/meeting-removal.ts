@@ -2,7 +2,7 @@
 
 /**
  * The words for closing a meeting, by what closing it means right now: ended
- * when people are in it, cancelled when it is in the diary, deleted otherwise.
+ * when people are in it, canceled when it is in the diary, deleted otherwise.
  * One place, so the list and the room never name the same act differently.
  */
 

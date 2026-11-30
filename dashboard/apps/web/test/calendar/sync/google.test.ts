@@ -120,7 +120,7 @@ describe("createGoogleProvider", () => {
         });
     });
 
-    it("lists calendars with their access, colour and zone", async () => {
+    it("lists calendars with their access, color and zone", async () => {
         const calendars = await provider.listCalendars();
         expect(calendars.map((c) => [c.remoteId, c.name, c.color, c.readOnly, c.timezone])).toEqual(
             [
@@ -181,7 +181,7 @@ describe("createGoogleProvider", () => {
         expect(item.overrides[0]!.summary).toBe("Standup (moved)");
     });
 
-    it("maps an event's people, reminders, colour, visibility and kind", () => {
+    it("maps an event's people, reminders, color, visibility and kind", () => {
         const a = first.changed.find((o) => o.href === "a")!;
         const event = eventsOf(a.ics).master!;
         expect(event.classification).toBe("PRIVATE");
@@ -208,7 +208,7 @@ describe("createGoogleProvider", () => {
         ]);
     });
 
-    it("pulls a changed event, a newly cancelled occurrence and a deletion incrementally", async () => {
+    it("pulls a changed event, a newly canceled occurrence and a deletion incrementally", async () => {
         const known = new Map(first.changed.map((o) => [o.href, o.etag]));
         fake.put({ ...fake.get("a")!, summary: "Dentist (moved)" });
         fake.put({

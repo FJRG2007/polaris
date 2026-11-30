@@ -29,7 +29,7 @@ function resolve(area: string, name: string): unknown {
     return lookup(pieces, "client", area, name);
 }
 
-/** Components are capitalised; everything else is called. */
+/** Components are capitalized; everything else is called. */
 function standIn(area: string, name: string): unknown {
     if (/^[A-Z]/.test(name)) {
         const StandIn = (props: object) =>

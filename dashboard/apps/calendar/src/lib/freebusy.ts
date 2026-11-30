@@ -3,7 +3,7 @@
  *
  * A person's busy time is every event on the calendars they own - Polaris's
  * own and the ones synced from their accounts - minus what does not block:
- * a calendar marked "never show me as busy", an event marked free, a cancelled
+ * a calendar marked "never show me as busy", an event marked free, a canceled
  * one, an invitation they declined. Titles, places and attendees never leave
  * this module; the answer is intervals.
  *

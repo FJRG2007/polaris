@@ -153,7 +153,7 @@ describe("hook file rendering, per tool", () => {
         });
     });
 
-    it("every tool in the table is in the catalogue, observed through hooks", () => {
+    it("every tool in the table is in the catalog, observed through hooks", () => {
         for (const id of Object.keys(core.AGENT_HOOK_FILES)) {
             expect(cli(id).observe, id).toBe("hooks");
             expect(cli(id).firstRun, id).toEqual([core.hookFileAnswer(id)]);

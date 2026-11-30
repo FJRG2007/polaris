@@ -169,7 +169,7 @@ export interface Template {
     readonly easyOnly?: boolean;
     /** Dealt instead to a player who already has everything this one asks for. */
     readonly fallback?: string;
-    /** Behaviour worth checking on a test world before trusting it. */
+    /** Behavior worth checking on a test world before trusting it. */
     readonly uncertain?: boolean;
 }
 

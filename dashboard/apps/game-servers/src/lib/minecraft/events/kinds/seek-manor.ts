@@ -18,7 +18,7 @@
  * of the face's own blocks a key opens, a door, a waterfall, or (from 1.19.4)
  * a face that is only a picture of one - and the same paintings and doors hang
  * on solid wall elsewhere. Nooks run four to seven blocks along the wall, three
- * high or two storeys of three with a ladder between them.
+ * high or two stories of three with a ladder between them.
  *
  * A panel's keys stand well away from it, in the same room, among the
  * furniture (`holdTicks`): a button, a rug to crouch on, a tile to look up

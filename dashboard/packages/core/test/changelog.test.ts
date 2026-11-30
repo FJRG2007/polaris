@@ -186,7 +186,7 @@ describe("changes that ship with a device plugin", () => {
     const PLUGINS = [{ id: "hercules-stream100", names: ["Hercules Stream 100", "Hercules Stream 100"] }];
     const of = (message: string) => changelogPluginOf(parseCommit("p1", message)!, PLUGINS);
 
-    it("takes a plugins commit whose subject names a catalogued plugin, by name or without its brand", () => {
+    it("takes a plugins commit whose subject names a cataloged plugin, by name or without its brand", () => {
         expect(of("✨ feat(plugins): Hercules Stream 100 0.1.23 - knob presses run any action, and an idle screen with this computer's figures")).toBe("hercules-stream100");
         expect(of("✨ feat(plugins): profiles for the Stream 100 that switch by themselves in a call, a meeting, a game or an app")).toBe("hercules-stream100");
         expect(of("✨ feat(plugins): a plugin's settings open at once, and the page offers to take the Stream 100 back from Hercules Stream Control")).toBe("hercules-stream100");

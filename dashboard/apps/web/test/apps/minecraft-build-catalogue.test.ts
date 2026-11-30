@@ -21,7 +21,7 @@ const BUILDS_DIR = new URL(
 
 const solid = (build: format.BuildCells) => format.decodeCells(build).filter(Boolean).length;
 
-describe("seasonal build catalogue", () => {
+describe("seasonal build catalog", () => {
     it("loads every build, four for each season", () => {
         expect(WORLD_BUILDS.map((one) => one.id).sort()).toEqual([
             "gift-pile",
@@ -57,7 +57,7 @@ describe("seasonal build catalogue", () => {
 });
 
 describe("arenas from builds", () => {
-    it("ships a file for every catalogue entry, and no file outside one", () => {
+    it("ships a file for every catalog entry, and no file outside one", () => {
         const files = readdirSync(BUILDS_DIR).map((one) => one.replace(/\.json$/, ""));
         const listed = [
             ...WORLD_BUILDS.map((one) => one.id),

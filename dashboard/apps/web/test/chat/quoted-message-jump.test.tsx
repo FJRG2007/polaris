@@ -11,7 +11,7 @@
  * coming back.
  *
  * So a quote of something said here scrolls instead, and writes the address
- * rather than travelling to it - a copied URL and a reload still land on the
+ * rather than traveling to it - a copied URL and a reload still land on the
  * line. A quote of something said somewhere else is a real journey and stays an
  * ordinary link, and so does one held with a modifier, which is somebody asking
  * the browser for a tab.
@@ -148,7 +148,7 @@ describe("a quote of something said in this conversation", () => {
         expect(quote().getAttribute("href")).toBe("/chat/c/c1/q1");
     });
 
-    it("scrolls to it rather than travelling to it", async () => {
+    it("scrolls to it rather than traveling to it", async () => {
         const user = userEvent.setup();
         list("c1", (id) => jumped.push(id));
         await user.click(quote());

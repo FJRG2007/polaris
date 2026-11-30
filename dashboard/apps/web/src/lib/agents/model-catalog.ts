@@ -4,7 +4,7 @@
  * Polaris used to carry one model per provider, written down by hand. That is
  * wrong within weeks - providers add and retire models constantly - and it left
  * whoever connected a key with a single choice and no information about it. The
- * catalogue is downloaded instead, from the same public index the agent runtimes
+ * catalog is downloaded instead, from the same public index the agent runtimes
  * resolve against, so a picker offers what the account can actually run and can
  * say what it holds before a run finds out.
  *
@@ -32,7 +32,7 @@ import {
     storeProviderIndex
 } from "@/lib/integrations/provider-catalog";
 
-/** How stale the catalogue may be before a refresh is due. Providers move
+/** How stale the catalog may be before a refresh is due. Providers move
  *  faster than a week and slower than an hour; a day is the honest middle, and
  *  the refresh is one request. */
 export const CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -41,9 +41,9 @@ export const CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
  * What a model has to be able to do before Polaris offers it for a run.
  *
  * An agent is a tool-calling loop. A model that cannot call tools cannot be one,
- * however good it is - and the providers' catalogues are full of models that are
+ * however good it is - and the providers' catalogs are full of models that are
  * not chat models at all. The unfiltered list is where `whisper-large-v3` and
- * `llama-prompt-guard` came from: a speech recogniser and a safety classifier,
+ * `llama-prompt-guard` came from: a speech recognizer and a safety classifier,
  * offered as things to run an agent on.
  */
 export function isUsableForAgents(model: RawModel): boolean {
@@ -84,7 +84,7 @@ function effortRungs(model: RawModel): string[] {
     return model.reasoning_options?.find((option) => option.type === "effort")?.values ?? [];
 }
 
-/** One catalogue row as a screen reads it. */
+/** One catalog row as a screen reads it. */
 export interface CatalogModel {
     slug: string;
     provider: string;
@@ -161,10 +161,10 @@ const SELECT = {
 } as const;
 
 /**
- * Every model in the catalogue for the providers named, newest first.
+ * Every model in the catalog for the providers named, newest first.
  *
  * Ordered by release date because that is the order somebody picking a model
- * thinks in, and a provider's catalogue is otherwise an alphabetical soup of
+ * thinks in, and a provider's catalog is otherwise an alphabetical soup of
  * five generations. A model with no date sorts last rather than first: an absent
  * date is unknown, not new.
  */
@@ -188,14 +188,14 @@ export async function latestCatalogModels(provider: string, take: number): Promi
     return rows.map(toModel);
 }
 
-/** One model by its slug, or null when the catalogue does not carry it - a raw
+/** One model by its slug, or null when the catalog does not carry it - a raw
  *  specifier somebody typed, or a provider Polaris does not index. */
 export async function getCatalogModel(slug: string): Promise<CatalogModel | null> {
     const row = await prisma.agentModel.findUnique({ where: { slug }, select: SELECT });
     return row ? toModel(row) : null;
 }
 
-/** When the catalogue was last written, or null if it never has been. */
+/** When the catalog was last written, or null if it never has been. */
 export async function catalogRefreshedAt(): Promise<Date | null> {
     const newest = await prisma.agentModel.findFirst({
         select: { refreshedAt: true },
@@ -209,7 +209,7 @@ export async function catalogRefreshedAt(): Promise<Date | null> {
  *
  * Apart from the download so the filtering can be tested against a payload
  * rather than against the internet, and so a shape the index changes tomorrow
- * fails one test instead of a deployment. Anything unrecognised is skipped
+ * fails one test instead of a deployment. Anything unrecognized is skipped
  * rather than thrown on: a provider adding a field must not stop the refresh.
  */
 export function parseCatalogPayload(payload: unknown): ModelRow[] {
@@ -253,7 +253,7 @@ export interface CatalogRefresh {
 }
 
 /**
- * Fetch the catalogue and replace what is stored for the providers Polaris
+ * Fetch the catalog and replace what is stored for the providers Polaris
  * carries credentials for.
  *
  * Written as a delete-then-insert inside one transaction, scoped to those
@@ -277,7 +277,7 @@ export async function refreshModelCatalog(): Promise<CatalogRefresh> {
 }
 
 async function refreshIndexModels(): Promise<CatalogRefresh> {
-    // One download feeds both catalogues: the providers first, so a provider the
+    // One download feeds both catalogs: the providers first, so a provider the
     // index just added is one whose models are kept below.
     const download = await downloadModelIndex();
     if (download.state === "unchanged") {
@@ -303,7 +303,7 @@ async function refreshIndexModels(): Promise<CatalogRefresh> {
     const rows = parseCatalogPayload(payload);
 
     // An empty result is a bad download, not an empty world: replacing the
-    // stored catalogue with nothing would leave every picker with one model per
+    // stored catalog with nothing would leave every picker with one model per
     // provider until the next refresh happened to work.
     if (rows.length === 0)
         return {

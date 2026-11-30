@@ -25,7 +25,7 @@ describe("itemArgument", () => {
         expect(itemArgument(stack())).toEqual({ ok: true, value: "minecraft:stone" });
     });
 
-    it("turns a componentised reply into component syntax", () => {
+    it("turns a componentized reply into component syntax", () => {
         // The reply quotes its keys and separates with a colon; the argument does
         // neither. The values cross over untouched.
         const item = stack({
@@ -106,7 +106,7 @@ describe("itemArgument", () => {
 });
 
 describe("replaceSlot", () => {
-    it("maps the hotbar, the bag, the armour and the offhand", () => {
+    it("maps the hotbar, the bag, the armor and the offhand", () => {
         expect(replaceSlot(0)).toBe("hotbar.0");
         expect(replaceSlot(8)).toBe("hotbar.8");
         // The bag is 9-35 in the reply and starts again at zero in the command.

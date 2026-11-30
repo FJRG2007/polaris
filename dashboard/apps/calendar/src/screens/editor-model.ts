@@ -89,7 +89,7 @@ export const DEFAULT_CATEGORIES = [
 /** Durations offered beside the end, in minutes. */
 export const DURATION_PRESETS = [15, 30, 45, 60, 90, 120, 180] as const;
 
-/** Colours offered for one event. */
+/** Colors offered for one event. */
 export const EVENT_COLORS = [
     "#d62728",
     "#ff7f0e",

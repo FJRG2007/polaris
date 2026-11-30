@@ -67,7 +67,7 @@ describe("the view", () => {
         expect(far.y).toBe(SIZE.h - SIZE.h * 2);
     });
 
-    it("fits a country's box in view, centred", () => {
+    it("fits a country's box in view, centered", () => {
         const box = spain?.b as unknown as geo.Box;
         const view = geo.fit(box, SIZE, 0);
         const middle = geo.onScreen(view, { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2 });

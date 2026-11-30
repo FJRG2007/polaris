@@ -45,7 +45,7 @@ describe("an address being typed", () => {
         expect(addressState("ana@example.com", HELD)).toBe("taken");
     });
 
-    it("catches it however it was capitalised, as the server would", () => {
+    it("catches it however it was capitalized, as the server would", () => {
         // The two must not disagree: a form that allowed `Ana@` and a server that
         // refused it is the same duplicate reported later and worse.
         expect(addressState("  Ana@Example.COM ", HELD)).toBe("taken");

@@ -2,8 +2,8 @@
  * The message of the day, and the codes Minecraft renders it with.
  *
  * The whole point of the editor is that a MOTD cannot be read off its source: a
- * colour silently clears bold, formatting carries across the line break, and the
- * file wants an escape no keyboard types. So what is pinned here is the behaviour
+ * color silently clears bold, formatting carries across the line break, and the
+ * file wants an escape no keyboard types. So what is pinned here is the behavior
  * an operator would otherwise only discover by saving, restarting, and going to
  * look at the server list.
  */
@@ -28,15 +28,15 @@ describe("motdSpans", () => {
         ]);
     });
 
-    // Minecraft's rule and the one that catches people out: a colour is not a
+    // Minecraft's rule and the one that catches people out: a color is not a
     // paint change, it clears the styles with it.
-    it("drops the styles when a colour follows them", () => {
+    it("drops the styles when a color follows them", () => {
         const [line] = motdSpans("&lBold &cRed");
         expect(line?.[0]).toMatchObject({ text: "Bold ", bold: true });
         expect(line?.[1]).toMatchObject({ text: "Red", bold: false, color: MOTD_COLORS.c.hex });
     });
 
-    it("stacks a style on top of a colour", () => {
+    it("stacks a style on top of a color", () => {
         const [line] = motdSpans("&c&lLoud");
         expect(line?.[0]).toMatchObject({ text: "Loud", bold: true, color: MOTD_COLORS.c.hex });
     });
@@ -90,7 +90,7 @@ describe("encodeMotd", () => {
 
 describe("centerMotd", () => {
     // Not padding to a character count: the font is not fixed width, so this is
-    // the difference between centred in the editor and off to one side in game.
+    // the difference between centered in the editor and off to one side in game.
     it("pads by pixel width, not character count", () => {
         const centered = centerMotd("iii");
         const padding = centered.length - centered.replace(/^ +/, "").length;

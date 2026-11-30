@@ -16,7 +16,7 @@ import type { Zone } from "./camera-zones.js";
 const WIDTH = 40;
 const HEIGHT = 30;
 
-/** A flat grey scene. */
+/** A flat gray scene. */
 function scene(value = 100): Uint8Array {
     return new Uint8Array(WIDTH * HEIGHT).fill(value);
 }

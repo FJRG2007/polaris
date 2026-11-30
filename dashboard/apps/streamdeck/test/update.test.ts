@@ -53,7 +53,7 @@ describe("updateFor", () => {
     });
 });
 
-describe("the catalogue's releases", () => {
+describe("the catalog's releases", () => {
     it("keeps them only when they have the expected shape", () => {
         expect(readReleases(LATEST)).toEqual(LATEST);
         expect(readReleases({ streamdeck: 4, downloadsPath: "/account/downloads" })).toEqual({
@@ -65,7 +65,7 @@ describe("the catalogue's releases", () => {
         expect(readReleases({ streamdeck: "0.1.4" })).toBeNull();
     });
 
-    it("arrive with the catalogue, and are null from a Polaris older than the field", async () => {
+    it("arrive with the catalog, and are null from a Polaris older than the field", async () => {
         const answer = (body: unknown) =>
             new PolarisClient("0.1.0", (async () =>
                 Response.json(body)) as unknown as typeof fetch);

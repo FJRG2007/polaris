@@ -17,7 +17,7 @@ import { loadEnv } from "@polaris/config";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 
-/** What a recovery key starts with, so a pasted line is recognisable as one. */
+/** What a recovery key starts with, so a pasted line is recognizable as one. */
 const RECOVERY_PREFIX = "polaris-backup-key";
 
 /** Raised when a key a copy names cannot be found or unwrapped here. */

@@ -1,5 +1,5 @@
 /**
- * The menu as an Excel workbook, both ways, by way of the CSV the catalogue
+ * The menu as an Excel workbook, both ways, by way of the CSV the catalog
  * already reads and writes: an .xlsx is turned into that CSV before import, and
  * the exported CSV is laid into a sheet. So both formats check every row the
  * same way, and the workbook loader is fetched only when someone picks one.
@@ -20,7 +20,7 @@ function load(): Promise<Xlsx> {
     return import("xlsx");
 }
 
-/** The first sheet of a workbook as catalogue CSV. */
+/** The first sheet of a workbook as catalog CSV. */
 export async function xlsxToCsv(bytes: ArrayBuffer, xlsx?: Xlsx): Promise<string> {
     const lib = xlsx ?? (await load());
     const book = lib.read(new Uint8Array(bytes), { type: "array" });
@@ -31,7 +31,7 @@ export async function xlsxToCsv(bytes: ArrayBuffer, xlsx?: Xlsx): Promise<string
     return rows.map((row) => row.map((cell) => quote(String(cell ?? ""))).join(",")).join("\r\n");
 }
 
-/** The exported catalogue CSV as an .xlsx file. */
+/** The exported catalog CSV as an .xlsx file. */
 export async function csvToXlsx(csv: string, sheetName: string, xlsx?: Xlsx): Promise<Uint8Array> {
     const lib = xlsx ?? (await load());
     const rows = parseCsv(csv.charCodeAt(0) === 0xfeff ? csv.slice(1) : csv).map((row) => row.map((cell) => cell.replace(/^'(?=[=+\-@\t\r])/, "")));

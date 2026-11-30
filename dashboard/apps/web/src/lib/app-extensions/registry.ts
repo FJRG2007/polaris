@@ -576,7 +576,7 @@ async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> 
 
 /**
  * The apps whose host surfaces come only from their manifest: every app the
- * published catalogue delivers, and any app that declares MCP tools or search
+ * published catalog delivers, and any app that declares MCP tools or search
  * in one. Their shape and gate are checked before the bundle loads, so what a
  * bundle builds without declaring it is dropped (docs/addons-delivery.md).
  * Apps built into this image keep building theirs in code.

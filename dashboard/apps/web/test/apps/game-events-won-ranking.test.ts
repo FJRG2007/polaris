@@ -55,7 +55,7 @@ beforeEach(() => {
 });
 
 describe("events won", () => {
-    it("counts each first place, a tie for each, and nothing for second or a cancelled one", () => {
+    it("counts each first place, a tie for each, and nothing for second or a canceled one", () => {
         let kept = state.EMPTY_EVENT_STATE;
         kept = state.withHistory(
             kept,

@@ -39,7 +39,7 @@ export const MENU_OPTION_SELECTOR =
  * The handler a menu surface puts on its own focus.
  *
  * Does nothing at all for a menu with no search field in it, which is almost all
- * of them: those keep the ordinary behaviour, where the surface holds the focus
+ * of them: those keep the ordinary behavior, where the surface holds the focus
  * and the arrow keys walk the options.
  */
 export function redirectMenuFocus(event: FocusEvent<HTMLElement>): void {

@@ -41,7 +41,7 @@ function task(overrides: Partial<engine.TaskFacts> = {}): engine.TaskFacts {
 }
 
 describe("manual ordering", () => {
-    it("puts a task between its neighbours without touching them", () => {
+    it("puts a task between its neighbors without touching them", () => {
         expect(engine.orderBetween(1000, 2000)).toBe(1500);
         expect(engine.orderBetween(null, 1000)).toBe(1000 - engine.ORDER_STEP);
         expect(engine.orderBetween(1000, null)).toBe(1000 + engine.ORDER_STEP);
@@ -77,7 +77,7 @@ describe("keeping the order a screen was showing", () => {
         expect(arranged.filter((id) => id !== "c")).toEqual(["a", "b", "d"]);
     });
 
-    it("falls back to the end when the neighbour is not on screen any more", () => {
+    it("falls back to the end when the neighbor is not on screen any more", () => {
         expect(engine.arrangeAround(screen, "b", { beforeId: null, afterId: "gone" })).toEqual(["a", "c", "d", "b"]);
     });
 });
@@ -344,7 +344,7 @@ describe("filters", () => {
         ).toBe(true);
     });
 
-    it("honours any-of versus all-of at the group level", () => {
+    it("honors any-of versus all-of at the group level", () => {
         const urgent = task({ priority: "urgent", assigneeIds: [] });
         const conditions: TaskFilter["conditions"] = [
             { field: "priority", operator: "is", values: ["urgent"] },
@@ -497,7 +497,7 @@ describe("grouping", () => {
             ]);
         });
 
-        it("keeps an older space's Cancelled in the same column as a newer space's Canceled", () => {
+        it("keeps an older space's Canceled in the same column as a newer space's Canceled", () => {
             const columns = engine.statusColumns([
                 { id: "old-closed", name: "Cancelled", color: "#71717a" },
                 { id: "new-closed", name: "Canceled", color: "#71717a" }

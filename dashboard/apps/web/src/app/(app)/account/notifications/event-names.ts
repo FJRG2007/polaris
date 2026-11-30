@@ -1,5 +1,5 @@
 /**
- * The notification catalogue's names in the reader's language.
+ * The notification catalog's names in the reader's language.
  *
  * `NOTIFICATION_EVENTS` in @polaris/core is data read on the server too - by
  * dispatch, by the rules - and stays English there. The words are translated

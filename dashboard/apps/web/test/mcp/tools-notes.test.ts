@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-// The rest of the catalogue loads with these tools; its operations are not under test here.
+// The rest of the catalog loads with these tools; its operations are not under test here.
 vi.mock("@/lib/deploy/api/surface", () => ({}));
 vi.mock("@/lib/notes/access", () => ({
     NoteAccessError: mocks.NoteAccessError,
@@ -91,7 +91,7 @@ beforeEach(() => {
 });
 
 describe("the notes tools", () => {
-    it("are all in the catalogue, reads before writes, each asking for notes.use", () => {
+    it("are all in the catalog, reads before writes, each asking for notes.use", () => {
         const names = MCP_TOOLS.map((tool) => tool.name);
         for (const tool of NOTE_TOOLS) {
             expect(names).toContain(tool.name);

@@ -61,7 +61,7 @@ describe("how final a refusal was", () => {
         expect(delivery.judgeSendFailure({ code: "EENVELOPE" }).verdict).toBe("permanent");
     });
 
-    it("guesses temporary when it recognises nothing, because that mistake is the cheap one", () => {
+    it("guesses temporary when it recognizes nothing, because that mistake is the cheap one", () => {
         expect(delivery.judgeSendFailure({}).verdict).toBe("temporary");
         expect(delivery.judgeSendFailure({ code: "EWHATEVER" }).verdict).toBe("temporary");
     });

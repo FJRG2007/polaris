@@ -89,7 +89,7 @@ describe("what an update carries", () => {
         expect(github).toHaveBeenCalledTimes(1);
         expect(log?.entries.map((entry) => entry.sha)).toEqual(["7777777"]);
         expect(log?.plugins).toBe(2);
-        // What is stored keeps every entry, so a plugin catalogued later is still sorted out.
+        // What is stored keeps every entry, so a plugin cataloged later is still sorted out.
         expect(JSON.parse(settings.get("updates.changelog.available")!).changelog.entries).toHaveLength(3);
     });
 

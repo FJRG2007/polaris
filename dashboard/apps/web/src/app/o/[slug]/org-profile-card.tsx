@@ -33,7 +33,7 @@ export function OrgProfileCard({ org }: { org: OrgProfile }) {
     return (
         <Card className="overflow-hidden">
             {/* The same band a person's page has, from the organization's own
-                two pictures: its banner over a colour taken from its mark. An
+                two pictures: its banner over a color taken from its mark. An
                 organization that can be sent a link to is a profile, and it gets
                 the page a profile gets. */}
             <ProfileBanner person={{ id: org.id, name: org.name }} kind="org" className="h-28" />

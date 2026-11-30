@@ -82,7 +82,7 @@ export const DEATH: Look = {
  * the ring drawn on it in froglight - raised on a tapered underside of
  * blackstone with a gilded core, and round it, out of reach of anybody knocked
  * off (`royalPieces`), a court in blackstone, crimson and gold: stands down
- * two sides, an entrance arch with a red carpet, a throne under a jewelled
+ * two sides, an entrance arch with a red carpet, a throne under a jeweled
  * crown, four tall pillars, red banners, soul lanterns, and a golden crown
  * floating high over the middle of the ring. Lit all round, so nothing
  * hostile spawns on any of it.

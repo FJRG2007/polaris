@@ -33,7 +33,7 @@ import { AGENT_GATE_MODES, type AgentGateMode } from "./agents.js";
  * tier pins another.
  *
  * One constant for both, so a session and the gate that checks its push work to
- * the same rules, and so anything read from the package - its skills catalogue -
+ * the same rules, and so anything read from the package - its skills catalog -
  * can be cached once per version instead of once per request.
  */
 export const ENIGMA_VERSION = "1.73.0";
@@ -92,7 +92,7 @@ export const ENIGMA_SCOPE_NOTES: Record<EnigmaScope, string> = {
  * How Enigma is set up for one session or one repository.
  *
  * Every field is nullable and null means "ask the tier above". A stored value of
- * `false` for `enabled` is a deliberate refusal and is honoured; a stored null is
+ * `false` for `enabled` is a deliberate refusal and is honored; a stored null is
  * a question.
  */
 export interface EnigmaSettings {
@@ -265,7 +265,7 @@ export function enigmaSkillsArgv(settings: ResolvedEnigma): string[][] {
  * Keys are checked here rather than at the form, because they also arrive from a
  * stored row that an older build wrote and from the API. A key that is not a
  * plain setting name is dropped rather than escaped: these become a command line
- * on somebody else's machine, and there is no version of "sanitise it and run it
+ * on somebody else's machine, and there is no version of "sanitize it and run it
  * anyway" that is better than not running it.
  */
 export function enigmaConfigArgv(settings: ResolvedEnigma): string[][] {
@@ -297,7 +297,7 @@ export function isEnigmaGateMode(value: string): value is AgentGateMode {
 /**
  * Read a stored settings column back.
  *
- * Anything unrecognised becomes null - inherit - rather than a default, because a
+ * Anything unrecognized becomes null - inherit - rather than a default, because a
  * value this build cannot read is a question it has no business answering on the
  * operator's behalf.
  */

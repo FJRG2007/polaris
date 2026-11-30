@@ -1,7 +1,7 @@
 /**
  * The terminal UI drawn as text: a pure function of the state and the window's
  * size, so a test can read exactly what a person would see. ASCII only, so it
- * draws the same on an old Windows console as on any other terminal; colour is
+ * draws the same on an old Windows console as on any other terminal; color is
  * plain SGR, which every terminal this CLI supports understands.
  */
 
@@ -210,7 +210,7 @@ export function render(state: State, width: number, height: number): string[] {
     ];
 }
 
-/** The rendered screen without colour, for tests and for reading it back. */
+/** The rendered screen without color, for tests and for reading it back. */
 export function plainText(lines: readonly string[]): string {
     // eslint-disable-next-line no-control-regex
     return lines.map((each) => each.replace(/\u001b\[[0-9;]*m/g, "").trimEnd()).join("\n");

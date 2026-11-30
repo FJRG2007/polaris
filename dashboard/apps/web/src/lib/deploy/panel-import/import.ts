@@ -52,7 +52,7 @@ import {
  * nginx, whose config it renders at start from `nginx.template.conf` with
  * `listen ${PORT};` (and `[::]:${PORT}`), and it sets PORT=80 as its own default
  * (`vars.insert("PORT", "80")` in `src/providers/php/mod.rs`, railwayapp/nixpacks).
- * So it honours $PORT, and the deploy sets PORT to the service's port for every
+ * So it honors $PORT, and the deploy sets PORT to the service's port for every
  * built source (see `env.PORT` in `deploy-service.ts`): the service port, the
  * domains' target port and nginx all agree on the provider's own default, 80.
  */

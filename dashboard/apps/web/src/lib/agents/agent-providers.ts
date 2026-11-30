@@ -1,7 +1,7 @@
 /**
  * The providers a run can be given a key for.
  *
- * The catalogue only: which providers exist, what the agent CLIs read each one's
+ * The catalog only: which providers exist, what the agent CLIs read each one's
  * key from, and which model slugs each one serves. Who holds a key for them, and
  * whose is spent when both an account and the deployment do, is `model-keys.ts`.
  *
@@ -26,7 +26,7 @@ export interface ModelProvider {
     readonly modelPrefix: string;
 }
 
-/** The providers written out here, which the catalogue store does not carry. */
+/** The providers written out here, which the catalog store does not carry. */
 const BUILTIN_PROVIDERS: readonly ModelProvider[] = [
     { slug: "anthropic", name: "Anthropic", envVar: "ANTHROPIC_API_KEY", modelPrefix: "anthropic" },
     { slug: "openai", name: "OpenAI", envVar: "OPENAI_API_KEY", modelPrefix: "openai" },
@@ -53,10 +53,10 @@ let derived: { revision: number; list: readonly ModelProvider[] } | null = null;
 
 /**
  * Every provider a run can be handed a key for: the nine above, then the
- * catalogue (`provider-catalog.ts`: the seed table, the public index and the
+ * catalog (`provider-catalog.ts`: the seed table, the public index and the
  * providers an operator added), then the speech-to-text keys.
  *
- * The catalogue's slugs are their ids in the public model index, so the prefix
+ * The catalog's slugs are their ids in the public model index, so the prefix
  * and the slug are the same word and cannot drift apart. A provider outside the
  * index is addressed by its endpoint, and its slug is still the prefix of the
  * model slugs Polaris hands out for it.

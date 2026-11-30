@@ -75,9 +75,9 @@ which only reproduces the screen at that width. Above 1280 that stretched every
 screen whose content is a column of a fixed width: `max-w-2xl` drawn as "68% of
 the content area" is 1117px on a 1920 viewport, over a column that is still
 672px. `BoneSkeleton` recovers the column instead - a recording whose blocks are
-centred within it is a column that `mx-auto` put there, so the extent they span
+centered within it is a column that `mx-auto` put there, so the extent they span
 is taken in pixels and the sketch is drawn at that width. A screen that is narrow
-because of what is in it sits against its left edge rather than centred, and
+because of what is in it sits against its left edge rather than centered, and
 keeps following the width it is given, which is what its content does too.
 
 ## In-view skeletons

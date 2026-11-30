@@ -365,7 +365,7 @@ export function ensureBundle(id: string): Promise<string> {
         let ref = index?.apps[id];
         if (!ref) {
             // An app published after this image was built: its bundle as the signed
-            // catalogue pins it, from this image's own registry (the catalogue never
+            // catalog pins it, from this image's own registry (the catalog never
             // names where to fetch from), refused unless it hashes to that digest.
             const { runnableEntry } = await import("@/lib/apps/runtime-catalog");
             const entry = runnableEntry(id);

@@ -15,7 +15,7 @@ interface Props {
 
 export default async function Page({ params, searchParams }: Props) {
     const { appId, path } = await params;
-    // Only an app the published catalogue registered; an image's own apps keep their own addresses.
+    // Only an app the published catalog registered; an image's own apps keep their own addresses.
     if (!findApp(appId)?.runtime) notFound();
     return renderAppPage(`${RUNTIME_APP_BASE}/${appId}`, appId, {
         params: Promise.resolve(path ? { path } : {}),

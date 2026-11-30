@@ -221,7 +221,7 @@ export async function pressGuestKey(
     ip: string,
     /** Which device, for a room's or a panel's link; a door's link names its own. */
     deviceId?: string,
-    /** A light's level or colour, from a wall panel's sliders. */
+    /** A light's level or color, from a wall panel's sliders. */
     command?: DeviceCommand
 ): Promise<DeviceView> {
     const reached = await host.accessGrants.linkReach(token);

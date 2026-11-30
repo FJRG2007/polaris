@@ -38,7 +38,7 @@ last still's shape, and the element's own `videoWidth`/`videoHeight` only when
 neither is available (`streamShape` in `viewer-shape.ts`). The stream is drawn
 at that measured shape with `object-fill` instead of letting the browser's
 reported shape size or crop the box: `streamBox` and `coverBox` compute the
-element's own box (viewer: as large as the dialog or screen allows, centred;
+element's own box (viewer: as large as the dialog or screen allows, centered;
 tile: covering the tile's shape and overhanging rather than squashing) from
 the measured shape, not from `aspectRatio: auto`.
 

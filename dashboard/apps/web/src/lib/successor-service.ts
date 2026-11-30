@@ -47,7 +47,7 @@ export interface SuccessorView {
      *  show it to the account that named them. */
     readonly contact: string;
     readonly username: string | null;
-    /** When the holder clicked through the acknowledgement. */
+    /** When the holder clicked through the acknowledgment. */
     readonly acknowledgedAt: Date;
 }
 
@@ -184,7 +184,7 @@ export function refusalFor(kind: "self" | "none" | "ambiguous"): string {
 /**
  * Name a successor, replacing whoever was named before.
  *
- * The acknowledgement instant is rewritten every time, because it is consent to
+ * The acknowledgment instant is rewritten every time, because it is consent to
  * this designation and not to the idea of having one: somebody who moves their
  * successor from one person to another has agreed to the second arrangement, on
  * the day they did it.
@@ -296,7 +296,7 @@ export async function effectiveOrgSuccessor(orgId: string): Promise<OrgSuccessor
  *
  * The owner cannot name themselves: they already answer for the organization, and
  * a successor who is the person being succeeded is a row that means nothing. The
- * acknowledgement instant is rewritten every time, for the same reason it is on
+ * acknowledgment instant is rewritten every time, for the same reason it is on
  * an account - it is consent to this arrangement, not to the idea of having one.
  */
 export async function setOrgSuccessor(orgId: string, identifier: string): Promise<SuccessorView> {
@@ -333,7 +333,7 @@ export async function clearOrgSuccessor(orgId: string): Promise<void> {
  *
  * The organization's own name first, and the owner's only when it has none. Not
  * both: an organization that has named somebody has made a choice, and quietly
- * also honouring the owner's personal successor would widen it past what was
+ * also honoring the owner's personal successor would widen it past what was
  * chosen - which is the one thing a designation like this must not do.
  */
 export async function isOrgSuccessor(candidateId: string, orgId: string): Promise<boolean> {

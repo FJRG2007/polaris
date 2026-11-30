@@ -67,7 +67,7 @@ Two shapes of agent work, both from the dashboard, neither needing a terminal.
   secrets, full; public repositories default to no secrets), visibility switches,
   and the Enigma quality gate before the push (off, checks, full)
   (`resolveAgentPolicy`, `agent-defaults-service.ts`, `settings/settings-view.tsx`).
-- Model picker from a refreshed catalogue with prices, a fallback chain of up to
+- Model picker from a refreshed catalog with prices, a fallback chain of up to
   five models retried on failures worth retrying (`model-catalog.ts`,
   `agent-fallback.ts`, `AGENT_FALLBACK_MAX`), and bring-your-own provider keys with
   expiry checks (`model-keys.ts`, `model-key-expiry.ts`, `provider-key-check.ts`).
@@ -77,7 +77,7 @@ Two shapes of agent work, both from the dashboard, neither needing a terminal.
 - Runs list with state, where it ran, a link to the job, stop, and the gate's
   steps (`runs/runs-view.tsx`); a setup checklist (`setup/page.tsx`).
 
-**Live sessions** (modelled on Orca).
+**Live sessions** (modeled on Orca).
 
 - A vendor CLI running in tmux: Claude Code, Codex, OpenCode, Gemini, Copilot,
   Cursor, Amp, Goose, Aider, Droid, Qwen, Crush, Cline, OpenHands, OpenClaw, or a
@@ -89,7 +89,7 @@ Two shapes of agent work, both from the dashboard, neither needing a terminal.
   (`sessionBranchName`), or a kept workspace with no repository; the agent's home
   is kept so installs and sign-ins happen once (`PREPARE_WORKTREE`,
   `session-commands.ts`).
-- Observed through the tool's own hooks, normalised into one vocabulary:
+- Observed through the tool's own hooks, normalized into one vocabulary:
   starting, working, waiting ("Needs you"), idle, stopped, failed
   (`packages/core/src/agent-sessions.ts`, `session-hooks.ts`).
 - Steered by pasting into the terminal, interrupted, stopped; the screen can be
@@ -172,7 +172,7 @@ Two shapes of agent work, both from the dashboard, neither needing a terminal.
 | --------------------------------------------- | ------- | ---- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | Usage limits by person, role, repo, org       | done    | P0   | Cursor (spend limit), Agent HQ (governance)                                                    | Runs only.                                                                                |
 | Token and cost per session                    | todo    | P1   | Cursor (API pricing per model)                                                                 | Sessions record no tokens, so limits and costs skip them.                                 |
-| Usage dashboard                               | partial | P2   | Agent HQ (metrics dashboard, preview)                                                          | Model catalogue has prices; nothing totals them.                                          |
+| Usage dashboard                               | partial | P2   | Agent HQ (metrics dashboard, preview)                                                          | Model catalog has prices; nothing totals them.                                          |
 | Which agents and models are allowed           | partial | P2   | Agent HQ (admins choose agents and models)                                                     | Repository and session permissions exist; no allow-list of CLIs or models.               |
 | Secrets for the agent's environment           | partial | P1   | Cursor (secrets injected at start), Codex cloud (environment)                                  | Runs get provider keys and filter secrets by shell policy; sessions take no variables.    |
 | Shared MCP servers for agents                 | partial | P2   | Agent HQ (MCP registry), Copilot (repository MCP settings)                                     | Polaris's own MCP server is written in; no other server can be added from the dashboard.  |

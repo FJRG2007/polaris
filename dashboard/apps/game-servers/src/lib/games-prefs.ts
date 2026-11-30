@@ -28,7 +28,7 @@ export const NO_GAME_SERVER_PREFS: GameServerPrefs = { favorite: false, archived
  * The opinions this person holds about these servers, keyed by install id.
  *
  * Read for the whole list at once rather than per row, and never a reason to fail
- * the page: a list with no favourites in it is a worse answer than the right list,
+ * the page: a list with no favorites in it is a worse answer than the right list,
  * but it is a far better one than no list at all.
  */
 export async function readGameServerPrefs(

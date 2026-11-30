@@ -22,7 +22,7 @@ import { OrgProfileCard } from "@/app/o/[slug]/org-profile-card";
 import { OrgPicturesCard } from "@/app/(app)/account/avatar-card";
 import { cleanup, render, screen, within } from "@testing-library/react";
 
-// A colour taken from the mark by drawing it on a canvas. jsdom has no pixels to
+// A color taken from the mark by drawing it on a canvas. jsdom has no pixels to
 // read, so the band falls back to the organization's tint - which is the case
 // almost every organization is in anyway.
 vi.mock("@/lib/profile-accent", () => ({
@@ -85,7 +85,7 @@ describe("an organization's own page", () => {
         manageable: false
     };
 
-    it("wears its banner rather than a flat strip of colour", () => {
+    it("wears its banner rather than a flat strip of color", () => {
         render(<OrgProfileCard org={profile} />, { wrapper: MessagesWrapper });
         expect(sources()).toContain(`/api/banner/org/${ORG.id}`);
     });

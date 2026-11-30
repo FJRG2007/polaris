@@ -1,6 +1,6 @@
 /**
  * What the players read in a deadly nether maze, in each reader's language.
- * Written with `&` colour codes, like the rest of the events' lines
+ * Written with `&` color codes, like the rest of the events' lines
  * (`../messages.ts`).
  */
 

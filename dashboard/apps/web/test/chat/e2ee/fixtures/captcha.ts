@@ -1,5 +1,5 @@
 /**
- * The sign-in check as the OPAQUE suites see it. Its own behaviour is tested in
+ * The sign-in check as the OPAQUE suites see it. Its own behavior is tested in
  * test/auth/captcha; here the browser always earns the fixture proof, and the
  * server lets a request through only when that exact proof came with it, so a
  * client path that forgets to send it fails the suite.

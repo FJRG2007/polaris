@@ -93,7 +93,7 @@ vi.mock("@/lib/chat/link-preview", () => ({
 vi.mock("@/lib/contact-names", () => ({ nicknamesFor: async () => new Map() }));
 vi.mock("@/lib/blocks", () => ({ blockedBy: async () => new Set() }));
 // Who a read is announced to. Its own rule with its own test - here it only has
-// to answer, so the mark's own behaviour is what fails when something fails.
+// to answer, so the mark's own behavior is what fails when something fails.
 vi.mock("@/lib/privacy-service", () => ({
     allowedBy: async () => new Set(),
     maySee: async () => false,

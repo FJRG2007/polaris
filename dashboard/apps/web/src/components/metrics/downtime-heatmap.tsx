@@ -5,7 +5,7 @@
  * row a weekday, so a bad Tuesday every week reads as a stripe.
  *
  * One hue, four steps a reader can name (under 5 minutes, half an hour, three
- * hours, more), mixed from the theme's danger colour into the card in OKLab so
+ * hours, more), mixed from the theme's danger color into the card in OKLab so
  * each theme gets its own steps rather than an inverted copy - checked with the
  * palette validator against both card surfaces: monotone, distinct, and the
  * lightest step clear of the surface. A day with no downtime is the muted tone;
@@ -24,7 +24,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { dayStep, formatSpan, type DayDowntime } from "@/lib/connectivity/outages";
 
-/** The four steps, weakest first: share of the danger colour mixed into the card. */
+/** The four steps, weakest first: share of the danger color mixed into the card. */
 const STEP_MIX = [55, 70, 85, 100] as const;
 
 /** A length of time in Watch's words. */

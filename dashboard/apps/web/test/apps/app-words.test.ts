@@ -1,5 +1,5 @@
 /**
- * The app catalogue's words in the reader's language.
+ * The app catalog's words in the reader's language.
  *
  * A manifest stays English - it is what gets installed - and what a screen draws
  * from it is translated on the way out. Pinned here: a Spanish reader gets the

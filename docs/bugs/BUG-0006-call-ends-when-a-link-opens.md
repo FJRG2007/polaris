@@ -45,7 +45,7 @@ in Electron a guard that cancels the unload swallows the link entirely.
 ## Rule
 
 Never end shared state (a call, a lock, a presence) on `beforeunload`: it fires
-for navigations that are cancelled. Use `pagehide`.
+for navigations that are canceled. Use `pagehide`.
 
 ## Verified
 

@@ -34,4 +34,4 @@
 
 ## Tested on
 
-Grundig 50 GFU 7850 B (50", 4K, 2021/2022). Debloat applied, verified over multiple cold boots, and tested with connected CEC devices (PlayStation 5, LG Home Theatre System) and streaming apps (Stremio, Netflix, YouTube TV, Spotify).
+Grundig 50 GFU 7850 B (50", 4K, 2021/2022). Debloat applied, verified over multiple cold boots, and tested with connected CEC devices (PlayStation 5, LG Home Theater System) and streaming apps (Stremio, Netflix, YouTube TV, Spotify).

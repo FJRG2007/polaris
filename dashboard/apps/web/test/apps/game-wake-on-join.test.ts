@@ -5,7 +5,7 @@
  * schedule could stop a server and nothing could bring it back except a person
  * opening Polaris. A stopped server has no port open, so the only thing that can
  * see the attempt is the router in front of it - a Java client names the address
- * it dialled in the handshake, in the clear, before it logs in.
+ * it dialed in the handshake, in the clear, before it logs in.
  *
  * Run end to end on real Docker on 2026-09-23 - a Paper 1.21.4 server stopped
  * behind itzg/mc-router 1.46.2, with the knock answered by a stand-in that did
@@ -101,7 +101,7 @@ describe("somebody knocks on a server that is asleep", () => {
         expect(JSON.parse(install.config)[WOKEN_AT_KEY]).toBe(at.toISOString());
     });
 
-    it("reads the name the player dialled however they typed it", async () => {
+    it("reads the name the player dialed however they typed it", async () => {
         expect(await wakeForJoin("  SURVIVAL.MC.EXAMPLE.COM  ")).toBe("started");
     });
 

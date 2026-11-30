@@ -2,7 +2,7 @@
  * Buttons and forms under a message Polar or an app wrote - the components a
  * Discord bot puts under its messages.
  *
- * Four kinds, at most five on a message, modelled on Discord's message
+ * Four kinds, at most five on a message, modeled on Discord's message
  * components (discord.com/developers/docs/components/reference):
  *
  * - **link**: goes somewhere in Polaris - Discord's Link button style. Only a
@@ -186,10 +186,10 @@ export function selectValuesSchema(select: Extract<MessageComponent, { type: "se
 }
 
 /**
- * The design system's button variant for a component - Discord's colours in
- * this dashboard's tokens: blurple is primary, grey secondary, red danger,
+ * The design system's button variant for a component - Discord's colors in
+ * this dashboard's tokens: blurple is primary, gray secondary, red danger,
  * green success (the success tokens, as a class, since `Button` has no green
- * variant of its own), and a link grey, as Discord draws it.
+ * variant of its own), and a link gray, as Discord draws it.
  */
 export function componentLook(component: MessageComponent): {
     variant: "primary" | "secondary" | "danger";

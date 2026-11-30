@@ -278,7 +278,7 @@ export const homeAssistantDriver: DeviceDriver = {
         }
         const light = domain === "light" ? lightCommandOf(command) : undefined;
         if (light) {
-            // Brightness, warmth and colour are all `light.turn_on` with what to set.
+            // Brightness, warmth and color are all `light.turn_on` with what to set.
             await ha.callService(
                 homeOf(credentials),
                 domain,

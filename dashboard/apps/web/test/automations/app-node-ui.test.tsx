@@ -2,7 +2,7 @@
 
 /**
  * An app's node in the central editor: drawn by the app's own slot where the app
- * is installed, and greyed with the install action where it is not - named in
+ * is installed, and grayed with the install action where it is not - named in
  * words either way, with its icon and its ports.
  */
 
@@ -45,7 +45,7 @@ function Words({ type, port }: { type: string; port?: string }) {
 }
 
 describe("an app's node in the central editor", () => {
-    it("is greyed with the install action where the app is not installed", () => {
+    it("is grayed with the install action where the app is not installed", () => {
         render(
             <NodeFields
                 node={node("home.trigger.change", { placeId: "p" })}

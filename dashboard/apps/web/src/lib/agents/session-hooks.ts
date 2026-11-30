@@ -11,7 +11,7 @@
  * thing: it posts what it was handed to this instance. Nothing is parsed on the
  * machine - not the event, not the tool name, nothing - because the machine may
  * not have `jq`, may not have `python`, and is the last place a parsing bug
- * should be discovered. Normalising is done here, where it is a pure function
+ * should be discovered. Normalizing is done here, where it is a pure function
  * with tests on it.
  *
  * The script itself has to be about as simple as a script gets. It runs on every
@@ -431,7 +431,7 @@ function clip(value: string, max = 160): string {
  *
  * Per tool rather than generic, because the useful half of the input is a
  * different key in each one and dumping the whole object gives a screen a wall of
- * JSON. Anything unrecognised falls back to the tool's name alone, which is
+ * JSON. Anything unrecognized falls back to the tool's name alone, which is
  * honest and still worth showing.
  */
 function toolDetail(tool: string, input: Record<string, unknown>): string {
@@ -495,7 +495,7 @@ function errorText(value: unknown): unknown {
 /**
  * Turn what a machine posted into an event, or null.
  *
- * Null for anything unrecognised, and that is the whole contract: this is fed by
+ * Null for anything unrecognized, and that is the whole contract: this is fed by
  * a program running against somebody's repository, so the safe reading of an
  * unfamiliar payload is that it says nothing. An event that cannot be placed in
  * the vocabulary must not move the session.

@@ -1,7 +1,7 @@
 /**
  * Answering an invitation from the link in its email. No session: the token
  * answers for the one address it was sent to, and the page shows that address
- * masked so a forwarded link is recognisable without publishing it.
+ * masked so a forwarded link is recognizable without publishing it.
  */
 
 import { notFound } from "next/navigation";

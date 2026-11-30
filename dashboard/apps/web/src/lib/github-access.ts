@@ -43,7 +43,7 @@ export interface GithubCredential {
  * Every GitHub account this person has linked, each with a usable token.
  *
  * An account whose credential cannot be read - never stored, undecryptable after
- * a key rotation, or a refresh GitHub has stopped honouring - is left out rather
+ * a key rotation, or a refresh GitHub has stopped honoring - is left out rather
  * than throwing: one stale link should cost that link, not the whole list.
  */
 export async function githubCredentialsForUser(userId: string): Promise<GithubCredential[]> {

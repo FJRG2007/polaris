@@ -48,13 +48,13 @@ describe("a path, which is what this instance's own call server is", () => {
 });
 
 describe("a whole address, which is a server somebody else runs", () => {
-    it("is dialled as written", () => {
+    it("is dialed as written", () => {
         pageAt("https:", "polaris.example.com");
         expect(callServerUrl("wss://calls.example.com")).toBe("wss://calls.example.com");
         expect(callServerUrl("ws://calls.example.com:7880")).toBe("ws://calls.example.com:7880");
     });
 
-    it("is dialled as a socket when it was written as a page", () => {
+    it("is dialed as a socket when it was written as a page", () => {
         pageAt("https:", "polaris.example.com");
         expect(callServerUrl("https://calls.example.com")).toBe("wss://calls.example.com");
         expect(callServerUrl("http://calls.example.com")).toBe("ws://calls.example.com");

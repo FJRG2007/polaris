@@ -138,7 +138,7 @@ function generatePrefix(): string {
 
 const MINUTES_PER_DAY = 24 * 60;
 
-/** How many characters of the secret are kept for recognising a key. Four of a
+/** How many characters of the secret are kept for recognizing a key. Four of a
  *  random token identify nothing on their own. */
 const TAIL_LENGTH = 4;
 

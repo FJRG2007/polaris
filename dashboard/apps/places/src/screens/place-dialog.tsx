@@ -9,7 +9,7 @@
  *
  * The address is free text and is never turned into a map pin. The coordinate
  * is separate and optional, for sunrise and sunset: from this browser or typed,
- * and kept to 2 decimals (about a kilometre) here and on the server.
+ * and kept to 2 decimals (about a kilometer) here and on the server.
  */
 
 import { useMemo, useState } from "react";

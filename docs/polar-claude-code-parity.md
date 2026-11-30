@@ -114,7 +114,7 @@ through Polaris's Anthropic- and OpenAI-compatible API (`web/lib/polar/compat/`,
 | Auto memory | `memory` | `polar_remember` memories (`web/lib/polar/memory.ts`) | Per person, not per project | Add a project scope | S | partial |
 | Built-in slash commands | `commands` | Code: 12 commands, 5 forwarded per CLI (`code-commands.ts`); Chat slash list (`slash.ts`) | Most of Claude Code's ~110 commands absent; terminal pickers unreachable | Polaris owns pickers (model, resume, permissions) and sends the result as flags or keystrokes | M | partial |
 | Custom slash commands | `skills` | Per-person commands (`web/lib/polar/commands.ts`); Enigma's commands (`/gate`, `/handoff`, `/improve`, `/qa` in 1.73.0) read from the pinned release tarball beside its skills (`enigma-catalogue.ts`, stored once per version) and listed in both "/" menus while Enigma is on for the person (`enigma-commands.ts`, `enigma-slash.ts`): Code sends them to the session's agent as typed, Chat offers only those whose instructions need no shell or checkout and loads them like skills (none of the 1.73.0 four qualify) | Not read from the repo; whether a command runs in Chat is read from its instructions, since the package does not say | Read `.claude/commands` and `.agents` equivalents in phase 3 | S | partial |
-| Skills | `skills` | Per-person skills, skills.sh and GitHub import, Enigma catalogue (`web/lib/polar/skills/`); handed to Code (`code.ts` `agentSkills`) | | | - | have |
+| Skills | `skills` | Per-person skills, skills.sh and GitHub import, Enigma catalog (`web/lib/polar/skills/`); handed to Code (`code.ts` `agentSkills`) | | | - | have |
 | Hooks (user-defined) | `hooks`, `hooks-guide` | The person's hooks in Claude Code's JSON shape, per account, repository or Polar project, edited and tried in Polar settings > Hooks and opened with `/hooks` (`web/lib/polar/user-hooks/*`). Native sessions run command (shell or exec form), http and prompt hooks in the session's sandbox on PreToolUse, PostToolUse(Failure), UserPromptSubmit, Stop, SubagentStart/Stop, SessionStart/End, Notification and PreCompact, with exit 2 / `decision` / `permissionDecision` / `updatedInput` / `additionalContext` / `continue` read as Claude Code reads them, plus the checkout's `.claude/settings.json`, `.claude/settings.local.json` and `.polaris/settings.json` (`native/user-hooks.ts`). Claude Code sessions get them in the flag settings file beside Polaris's own (`session-hooks.ts`). Chat runs http (vetted fetch) and prompt hooks on UserPromptSubmit, PreToolUse and PostToolUse (`user-hooks/chat.ts`) | Chat runs no command hooks (no sandbox), no Stop hooks, and `ask` there is the usual approval; `mcp_tool` and `agent` handlers, `if`, `async` and `allowedEnvVars` are not run; ACP editor sessions and other CLIs do not get the person's hooks | Other CLIs through their own hook files | - | have |
 | Plugins and marketplaces | `plugins/overview`, `plugins/create-marketplace` | Polaris app marketplace exists for apps, not for agent extensions | No bundle of skills + commands + agents + hooks + MCP | Plugin = a folder in Claude Code's manifest shape; installed per person or org; reused by every engine | M | missing |
 | MCP client, remote servers with OAuth | `mcp` | Connectors catalog with OAuth (`web/lib/polar/connectors/`), per-server switches (`tool-servers.ts`) | | | - | have |
@@ -226,7 +226,7 @@ Chat loop with a tool-execution protocol whose tools run on the runner or in a
 container: Read, Write, Edit, Glob, Grep, Bash or PowerShell, background tasks,
 todo, AskUserQuestion, Task (subagents), plan mode, all six permission modes,
 allow and deny rules, file checkpoints, `AGENTS.md` / `CLAUDE.md` loading, user
-hooks on the normalised event vocabulary. Runs on any model through the existing
+hooks on the normalized event vocabulary. Runs on any model through the existing
 router, so fallback and key rotation come with it. Offered in Polar Code as the
 engine "Polar", beside the vendor CLIs.
 
@@ -414,7 +414,7 @@ The spec:
 | Element | Decision |
 | --- | --- |
 | Where | A pill beside the model chip in the composer row, in Chat and in Code (DeepSeek's position), not only inside the model menu. One click opens a segmented control; the pill shows the current label |
-| Levels shown | The ladder of the selected model, labelled Fast, Balanced, Deep, Extra deep, Max; steps the model does not publish are hidden, never greyed; a model that does not reason shows no pill |
+| Levels shown | The ladder of the selected model, labeled Fast, Balanced, Deep, Extra deep, Max; steps the model does not publish are hidden, never grayed; a model that does not reason shows no pill |
 | Storage | The position on [0, 1] (`agent-runtime/effort.ts`), per person and per model like Claude Code's `modelSettings`; a thread remembers its own last value |
 | Deep-thinking toggle | Where thinking is a switch rather than a ladder (DeepSeek, Haiku at `high` or below), the pill becomes an on/off "Think" toggle in the same place |
 | One-turn boost | Typing `ultrathink`, or a "Think harder" action on a reply, runs that one turn at `xhigh` (Claude Code parity) without changing the saved level |

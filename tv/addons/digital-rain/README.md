@@ -45,7 +45,7 @@ TV_HOST=<tv ip> tools/venv/bin/python -I tools/tv.py 'am start -n com.android.sy
 ## Change the look
 
 The constants at the top of `RainView.java`: `FRAME_NS` for the speed, `DROPS_PER_COLUMN` for how dense the rain
-is, `TRAIL` and `HEAD` for the colours. The glyph size is the `12` in `onSizeChanged` (in dp), and the fade colour
+is, `TRAIL` and `HEAD` for the colors. The glyph size is the `12` in `onSizeChanged` (in dp), and the fade color
 in the constructor sets how long the trails stay.
 
 ## Remove

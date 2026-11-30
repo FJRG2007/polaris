@@ -3,7 +3,7 @@
  *
  * Here rather than beside the dashboard's avatar component because the browser
  * extension draws the same person and says the same hello, and two copies of
- * these rules would be two colours for one face the first time either changed.
+ * these rules would be two colors for one face the first time either changed.
  */
 
 import { INK_LIGHT, READABLE_CONTRAST, contrastRatio } from "./contrast.js";
@@ -23,9 +23,9 @@ export function firstName(name: string): string {
 }
 
 /**
- * The colour behind somebody's initials.
+ * The color behind somebody's initials.
  *
- * The hue comes from the id - stable, so the same person is the same colour on
+ * The hue comes from the id - stable, so the same person is the same color on
  * every screen, and spread, so two people in a list are tellable apart before
  * their initials are read. Saturation and lightness are fixed, and the letters
  * on it are drawn in `initialsInk` of it - white on most, black on the light
@@ -53,16 +53,16 @@ export function initials(name: string): string {
 /**
  * The dark ink for initials: black.
  *
- * Not `INK_DARK`, the product's near-black for text on a coloured plate. At the
+ * Not `INK_DARK`, the product's near-black for text on a colored plate. At the
  * lightness `tintFor` uses there are hues where white is under 4.5:1 and that
  * near-black is too; only black clears the bar on every one of them.
  */
 export const INITIALS_INK_DARK = "#000000";
 
 /**
- * The colour to draw initials in on a tint: white where white reads at 4.5:1,
+ * The color to draw initials in on a tint: white where white reads at 4.5:1,
  * black where it does not, and whichever reads better on a fill where neither
- * does. A fill that cannot be read as a colour keeps white, as before.
+ * does. A fill that cannot be read as a color keeps white, as before.
  */
 export function initialsInk(tint: string): string {
     const light = contrastRatio(INK_LIGHT, tint);

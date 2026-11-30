@@ -274,7 +274,7 @@ const MIRROR_MAX = 600;
  * the channel's business. A text that is written differently for each player
  * (`{player}`, `{polaris.name}`) is left out, since there is no one version of
  * it to show; the rest are filled in the way the players saw them, without the
- * colours.
+ * colors.
  */
 export function announcementMirror(
     serverName: string,

@@ -73,7 +73,7 @@ describe("hostnames and paths", () => {
         expect(router).not.toContain("certResolver");
     });
 
-    it("honours a path prefix in the file, as the labels already did", () => {
+    it("honors a path prefix in the file, as the labels already did", () => {
         const router = block(renderDynamicConfig([route({ pathPrefix: "/api" })]), "polaris-app-d1");
         expect(router).toContain("Host(`shop.example.com`) && PathPrefix(`/api`)");
     });

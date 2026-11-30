@@ -21,7 +21,7 @@ export interface LoadedText {
 
 /**
  * Read at most `limit` bytes from a response body and report whether more
- * remained. The stream is cancelled once the cap is hit, so opening a huge file
+ * remained. The stream is canceled once the cap is hit, so opening a huge file
  * as text never pulls the whole thing into memory.
  */
 async function readCapped(

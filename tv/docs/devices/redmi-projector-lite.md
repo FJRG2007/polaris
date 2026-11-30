@@ -22,7 +22,7 @@ and unauthenticated, which matters before anyone starts the procedure on this pr
 [ro.CVT_DEF_ADB_DEFAULT_VALUE]: [0]
 ```
 
-`ro.adb.secure=0`: any device on the network gets a shell on port 5555 with no authorisation prompt. The closing
+`ro.adb.secure=0`: any device on the network gets a shell on port 5555 with no authorization prompt. The closing
 step in the README cannot pass here, and `tools/adb-closed.py <tv ip>` keeps reporting the port open:
 
 | Tried | Result |

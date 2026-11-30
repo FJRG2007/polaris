@@ -9,7 +9,7 @@
  * are hidden. Before that (1.16 to 1.20.2, where most modpacks live) each holder
  * is an invisible name in a team of its own, and the team's prefix is the line -
  * the way servers drew a panel for years - and the game shows a number beside
- * each line that cannot be hidden. Older than 1.16 has no colours by hex, and
+ * each line that cannot be hidden. Older than 1.16 has no colors by hex, and
  * Bedrock has no panel Polaris can write to; both are told so.
  *
  * The panel is the same for everybody, so only the server's own variables go on
@@ -57,7 +57,7 @@ export type SidebarSpeed = (typeof SIDEBAR_SPEEDS)[number];
 export interface SidebarEffect {
     readonly kind: SidebarEffectKind;
     readonly speed: SidebarSpeed;
-    /** The effect's own colours, `#rrggbb`: the shine's glint, the wave's two
+    /** The effect's own colors, `#rrggbb`: the shine's glint, the wave's two
      *  ends, the blink's dim. Unused by the ones that keep the line's own. */
     readonly colors: readonly string[];
     /** How many characters a scrolling line shows at once. */
@@ -256,7 +256,7 @@ function holder(index: number): string {
     return `polaris.line.${String(index + 1).padStart(2, "0")}`;
 }
 
-/** Before 1.20.3: the holder behind line `index`, a colour code and a reset -
+/** Before 1.20.3: the holder behind line `index`, a color code and a reset -
  *  a name that draws as nothing and is never a player's - and the team whose
  *  prefix is the line. */
 function legacyHolder(index: number): string {

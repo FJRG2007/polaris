@@ -85,7 +85,7 @@ export interface LinkedAccount {
 export interface ConnectionProviderCard {
     slug: string;
     name: string;
-    /** Which section it is listed under, from the provider catalogue. */
+    /** Which section it is listed under, from the provider catalog. */
     category: ConnectionCategory;
     summary: string;
     description: string;
@@ -219,7 +219,7 @@ export function ConnectionsView({
 
     // The accounts most people link come first; the ones for building and
     // shipping sit under a heading of their own below them. Which is which is
-    // the catalogue's to say, so a provider added later lands in its section
+    // the catalog's to say, so a provider added later lands in its section
     // without this screen being touched.
     return (
         <div className="flex flex-col gap-6">

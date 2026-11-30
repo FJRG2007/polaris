@@ -3,7 +3,7 @@
  *
  * **Opening it was a wait.** Four hundred and fifteen emoji in eight groups,
  * every one of them a button with a label, all built before the panel was
- * painted - and the grids were not memoised, so a letter typed into the search
+ * painted - and the grids were not memoized, so a letter typed into the search
  * box above them rebuilt all four hundred underneath it. What anybody sees when
  * the panel opens is the top of the list, so that is what is built now; the rest
  * follows on the next frame, as a transition, where it holds nothing up.
@@ -78,7 +78,7 @@ describe("sending what was picked", () => {
     });
 
     it("empties it the same way everywhere, not only on send", async () => {
-        // Sending, scheduling, saving an edit and cancelling one all empty the
+        // Sending, scheduling, saving an edit and canceling one all empty the
         // box, and every one of them left the emoji behind. Putting a draft
         // aside and bringing one back empty it too, and so does putting back the
         // words of a message with a file that was given up on.

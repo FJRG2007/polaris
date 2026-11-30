@@ -163,7 +163,7 @@ describe("ACP provider bindings", () => {
         for (const cli of AGENTS) expect(() => acpLaunchCommand("/state", acpBinding(cli)!.argv)).not.toThrow();
     });
 
-    it("starts each one with a binary its catalogue entry names", () => {
+    it("starts each one with a binary its catalog entry names", () => {
         for (const cli of AGENTS) {
             if (cli === "claude") continue;
             expect(core.agentCliById(cli)?.binaries).toContain(acpBinding(cli)!.argv[0]);

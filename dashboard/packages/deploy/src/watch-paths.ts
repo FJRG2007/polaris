@@ -21,7 +21,7 @@
  * service configured before this existed keeps doing.
  *
  * Deliberately a matcher of our own rather than a glob dependency: the syntax accepted
- * here is the syntax documented above and nothing more, and a matcher whose behaviour
+ * here is the syntax documented above and nothing more, and a matcher whose behavior
  * is a library's release notes is a matcher nobody can predict from the settings page.
  */
 

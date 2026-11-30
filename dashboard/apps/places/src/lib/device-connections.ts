@@ -1400,7 +1400,7 @@ export function fieldsComplete(
     connection: DeviceConnection,
     fields: Readonly<Record<string, string>>,
     /** The address fields being given a MAC, which only the form knows while
-     *  one is half typed. A whole MAC is recognised without it. */
+     *  one is half typed. A whole MAC is recognized without it. */
     macKeys: readonly string[] = []
 ): boolean {
     if (connection.unavailable) return false;

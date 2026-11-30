@@ -6,7 +6,7 @@
  * Ported from Agent Orchestrator's `backend/pkg/handoffnote/handoffnote.go`
  * (Apache-2.0, commit e4ded08c6f15), the builder its desktop provider switch
  * and AO Cloud's agent switch share. Deterministic, and it never asks a model to
- * summarise: the latest turn is kept, the five before it are clipped to a
+ * summarize: the latest turn is kept, the five before it are clipped to a
  * budget, up to fifteen older ones become one line each, and anything beyond
  * that is only counted - the file has all of it.
  *
