@@ -15,7 +15,7 @@ Last 60 runs on main (2026-11-27 21:50Z -> 2026-11-30 12:57Z):
 | --- | --- | --- | --- |
 | success | 19 | 77 min | 238 min |
 | failure | 9 | 84 min | - |
-| cancelled (a queued run replaced by a newer push) | 31 | - | - |
+| canceled (a queued run replaced by a newer push) | 31 | - | - |
 
 The last successful publish before the overhaul was 2026-11-29 20:22Z: production
 went ~17 h without an update while main took 277 commits (83 of them merges).
@@ -31,7 +31,7 @@ From runs 46310178696, 46324318856, 46332003388, 46402388772, 46407758879 and
 
 | Stage | Minutes | On the critical path |
 | --- | --- | --- |
-| queued behind the previous publish (`concurrency`, never cancelled) | 0 - 49 | yes |
+| queued behind the previous publish (`concurrency`, never canceled) | 0 - 49 | yes |
 | `web` job, total | 43 - 52 | yes |
 | - core-rs bindings | 2.6 - 3.1 | yes |
 | - image build (`docker/build-push-action`) | 22 - 25 | yes |
@@ -87,7 +87,7 @@ job and, only if every step succeeded, records a pass.
   alone, and the pass has to be found on main and in the publish.
 - Only runs of this repository count. A fork's pull request runs its own copy of
   the workflow; its artifacts are ignored.
-- A failed, cancelled or partial job never records: the record step is the last
+- A failed, canceled or partial job never records: the record step is the last
   step and runs only on success.
 - The fingerprint is the tree, not the commit, so the branch push that passed and
   the main commit it is fast-forwarded to share it, and so does the publish's call

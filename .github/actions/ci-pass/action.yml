@@ -15,7 +15,7 @@ description: Find a recorded pass of one CI job for exactly these inputs, or rec
 # What keeps it honest:
 # - The record step runs last and only when every step before it succeeded
 #   (`mode: record` is placed after the work and inherits `success()`), so a
-#   failed, cancelled or partial run never records a pass.
+#   failed, canceled or partial run never records a pass.
 # - Only a run of this repository's own code counts. A pull request from a fork
 #   runs its own copy of the workflows and could upload anything under any name;
 #   its artifacts carry the fork as their head repository and are ignored.
