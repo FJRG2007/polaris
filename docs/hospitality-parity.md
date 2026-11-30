@@ -28,7 +28,7 @@ scope, reason given). Brought up to date with the code on 2026-11-30.
 | Bulk price update (percent / fixed, per category) | Ls Rv Ag Gl Ht | done (filter by category or name, rounding rules incl. .99 / x.x9, old -> new preview with per-product opt-out, refused if a price moved since, one-step undo that keeps later edits) |
 | Duplicate product warning | - | done (same code, same name, or similar name, from the loaded menu as you type and re-checked by the server; side-by-side compare in import review) |
 | Time-based prices / happy hour | To Ls Rv Ag La Gl | done (offers by day and time, `model/promotions.ts`; products sold by hours, `model/availability.ts`) |
-| Menu of the day (fixed-price set menu with choices) | Rv Ag La Gl Ht | M7 |
+| Menu of the day (fixed-price set menu with choices) | Rv Ag La Gl Ht | done (a set menu product with courses of real dishes, N per course or skippable, a supplement per dish; one line at the set or area price taxed at its own class; each chosen dish fires to its own station and course and shows which menu it is part of; a sold-out dish is refused; a step picker on the order screen; days and hours from the product's schedule) |
 | Combos | Sq To Ls Od uC | done (a combo offer: slots at a fixed price, applied on the check) |
 | Barcode / scanner input | Sq Lo Od Su uC Ch | done (an exact code + Enter adds the item; a USB/Bluetooth scanner is caught with no field focused; camera button where the browser reads barcodes) |
 
