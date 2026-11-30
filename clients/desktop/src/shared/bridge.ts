@@ -16,7 +16,7 @@
  */
 
 import type { AppKeyPress, AppSettingChange } from "@polaris/core/app-settings";
-import type { StrokeInput } from "./annotate";
+import type { MarkInput, StrokeInput } from "./annotate";
 import type { ServerRow } from "./servers";
 import type { HostPageOutcome, LocalSettingsState } from "./settings-route";
 import type { InstallRequest, InstallResult } from "./install-tools";
@@ -336,9 +336,13 @@ export interface PolarisDesktop {
     /** What the page's picker chose, for the `getDisplayMedia` that follows. */
     chooseShare(input: { readonly id: string; readonly sound: boolean; }): Promise<boolean>;
     /** Draw a stroke somebody made on this computer's share over the shared
-     *  display. False when there is nothing to draw on: a window share, or a
-     *  share this app did not pick. */
+     *  display, or over the shared window on Windows. False when there is
+     *  nothing to draw on: a window share elsewhere, or a share this app did
+     *  not pick. */
     drawOnShare(stroke: StrokeInput): Promise<boolean>;
+    /** `drawOnShare` with the name of whoever drew it, shown beside their
+     *  pen on the sharer's screen. */
+    markOnShare(mark: MarkInput): Promise<boolean>;
     /** Whether the share going out now is one `drawOnShare` can draw on. */
     canDrawOnShare(): Promise<boolean>;
     /** Take the drawing off the display: the share ended. */
@@ -609,7 +613,7 @@ export interface PolarisLocal {
     };
     readonly tv: TvInstallBridge;
     readonly overlay: {
-        onStroke(listener: (stroke: StrokeInput) => void): () => void;
+        onStroke(listener: (stroke: MarkInput) => void): () => void;
     };
     readonly voiceWidget: {
         onView(listener: (view: WidgetView | null) => void): () => void;
@@ -911,6 +915,7 @@ export const CHANNELS = {
     shareSources: "desktop:share-sources",
     chooseShare: "desktop:choose-share",
     drawOnShare: "desktop:draw-on-share",
+    markOnShare: "desktop:mark-on-share",
     canDrawOnShare: "desktop:can-draw-on-share",
     stopDrawing: "desktop:stop-drawing",
     titleBarColors: "desktop:title-bar-colors",
