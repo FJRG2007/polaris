@@ -137,11 +137,18 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/device-plugins"
           for tag in device-plugins device-addons; do
+            # A release made here starts as a draft and is published once the
+            # catalog is on it, so nobody reads a release with no catalog yet.
+            created=false
             if ! gh release view "$tag" >/dev/null 2>&1; then
-              gh release create "$tag" --title "Device plugins" --notes "The catalog and packages of device plugins. Updated by CI." --latest=false
+              gh release create "$tag" --draft --title "Device plugins" --notes "The catalog and packages of device plugins. Updated by CI." --latest=false
+              created=true
             fi
             # Packages first, the catalog that names them last, its signature after it.
             ls | grep -v '^catalog\.json' | xargs -r gh release upload "$tag" --clobber
             gh release upload "$tag" --clobber catalog.json
             gh release upload "$tag" --clobber catalog.json.sig
+            if [ "$created" = true ]; then
+              gh release edit "$tag" --draft=false --latest=false
+            fi
           done

@@ -16,6 +16,7 @@ const calls = vi.hoisted(() => ({
     audits: [] as { action: string; targetId?: string }[]
 }));
 
+vi.mock("@/lib/step-up-gate", () => ({ stepUpRefusal: async () => null }));
 vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "11111111-1111-4111-8111-111111111111", sessionId: "s1", isAdmin: false }) }));
 vi.mock("@/lib/device-grace", () => ({ newDeviceRefusal: async () => calls.blocked }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
