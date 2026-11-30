@@ -13,19 +13,12 @@
 import { randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { sniffImage } from "../../../../model/image";
+import { PICTURE_LOCAL_FOLDER, PICTURE_ROOT, picturePath, readPicture } from "../../../../lib/pictures";
 
-const { driverForTarget, placeFile, resolveTargetChoice } = host.storageTarget;
+const { placeFile, resolveTargetChoice } = host.storageTarget;
 
-const ROOT = "polaris/hospitality/images";
-const LOCAL_FOLDER = "hospitality";
 /** A 512 px WebP is well under this; anything larger did not come from the cropper. */
 const MAX_BYTES = 2 * 1024 * 1024;
-const KEY = /^([a-z0-9-]{1,64}):([0-9a-f-]{36})$/i;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function pathOf(id: string): string {
-    return `${ROOT}/${id}.img`;
-}
 
 export async function POST(request: Request): Promise<Response> {
     try {
@@ -43,9 +36,9 @@ export async function POST(request: Request): Promise<Response> {
     try {
         const placed = await placeFile({
             target: await resolveTargetChoice(null),
-            localFolder: LOCAL_FOLDER,
-            folder: ROOT,
-            path: pathOf(id),
+            localFolder: PICTURE_LOCAL_FOLDER,
+            folder: PICTURE_ROOT,
+            path: picturePath(id),
             bytes,
             mime,
             what: "menu picture"
@@ -63,28 +56,13 @@ export async function GET(request: Request): Promise<Response> {
     } catch {
         return new Response(null, { status: 401 });
     }
-    const match = KEY.exec(new URL(request.url).searchParams.get("i") ?? "");
-    const targetId = match?.[1];
-    const id = match?.[2];
-    if (!targetId || !id || !UUID.test(id)) return new Response(null, { status: 404 });
-    let driver: Awaited<ReturnType<typeof driverForTarget>> | null = null;
-    try {
-        driver = await driverForTarget(targetId, LOCAL_FOLDER);
-        const stream = await driver.readStream(pathOf(id));
-        const chunks: Uint8Array[] = [];
-        for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) chunks.push(chunk);
-        const bytes = Buffer.concat(chunks);
-        return new Response(bytes, {
-            headers: {
-                "content-type": sniffImage(bytes) ?? "application/octet-stream",
-                "cache-control": "private, max-age=31536000, immutable",
-                "x-content-type-options": "nosniff"
-            }
-        });
-    } catch (error) {
-        console.error(`hospitality: could not read menu picture ${id} from ${targetId}:`, error);
-        return new Response(null, { status: 404 });
-    } finally {
-        await driver?.dispose?.().catch(() => undefined);
-    }
+    const picture = await readPicture(new URL(request.url).searchParams.get("i") ?? "");
+    if (!picture) return new Response(null, { status: 404 });
+    return new Response(new Uint8Array(picture.bytes), {
+        headers: {
+            "content-type": picture.type,
+            "cache-control": "private, max-age=31536000, immutable",
+            "x-content-type-options": "nosniff"
+        }
+    });
 }
