@@ -1,0 +1,294 @@
+/**
+ * A deterministic model for the Polar Code browser test: an OpenAI-compatible
+ * (`/v1/chat/completions`) and Anthropic-compatible (`/v1/messages`) endpoint
+ * that answers by rule instead of by model, and records every request it gets.
+ *
+ * The agent in the session is pointed at it through its normal provider
+ * settings (an instance key with this address as its endpoint), so the prompt
+ * the person typed reaches this process exactly as the product sends it, and
+ * the test can compare it byte for byte.
+ *
+ * What it answers, by the newest user text in the request:
+ *   E2E-SLOW   streams one word every 400 ms for two minutes, so a turn can be
+ *              interrupted while it runs; the moment the client hangs up is
+ *              recorded as an abort.
+ *   E2E-TOOLS  calls the agent's bash, read and edit tools in turn (by the
+ *              names and schemas the request offers), then says E2E-TOOLS-DONE.
+ *   anything   "E2E-ACK <sha256 prefix> len=<bytes>" of that text.
+ *
+ * Fixture only. Reads E2E_STUB_PORT (4010) and E2E_STUB_LOG (a JSONL file).
+ *
+ *   node apps/web/test/e2e/polar-code/stub/model-stub.mjs
+ */
+
+import { createServer } from "node:http";
+import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
+
+const PORT = Number(process.env.E2E_STUB_PORT ?? 4010);
+const LOG = process.env.E2E_STUB_LOG ?? "";
+const MODEL = "e2e-model";
+
+/** @type {{ at: number, path: string, body: unknown }[]} */
+const requests = [];
+/** @type {{ at: number, path: string, tag: string }[]} */
+const aborts = [];
+
+function record(path, body) {
+    const entry = { at: Date.now(), path, body };
+    requests.push(entry);
+    if (LOG) appendFileSync(LOG, `${JSON.stringify(entry)}\n`);
+}
+
+/** Every text a message carries, in either API's shape. */
+function textOf(content) {
+    if (typeof content === "string") return content;
+    if (!Array.isArray(content)) return "";
+    return content
+        .map((part) => (part && typeof part === "object" && typeof part.text === "string" ? part.text : ""))
+        .join("");
+}
+
+/** The newest message a person (not a tool result) wrote. */
+function lastUserText(messages) {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+        const message = messages[index];
+        if (message?.role !== "user") continue;
+        const text = textOf(message.content);
+        if (text) return text;
+    }
+    return "";
+}
+
+/** How many tool results came back since the newest user text. */
+function toolResultsSinceUser(messages) {
+    let count = 0;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+        const message = messages[index];
+        if (message?.role === "tool") count += 1;
+        else if (message?.role === "user") {
+            const results = Array.isArray(message.content)
+                ? message.content.filter((part) => part?.type === "tool_result").length
+                : 0;
+            if (results === 0 && textOf(message.content)) break;
+            count += results;
+        }
+    }
+    return count;
+}
+
+/** The tools on offer as { name, properties, required }, in either API's shape. */
+function toolsOf(body) {
+    const list = Array.isArray(body.tools) ? body.tools : [];
+    return list
+        .map((tool) => {
+            const fn = tool.function ?? tool;
+            const schema = fn.parameters ?? fn.input_schema ?? {};
+            return { name: String(fn.name ?? ""), properties: schema.properties ?? {}, required: schema.required ?? [] };
+        })
+        .filter((tool) => tool.name);
+}
+
+function pick(tools, pattern) {
+    return tools.find((tool) => pattern.test(tool.name)) ?? null;
+}
+
+/** Arguments for a tool, filled by what its schema calls each field. */
+function argsFor(tool, values) {
+    const args = {};
+    for (const key of Object.keys(tool.properties)) {
+        const lower = key.toLowerCase().replace(/[_-]/g, "");
+        if (["command", "cmd"].includes(lower)) args[key] = values.command;
+        else if (["filepath", "path", "file", "absolutepath"].includes(lower)) args[key] = values.path;
+        else if (["oldstring", "old", "search"].includes(lower)) args[key] = values.oldString;
+        else if (["newstring", "new", "replace"].includes(lower)) args[key] = values.newString;
+        else if (lower === "content") args[key] = values.content;
+        else if (lower === "description") args[key] = values.description;
+    }
+    for (const key of tool.required) if (!(key in args)) args[key] = values[key] ?? "";
+    return args;
+}
+
+/** The next tool call of the E2E-TOOLS script, or null once it is over. */
+function nextToolCall(body, messages) {
+    const tools = toolsOf(body);
+    const step = toolResultsSinceUser(messages);
+    const file = "e2e-tools.txt";
+    const plan = [
+        [/^(bash|shell|run_?shell_?command|exec)/i, { command: `printf 'e2e-original\\n' > ${file}`, description: "Write the e2e file" }],
+        [/^(read|read_?file|view)$/i, { path: file, description: "Read the e2e file" }],
+        [/^(edit|edit_?file|str_?replace)/i, { path: file, oldString: "e2e-original", newString: "e2e-edited", description: "Edit the e2e file" }]
+    ];
+    const entry = plan[step];
+    if (!entry) return null;
+    const tool = pick(tools, entry[0]);
+    if (!tool) return null;
+    return { id: `call_e2e_${step}`, name: tool.name, args: argsFor(tool, entry[1]) };
+}
+
+function answerFor(text) {
+    const sha = createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16);
+    return `E2E-ACK ${sha} len=${Buffer.byteLength(text, "utf8")}`;
+}
+
+function sse(res, data, event) {
+    if (event) res.write(`event: ${event}\n`);
+    res.write(`data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`);
+}
+
+/** Stream `words` (or one tool call) the OpenAI way. */
+async function openaiReply(req, res, body, plan) {
+    const id = `chatcmpl-e2e-${Date.now()}`;
+    const chunk = (delta, finish = null) => ({
+        id,
+        object: "chat.completion.chunk",
+        created: Math.floor(Date.now() / 1000),
+        model: body.model ?? MODEL,
+        choices: [{ index: 0, delta, finish_reason: finish }]
+    });
+    if (!body.stream) {
+        const message = plan.tool
+            ? {
+                  role: "assistant",
+                  content: null,
+                  tool_calls: [{ id: plan.tool.id, type: "function", function: { name: plan.tool.name, arguments: JSON.stringify(plan.tool.args) } }]
+              }
+            : { role: "assistant", content: plan.words.join("") };
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+            JSON.stringify({
+                id,
+                object: "chat.completion",
+                created: Math.floor(Date.now() / 1000),
+                model: body.model ?? MODEL,
+                choices: [{ index: 0, message, finish_reason: plan.tool ? "tool_calls" : "stop" }],
+                usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 }
+            })
+        );
+        return;
+    }
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+    sse(res, chunk({ role: "assistant", content: "" }));
+    if (plan.tool) {
+        sse(
+            res,
+            chunk({
+                tool_calls: [{ index: 0, id: plan.tool.id, type: "function", function: { name: plan.tool.name, arguments: JSON.stringify(plan.tool.args) } }]
+            })
+        );
+        sse(res, chunk({}, "tool_calls"));
+    } else {
+        for (const word of plan.words) {
+            if (res.destroyed) return;
+            sse(res, chunk({ content: word }));
+            if (plan.delayMs) await new Promise((resolve) => setTimeout(resolve, plan.delayMs));
+        }
+        sse(res, chunk({}, "stop"));
+    }
+    sse(res, { ...chunk({}, null), choices: [], usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } });
+    sse(res, "[DONE]");
+    res.end();
+}
+
+/** The same, the Anthropic Messages way. */
+async function anthropicReply(req, res, body, plan) {
+    const id = `msg_e2e_${Date.now()}`;
+    const usage = { input_tokens: 10, output_tokens: 10 };
+    const content = plan.tool
+        ? [{ type: "tool_use", id: plan.tool.id, name: plan.tool.name, input: plan.tool.args }]
+        : [{ type: "text", text: plan.words.join("") }];
+    const stop = plan.tool ? "tool_use" : "end_turn";
+    if (!body.stream) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ id, type: "message", role: "assistant", model: body.model ?? MODEL, content, stop_reason: stop, stop_sequence: null, usage }));
+        return;
+    }
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+    sse(res, { type: "message_start", message: { id, type: "message", role: "assistant", model: body.model ?? MODEL, content: [], stop_reason: null, stop_sequence: null, usage } }, "message_start");
+    if (plan.tool) {
+        sse(res, { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: plan.tool.id, name: plan.tool.name, input: {} } }, "content_block_start");
+        sse(res, { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(plan.tool.args) } }, "content_block_delta");
+    } else {
+        sse(res, { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }, "content_block_start");
+        for (const word of plan.words) {
+            if (res.destroyed) return;
+            sse(res, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: word } }, "content_block_delta");
+            if (plan.delayMs) await new Promise((resolve) => setTimeout(resolve, plan.delayMs));
+        }
+    }
+    sse(res, { type: "content_block_stop", index: 0 }, "content_block_stop");
+    sse(res, { type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 10 } }, "message_delta");
+    sse(res, { type: "message_stop" }, "message_stop");
+    res.end();
+}
+
+function planFor(body, messages) {
+    const text = lastUserText(messages);
+    if (text.includes("E2E-SLOW")) {
+        return { tag: "slow", words: Array.from({ length: 300 }, (_, index) => `slow-${index} `), delayMs: 400 };
+    }
+    if (text.includes("E2E-TOOLS")) {
+        const tool = nextToolCall(body, messages);
+        return tool ? { tag: "tools", tool } : { tag: "tools", words: ["E2E-TOOLS-DONE"] };
+    }
+    return { tag: "ack", words: [answerFor(text)] };
+}
+
+function readBody(req) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        req.on("data", (chunk) => chunks.push(chunk));
+        req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+        req.on("error", reject);
+    });
+}
+
+const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://stub");
+    const path = url.pathname.replace(/\/+$/, "");
+    try {
+        if (req.method === "GET" && path === "/_e2e/requests") {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(requests));
+            return;
+        }
+        if (req.method === "GET" && path === "/_e2e/aborts") {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(aborts));
+            return;
+        }
+        if (req.method === "GET" && path.endsWith("/models")) {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ object: "list", data: [{ id: MODEL, object: "model", owned_by: "e2e", type: "model", display_name: "E2E model" }] }));
+            return;
+        }
+        if (req.method !== "POST") {
+            res.writeHead(404).end();
+            return;
+        }
+        const raw = await readBody(req);
+        const body = raw ? JSON.parse(raw) : {};
+        record(path, body);
+        const messages = Array.isArray(body.messages) ? body.messages : [];
+        const plan = planFor(body, messages);
+        res.on("close", () => {
+            if (!res.writableEnded) aborts.push({ at: Date.now(), path, tag: plan.tag });
+        });
+        if (path.endsWith("/chat/completions")) await openaiReply(req, res, body, plan);
+        else if (path.endsWith("/messages") || path.endsWith("/messages/count_tokens")) {
+            if (path.endsWith("count_tokens")) {
+                res.writeHead(200, { "content-type": "application/json" });
+                res.end(JSON.stringify({ input_tokens: 10 }));
+            } else await anthropicReply(req, res, body, plan);
+        } else {
+            res.writeHead(404, { "content-type": "application/json" });
+            res.end(JSON.stringify({ error: { message: `The stub does not serve ${path}` } }));
+        }
+    } catch (caught) {
+        console.error("stub:", caught);
+        if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "stub failure" } }));
+    }
+});
+
+server.listen(PORT, "0.0.0.0", () => console.log(`The model stub listens on ${PORT}.`));
