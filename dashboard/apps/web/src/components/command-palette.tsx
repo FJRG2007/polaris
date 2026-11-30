@@ -811,8 +811,14 @@ export function CommandPalette({
         () =>
             scope
                 ? null
-                : core.calculation(query, { locale, now: Date.now(), timeZone: readerZone, rates }),
-        [scope, query, locale, readerZone, rates]
+                : core.calculation(query, {
+                      locale,
+                      numberLocale: display.numberLocale,
+                      now: Date.now(),
+                      timeZone: readerZone,
+                      rates
+                  }),
+        [scope, query, locale, display.numberLocale, readerZone, rates]
     );
     // Rates are asked for once money is typed, never for a search without it.
     useEffect(() => {
@@ -826,8 +832,8 @@ export function CommandPalette({
                 to: calculation.currency ?? ""
             });
         }
-        return core.formatCalculation(calculation, locale);
-    }, [calculation, locale, t]);
+        return core.formatCalculation(calculation, locale, display.numberLocale);
+    }, [calculation, locale, display.numberLocale, t]);
 
     // The answer drawn after what is typed, in the field itself. It is hidden,
     // not removed, when it does not fit, so measuring it never flips it back.
@@ -1107,7 +1113,7 @@ export function CommandPalette({
                 kind: "query",
                 scope: null,
                 term: trimmed.slice(0, core.SEARCH_TERM_MAX),
-                label: `${trimmed} = ${core.formatCalculation(result, locale)}`.slice(0, 200),
+                label: `${trimmed} = ${core.formatCalculation(result, locale, display.numberLocale)}`.slice(0, 200),
                 href: null
             });
         }

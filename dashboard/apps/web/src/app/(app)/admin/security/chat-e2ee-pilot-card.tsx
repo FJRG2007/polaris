@@ -6,6 +6,7 @@
  * the chats under test listed here. Everyone gets it with a release, not here.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useState, useTransition } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -17,6 +18,7 @@ import { Button, Card, CardBody, SegmentedControl, cn, settingType, useToast } f
 type Mode = "off" | "pilot";
 
 export function ChatE2eePilotCard({ overview }: { overview: PilotOverview }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("admin");
     const toast = useToast();
     const [confirm, confirmElement] = useConfirm();
@@ -84,7 +86,7 @@ export function ChatE2eePilotCard({ overview }: { overview: PilotOverview }) {
             setBusy(null);
             if ("error" in outcome) return toast.show({ title: outcome.error });
             setChats((all) => all.map((r) => (r.channelId === row.channelId ? { ...r, migration: "rolledBack", canRollBack: false } : r)));
-            toast.show({ title: t("security.chatMigration.rolledBack", { count: outcome.restored, shown: outcome.restored.toLocaleString() }) });
+            toast.show({ title: t("security.chatMigration.rolledBack", { count: outcome.restored, shown: outcome.restored.toLocaleString(numberLocale) }) });
         });
     };
 

@@ -75,6 +75,7 @@ export function MinecraftClientMods({
     packCommands: Readonly<Record<"windows" | "mac" | "linux", string>> | null;
 }) {
     const t = useGameText("minecraft");
+    const numberLocale = hostUi.displayFormat.useDisplayFormat().numberLocale;
     const [list, setList] = useState<string[]>([...entries]);
     const [rows, setRows] = useState<modrinth.InstalledProject[] | null>(null);
     const [query, setQuery] = useState("");
@@ -470,7 +471,7 @@ export function MinecraftClientMods({
                                         </p>
                                         <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                                             <Download className="size-3" />
-                                            {project.downloads.toLocaleString()}
+                                            {project.downloads.toLocaleString(numberLocale)}
                                         </p>
                                     </div>
                                     <Button

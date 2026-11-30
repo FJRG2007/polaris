@@ -10,6 +10,7 @@
  * for the tab, so going back to it shows it at once and refreshes underneath.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -156,16 +157,17 @@ function Report({
     report: PolarUsageReport;
     providers: ModelSelectorProvider[] | null;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
-    const tokens = (count: number) => formatTokens(count, locale);
+    const tokens = (count: number) => formatTokens(count, locale, numberLocale);
     const { totals } = report;
     const tiles = [
-        { label: t("usageReport.answers"), value: totals.answers.toLocaleString(locale) },
+        { label: t("usageReport.answers"), value: totals.answers.toLocaleString(numberLocale) },
         { label: t("usageReport.input"), value: tokens(totals.inputTokens) },
         { label: t("usageReport.output"), value: tokens(totals.outputTokens) },
         { label: t("usageReport.cached"), value: tokens(totals.cachedTokens) },
-        { label: t("usageReport.cost"), value: formatUsd(totals.costUsd, locale) }
+        { label: t("usageReport.cost"), value: formatUsd(totals.costUsd, numberLocale) }
     ];
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -204,6 +206,7 @@ const SEGMENT_GAP = 2;
  * Inline SVG like the API usage chart; each day names its own figures on hover.
  */
 function TokensChart({ report }: { report: PolarUsageReport }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const peak = Math.max(...report.days.map((day) => day.inputTokens + day.outputTokens), 1);
@@ -233,8 +236,8 @@ function TokensChart({ report }: { report: PolarUsageReport }) {
                     className="block h-32 w-full"
                     role="img"
                     aria-label={t("usageReport.chartLabel", {
-                        input: formatTokens(report.totals.inputTokens, locale),
-                        output: formatTokens(report.totals.outputTokens, locale)
+                        input: formatTokens(report.totals.inputTokens, locale, numberLocale),
+                        output: formatTokens(report.totals.outputTokens, locale, numberLocale)
                     })}
                 >
                     {report.days.map((point, index) => {
@@ -246,10 +249,10 @@ function TokensChart({ report }: { report: PolarUsageReport }) {
                                 <title>
                                     {t("usageReport.dayTip", {
                                         day: day(point.t),
-                                        answers: point.answers.toLocaleString(locale),
-                                        input: formatTokens(point.inputTokens, locale),
-                                        output: formatTokens(point.outputTokens, locale),
-                                        cost: formatUsd(point.costUsd, locale)
+                                        answers: point.answers.toLocaleString(numberLocale),
+                                        input: formatTokens(point.inputTokens, locale, numberLocale),
+                                        output: formatTokens(point.outputTokens, locale, numberLocale),
+                                        cost: formatUsd(point.costUsd, numberLocale)
                                     })}
                                 </title>
                                 {/* The full column is the hover target, so a quiet day still says it was quiet. */}
@@ -297,9 +300,10 @@ function ModelsTable({
     report: PolarUsageReport;
     providers: ModelSelectorProvider[] | null;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
-    const tokens = (count: number) => formatTokens(count, locale);
+    const tokens = (count: number) => formatTokens(count, locale, numberLocale);
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <h3 className="text-xs font-medium text-foreground">{t("usageReport.byModel")}</h3>
@@ -335,7 +339,7 @@ function ModelsTable({
                                             </Badge>
                                         </span>
                                     </td>
-                                    <td className={TD}>{row.answers.toLocaleString(locale)}</td>
+                                    <td className={TD}>{row.answers.toLocaleString(numberLocale)}</td>
                                     <td className={TD}>{tokens(row.inputTokens)}</td>
                                     <td className={TD}>{tokens(row.outputTokens)}</td>
                                     <td className={cn(TD, "text-muted-foreground")}>{tokens(row.cachedTokens)}</td>
@@ -347,7 +351,7 @@ function ModelsTable({
                                                 : undefined
                                         }
                                     >
-                                        {row.unpriced === row.answers ? "-" : formatUsd(row.costUsd, locale)}
+                                        {row.unpriced === row.answers ? "-" : formatUsd(row.costUsd, numberLocale)}
                                     </td>
                                 </tr>
                             );
@@ -360,11 +364,11 @@ function ModelsTable({
 }
 
 /** A response time as read: milliseconds under a second, seconds past it. */
-function duration(ms: number | null, locale: string, t: NamespaceTranslator<"polar">): string {
+function duration(ms: number | null, numberLocale: string, t: NamespaceTranslator<"polar">): string {
     if (ms === null) return "-";
-    if (ms < 1000) return t("usageReport.ms", { ms: ms.toLocaleString(locale) });
+    if (ms < 1000) return t("usageReport.ms", { ms: ms.toLocaleString(numberLocale) });
     return t("usageReport.seconds", {
-        seconds: (ms / 1000).toLocaleString(locale, { maximumFractionDigits: 1 })
+        seconds: (ms / 1000).toLocaleString(numberLocale, { maximumFractionDigits: 1 })
     });
 }
 
@@ -380,8 +384,8 @@ function LatencyTable({
     report: PolarUsageReport;
     providers: ModelSelectorProvider[] | null;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
-    const locale = useLocale();
     // A report kept from before answers were timed has no list.
     const rows = report.latency ?? [];
     const timed = rows.reduce((sum, row) => sum + row.timed, 0);
@@ -417,11 +421,11 @@ function LatencyTable({
                                                 </span>
                                             </span>
                                         </td>
-                                        <td className={cn(TD, "text-muted-foreground")}>{row.timed.toLocaleString(locale)}</td>
-                                        <td className={TD}>{duration(row.firstTokenP50, locale, t)}</td>
-                                        <td className={cn(TD, "text-muted-foreground")}>{duration(row.firstTokenP95, locale, t)}</td>
-                                        <td className={TD}>{duration(row.answerP50, locale, t)}</td>
-                                        <td className={cn(TD, "text-muted-foreground")}>{duration(row.answerP95, locale, t)}</td>
+                                        <td className={cn(TD, "text-muted-foreground")}>{row.timed.toLocaleString(numberLocale)}</td>
+                                        <td className={TD}>{duration(row.firstTokenP50, numberLocale, t)}</td>
+                                        <td className={cn(TD, "text-muted-foreground")}>{duration(row.firstTokenP95, numberLocale, t)}</td>
+                                        <td className={TD}>{duration(row.answerP50, numberLocale, t)}</td>
+                                        <td className={cn(TD, "text-muted-foreground")}>{duration(row.answerP95, numberLocale, t)}</td>
                                     </tr>
                                 );
                             })}
@@ -437,6 +441,7 @@ function LatencyTable({
 }
 
 function ChatsTable({ report }: { report: PolarUsageReport }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     if (report.chats.length === 0) return null;
@@ -471,9 +476,9 @@ function ChatsTable({ report }: { report: PolarUsageReport }) {
                                         </span>
                                     )}
                                 </td>
-                                <td className={TD}>{row.answers.toLocaleString(locale)}</td>
-                                <td className={TD}>{formatTokens(row.tokens, locale)}</td>
-                                <td className={TD}>{formatUsd(row.costUsd, locale)}</td>
+                                <td className={TD}>{row.answers.toLocaleString(numberLocale)}</td>
+                                <td className={TD}>{formatTokens(row.tokens, locale, numberLocale)}</td>
+                                <td className={TD}>{formatUsd(row.costUsd, numberLocale)}</td>
                             </tr>
                         ))}
                     </tbody>
