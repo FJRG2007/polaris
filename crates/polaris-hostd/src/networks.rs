@@ -570,7 +570,11 @@ mod tests {
         }
         assert!(!create_args("polaris-net-s0123456789", false, None, false)
             .contains(&"--internal".to_string()));
-        let stack = vec!["dashboard".to_string(), "edge".to_string(), "guard".to_string()];
+        let stack = vec![
+            "dashboard".to_string(),
+            "edge".to_string(),
+            "guard".to_string(),
+        ];
         assert_eq!(dashboard_only(&stack), vec!["dashboard".to_string()]);
         assert!(dashboard_only(&[]).is_empty());
     }
