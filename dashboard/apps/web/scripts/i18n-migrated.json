@@ -2704,6 +2704,15 @@
         "hospitality/src/screens/stock-purchasing.tsx",
         "hospitality/src/screens/stock-ledger.tsx",
         "hospitality/src/lib/manager-alerts.ts",
-        "hospitality/src/lib/refunds.ts"
+        "hospitality/src/lib/refunds.ts",
+        "hospitality/src/model/loyalty.ts",
+        "hospitality/src/model/customer-schemas.ts",
+        "hospitality/src/lib/loyalty.ts",
+        "hospitality/src/lib/customers.ts",
+        "hospitality/src/actions/customers.ts",
+        "hospitality/src/screens/check-customer.tsx",
+        "hospitality/src/screens/customers-screen.tsx",
+        "hospitality/src/screens/card-page.tsx",
+        "hospitality/src/screens/card-qr.tsx"
     ]
 }

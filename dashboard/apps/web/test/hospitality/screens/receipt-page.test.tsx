@@ -19,7 +19,8 @@ const state = vi.hoisted(() => ({
     readReceiptLayout: vi.fn(),
     pickupStatus: vi.fn(async () => null as null | Record<string, unknown>),
     vapidPublicKey: vi.fn(async () => "BKey"),
-    invoiceOffer: vi.fn(async () => null as null | Record<string, unknown>)
+    invoiceOffer: vi.fn(async () => null as null | Record<string, unknown>),
+    receiptLoyalty: vi.fn(async () => null as null | Record<string, unknown>)
 }));
 
 vi.mock("@polaris/app-host", () => ({
@@ -36,6 +37,7 @@ vi.mock("@polaris-app/hospitality/src/lib/pickup-push", () => ({ pickupStatus: s
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 vi.mock("@polaris-app/hospitality/src/lib/printing", () => ({ readReceiptLayout: state.readReceiptLayout }));
 vi.mock("@polaris-app/hospitality/src/lib/invoices", () => ({ invoiceOffer: state.invoiceOffer }));
+vi.mock("@polaris-app/hospitality/src/lib/loyalty", () => ({ receiptLoyalty: state.receiptLoyalty }));
 
 const { ReceiptPage } = await import("@polaris-app/hospitality/src/screens/receipt-page");
 
@@ -56,6 +58,8 @@ beforeEach(() => {
     state.vapidPublicKey.mockClear();
     state.invoiceOffer.mockReset();
     state.invoiceOffer.mockResolvedValue(null);
+    state.receiptLoyalty.mockReset();
+    state.receiptLoyalty.mockResolvedValue(null);
 });
 
 describe("public receipt page", () => {
@@ -122,6 +126,22 @@ describe("public receipt page", () => {
         const html = await page();
         expect(html).toContain("receipt.slowTitle");
         expect(state.readReceiptLayout).not.toHaveBeenCalled();
+    });
+
+    it("says the customer's points when the check had one, with a link to their card", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        state.receiptLoyalty.mockResolvedValue({ unit: "points", balance: 125, target: 9, cardToken: "c".repeat(32) });
+        const html = await page();
+        expect(html).toContain('data-testid="receipt-loyalty"');
+        expect(html).toContain("loyalty.yourPoints");
+        expect(html).toContain(`/hospitality-link/c/${"c".repeat(32)}`);
+        expect(state.receiptLoyalty).toHaveBeenCalledWith(TOKEN);
+    });
+
+    it("says nothing about a card when the check had no customer", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        const html = await page();
+        expect(html).not.toContain("receipt-loyalty");
     });
 
     it("escapes what the receipt says instead of drawing it as markup", async () => {

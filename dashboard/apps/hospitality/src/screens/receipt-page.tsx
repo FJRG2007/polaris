@@ -18,6 +18,7 @@ import { hospitalityT } from "../lib/i18n";
 import { PrintPageButton } from "./print-page-button";
 import { readReceiptLayout, type ReceiptBlock } from "../lib/printing";
 import { pickupStatus } from "../lib/pickup-push";
+import { receiptLoyalty } from "../lib/loyalty";
 import { PickupStatus, type PickupWords } from "./pickup-status";
 import { invoiceOffer } from "../lib/invoices";
 import { InvoiceRequest, type InvoiceRequestWords } from "./invoice-request";
@@ -37,7 +38,7 @@ export async function ReceiptPage({ token }: { token: string }) {
     if (!(await allowed())) return <Gone title={t("receipt.slowTitle")} body={t("receipt.slow")} />;
     const blocks = await readReceiptLayout(token);
     if (!blocks) return <Gone title={t("receipt.goneTitle")} body={t("receipt.gone")} />;
-    const [pickup, offer, locale] = await Promise.all([pickupStatus(token), invoiceOffer(token), host.i18nRequest.getLocale()]);
+    const [pickup, offer, locale, loyalty] = await Promise.all([pickupStatus(token), invoiceOffer(token), host.i18nRequest.getLocale(), receiptLoyalty(token).catch(() => null)]);
     // The key is only needed while there is something left to be told. A dashboard
     // older than host API 1.4 has no webPush: the page then offers keep-open only.
     const vapidKey = pickup && pickup.state !== "collected" ? await (host.webPush?.vapidPublicKey() ?? Promise.resolve(null)).catch(() => null) : null;
@@ -66,6 +67,19 @@ export async function ReceiptPage({ token }: { token: string }) {
                 <article className="min-w-0 rounded-lg border bg-background p-4 font-mono text-sm shadow-sm print:border-0 print:shadow-none">
                     {blocks.map((block, index) => <Block key={index} block={block} />)}
                 </article>
+                {/* The check had a customer: their card's balance, now that this check counted. */}
+                {loyalty ? (
+                    <section className="flex min-w-0 flex-col items-center gap-1 rounded-lg border bg-background p-4 text-center" data-testid="receipt-loyalty">
+                        <p className="text-base font-semibold">
+                            {loyalty.unit === "points" ? t("loyalty.yourPoints", { count: loyalty.balance }) : t("loyalty.yourStamps", { count: loyalty.balance, target: loyalty.target })}
+                        </p>
+                        {loyalty.cardToken ? (
+                            <a className="text-sm underline print:hidden" href={`/hospitality-link/c/${loyalty.cardToken}`}>
+                                {t("card.open")}
+                            </a>
+                        ) : null}
+                    </section>
+                ) : null}
                 <div className="flex justify-center">
                     <PrintPageButton label={t("receipt.print")} />
                 </div>

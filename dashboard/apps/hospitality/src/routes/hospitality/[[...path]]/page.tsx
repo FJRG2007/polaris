@@ -5,7 +5,8 @@
  * customer faces at the till, `/hospitality/till` the till and
  * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices, `/hospitality/reports` the
  * owner's sales reports, `/hospitality/clock` the staff time clock (and, for a manager, its month),
- * `/hospitality/stock` the stock, recipes, counts and purchasing. The server hands over the frame and nothing
+ * `/hospitality/stock` the stock, recipes, counts and purchasing, `/hospitality/customers` the customers and
+ * their loyalty program. The server hands over the frame and nothing
  * else; the screens read their data in the browser, so the tabs are on screen
  * before any request has left.
  */
@@ -26,6 +27,7 @@ import { DevicesScreen } from "../../../screens/devices-screen";
 import { ReportsScreen } from "../../../screens/reports-screen";
 import { ClockScreen } from "../../../screens/clock-screen";
 import { StockScreen } from "../../../screens/stock-screen";
+import { CustomersScreen } from "../../../screens/customers-screen";
 import { TabFrame } from "../../../screens/frame";
 
 export const dynamic = "force-dynamic";
@@ -43,12 +45,13 @@ const TABS = [
     { path: "reports", key: "tabs.reports", hint: "hint.reports" },
     { path: "clock", key: "tabs.clock", hint: "hint.clock" },
     { path: "stock", key: "tabs.stock", hint: "hint.stock" },
+    { path: "customers", key: "tabs.customers", hint: "hint.customers" },
     { path: "menu", key: "tabs.menu", hint: "hint.menu" },
     { path: "devices", key: "tabs.devices", hint: "hint.devices" }
 ] as const;
 
 /** Tabs only a manager is offered at all. */
-const MANAGER_ONLY: ReadonlySet<string> = new Set(["till", "reports", "stock", "devices"]);
+const MANAGER_ONLY: ReadonlySet<string> = new Set(["till", "reports", "stock", "customers", "devices"]);
 
 export default async function HospitalityPage({ params }: { params: Promise<Record<string, string | string[]>> }) {
     const [user, raw, t] = await Promise.all([
@@ -89,6 +92,8 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
                 <ReportsScreen manager={manager} />
             ) : tab === "stock" ? (
                 <StockScreen />
+            ) : tab === "customers" ? (
+                <CustomersScreen />
             ) : tab === "devices" ? (
                 <DevicesScreen />
             ) : tab === "clock" ? (

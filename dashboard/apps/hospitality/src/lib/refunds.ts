@@ -28,6 +28,7 @@ import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { refundable, refundedLines, refundProblem, type Refundable } from "../model/refunds";
 import { tenderRules, venueTenders } from "./tenders";
 import { takeStock } from "./stock";
+import { reverseOnRefund, undoOnReopen } from "./loyalty";
 import type { RefundInput, ReopenInput, WalkOutInput } from "../model/till-schemas";
 
 export interface PaidCheck {
@@ -205,6 +206,9 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
         if (approval.confirmation === "unconfirmed") {
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, subjectId: input.id, kind: "approval.unconfirmed", payload: { step: "refund", amount: input.amount, method: input.method, reason: input.reason, offlineAt: input.offlineAt } });
         }
+        // The customer's card gives back its share of what the check earned.
+        const refunded = order.refunds.reduce((sum, r) => sum + r.amount, 0) + input.amount;
+        if (order.customerId) await reverseOnRefund(tx, { id: order.id, venueId: order.venueId, total: order.total }, input.id, refunded, actor);
         return { left: refundable(order.payments, [...order.refunds, { method: input.method, amount: input.amount, accountId: input.accountId, tip: input.tip }], as).reduce((s, r) => s + r.amount, 0) };
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
@@ -248,6 +252,10 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
             const [first] = rows;
             if (first) await rectifyRefund(tx, { orderId: order.id, refundId: first.id, given: rows.reduce((s, r) => s + r.amount, 0), lineIds: [], lines: linesOf(order) }, actor);
         }
+        // The customer's card: what it earned goes back and the reward it spent is restored,
+        // so the reward's discount is not copied (the new check may be rewarded again).
+        if (order.customerId) await undoOnReopen(tx, order, actor);
+        const rewardLine = order.rewardKind === "stamps" ? order.rewardLineId : null;
         const done = refundedLines(order.refunds);
         const lines = order.lines.filter((l) => !done.has(l.id));
         const open = order.tableId ? await tx.hospitalityOrder.findFirst({ where: { tableId: order.tableId, status: { in: LIVE } }, select: { id: true } }) : null;
@@ -267,7 +275,8 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
                     waiterId: order.waiterId,
                     waiterName: order.waiterName,
                     staffId: order.staffId,
-                    discount: (order.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+                    discount: order.rewardKind === "points" ? Prisma.DbNull : ((order.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull),
+                    customerId: order.customerId,
                     note: order.note,
                     taxIncluded: order.taxIncluded,
                     updatedByName: actor.name,
@@ -291,7 +300,7 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
                     course: l.course,
                     seat: l.seat,
                     station: l.station,
-                    discount: (l.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+                    discount: l.id === rewardLine ? Prisma.DbNull : ((l.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull),
                     // Already made: it never goes back to the kitchen.
                     status: l.status === "pending" ? "pending" : "served",
                     byName: l.byName,

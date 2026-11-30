@@ -49,6 +49,7 @@ import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceVie
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
 import { venueZone } from "../model/availability";
 import { OffersDialog, type ManualOffer } from "./offers-dialog";
+import { CheckCustomerDialog } from "./check-customer";
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
@@ -393,6 +394,8 @@ function OrderPanel(props: {
     /** "Send and pay" at the counter: the payment opens as soon as the order is on the check. */
     const [payNext, setPayNext] = useState(false);
     const [discounting, setDiscounting] = useState<LineView | "order" | null>(null);
+    /** Who the check is for: find, add or change the customer, and their reward. */
+    const [customering, setCustomering] = useState(false);
     const [moving, setMoving] = useState(false);
     const [voiding, setVoiding] = useState(false);
     const [walking, setWalking] = useState(false);
@@ -768,6 +771,13 @@ function OrderPanel(props: {
                     onEdit={props.order?.delivery ? () => setEditingDelivery(true) : undefined}
                 />
             ) : null}
+            {props.order?.customer ? (
+                <div className="flex min-w-0 items-center gap-2 border-b px-3 py-1.5">
+                    <Button className={cn("min-w-0 max-w-full", TOUCH)} size="sm" variant="ghost" onClick={() => setCustomering(true)} title={props.order.customer.name}>
+                        <User aria-hidden /> <span className="min-w-0 truncate" data-testid="check-customer">{props.order.customer.name || t("customers.erasedName")}</span>
+                    </Button>
+                </div>
+            ) : null}
             {props.order ? (
                 <AllergyBanner allergies={allergies}>
                     <Button className={TOUCH} size="sm" variant="outline" onClick={() => setAllergic(true)}>
@@ -1001,6 +1011,9 @@ function OrderPanel(props: {
                                 <DropdownMenuItem className={TOUCH} onSelect={() => setDiscounting("order")}>
                                     <Percent aria-hidden /> {t("discount.title")}
                                 </DropdownMenuItem>
+                                <DropdownMenuItem className={TOUCH} onSelect={() => setCustomering(true)}>
+                                    <User aria-hidden /> {t("customers.menuItem")}
+                                </DropdownMenuItem>
                                 {/* A venue with no manual offers and no codes never sees this. */}
                                 {props.offers.length > 0 || props.offerCodes ? (
                                     <DropdownMenuItem className={TOUCH} onSelect={() => setOffering(true)}>
@@ -1102,6 +1115,9 @@ function OrderPanel(props: {
                     onClose={() => setOffering(false)}
                     onSaved={props.onChanged}
                 />
+            ) : null}
+            {customering && props.order ? (
+                <CheckCustomerDialog order={props.order} venueId={props.venueId} currency={venue?.currency ?? "EUR"} onClose={() => setCustomering(false)} onChanged={props.onChanged} />
             ) : null}
             {discounting && props.order ? (
                 <DiscountDialog

@@ -122,6 +122,11 @@ export interface OrderView {
     readonly channel?: Channel;
     /** A delivery's customer, address and terms; null for any other check. */
     readonly delivery?: DeliveryBrief | null;
+    /** The customer the check is for, and their name; null for none. */
+    readonly customer?: { readonly id: string; readonly name: string } | null;
+    /** A loyalty reward on it: points (the order's discount) or stamps (rewardLineId's); "" for none. */
+    readonly rewardKind?: string;
+    readonly rewardLineId?: string | null;
 }
 
 /** A takeaway paid at the counter and not handed over yet: it stays on the service strip. */
@@ -230,6 +235,10 @@ export async function readService(venueId: string): Promise<ServiceView> {
         prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { deliveryFee: true, deliveryFreeOver: true, deliveryMinimum: true } })
     ]);
     const deliveries = await briefsOf(orders.filter((o) => o.channel === "delivery").map((o) => o.id));
+    // The customers named on open checks, for the name on each (a venue with none asks nothing).
+    const customerIds = [...new Set(orders.flatMap((o) => (o.customerId ? [o.customerId] : [])))];
+    const customers = customerIds.length > 0 ? await prisma.hospitalityCustomer.findMany({ where: { id: { in: customerIds } }, select: { id: true, name: true } }) : [];
+    const customerName = new Map(customers.map((c) => [c.id, c.name]));
     const spendOfArea = new Map(areas.map((a) => [a.id, a.minimumSpend]));
     const spendOfTable = new Map(rooms.flatMap((r) => r.tables.map((t) => [t.id, r.areaId ? (spendOfArea.get(r.areaId) ?? 0) : 0] as const)));
     const held = heldTables(bookings.map((b) => ({ ...b, at: b.at?.toISOString() ?? null })), now);
@@ -304,7 +313,10 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 readyAt: order.readyAt?.toISOString() ?? null,
                 allergies: allergenList(order.allergies ?? []),
                 channel: channelOf(order),
-                delivery: deliveries.get(order.id) ?? null
+                delivery: deliveries.get(order.id) ?? null,
+                customer: order.customerId ? { id: order.customerId, name: customerName.get(order.customerId) ?? "" } : null,
+                rewardKind: order.rewardKind ?? "",
+                rewardLineId: order.rewardLineId ?? null
             };
         }),
         areas: areas.map(({ overrides, ...a }) => ({ ...a, prices: Object.fromEntries(overrides.map((o) => [o.productId, o.price as number])) })),
