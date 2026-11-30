@@ -314,6 +314,36 @@ describe("the list", () => {
         expect(screen.getByText("No variable matches that.")).toBeTruthy();
     });
 
+    it("says nothing about a new variable's name until it was typed in and left, or a save tried", async () => {
+        open();
+        await screen.findByText("DATABASE_URL");
+        await userEvent.click(screen.getByRole("button", { name: /New variable/ }));
+        const key = screen.getByPlaceholderText("KEY");
+        expect(key.getAttribute("aria-required")).toBe("true");
+        expect(screen.queryByText("Give it a name")).toBeNull();
+        await userEvent.type(key, "X");
+        await userEvent.clear(key);
+        expect(screen.queryByText("Give it a name")).toBeNull();
+        await userEvent.tab();
+        expect(screen.getByText("Give it a name")).toBeTruthy();
+        await userEvent.type(key, "1BAD");
+        expect(screen.getByText("Letters, digits and underscores, not starting with a digit")).toBeTruthy();
+    });
+
+    it("holds the save while a new variable is unfinished, and says why when it is pressed", async () => {
+        open();
+        await screen.findByText("NODE_ENV");
+        await userEvent.click(screen.getByRole("button", { name: /New variable/ }));
+        await userEvent.type(screen.getByPlaceholderText("KEY"), "READY");
+        await userEvent.click(screen.getByRole("button", { name: /New variable/ }));
+        await userEvent.type(screen.getByRole("textbox", { name: "Value of the new variable" }), "v");
+        const save = screen.getByRole("button", { name: "Save" });
+        expect(save.getAttribute("aria-disabled")).toBe("true");
+        await userEvent.click(save);
+        expect(mocks.saveEnvVarChangesAction).not.toHaveBeenCalled();
+        expect(screen.getByText("Give it a name")).toBeTruthy();
+    });
+
     it("points at the shared variables, as Railway does", async () => {
         const configure = vi.fn();
         open({ onConfigureShared: configure });
