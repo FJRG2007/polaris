@@ -606,5 +606,14 @@
         "digestBody": "{visitors} visitors ({visitorsChange}) and {views} views ({viewsChange}) compared with the period before.",
         "noChange": "no change",
         "noPrevious": "nothing before"
+    },
+    "compromised": {
+        "title": "{device} was cut off from your account",
+        "body": "Its sessions were ended and your remembered browsers forgotten. If this was not you, change your password now."
+    },
+    "breachNotice": {
+        "title": "Security notice from your administrator",
+        "body": "This server may have been accessed by someone else. Review your sign-ins, change your password, and sign in again where you were signed out.",
+        "link": "Review your security"
     }
 }

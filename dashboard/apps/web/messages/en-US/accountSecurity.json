@@ -249,6 +249,39 @@
             "unblockDescription": "The Polaris apps on {device} can sign in to this account again.",
             "unblockConfirm": "Unblock",
             "blockedAt": "Blocked <time></time>"
+        },
+        "compromised": {
+            "title": "Lost or compromised device",
+            "intro": "If a device was lost, stolen or used by someone else, cut it off from here.",
+            "none": "No other device is signed in to this account.",
+            "open": "Secure a device",
+            "pick": "Choose the device you no longer trust.",
+            "pickFirst": "Choose a device first",
+            "unnamed": "Unnamed device",
+            "whatTitle": "What happens",
+            "what": {
+                "signOut": "Everything signed in on it is signed out, and it is blocked when it identifies itself.",
+                "trusted": "Every remembered browser is forgotten, so the next sign-in asks for your second step again.",
+                "sealed": "Your other encrypted chat devices are taken out of every conversation. This browser stays, and the rest rejoin when they open a chat.",
+                "limit": "Anything the device already opened stays readable on it. Change your password so whoever has it cannot sign back in."
+            },
+            "passkeys": "Also remove the passkeys that were created on it",
+            "confirm": "Secure my account",
+            "cancel": "Cancel",
+            "failed": "The device could not be secured. Try again.",
+            "doneTitle": "Device cut off",
+            "doneIntro": "Here is what was done.",
+            "result": {
+                "signedOut": "{count, plural, =0 {Nothing was signed in on it} one {1 session signed out} other {# sessions signed out}}",
+                "blocked": "The device is blocked from signing in again",
+                "trusted": "{count, plural, =0 {No remembered browsers to forget} one {1 remembered browser forgotten} other {# remembered browsers forgotten}}",
+                "passkeys": "{count, plural, =0 {No passkeys removed} one {1 passkey removed} other {# passkeys removed}}",
+                "passkeysKept": "{count, plural, one {1 passkey kept, because this account must keep one} other {# passkeys kept, because this account must keep one}}",
+                "sealed": "{count, plural, =0 {No other encrypted chat devices} one {1 encrypted chat device removed} other {# encrypted chat devices removed}}"
+            },
+            "next": "Next, change your password, and if it was saved on that device, the passwords in your vault.",
+            "changePassword": "Change password",
+            "close": "Close"
         }
     },
     "stepUp": {

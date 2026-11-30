@@ -23,6 +23,8 @@ import { listExtensionSessions } from "@/lib/extension/sessions";
 import { listTrustedDeviceRows, listUserSessions } from "@/lib/session-directory";
 import { prisma } from "@polaris/db";
 import { SealedDevicesCard } from "./sealed-devices-card";
+import { CompromisedDeviceCard, type CompromiseCandidate } from "./compromised-device-card";
+import { deviceMembers, groupByDevice } from "@/lib/device-sessions/device-groups";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +66,31 @@ export default async function SessionsPage() {
     // they have one, and reaching for the wrong one to cut off.
     const apps = clients.filter((client) => client.connection === null);
 
+    // What "Lost or compromised device" can name: every device group but the one
+    // in hand, then every other browser session no group holds.
+    const groups = groupByDevice(deviceMembers({ sessions, deviceSessions: terminals, extensions }));
+    const grouped = new Set(groups.flatMap((group) => group.memberIds));
+    const candidates: CompromiseCandidate[] = [
+        ...groups
+            .filter((group) => !group.here)
+            .map((group) => ({
+                id: `group:${group.key}`,
+                target: { key: group.key },
+                label: group.name ?? t("sessions.compromised.unnamed"),
+                os: group.os,
+                lastSeenAt: group.lastSeenAt
+            })),
+        ...sessions
+            .filter((session) => !session.current && session.approval !== "pending" && !grouped.has(session.id))
+            .map((session) => ({
+                id: `session:${session.id}`,
+                target: { sessionId: session.id },
+                label: [session.browser, session.os].filter(Boolean).join(" - ") || t("sessions.compromised.unnamed"),
+                os: null,
+                lastSeenAt: session.lastSeenAt
+            }))
+    ];
+
     // Wider than the rest of the account pages: this one is a table, and the
     // address and domain columns are the point of it. Held to the same width as
     // the security page so the two read as one place.
@@ -87,6 +114,7 @@ export default async function SessionsPage() {
                 pinLength={pinLength}
                 blockedDevices={blockedDevices}
             />
+            <CompromisedDeviceCard userId={user.id} candidates={candidates} />
             {sealedDevices.length > 0 ? (
                 <SealedDevicesCard
                     userId={user.id}
