@@ -17,6 +17,7 @@ import * as events from "./events";
 import { publishHospitalityChange } from "./live";
 import type { Allergen } from "../model/allergens";
 import { readSchedule, type Schedule } from "../model/availability";
+import { mergeTranslations, readTranslations, type MenuTranslations } from "../model/menu-translations";
 import { findDuplicates } from "../model/duplicates";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
 import { readTenders, readTipPercents, type Tender } from "../model/tenders";
@@ -82,6 +83,10 @@ export interface CategoryView {
     readonly name: string;
     readonly color: string;
     readonly station: string;
+    /** Its picture on the order screen and the guest menu; missing on a cached copy. */
+    readonly imageUrl?: string | null;
+    /** The guest menu's other languages; missing on a cached copy. */
+    readonly translations?: MenuTranslations;
 }
 
 export interface ProductView {
@@ -108,6 +113,8 @@ export interface ProductView {
     readonly sold: number;
     /** When it is sold; null (or missing on a cached copy) is always. */
     readonly schedule?: Schedule | null;
+    /** The guest menu's other languages; missing on a cached copy. */
+    readonly translations?: MenuTranslations;
 }
 
 const SALES_WINDOW_MS = 30 * 24 * 60 * 60_000;
@@ -196,7 +203,8 @@ const PRODUCT_SELECT = {
     imageUrl: true,
     modifiers: true,
     available: true,
-    schedule: true
+    schedule: true,
+    translations: true
 } as const;
 
 /**
@@ -211,7 +219,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     const [rows, categories, products] = await Promise.all([
         prisma.hospitalityVenue.findMany({ select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),
         prisma.hospitalityCategory.findMany({
-            select: { id: true, name: true, color: true, station: true },
+            select: { id: true, name: true, color: true, station: true, imageUrl: true, translations: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
         }),
@@ -240,7 +248,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     return {
         venues,
         venueId: venue?.id ?? null,
-        categories,
+        categories: categories.map((c) => ({ ...c, translations: readTranslations(c.translations) })),
         products: products.map((p) => {
             const own = byProduct.get(p.id);
             return {
@@ -260,7 +268,8 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 imageUrl: p.imageUrl,
                 modifiers: readModifiers(p.modifiers),
                 available: p.available && (own?.available ?? true),
-                schedule: readSchedule(p.schedule)
+                schedule: readSchedule(p.schedule),
+                translations: readTranslations(p.translations)
             };
         })
     };
@@ -311,7 +320,8 @@ async function keepTenders(tx: Prisma.TransactionClient, venueId: string | null,
 }
 
 export async function saveCategory(input: CategoryInput, actorId: string): Promise<string> {
-    const { id, ...data } = input;
+    const { id, translations, ...rest } = input;
+    const data = { ...rest, ...(translations !== undefined ? { translations: translations as Prisma.InputJsonValue } : {}) };
     const saved = id
         ? await prisma.hospitalityCategory.update({ where: { id }, data, select: { id: true } })
         : await prisma.hospitalityCategory.create({
@@ -335,7 +345,7 @@ export async function deleteCategory(id: string, actorId: string): Promise<void>
  * so a second device or an old screen cannot add the same product twice.
  */
 export async function saveProduct(input: ProductInput & { confirmDuplicate?: boolean }, actorId: string): Promise<string> {
-    const { id, modifiers, confirmDuplicate, ...rest } = input;
+    const { id, modifiers, confirmDuplicate, translations, ...rest } = input;
     if (!confirmDuplicate) {
         const near = await prisma.hospitalityProduct.findMany({
             where: {
@@ -349,7 +359,11 @@ export async function saveProduct(input: ProductInput & { confirmDuplicate?: boo
             throw new HospitalityRefusal("menu.duplicate");
         }
     }
-    const data = { ...rest, modifiers: modifiers as unknown as Prisma.InputJsonValue };
+    const data = {
+        ...rest,
+        modifiers: modifiers as unknown as Prisma.InputJsonValue,
+        ...(translations !== undefined ? { translations: translations as Prisma.InputJsonValue } : {})
+    };
     const saved = id
         ? await prisma.hospitalityProduct.update({ where: { id }, data, select: { id: true } })
         : await prisma.hospitalityProduct.create({ data: { ...data, position: Date.now() }, select: { id: true } });
@@ -518,7 +532,12 @@ export async function applyImport(
     const report = await prisma.$transaction(
         async (tx) => {
             const categories = await tx.hospitalityCategory.findMany({ select: { id: true, name: true }, take: 500 });
-            const products = (await tx.hospitalityProduct.findMany({ select: PRODUCT_SELECT, take: 5000 })).map((p) => ({ ...p, modifiers: readModifiers(p.modifiers) }));
+            const products = (await tx.hospitalityProduct.findMany({ select: PRODUCT_SELECT, take: 5000 })).map((p) => ({
+                ...p,
+                modifiers: readModifiers(p.modifiers),
+                translations: readTranslations(p.translations)
+            }));
+            const translationsOf = new Map(products.map((p) => [p.id, p.translations]));
             const plan = planImport(input.rows, products, categories);
             const repeated = repeatedCodes(input.rows);
             const madeCategories = new Map<string, string>();
@@ -572,7 +591,11 @@ export async function applyImport(
                     station: row.station,
                     imageUrl: row.imageUrl,
                     available: row.available,
-                    ...(row.options.length > 0 ? { modifiers: groupsOf(row.options) as unknown as Prisma.InputJsonValue } : {})
+                    ...(row.options.length > 0 ? { modifiers: groupsOf(row.options) as unknown as Prisma.InputJsonValue } : {}),
+                    // Only the languages the file has: the others a product already reads in are kept.
+                    ...(row.translations
+                        ? { translations: mergeTranslations(target ? translationsOf.get(target) : undefined, row.translations) as Prisma.InputJsonValue }
+                        : {})
                 };
                 if (target) {
                     await tx.hospitalityProduct.update({ where: { id: target }, data, select: { id: true } });
@@ -630,7 +653,8 @@ export async function exportCatalog(): Promise<string> {
         description: p.description,
         available: p.available,
         station: p.station,
-        imageUrl: p.imageUrl
+        imageUrl: p.imageUrl,
+        translations: p.translations ?? {}
     }));
     return writeCatalogCsv(rows);
 }

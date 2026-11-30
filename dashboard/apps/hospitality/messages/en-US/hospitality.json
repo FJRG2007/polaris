@@ -122,7 +122,8 @@
         "edit": "Edit category",
         "name": "Name",
         "station": "Made at",
-        "color": "Color"
+        "color": "Color",
+        "image": "Picture"
     },
     "stations": {
         "kitchen": "Kitchen",
@@ -1599,5 +1600,14 @@
         "reports": "Pick a period to see what was sold",
         "menu": "Add products, prices and rooms",
         "devices": "Link tablets, phones and screens"
+    },
+    "translations": {
+        "title": "Translations",
+        "hint": "For the digital menu. An empty field shows the original text.",
+        "count": "{count, plural, =0 {None} one {# language} other {# languages}}",
+        "name": "Name in {language}",
+        "description": "Description in {language}",
+        "add": "Add language",
+        "remove": "Remove {language}"
     }
 }

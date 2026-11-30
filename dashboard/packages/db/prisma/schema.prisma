@@ -19931,6 +19931,8 @@ model HospitalityCategory {
     color     String   @default("slate")
     icon      String   @default("utensils")
     imageUrl  String?
+    // The guest menu's other languages: { fr: { name, description } } (model/menu-translations).
+    translations Json?
     // Where its products are made: "kitchen", "bar" or any station name.
     station   String   @default("kitchen")
     position  Float    @default(0)
@@ -19967,6 +19969,8 @@ model HospitalityProduct {
     available   Boolean  @default(true)
     // When it is sold: days, hours and channels (model/availability); null is always.
     schedule    Json?
+    // The guest menu's other languages: { fr: { name, description } } (model/menu-translations).
+    translations Json?
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20401,6 +20405,10 @@ model HospitalityVenue {
     // Tips offered at payment and suggested on the bill; off until the venue turns them on.
     tipsEnabled       Boolean @default(false)
     tipPercents       Int[]   @default([5, 10, 15])
+    // The guest menu by QR (/hospitality-link/m/<slug>): off until a manager turns it on.
+    // The slug is random, made on the first ask, and replaced when the manager changes the link.
+    menuEnabled       Boolean @default(false)
+    menuSlug          String? @unique
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)

@@ -122,7 +122,8 @@
         "edit": "Editar familia",
         "name": "Nombre",
         "station": "Se hace en",
-        "color": "Color"
+        "color": "Color",
+        "image": "Imagen"
     },
     "stations": {
         "kitchen": "Cocina",
@@ -1599,5 +1600,14 @@
         "reports": "Elige un periodo para ver lo vendido",
         "menu": "Añade productos, precios y salones",
         "devices": "Vincula tablets, móviles y pantallas"
+    },
+    "translations": {
+        "title": "Traducciones",
+        "hint": "Para la carta digital. Un campo vacío muestra el texto original.",
+        "count": "{count, plural, =0 {Ninguna} one {# idioma} other {# idiomas}}",
+        "name": "Nombre en {language}",
+        "description": "Descripción en {language}",
+        "add": "Añadir idioma",
+        "remove": "Quitar {language}"
     }
 }
