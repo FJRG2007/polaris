@@ -25,6 +25,7 @@ import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SelectionToolbar } from "./toolbar";
 import type { JSONContent } from "@tiptap/core";
+import { EditorState, Selection } from "@tiptap/pm/state";
 import { afterComposition } from "./composed-shortcuts";
 import { findFillIn } from "./fill-in";
 import { sendAction } from "@/lib/poll-fetch";
@@ -71,6 +72,18 @@ export interface RichTextEditorProps {
      * means nothing.
      */
     focusAt?: number;
+    /**
+     * Bumped by the caller to start over from `value`: the document replaced
+     * and the undo history with it, so Ctrl+Z after sending never brings the
+     * sent message back.
+     *
+     * In place, on the same editor, rather than by rebuilding it with a new
+     * key. A rebuild takes the caret away for the frames the new editor needs
+     * to mount, and whatever is typed in those frames goes nowhere - pressing
+     * Edit (or the up arrow) and typing straight away lost the first words,
+     * and so did typing the next message right after Enter (BUG-0164).
+     */
+    resetAt?: number;
     /**
      * Something to drop in where the caret is.
      *
@@ -263,6 +276,7 @@ export function RichTextEditor({
     disabled = false,
     autoFocus = false,
     focusAt = 0,
+    resetAt = 0,
     insert = null,
     reveal = null,
     focusWhere = "end",
@@ -524,6 +538,19 @@ export function RichTextEditor({
     useEffect(() => {
         editor?.setEditable(!disabled);
     }, [editor, disabled]);
+
+    // Starting over from the value - see `resetAt`. A fresh state on the same
+    // view keeps the focus and drops the history; the caret goes to the end,
+    // where somebody correcting a message carries on writing.
+    const resetTo = useRef(resetAt);
+    useEffect(() => {
+        if (!editor || editor.isDestroyed || resetTo.current === resetAt) return;
+        resetTo.current = resetAt;
+        const doc = editor.schema.nodeFromJSON(opened(md.markdownToDoc(value, origin())));
+        editor.view.updateState(
+            EditorState.create({ doc, plugins: editor.state.plugins, selection: Selection.atEnd(doc) })
+        );
+    }, [editor, resetAt, value, opened]);
 
     // A field to fill was picked from outside: select it and show it.
     const revealToken = reveal?.token ?? 0;
