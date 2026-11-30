@@ -554,20 +554,106 @@ export function levelOf(setting: CallQuality, auto: CallLevel): CallLevel {
  * How a shared screen should be encoded at this rung.
  *
  * The content hint is read off the framerate, as `screenIsMotion` is, and a
- * screen auto has had to bring down is hinted as detail. What it gives up under
- * pressure is always frames, never size.
+ * screen auto has had to bring down is hinted as detail. Until the share is
+ * seen to be moving, what it gives up under pressure is frames, never size.
+ *
+ * `moving` is what the encoder showed rather than what the rung guessed - see
+ * `screenStarved`. A screen found starving is a game or a film, and from then
+ * on it is hinted motion and keeps its frames, giving up size instead: the
+ * W3C default for a "motion" track (mst-content-hint, section 4.3).
  */
 export function screenTuning(
     level: CallLevel,
-    degraded: boolean
+    degraded: boolean,
+    moving = false
 ): { hint: "motion" | "detail"; preference: RTCDegradationPreference } {
+    if (moving) return { hint: "motion", preference: "maintain-framerate" };
     const motion = !degraded && screenIsMotion(level);
     // Whatever the content, a shared screen keeps its size and gives up frames
-    // when the line narrows - what Discord's Go Live does, and what nobody
-    // notices. Giving up size instead is how a 1080p share reached a viewer
-    // with a fast connection at 540p (BUG-0036): text at half its size is
-    // unreadable, a game at half its framerate is still a game.
+    // when the line narrows - what nobody notices on a page of text. Giving up
+    // size instead is how a 1080p share reached a viewer with a fast
+    // connection at 540p (BUG-0036). A game is the exception, and it is caught
+    // by what the encoder does with it rather than guessed (BUG-0149).
     return { hint: motion ? "motion" : "detail", preference: "maintain-resolution" };
+}
+
+/** One entry of a shared screen's stats report, narrowed to what
+ *  `screenFramesFrom` reads. */
+export interface FrameStatEntry {
+    readonly id?: string;
+    readonly type?: string;
+    readonly kind?: string;
+    readonly frames?: number;
+    readonly framesEncoded?: number;
+    readonly frameWidth?: number;
+    readonly active?: boolean;
+}
+
+/** Frames counted on a shared screen at one moment: captured from the screen,
+ *  and encoded on its largest copy that is being sent. */
+export interface ScreenFrames {
+    readonly at: number;
+    readonly captured: number;
+    /** Encoded frames per copy, by stats id, with the copy's width. */
+    readonly encoded: ReadonlyMap<string, { readonly frames: number; readonly width: number }>;
+}
+
+/** Below this many captured frames a second the screen is not moving enough to
+ *  judge: a still page captures next to nothing, and encodes all of it. */
+const STARVED_FROM_FPS = 10;
+/** A copy encoding under this share of what is captured is being starved. A
+ *  still page measured 0.69 under load, a game 0.03. */
+const STARVED_SHARE = 0.25;
+
+/** The frames a shared screen's report counts, or null when it has none. */
+export function screenFramesFrom(
+    entries: Iterable<FrameStatEntry> | undefined,
+    at: number
+): ScreenFrames | null {
+    if (!entries) return null;
+    let captured: number | undefined;
+    const encoded = new Map<string, { frames: number; width: number }>();
+    for (const entry of entries) {
+        if (entry.kind !== undefined && entry.kind !== "video") continue;
+        if (entry.type === "media-source" && typeof entry.frames === "number") captured = entry.frames;
+        if (
+            entry.type === "outbound-rtp" &&
+            entry.id &&
+            entry.active !== false &&
+            typeof entry.framesEncoded === "number"
+        ) {
+            encoded.set(entry.id, { frames: entry.framesEncoded, width: entry.frameWidth ?? 0 });
+        }
+    }
+    if (captured === undefined || encoded.size === 0) return null;
+    return { at, captured, encoded };
+}
+
+/**
+ * Whether a shared screen is moving faster than its encoder is allowed to keep
+ * up with, between two readings.
+ *
+ * Held to its full size (`maintain-resolution`), a high-motion picture - a
+ * game - overshoots its allowance on every frame and the encoder drops nearly
+ * all of them: 1.9 encoded frames a second from a 60 fps source, measured,
+ * which is the share that freezes while the pointer still moves. The browser
+ * reports no limitation while it does this, so the walk down never sees it.
+ * The largest copy is the one judged, since it is the one watched.
+ */
+export function screenStarved(before: ScreenFrames | null, after: ScreenFrames | null): boolean {
+    if (!before || !after) return false;
+    const seconds = (after.at - before.at) / 1000;
+    if (seconds < 1) return false;
+    const captured = (after.captured - before.captured) / seconds;
+    if (captured < STARVED_FROM_FPS) return false;
+    let top: { frames: number; width: number; id: string } | undefined;
+    for (const [id, copy] of after.encoded) {
+        if (!before.encoded.has(id)) continue;
+        if (!top || copy.width > top.width) top = { ...copy, id };
+    }
+    if (!top) return false;
+    const encoded = (top.frames - (before.encoded.get(top.id)?.frames ?? 0)) / seconds;
+    return encoded < captured * STARVED_SHARE;
 }
 
 /** One extra, smaller copy of a shared screen, in the shape the media client's

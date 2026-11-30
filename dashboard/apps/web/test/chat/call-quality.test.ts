@@ -299,6 +299,62 @@ describe("how a shared screen is tuned", () => {
     });
 });
 
+describe("a shared game that freezes", () => {
+    // Counts in the shape of a real sender's report: one capture, two copies.
+    const report = (captured: number, top: number, small: number, topActive = true) => [
+        { id: "MS1", type: "media-source", kind: "video", frames: captured },
+        { id: "OT1", type: "outbound-rtp", kind: "video", framesEncoded: top, frameWidth: 2560, active: topActive },
+        { id: "OT2", type: "outbound-rtp", kind: "video", framesEncoded: small, frameWidth: 1280 },
+        { id: "OA1", type: "outbound-rtp", kind: "audio" }
+    ];
+
+    it("is tuned for motion once seen moving: frames kept, size given up", () => {
+        // BUG-0149: held at full size, a game was sent at 1.9 fps from 60.
+        expect(quality.screenTuning("max", false, true)).toEqual({
+            hint: "motion",
+            preference: "maintain-framerate"
+        });
+        expect(quality.screenTuning("high", true, true).preference).toBe("maintain-framerate");
+    });
+
+    it("reads the captured frames and the copies being sent", () => {
+        const frames = quality.screenFramesFrom(report(600, 20, 150, false), 1_000);
+        expect(frames?.captured).toBe(600);
+        expect([...(frames?.encoded.keys() ?? [])]).toEqual(["OT2"]);
+        expect(quality.screenFramesFrom([{ type: "outbound-rtp", id: "x", framesEncoded: 1 }], 0)).toBeNull();
+        expect(quality.screenFramesFrom(undefined, 0)).toBeNull();
+    });
+
+    it("calls a share starved when its largest copy encodes a sliver of what is captured", () => {
+        // Measured in headless Chrome: a high-motion 1440p60 source at 12 Mbps.
+        const before = quality.screenFramesFrom(report(0, 0, 0), 0);
+        const game = quality.screenFramesFrom(report(120, 4, 30), 2_000);
+        expect(quality.screenStarved(before, game)).toBe(true);
+    });
+
+    it("leaves a still page alone, however few frames it sends", () => {
+        const before = quality.screenFramesFrom(report(0, 0, 0), 0);
+        // A page of text at full size encoded 0.69 of its frames under load.
+        expect(quality.screenStarved(before, quality.screenFramesFrom(report(120, 83, 30), 2_000))).toBe(false);
+        // Nothing moving: next to nothing captured, so nothing to judge.
+        expect(quality.screenStarved(before, quality.screenFramesFrom(report(8, 0, 0), 2_000))).toBe(false);
+    });
+
+    it("needs two readings a second apart, and judges only copies seen in both", () => {
+        const before = quality.screenFramesFrom(report(0, 0, 0), 0);
+        expect(quality.screenStarved(null, before)).toBe(false);
+        expect(quality.screenStarved(before, quality.screenFramesFrom(report(30, 0, 0), 500))).toBe(false);
+        const renamed = quality.screenFramesFrom(
+            [
+                { id: "MS1", type: "media-source", kind: "video", frames: 120 },
+                { id: "OT9", type: "outbound-rtp", kind: "video", framesEncoded: 0, frameWidth: 2560 }
+            ],
+            2_000
+        );
+        expect(quality.screenStarved(before, renamed)).toBe(false);
+    });
+});
+
 describe("what the transport says about the uplink", () => {
     it("reads the pair the transport names", () => {
         const uplink = quality.uplinkFrom([

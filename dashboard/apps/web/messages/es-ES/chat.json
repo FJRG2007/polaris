@@ -2428,6 +2428,7 @@
         "loading": "Buscando qué puedes compartir",
         "noScreens": "No hay pantallas.",
         "noWindows": "No hay ventanas para compartir.",
+        "gameHint": "Un juego en pantalla completa exclusiva puede verse negro o congelado. Ponlo en modo sin bordes o ventana, o comparte la pantalla.",
         "noDevices": "No hay cámaras ni capturadoras.",
         "untitledDevice": "Dispositivo de vídeo {number}",
         "untitled": "Ventana sin título",

@@ -2428,6 +2428,7 @@
         "loading": "Finding what you can share",
         "noScreens": "No screens found.",
         "noWindows": "No open windows to share.",
+        "gameHint": "A game in exclusive fullscreen can come out black or frozen. Set it to borderless or windowed, or share the entire screen.",
         "noDevices": "No cameras or capture devices found.",
         "untitledDevice": "Video device {number}",
         "untitled": "Untitled window",

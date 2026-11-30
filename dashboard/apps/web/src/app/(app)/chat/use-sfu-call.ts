@@ -163,6 +163,16 @@ const LISTEN_AFTER_MS = 400;
  *  not held for it. */
 const ARRIVAL_BATCH_MS = 600;
 
+/** How often a shared screen's frames are counted for starving, and the
+ *  slowest rung judged: at 5 fps a dropped frame is the point of the rung. */
+const STARVED_EVERY_MS = 2_000;
+const STARVED_RUNG_FPS = 15;
+/** A share is not judged in its first seconds, while the line's estimate is
+ *  still climbing and every picture, a still page too, drops frames; and it
+ *  has to starve on this many readings in a row. */
+const STARVED_AFTER_MS = 6_000;
+const STARVED_READINGS = 2;
+
 /**
  * How many times in a row the seat may fail to be kept before this stops asking.
  *
@@ -585,6 +595,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const mic = useRef<MediaStreamTrack | null>(null);
     const camera = useRef<MediaStreamTrack | null>(null);
     const screen = useRef<MediaStreamTrack | null>(null);
+    /** Whether the screen being shared has been seen moving faster than its
+     *  encoder kept up with - a game, a film - and is tuned for motion since
+     *  (`quality.screenStarved`). Reset with every new pick. */
+    const screenMoving = useRef(false);
     /** The sound of the shared screen, when the browser offered some - a tab's
      *  audio, or the whole system's. */
     const screenAudio = useRef<MediaStreamTrack | null>(null);
@@ -1150,7 +1164,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // one of them, so a face stays legible without the freezing
                     // that keeping every pixel on a thin uplink causes.
                     degradationPreference: screening
-                        ? quality.screenTuning(level, screenDegraded(level)).preference
+                        ? quality.screenTuning(level, screenDegraded(level), screenMoving.current)
+                              .preference
                         : "balanced"
                 });
                 return true;
@@ -3014,7 +3029,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // browser guesses from the track alone and guesses "motion",
             // which spends the whole allowance smoothing a page of text that
             // never moved.
-            track.contentHint = quality.screenTuning(level, screenDegraded(level)).hint;
+            screenMoving.current = false;
+            track.contentHint = quality.screenTuning(
+                level,
+                screenDegraded(level),
+                screenMoving.current
+            ).hint;
             // The browser's own "stop sharing" bar ends the track without
             // going through this hook, and the call has to notice.
             track.onended = () => {
@@ -3516,7 +3536,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         quality.screenConstraints(level, screen.current?.getSettings(), screenSource(screen.current))
                     );
                     if (screen.current) {
-                        const tuning = quality.screenTuning(level, screenDegraded(level));
+                        const tuning = quality.screenTuning(
+                            level,
+                            screenDegraded(level),
+                            screenMoving.current
+                        );
                         screen.current.contentHint = tuning.hint;
                         // In place where the browser allows it, so nobody
                         // watching sees the share drop and come back; published
@@ -3721,7 +3745,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         );
                         // Held sharp once it has had to come down, and given the
                         // new allowance in place - never republished from here.
-                        const tuning = quality.screenTuning(next.level, screenDegraded(next.level));
+                        const tuning = quality.screenTuning(
+                            next.level,
+                            screenDegraded(next.level),
+                            screenMoving.current
+                        );
                         if (screen.current) screen.current.contentHint = tuning.hint;
                         void retuneScreenEncoding(
                             current.localParticipant.getTrackPublication(SCREEN)?.track as
@@ -3738,6 +3766,64 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         again();
         return () => clearTimeout(timer);
     }, [meetingId, screenDegraded, senderHealth, settleLevels, uplinkNow]);
+
+    /**
+     * A shared game that freezes, caught and let move.
+     *
+     * A shared screen is held at its full size so text stays sharp, and a game
+     * held there overshoots its allowance on every frame: the encoder drops
+     * nearly all of them and the share freezes, while the browser reports no
+     * limitation at all (BUG-0149). So the frames captured and the frames
+     * encoded are compared every couple of seconds; a share encoding a sliver
+     * of what it captures is retuned in place for motion - it keeps its
+     * frames and gives up size - and stays that way until the next pick.
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        let before: quality.ScreenFrames | null = null;
+        let watched: MediaStreamTrack | null = null;
+        let since = 0;
+        let streak = 0;
+        let busy = false;
+        const timer = setInterval(() => {
+            const track = screen.current;
+            const current = room.current;
+            if (busy || !track || !current || current.state !== CONNECTED) return;
+            if (track !== watched) {
+                watched = track;
+                before = null;
+                since = Date.now();
+                streak = 0;
+            }
+            const level = levelNow("screen");
+            if (screenMoving.current || quality.screenRung(level).frameRate < STARVED_RUNG_FPS) return;
+            const published = current.localParticipant.getTrackPublication(SCREEN)?.track as
+                | (EncodedTrack & { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> })
+                | undefined;
+            busy = true;
+            void (async () => {
+                try {
+                    const report = await published?.getRTCStatsReport?.().catch(() => undefined);
+                    const after = quality.screenFramesFrom(
+                        report?.values() as Iterable<quality.FrameStatEntry> | undefined,
+                        Date.now()
+                    );
+                    const starved =
+                        Date.now() - since >= STARVED_AFTER_MS && quality.screenStarved(before, after);
+                    before = after;
+                    streak = starved ? streak + 1 : 0;
+                    if (streak < STARVED_READINGS || screen.current !== track) return;
+                    screenMoving.current = true;
+                    const tuning = quality.screenTuning(level, screenDegraded(level), true);
+                    track.contentHint = tuning.hint;
+                    await retuneScreenEncoding(published, quality.screenEncoding(level), tuning.preference);
+                } finally {
+                    busy = false;
+                }
+            })();
+        }, STARVED_EVERY_MS);
+        return () => clearInterval(timer);
+    }, [meetingId, levelNow, screenDegraded]);
 
     /**
      * Somebody else's screen that never arrives, taken again.
