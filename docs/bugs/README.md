@@ -148,3 +148,4 @@ Security findings are not kept here; they live in
 | BUG-0152 | Every commit started workflows for things it did not touch | CI | Fixed, watching | .github/workflows/rust-core.yml, .github/workflows/terminal.yml, .github/workflows/extension-version-check.yml | 2026-11-30 |
 | BUG-0155 | The game server console scrolled with the wheel, but its scrollbar could not be dragged | Consoles | Fixed | dashboard/apps/web/src/app/(app)/apps/deploy/terminal-view.tsx, dashboard/apps/web/src/lib/use-follow-bottom.ts | 2026-11-30 |
 | BUG-0156 | The soundboard in a call opened upward, over the call | Chat calls | Fixed | dashboard/apps/web/src/app/(app)/chat/soundboard-picker.tsx | 2026-11-30 |
+| BUG-0157 | The microphone's menu in a call listed the output device | Chat calls | Fixed | dashboard/apps/web/src/app/(app)/chat/call-room.tsx, dashboard/apps/web/src/app/(app)/chat/call-audio.tsx | 2026-11-30 |
