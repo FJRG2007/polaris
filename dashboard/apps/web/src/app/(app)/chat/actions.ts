@@ -86,7 +86,8 @@ import type {
     MessageDelivery
 } from "@/lib/chat/messages";
 import type { ChatChannelView, ChatElsewhere, ChatMemberView } from "@/lib/chat/chat-service";
-import { requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
+import { reachableChannelIds, requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
+import { sealedConversations } from "@/lib/chat/e2ee/sealed-conversation";
 import { mayChangeChatPicture } from "@/lib/chat/picture-access";
 import { MAX_AVATAR_BYTES, sniffImageMime, storeAvatar } from "@/lib/avatar-service";
 import { chimingKind, type LiveClientKind } from "@/lib/notifications/live-clients";
@@ -640,6 +641,40 @@ export async function forwardAction(
     );
     if (!result.error) revalidatePath(CHAT_PATH);
     return result.error ? { error: result.error } : { id: result.value };
+}
+
+const sealedForwardSchema = z.object({ messageId: z.string().trim().min(1).max(64), channelId: z.string().trim().min(1).max(64) });
+
+/**
+ * Whether the page may seal this message's content into a new message in
+ * `channelId` (`messages.requireSealedForward`): asked right before a sealed
+ * forward, since the server never sees what that new message carries.
+ */
+export async function sealedForwardCheckAction(input: unknown, proof?: string | null): Promise<{ error?: string }> {
+    const me = await actor();
+    const unlock = proofSchema.safeParse(proof);
+    const parsed = sealedForwardSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notForwarded") };
+    return guard(() => messages.requireSealedForward(me, parsed.data, unlock.success ? unlock.data : null));
+}
+
+/** The most conversations one ask about sealing covers; the forward dialog asks for what it lists. */
+const MAX_SEALED_TARGETS = 500;
+const sealedTargetsSchema = z.array(z.string().trim().min(1).max(64)).max(MAX_SEALED_TARGETS);
+
+/**
+ * Which of these conversations take only sealed writes, among the ones this
+ * account reaches: the forward dialog's question, so a destination a page
+ * cannot seal into is shown disabled with its reason rather than offered and
+ * then refused. Two queries for the lot (`sealedConversations`).
+ */
+export async function sealedTargetsAction(channelIds: unknown): Promise<{ sealed?: string[]; error?: string }> {
+    const me = await actor();
+    const parsed = sealedTargetsSchema.safeParse(channelIds);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notForwarded") };
+    const reachable = await reachableChannelIds(me);
+    const asked = parsed.data.filter((id) => reachable.has(id));
+    return { sealed: [...(await sealedConversations(asked))] };
 }
 
 export async function editAction(

@@ -681,6 +681,7 @@
         "joined": "Joined",
         "join": "Join",
         "forwardedFrom": "Forwarded from",
+        "forwarded": "Forwarded",
         "somebodyWhoHasLeft": "somebody who has left",
         "messageDeleted": "message deleted",
         "goToTheOriginalMessage": "Go to the original message",
@@ -1573,7 +1574,13 @@
         "notSentTo": "It could not be sent to {name}.",
         "notSentToAny": "It could not be sent to any of those.",
         "sentExceptTo": "Sent, except to {names}.",
-        "chosen": "chosen"
+        "chosen": "chosen",
+        "sealedNotHere": "Encrypted, and this device can't write in it yet",
+        "sealedNoPoll": "Encrypted: a poll can't be forwarded into it",
+        "sealedNoLocation": "Encrypted: a location can't be forwarded into it",
+        "sealedNotOpened": "Encrypted: this message hasn't opened here yet",
+        "sealedArrivesAsCopy": "In an encrypted chat it arrives as a copy marked Forwarded, without who said it.",
+        "noteNotSentTo": "Forwarded, but your note did not reach {names}."
     },
     "voiceNote": {
         "pause": "Pause",

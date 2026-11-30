@@ -60,13 +60,15 @@ export function withOpened(
         const poll = message.poll && content.poll ? openedPoll(message.poll, content.poll) : message.poll;
         // The card the sender sealed with it: the server attaches none to a sealed row.
         const card = content.link ? { link: content.link.url, preview: openedCard(content.link), previewPending: false } : {};
-        if (!content.files || !message.attachments) return { ...message, body: content.body, poll, ...card };
+        const forwarded = content.forwarded ? { sealedForwarded: true } : {};
+        if (!content.files || !message.attachments) return { ...message, body: content.body, poll, ...card, ...forwarded };
         const refs = new Map(content.files.map((ref) => [ref.id, ref]));
         return {
             ...message,
             body: content.body,
             poll,
             ...card,
+            ...forwarded,
             attachments: message.attachments.map((file) => {
                 const ref = file.sealed ? refs.get(file.id) : undefined;
                 if (ref && file.viewOnce) {

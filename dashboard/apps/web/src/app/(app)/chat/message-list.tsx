@@ -251,7 +251,7 @@ import {
     Trash2,
     Volume2
 } from "lucide-react";
-import { Clock as WaitingClock, LockKeyhole } from "lucide-react";
+import { Clock as WaitingClock, Forward as ForwardedMark, LockKeyhole } from "lucide-react";
 import * as polls from "./chat-reads";
 import { unlockProofFor } from "./lock-session";
 
@@ -1133,6 +1133,13 @@ const Message = memo(function Message({
         </p>
     ) : (
         <div className={cn("text-sm", captionBelow && "mt-1")}>
+            {/* A sealed forward is a copy and names nobody, as Signal's and WhatsApp's: the mark is all it carries. */}
+            {message.sealedForwarded && (
+                <p className="flex min-w-0 items-center gap-1 text-xs italic text-muted-foreground">
+                    <ForwardedMark className="size-3 shrink-0" aria-hidden />
+                    <span className="min-w-0 truncate">{t("messageList.forwarded")}</span>
+                </p>
+            )}
             <TranslatableText id={message.id} body={message.body} live={live} sealed={message.sealed === true}>
                 <RichText
                     value={message.body}

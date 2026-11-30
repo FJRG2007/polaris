@@ -132,6 +132,9 @@ export interface ChatMessageView {
     /** A sealed row this device tried and could not open (not one waiting for
      *  its key): set on the device only (`withOpened`), never by the server. */
     readonly sealedUnopened?: boolean;
+    /** A sealed row whose seal says it was passed on from another message (a sealed forward):
+     *  set by the reader's page from the opened content, never by the server. */
+    readonly sealedForwarded?: boolean;
     /** Drawn with a change this device has not sent yet (an edit, a reaction,
      *  a delete): set on the device only (`withChanges`), never by the server. */
     readonly changeWaiting?: boolean;
@@ -2305,8 +2308,58 @@ export async function forward(
     /** The unlock proof for the conversation the original is in. */
     proof?: string | null
 ): Promise<string> {
+    await requireForwardable(actor, input.messageId, proof);
+
+    // The note as written, empty included: a space was here to get past the
+    // blank-body rule, and it left a message whose text was one space.
+    // A note sent translated carries its record like any other message would.
+    const translation = input.note && input.translation ? { translation: input.translation } : {};
+    return send(
+        actor,
+        { channelId: input.channelId, body: input.note, parentId: null, ...translation },
+        [],
+        {
+            messageId: input.messageId,
+            forwarded: true
+        }
+    );
+}
+
+/**
+ * Whether this message may be passed on into `channelId` as a new sealed
+ * message (docs/chat-e2ee-mls.md, "Sealed forwards"): every rule `forward`
+ * holds a forward to, asked before the forwarder's page seals its content
+ * into a new message of its own. That message goes through the ordinary
+ * sealed send, which proves the forwarder may write where it is going; this
+ * is the half only the source can answer - readable here, not view once, not
+ * an invitation or a live location, the author allows it, and the
+ * conversation it was said in lets nothing out under advanced privacy.
+ *
+ * Binding on honest pages only, as everything about sealed content is: the
+ * server never sees what is carried, so a page that skips this could paste
+ * it anyway. What it does settle is that the app never offers the move.
+ */
+export async function requireSealedForward(
+    actor: ChatActor,
+    input: { readonly messageId: string; readonly channelId: string },
+    /** The unlock proof for the conversation the original is in. */
+    proof?: string | null
+): Promise<void> {
+    const source = await requireForwardable(actor, input.messageId, proof);
+    await requireChannel(actor, input.channelId);
+    // Within the same conversation nothing leaves it, as a plain forward there.
+    if (source !== input.channelId && (await isShielded(source))) {
+        throw new ChatRuleError({ key: "errors.privateChatNoForward" });
+    }
+}
+
+/**
+ * The checks on the original that every forward makes, plain or sealed.
+ * Answers the conversation it was said in.
+ */
+async function requireForwardable(actor: ChatActor, messageId: string, proof?: string | null): Promise<string> {
     const original = await prisma.chatMessage.findUnique({
-        where: { id: input.messageId },
+        where: { id: messageId },
         select: {
             id: true,
             channelId: true,
@@ -2333,7 +2386,7 @@ export async function forward(
     const blocked = forwardBlock({ ...original, components: storedComponents(original.components) });
     if (blocked) throw new ChatAccessError({ key: `errors.${blocked}NotForwarded` });
     await requireAgeCleared(actor, original.channelId);
-    await history.requireReadable(actor, original.channelId, input.messageId);
+    await history.requireReadable(actor, original.channelId, messageId);
     await requireUnlocked(actor, original.channelId, proof);
     if (
         original.authorId &&
@@ -2341,20 +2394,7 @@ export async function forward(
     ) {
         throw new ChatAccessError({ key: "errors.forwardingRefused" });
     }
-
-    // The note as written, empty included: a space was here to get past the
-    // blank-body rule, and it left a message whose text was one space.
-    // A note sent translated carries its record like any other message would.
-    const translation = input.note && input.translation ? { translation: input.translation } : {};
-    return send(
-        actor,
-        { channelId: input.channelId, body: input.note, parentId: null, ...translation },
-        [],
-        {
-            messageId: input.messageId,
-            forwarded: true
-        }
-    );
+    return original.channelId;
 }
 
 /** The buttons or form an app stored on a message, as stored: even ones no longer readable count against a forward. */

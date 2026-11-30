@@ -111,7 +111,13 @@ const sealedContent = z
         /** A forum post's title, on the message that opens it. */
         title: core.chatForumPostFieldsSchema.shape.title.optional(),
         /** The card of the body's first link, when one was made. */
-        link: sealedLinkSchema.optional()
+        link: sealedLinkSchema.optional(),
+        /**
+         * Passed on from another message (a sealed forward): the content is a copy
+         * the forwarder's page made, drawn under "Forwarded" and naming nobody, as
+         * Signal and WhatsApp do. A reader from before this ignores it.
+         */
+        forwarded: z.literal(true).optional()
     })
     .refine((content) => content.body !== "" || (content.files?.length ?? 0) > 0, { message: "a sealed message says something or carries a file" });
 
@@ -473,7 +479,8 @@ function contentOf(input: SealedContent): SealedContent {
         ...(input.files?.length ? { files: input.files } : {}),
         ...(input.poll ? { poll: input.poll } : {}),
         ...(input.title ? { title: input.title } : {}),
-        ...(input.link ? { link: input.link } : {})
+        ...(input.link ? { link: input.link } : {}),
+        ...(input.forwarded ? { forwarded: true as const } : {})
     };
 }
 

@@ -441,19 +441,37 @@ describe("sealed chat between two browsers", () => {
             // Forward is on the message's full menu (right click), not the hover bar's short one.
             // Into the sealed group, the one target whose name is its own (a group of two is drawn
             // with the other person's name, so "Demo" names three conversations here).
+            // A sealed destination gets a new sealed message the forwarder's page made (Signal's way):
+            // the words, marked Forwarded and naming nobody, then the note as a message of its own.
             await cases.run("forward: arrives in the other conversation, readable", async () => {
                 const target = seed.channels.sealedGroup;
                 const name = "Sealed group";
+                const note = t("forward-note");
                 if (target !== channel) await session.openChat(demo, target);
                 const before = await session.rowWith(demo, quoted).count();
                 await content.contextMenu(javier, quoted, session.text("messageMenu.forward"));
                 const dialog = javier.getByRole("dialog");
                 await dialog.getByPlaceholder(session.text("forward.findAPersonAGroup")).fill(name);
-                await dialog.getByRole("button", { name, exact: false }).first().click();
+                const row = dialog.getByRole("button", { name, exact: false }).first();
+                // Offered: this page seals, so the sealed group is not shown disabled.
+                expect(await row.isDisabled(), "the sealed group is offered disabled").toBe(false);
+                await row.click();
+                await expect.poll(() => dialog.getByText(session.text("forward.sealedArrivesAsCopy")).count(), { timeout: 15_000 }).toBe(1);
+                await dialog.getByLabel(session.text("forward.saySomethingAboutIt")).fill(note);
                 await dialog.getByRole("button", { name: /^Forward/ }).last().click();
-                await dialog.waitFor({ state: "hidden", timeout: 15_000 });
+                await dialog.waitFor({ state: "hidden", timeout: 30_000 });
                 await expect.poll(() => session.rowWith(demo, quoted).count(), { timeout: 30_000 }).toBeGreaterThan(before);
-                if (target !== channel) await session.openChat(demo, channel);
+                // The copy is marked, on the reader and on the sender.
+                const copy = session.rowWith(demo, quoted).last();
+                await expect.poll(() => copy.getByText(session.text("messageList.forwarded"), { exact: true }).count(), { timeout: 15_000 }).toBe(1);
+                await session.seen(demo, note, 30_000);
+                if (target !== channel) {
+                    await session.openChat(javier, target);
+                    await session.seen(javier, note, 30_000);
+                    await expect.poll(() => session.rowWith(javier, quoted).last().getByText(session.text("messageList.forwarded"), { exact: true }).count(), { timeout: 15_000 }).toBe(1);
+                    await session.openChat(javier, channel);
+                    await session.openChat(demo, channel);
+                }
             });
 
             // View once, the whole round trip: sent, received closed, opened once on the

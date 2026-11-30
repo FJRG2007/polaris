@@ -79,6 +79,8 @@ export interface FilesMessage {
     readonly forum?: { readonly title: string; readonly tagIds: readonly string[] };
     /** Sealed only: written now and sent by the server at this time (`scheduleSealedMessage`). */
     readonly sendAt?: string;
+    /** Sealed only: a copy of another message passed on (`forward-sealed.ts`), drawn as forwarded. */
+    readonly forwarded?: boolean;
 }
 
 /**
@@ -348,6 +350,7 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
             ...(message.translation ? { translation: message.translation } : {}),
             ...(message.forum ? { title: message.forum.title, forumTags: message.forum.tagIds } : {}),
             ...(viewOnce.length > 0 ? { viewOnce } : {}),
+            ...(message.forwarded ? { forwarded: true as const } : {}),
             files: refs
         });
         track?.onPosted?.(id);

@@ -649,7 +649,7 @@ share of the work, not of the code.
 | # | Gap | Blocks default-on? | Done |
 | --- | --- | --- | --- |
 | 1 | **Real-browser run of the sealed flows.** The text flows passed end to end against a production build on 2026-11-24 (see the note under this table). Also passed in a browser (2026-11-24, round 18): the launcher's Chat search finding a sealed message by its words on the sender's and the reader's browser; a webhook posting over HTTP into a sealed group (204, stored sealed under the given name, opened by both members, `?wait=true` answered); two tabs of one browser sending in turn and at once, every message opened by the other side - which showed the tabs fighting over the device, now fixed ("Every tab of a browser shares its device"; the fix itself is unit-tested and not yet re-run in a browser). Not yet: the chat panel's own search, the "Polar in this chat" switch (the driver did not reach it through the info panel), Polar's Approve and Cancel (needs a provider). | Yes | ~65% |
-| 2 | **Sealed only, enforced by the server.** Built: once a conversation has an `MlsGroup` (and sealed chat is on), every write in the clear from a person is refused with `errors.sealedOnly` - `messages.send` without sealed columns (so `sendAction`, replies from a notice, forwards, polls, attachments and saved media, locations, forum posts, the HTTP API, MCP tools, invite and game cards), a plain `edit`, and `scheduleMessage` at scheduling time (`refusePlainIfSealed`, `lib/chat/e2ee/sealed-conversation.ts`; see "Sealed only"). A page loaded before sealed chat was on is told to reload instead (`errors.sealedOnlyReload`, see "Sealed only"). A conversation the migration cut is sealed only before any browser has made its group (`conversationSealed` reads `ChatMigration`). Left: a sealed form for editing an old plain message in a sealed conversation. | Yes | ~85% |
+| 2 | **Sealed only, enforced by the server.** Built: once a conversation has an `MlsGroup` (and sealed chat is on), every write in the clear from a person is refused with `errors.sealedOnly` - `messages.send` without sealed columns (so `sendAction`, replies from a notice, plain forwards (a forward into a sealed conversation is a new sealed message made by the page, see "Sealed forwards"), polls, attachments and saved media, locations, forum posts, the HTTP API, MCP tools, invite and game cards), a plain `edit`, and `scheduleMessage` at scheduling time (`refusePlainIfSealed`, `lib/chat/e2ee/sealed-conversation.ts`; see "Sealed only"). A page loaded before sealed chat was on is told to reload instead (`errors.sealedOnlyReload`, see "Sealed only"). A conversation the migration cut is sealed only before any browser has made its group (`conversationSealed` reads `ChatMigration`). Left: a sealed form for editing an old plain message in a sealed conversation. | Yes | ~85% |
 | 3 | **Message kinds that are still plain.** Built (2026-11-25): attachments, see "Sealed files"; polls, see "Sealed polls" (question and answers sealed; votes sealed with the tally in each browser, see "Sealed votes"; public or anonymous chosen at creation, see "Public and anonymous votes"); forum post titles, see "Sealed forum posts"; reactions, and the clear reactions and votes left from before a conversation was sealed, written 2026-11-26 (rounds 32-33, see "Sealed reactions") but not yet built, tested or run. Written 2026-11-26 (track E, not yet run): translations of a sealed message stay on the device, see "Sealed translations"; a file picked from a Drive is copied into the browser and sealed, see "Sealed files". Voice notes ride the sealed-file path (length and waveform are inside the seal, from the recorder's `RecordedSound`), checked in the code but not in a browser. Written 2026-11-26 (track E, not yet run): scheduled messages are sealed in the writer's browser and sent by the server only at the epoch they were sealed in, sealed again by the writer's device after a rekey, see "Sealed scheduled messages"; link cards are looked up for the sender and travel inside the seal, without a picture, see "Sealed link cards". Left: files sent to be seen once, blocked on the Android viewer, which cannot open a sealed file (see "Sealed view-once files: blocked"; refused in a sealed conversation, nothing sent in the clear); link card pictures. Until each has its sealed form a sealed conversation cannot send it. | Yes | ~66% (text, edits, replies, threads, Polar, webhooks, files - with the gallery, forum list and video stills - poll questions, answers and votes, forum post titles are sealed) |
 | 4 | **Default-on switch.** Built (2026-11-25): `chatE2eeEnabled()` is `chatE2eeFrom(env, CHAT_E2EE_DEFAULT_ON)` in `flag.ts` - `1` on, `0` off, anything else the default - so turning it on is changing `CHAT_E2EE_DEFAULT_ON` to `true` in a release, on with nothing set and `0` kept as the kill switch, as `passwordLockEnabled()` does, because existing installs never get new `.env` keys (repo CLAUDE.md); tested in `test/chat/e2ee/flag.test.ts`. The kill switch never locks anybody out (built 2026-11-25, see "The kill switch"): `0` holds sealed chat - nothing new becomes sealed, every conversation already sealed keeps opening, sending sealed and refusing plain writes. Left: the flip itself (last); a held page in a browser. | Yes | ~70% |
 | 5 | **Migration of existing chats** (proposal 8): built (2026-11-25, see "Migration of existing chats"): the per-conversation state (`ChatMigration`), the server-side migrator sealing every plain text message and its edit history under a one-time `HK(c, legacy)` sealed to each member's account key, verification of every row before the cut (M3), the cut (sealed only, plain text moved to `ChatMigrationRollback`), resume after a crash, the backup gate, a pass every 10 minutes from the dashboard itself. Verified against a real PostgreSQL. Built 2026-11-25 (round 26, see "Rollback, purge and late members"): the admin line (Management > Security), the per-conversation rollback from `ChatMigrationRollback` and "Seal it again", the purge after 30 days (decision 4), and members whose account key came after the cut getting the legacy key from a member's browser (`legacy-key-gaps`). Left: attachments/polls/system rows (row 3), a "history before [date]" label, members nobody holding the key ever meets again (organization recovery, which sealed the legacy key to an `ORK` for them, was removed 2026-11-29, VULN-0056; they get it only from a member's browser). Not verified: the admin line and rollback in a browser and against a real PostgreSQL. | Yes (owner: every existing chat migrated) | ~65% |
@@ -1237,6 +1237,58 @@ Limits:
   so a sealed row has none and its card is never withheld for a flag.
 - Not run: no test yet (`openedCard`/`withOpened` and `sealedLinkCard` want
   one each), not exercised in a browser.
+
+## Sealed forwards (built 2026-11-30)
+
+Owner rule: forward the way Signal and WhatsApp do. The server cannot copy a
+message into a sealed conversation (it reads neither end), and a plain
+`forwardAction` into one is refused as any plain write is ("Sealed only"). So
+the forwarder's page makes the copy (`forward-sealed.ts`):
+
+1. `sealedForwardCheckAction` -> `messages.requireSealedForward` answers
+   whether the original may travel, by the checks every forward makes
+   (`requireForwardable`: not deleted or ephemeral, not view once, not an
+   invitation, a live location or app buttons, age gate, readable, unlocked,
+   the author's `forwarding` setting) plus advanced chat privacy on the source
+   and that the forwarder reaches the destination. Nothing is written.
+2. The page takes what it shows: the words, and each file in the clear - a
+   sealed one opened here (`openSealedFile`), a plain one fetched from its
+   route - and sends them through `sendSealedWithFiles` as a new sealed
+   message with `forwarded: true` in the seal. Every file is sealed again
+   under a new key; spoiler marks and recordings' shape travel with it.
+3. The note follows as a sealed message of its own. If only the note fails,
+   the dialog says so and does not offer that destination again, since
+   trying again would send the copy twice.
+
+Readers draw a copy with a "Forwarded" mark and no author or time of the
+original (`sealedForwarded`, set by `withOpened`). A reader from before this
+change strips the unknown field and draws it as an ordinary message.
+
+The forward dialog asks `sealedTargetsAction` (`sealedConversations`, limited to
+the conversations the account reaches, up to 500 per ask) which destinations
+are sealed, and shows one disabled with the reason instead of offering it and
+then refusing it when: this page has no sealed chat device
+(`sealedChatActive()` false), or the message is a poll or a location (their
+votes and place live beside the message on the server, and a copy would carry
+neither), or a sealed original has not opened here. A destination this page
+seals sends into without the server calling it sealed yet (`sealsSendsIn`, a
+conversation with no group under full rollout) is forwarded sealed too.
+
+Limits:
+
+- Binding on honest pages only: the server never sees the copy, so the check
+  in step 1 stops the app from offering the move, not a modified client.
+- A member with no device yet does not block a send: the group is made with
+  the devices there are, and members who get one later are added when a
+  member's page reconciles the roster (`reconcileLeaves`), as for any
+  sealed message.
+- A sealed original forwarded into a conversation that is not sealed still
+  goes as a plain quote of the sealed row, which readers outside the source
+  group cannot open. Not changed here.
+- Polls and locations are not carried into sealed conversations.
+- Tests: `test/chat/e2ee/sealed-forward.test.ts`, the sealed half of
+  `test/chat/forwarding.test.ts`, and the two-browser forward cases
+  (`test/e2e/chat-e2ee/sealed-chat.e2e.ts`).
 
 ## Sealed view-once files: blocked (2026-11-26)
 
