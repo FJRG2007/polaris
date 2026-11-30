@@ -27,7 +27,7 @@ jobs:
       # A merged or closed pull request's runs check nothing anybody will read, but
       # they kept their place in the queue - every runner of the free plan's 20 -
       # for hours after the merge, while main's publish waited behind them
-      # (BUG-0153). Superseded runs of an open pull request are already cancelled
+      # (BUG-0153). Superseded runs of an open pull request are already canceled
       # by each workflow's own concurrency group; this is for the last ones.
       #
       # Only runs of this pull request's own branch, in the repository it came
@@ -46,7 +46,7 @@ jobs:
               || echo "::warning::Could not list the $status runs of $BRANCH." >&2
           done | sort -u | while read -r id; do
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" >/dev/null \
-              && echo "Cancelled run $id" \
+              && echo "Canceled run $id" \
               || echo "::warning::Could not cancel run $id." >&2
           done
       - name: Delete the pull request's caches

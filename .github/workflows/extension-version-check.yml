@@ -56,7 +56,7 @@ permissions:
   contents: read
 
 # A newer commit of a pull request replaces the check of the one before; a push
-# to main and a merge queue keep one run per commit, never cancelled.
+# to main and a merge queue keep one run per commit, never canceled.
 concurrency:
   group: extension-version-check-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
