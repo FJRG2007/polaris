@@ -7,7 +7,7 @@
  */
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
-import type { StrokeInput } from "@/shared/annotate";
+import type { MarkInput } from "@/shared/annotate";
 import type { WidgetView } from "@/shared/voice-widget";
 import { applyTextSize } from "./text-size";
 import { readTextSize } from "@/shared/text-size";
@@ -60,7 +60,7 @@ const bridge: PolarisLocal = {
     },
     overlay: {
         onStroke: (listener) => {
-            const handler = (_event: IpcRendererEvent, stroke: StrokeInput) => listener(stroke);
+            const handler = (_event: IpcRendererEvent, stroke: MarkInput) => listener(stroke);
             ipcRenderer.on(CHANNELS.overlayStroke, handler);
             return () => ipcRenderer.removeListener(CHANNELS.overlayStroke, handler);
         }
