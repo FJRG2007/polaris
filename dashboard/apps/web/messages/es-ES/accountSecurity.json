@@ -736,6 +736,7 @@
             "wrong-password": "Esa contraseña no es correcta.",
             "drive-locked": "Tu Drive cifrado no se pudo abrir en este dispositivo, así que su clave no puede pasar a la nueva. Inténtalo desde un dispositivo donde Drive se abra.",
             "busy": "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+            "step-up": "Confirma primero que eres tú y vuelve a intentarlo.",
             "failed": "La rotación no terminó. Vuelve a intentarlo; sigue donde se quedó y tu clave actual funciona mientras tanto."
         }
     }

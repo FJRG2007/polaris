@@ -18,6 +18,7 @@
  * says so rather than letting the grouping read as a fact.
  */
 
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { signOut } from "@/lib/auth-client";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
@@ -70,6 +71,7 @@ export function DeviceDialog({
     const format = useDisplayFormat();
     const t = useTranslations("accountSecurity");
     const [confirm, confirmElement] = useConfirm();
+    const gate = useStepUpGate("device-security");
     const [detail, setDetail] = useState<TrustedDeviceDetail | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -110,8 +112,9 @@ export function DeviceDialog({
             return;
         }
         setBusy(true);
-        const result = await revokeSessionAction(session.id);
+        const result = await gate.run(() => revokeSessionAction(session.id));
         setBusy(false);
+        if (!result) return;
         if (result.error) {
             setError(result.error);
             return;
@@ -137,8 +140,9 @@ export function DeviceDialog({
         });
         if (!ok) return;
         setBusy(true);
-        const result = await signOutTrustedDeviceAction(detail.device.id);
+        const result = await gate.run(() => signOutTrustedDeviceAction(detail.device.id));
         setBusy(false);
+        if (!result) return;
         if (result.error) {
             setError(result.error);
             return;
@@ -323,6 +327,7 @@ export function DeviceDialog({
                 </DialogContent>
             </Dialog>
             {confirmElement}
+            {gate.dialog}
         </>
     );
 }

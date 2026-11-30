@@ -24,6 +24,7 @@ import { useRouter } from "next/navigation";
 import { KeyRound, Trash2 } from "lucide-react";
 import { removeSealedDeviceAction } from "./actions";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { RelativeTime } from "@/components/relative-time";
 import { Badge, Button, Card, CardBody, cn, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -41,6 +42,7 @@ export function SealedDevicesCard({ userId, devices }: { userId: string; devices
     const router = useRouter();
     const t = useTranslations("accountSecurity");
     const [confirm, confirmElement] = useConfirm();
+    const gate = useStepUpGate("device-security");
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -73,15 +75,18 @@ export function SealedDevicesCard({ userId, devices }: { userId: string; devices
         setError(null);
         // Gone from the list at once, back if the server refuses.
         setRemoved((before) => new Set(before).add(row.device));
-        const result = await removeSealedDeviceAction(row.device).catch(() => ({ error: t("sessions.sealed.removeFailed") }));
+        const result = await gate
+            .run(() => removeSealedDeviceAction(row.device))
+            .catch(() => ({ error: t("sessions.sealed.removeFailed") }));
         setBusy(null);
-        if (result.error) {
+        // Null is the reader backing out of the confirmation: put it back, quietly.
+        if (!result || result.error) {
             setRemoved((before) => {
                 const next = new Set(before);
                 next.delete(row.device);
                 return next;
             });
-            setError(result.error);
+            setError(result?.error ?? null);
         } else router.refresh();
     }
 
@@ -145,6 +150,7 @@ export function SealedDevicesCard({ userId, devices }: { userId: string; devices
                     </ul>
                 )}
                 {confirmElement}
+                {gate.dialog}
             </CardBody>
         </Card>
     );

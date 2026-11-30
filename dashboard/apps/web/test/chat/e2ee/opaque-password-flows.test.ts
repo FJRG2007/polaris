@@ -39,7 +39,10 @@ const state = vi.hoisted(() => ({
     issued: [] as { userId: string; challenged: boolean }[],
     twoFactor: new Set<string>(),
     limits: new Map<string, number>(),
-    limitCap: Number.POSITIVE_INFINITY
+    limitCap: Number.POSITIVE_INFINITY,
+    // Sessions that confirmed they are their owner a moment ago ("device-security").
+    stepUps: new Set<string>(),
+    rotationStarts: [] as string[]
 }));
 
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: state.masterKey }) }));
@@ -175,6 +178,17 @@ vi.mock("@polaris/auth", () => ({
 }));
 
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.9" }));
+vi.mock("@/lib/step-up-grant", async (original) => ({
+    ...(await original<typeof import("@/lib/step-up-grant")>()),
+    stepUpGranted: async (userId: string, sessionId: string, purpose: string) => state.stepUps.has(`${userId}/${sessionId}/${purpose}`)
+}));
+vi.mock("@/lib/chat/e2ee/account-key-rotation", async (original) => ({
+    ...(await original<typeof import("@/lib/chat/e2ee/account-key-rotation")>()),
+    startRotation: async (userId: string) => {
+        state.rotationStarts.push(userId);
+        return "started";
+    }
+}));
 // The sign-in check: see fixtures/captcha.ts.
 vi.mock("@/lib/captcha/client", async () => (await import("./fixtures/captcha")).captchaClientMock);
 vi.mock("@/lib/captcha/guard", async () => (await import("./fixtures/captcha")).captchaGuardMock);
@@ -270,6 +284,8 @@ beforeEach(() => {
     state.hashed.length = 0;
     state.bodies.length = 0;
     state.limitCap = Number.POSITIVE_INFINITY;
+    state.stepUps.clear();
+    state.rotationStarts.length = 0;
     state.sessionUser = null;
     state.gateSession = null;
     service.resetServerSetupCache();
@@ -846,5 +862,40 @@ describe("the personal recovery kit ops", () => {
     it("answers every organization recovery op as retired (VULN-0056)", async () => {
         await adoptedAccount();
         expect((await post("/api/e2ee/keys", { op: "recovery-key-state" })).status).toBe(410);
+    });
+});
+
+describe("rotating the account key (VULN-0058)", () => {
+    const fill = (bytes: number, char: string) => char.repeat(Math.ceil((bytes * 4) / 3));
+    const start = {
+        op: "rotate-start",
+        fromVersion: 1,
+        toVersion: 2,
+        signPublicKey: fill(32, "A"),
+        hpkePublicKey: fill(1216, "B"),
+        sealedUnderNext: "C".repeat(110),
+        handoverSignature: fill(64, "D")
+    };
+
+    it("refuses the start until this session confirms it is its owner, whatever screen sent it", async () => {
+        const alice = await adoptedAccount();
+        const refused = await post("/api/e2ee/keys", start);
+        expect(refused.status).toBe(403);
+        expect(await refused.json()).toEqual({ error: "step-up" });
+        expect(state.rotationStarts).toEqual([]);
+
+        // A proof from another session of the same account is not this one's.
+        state.stepUps.add(`${alice.id}/session-2/device-security`);
+        expect((await post("/api/e2ee/keys", start)).status).toBe(403);
+        // Nor is one given for another purpose.
+        state.stepUps.add(`${alice.id}/session-1/lockdown`);
+        expect((await post("/api/e2ee/keys", start)).status).toBe(403);
+        expect(state.rotationStarts).toEqual([]);
+
+        state.stepUps.add(`${alice.id}/session-1/device-security`);
+        const started = await post("/api/e2ee/keys", start);
+        expect(started.status).toBe(200);
+        expect(await started.json()).toEqual({ started: true });
+        expect(state.rotationStarts).toEqual([alice.id]);
     });
 });

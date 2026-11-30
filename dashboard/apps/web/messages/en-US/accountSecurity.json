@@ -736,6 +736,7 @@
             "wrong-password": "That password is not right.",
             "drive-locked": "Your encrypted Drive could not be opened on this device, so its key cannot move with the new one. Try again from a device where Drive opens.",
             "busy": "Too many tries. Wait a few minutes and try again.",
+            "step-up": "Confirm it is you first, then try again.",
             "failed": "The rotation did not finish. Try again; it continues where it stopped and your current key keeps working meanwhile."
         }
     }

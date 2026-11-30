@@ -1779,7 +1779,10 @@ moves the account onto it from Account > Security, **Rotate my keys**; a
 - **Signed both ways.** The current generation signs the new public keys
   (`rotationStatement`); only a holder of the current key can propose. The new
   generation signs the same statement once the browser has kept it; the
-  server commits only then. Same shape as an MLS credential update (RFC 9420,
+  server commits only then. The start also needs this session's "confirm it is you
+  first" proof (step-up purpose `device-security`, checked in `handleKeys`),
+  so a stolen device that holds the key cannot rotate it to one only it keeps
+  and leave its owner's other devices behind. Same shape as an MLS credential update (RFC 9420,
   12.1.2: a member proves the old credential and installs the new one in a
   commit) and a Keybase sigchain link.
 - **Key log and contacts.** The commit appends the new generation to the key

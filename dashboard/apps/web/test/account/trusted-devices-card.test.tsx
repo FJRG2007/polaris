@@ -16,6 +16,15 @@ import { withMessages } from "../setup/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TrustedDeviceRow } from "@/lib/session-directory";
 
+vi.mock("@/components/use-step-up-gate", () => ({
+    useStepUpGate: () => ({
+        run: (attempt: () => Promise<unknown>) => attempt(),
+        cancel: () => {},
+        dialog: null,
+        panel: null,
+        pending: false
+    })
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/confirm-dialog", () => ({ useConfirm: () => [async () => true, null] }));
 vi.mock("@/components/relative-time", () => ({

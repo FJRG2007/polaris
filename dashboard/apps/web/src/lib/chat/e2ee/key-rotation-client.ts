@@ -48,6 +48,8 @@ export type RotateResult =
     | "drive-locked"
     /** Too many tries in a short while. */
     | "busy"
+    /** The server wants this session to confirm it is its owner first (`useStepUpGate`). */
+    | "step-up"
     /** Anything else; trying again resumes where this stopped. */
     | "failed";
 
@@ -129,6 +131,7 @@ export async function rotateAccountKey(input: { password?: string } = {}): Promi
             ...(driveProposal ? { drive: driveProposal } : {})
         });
         if (started.status === 429) return "busy";
+        if (started.error === "step-up") return "step-up";
         if (!started.data) return started.error === "drive-stale" ? "drive-locked" : "failed";
 
         if (state.accountKey.hasPasswordLock) {

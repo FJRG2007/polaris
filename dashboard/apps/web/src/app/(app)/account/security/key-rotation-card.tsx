@@ -14,6 +14,7 @@ import * as keys from "@/lib/chat/e2ee/account-key-client";
 import { useCallback, useEffect, useId, useState } from "react";
 import * as rotation from "@/lib/chat/e2ee/key-rotation-client";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType, useResetOnOpen } from "@polaris/ui";
 
 /** Asks the recovery kit card to make a new kit (`chat-recovery-card.tsx`). */
@@ -42,6 +43,7 @@ export function KeyRotationCard() {
     const [error, setError] = useState<string | null>(null);
     const [rotated, setRotated] = useState(false);
     const passwordId = useId();
+    const gate = useStepUpGate("device-security");
 
     const load = useCallback(async () => setLoaded(await loadState().catch(() => null)), []);
     useEffect(() => {
@@ -65,8 +67,16 @@ export function KeyRotationCard() {
     const rotate = async () => {
         setBusy(true);
         setError(null);
-        const result = await rotation.rotateAccountKey({ password: password || undefined });
+        // The server asks this session to confirm it is its owner first; the proof is
+        // asked in place of the form and the rotation runs again once it stands.
+        const outcome = await gate.run(async () => {
+            const answer = await rotation.rotateAccountKey({ password: password || undefined });
+            return { answer, stepUp: answer === "step-up" };
+        });
         setBusy(false);
+        // Backed out of the proof: nothing happened, the form stays as it was.
+        if (!outcome) return;
+        const result = outcome.answer;
         setPassword("");
         if (result !== "rotated") return setError(t(`keyRotation.errors.${result}`));
         setRotated(true);
@@ -100,7 +110,15 @@ export function KeyRotationCard() {
                 </SettingCard>
             </div>
 
-            <Dialog open={open} onOpenChange={(next) => (busy ? undefined : show(next))}>
+            <Dialog
+                open={open}
+                onOpenChange={(next) => {
+                    // Busy while a proof is asked for too, and closing then is backing out of it.
+                    if (busy && !gate.pending) return;
+                    if (!next) gate.cancel();
+                    show(next);
+                }}
+            >
                 <DialogContent>
                     {rotated ? (
                         <div className="flex min-w-0 flex-col gap-4">
@@ -116,6 +134,9 @@ export function KeyRotationCard() {
                                 <Button onClick={newKit}>{t("keyRotation.createKit")}</Button>
                             </DialogFooter>
                         </div>
+                    ) : gate.pending ? (
+                        // Asked in place, so the proof never opens a second dialog over this one.
+                        gate.panel
                     ) : (
                         <form
                             className="flex min-w-0 flex-col gap-4"
