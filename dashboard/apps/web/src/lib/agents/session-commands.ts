@@ -1423,7 +1423,7 @@ export const INTERRUPT_GRACE_TENTHS = { int: 30, term: 20 } as const;
  * between. Everything under the turn's `launch.sh --turn` gets `INT`, the way
  * Ctrl-C stops it in a terminal; a turn still running after the grace gets
  * `TERM`, then `KILL`, so Stop always ends it. The runner itself is never
- * signalled. Without `/proc` (a server that is not Linux) the window's Ctrl-C
+ * signaled. Without `/proc` (a server that is not Linux) the window's Ctrl-C
  * is all there is.
  *
  * With the agent's interface open, its own Escape stops the turn there. With
