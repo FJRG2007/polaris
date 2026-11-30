@@ -50,8 +50,43 @@ export const STRINGS = {
     stopTurn: text("code.queue.stopTurn")
 };
 
+/**
+ * The agent and model every session here runs on: OpenCode on the
+ * deployment's gateway key, which points at the stub. A session on an API key
+ * runs on OpenCode (`resolveCodeEngine`); Claude Code takes no endpoint from
+ * Polaris, so it cannot be pointed at a stub.
+ */
+export const AGENT = "opencode";
+export const MODEL = "enigma/e2e-model";
+
+/**
+ * The browser flags. The dashboard is reached over plain HTTP on the Docker
+ * bridge's address (the one the session container calls back on), which a
+ * browser does not count as a secure context; the page needs one
+ * (`crypto.randomUUID`), as it has behind the HTTPS every install serves.
+ */
+export function browserArgs(): string[] {
+    return ["--mute-audio", `--unsafely-treat-insecure-origin-as-secure=${new URL(BASE_URL).origin}`];
+}
+
 export async function personContext(browser: Browser): Promise<BrowserContext> {
     return browser.newContext({ baseURL: BASE_URL, locale: "en-US", viewport: { width: 1440, height: 900 } });
+}
+
+/** Start a session through the public sessions API, as `plr run` and the MCP tool do. */
+export async function startSession(prompt: string): Promise<string> {
+    const seed = readSeed();
+    const response = await fetch(`${BASE_URL}/api/v1/sessions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${seed.cliToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ prompt, agent: AGENT, model: MODEL })
+    });
+    const body = (await response.json().catch(() => null)) as { session?: { id?: string }; queuedAt?: number | null } | null;
+    if (response.status !== 201 || !body?.session?.id) {
+        throw new Error(`starting a session answered ${response.status}: ${JSON.stringify(body).slice(0, 500)}`);
+    }
+    if (body.queuedAt !== null && body.queuedAt !== undefined) throw new Error(`the session was queued at ${body.queuedAt}`);
+    return body.session.id;
 }
 
 /** Sign in through the sign-in form. */
@@ -82,12 +117,6 @@ export async function reply(page: Page, body: string): Promise<void> {
     await page.getByRole("button", { name: STRINGS.send, exact: true }).first().click();
 }
 
-/** The session id in the address (`/polar?session=<id>`), once there is one. */
-export async function sessionIdOf(page: Page, timeout = 120_000): Promise<string> {
-    await page.waitForURL((url) => url.searchParams.has("session"), { timeout });
-    return new URL(page.url()).searchParams.get("session")!;
-}
-
 export interface StubRequest {
     readonly at: number;
     readonly path: string;
@@ -108,6 +137,19 @@ export async function stubRequests(): Promise<StubRequest[]> {
 export async function stubAborts(): Promise<StubAbort[]> {
     const response = await fetch(`${STUB_URL}/_e2e/aborts`);
     return (await response.json()) as StubAbort[];
+}
+
+export interface StubStream {
+    readonly id: number;
+    readonly at: number;
+    readonly tag: string;
+    readonly words: number;
+}
+
+/** The slow replies the stub is still streaming. */
+export async function stubStreaming(): Promise<StubStream[]> {
+    const response = await fetch(`${STUB_URL}/_e2e/streaming`);
+    return (await response.json()) as StubStream[];
 }
 
 /** Every text a message carries, in either API's shape. */
@@ -151,14 +193,18 @@ export function stubReceived(marker: string, timeout: number): Promise<string> {
 }
 
 /**
- * A prompt of about `bytes` UTF-8 bytes over many lines: box-drawing tables,
- * accents, tabs and a few shell-looking characters, each line numbered so a
- * clipped or reordered copy says where it went wrong.
+ * A prompt of `chars` characters (under the 20,000 a prompt may hold) over
+ * many lines: box-drawing tables, accents, tabs and a few shell-looking
+ * characters, each line numbered so a clipped or reordered copy says where it
+ * went wrong. Box drawing is three bytes a character in UTF-8, so the prompt
+ * is far past 16 KiB on the wire.
  */
-export function longPrompt(marker: string, bytes: number): string {
-    const lines = [`${marker} Read this whole table and answer with one line.`];
-    let size = Buffer.byteLength(lines[0]!, "utf8");
-    for (let row = 0; size < bytes; row += 1) {
+export function longPrompt(marker: string, chars: number): string {
+    const head = `${marker} Read this whole table and answer with one line.`;
+    const tail = `${marker}-END`;
+    const lines = [head];
+    let size = head.length + tail.length + 1;
+    for (let row = 0; ; row += 1) {
         const line =
             row % 4 === 0
                 ? `┌──────┬────────────┬──────────┐ ${row}`
@@ -167,10 +213,11 @@ export function longPrompt(marker: string, bytes: number): string {
                   : row % 4 === 2
                     ? `├──────┼────────────┼──────────┤ ${row} — É Ñ Ç Ø ß 漢字`
                     : `└──────┴────────────┴──────────┘ ${row}`;
+        if (size + line.length + 1 > chars) break;
         lines.push(line);
-        size += Buffer.byteLength(line, "utf8") + 1;
+        size += line.length + 1;
     }
-    lines.push(`${marker}-END`);
+    lines.push(tail);
     return lines.join("\n");
 }
 

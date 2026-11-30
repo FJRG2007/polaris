@@ -14,7 +14,13 @@
  *              recorded as an abort.
  *   E2E-TOOLS  calls the agent's bash, read and edit tools in turn (by the
  *              names and schemas the request offers), then says E2E-TOOLS-DONE.
- *   anything   "E2E-ACK <sha256 prefix> len=<bytes>" of that text.
+ *   anything   "E2E-ACK <marker> <sha256 prefix> len=<bytes>" of that text, the
+ *              marker being its first E2E-... word, so the test can tell which
+ *              prompt an answer on the screen belongs to.
+ *
+ * GET /_e2e/requests, /_e2e/aborts and /_e2e/streaming are the record the test
+ * reads: every request, every reply the client hung up on, and the slow replies
+ * still streaming with how many words each has sent.
  *
  * Fixture only. Reads E2E_STUB_PORT (4010) and E2E_STUB_LOG (a JSONL file).
  *
@@ -33,6 +39,9 @@ const MODEL = "e2e-model";
 const requests = [];
 /** @type {{ at: number, path: string, tag: string }[]} */
 const aborts = [];
+/** @type {Map<number, { id: number, at: number, tag: string, words: number }>} */
+const streaming = new Map();
+let nextStream = 0;
 
 function record(path, body) {
     const entry = { at: Date.now(), path, body };
@@ -128,7 +137,8 @@ function nextToolCall(body, messages) {
 
 function answerFor(text) {
     const sha = createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16);
-    return `E2E-ACK ${sha} len=${Buffer.byteLength(text, "utf8")}`;
+    const marker = /E2E-[A-Za-z0-9-]+/.exec(text)?.[0] ?? "E2E-NONE";
+    return `E2E-ACK ${marker} ${sha} len=${Buffer.byteLength(text, "utf8")}`;
 }
 
 function sse(res, data, event) {
@@ -181,6 +191,7 @@ async function openaiReply(req, res, body, plan) {
         for (const word of plan.words) {
             if (res.destroyed) return;
             sse(res, chunk({ content: word }));
+            if (plan.live) plan.live.words += 1;
             if (plan.delayMs) await new Promise((resolve) => setTimeout(resolve, plan.delayMs));
         }
         sse(res, chunk({}, "stop"));
@@ -213,6 +224,7 @@ async function anthropicReply(req, res, body, plan) {
         for (const word of plan.words) {
             if (res.destroyed) return;
             sse(res, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: word } }, "content_block_delta");
+            if (plan.live) plan.live.words += 1;
             if (plan.delayMs) await new Promise((resolve) => setTimeout(resolve, plan.delayMs));
         }
     }
@@ -257,6 +269,11 @@ const server = createServer(async (req, res) => {
             res.end(JSON.stringify(aborts));
             return;
         }
+        if (req.method === "GET" && path === "/_e2e/streaming") {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify([...streaming.values()]));
+            return;
+        }
         if (req.method === "GET" && path.endsWith("/models")) {
             res.writeHead(200, { "content-type": "application/json" });
             res.end(JSON.stringify({ object: "list", data: [{ id: MODEL, object: "model", owned_by: "e2e", type: "model", display_name: "E2E model" }] }));
@@ -271,7 +288,13 @@ const server = createServer(async (req, res) => {
         record(path, body);
         const messages = Array.isArray(body.messages) ? body.messages : [];
         const plan = planFor(body, messages);
+        if (plan.tag === "slow") {
+            const id = nextStream++;
+            plan.live = { id, at: Date.now(), tag: plan.tag, words: 0 };
+            streaming.set(id, plan.live);
+        }
         res.on("close", () => {
+            if (plan.live) streaming.delete(plan.live.id);
             if (!res.writableEnded) aborts.push({ at: Date.now(), path, tag: plan.tag });
         });
         if (path.endsWith("/chat/completions")) await openaiReply(req, res, body, plan);

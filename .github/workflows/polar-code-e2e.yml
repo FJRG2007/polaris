@@ -11,13 +11,34 @@ name: Polar Code end to end
 # Unit tests passed while real sessions clipped long prompts and lost the agent,
 # ignored Esc and Stop, and named sessions after box-drawing tables.
 #
-# Runs on every push to main, on pushes elsewhere that touch Polar, the agent
-# sessions or what they run on, and by hand. The trigger itself has no path
-# filter: the `changes` job decides, and a skipped `session` job reports as
-# skipped rather than leaving a required check waiting forever. Free runner only.
+# Runs on every push to main, on pull requests that touch Polar Code or what
+# it runs on, and by hand on any branch (Actions > Polar Code end to end > Run
+# workflow). Free runner only.
 
 on:
   push:
+    branches:
+      - main
+      - ci-polar-code-e2e
+  pull_request:
+    paths:
+      - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/polar/**"
+      - "dashboard/apps/web/src/components/polar/**"
+      - "dashboard/apps/web/src/app/(app)/polar/**"
+      - "dashboard/apps/web/src/app/api/agents/**"
+      - "dashboard/apps/web/src/app/api/polar/**"
+      - "dashboard/apps/web/src/app/api/v1/sessions/**"
+      - "dashboard/apps/web/test/e2e/polar-code/**"
+      - "dashboard/packages/agent-core/**"
+      - "dashboard/packages/agent-runtime/**"
+      - "dashboard/packages/cli/**"
+      - "dashboard/packages/core/**"
+      - "dashboard/packages/hostd-client/**"
+      - "dashboard/packages/sdk/**"
+      - "dashboard/services/agent-session/**"
+      - "crates/polaris-hostd/**"
+      - ".github/workflows/polar-code-e2e.yml"
   workflow_dispatch:
 
 permissions:
@@ -48,40 +69,8 @@ env:
   SESSION_IMAGE: ghcr.io/fjrg2007/polaris-dashboard:latest-service-agent-session
 
 jobs:
-  changes:
-    name: what changed
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.decide.outputs.run }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: decide
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          base="$BEFORE"
-          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base=$(git merge-base origin/main HEAD 2>/dev/null || echo "")
-          fi
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          pattern='^(dashboard/apps/web/src/lib/(polar|agents)/|dashboard/apps/web/src/components/(polar|agents)/|dashboard/apps/web/src/app/\(app\)/polar/|dashboard/apps/web/src/app/api/(polar|agents|v1/sessions)/|dashboard/apps/web/test/e2e/polar-code/|dashboard/packages/(core|cli|sdk|hostd-client|agent-runtime|agent-core|deploy)/|dashboard/services/agent-session/|crates/polaris-hostd/|\.github/workflows/polar-code-e2e\.yml)'
-          if git diff --name-only "$base" HEAD | grep -Eq "$pattern"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
   session:
     name: one Code session
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
