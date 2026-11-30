@@ -225,7 +225,7 @@ describe("an account with no key", () => {
         expect(await signKeyOf(opened)).toBe(await publishedKeyBytes());
     });
 
-    it("keeps a first key whose publish landed after its page was gone (BUG-0139)", async () => {
+    it("keeps a first key whose publish landed after its page was gone (BUG-0141)", async () => {
         // The server stores the key, but the page navigated away before the answer came back.
         vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
             const body = JSON.parse(init.body as string);
@@ -644,7 +644,7 @@ describe("a sign-in that owed a second factor (no envelope came with it)", () =>
             }
         });
         expect(await client.settleAfterPassword("pw", null)).toBe(true);
-        // The first key while it publishes (BUG-0139), then the device lock.
+        // The first key while it publishes (BUG-0141), then the device lock.
         expect(sealedWith.size).toBe(2);
         // The raw IndexedDB record is the sealed one, not a device lock envelope.
         await expect(deviceLock.openDeviceLock(deviceLock.indexedDbDeviceLockStore(), server.userId)).rejects.toThrow();

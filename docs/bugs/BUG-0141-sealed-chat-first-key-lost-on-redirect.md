@@ -1,4 +1,4 @@
-# BUG-0139: A new account's encryption key was lost when the page moved on during sign-in
+# BUG-0141: A new account's encryption key was lost when the page moved on during sign-in
 
 - Area: Chat (end-to-end encryption)
 - Status: Fixed, watching

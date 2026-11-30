@@ -410,7 +410,7 @@ export async function promoteNextGeneration(state: KeyState): Promise<HeldKey | 
  * Where the account's first key waits on this browser while its publish is in
  * flight (`createFirstKey`): a sign-in redirects without waiting for it, so the
  * page that made the key can be gone before the server's answer arrives
- * (BUG-0139). Promoted to the device lock by whichever call next finds the
+ * (BUG-0141). Promoted to the device lock by whichever call next finds the
  * account's published key to be this one.
  */
 export const firstKeySlot = (userId: string) => `${userId}/first`;
@@ -449,7 +449,7 @@ async function fromDevice(state: KeyState): Promise<HeldKey | null> {
         held?.accountKey.fill(0);
         // A rotation from this browser that committed before it could swap its lock.
         if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) return await promoteNextGeneration(state);
-        // A first key whose publish outlived the page that made it (BUG-0139).
+        // A first key whose publish outlived the page that made it (BUG-0141).
         if (!held && state.accountKey?.akVersion === FIRST_VERSION) return await promoteSlot(state, firstKeySlot(state.userId));
         return null;
     } catch {
@@ -471,7 +471,7 @@ async function createFirstKey(userId: string): Promise<HeldKey | null> {
     const accountKey = account.generateAccountKey();
     const keys = await account.accountPublicKeys(accountKey);
     // Kept on this browser before the server hears of it: a publish that lands
-    // after its page closed must not leave the account a key nobody holds (BUG-0139).
+    // after its page closed must not leave the account a key nobody holds (BUG-0141).
     const store = deviceStore();
     const slot = firstKeySlot(userId);
     await deviceLock.createDeviceLock(store, slot, accountKey, FIRST_VERSION);
