@@ -28,13 +28,38 @@ export function unopened(
     opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined = sealedChat.openedContent
 ): Map<string, sealedChat.SealedRef[]> {
     const out = new Map<string, sealedChat.SealedRef[]>();
+    const add = (channelId: string, ref: sealedChat.SealedRef) => {
+        const refs = out.get(channelId) ?? [];
+        if (!refs.some((one) => (typeof one === "string" ? one : one.id) === (typeof ref === "string" ? ref : ref.id))) refs.push(ref);
+        out.set(channelId, refs);
+    };
+    const listed = new Set(messages.map((message) => message.id));
     for (const message of messages) {
-        if (!message.sealed || opened(message.id, message.sealedEditedAt) !== undefined) continue;
-        const refs = out.get(message.channelId) ?? [];
-        refs.push({ id: message.id, editedAt: message.sealedEditedAt });
-        out.set(message.channelId, refs);
+        if (message.sealed && opened(message.id, message.sealedEditedAt) === undefined) add(message.channelId, { id: message.id, editedAt: message.sealedEditedAt });
+        // A sealed message answered from further back than the page holds: opened for its quote line.
+        const quote = message.quote;
+        if (quote?.sealed && quote.channelId && !listed.has(quote.id) && opened(quote.id) === undefined) add(quote.channelId, quote.id);
     }
     return out;
+}
+
+/**
+ * A reply's quote of a sealed message with its words: the server sends it
+ * empty, since it cannot read them. Taken from the quoted message as this page
+ * opened it - the version in the list when it is there, else the one opened for
+ * the quote alone. Left as it came until that opens.
+ */
+function openedQuote(
+    message: ChatMessageView,
+    byId: ReadonlyMap<string, ChatMessageView>,
+    opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined
+): ChatMessageView {
+    const quote = message.quote;
+    if (!quote?.sealed || quote.excerpt) return message;
+    const listed = byId.get(quote.id);
+    const content = opened(quote.id, listed?.sealedEditedAt);
+    if (!content?.body) return message;
+    return { ...message, quote: { ...quote, excerpt: plainExcerpt(content.body, PREVIEW_CHARS) } };
 }
 
 /** Draw a sealed row with what its version opened to; one that did not open keeps its empty body. */
@@ -45,7 +70,10 @@ export function withOpened(
     stillUrl: (id: string) => string | undefined = sealedStill
 ): readonly ChatMessageView[] {
     let changed = false;
-    const out = messages.map((message) => {
+    const byId = new Map(messages.map((message) => [message.id, message]));
+    const out = messages.map((row) => {
+        const message = openedQuote(row, byId, opened);
+        if (message !== row) changed = true;
         // A row drawn with an edit still waiting here already carries its words.
         if (!message.sealed || message.changeWaiting) return message;
         const content = opened(message.id, message.sealedEditedAt);

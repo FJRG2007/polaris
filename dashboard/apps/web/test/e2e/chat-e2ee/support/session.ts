@@ -120,8 +120,47 @@ export function rows(page: Page): Locator {
     return page.locator('li[id^="message-"]');
 }
 
+/** The rows that say `body` themselves: a reply that only quotes it is not one of them. */
 export function rowWith(page: Page, body: string): Locator {
-    return rows(page).filter({ hasText: body });
+    return rows(page)
+        .filter({ hasText: body })
+        .filter({ hasNot: page.locator("[data-message-quote]", { hasText: body }) });
+}
+
+/**
+ * Note the moment `body` first appears in a message row, from inside the page.
+ *
+ * `seen` answers when Playwright noticed, and Playwright looks again only every
+ * 500 ms once a wait passes about 0.7 s, so every delivery it times falls into
+ * a 1.0 s or a 1.5 s bucket. A MutationObserver runs on the change itself, and
+ * is not slowed when the page is not the one in front. Call before sending;
+ * `watched` answers the time it saw.
+ */
+export async function watchFor(page: Page, body: string): Promise<void> {
+    await page.evaluate((text) => {
+        const seen = ((window as unknown as { __seenAt?: Record<string, number> }).__seenAt ??= {});
+        const look = () => {
+            if (seen[text]) return true;
+            for (const row of document.querySelectorAll('li[id^="message-"]')) {
+                if (row.textContent?.includes(text)) {
+                    seen[text] = Date.now();
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (look()) return;
+        const observer = new MutationObserver(() => {
+            if (look()) observer.disconnect();
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }, body);
+}
+
+/** When `watchFor` saw `body` appear in this page. */
+export async function watched(page: Page, body: string, timeout: number): Promise<number> {
+    const handle = await page.waitForFunction((text) => (window as unknown as { __seenAt?: Record<string, number> }).__seenAt?.[text] ?? 0, body, { timeout, polling: 100 });
+    return Number(await handle.jsonValue());
 }
 
 /** Wait until a message's words are on screen; answers when they were seen. */

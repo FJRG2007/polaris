@@ -148,3 +148,4 @@ Security findings are not kept here; they live in
 | BUG-0138 | Polar Code session titles were the prompt's first line, tables included | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/session-title.ts | 2026-11-30 |
 | BUG-0141 | A new account's encryption key was lost when the page moved on during sign-in | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/account-key-client.ts, dashboard/apps/web/src/lib/account-switch.ts | 2026-11-30 |
 | BUG-0142 | A sealed voice note or picture with no caption never opened | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-11-30 |
+| BUG-0155 | A reply in an encrypted chat quoted "attachment" instead of the message it answers | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/opened-sealed.ts, dashboard/apps/web/src/lib/chat/messages.ts | 2026-11-30 |

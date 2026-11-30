@@ -99,8 +99,9 @@ describe("sealed chat between two browsers", () => {
             await session.seen(demo, warm, 60_000);
             for (let sample = 0; sample < SAMPLES; sample++) {
                 const body = session.tag(`t1-${chat}-${sample}`);
+                await session.watchFor(demo, body);
                 const pressed = await session.send(javier, body);
-                const visible = await session.seen(demo, body, 30_000);
+                const visible = await session.watched(demo, body, 30_000);
                 timings[chat].push(visible - pressed);
             }
         }
@@ -272,6 +273,9 @@ describe("sealed chat between two browsers", () => {
                     // Still in the way, or already out of the conversation: every later case needs it open again.
                     const stuck = (await overlay.count().catch(() => 0)) > 0 || !(await session.composer(page).isVisible().catch(() => false));
                     if (stuck) await session.openChat(page, channel).catch(() => {});
+                    // An edit a failed case left open holds the box: nothing else can be sent from it.
+                    const stopEditing = page.getByRole("button", { name: session.text("composer.stopEditing"), exact: true });
+                    if ((await stopEditing.count().catch(() => 0)) > 0) await stopEditing.first().click().catch(() => {});
                     // Files a failed case left staged change what the next one is offered (no view once for words with a file).
                     const [before = "", after = ""] = session.text("composer.removeNamed").split("{name}");
                     const literal = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -388,7 +392,9 @@ describe("sealed chat between two browsers", () => {
                     await reply.waitFor({ state: "visible", timeout: 10_000 });
                     const thread = session.rowWith(page, quoted).last().getByRole("button", { name: session.text("messageList.replyInAThread"), exact: true });
                     expect(await thread.count(), "Reply in a thread offered where threads are off").toBe(0);
-                    await session.rowWith(page, quoted).last().getByRole("button", { name: session.text("messageList.moreForThisMessage"), exact: true }).click();
+                    // The full menu (a right click), which every reader has; the hover bar's "More" is only
+                    // on one's own messages or for a moderator, and here one of the two did not write it.
+                    await session.rowWith(page, quoted).last().click({ button: "right" });
                     const menu = page.getByRole("menu").last();
                     await menu.waitFor({ state: "visible", timeout: 10_000 });
                     expect(await menu.getByRole("menuitem", { name: session.text("messageMenu.replyInAThread"), exact: true }).count(), "the message menu offers a thread").toBe(0);
@@ -494,7 +500,8 @@ describe("sealed chat between two browsers", () => {
                 await expectInside(viewer);
                 // No way to keep it: no download link and no forward in the viewer.
                 expect(await viewer.locator("a[download]").count(), "a download link in the viewer").toBe(0);
-                await viewer.getByRole("button", { name: session.text("viewOnce.close"), exact: true }).click();
+                // The footer's button; the dialog's own corner X has the same name.
+                await viewer.getByRole("button", { name: session.text("viewOnce.close"), exact: true }).first().click();
                 await viewer.waitFor({ state: "hidden", timeout: 15_000 });
                 // Gone for the reader: it no longer opens, here or after a reload.
                 expect(await openers(demo).count(), "still offered to open after it was opened").toBe(waiting);

@@ -362,6 +362,9 @@ export interface ChatQuoteView {
     /** True for a forward, false for a reply. The two read differently and are
      *  placed differently, and this is what decides which. */
     readonly forwarded: boolean;
+    /** The quoted message is sealed: its words are not in `excerpt` (the server
+     *  cannot read them) and the reader's page fills them from what it opened. */
+    readonly sealed?: true;
     /** The quoted message is a line Polaris wrote - a call ended, somebody
      *  joined. It has no author to name, and the excerpt is the sentence as this
      *  reader reads it. Absent on anything a person wrote. */
@@ -2751,6 +2754,8 @@ export async function decorateMessages(
                       ...AUTHOR_SELECT,
                       kind: true,
                       body: true,
+                      // A sealed one's words are on the reader's device only (`withOpened` fills the quote).
+                      e2eeEpoch: true,
                       deletedAt: true,
                       createdAt: true,
                       expiresAt: true
@@ -3185,6 +3190,7 @@ function quoteViewOf(
             agent?: string | null;
             kind: string;
             body: string;
+            e2eeEpoch?: bigint | number | null;
             deletedAt: Date | null;
         }
     >,
@@ -3232,7 +3238,8 @@ function quoteViewOf(
         excerpt: original.deletedAt ? "" : quotedWords(original, names, viewerId),
         deleted: original.deletedAt !== null,
         forwarded: row.forwarded,
-        ...(original.kind === "system" ? { notice: true as const } : {})
+        ...(original.kind === "system" ? { notice: true as const } : {}),
+        ...(original.e2eeEpoch != null && !original.deletedAt && !hidden.has(original.id) ? { sealed: true as const } : {})
     };
 }
 

@@ -1418,11 +1418,14 @@ const Message = memo(function Message({
                         )}
 
                         {message.quote && (
-                            <QuoteLine
-                                quote={message.quote}
-                                here={message.channelId}
-                                onJumpTo={onJumpTo}
-                            />
+                            // Marked, with no box of its own, so what the quote says is told apart from what the message says.
+                            <div className="contents" data-message-quote="">
+                                <QuoteLine
+                                    quote={message.quote}
+                                    here={message.channelId}
+                                    onJumpTo={onJumpTo}
+                                />
+                            </div>
                         )}
 
                         {message.deleted ? (
