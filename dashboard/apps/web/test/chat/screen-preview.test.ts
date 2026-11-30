@@ -1,6 +1,6 @@
 /**
  * The sharer's own preview is drawn from a lighter clone of the capture
- * (BUG-0156).
+ * (BUG-0161).
  */
 
 import { describe, expect, it } from "vitest";

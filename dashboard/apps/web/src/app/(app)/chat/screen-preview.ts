@@ -8,7 +8,7 @@
  * same computer that was running the game being shared. That is measurable
  * work every frame, and with the entire screen shared it is also a picture of
  * itself that changes every frame, so the share never had a still moment to
- * send nothing (BUG-0156).
+ * send nothing (BUG-0161).
  *
  * So the tile is given a clone of the capture held to `PREVIEW_FPS` and
  * `PREVIEW_EDGE`. A clone has constraints of its own, so the track that is sent

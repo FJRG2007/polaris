@@ -46,7 +46,7 @@ export function layerWant(tile: {
      * copy of a shared game is the sharer's own screen at up to 60 fps, and
      * decoding that on a busy computer slowed the viewer's whole machine down,
      * the mouse included, and on a slow line it crowded out the voices
-     * (BUG-0156). The tile size still decides, so it stays
+     * (BUG-0161). The tile size still decides, so it stays
      * as sharp as it is drawn.
      */
     readonly strained?: boolean;

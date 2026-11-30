@@ -1,5 +1,5 @@
 /**
- * Whether the machine is short of processor, as a call reads it (BUG-0156).
+ * Whether the machine is short of processor, as a call reads it (BUG-0161).
  */
 
 import * as pressure from "@/app/(app)/chat/call-pressure";

@@ -618,6 +618,7 @@
         "inputDevice": "Entrada de voz",
         "inputProfile": "Perfil de voz",
         "outputDevice": "Salida de audio",
+        "outputVolume": "Volumen de salida",
         "systemDefault": "Predeterminado",
         "voiceSettings": "Ajustes de voz",
         "zoomIn": "Acercar",

@@ -1185,7 +1185,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                               // the graphics card encodes and decodes: in
                               // Chromium on Windows the same 1080p share went
                               // from three libvpx encoders in software to the
-                              // GPU's own H.264 encoder (BUG-0156), and a viewer
+                              // GPU's own H.264 encoder (BUG-0161), and a viewer
                               // decodes it in hardware too. Where there is no
                               // such encoder the browser uses OpenH264, which
                               // costs about what VP8 did. A viewer that cannot
@@ -4018,7 +4018,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * A shared screen is held at its full size so text stays sharp, and a game
      * held there overshoots its allowance on every frame: the encoder drops
      * nearly all of them and the share freezes, while the browser reports no
-     * limitation at all (BUG-0156). So the frames captured and the frames
+     * limitation at all (BUG-0161). So the frames captured and the frames
      * encoded are compared every couple of seconds; a share encoding a sliver
      * of what it captures is retuned in place for motion - it keeps its
      * frames and gives up size - and stays that way until the next pick.

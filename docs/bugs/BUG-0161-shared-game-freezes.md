@@ -1,5 +1,5 @@
 ---
-id: BUG-0156
+id: BUG-0161
 title: A shared game freezes, lags both computers, turns a slow viewer's voices robotic, and a first share can arrive blank
 status: fixed-watching
 area: calls / screen share

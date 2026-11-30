@@ -135,7 +135,7 @@ export const CAMERA_LADDER: QualityLadder = {
  * it.
  *
  * Auto opens at 1080p30 instead, as Discord does. Measured on the same machine
- * (BUG-0156), three software VP8 copies of the source at 1440p60 cost the sharer
+ * (BUG-0161), three software VP8 copies of the source at 1440p60 cost the sharer
  * 1.12 cores; hardware H.264 at 1080p30 cost 0.35, and a slow viewer's voices
  * went from a sixth concealed (robotic) to 1.5% once the video left them room.
  * Most screens are read, not raced, and the rung that never stutters is the
@@ -353,7 +353,7 @@ export interface SenderStatEntry {
  * (`call-pressure`). It is read as the encoder's own "cpu", because that is
  * what it means for the call: the rung costs more than this computer has, and
  * a shared game was slowing down everything on it, the mouse included, long
- * before the encoder itself started dropping frames (BUG-0156).
+ * before the encoder itself started dropping frames (BUG-0161).
  */
 export function senderHealthFrom(
     stats: readonly SenderStatEntry[] | undefined,
@@ -588,7 +588,7 @@ export function screenTuning(
     // when the line narrows - what nobody notices on a page of text. Giving up
     // size instead is how a 1080p share reached a viewer with a fast
     // connection at 540p (BUG-0036). A game is the exception, and it is caught
-    // by what the encoder does with it rather than guessed (BUG-0156).
+    // by what the encoder does with it rather than guessed (BUG-0161).
     return { hint: motion ? "motion" : "detail", preference: "maintain-resolution" };
 }
 
@@ -693,7 +693,7 @@ const SCREEN_FALLBACK = { edge: 720, frameRate: 15, maxBitrate: 1_500_000 } as c
  * (BUG-0036). Here the fallback is 720p, so a share that has to come down
  * lands on something still readable. It is the only extra copy: every copy is
  * one more encoder on the sharer's machine, and a 1080p copy between a source
- * and 720p made three of them (BUG-0156). No copy is ever the source's own size: a second
+ * and 720p made three of them (BUG-0161). No copy is ever the source's own size: a second
  * full-size encode is the sharer's machine doing the hardest work twice.
  *
  * Sizes are cut on the short edge, in the screen's own shape, and each copy's

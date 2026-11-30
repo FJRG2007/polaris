@@ -215,7 +215,7 @@ describe("the ladders themselves", () => {
     });
 
     it("opens a shared screen at 1080p30, like Discord, with the source still on offer", () => {
-        // BUG-0156: the source at 1440p60 cost the sharer 1.12 cores in software
+        // BUG-0161: the source at 1440p60 cost the sharer 1.12 cores in software
         // VP8; 1080p30 in hardware H.264 cost 0.35.
         expect(SCREEN_LADDER.ceiling).toBe("high");
         expect(SCREEN_LADDER.rungs.high).toMatchObject({ width: 1920, height: 1080, frameRate: 30 });
@@ -317,7 +317,7 @@ describe("a shared game that freezes", () => {
     ];
 
     it("is tuned for motion once seen moving: frames kept, size given up", () => {
-        // BUG-0156: held at full size, a game was sent at 1.9 fps from 60.
+        // BUG-0161: held at full size, a game was sent at 1.9 fps from 60.
         expect(quality.screenTuning("max", false, true)).toEqual({
             hint: "motion",
             preference: "maintain-framerate"
@@ -661,7 +661,7 @@ describe("reading one encoder's own stats", () => {
         expect(health.fps).toBeUndefined();
     });
 
-    it("reads a strained machine as the processor running out, whatever the encoder says (BUG-0156)", () => {
+    it("reads a strained machine as the processor running out, whatever the encoder says (BUG-0161)", () => {
         const stats = [{ frameHeight: 1440, framesPerSecond: 60, qualityLimitationReason: "none" }];
         expect(senderHealthFrom(stats, "excellent", false, {}, true).limitation).toBe("cpu");
         expect(senderHealthFrom(stats, "excellent", false, {}, false).limitation).toBe("none");
@@ -688,7 +688,7 @@ describe("the smaller copies of a shared screen", () => {
         ]);
     });
 
-    it("adds only the 720p copy, even under a 4K source: one extra encoder at most (BUG-0156)", () => {
+    it("adds only the 720p copy, even under a 4K source: one extra encoder at most (BUG-0161)", () => {
         const layers = quality.screenLayers({ width: 3840, height: 2160 });
         expect(layers.map((one) => [one.width, one.height, one.maxFramerate])).toEqual([[1280, 720, 15]]);
     });

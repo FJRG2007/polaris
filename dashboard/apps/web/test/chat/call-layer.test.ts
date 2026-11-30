@@ -38,7 +38,7 @@ describe("what one tile asks for", () => {
     });
 });
 
-describe("a machine short of processor (BUG-0156)", () => {
+describe("a machine short of processor (BUG-0161)", () => {
     it("asks for the copy a focused tile needs instead of the top one", () => {
         expect(
             layer.layerWant({ screen: true, focused: true, width: 1280, height: 720, density: 1, strained: true })

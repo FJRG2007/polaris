@@ -431,7 +431,7 @@ services:
           # even its smallest copy. LiveKit's default is not to (`allow_pause`
           # is false in its DefaultConfig), so a viewer on a slow, lossy line
           # kept being sent more video than fit, and the voice riding the same
-          # line came out robotic (BUG-0156). Paused, the voice gets the line;
+          # line came out robotic (BUG-0161). Paused, the voice gets the line;
           # the video resumes by itself when the estimate has room again.
           congestion_control:
             enabled: true

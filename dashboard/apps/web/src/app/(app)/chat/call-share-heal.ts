@@ -133,7 +133,7 @@ export function watchShare(
  * publication went up, the screen is producing frames, and the sender has put
  * none of them on the wire - so every viewer holds a subscription that never
  * delivers its first frame, while the sharer's own preview looks perfect.
- * Stopping and sharing again was the only way out (BUG-0156). Now, once the
+ * Stopping and sharing again was the only way out (BUG-0161). Now, once the
  * capture has been moving for `SHARE_UNSENT_MS` with not one frame sent, the
  * share is put up again on the same backoff a reconnection uses, at most once
  * per entry of `SHARE_REPUBLISH_DELAYS_MS` per pick.

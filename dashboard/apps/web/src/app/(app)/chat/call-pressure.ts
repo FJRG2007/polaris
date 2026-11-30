@@ -5,7 +5,7 @@
  * encodes their screen at its own size and frame rate on top of the game, and a
  * viewer looking at it full size decodes every frame of it. On a machine that is
  * already busy, that is the whole computer slowing down - the mouse included -
- * not only the picture (BUG-0156). Neither side could tell before: the encoder
+ * not only the picture (BUG-0161). Neither side could tell before: the encoder
  * only blames the processor once it is dropping frames itself, and a viewer had
  * no signal at all.
  *
