@@ -42,12 +42,11 @@ import { useFavoriteApps } from "@/components/favorite-apps-context";
 import { usePathname } from "next/navigation";
 import { hasOrgPermission } from "@polaris/core";
 import { railCount } from "@/lib/waiting-counts";
-import { useOrgNav } from "@/components/use-org-nav";
 import { badgeLabel } from "@/lib/notification-badge";
 import { useAppUnread } from "@/components/app-unread";
 import { useAdminWaiting } from "@/components/admin-waiting";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
-import { useInstalledNav } from "@/components/use-installed-nav";
+import { useInstalledNav, useOrgNav } from "@/components/rail-nav-seed";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
@@ -84,7 +83,9 @@ export function AppSidebar({
     const app = nav.resolveActiveApp(pathname);
     const { favorites, order, openLauncher } = useFavoriteApps();
     // Null everywhere except inside an organization, where it says what this
-    // reader may open. Absent until it arrives, which draws the baseline rail.
+    // reader may open. Handed down by the server render that drew the screen (see
+    // `rail-nav-seed`), so it is never later than the screen; absent only for an
+    // organization this reader cannot open, which draws the baseline rail.
     const org = useOrgNav(nav.orgSlugForPath(pathname));
     // The same, for an installed app: the path carries an id, and what that id is
     // called and which of its screens this reader may open only the server knows.
