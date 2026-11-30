@@ -11,6 +11,7 @@ import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
 import { tenderList, tipPercentList } from "./tenders";
 import { STAFF_MODES } from "./staff-mode";
+import { tipPoolSchema } from "./tip-pool";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -49,7 +50,9 @@ export const venueInput = z.object({
     // Left out by an older screen: the venue keeps its tenders and tip settings.
     tenders: tenderList.optional(),
     tipsEnabled: z.boolean().optional(),
-    tipPercents: tipPercentList.optional()
+    tipPercents: tipPercentList.optional(),
+    // Left out by an older screen: the venue keeps how it shares tips.
+    tipPool: tipPoolSchema.optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 

@@ -516,7 +516,11 @@
         "tipSplitHours": "Shared by hours worked",
         "covers": "Guests",
         "averageCheck": "Average check",
-        "averageCover": "Average per guest"
+        "averageCover": "Average per guest",
+        "tipsCash": "Tips paid in cash",
+        "tipsCard": "Tips by card and other",
+        "tipSplitPoints": "Shared by points per role",
+        "tipSplitFellBack": "Shared equally (no hours for everyone)"
     },
     "pay": {
         "title": "Pay {amount}",
@@ -1599,5 +1603,30 @@
         "reports": "Pick a period to see what was sold",
         "menu": "Add products, prices and rooms",
         "devices": "Link tablets, phones and screens"
+    },
+    "tipPool": {
+        "title": "How tips are shared",
+        "mode": "At the close of each shift",
+        "modes": {
+            "none": "Not pooled",
+            "equal": "Pool, equal shares",
+            "hours": "Pool, by hours",
+            "points": "Pool, by role points"
+        },
+        "hints": {
+            "none": "Each tip stays listed under who served the check, as before.",
+            "equal": "The shift's tips are shared equally among the staff who worked it.",
+            "hours": "Shared by the hours each person was clocked in. Without hours for everyone, in equal shares.",
+            "points": "Each role's points set its share: with waiter 1 and kitchen 0.5, the kitchen takes half."
+        },
+        "roles": {
+            "waiter": "Waiter",
+            "bar": "Bar",
+            "kitchen": "Kitchen",
+            "cashier": "Cashier",
+            "manager": "Manager"
+        },
+        "points": "Points",
+        "badPoints": "0 to 10, e.g. 0.5"
     }
 }

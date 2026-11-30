@@ -20,6 +20,7 @@ import { readSchedule, type Schedule } from "../model/availability";
 import { findDuplicates } from "../model/duplicates";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
 import { readTenders, readTipPercents, type Tender } from "../model/tenders";
+import { readTipPool, type TipPool } from "../model/tip-pool";
 import { applyBulkChange, planUndo, type PriceStep } from "../model/bulk-price";
 import { categoryKey, groupsOf, planImport, repeatedCodes, type ImportReport, type ImportRow, type ReviewChoice } from "../model/catalog-import";
 import {
@@ -64,6 +65,8 @@ export interface VenueView {
     /** Tips offered at payment and suggested on the bill. */
     readonly tipsEnabled: boolean;
     readonly tipPercents: number[];
+    /** How the shift's tips are shared at close. Missing on a cached copy. */
+    readonly tipPool?: TipPool;
 }
 
 /** What the till, the pay dialog and the bill need of a venue. */
@@ -163,7 +166,8 @@ const VENUE_SELECT = {
     staffMode: true,
     tenders: true,
     tipsEnabled: true,
-    tipPercents: true
+    tipPercents: true,
+    tipPool: true
 } as const;
 
 /**
@@ -228,7 +232,8 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
         staffMode: readStaffMode(v.staffMode),
         tenders: readTenders(v.tenders),
         tipsEnabled: v.tipsEnabled === true,
-        tipPercents: readTipPercents(v.tipPercents)
+        tipPercents: readTipPercents(v.tipPercents),
+        tipPool: readTipPool(v.tipPool)
     }));
     const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
     const [overrides, sales] = !venue
@@ -274,7 +279,7 @@ const TAX_FIELDS = { currency: true, country: true, taxRates: true, pricesInclud
  * with what it was and what it became, in the same transaction.
  */
 export async function saveVenue(input: VenueInput, actor: Actor): Promise<string> {
-    const { id, taxRates, discountLimits, tenders, ...rest } = input;
+    const { id, taxRates, discountLimits, tenders, tipPool, ...rest } = input;
     const preset = !id && input.country ? presetFor(input.country) : null;
     const data = {
         ...rest,
@@ -282,6 +287,7 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
             ? { pricesIncludeTax: input.pricesIncludeTax ?? preset.pricesIncludeTax, cashRoundingCents: input.cashRoundingCents ?? preset.cashRoundingCents }
             : {}),
         ...(discountLimits !== undefined ? { discountLimits: { ...discountLimits } as Prisma.InputJsonValue } : {}),
+        ...(tipPool !== undefined ? { tipPool: readTipPool(tipPool) as unknown as Prisma.InputJsonValue } : {}),
         ...(taxRates !== undefined ? { taxRates: taxRates as Prisma.InputJsonValue } : preset ? { taxRates: preset.rates as Prisma.InputJsonValue } : {})
     };
     const saved = await prisma.$transaction(async (tx) => {

@@ -11,13 +11,14 @@
  * counts like cash; one that gives change takes that change out of the drawer
  * even when the tender itself does not stay there. Tips are never sales: they
  * are added to the drawer, listed per method and per person, and shared among
- * the shift's staff at close.
+ * the shift's staff at close - as the venue's tip pool says (model/tip-pool).
  *
  * Pure, in cents.
  */
 
 import { taxInside } from "./pricing";
 import { splitTips, type TipShare } from "./tenders";
+import { cashAndCard, splitPool, type PoolMember, type TipPool, type TipPoolMode } from "./tip-pool";
 
 /** Whether what a payment or refund with this method moves sits in the drawer. */
 export type DrawerTest = (method: string) => boolean;
@@ -130,12 +131,15 @@ export interface ShiftReport {
     readonly tipsByMethod: ReadonlyArray<{ method: string; amount: number }>;
     /** Tips given back with refunds this shift. */
     readonly tipsRefunded: number;
+    /** The tips paid in cash, and every other way (card, Bizum, a tender). */
+    readonly tipsCash: number;
+    readonly tipsCard: number;
     /**
      * What the staff take home: the tips less those given back, shared among
      * the people who worked the shift - by hours when every one was clocked
      * in, else in equal parts. The shares add up to the amount exactly.
      */
-    readonly tipSplit: { amount: number; mode: "hours" | "equal"; shares: readonly TipShare[] };
+    readonly tipSplit: TipSplit;
     /** Sales per paid check, and per guest when covers were taken; 0 with none. */
     readonly averageCheck: number;
     readonly averageCover: number;
@@ -168,6 +172,21 @@ export interface ShiftReport {
 }
 
 /**
+ * What the staff take home of a shift's tips. `rule` is the venue's pool
+ * ("none": nothing pooled, the even share among the people named on the
+ * payments the Z always suggested); `mode` is what it was worked out by.
+ */
+export interface TipSplit {
+    readonly amount: number;
+    readonly mode: "hours" | "equal" | "points";
+    /** Missing on a report from before pools were a setting: "none". */
+    readonly rule?: TipPoolMode;
+    /** The rule asked for hours or points and the split fell back to equal shares. */
+    readonly fellBack?: boolean;
+    readonly shares: readonly TipShare[];
+}
+
+/**
  * One shift's report. The same function draws the X (any time, nothing
  * closes) and the Z (at close, with the count beside it).
  */
@@ -192,6 +211,11 @@ export function shiftReport(input: {
     drawer?: DrawerTest;
     /** Who worked the shift (minutes clocked in, when known); else the people named on its payments. */
     staff?: ReadonlyArray<{ name: string; minutes?: number }>;
+    /**
+     * The venue's tip pool and who worked the shift (with their role, and their
+     * minutes when clocked in). Missing, or "none": the split as it always was.
+     */
+    pool?: { rule: TipPool; members: readonly PoolMember[] };
 }): ShiftReport {
     const settlements = input.settlements ?? [];
     const refunds = input.refunds ?? [];
@@ -254,6 +278,15 @@ export function shiftReport(input: {
     const named = [...new Set(input.payments.map((p) => p.staff?.trim() ?? "").filter((n) => n !== ""))].map((name) => ({ name }));
     const people = (input.staff ?? named).filter((p) => p.name.trim() !== "");
     const tipPool = Math.max(0, tips - tipsRefunded);
+    const tipSplit = ((): TipSplit => {
+        const rule = input.pool?.rule;
+        if (!rule || rule.mode === "none") return { amount: tipPool, rule: "none", ...splitTips(tipPool, [...people].sort((a, b) => a.name.localeCompare(b.name))) };
+        // Nobody matched a profile: the people named on the payments share it, by the same rule.
+        const members = input.pool!.members.length > 0 ? input.pool!.members : people;
+        const split = splitPool(tipPool, members, rule);
+        return { amount: tipPool, mode: split.basis, rule: rule.mode, fellBack: split.fellBack, shares: split.shares };
+    })();
+    const tipKinds = cashAndCard(input.payments.map((p) => ({ method: p.method, tip: p.tip })));
     const covers = paid.reduce((s, o) => s + o.covers, 0);
     return {
         orders: paid.length,
@@ -266,7 +299,9 @@ export function shiftReport(input: {
         tips,
         tipsByMethod: [...tipMethods.entries()].map(([method, amount]) => ({ method, amount })),
         tipsRefunded,
-        tipSplit: { amount: tipPool, ...splitTips(tipPool, [...people].sort((a, b) => a.name.localeCompare(b.name))) },
+        tipsCash: tipKinds.cash,
+        tipsCard: tipKinds.card,
+        tipSplit,
         averageCheck: paid.length > 0 ? Math.round(sales / paid.length) : 0,
         averageCover: covers > 0 ? Math.round(sales / covers) : 0,
         tipsBy: [...tipped.entries()].map(([name, row]) => ({ name, ...row })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
@@ -291,4 +326,10 @@ export function shiftReport(input: {
         walkouts: { count: walkouts.length, lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0) },
         expected: expectedCash(input.float, input.payments, input.moves, settlements, refunds, input.drawer)
     };
+}
+
+/** The message that says how a split was worked out (a `till.*` key). */
+export function splitBasisKey(split: Pick<TipSplit, "mode" | "fellBack">): "till.tipSplitHours" | "till.tipSplitEqual" | "till.tipSplitPoints" | "till.tipSplitFellBack" {
+    if (split.fellBack) return "till.tipSplitFellBack";
+    return split.mode === "hours" ? "till.tipSplitHours" : split.mode === "points" ? "till.tipSplitPoints" : "till.tipSplitEqual";
 }

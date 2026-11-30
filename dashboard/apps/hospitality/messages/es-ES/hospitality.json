@@ -516,7 +516,11 @@
         "tipSplitHours": "Por horas trabajadas",
         "covers": "Personas",
         "averageCheck": "Ticket medio",
-        "averageCover": "Media por comensal"
+        "averageCover": "Media por comensal",
+        "tipsCash": "Propinas en efectivo",
+        "tipsCard": "Propinas con tarjeta y otros",
+        "tipSplitPoints": "Por puntos según el puesto",
+        "tipSplitFellBack": "A partes iguales (faltan horas)"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -1599,5 +1603,30 @@
         "reports": "Elige un periodo para ver lo vendido",
         "menu": "Añade productos, precios y salones",
         "devices": "Vincula tablets, móviles y pantallas"
+    },
+    "tipPool": {
+        "title": "Reparto de propinas",
+        "mode": "Al cerrar cada turno",
+        "modes": {
+            "none": "Sin bote",
+            "equal": "Bote, a partes iguales",
+            "hours": "Bote, por horas",
+            "points": "Bote, por puntos"
+        },
+        "hints": {
+            "none": "Cada propina queda a nombre de quien atendió la cuenta, como hasta ahora.",
+            "equal": "Las propinas del turno se reparten a partes iguales entre quienes trabajaron.",
+            "hours": "Se reparten según las horas fichadas de cada uno. Si falta alguien por fichar, a partes iguales.",
+            "points": "Los puntos de cada puesto marcan su parte: con camarero 1 y cocina 0,5, la cocina se lleva la mitad."
+        },
+        "roles": {
+            "waiter": "Camarero",
+            "bar": "Barra",
+            "kitchen": "Cocina",
+            "cashier": "Caja",
+            "manager": "Encargado"
+        },
+        "points": "Puntos",
+        "badPoints": "De 0 a 10, p. ej. 0,5"
     }
 }
