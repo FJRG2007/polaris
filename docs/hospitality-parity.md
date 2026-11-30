@@ -173,8 +173,8 @@ Numier describes them publicly; nothing of its code or wording is used.
 | FACTURA QR | QR on the ticket so the customer issues their own full invoice | done: the receipt page asks for the customer's details and issues the invoice at once, until the end of the following month by default (per venue: 7, 15, 30, 90 days or off) |
 | CONTROL HORARIO | Staff time clock, NFC with a PIN fallback; Spain's registro de jornada | done: PIN everywhere, Web NFC on Android Chrome; kept four years by the database itself |
 | CASH | Cash machines (CashGuard, Cashlogy) | planned, needs hardware: their integration protocols to be researched before any claim |
-| API | Integrations with other systems | partial: API keys with the `hospitality.use` and `hospitality.manage` scopes reach the app's MCP tools, resources and search; REST endpoints and finer scopes planned |
+| API | Integrations with other systems | done: a versioned REST API at `/api/hospitality/v1` (venues, menu, sold out and prices, orders, the invoice book, sales, stock items and movements, reservations, consenting customers) with Polaris API keys and the scope of the matching screen; cursor pages with caps, per-key limits, idempotent writes; documented in `docs/developers/hospitality-api.md`. Any accounting, booking or stock tool can connect through it; no product-specific connector ships |
 | Verifactu | Signed, chained invoice records sent to the tax agency; required to sell in Spain from 2027 | no, pending the owner's decision. Nothing here signs invoices or claims to |
 | Card terminals: Redsys, Dojo | Card payment sent to the terminal, result back on the order | planned, needs each provider's integration and a terminal to test against |
-| CoverManager | Reservations | reservations done; CoverManager sync planned |
-| Gstock | Stock and purchasing | stock and purchasing done; Gstock sync planned |
+| CoverManager | Reservations | reservations done, and bookings can be pushed through the REST API; a CoverManager connector itself is planned |
+| Gstock | Stock and purchasing | stock and purchasing done, readable and writable through the REST API; a Gstock connector itself is planned |
