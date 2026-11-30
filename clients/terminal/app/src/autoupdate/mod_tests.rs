@@ -319,10 +319,14 @@ fn test_download_failure_allows_retry() {
                 autoupdate.downloaded_update.is_none(),
                 "downloaded_update should not be set after a failed download"
             );
+            // The version is out, whether or not this download worked: Settings
+            // offers the release page instead of "Up to date" (BUG-0139).
             assert_eq!(
                 autoupdate.stage,
-                AutoupdateStage::NoUpdateAvailable,
-                "Stage should reset to NoUpdateAvailable after download failure"
+                AutoupdateStage::UnableToUpdateToNewVersion {
+                    new_version: make_version_info(target_version, false)
+                },
+                "a failed download must not read as up to date"
             );
 
             // The next should_update call must return CanDownload (allowing retry).
@@ -436,7 +440,10 @@ fn test_failed_download_preserves_previous_successful_download() {
                 .expect("downloaded_update should still reference the v2 download");
             assert_eq!(download.version.version, v2);
             assert_eq!(download.update_id, "id_v2");
-            assert_eq!(autoupdate.stage, AutoupdateStage::NoUpdateAvailable);
+            assert!(matches!(
+                autoupdate.stage,
+                AutoupdateStage::UnableToUpdateToNewVersion { .. }
+            ));
 
             // Re-checking for v2 should return Yes (already downloaded).
             let result =
@@ -638,4 +645,110 @@ fn a_stage_with_no_new_version_announces_nothing() {
     ] {
         assert!(!stage.new_version_available());
     }
+}
+
+/// BUG-0139: every terminal release is tagged `terminal-v...`, and the build
+/// reports the version after that prefix. The download was built from the
+/// version alone, so every install asked for
+/// `.../releases/download/v0.../PolarisTerminalSetup.exe` and got a 404.
+#[test]
+fn the_oss_installer_is_downloaded_from_its_release_tag() {
+    for version in [
+        "v0.2026.11.30.11.53.oss_00",
+        "terminal-v0.2026.11.30.11.53.oss_00",
+    ] {
+        assert_eq!(
+            release_assets_directory_url(Channel::Oss, version),
+            "https://github.com/FJRG2007/polaris/releases/download/terminal-v0.2026.11.30.11.53.oss_00"
+        );
+    }
+}
+
+/// The real update path, end to end, against the real GitHub API: the same
+/// release check, the same update decision and the same Windows download the
+/// app runs, from an installed version given by
+/// `POLARIS_TERMINAL_HARNESS_FROM` (an older release by default). Every
+/// decision is printed. Unit tests above pin each piece with a stand-in; this
+/// is what showed the stand-ins agreeing with each other while the real
+/// download URL answered 404.
+///
+/// `cargo test -p polaris-terminal --lib live_update_harness -- --ignored --nocapture`
+#[test]
+#[ignore = "talks to the real GitHub API and downloads an installer"]
+#[serial_test::serial(app_version)]
+fn live_update_harness() {
+    let from: &'static str = match std::env::var("POLARIS_TERMINAL_HARNESS_FROM") {
+        Ok(from) => Box::leak(from.into_boxed_str()),
+        Err(_) => "v0.2026.11.30.02.00.oss_00",
+    };
+    App::test((), |mut app| async move {
+        app.add_singleton_model(|ctx| AppExecutionMode::new(ExecutionMode::App, false, ctx));
+        let autoupdate_state = initialize_app(&mut app);
+        ChannelState::set_app_version(Some(from));
+        eprintln!("[harness] installed version: {from}");
+        eprintln!("[harness] channel: {}", ChannelState::channel());
+        eprintln!(
+            "[harness] installer asset: {:?}",
+            github::installer_asset_name()
+        );
+
+        let client = http_client::Client::new();
+        let checked = github::fetch_latest_release_version(&client)
+            .await
+            .expect("the release check failed");
+        eprintln!(
+            "[harness] release picked: {} (held back: {:?})",
+            checked.version.version, checked.held_back
+        );
+
+        let decision = app.update_model(&autoupdate_state, |autoupdate, _| {
+            autoupdate.should_update(checked.version.clone(), "harness".to_string())
+        });
+        eprintln!("[harness] decision: {decision:?}");
+        let UpdateReady::CanDownload { new_version, .. } = decision else {
+            panic!(
+                "an install on {from} was not offered {}",
+                checked.version.version
+            );
+        };
+
+        let url = format!(
+            "{}/{}",
+            release_assets_directory_url(ChannelState::channel(), &new_version.version),
+            github::installer_asset_name().expect("no installer for this platform")
+        );
+        eprintln!("[harness] download URL: {url}");
+
+        #[cfg(windows)]
+        {
+            let downloaded =
+                windows::download_update_and_cleanup(&new_version, "harness", &client).await;
+            eprintln!(
+                "[harness] download: {:?}",
+                downloaded.as_ref().map(|_| "ok")
+            );
+            downloaded.expect("the download failed");
+            let installer = windows::downloaded_installer().expect("no installer recorded");
+            let bytes = std::fs::read(&installer).expect("the installer is not on disk");
+            let expected = github::expected_installer_sha256(&new_version.version);
+            eprintln!(
+                "[harness] installer on disk: {} ({} bytes, sha256 {})",
+                installer.display(),
+                bytes.len(),
+                hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes))
+            );
+            eprintln!(
+                "[harness] verify: expected sha256 {expected:?}, matches {}",
+                github::installer_matches(&bytes, expected.as_deref())
+            );
+            assert!(expected.is_some(), "the release recorded no digest");
+            assert!(github::installer_matches(&bytes, expected.as_deref()));
+            eprintln!(
+                "[harness] install command: {} {}",
+                installer.display(),
+                windows::installer_args(std::path::Path::new(r"C:\Program Files\PolarisTerminal"))
+                    .join(" ")
+            );
+        }
+    });
 }
