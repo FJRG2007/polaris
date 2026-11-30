@@ -2598,6 +2598,14 @@
         "web/src/components/notification-bell.tsx",
         "web/src/components/polar/polar-code-asks.tsx",
         "web/src/components/polar/code-board/session-board.tsx",
-        "web/src/lib/agents/agent-notices.ts"
+        "web/src/lib/agents/agent-notices.ts",
+        "hospitality/src/model/set-menus.ts",
+        "hospitality/src/screens/set-menu-editor.tsx",
+        "hospitality/src/screens/set-menu-picker.tsx",
+        "hospitality/src/screens/service-screen.tsx",
+        "hospitality/src/screens/menu-screen.tsx",
+        "hospitality/src/screens/kitchen-screen.tsx",
+        "hospitality/src/lib/orders.ts",
+        "hospitality/src/model/order-tickets.ts"
     ]
 }

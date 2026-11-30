@@ -18,12 +18,14 @@ import { FloorEditor, FloorPlan } from "./floor-plan";
 import { useMoney } from "./menu-screen";
 import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog } from "./order-dialogs";
+import { SetMenuDialog, dishFrom } from "./set-menu-picker";
 import { ApprovalDialog } from "./approval-dialog";
 import { HandoverDialog } from "./handover-dialog";
 import { AllergiesDialog, AllergyBanner, ClashMark } from "./allergy-banner";
 import { allergenClash, type Allergen } from "../model/allergens";
 import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
+import { chooseSet, SET_STATUS, setAllergens, setStatus, type SetMenu, type SetPick } from "../model/set-menus";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { offeredTips } from "../model/tenders";
 import { searchProducts } from "../model/product-search";
@@ -278,12 +280,27 @@ interface Draft {
     seat: number;
     modifierIds: string[];
     note: string;
+    /** The dishes chosen when the product is a set menu. */
+    set: SetPick[];
 }
 
-/** A draft's options priced from its product, as the server will price them. */
-function draftModifiers(d: Draft) {
+/**
+ * A draft's options priced from its product, as the server will price them:
+ * a set menu's are the dishes chosen with their supplements.
+ */
+function draftModifiers(d: Draft, products: readonly ProductView[]) {
+    if (d.product.setMenu) {
+        const byId = new Map(products.map((p) => [p.id, p]));
+        const choice = chooseSet(d.product.setMenu, d.set, (id) => dishFrom(byId.get(id)));
+        return choice.ok ? choice.supplements : [];
+    }
     const choice = chooseModifiers(d.product.modifiers, d.modifierIds);
     return choice.ok ? choice.modifiers : [];
+}
+
+/** A product that is a set menu, with its courses. */
+function isSetMenu(product: ProductView): product is ProductView & { readonly setMenu: SetMenu } {
+    return Boolean(product.setMenu);
 }
 
 function OrderPanel(props: {
@@ -323,7 +340,8 @@ function OrderPanel(props: {
     const [drafts, setDrafts] = useState<Draft[]>([]);
     /** The area this table sells at; null for the venue's own prices (and every takeaway). */
     const area = props.takeaway ? null : areaOfRoom(props.rooms, props.areas, props.table.roomId);
-    const priceOf = (d: Draft) => draftPrice(d.product, area, d.quantity, draftModifiers(d));
+    const modifiersOf = (d: Draft) => draftModifiers(d, props.menu.products);
+    const priceOf = (d: Draft) => draftPrice(d.product, area, d.quantity, modifiersOf(d));
     const channel = props.takeaway ? "takeaway" : "dineIn";
     const zone = venueZone(venue ?? {});
     /** The minute products with selling hours are judged at; moves on by itself. */
@@ -377,6 +395,8 @@ function OrderPanel(props: {
     const [cleaning, setCleaning] = useState(false);
     /** The product whose options are being picked, and the draft it edits (null: a new one). */
     const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
+    /** The set menu whose dishes are being chosen, and the draft it edits (null: a new one). */
+    const [choosing, setChoosing] = useState<{ product: ProductView & { readonly setMenu: SetMenu }; draft: Draft | null } | null>(null);
     const [query, setQuery] = useState("");
     const searching = query.trim() !== "";
     const categoryName = (id: string) => props.menu.categories.find((c) => c.id === id)?.name ?? "";
@@ -385,6 +405,9 @@ function OrderPanel(props: {
         ? searchProducts(props.menu.products, query, categoryName)
         : mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
+    /** The check as it reads: a set menu's dishes sit under its line, not as lines of their own. */
+    const shown = sent.filter((l) => !l.setOf || l.remakeOf);
+    const dishesOf = (setId: string) => sent.filter((l) => l.setOf === setId && !l.remakeOf);
     /** The allergies just chosen here, shown until the check read back carries them (dropped if refused). */
     const [chosenAllergies, setChosenAllergies] = useState<Allergen[] | null>(null);
     const [allergic, setAllergic] = useState(false);
@@ -395,6 +418,9 @@ function OrderPanel(props: {
     const soldOut = useMemo(() => new Set(props.menu.products.filter((p) => !p.available).map((p) => p.id)), [props.menu.products]);
     const containsOf = useMemo(() => new Map(props.menu.products.map((p) => [p.id, p.allergens])), [props.menu.products]);
     const clashOf = (productId: string | null) => allergenClash((productId && containsOf.get(productId)) || [], allergies);
+    /** A set menu contains what its dishes contain. */
+    const clashOfLine = (l: LineView) => (l.status === SET_STATUS ? allergenClash(dishesOf(l.id).flatMap((d) => (d.productId && containsOf.get(d.productId)) || []), allergies) : clashOf(l.productId));
+    const clashOfDraft = (d: Draft) => allergenClash(d.product.setMenu ? setAllergens(d.set, (id) => containsOf.get(id) ?? []) : d.product.allergens, allergies);
     const saveAllergies = (next: Allergen[]) => {
         if (!props.order) return;
         setAllergic(false);
@@ -411,7 +437,7 @@ function OrderPanel(props: {
     /** The course "Fire next" sends, null when none is held. */
     const held = nextCourse(sent);
     /** Nothing fired and nothing paid: anyone closes the check in one tap. */
-    const closable = Boolean(props.order) && props.order!.paid === 0 && sent.every((l) => l.status === "pending");
+    const closable = Boolean(props.order) && props.order!.paid === 0 && sent.every((l) => l.status === "pending" || (l.status === SET_STATUS && !l.sentAt));
     const closeTable = () =>
         props.order &&
         unwrap(() => voidOrderAction({ orderId: props.order!.id, version: props.order!.version }), t("errors.saveFailed"))
@@ -428,7 +454,7 @@ function OrderPanel(props: {
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
     const preview = orderTotals([
         ...sent,
-        ...drafts.map((d) => ({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: draftModifiers(d) }))
+        ...drafts.map((d) => ({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))
     ], props.order?.discount, props.order?.totals.taxIncluded ?? venue?.pricesIncludeTax ?? true, props.order?.serviceBp ?? 0);
     /** Shown on the check when the table's area has one; never charged. */
     const minimumSpend = props.order?.minimumSpend ?? area?.minimumSpend ?? 0;
@@ -436,11 +462,12 @@ function OrderPanel(props: {
 
     const add = (product: ProductView) => {
         if (!product.available || !onSale(product)) return;
+        if (isSetMenu(product)) return setChoosing({ product, draft: null });
         if (product.modifiers.length > 0) return setPicking({ product, draft: null });
         setDrafts((all) => {
             const same = all.find((d) => d.product.id === product.id && d.course === course && d.seat === seat && d.modifierIds.length === 0 && !d.note);
             if (same) return all.map((d) => (d === same ? { ...d, quantity: d.quantity + 1 } : d));
-            return [...all, { id: crypto.randomUUID(), product, quantity: 1, course, seat, modifierIds: [], note: "" }];
+            return [...all, { id: crypto.randomUUID(), product, quantity: 1, course, seat, modifierIds: [], note: "", set: [] }];
         });
     };
 
@@ -466,6 +493,9 @@ function OrderPanel(props: {
         if (sending || (drafts.length === 0 && !firesSomething)) return;
         const gone = drafts.find((d) => soldOut.has(d.product.id));
         if (gone) return toast.show({ title: t("orders.soldOutNamed", { name: gone.product.name }) });
+        // A dish chosen in a set menu that ran out since: named, so that choice is changed before it goes.
+        const goneDish = drafts.flatMap((d) => d.set).find((pick) => soldOut.has(pick.productId));
+        if (goneDish) return toast.show({ title: t("orders.soldOutNamed", { name: props.menu.products.find((p) => p.id === goneDish.productId)?.name ?? "" }) });
         setSending(true);
         try {
             const orderId = props.order?.id ?? props.takeaway ?? crypto.randomUUID();
@@ -477,7 +507,7 @@ function OrderPanel(props: {
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
                           kind: "add",
-                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, seat: d.seat, modifierIds: d.modifierIds, note: d.note })) }
+                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, seat: d.seat, modifierIds: d.modifierIds, note: d.note, set: d.set })) }
                       }]
                     : []),
                 // Later courses wait on the check for "Fire next" (model/courses).
@@ -564,7 +594,7 @@ function OrderPanel(props: {
     /** "Otra ronda": the last round fired, back as drafts at today's menu, to be checked and sent. */
     const repeat = () => {
         const round = repeatRound(sent, props.menu.products);
-        setDrafts((all) => [...all, ...round.lines.map((l) => ({ id: crypto.randomUUID(), ...l }))]);
+        setDrafts((all) => [...all, ...round.lines.map((l) => ({ id: crypto.randomUUID(), ...l, set: [] }))]);
         if (round.missing > 0) toast.show({ title: t("order.repeatMissing", { count: round.missing }) });
     };
 
@@ -762,11 +792,12 @@ function OrderPanel(props: {
             </div>
             {/* A fixed share of the height: a line added never shrinks the menu under the waiter's finger. */}
             <div className={cn("min-h-16 overflow-y-auto border-t px-3 py-2 sm:h-[30%] lg:h-auto lg:border-s lg:border-t-0 lg:[grid-area:lines]", viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden")} aria-label={t("order.lines")} role="list">
-                {sent.length === 0 && drafts.length === 0 ? <p className={cn(settingType.hint, "py-3 text-center")}>{t("order.noLines")}</p> : null}
-                {sent.map((l) => (
-                    <div key={l.id} role="listitem" className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm last:border-b-0">
+                {shown.length === 0 && drafts.length === 0 ? <p className={cn(settingType.hint, "py-3 text-center")}>{t("order.noLines")}</p> : null}
+                {shown.map((l) => (
+                    <div key={l.id} role="listitem" className="flex min-w-0 flex-col border-b border-border/60 last:border-b-0">
+                    <div className="flex min-h-11 min-w-0 items-center gap-2 py-1 text-sm">
                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
-                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...l.modifiers.map((m) => m.name), l.note]} clash={clashOf(l.productId)} />
+                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...(l.status === SET_STATUS ? [] : l.modifiers.map((m) => m.name)), l.note]} clash={clashOfLine(l)} />
                         {covers > 1 ? (
                             <Select
                                 className="hidden h-11 w-24 shrink-0 sm:flex lg:hidden"
@@ -777,7 +808,7 @@ function OrderPanel(props: {
                             />
                         ) : null}
                         <span className={cn(settingType.small, "hidden shrink-0 text-muted-foreground sm:inline")}>
-                            {l.status === "pending" && !firesNow(l, sent, true) ? t("courses.held") : t(`order.status.${lineStatus(l.status)}`)}
+                            {l.status === SET_STATUS ? t(`order.status.${lineStatus(setStatus(dishesOf(l.id).map((d) => d.status)))}`) : l.status === "pending" && !firesNow(l, sent, true) ? t("courses.held") : t(`order.status.${lineStatus(l.status)}`)}
                         </span>
                         {l.promoName && (l.promoOff ?? 0) > 0 ? (
                             <Badge className="max-w-28 shrink-0 truncate bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" title={`${l.promoName} -${money(l.promoOff ?? 0)}`}>
@@ -805,16 +836,26 @@ function OrderPanel(props: {
                                 <DropdownMenuItem className={TOUCH} onSelect={() => setDiscounting(l)}>
                                     <Percent aria-hidden /> {t("discount.line", { name: l.name })}
                                 </DropdownMenuItem>
-                                {l.status === "pending" ? null : (
+                                {l.status === "pending" || l.status === SET_STATUS ? null : (
                                     <DropdownMenuItem className={TOUCH} onSelect={() => setRemaking(l)}>
                                         <ChefHat aria-hidden /> {t("remake.title")}
                                     </DropdownMenuItem>
                                 )}
-                                <DropdownMenuItem className={cn("text-danger", TOUCH)} onSelect={() => (l.status === "pending" ? removePending(l) : setRemoving(l))}>
+                                <DropdownMenuItem className={cn("text-danger", TOUCH)} onSelect={() => (l.status === "pending" || (l.status === SET_STATUS && !l.sentAt && dishesOf(l.id).every((d) => d.status === "pending")) ? removePending(l) : setRemoving(l))}>
                                     <Trash2 aria-hidden /> {t("order.remove")}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
+                    </div>
+                    {l.status === SET_STATUS ? (
+                        <SetDishes
+                            dishes={dishesOf(l.id)}
+                            all={sent}
+                            label={t("setMenu.dishesOf", { name: l.name })}
+                            clashOf={clashOf}
+                            onRemake={setRemaking}
+                        />
+                    ) : null}
                     </div>
                 ))}
                 {drafts.map((d) => (
@@ -826,13 +867,13 @@ function OrderPanel(props: {
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.more")} onClick={() => setDrafts((all) => all.map((x) => (x.id === d.id ? { ...x, quantity: Math.min(x.quantity + 1, 99) } : x)))}>
                             <Plus aria-hidden />
                         </Button>
-                        <button type="button" className="flex min-w-0 flex-1 text-start" aria-label={t("order.change", { name: d.product.name })} onClick={() => setPicking({ product: d.product, draft: d })}>
-                            <LineName name={d.product.name} extras={[...draftModifiers(d).map((m) => m.name), d.note]} clash={allergenClash(d.product.allergens, allergies)} />
+                        <button type="button" className="flex min-w-0 flex-1 text-start" aria-label={t("order.change", { name: d.product.name })} onClick={() => (isSetMenu(d.product) ? setChoosing({ product: d.product, draft: d }) : setPicking({ product: d.product, draft: d }))}>
+                            <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => m.name), d.note]} clash={clashOfDraft(d)} />
                         </button>
-                        {soldOut.has(d.product.id) ? <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-xs font-semibold text-destructive">{t("menu.soldOut")}</span> : null}
+                        {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-xs font-semibold text-destructive">{t("menu.soldOut")}</span> : null}
                         {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
-                        <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>
-                        <span className="w-20 shrink-0 text-end tabular-nums">{money(lineTotal({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: draftModifiers(d) }))}</span>
+                        {d.product.setMenu ? null : <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>}
+                        <span className="w-20 shrink-0 text-end tabular-nums">{money(lineTotal({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))}</span>
                     </div>
                 ))}
             </div>
@@ -866,7 +907,7 @@ function OrderPanel(props: {
                             <span className="truncate max-sm:hidden">{t("order.total")}</span>
                             <Button className={cn("sm:hidden", TOUCH)} variant="outline" aria-pressed={viewLines} onClick={() => setViewLines(!viewLines)}>
                                 {viewLines ? <LayoutGrid aria-hidden /> : <ListOrdered aria-hidden />}
-                                {viewLines ? t("order.showMenu") : t("order.showLines", { count: sent.length + drafts.length })}
+                                {viewLines ? t("order.showMenu") : t("order.showLines", { count: shown.length + drafts.length })}
                             </Button>
                             {queue.waiting > 0 ? (
                                 <Badge className="shrink-0" title={t("offline.waitingHint")}>
@@ -1118,13 +1159,60 @@ function OrderPanel(props: {
                         setDrafts((all) =>
                             editing
                                 ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: 1, course, seat, modifierIds, note }]
+                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: 1, course, seat, modifierIds, note, set: [] }]
                         );
                         setPicking(null);
                     }}
                 />
             ) : null}
+            {choosing ? (
+                <SetMenuDialog
+                    product={choosing.product}
+                    products={props.menu.products}
+                    picks={choosing.draft?.set ?? []}
+                    note={choosing.draft?.note ?? ""}
+                    price={area?.prices[choosing.product.id] ?? choosing.product.price}
+                    allergies={allergies}
+                    money={money}
+                    onClose={() => setChoosing(null)}
+                    onConfirm={(set, note) => {
+                        const editing = choosing.draft;
+                        setDrafts((all) =>
+                            editing
+                                ? all.map((d) => (d.id === editing.id ? { ...d, set, note } : d))
+                                : [...all, { id: crypto.randomUUID(), product: choosing.product, quantity: 1, course: 0, seat, modifierIds: [], note, set }]
+                        );
+                        setChoosing(null);
+                    }}
+                />
+            ) : null}
         </section>
+    );
+}
+
+/**
+ * A set menu's dishes under its line: each with its course and where it is
+ * (held, fired, ready, served), and a remake for one the kitchen already made.
+ */
+function SetDishes(props: { dishes: LineView[]; all: LineView[]; label: string; clashOf: (productId: string | null) => Allergen[]; onRemake: (line: LineView) => void }) {
+    const t = useHospitalityT();
+    if (props.dishes.length === 0) return null;
+    return (
+        <ul className="mb-1 flex min-w-0 flex-col ps-8" aria-label={props.label}>
+            {props.dishes.map((dish) => (
+                <li key={dish.id} className="flex min-h-11 min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                    <LineName name={dish.name} extras={[t(`order.courses.${courseKey(dish.course)}`), ...dish.modifiers.map((m) => m.name)]} clash={props.clashOf(dish.productId)} />
+                    <span className="shrink-0">
+                        {dish.status === "pending" && !firesNow(dish, props.all, true) ? t("courses.held") : t(`order.status.${lineStatus(dish.status)}`)}
+                    </span>
+                    {dish.status === "pending" ? null : (
+                        <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("remake.line", { name: dish.name })} title={t("remake.line", { name: dish.name })} onClick={() => props.onRemake(dish)}>
+                            <ChefHat aria-hidden />
+                        </Button>
+                    )}
+                </li>
+            ))}
+        </ul>
     );
 }
 
