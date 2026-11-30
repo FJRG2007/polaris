@@ -33,6 +33,7 @@ import { voidOrderAction } from "../actions/orders";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, Wallet, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
+import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
@@ -73,7 +74,11 @@ export function TillScreen({ manager }: { manager: boolean }) {
             .catch((caught: Error) => setFailed(caught.message));
     }, [t]);
     useEffect(load, [load]);
-    const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }));
+    const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }), (op, answer) => {
+        // A cash move opens the drawer on the till printer; a venue without one has no drawer to mention.
+        if (op.kind !== "cash" || !("drawer" in answer) || answer.drawer === null || answer.drawer === "noPrinter") return;
+        if (drawerWords(answer.drawer as PrintOutcome) === "drawer.failed") toast.show({ title: t("drawer.failed") });
+    });
     useHospitalityLive(venue?.id ?? null, load);
 
     if (failed && till === undefined) return <LoadFailed message={failed} onRetry={load} />;
@@ -169,7 +174,10 @@ export function TillScreen({ manager }: { manager: boolean }) {
             {/* Nothing left to collect: on a phone, closing the day is what this screen is for, so it comes first. */}
             <section className={cn("flex min-w-0 flex-col gap-4", checks.length === 0 && "max-lg:order-first")}>
                 <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
-                    <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
+                        {manager ? <DrawerButton venueId={venue.id} /> : null}
+                    </div>
                     <div className="flex gap-2">
                         <Select
                             value={move.kind}
@@ -190,7 +198,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             moveCents &&
                             // Recorded on this till even with the server away: the id it carries is stored once on replay.
                             queue
-                                .submit([{ id: `cash:${moveId.current}`, kind: "cash", payload: { id: moveId.current, venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason } }])
+                                .submit([{ id: `cash:${moveId.current}`, kind: "cash", payload: { id: moveId.current, venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason, madeAt: Date.now() } }])
                                 .then((result) => {
                                     if (result.refused.length > 0) return fail(new Error(result.refused[0]));
                                     moveId.current = crypto.randomUUID();

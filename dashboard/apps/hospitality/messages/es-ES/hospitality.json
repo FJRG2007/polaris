@@ -834,6 +834,12 @@
             "dropped": "Se cayó",
             "wrong": "Mal hecho",
             "cold": "Llegó frío"
+        },
+        "drawer": {
+            "change": "Cambio a un cliente",
+            "checkNote": "Revisar billete",
+            "correction": "Corregir un cambio",
+            "count": "Contar el efectivo"
         }
     },
     "limits": {
@@ -1607,5 +1613,15 @@
         "reports": "Elige un periodo para ver lo vendido",
         "menu": "Añade productos, precios y salones",
         "devices": "Vincula tablets, móviles y pantallas"
+    },
+    "drawer": {
+        "button": "Sin venta",
+        "title": "Abrir el cajón",
+        "hint": "Sin venta. Indica el motivo: queda en el registro con tu nombre.",
+        "reason": "Motivo",
+        "confirm": "Abrir cajón",
+        "opened": "Cajón abierto. Queda en el registro.",
+        "noPrinter": "Queda en el registro. No hay impresora de caja que abra el cajón: elige una en los ajustes del local o ábrelo con su llave.",
+        "failed": "El cajón no se abrió: la impresora de caja no responde. Vuelve a intentarlo en un momento."
     }
 }

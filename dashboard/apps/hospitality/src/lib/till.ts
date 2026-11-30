@@ -28,11 +28,11 @@ import { callWhenReady } from "./pickup";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
-import { shiftReport, type ShiftReport } from "../model/cash";
+import { kicksDrawerNow, shiftReport, type ShiftReport } from "../model/cash";
 import { givesChange, readTenders, tenderOf } from "../model/tenders";
 import { tenderRules, venueTenders } from "./tenders";
-import { printShift, quietly, type PrintOutcome } from "./printing";
-import type { CashMoveInput, DiscountInput, PayInput } from "../model/till-schemas";
+import { kickDrawer, printShift, quietly, type PrintOutcome } from "./printing";
+import type { CashMoveInput, DiscountInput, NoSaleInput, PayInput } from "../model/till-schemas";
 
 export interface KitchenTicket {
     readonly orderId: string;
@@ -361,10 +361,17 @@ export async function startShift(venueId: string, float: number, actor: Actor) {
     }
 }
 
-export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void> {
+/**
+ * Cash put in, taken out or dropped. Recorded once per id; the drawer on the
+ * till printer opens for it when the move is sent as it is made, never when a
+ * queued one lands later (`kicksDrawerNow`). The answer is what the drawer did,
+ * null when it was not asked to open.
+ */
+export async function moveCash(input: CashMoveInput, actor: Actor): Promise<{ drawer: PrintOutcome | null }> {
+    ownVenue(actor, input.venueId);
     const shift = await openShift(input.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
-    await prisma.$transaction(async (tx) => {
+    const fresh = await prisma.$transaction(async (tx) => {
         const made = await tx.hospitalityCashMove.createMany({
             data: [{ id: input.id, shiftId: shift.id, kind: input.kind, amount: input.amount, reason: input.reason, byId: actor.device ? null : actor.id, byName: actor.name }],
             skipDuplicates: true
@@ -372,8 +379,30 @@ export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void
         if (made.count > 0) {
             await audit(tx, actor, { venueId: input.venueId, shiftId: shift.id, subjectId: input.id, kind: "cash.move", payload: { kind: input.kind, amount: input.amount, reason: input.reason } });
         }
+        return made.count > 0;
     });
     publishHospitalityChange({ venueId: input.venueId, actorId: actor.id, topic: "cash" });
+    if (!fresh || !kicksDrawerNow(input.madeAt, Date.now())) return { drawer: null };
+    return { drawer: await quietly("drawer", () => kickDrawer(input.venueId, `cash:${input.id}`)) };
+}
+
+/**
+ * Opens the drawer with nothing sold ("no sale"), for a manager: the reason
+ * and who did it go into the audit log first, so the drawer never opens
+ * without its record. The id is the till's: a retry records once and opens
+ * once (the kick's key is the same id). Allowed with the till closed too;
+ * the record then belongs to no shift.
+ */
+export async function openDrawerNoSale(input: NoSaleInput, actor: Actor): Promise<{ drawer: PrintOutcome }> {
+    ownVenue(actor, input.venueId);
+    const shift = await openShift(input.venueId);
+    await prisma.$transaction(async (tx) => {
+        const seen = await tx.hospitalityAuditEvent.findFirst({ where: { venueId: input.venueId, kind: "drawer.open", subjectId: input.id }, select: { id: true } });
+        if (seen) return;
+        await audit(tx, actor, { venueId: input.venueId, shiftId: shift?.id ?? null, subjectId: input.id, kind: "drawer.open", payload: { reason: input.reason } });
+    });
+    publishHospitalityChange({ venueId: input.venueId, actorId: actor.id, topic: "cash" });
+    return { drawer: await kickDrawer(input.venueId, `drawer:${input.id}`) };
 }
 
 async function reportOf(shift: { id: string; float: number; venueId: string }): Promise<ShiftReport> {

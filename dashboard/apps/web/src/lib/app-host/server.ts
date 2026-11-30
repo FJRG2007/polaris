@@ -203,7 +203,8 @@ export const serverHost = {
         listPrinters: later(load.receiptPrinters, "listPrinters"),
         savePrinter: later(load.receiptPrinters, "savePrinter"),
         removePrinter: later(load.receiptPrinters, "removePrinter"),
-        printTicket: later(load.receiptPrinters, "printTicket")
+        printTicket: later(load.receiptPrinters, "printTicket"),
+        openDrawer: later(load.receiptPrinters, "openDrawer")
     },
     accessGrants: {
         dropGrantsFor: later(load.accessGrants, "dropGrantsFor"),

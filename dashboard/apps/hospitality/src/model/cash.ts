@@ -24,6 +24,19 @@ export type DrawerTest = (method: string) => boolean;
 
 const cashOnly: DrawerTest = (method) => method === "cash";
 
+/**
+ * How recent a cash move must be for recording it to open the drawer. A move
+ * queued on a till with no network is stored when it lands, maybe an hour
+ * later, and the drawer springing open then, with nobody at it, is the one
+ * thing it must not do. Wide enough for a till's clock a little off.
+ */
+export const DRAWER_KICK_WINDOW_MS = 2 * 60_000;
+
+/** Whether a cash move made at `madeAt` (the till's clock) opens the drawer when it reaches the server at `now`. */
+export function kicksDrawerNow(madeAt: number | undefined, now: number): boolean {
+    return madeAt !== undefined && Math.abs(now - madeAt) <= DRAWER_KICK_WINDOW_MS;
+}
+
 export interface ShiftPayment {
     readonly method: string;
     readonly amount: number;

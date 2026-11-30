@@ -114,9 +114,23 @@ export const cashMoveInput = z.object({
     // A drop: notes taken to the safe, so the drawer does not hold too much.
     kind: z.enum(["in", "out", "drop"]),
     amount: cents.min(1),
-    reason: z.string().trim().max(120).default("")
+    reason: z.string().trim().max(120).default(""),
+    /** When the till recorded it (ms): only a move sent at once opens the drawer, never one replayed later. */
+    madeAt: z.number().int().positive().optional()
 });
 export type CashMoveInput = z.infer<typeof cashMoveInput>;
+
+/**
+ * Opening the drawer with nothing sold ("no sale"): change for a customer, a
+ * note checked. Always with a reason, kept in the audit log; the id is the
+ * till's, so a retry opens it once.
+ */
+export const noSaleInput = z.object({
+    id,
+    venueId: id,
+    reason: z.string().trim().min(1).max(120)
+});
+export type NoSaleInput = z.infer<typeof noSaleInput>;
 
 const approvalReason = z.string().trim().min(1).max(120);
 const approvalPin = z.string().trim().regex(/^\d{4,8}$/).optional();

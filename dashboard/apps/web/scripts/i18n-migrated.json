@@ -2605,6 +2605,11 @@
         "hospitality/src/screens/service-screen.tsx",
         "hospitality/src/model/device-link.ts",
         "hospitality/src/screens/device-screens.tsx",
-        "hospitality/src/screens/devices-screen.tsx"
+        "hospitality/src/screens/devices-screen.tsx",
+        "hospitality/src/screens/drawer-button.tsx",
+        "hospitality/src/screens/till-screen.tsx",
+        "hospitality/src/screens/reason-picker.tsx",
+        "hospitality/src/lib/till.ts",
+        "hospitality/src/model/cash.ts"
     ]
 }
