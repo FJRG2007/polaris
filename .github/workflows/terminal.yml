@@ -43,6 +43,9 @@ env:
 
 jobs:
   changes:
+    # A same-repo branch is already tested by its push run, whose checks show on the
+    # pull request too; the pull_request run would only queue the same jobs again.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Reading this workflow's past runs on main, for a branch's first push.
@@ -336,7 +339,7 @@ jobs:
   # job above passed, or was skipped because nothing it checks changed.
   terminal:
     needs: [changes, lints, test, launch]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

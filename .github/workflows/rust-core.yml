@@ -47,6 +47,9 @@ env:
 
 jobs:
   changes:
+    # A same-repo branch is already tested by its push run, whose checks show on the
+    # pull request too; the pull_request run would only queue the same jobs again.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Reading this workflow's own past runs, to find the last green one.
@@ -479,7 +482,7 @@ jobs:
   # job above passed, or was skipped because nothing it checks changed.
   rust-core:
     needs: [changes, rust, native, wasm, interop, fuzz, bench]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
