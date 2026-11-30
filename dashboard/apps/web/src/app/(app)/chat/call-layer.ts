@@ -17,6 +17,7 @@
  */
 
 import { useEffect, useRef, type RefObject } from "react";
+import { layerStrained, watchPressure } from "./call-pressure";
 
 /** What one tile asks for: the top copy, or a copy at least this big. */
 export type LayerWant = { readonly top: true } | { readonly width: number; readonly height: number };
@@ -38,8 +39,19 @@ export function layerWant(tile: {
     readonly height: number;
     /** Device pixels per CSS pixel. */
     readonly density: number;
+    /**
+     * The machine is short of processor, or this browser's line is losing
+     * the call's sound (`call-pressure`). A focused picture
+     * then asks for the copy its tile needs instead of the top one: the top
+     * copy of a shared game is the sharer's own screen at up to 60 fps, and
+     * decoding that on a busy computer slowed the viewer's whole machine down,
+     * the mouse included, and on a slow line it crowded out the voices
+     * (BUG-0156). The tile size still decides, so it stays
+     * as sharp as it is drawn.
+     */
+    readonly strained?: boolean;
 }): LayerWant | null {
-    if (tile.focused) return { top: true };
+    if (tile.focused && !tile.strained) return { top: true };
     const density = tile.density > 0 ? tile.density : 1;
     const width = Math.ceil(tile.width * density);
     const height = Math.ceil(tile.height * density);
@@ -148,16 +160,19 @@ export function useLayerRequest(
                     focused: focused || document.fullscreenElement?.contains(node) === true,
                     width: node.clientWidth,
                     height: node.clientHeight,
-                    density: window.devicePixelRatio
+                    density: window.devicePixelRatio,
+                    strained: layerStrained()
                 })
             );
         report();
+        const unwatch = watchPressure(report);
         const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(report);
         observer?.observe(node);
         document.addEventListener("fullscreenchange", report);
         return () => {
             observer?.disconnect();
             document.removeEventListener("fullscreenchange", report);
+            unwatch();
             setLayerWant(trackId, key, null);
         };
     }, [stream, element, screen, focused]);

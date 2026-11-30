@@ -113,6 +113,7 @@ import {
     stillShared,
     watched
 } from "./call-media";
+import { useScreenPreview } from "./screen-preview";
 import {
     CAMERA_LADDER,
     LEVELS,
@@ -414,8 +415,11 @@ export function CallRoom({
     /** The sharer's own preview is held still while Polaris is not in front,
      *  when they asked for that. */
     const ownPaused = streamPrefs.pauseUnfocused && !attending;
+    /** Your own screen as its tile draws it: held to a few frames a second,
+     *  while what goes out keeps them all - see `screen-preview`. */
+    const ownPreview = useScreenPreview(call.localScreen);
     const shared = stagesOf({
-        localScreen: call.localScreen,
+        localScreen: ownPreview,
         ownHidden: !streamPrefs.showOwn,
         participantId: call.participantId,
         screens: call.screens,

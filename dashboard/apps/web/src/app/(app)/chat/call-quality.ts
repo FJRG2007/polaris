@@ -340,12 +340,19 @@ export interface SenderStatEntry {
  * because reducing an empty array with no initial value throws - inside a
  * floating promise, which would take the screen's reading down with the
  * camera's.
+ *
+ * `strained` is the system saying the whole machine is short of processor
+ * (`call-pressure`). It is read as the encoder's own "cpu", because that is
+ * what it means for the call: the rung costs more than this computer has, and
+ * a shared game was slowing down everything on it, the mouse included, long
+ * before the encoder itself started dropping frames (BUG-0156).
  */
 export function senderHealthFrom(
     stats: readonly SenderStatEntry[] | undefined,
     connection: string,
     countFrames: boolean,
-    uplink: Uplink = {}
+    uplink: Uplink = {},
+    strained = false
 ): CallHealth {
     if (!stats || stats.length === 0) return { connection, ...uplink };
     const top = stats.reduce((best, entry) =>
@@ -359,7 +366,7 @@ export function senderHealthFrom(
     );
     return {
         connection,
-        limitation: limited?.qualityLimitationReason ?? top.qualityLimitationReason,
+        limitation: strained ? "cpu" : (limited?.qualityLimitationReason ?? top.qualityLimitationReason),
         fps: countFrames ? top.framesPerSecond : undefined,
         ...uplink
     };

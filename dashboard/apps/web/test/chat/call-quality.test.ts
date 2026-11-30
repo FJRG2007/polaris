@@ -652,6 +652,14 @@ describe("reading one encoder's own stats", () => {
         );
         expect(health.fps).toBeUndefined();
     });
+
+    it("reads a strained machine as the processor running out, whatever the encoder says (BUG-0156)", () => {
+        const stats = [{ frameHeight: 1440, framesPerSecond: 60, qualityLimitationReason: "none" }];
+        expect(senderHealthFrom(stats, "excellent", false, {}, true).limitation).toBe("cpu");
+        expect(senderHealthFrom(stats, "excellent", false, {}, false).limitation).toBe("none");
+        // No stats is still no evidence: strain alone does not invent a reading.
+        expect(senderHealthFrom([], "excellent", false, {}, true)).toEqual({ connection: "excellent" });
+    });
 });
 
 describe("stepping by hand", () => {

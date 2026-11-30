@@ -38,6 +38,26 @@ describe("what one tile asks for", () => {
     });
 });
 
+describe("a machine short of processor (BUG-0156)", () => {
+    it("asks for the copy a focused tile needs instead of the top one", () => {
+        expect(
+            layer.layerWant({ screen: true, focused: true, width: 1280, height: 720, density: 1, strained: true })
+        ).toEqual({ width: 1280, height: 720 });
+    });
+
+    it("still never asks for a screen below 720p", () => {
+        expect(
+            layer.layerWant({ screen: true, focused: true, width: 640, height: 360, density: 1, strained: true })
+        ).toEqual({ width: 1280, height: 720 });
+    });
+
+    it("asks for the top copy again once the machine is not strained", () => {
+        expect(
+            layer.layerWant({ screen: true, focused: true, width: 1280, height: 720, density: 1, strained: false })
+        ).toEqual({ top: true });
+    });
+});
+
 describe("a track shown in several tiles", () => {
     it("takes the top copy if any tile wants it, else the largest size", () => {
         expect(layer.combineWants([{ width: 320, height: 180 }, { top: true }])).toEqual({ top: true });

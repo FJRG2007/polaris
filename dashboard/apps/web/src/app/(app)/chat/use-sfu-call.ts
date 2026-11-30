@@ -40,6 +40,7 @@ import { callRemoteSchema, emitCallRemote } from "@/lib/chat/call-remote";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as quality from "./call-quality";
 import * as layer from "./call-layer";
+import * as pressure from "./call-pressure";
 import { setStreamPrefs, streamShape, useStreamPrefs } from "./stream-shape";
 import * as shareHeal from "./call-share-heal";
 import { volumeFor } from "./call-volumes";
@@ -3805,7 +3806,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                   }
                 | undefined;
             const stats = await sender?.getSenderStats?.().catch(() => undefined);
-            return quality.senderHealthFrom(stats, connection, countFrames, uplink);
+            return quality.senderHealthFrom(stats, connection, countFrames, uplink, pressure.machineStrained());
         },
         []
     );
@@ -3829,6 +3830,44 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         }
         return {};
     }, []);
+
+    // Whether the machine is short of processor, and whether this browser's
+    // line is losing the call's sound, watched for as long as a call is open:
+    // the walk above reads the first, the tiles both - see `call-pressure`.
+    useEffect(() => {
+        if (!meetingId) return;
+        const unwatch = pressure.watchPressure(() => undefined);
+        let before: pressure.AudioIn | null = null;
+        let stopped = false;
+        const sample = async () => {
+            const current = room.current;
+            if (!current) return;
+            const entries: pressure.AudioInStatEntry[] = [];
+            for (const participant of current.remoteParticipants.values()) {
+                for (const publication of participant.audioTrackPublications.values()) {
+                    const track = publication.track as
+                        | { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> }
+                        | undefined;
+                    const report = await track?.getRTCStatsReport?.().catch(() => undefined);
+                    if (report) entries.push(...(report.values() as Iterable<pressure.AudioInStatEntry>));
+                }
+            }
+            if (stopped) return;
+            const now = pressure.audioInFrom(entries);
+            // A voice leaving takes its totals with it; that is a new start,
+            // not negative loss.
+            if (before && now.received >= before.received && now.samples >= before.samples) {
+                pressure.reportLink(pressure.audioLinkTroubled(before, now));
+            }
+            before = now;
+        };
+        const timer = setInterval(() => void sample(), AUDIO_CHECK_MS);
+        return () => {
+            stopped = true;
+            clearInterval(timer);
+            unwatch();
+        };
+    }, [meetingId]);
 
     /**
      * Follow the picture, while nobody has taken the wheel.
