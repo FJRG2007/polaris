@@ -420,3 +420,19 @@ describe("the proxy's own output", () => {
         expect(said).not.toContain(KEY_SECRET);
     });
 });
+
+describe("the proxy's own authority", () => {
+    it("vouches only for the bound hosts and for no IP address, and still issues a leaf they accept", async () => {
+        const ca = minter.mintCa(["api.example.com"]);
+        const der = Buffer.from(ca.cert.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, ""), "base64");
+        // Excluded subtrees: every IPv4 address (0.0.0.0/0) and every IPv6 one (::/0).
+        expect(der.includes(Buffer.concat([Buffer.from([0x87, 0x08]), Buffer.alloc(8)]))).toBe(true);
+        expect(der.includes(Buffer.concat([Buffer.from([0x87, 0x20]), Buffer.alloc(32)]))).toBe(true);
+        const { X509Certificate } = await import("node:crypto");
+        const authority = new X509Certificate(ca.cert);
+        expect(authority.ca).toBe(true);
+        const leaf = new X509Certificate(minter.mintLeaf(ca, minter.keyPair(), "api.example.com"));
+        expect(leaf.checkIssued(authority)).toBe(true);
+        expect(leaf.checkHost("api.example.com")).toBe("api.example.com");
+    });
+});

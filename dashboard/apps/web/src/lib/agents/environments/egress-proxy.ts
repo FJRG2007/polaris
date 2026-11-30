@@ -33,8 +33,8 @@
  * - A certificate authority of the proxy's own, made the first time it starts
  *   and kept in its own container. Its key never leaves the proxy; its
  *   certificate is published at `EGRESS_CA_PATH` for the session's boot to
- *   trust, and is name-constrained to exactly the hosts that hold secrets, so
- *   even that certificate could vouch for nothing else.
+ *   trust, and is name-constrained to exactly the hosts that hold secrets and
+ *   to no IP address, so even that certificate could vouch for nothing else.
  * - A CONNECT to one of those hosts is answered by the proxy itself with a
  *   certificate it signs for that host, each request read, the client's own
  *   value of the bound header dropped and the secret's put in its place, and
@@ -167,7 +167,10 @@ function certificate(spec) {
   ];
   if (spec.ca && spec.permitted && spec.permitted.length > 0) {
     // Only ever the hosts that hold secrets: what this authority can vouch for.
-    extensions.push(extension("2.5.29.30", true, seq(der(0xa0, spec.permitted.map((host) => seq(dnsName(host)))))));
+    // Name constraints bind each name type on its own, so every address is
+    // excluded too (0.0.0.0/0 and ::/0): it can vouch for no IP at all.
+    const everyAddress = [der(0x87, [Buffer.alloc(8)]), der(0x87, [Buffer.alloc(32)])].map((name) => seq(name));
+    extensions.push(extension("2.5.29.30", true, seq(der(0xa0, spec.permitted.map((host) => seq(dnsName(host)))), der(0xa1, everyAddress))));
   }
   if (!spec.ca) {
     extensions.push(extension("2.5.29.37", false, seq(oid("1.3.6.1.5.5.7.3.1"))));
@@ -267,11 +270,67 @@ function v4Private(ip) {
     (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
 }
 
+// The server name a TLS ClientHello asks for, read from the first record a
+// tunnel's client sends: { done: false } while the record is still arriving,
+// { done: true, tls: false } when it is not TLS, and the name (or null when
+// the hello names none). Bounded: one record, at most 16 KiB.
+const HELLO_MOST = 16384 + 5;
+function helloName(buf) {
+  if (buf.length < 1) return { done: false };
+  if (buf[0] !== 0x16) return { done: true, tls: false };
+  if (buf.length < 5) return { done: false };
+  const recordLength = buf.readUInt16BE(3);
+  if (recordLength > 16384) return { done: true, tls: false };
+  if (buf.length < 5 + recordLength) return { done: false };
+  const end = 5 + recordLength;
+  let at = 5;
+  if (buf[at] !== 0x01) return { done: true, tls: false };
+  at += 4; // handshake type and length
+  at += 2 + 32; // client version and random
+  if (at + 1 > end) return { done: true, tls: true, name: null };
+  at += 1 + buf[at]; // session id
+  if (at + 2 > end) return { done: true, tls: true, name: null };
+  at += 2 + buf.readUInt16BE(at); // cipher suites
+  if (at + 1 > end) return { done: true, tls: true, name: null };
+  at += 1 + buf[at]; // compression methods
+  if (at + 2 > end) return { done: true, tls: true, name: null };
+  const extensionsEnd = Math.min(end, at + 2 + buf.readUInt16BE(at));
+  at += 2;
+  while (at + 4 <= extensionsEnd) {
+    const type = buf.readUInt16BE(at);
+    const length = buf.readUInt16BE(at + 2);
+    const body = at + 4;
+    if (body + length > extensionsEnd) break;
+    if (type === 0) {
+      // server_name: a list of (type, length, name); the host name is type 0.
+      let item = body + 2;
+      const listEnd = Math.min(body + length, item + buf.readUInt16BE(body));
+      while (item + 3 <= listEnd) {
+        const nameType = buf[item];
+        const nameLength = buf.readUInt16BE(item + 1);
+        if (item + 3 + nameLength > listEnd) break;
+        if (nameType === 0) return { done: true, tls: true, name: buf.toString("latin1", item + 3, item + 3 + nameLength).toLowerCase().replace(/\.$/, "") };
+        item += 3 + nameLength;
+      }
+      return { done: true, tls: true, name: null };
+    }
+    at = body + length;
+  }
+  return { done: true, tls: true, name: null };
+}
+
 function isPrivate(address) {
   if (net.isIPv4(address)) return v4Private(address);
   const ip = address.toLowerCase();
-  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  // IPv4 inside IPv6 - mapped (::ffff:) or the old compatible form (::a.b.c.d),
+  // dotted or in hex - is judged as the IPv4 address it carries.
+  const mapped = ip.match(/^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/);
   if (mapped) return v4Private(mapped[1]);
+  const hex = ip.match(/^::(?:ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (hex) {
+    const hi = parseInt(hex[1], 16), lo = parseInt(hex[2], 16);
+    return v4Private([hi >> 8, hi & 255, lo >> 8, lo & 255].join("."));
+  }
   return ip === "::" || ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") ||
     ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb") ||
     ip.startsWith("ff") || ip.startsWith("64:ff9b:");
@@ -501,6 +560,9 @@ function main() {
     resolve(host, kind, (error, address) => {
       if (error) { res.writeHead(502, { "content-type": "text/plain" }).end("polaris: " + host + " could not be reached\n"); return; }
       const headers = forwardable(req.headers, false);
+      // The host that was allowed is the host asked: a Host header of another
+      // name would reach whatever else shares the allowed name's address.
+      headers.host = url.host;
       const upstream = http.request({ host: address, port: target, method: req.method, path: url.pathname + url.search, headers: headers, setHost: false });
       upstream.on("response", (answer) => { res.writeHead(answer.statusCode || 502, forwardable(answer.headers, false)); answer.pipe(res); });
       upstream.on("error", () => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); });
@@ -532,9 +594,41 @@ function main() {
       client.setTimeout(IDLE_MS, () => { upstream.destroy(); client.destroy(); });
       upstream.once("connect", () => {
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-        if (head && head.length) upstream.write(head);
-        upstream.pipe(client);
-        client.pipe(upstream);
+        const join = () => { upstream.pipe(client); client.pipe(upstream); };
+        // A restricted environment's tunnel to 443 must be TLS for the host it
+        // was allowed: a hello naming another server would reach whatever else
+        // shares the allowed name's address (a CDN's other customers). What is
+        // inside the TLS is never read, so a Host header inside it is out of
+        // reach here. An open policy, and a host trusted on its own port (this
+        // Polaris, an endpoint the agent was given, possibly listed by its
+        // address), are not checked.
+        if (open || kind === "trusted" || target !== 443) {
+          if (head && head.length) upstream.write(head);
+          join();
+          return;
+        }
+        let held = head && head.length ? Buffer.from(head) : Buffer.alloc(0);
+        const decide = () => {
+          const hello = helloName(held);
+          if (!hello.done && held.length < HELLO_MOST) return false;
+          client.removeListener("data", more);
+          if (!hello.done || !hello.tls || (hello.name !== null && hello.name !== host)) {
+            refuse(host, target);
+            client.destroy();
+            upstream.destroy();
+            return true;
+          }
+          client.pause();
+          upstream.write(held);
+          join();
+          client.resume();
+          return true;
+        };
+        const more = (chunk) => {
+          held = Buffer.concat([held, chunk]);
+          decide();
+        };
+        if (!decide()) client.on("data", more);
       });
       upstream.on("error", () => { if (!client.destroyed) client.end("HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n"); });
       client.on("close", () => upstream.destroy());
@@ -550,7 +644,7 @@ function main() {
 }
 
 if (require.main === module) main();
-else module.exports = { mintCa: mintCa, mintLeaf: mintLeaf, keyPair: keyPair, certificate: certificate };
+else module.exports = { mintCa: mintCa, mintLeaf: mintLeaf, keyPair: keyPair, certificate: certificate, isPrivate: isPrivate, helloName: helloName };
 `;
 
 /**

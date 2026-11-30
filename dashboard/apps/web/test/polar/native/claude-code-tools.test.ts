@@ -66,6 +66,26 @@ describe("confinement to the session's folders", () => {
         expect(await fs.readFile(path.join(outside, "secret.txt"), "utf8")).toBe("s3cret");
     });
 
+    it("refuses a dangling symbolic link that points out, so a write cannot create the file it names", async () => {
+        // What a cloned repository can carry: a link to a file that does not exist yet.
+        await fs.symlink(path.join(outside, "planted.txt"), file("dangling"));
+        await fs.symlink(path.join(outside, "missing-dir", "deeper.txt"), file("dangling-deep"));
+        for (const name of ["dangling", "dangling-deep"]) {
+            const wrote = await tools.writeTool.run({ file_path: file(name), content: "x" }, context);
+            expect(wrote.isError).toBe(true);
+        }
+        await expect(fs.stat(path.join(outside, "planted.txt"))).rejects.toThrow();
+        await expect(fs.stat(path.join(outside, "missing-dir"))).rejects.toThrow();
+        // A link that loops resolves nowhere and is refused, not taken as written.
+        await fs.symlink(file("loop-b"), file("loop-a"));
+        await fs.symlink(file("loop-a"), file("loop-b"));
+        expect((await tools.writeTool.run({ file_path: file("loop-a"), content: "x" }, context)).isError).toBe(true);
+        // A dangling link that stays inside is still a file the tools may create.
+        await fs.symlink(file("later.txt"), file("inside-link"));
+        expect((await tools.writeTool.run({ file_path: file("inside-link"), content: "ok" }, context)).isError).toBeFalsy();
+        expect(await fs.readFile(file("later.txt"), "utf8")).toBe("ok");
+    });
+
     it("lets the tools into an added folder, and a read-only root only for reading", async () => {
         await fs.writeFile(path.join(outside, "notes.md"), "hello");
         state.readRoots.push(outside);

@@ -173,6 +173,21 @@ describe("the usage report", () => {
         });
     });
 
+    it("shows a credential bound to a profile only that profile's spend and credentials", async () => {
+        await gatewayUsageReport("u1", { apiKeyId: "k1", urlTokenId: null, profileId: "p1" }, new Date("2026-11-30T10:00:00Z"));
+        // Totals, providers and the list of keys: every read of the month is the profile's own.
+        const monthReads = db.calls.filter(
+            (call) => ["aggregate", "count", "groupBy"].includes(call.model) && (call.args.by as string[] | undefined)?.[0] !== "profileId"
+        );
+        expect(monthReads.length).toBeGreaterThanOrEqual(5);
+        for (const call of monthReads) expect((call.args.where as Record<string, unknown>).profileId, call.model).toBe("p1");
+        // A credential of the owner's own, bound to nothing, still sees the whole month.
+        db.calls = [];
+        await gatewayUsageReport("u1", { apiKeyId: "k1", urlTokenId: null, profileId: null }, new Date("2026-11-30T10:00:00Z"));
+        for (const call of db.calls.filter((entry) => entry.model === "aggregate"))
+            expect((call.args.where as Record<string, unknown>).profileId).toBeUndefined();
+    });
+
     it("reads only the caller's own rows, within the month, each list bounded", async () => {
         await gatewayUsageReport("u1", { apiKeyId: null, urlTokenId: null }, new Date("2026-11-30T10:00:00Z"));
         for (const call of db.calls) {

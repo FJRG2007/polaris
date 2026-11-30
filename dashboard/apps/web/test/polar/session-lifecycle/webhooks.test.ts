@@ -37,6 +37,13 @@ describe("the signature", () => {
         expect(sign.verifyWebhookSignature({ ...base, secret: "whsec_other" })).toBe("bad_signature");
     });
 
+    it("never lets the id/body boundary move, so a captured delivery cannot be re-sent under a new id", () => {
+        // Signed as id "a" with body "b.x"; the same bytes would read as id "a.b", body "x".
+        const signature = sign.signWebhook(SECRET, TS, "a", "b.x");
+        expect(sign.verifyWebhookSignature({ secret: SECRET, timestamp: TS, deliveryId: "a", signature, body: "b.x", now: NOW })).toBe("ok");
+        expect(sign.verifyWebhookSignature({ secret: SECRET, timestamp: TS, deliveryId: "a.b", signature, body: "x", now: NOW })).toBe("malformed");
+    });
+
     it("refuses a timestamp outside the window, either way", () => {
         const past = String(Number(TS) - sign.SIGNATURE_WINDOW_S - 1);
         const future = String(Number(TS) + sign.SIGNATURE_WINDOW_S + 1);

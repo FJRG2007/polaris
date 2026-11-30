@@ -11,10 +11,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
 import net from "node:net";
+import tls from "node:tls";
 import { EGRESS_PROXY_SCRIPT, egressProxyEnv, proxyVariables } from "@/lib/agents/environments/egress-proxy";
 
 let proxy: ChildProcess;
@@ -51,9 +53,9 @@ function connect(host: string, port: number): Promise<string> {
     });
 }
 
-function plainGet(url: string): Promise<{ status: number; body: string }> {
+function plainGet(url: string, hostHeader?: string): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
-        const request = http.request({ host: "127.0.0.1", port: proxyPort, method: "GET", path: url, headers: { host: new URL(url).host } }, (response) => {
+        const request = http.request({ host: "127.0.0.1", port: proxyPort, method: "GET", path: url, headers: { host: hostHeader ?? new URL(url).host } }, (response) => {
             let body = "";
             response.on("data", (chunk) => (body += chunk));
             response.on("end", () => resolve({ status: response.statusCode ?? 0, body }));
@@ -64,7 +66,9 @@ function plainGet(url: string): Promise<{ status: number; body: string }> {
 }
 
 beforeAll(async () => {
-    target = http.createServer((_req, res) => res.end("hello from the target"));
+    target = http.createServer((req, res) =>
+        res.end(req.url === "/host" ? `host ${req.headers.host}` : "hello from the target")
+    );
     await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
     targetPort = (target.address() as net.AddressInfo).port;
     proxyPort = await freePort();
@@ -130,6 +134,61 @@ describe("the egress proxy", () => {
         const refused = await plainGet("http://example.com/");
         expect(refused.status).toBe(403);
         expect(refused.body).toContain("example.com");
+    });
+
+    it("sends plain HTTP with the Host it allowed, never another name the client put in the header", async () => {
+        const answer = await plainGet(`http://127.0.0.1:${targetPort}/host`, "metadata.internal");
+        expect(answer).toEqual({ status: 200, body: `host 127.0.0.1:${targetPort}` });
+    });
+
+    it("judges an IPv4 address carried in IPv6 as the IPv4 address", () => {
+        const dir = mkdtempSync(join(tmpdir(), "polaris-egress-"));
+        const file = join(dir, "proxy.js");
+        writeFileSync(file, EGRESS_PROXY_SCRIPT);
+        const { isPrivate } = createRequire(import.meta.url)(file) as { isPrivate: (ip: string) => boolean };
+        for (const ip of ["::ffff:127.0.0.1", "::ffff:7f00:1", "::127.0.0.1", "::7f00:1", "::ffff:a9fe:a9fe", "::ffff:10.0.0.1"])
+            expect(isPrivate(ip), ip).toBe(true);
+        for (const ip of ["::ffff:8.8.8.8", "::ffff:808:808", "2606:4700::1111", "8.8.8.8"]) expect(isPrivate(ip), ip).toBe(false);
+    });
+
+    it("reads the server name a real TLS hello asks for, and nothing else", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "polaris-egress-"));
+        const file = join(dir, "proxy.js");
+        writeFileSync(file, EGRESS_PROXY_SCRIPT);
+        type Hello = { done: boolean; tls?: boolean; name?: string | null };
+        const { helloName } = createRequire(import.meta.url)(file) as { helloName: (buf: Buffer) => Hello };
+        // What Node's own TLS client sends first, caught by a server that never answers.
+        const helloFor = (servername: string | undefined) =>
+            new Promise<Buffer>((resolve) => {
+                const catcher = net.createServer((socket) => {
+                    socket.once("data", (chunk: Buffer) => {
+                        socket.destroy();
+                        catcher.close();
+                        resolve(chunk);
+                    });
+                });
+                catcher.listen(0, "127.0.0.1", () => {
+                    const { port } = catcher.address() as net.AddressInfo;
+                    const client = tls.connect({ host: "127.0.0.1", port, servername, rejectUnauthorized: false });
+                    client.on("error", () => undefined);
+                });
+            });
+        const named = await helloFor("API.Example.com");
+        expect(helloName(named)).toEqual({ done: true, tls: true, name: "api.example.com" });
+        // An address names no server: there is nothing to compare.
+        expect(helloName(await helloFor(undefined))).toEqual({ done: true, tls: true, name: null });
+        // Still arriving, byte by byte.
+        expect(helloName(named.subarray(0, 3))).toEqual({ done: false });
+        expect(helloName(named.subarray(0, named.length - 1))).toEqual({ done: false });
+        // Not TLS at all.
+        expect(helloName(Buffer.from("GET / HTTP/1.1\r\n\r\n"))).toEqual({ done: true, tls: false });
+        // A record claiming more than TLS allows is not read as one.
+        expect(helloName(Buffer.from([0x16, 0x03, 0x01, 0xff, 0xff]))).toEqual({ done: true, tls: false });
+        // Truncated inside: never throws, never invents a name.
+        const cut = Buffer.from(named.subarray(0, 60));
+        cut.writeUInt16BE(55, 3);
+        expect(() => helloName(cut)).not.toThrow();
+        expect(helloName(cut).name ?? null).toBeNull();
     });
 
     it("is pointed at by both spellings of the proxy variables, and Node's own", () => {

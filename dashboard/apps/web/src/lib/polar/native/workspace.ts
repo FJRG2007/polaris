@@ -294,15 +294,23 @@ export function nodeWorkspace(root: string, baseEnv: NodeJS.ProcessEnv = process
             const rest: string[] = [];
             for (let depth = 0; depth < 256; depth++) {
                 try {
-                    return path.join(await fs.realpath(dir), ...rest.reverse());
+                    return path.join(await fs.realpath(dir), ...[...rest].reverse());
                 } catch {
+                    // A link whose target does not exist yet is where a write
+                    // would land: followed, never taken as the link's own place.
+                    const link = await fs.lstat(dir).then((info) => info.isSymbolicLink(), () => false);
+                    if (link) {
+                        dir = path.resolve(path.dirname(dir), await fs.readlink(dir));
+                        continue;
+                    }
                     const parent = path.dirname(dir);
                     if (parent === dir) break;
                     rest.push(path.basename(dir));
                     dir = parent;
                 }
             }
-            return path.resolve(file);
+            // Links that never end: nowhere a tool may act.
+            throw new Error(`${file} could not be resolved.`);
         },
         async has(program) {
             const probe =

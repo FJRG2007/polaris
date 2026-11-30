@@ -68,10 +68,19 @@ export interface UsageReport {
 
 export async function gatewayUsageReport(
     userId: string,
-    current: { apiKeyId: string | null; urlTokenId: string | null },
+    current: {
+        apiKeyId: string | null;
+        urlTokenId: string | null;
+        /** The client profile the asking credential is bound to. A key or URL
+         *  token handed to another client sees that profile's spend and its
+         *  own credentials only, never the owner's whole month or the names
+         *  of their other keys. */
+        profileId?: string | null;
+    },
     now = new Date()
 ): Promise<UsageReport> {
-    const where = { userId, surface: "api", createdAt: { gte: monthStart(now) } };
+    const scoped = current.profileId ?? null;
+    const where = { userId, surface: "api", createdAt: { gte: monthStart(now) }, ...(scoped ? { profileId: scoped } : {}) };
     const [totals, cached, providers, keys, cachedKeys] = await Promise.all([
         prisma.polarUsage.aggregate({ where, _count: { _all: true }, _sum: { inputTokens: true, outputTokens: true } }),
         prisma.polarUsage.count({ where: { ...where, cached: true } }),

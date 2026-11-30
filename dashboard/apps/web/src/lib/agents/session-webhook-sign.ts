@@ -30,7 +30,10 @@ export {
     WEBHOOK_TIMESTAMP_HEADER as TIMESTAMP_HEADER
 } from "@/lib/agents/session-lifecycle-shared";
 
-const DELIVERY_ID = /^[A-Za-z0-9._:-]{1,128}$/;
+/** No "." - the separator of what is signed - so where the id ends and the
+ *  body begins is never ambiguous: with one, a captured "a.b" + "x" would also
+ *  verify as id "a" + body "b.x", a new delivery the dedupe has not seen. */
+const DELIVERY_ID = /^[A-Za-z0-9_:-]{1,128}$/;
 const SIGNATURE = /^sha256=([0-9a-f]{64})$/;
 
 /** A new hook's secret: 32 random bytes, prefixed so it is recognizable in a

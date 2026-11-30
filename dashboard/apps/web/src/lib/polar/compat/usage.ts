@@ -21,7 +21,11 @@ export async function readUsage(request: Request): Promise<Response> {
     }
     try {
         return Response.json(
-            await gatewayUsageReport(caller.userId, { apiKeyId: caller.keyId, urlTokenId: caller.urlTokenId ?? null }),
+            await gatewayUsageReport(caller.userId, {
+                apiKeyId: caller.keyId,
+                urlTokenId: caller.urlTokenId ?? null,
+                profileId: caller.profile?.id ?? null
+            }),
             { headers: { "cache-control": "no-store" } }
         );
     } catch (error) {
