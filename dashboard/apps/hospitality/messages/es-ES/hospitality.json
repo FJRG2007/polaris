@@ -288,7 +288,8 @@
         "display": "Pantalla cliente",
         "reports": "Informes",
         "pass": "Pase",
-        "clock": "Fichar"
+        "clock": "Fichar",
+        "delivery": "Reparto"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -521,7 +522,14 @@
         "tipsCash": "Propinas en efectivo",
         "tipsCard": "Propinas con tarjeta y otros",
         "tipSplitPoints": "Por puntos según el puesto",
-        "tipSplitFellBack": "A partes iguales (faltan horas)"
+        "tipSplitFellBack": "A partes iguales (faltan horas)",
+        "deliveryFees": "Gastos de envío",
+        "driverCash": "Efectivo de {name} ({count})",
+        "channels": {
+            "dineIn": "En sala ({count})",
+            "takeaway": "Para llevar ({count})",
+            "delivery": "Reparto ({count})"
+        }
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -1345,7 +1353,8 @@
         "stackBest": "La mejor oferta",
         "stackAll": "Aplicarlas todas",
         "invalid": "Revisa los campos marcados.",
-        "removeSlot": "Quitar plato {n}"
+        "removeSlot": "Quitar plato {n}",
+        "delivery": "Reparto"
     },
     "charges": {
         "service": "Servicio",
@@ -1574,7 +1583,8 @@
             "refunds": "Devoluciones",
             "venues": "Por local",
             "totals": "Totales",
-            "tipShares": "Reparto de propinas"
+            "tipShares": "Reparto de propinas",
+            "channels": "Canales"
         },
         "cols": {
             "name": "Nombre",
@@ -1627,6 +1637,11 @@
         "tips": {
             "cash": "Propinas en efectivo",
             "card": "Propinas con tarjeta y otros"
+        },
+        "channels": {
+            "dineIn": "En sala",
+            "takeaway": "Para llevar",
+            "delivery": "Reparto"
         }
     },
     "tenders": {
@@ -1754,7 +1769,8 @@
         "reports": "Elige un periodo para ver lo vendido",
         "menu": "Añade productos, precios y salones",
         "devices": "Vincula tablets, móviles y pantallas",
-        "clock": "Ficha la entrada, la salida y las pausas"
+        "clock": "Ficha la entrada, la salida y las pausas",
+        "delivery": "Envía los repartos y mira dónde está cada uno"
     },
     "tipPool": {
         "title": "Reparto de propinas",
@@ -1952,5 +1968,133 @@
         "opened": "Cajón abierto. Queda en el registro.",
         "noPrinter": "Queda en el registro. No hay impresora de caja que abra el cajón: elige una en los ajustes del local o ábrelo con su llave.",
         "failed": "El cajón no se abrió: la impresora de caja no responde. Vuelve a intentarlo en un momento."
+    },
+    "delivery": {
+        "new": "Reparto",
+        "title": "Reparto: {name}",
+        "feeLine": "Gastos de envío",
+        "asap": "Lo antes posible",
+        "atTable": "Un reparto nunca va a una mesa.",
+        "gone": "Este reparto ya no existe.",
+        "changed": "Otra persona ha movido este reparto. Vuelve a mirarlo.",
+        "badStep": "Ese paso no sigue al estado del reparto.",
+        "noDriver": "Elige primero quién lo lleva.",
+        "noSuchDriver": "Esa persona no es del personal de este local.",
+        "driverLocked": "El repartidor no cambia una vez que ha salido.",
+        "unpaid": "Se iba a pagar antes de salir. Cobra primero.",
+        "paidCancel": "Este reparto está pagado. Devuélvelo antes desde las cuentas cobradas.",
+        "finished": "Este reparto ya ha terminado.",
+        "belowMinimum": "Este reparto no llega al pedido mínimo del local.",
+        "form": {
+            "title": "Nuevo reparto",
+            "editTitle": "Datos del reparto",
+            "customer": "Cliente",
+            "phone": "Teléfono",
+            "name": "Nombre",
+            "street": "Calle",
+            "number": "Número",
+            "floor": "Piso y puerta",
+            "postcode": "C. postal",
+            "city": "Ciudad",
+            "notes": "Notas para el repartidor",
+            "when": "Cuándo",
+            "asap": "Ya",
+            "at": "A una hora",
+            "time": "Hora",
+            "payment": "Pago",
+            "changeFor": "Paga con",
+            "changeHint": "El billete con el que paga el cliente, para que el repartidor lleve el cambio.",
+            "start": "Tomar pedido",
+            "save": "Guardar",
+            "known": "Direcciones anteriores",
+            "knownHint": "Toca una para rellenar la dirección.",
+            "noneKnown": "No hay repartos anteriores a este teléfono.",
+            "searching": "Buscando pedidos anteriores",
+            "needName": "Escribe el nombre del cliente.",
+            "needAddress": "Escribe la calle.",
+            "badTime": "Escribe la hora como 21:30."
+        },
+        "payments": {
+            "cash": "Efectivo",
+            "card": "Tarjeta al llegar",
+            "paid": "Ya pagado"
+        },
+        "statuses": {
+            "received": "Recibido",
+            "kitchen": "En cocina",
+            "ready": "Listo",
+            "out": "En camino",
+            "delivered": "Entregado",
+            "canceled": "Anulado"
+        },
+        "steps": {
+            "kitchen": "A cocina",
+            "ready": "Listo",
+            "out": "Enviar",
+            "delivered": "Entregado"
+        },
+        "back": "Paso atrás",
+        "board": {
+            "title": "Repartos",
+            "empty": "No hay repartos ahora",
+            "emptyHint": "Toma uno desde Servicio con Reparto.",
+            "column": "Nada aquí",
+            "done": "Terminados",
+            "driver": "Repartidor",
+            "noDriver": "Nadie aún",
+            "collect": "Cobrar {amount}",
+            "change": "Llevar {amount} de cambio",
+            "paid": "Pagado",
+            "late": "Tarde",
+            "wanted": "Para las {time}",
+            "taken": "Tomado a las {time}",
+            "map": "Mapa",
+            "call": "Llamar",
+            "slip": "Hoja",
+            "cancel": "Anular",
+            "edit": "Datos",
+            "open": "Abrir cuenta",
+            "items": "{count, plural, one {# artículo} other {# artículos}}",
+            "moved": "{name}: {status}"
+        },
+        "cancel": {
+            "title": "Anular reparto",
+            "body": "Se anula su cuenta. Lo que ya tiene cocina necesita un motivo y un encargado.",
+            "reason": "Motivo",
+            "pin": "PIN encargado",
+            "confirm": "Anular reparto",
+            "keep": "Mantener",
+            "done": "Reparto anulado."
+        },
+        "check": {
+            "toFree": "{amount} más para envío gratis",
+            "minimum": "{amount} más para llegar al pedido mínimo",
+            "free": "Envío gratis"
+        },
+        "ticket": {
+            "banner": "REPARTO",
+            "customer": "Cliente",
+            "phone": "Teléfono",
+            "address": "Dirección",
+            "wanted": "Hora",
+            "notes": "Notas"
+        },
+        "slip": {
+            "title": "HOJA DE REPARTO",
+            "payment": "Pago",
+            "collect": "A cobrar",
+            "change": "Cambio a llevar",
+            "paysWith": "Paga con",
+            "map": "Escanea para el mapa",
+            "printed": "Hoja impresa"
+        },
+        "terms": {
+            "title": "Reparto",
+            "fee": "Gastos de envío",
+            "freeOver": "Gratis desde",
+            "minimum": "Pedido mínimo",
+            "hint": "0 desactiva cada uno. Los repartos ya tomados mantienen sus condiciones.",
+            "saved": "Condiciones de reparto guardadas."
+        }
     }
 }

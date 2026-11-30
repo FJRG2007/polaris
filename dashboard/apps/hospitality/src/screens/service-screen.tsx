@@ -43,6 +43,7 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Bike } from "lucide-react";
 import { ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, Euro, LayoutGrid, ListOrdered, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceView, TableView } from "../lib/orders";
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
@@ -52,6 +53,11 @@ import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, Dro
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
 import { LoadFailed, NoVenue } from "./states";
+import { DeliveryDialog } from "./delivery-dialog";
+import { DeliveryStrip, detailsOf } from "./delivery-parts";
+import type { DeliveryDetails } from "../model/delivery-schemas";
+import { addressLine, belowMinimum, NO_TERMS, toFreeDelivery, type DeliveryTerms } from "../model/delivery";
+import { editDeliveryAction } from "../actions/delivery";
 
 const COURSES = COURSE_KEYS;
 const LINE_STATUSES = ["pending", "sent", "ready", "served", "void"] as const;
@@ -71,6 +77,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const [tableId, setTableId] = useState<string | null>(null);
     /** The takeaway order open in the panel (its id, made here before the order exists). */
     const [takeawayId, setTakeawayId] = useState<string | null>(null);
+    /** A delivery being taken: its details ride with the check's first round. */
+    const [deliveryDraft, setDeliveryDraft] = useState<DeliveryDetails | null>(null);
+    const [askingDelivery, setAskingDelivery] = useState(false);
     const [editing, setEditing] = useState(false);
     const [handing, setHanding] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
@@ -102,6 +111,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const byTable = useMemo(() => new Map((service?.orders ?? []).map((o) => [o.tableId, o])), [service]);
     const table = service?.rooms.flatMap((r) => r.tables).find((x) => x.id === tableId) ?? (takeawayId ? takeawayTable(takeawayId) : null);
     const takeaways = useMemo(() => (service?.orders ?? []).filter((o) => o.pickupNo !== null), [service]);
+    const deliveries = useMemo(() => (service?.orders ?? []).filter((o) => o.channel === "delivery"), [service]);
     /** Paid at the counter, not collected yet: still on the strip until it is handed over. */
     const paidPickups = service?.pickups ?? [];
     const [paidId, setPaidId] = useState<string | null>(null);
@@ -126,10 +136,11 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
         toast.show({ title: t("chat.tableUnknown", { name: askedTable }) });
     }, [service, askedTable, t, toast]);
 
-    const pick = (next: { table?: string | null; takeaway?: string | null; paid?: string | null }) => {
+    const pick = (next: { table?: string | null; takeaway?: string | null; paid?: string | null; delivery?: DeliveryDetails | null }) => {
         setTableId(next.table ?? null);
         setTakeawayId(next.takeaway ?? null);
         setPaidId(next.paid ?? null);
+        setDeliveryDraft(next.delivery ?? null);
     };
     const busy = useMemo(() => new Set((service?.orders ?? []).flatMap((o) => (o.tableId ? [o.tableId] : []))), [service]);
 
@@ -179,6 +190,25 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <ShoppingBag aria-hidden /> {t("takeaway.new")}
                         </Button>
                     )}
+                    {editing ? null : (
+                        <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => setAskingDelivery(true)}>
+                            <Bike aria-hidden /> {t("delivery.new")}
+                        </Button>
+                    )}
+                    {editing ? null : deliveries.map((o) => (
+                        <Button
+                            className={cn(TOUCH, WIDE)}
+                            key={o.id}
+                            variant={o.id === takeawayId ? "secondary" : "ghost"}
+                            size={basic ? "lg" : "md"}
+                            aria-label={t("delivery.title", { name: o.delivery?.name ?? o.label })}
+                            title={o.delivery?.address ?? o.label}
+                            onClick={() => pick({ takeaway: o.id })}
+                        >
+                            <Bike aria-hidden />
+                            <span className="max-w-28 truncate">{o.delivery?.name ?? o.label}</span>
+                        </Button>
+                    ))}
                     {editing ? null : takeaways.map((o) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
@@ -245,6 +275,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     venueId={venueId}
                     table={table}
                     takeaway={takeawayId}
+                    delivery={deliveryDraft}
+                    deliveryTerms={service.deliveryTerms}
                     order={takeawayId ? service.orders.find((o) => o.id === takeawayId) : byTable.get(table.id)}
                     menu={menu}
                     basic={basic}
@@ -265,6 +297,16 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
             ) : null}
             {paidPickup && !table ? <PaidPickupPanel key={paidPickup.id} pickup={paidPickup} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onChanged={load} onClose={() => pick({})} /> : null}
             {handing ? <HandoverDialog venueId={venueId} orders={service.orders} onOptimistic={patchWaiter} onDone={load} onClose={() => setHanding(false)} /> : null}
+            {askingDelivery ? (
+                <DeliveryDialog
+                    venueId={venueId}
+                    onClose={() => setAskingDelivery(false)}
+                    onDone={(details) => {
+                        setAskingDelivery(false);
+                        pick({ takeaway: crypto.randomUUID(), delivery: details });
+                    }}
+                />
+            ) : null}
         </div>
     );
 }
@@ -291,6 +333,10 @@ function OrderPanel(props: {
     table: TableView;
     /** Set for a takeaway: the order's id, and no table behind it. */
     takeaway?: string | null;
+    /** A delivery not taken yet: who, where and when, sent with its first round. */
+    delivery?: DeliveryDetails | null;
+    /** The venue's delivery terms, for a delivery not taken yet. */
+    deliveryTerms?: DeliveryTerms;
     order: OrderView | undefined;
     menu: MenuView;
     basic: boolean;
@@ -324,7 +370,8 @@ function OrderPanel(props: {
     /** The area this table sells at; null for the venue's own prices (and every takeaway). */
     const area = props.takeaway ? null : areaOfRoom(props.rooms, props.areas, props.table.roomId);
     const priceOf = (d: Draft) => draftPrice(d.product, area, d.quantity, draftModifiers(d));
-    const channel = props.takeaway ? "takeaway" : "dineIn";
+    const isDelivery = Boolean(props.delivery) || props.order?.channel === "delivery";
+    const channel = isDelivery ? "delivery" : props.takeaway ? "takeaway" : "dineIn";
     const zone = venueZone(venue ?? {});
     /** The minute products with selling hours are judged at; moves on by itself. */
     const [now, setNow] = useState(() => Date.now());
@@ -430,6 +477,11 @@ function OrderPanel(props: {
         ...sent,
         ...drafts.map((d) => ({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: draftModifiers(d) }))
     ], props.order?.discount, props.order?.totals.taxIncluded ?? venue?.pricesIncludeTax ?? true, props.order?.serviceBp ?? 0);
+    /** A delivery's terms (its own once taken, else the venue's), and what the dishes come to without its fee line. */
+    const deliveryTerms = props.order?.delivery?.terms ?? props.deliveryTerms ?? NO_TERMS;
+    const feeLine = props.order?.delivery?.feeLineId ? sent.find((l) => l.id === props.order?.delivery?.feeLineId) : undefined;
+    const goods = preview.subtotal - (feeLine ? lineTotal(feeLine) : 0);
+    const [editingDelivery, setEditingDelivery] = useState(false);
     /** Shown on the check when the table's area has one; never charged. */
     const minimumSpend = props.order?.minimumSpend ?? area?.minimumSpend ?? 0;
     const toMinimum = minimumLeft(preview.total, minimumSpend);
@@ -492,7 +544,7 @@ function OrderPanel(props: {
             const ops = [
                 ...(props.order
                     ? []
-                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) } }]),
+                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery, ...(props.delivery ? { delivery: props.delivery } : {}) } }]),
                 ...(drafts.length
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
@@ -657,7 +709,9 @@ function OrderPanel(props: {
                 </Button>
                 <div className="flex min-w-0 flex-1 flex-col">
                     <h2 className="truncate text-lg font-semibold">
-                        {props.takeaway ? (props.order?.pickupNo ? t("takeaway.no", { no: props.order.pickupNo }) : t("takeaway.new")) : `${t("floor.table")} ${props.table.name}`}
+                        {isDelivery
+                            ? t("delivery.title", { name: props.order?.delivery?.name ?? props.delivery?.name ?? props.order?.label ?? "" })
+                            : props.takeaway ? (props.order?.pickupNo ? t("takeaway.no", { no: props.order.pickupNo }) : t("takeaway.new")) : `${t("floor.table")} ${props.table.name}`}
                     </h2>
                     {props.order?.updatedByName ? (
                         <span className="truncate text-xs text-muted-foreground" title={props.order.updatedByName}>
@@ -703,6 +757,17 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             </header>
+            {isDelivery ? (
+                <DeliveryStrip
+                    address={props.order?.delivery?.address ?? (props.delivery ? addressLine(props.delivery) : "")}
+                    wantedAt={props.order?.delivery?.wantedAt ?? props.delivery?.wantedAt ?? null}
+                    payment={props.order?.delivery?.payment ?? props.delivery?.payment}
+                    missing={belowMinimum(goods, deliveryTerms)}
+                    toFree={toFreeDelivery(goods, deliveryTerms)}
+                    money={money}
+                    onEdit={props.order?.delivery ? () => setEditingDelivery(true) : undefined}
+                />
+            ) : null}
             {props.order ? (
                 <AllergyBanner allergies={allergies}>
                     <Button className={TOUCH} size="sm" variant="outline" onClick={() => setAllergic(true)}>
@@ -1005,6 +1070,19 @@ function OrderPanel(props: {
                         props.onChanged();
                         if (props.takeaway && props.order?.pickupNo && props.onPaidTakeaway) props.onPaidTakeaway(orderId);
                         else props.onClose();
+                    }}
+                />
+            ) : null}
+            {editingDelivery && props.order?.delivery ? (
+                <DeliveryDialog
+                    venueId={props.venueId}
+                    initial={detailsOf(props.order.delivery, props.order.label)}
+                    onClose={() => setEditingDelivery(false)}
+                    onDone={(details) => {
+                        setEditingDelivery(false);
+                        unwrap(() => editDeliveryAction({ orderId: props.order!.id, details }), t("errors.saveFailed"))
+                            .then(() => props.onChanged())
+                            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
                     }}
                 />
             ) : null}

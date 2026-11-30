@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { ALLERGEN_KEYS, allergenList } from "./allergens";
 import { PIN_ROLES } from "./discount-limits";
+import { deliveryDetails } from "./delivery-schemas";
 
 const id = z.string().uuid();
 
@@ -33,7 +34,9 @@ export const openOrderInput = z.object({
     label: z.string().trim().max(60).default(""),
     covers: z.number().int().min(0).max(500).default(0),
     // A takeaway or counter order: no table, a number the customer is called by.
-    takeaway: z.boolean().default(false)
+    takeaway: z.boolean().default(false),
+    // A delivery: no table and no number, the customer and the address instead (lib/delivery).
+    delivery: deliveryDetails.optional()
 });
 export type OpenOrderInput = z.infer<typeof openOrderInput>;
 

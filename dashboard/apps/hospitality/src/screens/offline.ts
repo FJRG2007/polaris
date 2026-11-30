@@ -19,6 +19,7 @@ import { reportReach, reportWaiting } from "./connection";
 import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addLinesAction, openOrderAction, sendLinesAction } from "../actions/orders";
+import { moveDeliveryAction, setDeliveryDriverAction } from "../actions/delivery";
 import { deliveryOf, enqueue, flush, memoryStore, type ActionAnswer, type Delivery, type QueuedOp, type QueueStore } from "../model/offline-queue";
 
 const DB = "polaris-hospitality";
@@ -133,6 +134,10 @@ const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer
     // The pass taking lines out to the table: a status change too, so a replay is a no-op.
     serve: (p) => serveLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
     cash: (p) => moveCashAction(p) as Promise<{ ok: boolean; error?: string }>,
+    // A delivery's step on the board names where it comes from, and the payment taken at the door
+    // carries the device's id: a replay of either changes nothing. The driver is the whole choice each time.
+    delivery: (p) => moveDeliveryAction(p) as Promise<{ ok: boolean; error?: string }>,
+    driver: (p) => setDeliveryDriverAction(p) as Promise<{ ok: boolean; error?: string }>,
     // Taken offline with a manager's PIN: the PIN rides along only if this tab still holds it.
     refund: (p, op) => refundAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
     reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,

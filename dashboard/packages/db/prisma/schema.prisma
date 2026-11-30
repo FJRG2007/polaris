@@ -20066,6 +20066,9 @@ model HospitalityOrder {
     promoCode     String    @default("")
     // Manual promotions staff applied to this check.
     promoIds      String[]  @default([])
+    // "" for a table's or a counter's check (dine-in or takeaway, told apart by tableId),
+    // "delivery" for one taken to the customer (its HospitalityDelivery row has the rest).
+    channel       String    @default("")
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
@@ -20147,6 +20150,9 @@ model HospitalityPayment {
     lineIds   String[] @default([]) @db.Uuid
     byId      String?  @db.Uuid
     byName    String   @default("")
+    // The staff profile who collected it at the customer's door (a delivery paid on arrival):
+    // the Z counts the cash each driver owes the drawer.
+    driverId  String?  @db.Uuid
     createdAt DateTime @default(now())
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -20460,6 +20466,11 @@ model HospitalityVenue {
     // How the shift's tips are shared at close: { mode: none | equal | hours | points,
     // points: { waiter, bar, kitchen, cashier, manager } }. Null: not pooled (model/tip-pool).
     tipPool           Json?
+    // Delivery terms (cents): the fee on each delivery, free from this subtotal on, and the
+    // smallest order sent out. 0 is off for each, so a venue that never set them charges nothing.
+    deliveryFee       Int     @default(0)
+    deliveryFreeOver  Int     @default(0)
+    deliveryMinimum   Int     @default(0)
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
@@ -20773,6 +20784,49 @@ model HospitalityClockTag {
 
     @@unique([venueId, hash])
     @@index([staffId])
+}
+
+// A delivery: the order taken to the customer (own drivers, phone orders). One row per
+// order (its id), venue-scoped like the order. The terms are copied from the venue when
+// it is taken, so a later change of fee never changes an order already taken. status:
+// received, kitchen, ready, out, delivered, canceled; each step's time is kept.
+model HospitalityDelivery {
+    orderId     String    @id @db.Uuid
+    venueId     String    @db.Uuid
+    name        String
+    phone       String    @default("")
+    // The phone's digits alone, what a repeat customer is looked up by.
+    phoneKey    String    @default("")
+    street      String    @default("")
+    number      String    @default("")
+    floor       String    @default("")
+    postcode    String    @default("")
+    city        String    @default("")
+    notes       String    @default("")
+    // The time the customer wants it; null is as soon as possible.
+    wantedAt    DateTime?
+    // cash (with change for `changeFor`), card (on delivery) or paid (already).
+    payment     String    @default("cash")
+    changeFor   Int       @default(0)
+    fee         Int       @default(0)
+    freeOver    Int       @default(0)
+    minimum     Int       @default(0)
+    feeTaxBp    Int       @default(0)
+    // The order line that carries the fee, once there is one.
+    feeLineId   String?   @db.Uuid
+    driverId    String?   @db.Uuid
+    driverName  String    @default("")
+    status      String    @default("received")
+    receivedAt  DateTime  @default(now())
+    kitchenAt   DateTime?
+    readyAt     DateTime?
+    outAt       DateTime?
+    deliveredAt DateTime?
+    canceledAt DateTime?
+    updatedAt   DateTime  @updatedAt
+
+    @@index([venueId, status, receivedAt])
+    @@index([venueId, phoneKey])
 }
 
 // The menu's own trail: every bulk price change and import, who made it and what

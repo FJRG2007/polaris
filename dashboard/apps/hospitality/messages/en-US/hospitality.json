@@ -288,7 +288,8 @@
         "display": "Customer screen",
         "reports": "Reports",
         "pass": "Pass",
-        "clock": "Clock"
+        "clock": "Clock",
+        "delivery": "Delivery"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -521,7 +522,14 @@
         "tipsCash": "Tips paid in cash",
         "tipsCard": "Tips by card and other",
         "tipSplitPoints": "Shared by points per role",
-        "tipSplitFellBack": "Shared equally (no hours for everyone)"
+        "tipSplitFellBack": "Shared equally (no hours for everyone)",
+        "deliveryFees": "Delivery fees",
+        "driverCash": "Cash from {name} ({count})",
+        "channels": {
+            "dineIn": "Dine-in ({count})",
+            "takeaway": "Takeaway ({count})",
+            "delivery": "Delivery ({count})"
+        }
     },
     "pay": {
         "title": "Pay {amount}",
@@ -1345,7 +1353,8 @@
         "stackBest": "Best single offer",
         "stackAll": "Apply them all",
         "invalid": "Check the highlighted fields.",
-        "removeSlot": "Remove course {n}"
+        "removeSlot": "Remove course {n}",
+        "delivery": "Delivery"
     },
     "charges": {
         "service": "Service charge",
@@ -1574,7 +1583,8 @@
             "refunds": "Refunds and reopens",
             "venues": "By venue",
             "totals": "Totals",
-            "tipShares": "Tips shared at close"
+            "tipShares": "Tips shared at close",
+            "channels": "Channels"
         },
         "cols": {
             "name": "Name",
@@ -1627,6 +1637,11 @@
         "tips": {
             "cash": "Tips paid in cash",
             "card": "Tips by card and other"
+        },
+        "channels": {
+            "dineIn": "Dine-in",
+            "takeaway": "Takeaway",
+            "delivery": "Delivery"
         }
     },
     "tenders": {
@@ -1754,7 +1769,8 @@
         "reports": "Pick a period to see what was sold",
         "menu": "Add products, prices and rooms",
         "devices": "Link tablets, phones and screens",
-        "clock": "Clock in and out, and take breaks"
+        "clock": "Clock in and out, and take breaks",
+        "delivery": "Send out deliveries and see where each one is"
     },
     "tipPool": {
         "title": "How tips are shared",
@@ -1952,5 +1968,133 @@
         "opened": "Drawer opened. Kept in the log.",
         "noPrinter": "Kept in the log. No till printer opens the drawer: choose one in the venue settings or open it with its key.",
         "failed": "The drawer did not open: the till printer is not answering. Try again in a moment."
+    },
+    "delivery": {
+        "new": "Delivery",
+        "title": "Delivery: {name}",
+        "feeLine": "Delivery fee",
+        "asap": "As soon as possible",
+        "atTable": "A delivery is never at a table.",
+        "gone": "This delivery no longer exists.",
+        "changed": "Someone else moved this delivery. Look at it again.",
+        "badStep": "That step does not follow from where the delivery is.",
+        "noDriver": "Choose who takes it out first.",
+        "noSuchDriver": "That person is not on this venue's staff.",
+        "driverLocked": "The driver cannot change once it has left.",
+        "unpaid": "It was to be paid before it left. Take the payment first.",
+        "paidCancel": "This delivery is paid. Refund it from the paid checks first.",
+        "finished": "This delivery is already finished.",
+        "belowMinimum": "This delivery is below the venue's minimum order.",
+        "form": {
+            "title": "New delivery",
+            "editTitle": "Delivery details",
+            "customer": "Customer",
+            "phone": "Phone",
+            "name": "Name",
+            "street": "Street",
+            "number": "Number",
+            "floor": "Floor and door",
+            "postcode": "Postcode",
+            "city": "City",
+            "notes": "Notes for the driver",
+            "when": "When",
+            "asap": "Now",
+            "at": "At a time",
+            "time": "Time",
+            "payment": "Payment",
+            "changeFor": "Pays with",
+            "changeHint": "The note the customer pays with, so the driver carries the change.",
+            "start": "Take order",
+            "save": "Save",
+            "known": "Earlier addresses",
+            "knownHint": "Tap one to fill in the address.",
+            "noneKnown": "No earlier delivery to this phone.",
+            "searching": "Looking for earlier orders",
+            "needName": "Write the customer's name.",
+            "needAddress": "Write the street.",
+            "badTime": "Write the time as 21:30."
+        },
+        "payments": {
+            "cash": "In cash",
+            "card": "Card at the door",
+            "paid": "Already paid"
+        },
+        "statuses": {
+            "received": "Received",
+            "kitchen": "In the kitchen",
+            "ready": "Ready",
+            "out": "On the way",
+            "delivered": "Delivered",
+            "canceled": "Canceled"
+        },
+        "steps": {
+            "kitchen": "To kitchen",
+            "ready": "Ready",
+            "out": "Send out",
+            "delivered": "Delivered"
+        },
+        "back": "Step back",
+        "board": {
+            "title": "Deliveries",
+            "empty": "No deliveries right now",
+            "emptyHint": "Take one from Service with Delivery.",
+            "column": "Nothing here",
+            "done": "Finished",
+            "driver": "Taken by",
+            "noDriver": "Nobody yet",
+            "collect": "Collect {amount}",
+            "change": "Carry {amount} change",
+            "paid": "Paid",
+            "late": "Late",
+            "wanted": "For {time}",
+            "taken": "Taken at {time}",
+            "map": "Map",
+            "call": "Call",
+            "slip": "Slip",
+            "cancel": "Cancel",
+            "edit": "Details",
+            "open": "Open check",
+            "items": "{count, plural, one {# item} other {# items}}",
+            "moved": "{name}: {status}"
+        },
+        "cancel": {
+            "title": "Cancel delivery",
+            "body": "Its check is voided. What the kitchen already has needs a reason and a manager.",
+            "reason": "Reason",
+            "pin": "Manager PIN",
+            "confirm": "Cancel delivery",
+            "keep": "Keep it",
+            "done": "Delivery canceled."
+        },
+        "check": {
+            "toFree": "{amount} more for free delivery",
+            "minimum": "{amount} more to reach the minimum order",
+            "free": "Free delivery"
+        },
+        "ticket": {
+            "banner": "DELIVERY",
+            "customer": "Customer",
+            "phone": "Phone",
+            "address": "Address",
+            "wanted": "Time",
+            "notes": "Notes"
+        },
+        "slip": {
+            "title": "DELIVERY SLIP",
+            "payment": "Payment",
+            "collect": "To collect",
+            "change": "Change to carry",
+            "paysWith": "Pays with",
+            "map": "Scan for the map",
+            "printed": "Slip printed"
+        },
+        "terms": {
+            "title": "Delivery",
+            "fee": "Delivery fee",
+            "freeOver": "Free from",
+            "minimum": "Minimum order",
+            "hint": "0 turns each one off. Deliveries already taken keep the terms they had.",
+            "saved": "Delivery terms saved."
+        }
     }
 }

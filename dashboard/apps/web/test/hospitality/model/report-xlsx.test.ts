@@ -47,15 +47,15 @@ describe("the report as a file", () => {
         expect(csv).toContain(`"'=HYPERLINK(""x"")",reports.none.category,3,19.99`);
         expect(csv).toContain("'+cold");
         expect(csv).toContain("reports.kpi.net,19.49");
-        // Twelve sections and the tips shared at close.
-        expect(csv.split("\r\n\r\n")).toHaveLength(13);
+        // Twelve sections, the channels and the tips shared at close.
+        expect(csv.split("\r\n\r\n")).toHaveLength(14);
     });
 
     it("gives Excel one sheet per section, amounts as numbers and names as text", async () => {
         const bytes = await sheetsToXlsx(reportSheets(report, t), XLSX);
         const book = XLSX.read(bytes, { type: "array" });
-        expect(book.SheetNames).toHaveLength(13);
-        expect(new Set(book.SheetNames).size).toBe(13);
+        expect(book.SheetNames).toHaveLength(14);
+        expect(new Set(book.SheetNames).size).toBe(14);
         const products = book.Sheets[book.SheetNames[3]!]!;
         expect(products.A2).toMatchObject({ t: "s", v: "=HYPERLINK(\"x\")" });
         expect(products.A2.f).toBeUndefined();

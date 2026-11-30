@@ -16,6 +16,7 @@ import type { TicketDocumentInput } from "./print-contract";
 import { discountOf, lineGross, lineOff, lineSurcharge, lineTotal, orderTotals } from "./pricing";
 import { methodKey } from "./till-schemas";
 import { tipFor } from "./tenders";
+import { changeToCarry, toCollect, type DeliveryPayment } from "./delivery";
 
 export interface VenueHeader {
     readonly name: string;
@@ -64,6 +65,21 @@ export interface PrintOrder {
     /** What the guests said they cannot eat, already named in the ticket's language. */
     readonly allergies?: readonly string[];
     readonly payments: ReadonlyArray<{ readonly method: string; readonly amount: number; readonly rounding: number; readonly tip: number; readonly tendered: number | null }>;
+    /** Set on a delivery: who it goes to, where and when. */
+    readonly delivery?: PrintDelivery | null;
+}
+
+export interface PrintDelivery {
+    readonly name: string;
+    readonly phone: string;
+    /** One line, as `addressLine` writes it. */
+    readonly address: string;
+    readonly notes: string;
+    /** When it is wanted, already written ("As soon as possible", "21:30"). */
+    readonly wanted: string;
+    readonly mapUrl: string | null;
+    readonly payment: DeliveryPayment;
+    readonly changeFor: number;
 }
 
 export interface TicketWords {
@@ -99,6 +115,37 @@ export interface TicketWords {
     readonly pickup?: string;
     /** "TAKEAWAY", printed over the number on a station order. */
     readonly takeaway?: string;
+    /** "DELIVERY", over the customer's name on a station order; the delivery's labels below. */
+    readonly delivery?: string;
+    readonly customer?: string;
+    readonly phone?: string;
+    readonly address?: string;
+    readonly wanted?: string;
+    readonly deliveryNote?: string;
+}
+
+/** The words of the driver's slip. */
+export interface SlipWords extends TicketWords {
+    readonly slipTitle: string;
+    /** How the customer pays, by the delivery's payment. */
+    readonly payment: (payment: DeliveryPayment) => string;
+    readonly paymentLabel: string;
+    readonly toCollect: string;
+    readonly changeToCarry: string;
+    readonly paysWith: string;
+    readonly mapScan: string;
+}
+
+/** Who, where and when, under the place on a delivery's papers. */
+function deliveryMeta(order: PrintOrder, words: TicketWords): Array<{ label: string; value: string }> {
+    const d = order.delivery;
+    if (!d) return [];
+    return [
+        ...(d.phone && words.phone ? [{ label: words.phone, value: d.phone }] : []),
+        ...(d.address && words.address ? [{ label: words.address, value: d.address.slice(0, 500) }] : []),
+        ...(d.wanted && words.wanted ? [{ label: words.wanted, value: d.wanted }] : []),
+        ...(d.notes && words.deliveryNote ? [{ label: words.deliveryNote, value: d.notes.slice(0, 300) }] : [])
+    ];
 }
 
 /** The number a takeaway is called by, large on its own line (empty at a table). */
@@ -173,7 +220,8 @@ function totalsOf(order: PrintOrder, words: TicketWords, locale: string) {
 
 function placeMeta(order: PrintOrder, words: TicketWords) {
     return [
-        ...(order.place ? [{ label: order.pickupNo && words.pickup ? words.pickup : words.table, value: order.place }] : []),
+        ...(order.place ? [{ label: order.delivery && words.customer ? words.customer : order.pickupNo && words.pickup ? words.pickup : words.table, value: order.place }] : []),
+        ...deliveryMeta(order, words),
         ...(order.covers > 0 ? [{ label: words.covers, value: String(order.covers) }] : []),
         ...(order.waiterName ? [{ label: words.waiter, value: order.waiterName }] : [])
     ];
@@ -261,6 +309,49 @@ export function receiptTicket(input: OrderTicketInput & { readonly kickDrawer: b
     };
 }
 
+/**
+ * The driver's slip: where to go, who to ask for, the phone, what the
+ * customer owes and how they pay, and the change to carry for cash. The QR
+ * opens the address on the map.
+ */
+export function deliverySlip(input: Omit<OrderTicketInput, "words"> & { readonly words: SlipWords }): TicketDocumentInput {
+    const { venue, order, words, locale } = input;
+    const d = order.delivery;
+    const { totals, printed } = totalsOf(order, words, locale);
+    const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
+    const due = Math.max(0, totals.total - paid);
+    const collect = d ? toCollect(d.payment, due) : due;
+    const change = d?.payment === "cash" ? changeToCarry(collect, d.changeFor) : 0;
+    return {
+        version: 1,
+        kind: "bill",
+        currency: venue.currency,
+        locale,
+        header: [
+            ...header(venue, words.slipTitle),
+            ...(words.delivery ? [{ text: words.delivery, bold: true, align: "center" as const }] : []),
+            { text: (order.place || "-").slice(0, 500), bold: true, large: true, align: "center" as const }
+        ],
+        meta: [
+            ...(order.ticketNo ? [{ label: words.ticket, value: order.ticketNo }] : []),
+            { label: words.date, value: when(locale, input.at) },
+            ...deliveryMeta(order, words),
+            ...(order.waiterName ? [{ label: words.waiter, value: order.waiterName }] : [])
+        ],
+        lines: pricedLines(billed(order), words),
+        totals: printed,
+        rows: [
+            ...(d ? [{ label: `${words.paymentLabel}: ${words.payment(d.payment)}` }] : []),
+            ...(paid > 0 ? [{ label: words.paidSoFar, amount: -paid }] : []),
+            { label: words.toCollect, amount: collect, bold: true },
+            ...(d?.payment === "cash" && d.changeFor > 0 ? [{ label: words.paysWith, amount: d.changeFor }] : []),
+            ...(change > 0 ? [{ label: words.changeToCarry, amount: change, bold: true }] : [])
+        ],
+        footer: [...(d?.mapUrl ? [{ text: words.mapScan, align: "center" as const }] : []), ...(footer(venue) ?? [])],
+        ...(d?.mapUrl ? { qr: d.mapUrl.slice(0, 1000) } : {})
+    };
+}
+
 export interface KitchenTicketInput {
     readonly stationName: string;
     readonly order: PrintOrder;
@@ -287,7 +378,10 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
         header: [
             { text: input.stationName, bold: true, align: "center" },
             ...(order.pickupNo && words.takeaway ? [{ text: words.takeaway, bold: true, align: "center" as const }] : []),
+            ...(order.delivery && words.delivery ? [{ text: words.delivery, bold: true, large: true, align: "center" as const }] : []),
             { text: order.place || "-", bold: true, large: true, align: "center" },
+            // The kitchen packs for the road and cooks for the time asked.
+            ...(order.delivery ? [{ text: order.delivery.address.slice(0, 500), align: "center" as const }, ...(order.delivery.wanted ? [{ text: order.delivery.wanted, bold: true, large: true, align: "center" as const }] : [])] : []),
             ...(order.allergies?.length && words.allergy ? [{ text: words.allergy(order.allergies.join(", ")).slice(0, 500), bold: true, large: true, align: "center" as const }] : [])
         ],
         meta: [
@@ -372,6 +466,11 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         ...(report.orders ? [{ label: say("till.averageCheck"), amount: report.averageCheck }] : []),
         ...(report.covers ? [{ label: say("till.averageCover"), amount: report.averageCover }] : []),
         ...report.byMethod.map((m) => ({ label: method(m.method), amount: m.amount })),
+        ...((report.channels?.length ?? 0) > 1 || report.channels?.some((c) => c.channel === "delivery")
+            ? report.channels!.map((c) => ({ label: say(`till.channels.${c.channel}`, { count: c.orders }), amount: c.sales }))
+            : []),
+        ...(report.deliveryFees ? [{ label: say("till.deliveryFees"), amount: report.deliveryFees }] : []),
+        ...(report.drivers ?? []).map((d) => ({ label: say("till.driverCash", { name: d.name, count: d.deliveries }), amount: d.cash, bold: true })),
         ...report.settled.map((s) => ({ label: say("till.settled", { method: method(s.method) }), amount: s.amount })),
         ...report.refunds.map((r) => ({ label: say("till.refunds", { method: method(r.method) }), amount: -r.amount })),
         ...(report.refunded ? [{ label: say("till.net"), amount: report.net, bold: true }] : []),

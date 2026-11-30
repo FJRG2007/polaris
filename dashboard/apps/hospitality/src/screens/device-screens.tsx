@@ -17,6 +17,7 @@ import { ServiceScreen } from "./service-screen";
 import { KitchenScreen } from "./kitchen-screen";
 import { ExpoScreen } from "./expo-screen";
 import { CallingScreen } from "./calling-screen";
+import { DeliveryScreen } from "./delivery-screen";
 import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
 import { ClockTerminal } from "./clock-screen";
@@ -203,6 +204,8 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                         <ExpoScreen />
                     ) : work === "calling" ? (
                         <CallingScreen />
+                    ) : work === "delivery" ? (
+                        <DeliveryScreen manager={false} />
                     ) : work === "reservations" ? (
                         <ReservationsScreen />
                     ) : work === "display" ? (

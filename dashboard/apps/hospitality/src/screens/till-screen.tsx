@@ -298,6 +298,14 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             {report.byMethod.map((m) => (
                 <Row key={m.method} label={method(m.method)} value={money(m.amount)} />
             ))}
+            {/* Sales per channel only once there is more than one: a bar with tables alone sees nothing new. */}
+            {(report.channels?.length ?? 0) > 1 || report.channels?.some((c) => c.channel === "delivery")
+                ? report.channels!.map((c) => <Row key={`channel:${c.channel}`} label={t(`till.channels.${c.channel}`, { count: c.orders })} value={money(c.sales)} />)
+                : null}
+            {report.deliveryFees ? <Row label={t("till.deliveryFees")} value={money(report.deliveryFees)} /> : null}
+            {(report.drivers ?? []).map((d) => (
+                <Row key={`driver:${d.name}`} label={t("till.driverCash", { name: d.name, count: d.deliveries })} value={money(d.cash)} />
+            ))}
             {report.settled.map((s) => (
                 <Row key={`settled-${s.method}`} label={t("till.settled", { method: method(s.method) })} value={money(s.amount)} />
             ))}

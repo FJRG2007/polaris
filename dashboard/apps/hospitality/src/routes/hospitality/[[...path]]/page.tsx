@@ -1,6 +1,6 @@
 /**
  * Hospitality: `/hospitality` is service (the floor and its orders) and
- * `/hospitality/kitchen` the kitchen display, `/hospitality/pass` the pass (expo), `/hospitality/calling` the takeaway calling screen,
+ * `/hospitality/kitchen` the kitchen display, `/hospitality/pass` the pass (expo), `/hospitality/calling` the takeaway calling screen, `/hospitality/delivery` the delivery board,
  * `/hospitality/reservations` the host stand (bookings and waitlist), `/hospitality/display` the screen the
  * customer faces at the till, `/hospitality/till` the till and
  * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices, `/hospitality/reports` the
@@ -17,6 +17,7 @@ import { ServiceScreen } from "../../../screens/service-screen";
 import { KitchenScreen } from "../../../screens/kitchen-screen";
 import { ExpoScreen } from "../../../screens/expo-screen";
 import { CallingScreen } from "../../../screens/calling-screen";
+import { DeliveryScreen } from "../../../screens/delivery-screen";
 import { ReservationsScreen } from "../../../screens/reservations-screen";
 import { CustomerDisplay } from "../../../screens/customer-display";
 import { TillScreen } from "../../../screens/till-screen";
@@ -32,6 +33,8 @@ const TABS = [
     { path: "kitchen", key: "tabs.kitchen", hint: "hint.kitchen" },
     { path: "pass", key: "tabs.pass", hint: "hint.pass" },
     { path: "calling", key: "tabs.calling", hint: "hint.calling" },
+    // Its own daily screen: the dispatcher works the board all service long (docs/app-boundaries.md).
+    { path: "delivery", key: "tabs.delivery", hint: "hint.delivery" },
     { path: "reservations", key: "tabs.reservations", hint: "hint.reservations" },
     { path: "display", key: "tabs.display", hint: "hint.display" },
     { path: "till", key: "tabs.till", hint: "hint.till" },
@@ -71,6 +74,8 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
                 <ExpoScreen />
             ) : tab === "calling" ? (
                 <CallingScreen />
+            ) : tab === "delivery" ? (
+                <DeliveryScreen manager={manager} />
             ) : tab === "reservations" ? (
                 <ReservationsScreen />
             ) : tab === "display" ? (

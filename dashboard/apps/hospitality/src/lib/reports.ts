@@ -67,12 +67,15 @@ function orderGroups(venueId: string, range: ReportRange): Prisma.Sql {
                    WHEN GROUPING(s.waiter) = 0 THEN 'waiter'
                    WHEN GROUPING(s."tableId", s."tableName") = 0 THEN 'table'
                    WHEN GROUPING(s."areaId", s."areaName") = 0 THEN 'area'
+                   WHEN GROUPING(s.channel) = 0 THEN 'channel'
                    ELSE 'total'
                END AS dim,
-               s.hour, s.day, s.waiter, s."tableId", s."tableName", s."areaId", s."areaName",
+               s.hour, s.day, s.waiter, s."tableId", s."tableName", s."areaId", s."areaName", s.channel,
                COUNT(*)::int AS orders, COALESCE(SUM(s.total), 0)::bigint AS sales, COALESCE(SUM(s.covers), 0)::bigint AS covers
         FROM (
             SELECT o.total, o.covers, o."waiterName" AS waiter, o."tableId", t.name AS "tableName", o."areaId", a.name AS "areaName",
+                   -- As model/availability channelOf: a delivery says so, a table's check is dine-in, any other takeaway.
+                   CASE WHEN o.channel = 'delivery' THEN 'delivery' WHEN o."tableId" IS NULL THEN 'takeaway' ELSE 'dineIn' END AS channel,
                    EXTRACT(HOUR FROM ${local})::int AS hour,
                    -- The business day: until the venue's day ends, a sale is the night before's.
                    to_char(${local} - make_interval(mins => ${range.dayEndsAt}::int), 'YYYY-MM-DD') AS day
@@ -81,7 +84,7 @@ function orderGroups(venueId: string, range: ReportRange): Prisma.Sql {
             LEFT JOIN "HospitalityArea" a ON a.id = o."areaId"
             WHERE ${closed(venueId, ["paid"], range.start, range.end)}
         ) s
-        GROUP BY GROUPING SETS ((), (s.hour), (s.day), (s.waiter), (s."tableId", s."tableName"), (s."areaId", s."areaName"))`;
+        GROUP BY GROUPING SETS ((), (s.hour), (s.day), (s.waiter), (s."tableId", s."tableName"), (s."areaId", s."areaName"), (s.channel))`;
 }
 
 /** The lines of the checks closed in the range, each with its gross (unit plus modifiers, times quantity). */
@@ -292,6 +295,7 @@ export function readRows(raw: {
             : dim === "waiter" ? text(row.waiter)
             : dim === "table" ? (row.tableId ? String(row.tableId) : null)
             : dim === "area" ? (row.areaId ? String(row.areaId) : null)
+            : dim === "channel" ? text(row.channel) || null
             : null;
         const name = dim === "waiter" ? text(row.waiter) : dim === "table" ? text(row.tableName) || null : dim === "area" ? text(row.areaName) || null : null;
         return { dim, key, name, orders: num(row.orders), sales: num(row.sales), covers: num(row.covers) };

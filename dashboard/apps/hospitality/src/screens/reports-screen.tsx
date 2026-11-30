@@ -18,6 +18,7 @@
  * line per venue beside the totals and a venue column in the export.
  */
 
+import { CHANNELS, type Channel } from "../model/availability";
 import { TOUCH } from "./touch";
 import { LoadFailed, NoVenue } from "./states";
 import { InvoiceBookPanel } from "./invoice-book";
@@ -136,6 +137,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     }, [load, partial]);
 
     const money = useCallback((cents: number) => format.money(cents, report?.venue.currency ?? "EUR"), [format, report?.venue.currency]);
+    const channelName = (key: string | null) => (CHANNELS.includes(key as Channel) ? t(`reports.channels.${key as Channel}`) : key ?? "");
     const badRange = query.preset === "custom" && Boolean(draft.from && draft.to && draft.from > draft.to);
 
     const pickVenue = (value: string) => {
@@ -329,6 +331,9 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                             <Table title={t("reports.sections.tables")} waiting={waiting}
                                 head={[t("reports.cols.name"), t("reports.kpi.covers"), t("reports.kpi.sales")]}
                                 rows={(report?.tables ?? []).map((x) => [withVenue(x.name || t("reports.none.table"), x.venue), format.number(x.covers), money(x.sales)])} />
+                            <Table title={t("reports.sections.channels")} waiting={waiting}
+                                head={[t("reports.cols.name"), t("reports.kpi.checks"), t("reports.kpi.sales")]}
+                                rows={(report?.channels ?? []).map((x) => [channelName(x.key), format.number(x.orders), money(x.sales)])} />
                             <Table title={t("reports.sections.areas")} waiting={waiting}
                                 head={[t("reports.cols.name"), t("reports.kpi.covers"), t("reports.kpi.sales")]}
                                 rows={(report?.areas ?? []).map((x) => [withVenue(x.name || t("reports.none.area"), x.venue), format.number(x.covers), money(x.sales)])} />

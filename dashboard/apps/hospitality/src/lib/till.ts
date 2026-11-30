@@ -25,6 +25,8 @@ import * as events from "./events";
 import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
+import { briefsOf, kitchenMoves, type DeliveryBrief } from "./delivery";
+import { channelOf } from "../model/availability";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
@@ -41,6 +43,8 @@ export interface KitchenTicket {
     readonly waiterName: string;
     /** What the guests said they cannot eat (allergen keys). */
     readonly allergies: Allergen[];
+    /** A delivery: where it goes and when it is wanted (null: as soon as possible). Absent for any other order. */
+    readonly delivery?: { readonly address: string; readonly wantedAt: string | null } | null;
     readonly lines: ReadonlyArray<{
         id: string;
         name: string;
@@ -68,15 +72,17 @@ export async function readKitchen(venueId: string, station: string | null): Prom
             order: { venueId, status: { in: ["open", "billed"] } }
         },
         orderBy: { sentAt: "asc" },
-        include: { order: { select: { id: true, tableId: true, label: true, waiterName: true, allergies: true } } },
+        include: { order: { select: { id: true, tableId: true, label: true, waiterName: true, allergies: true, channel: true } } },
         take: 500
     });
+    const deliveryIds = [...new Set(lines.flatMap((l) => (l.order.channel === "delivery" ? [l.orderId] : [])))];
     const tableIds = [...new Set(lines.flatMap((l) => (l.order.tableId ? [l.order.tableId] : [])))];
     // A dish is checked against the guests' allergies only on checks that have any.
     const productIds = [...new Set(lines.flatMap((l) => (l.productId && l.order.allergies.length > 0 ? [l.productId] : [])))];
-    const [tables, products] = await Promise.all([
+    const [tables, products, deliveries] = await Promise.all([
         prisma.hospitalityTable.findMany({ where: { id: { in: tableIds } }, select: { id: true, name: true } }),
-        productIds.length > 0 ? prisma.hospitalityProduct.findMany({ where: { id: { in: productIds } }, select: { id: true, allergens: true } }) : []
+        productIds.length > 0 ? prisma.hospitalityProduct.findMany({ where: { id: { in: productIds } }, select: { id: true, allergens: true } }) : [],
+        deliveryIds.length > 0 ? briefsOf(deliveryIds) : new Map<string, DeliveryBrief>()
     ]);
     const tableName = new Map(tables.map((x) => [x.id, x.name]));
     const contains = new Map(products.map((p) => [p.id, p.allergens]));
@@ -87,6 +93,7 @@ export async function readKitchen(venueId: string, station: string | null): Prom
             table: (line.order.tableId && tableName.get(line.order.tableId)) || line.order.label,
             waiterName: line.order.waiterName,
             allergies: allergenList(line.order.allergies),
+            delivery: deliveries.has(line.orderId) ? { address: deliveries.get(line.orderId)!.address, wantedAt: deliveries.get(line.orderId)!.wantedAt } : null,
             lines: []
         };
         const modifiers = Array.isArray(line.modifiers)
@@ -159,7 +166,11 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
         });
         if (done.count > 0 && venueId) {
             await audit(tx, actor, { venueId, orderId: lines[0]?.orderId ?? null, kind: "kitchen.mark", payload: { lineIds, ready } });
-            return { called: await callWhenReady(tx, [...new Set(lines.map((l) => l.orderId))], actor, venueId), moving };
+            const orderIds = [...new Set(lines.map((l) => l.orderId))];
+            const called = await callWhenReady(tx, orderIds, actor, venueId);
+            // A delivery whose last dish is ready is ready for its driver (and back in the kitchen on a recall).
+            const delivered = await kitchenMoves(tx, orderIds, actor, venueId);
+            return { called: called || delivered, moving };
         }
         return { called: false, moving: [] };
     });
@@ -218,7 +229,7 @@ export async function openShift(venueId: string) {
  * its total stored and its simplified invoice number given. Change is the
  * device's to show: it is `tendered - amount` of a cash payment.
  */
-export async function pay(input: PayInput, actor: Actor): Promise<{ closed: boolean; ticketNo: string | null; due: number; }> {
+export async function pay(input: PayInput, actor: Actor, extra: { readonly driverId?: string | null } = {}): Promise<{ closed: boolean; ticketNo: string | null; due: number; }> {
     const head = await prisma.hospitalityOrder.findUnique({ where: { id: input.orderId }, select: { venueId: true, status: true, ticketNo: true } });
     if (!head) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, head.venueId);
@@ -283,7 +294,9 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
                 lineIds: p.lineIds,
                 accountId: p.method === "account" ? p.accountId : null,
                 byId: actor.device ? null : actor.id,
-                byName: actor.name
+                byName: actor.name,
+                // Collected at a delivery's door: the driver owes it to the drawer.
+                driverId: extra.driverId ?? null
             }))
         });
         for (const p of rounded) {
@@ -293,7 +306,7 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
                 shiftId: shift.id,
                 subjectId: p.id,
                 kind: "payment.add",
-                payload: { method: p.method, amount: p.amount, rounding: p.rounding, tip: p.tip, tendered: p.tendered, lineIds: p.lineIds, accountId: p.accountId }
+                payload: { method: p.method, amount: p.amount, rounding: p.rounding, tip: p.tip, tendered: p.tendered, lineIds: p.lineIds, accountId: p.accountId, driverId: extra.driverId ?? null }
             });
         }
         let ticketNo: string | null = null;
@@ -327,6 +340,22 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
     );
     const paid = now.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
     return { closed: now.status === "paid", ticketNo: now.ticketNo, due: now.status === "paid" ? 0 : Math.max(0, totals.total - paid) };
+}
+
+/**
+ * A delivery paid at the customer's door, as its driver collected it: what
+ * is owed, by cash (rounded as the venue rounds cash, the note the customer
+ * paid with as what was handed over) or by card, with the driver on the
+ * payment so the Z counts what each driver owes the drawer. The payment's id
+ * is the device's, so a replayed "delivered" pays nothing twice.
+ */
+export async function collectAtDoor(input: { orderId: string; paymentId: string; method: "cash" | "card"; due: number; changeFor: number; driverId: string | null }, actor: Actor): Promise<void> {
+    const order = await prisma.hospitalityOrder.findUnique({ where: { id: input.orderId }, select: { venueId: true } });
+    if (!order) throw new HospitalityRefusal("orders.gone");
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { cashRoundingCents: true } });
+    const amount = input.method === "cash" ? cashSettlement(input.due, venue?.cashRoundingCents ?? 0).amount : input.due;
+    const tendered = input.method === "cash" && input.changeFor > amount ? input.changeFor : 0;
+    await pay({ orderId: input.orderId, payments: [{ id: input.paymentId, method: input.method, amount, tip: 0, tendered, lineIds: [], accountId: null }] }, actor, { driverId: input.driverId });
 }
 
 /** The bill asked for: the table shows it, nothing else changes. */
@@ -440,7 +469,7 @@ export async function poolMembers(shift: { venueId: string; openedAt: Date; clos
 async function reportOf(shift: { id: string; float: number; venueId: string; openedAt?: Date; closedAt?: Date | null }): Promise<ShiftReport> {
     const [orders, payments, moves, settlements, refunds, offlineRefused, tenders, rule] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } }, take: 10_000 }),
-        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, tendered: true, byName: true, order: { select: { waiterName: true } } } }),
+        prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, tendered: true, byName: true, driverId: true, order: { select: { waiterName: true } } } }),
         prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } }),
         prisma.hospitalityAccountSettlement.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true } }),
         prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, confirmation: true } }),
@@ -450,11 +479,23 @@ async function reportOf(shift: { id: string; float: number; venueId: string; ope
     ]);
     const named = [...orders.map((o) => o.waiterName ?? ""), ...payments.map((p) => p.order?.waiterName || p.byName)];
     const pool = rule.mode === "none" ? undefined : { rule, members: await poolMembers({ venueId: shift.venueId, openedAt: shift.openedAt ?? new Date(0), closedAt: shift.closedAt }, named) };
+    // Deliveries: their fee lines (to sum the fees) and the drivers who collected at the door, by name.
+    const driverIds = [...new Set(payments.flatMap((p) => (p.driverId ? [p.driverId] : [])))];
+    const deliveryIds = orders.filter((o) => o.channel === "delivery").map((o) => o.id);
+    const [drivers, deliveries] = await Promise.all([
+        driverIds.length ? prisma.hospitalityStaff.findMany({ where: { id: { in: driverIds } }, select: { id: true, name: true } }) : [],
+        deliveryIds.length ? prisma.hospitalityDelivery.findMany({ where: { orderId: { in: deliveryIds } }, select: { orderId: true, feeLineId: true } }) : []
+    ]);
+    const driverName = new Map(drivers.map((d) => [d.id, d.name]));
+    const feeLine = new Map(deliveries.map((d) => [d.orderId, d.feeLineId]));
     return shiftReport({
         pool,
         float: shift.float,
         drawer: tenderRules(tenders).drawer,
-        payments: payments.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, tendered: p.tendered, staff: p.order?.waiterName || p.byName })),
+        payments: payments.map((p) => ({
+            method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, tendered: p.tendered, staff: p.order?.waiterName || p.byName,
+            ...(p.driverId ? { driver: driverName.get(p.driverId) ?? "" } : {})
+        })),
         moves,
         settlements,
         refunds,
@@ -471,6 +512,8 @@ async function reportOf(shift: { id: string; float: number; venueId: string; ope
                 promotions: totals.promotions,
                 service: totals.service,
                 taxes: totals.taxes,
+                channel: channelOf(o),
+                deliveryFee: lines.filter((l) => l.id === feeLine.get(o.id) && l.status !== "void").reduce((sum, l) => sum + lineTotal(l), 0),
                 lines: lines.filter((l) => l.status !== "void").map((l) => ({ name: l.name, quantity: l.quantity, total: lineTotal(l), taxRateBp: l.taxRateBp }))
             };
         })

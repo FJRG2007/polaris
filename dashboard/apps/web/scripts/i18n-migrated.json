@@ -2655,6 +2655,21 @@
         "hospitality/src/screens/invoice-book.tsx",
         "hospitality/src/screens/invoice-words.ts",
         "hospitality/src/screens/paid-checks.tsx",
-        "hospitality/src/screens/receipt-page.tsx"
+        "hospitality/src/screens/receipt-page.tsx",
+        "hospitality/src/actions/delivery.ts",
+        "hospitality/src/lib/delivery.ts",
+        "hospitality/src/model/delivery.ts",
+        "hospitality/src/model/delivery-schemas.ts",
+        "hospitality/src/screens/delivery-dialog.tsx",
+        "hospitality/src/screens/delivery-parts.tsx",
+        "hospitality/src/screens/delivery-screen.tsx",
+        "hospitality/src/screens/delivery-settings.tsx",
+        "hospitality/src/lib/orders.ts",
+        "hospitality/src/lib/printing.ts",
+        "hospitality/src/lib/pricing.ts",
+        "hospitality/src/model/availability.ts",
+        "hospitality/src/screens/kitchen-screen.tsx",
+        "hospitality/src/screens/pricing-panel.tsx",
+        "hospitality/src/screens/print-notice.tsx"
     ]
 }

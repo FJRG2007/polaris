@@ -64,11 +64,12 @@ const GRANTS: Readonly<Record<DeviceRole, readonly DeviceCapability[]>> = {
 };
 
 /** The screens a device opens, in the order its switch shows them. */
-export type DeviceWork = "service" | "kitchen" | "pass" | "calling" | "reservations" | "display" | "clock";
+export type DeviceWork = "service" | "kitchen" | "pass" | "calling" | "delivery" | "reservations" | "display" | "clock";
 
 const WORKS: Readonly<Record<DeviceRole, readonly DeviceWork[]>> = {
     handheld: ["service", "clock"],
-    pos: ["service", "pass", "calling", "reservations", "clock"],
+    // The front desk dispatches deliveries: the board is its work too.
+    pos: ["service", "pass", "calling", "delivery", "reservations", "clock"],
     kds: ["kitchen", "pass", "calling", "clock"],
     customer: ["display", "calling"]
 };
