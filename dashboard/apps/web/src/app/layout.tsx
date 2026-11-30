@@ -14,6 +14,8 @@ import { resolveSession } from "@/lib/session";
 import { CHUNK_RECOVERY_SCRIPT } from "@/lib/stale-build";
 import { buildStamp } from "@/lib/build-stamp";
 import { INPUT_MODALITY_SCRIPT } from "@/lib/input-modality";
+import { headers } from "next/headers";
+import { NONCE_HEADER, ZOD_JITLESS_SCRIPT } from "@/lib/integrity/csp";
 import { getClient, getLocale, getTranslations } from "@/lib/i18n/request";
 import { pickMessages } from "@/lib/i18n/translate";
 import { seasonPreviewFor } from "@/lib/seasonal-preview";
@@ -98,6 +100,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     ]);
 
     const build = buildStamp();
+    // This response's script nonce (middleware, lib/integrity/csp): an inline
+    // script without it is one the page's policy reports, and would refuse.
+    const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
 
     return (
         <html
@@ -113,9 +118,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <head>
                 {/* First in the document, so it is listening before any chunk can
                     fail - see recoverMissingChunks. */}
-                <script dangerouslySetInnerHTML={{ __html: CHUNK_RECOVERY_SCRIPT }} />
+                <script nonce={nonce} dangerouslySetInnerHTML={{ __html: CHUNK_RECOVERY_SCRIPT }} />
                 {/* A tap from a key, so a focus ring follows only the keyboard - see input-modality.ts. */}
-                <script dangerouslySetInnerHTML={{ __html: INPUT_MODALITY_SCRIPT }} />
+                <script nonce={nonce} dangerouslySetInnerHTML={{ __html: INPUT_MODALITY_SCRIPT }} />
+                <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ZOD_JITLESS_SCRIPT }} />
                 {/* The build that served this document, which the code check in the
                     desktop app and the extension judges the page against - a tab
                     left open across an update is that build, not the server's new

@@ -76,7 +76,9 @@ export function frameDocument(
     body: string,
     showRemote: boolean,
     paper: MessagePaper,
-    origin: string
+    origin: string,
+    /** The page's script nonce (lib/integrity/page-nonce): the frame inherits its policy. */
+    nonce?: string
 ): string {
     // Only this origin, and only when the mailbox draws pictures at all. Not
     // `https:` - that would let a message fetch straight from its sender and
@@ -126,7 +128,7 @@ export function frameDocument(
   a{color:${linkColor};}
   ${adapt}
 </style>
-<script>
+<script${nonce && /^[A-Za-z0-9+/=]+$/.test(nonce) ? ` nonce="${nonce}"` : ""}>
   // The one thing the frame is allowed to do: say how tall it is, so the page
   // can size it. It cannot reach the page - the sandbox withheld same-origin -
   // and the page treats what arrives as a number and nothing else.

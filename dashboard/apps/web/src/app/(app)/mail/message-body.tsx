@@ -29,6 +29,7 @@
  * load, once, when its reader decided.
  */
 
+import { pageNonce } from "@/lib/integrity/page-nonce";
 import { cn } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { ShieldCheck } from "lucide-react";
@@ -389,7 +390,7 @@ export function SandboxedHtml({
             // granted only so the frame can report its own height; with an
             // opaque origin they reach nothing of this page's.
             sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-            srcDoc={frameDocument(body, showRemote, paper, origin)}
+            srcDoc={frameDocument(body, showRemote, paper, origin, pageNonce())}
             className={cn(
                 "w-full border-0",
                 // A message on its own page gets a card to sit on, so it reads as

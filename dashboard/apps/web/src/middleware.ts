@@ -10,7 +10,7 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server";
-import { cspNonce, strictCsp } from "@/lib/integrity/csp";
+import * as csp from "@/lib/integrity/csp";
 
 const PATH_HEADER = "x-polaris-path";
 
@@ -18,11 +18,13 @@ export function middleware(request: NextRequest) {
     const headers = new Headers(request.headers);
     headers.set(PATH_HEADER, request.nextUrl.pathname);
     // The strict script policy, report-only (lib/integrity/csp). On the request
-    // too, which is where Next.js reads the nonce it puts on its own scripts.
-    const policy = strictCsp(cspNonce());
-    headers.set("content-security-policy-report-only", policy);
+    // too, which is where Next.js reads the nonce it puts on its own scripts, and
+    // as `x-nonce` for the root layout's own inline scripts.
+    const nonce = csp.cspNonce();
+    headers.set("content-security-policy-report-only", csp.strictCsp(nonce));
+    headers.set(csp.NONCE_HEADER, nonce);
     const response = NextResponse.next({ request: { headers } });
-    response.headers.set("Content-Security-Policy-Report-Only", policy);
+    for (const [name, value] of csp.pagePolicyHeaders(nonce, request.nextUrl.origin)) response.headers.set(name, value);
     return response;
 }
 
