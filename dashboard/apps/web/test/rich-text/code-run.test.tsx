@@ -8,7 +8,7 @@
  * run on the page; a message counts only when it came from that frame; and a
  * run that does not finish is ended by removing the frame.
  *
- * jsdom runs no Worker and loads no srcdoc, so the frame's side of the
+ * jsdom runs no Worker and loads no frame, so the frame's side of the
  * conversation is played here by dispatching the messages it would post.
  */
 
@@ -107,7 +107,9 @@ describe("a run", () => {
     it("hands the code to a sandboxed frame and prints what comes back", async () => {
         const { frame, posted, say } = mount("console.log('hi')", "js");
         expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
-        expect(frame.getAttribute("srcdoc")).toContain("Content-Security-Policy");
+        // Its own address, so the page's script policy does not cover it (lib/code-run).
+        expect(frame.getAttribute("srcdoc")).toBeNull();
+        expect(frame.getAttribute("src")).toBe(`/api/code-run/frame?kind=javascript&parent=${encodeURIComponent(window.location.origin)}`);
 
         await say({ type: "ready" });
         expect(posted).toHaveBeenCalledWith({ type: "run", code: "console.log('hi')" }, "*");
@@ -165,8 +167,24 @@ describe("a page", () => {
         fireEvent.click(screen.getByRole("button", { name: "Preview this page" }));
         const frame = document.querySelector("iframe") as HTMLIFrameElement;
         expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-popups allow-popups-to-escape-sandbox");
-        expect(frame.getAttribute("srcdoc")).toContain("data-polaris-links");
-        expect(frame.getAttribute("srcdoc")).toContain("<h1>Hi</h1>");
+        expect(frame.getAttribute("srcdoc")).toBeNull();
+        expect(frame.getAttribute("src")).toContain("/api/code-run/frame?kind=preview&");
+        const posted = vi.spyOn(frame.contentWindow!, "postMessage");
+        const ready = (source: unknown, origin: string) =>
+            act(() => {
+                window.dispatchEvent(new MessageEvent("message", { data: { type: "ready" }, source: source as Window, origin }));
+            });
+        ready(window, "null");
+        ready(frame.contentWindow, "https://evil.example");
+        expect(posted).not.toHaveBeenCalled();
+        ready(frame.contentWindow, "null");
+        expect(posted).toHaveBeenCalledTimes(1);
+        const [message, target] = posted.mock.calls[0]!;
+        expect(target).toBe("*");
+        expect((message as { type: string; html: string }).type).toBe("page");
+        expect((message as { html: string }).html).toContain("data-polaris-links");
+        expect((message as { html: string }).html).toContain("<h1>Hi</h1>");
+        expect((message as { html: string }).html).toContain("Content-Security-Policy");
         fireEvent.click(screen.getByRole("button", { name: "Close the preview" }));
         expect(document.querySelector("iframe")).toBeNull();
     });

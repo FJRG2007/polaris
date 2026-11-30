@@ -145,13 +145,16 @@ live server showed two causes, both fixed: the root layout's inline scripts had
 no nonce, and Zod's `Function("")` probe (now skipped with `jitless`). What
 stands between this and enforcing the script policy:
 
-- the code runner and the page preview (`lib/code-run.ts`) draw `srcdoc`
-  frames that run the reader's own code - `eval` on a Worker, a pasted page's
-  inline scripts - which no nonce can cover. They need a frame served with a
-  policy of its own (a `srcdoc` frame inherits the page's) before the page
-  policy can be enforced;
 - reports from the pages nobody opened in that week (office editors, calls,
   public pages).
+
+The code runner and the page preview (`lib/code-run.ts`) run the reader's own
+code - `eval` on a Worker, a pasted page's inline scripts - which no nonce can
+cover, so they no longer draw `srcdoc` frames (those inherit the page's policy).
+Their frames come from `/api/code-run/frame`, served with a policy of their own
+that includes `sandbox`, so it has an opaque origin however it is opened (framed
+by another site, or on its own in a tab); the runner's code and the previewed
+page arrive afterwards by `postMessage`, from the page that drew the frame only.
 
 Trusted Types waits longer: the office editors and the rich-text editor write
 markup through sinks of their own, and the reports name them.
@@ -255,7 +258,7 @@ operator configures nothing.
 ## Not done yet
 
 - Enforcing the strict script policy and Trusted Types (report-only today, see
-  above: the code runner's frames first).
+  above: the reports from the pages not yet seen first).
 - Verifying the Sigstore bundle in the clients (see Honest limits).
 - The server checking its image digest's cosign signature (see The server itself).
 - Mobile attestation (designed above).

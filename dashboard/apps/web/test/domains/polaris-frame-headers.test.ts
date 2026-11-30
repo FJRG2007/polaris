@@ -51,6 +51,11 @@ describe("Polaris's framing headers", () => {
         expect(await headersFor("/cal/embed/abc123")).toEqual({});
     });
 
+    it("leave the code runner's frame to its own sandboxing policy (app/api/code-run/frame)", async () => {
+        expect(await headersFor("/api/code-run/frame")).toEqual({});
+        expect((await headersFor("/api/code-run/other"))["X-Frame-Options"]).toBe("SAMEORIGIN");
+    });
+
     it("leave only a shared analytics link's embed frameable, not its page", async () => {
         expect(await headersFor("/sa/embed/abc123")).toEqual({});
         expect((await headersFor("/sa/abc123"))["X-Frame-Options"]).toBe("SAMEORIGIN");

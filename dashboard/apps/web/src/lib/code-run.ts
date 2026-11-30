@@ -210,17 +210,68 @@ export function runnerDocument(kind: "javascript" | "typescript" | "python", par
 </script></body></html>`;
 }
 
+const PREVIEW_POLICY =
+    "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src 'none'; form-action 'none'";
+
+/**
+ * Where the runner and the preview frames are served from (app/api/code-run/frame).
+ * A `srcdoc` frame inherits the policy of the page that draws it (HTML, "policy
+ * container"), so the page's script policy could not be enforced while code ran
+ * there: a frame loaded from a network address carries a policy of its own
+ * instead, and the page's covers none of it.
+ */
+export const CODE_RUN_FRAME_PATH = "/api/code-run/frame";
+
+export type FrameKind = "javascript" | "python" | "preview";
+
+/** The frame's address; `parentOrigin` is the page's own origin, the only one it answers. */
+export function codeRunFrameUrl(kind: FrameKind, parentOrigin: string): string {
+    return `${CODE_RUN_FRAME_PATH}?${new URLSearchParams({ kind, parent: parentOrigin })}`;
+}
+
+/**
+ * The frame's policy, sent as a header. `sandbox` gives the document an opaque
+ * origin however it is opened - framed without the attribute, by another site,
+ * or on its own in a tab - so code it runs never runs as Polaris. No
+ * `frame-ancestors`: a code block is also drawn inside Polar's embed in the
+ * browser extension, whose origin is the extension's, and a frame that holds
+ * nothing of Polaris has nothing to protect from being framed.
+ */
+export function framePolicy(kind: FrameKind): string {
+    const content = kind === "python" ? PYTHON_POLICY : kind === "preview" ? PREVIEW_POLICY : NO_NETWORK_POLICY;
+    const sandbox = kind === "preview" ? "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox" : "sandbox allow-scripts";
+    return `${content}; ${sandbox}`;
+}
+
+/**
+ * The preview frame's document before it has a page: it says it is ready, takes
+ * one page from the page that drew it and writes it over itself. Writing it
+ * erases this script's listener (HTML, `document.open`), so it takes no second.
+ */
+export function previewShellDocument(parentOrigin: string): string {
+    return `<!doctype html><html><head>${cspMeta(PREVIEW_POLICY)}</head><body><script>
+(function () {
+    var PARENT = ${scriptLiteral(parentOrigin)};
+    addEventListener("message", function (e) {
+        if (e.source !== parent || e.origin !== PARENT) return;
+        var d = e.data;
+        if (!d || d.type !== "page" || typeof d.html !== "string") return;
+        document.open();
+        document.write(d.html);
+        document.close();
+    });
+    parent.postMessage({ type: "ready" }, PARENT);
+})();
+</script></body></html>`;
+}
+
 /**
  * A page shown as a preview. Scripts and styles may come from the web, as a
  * page pasted from anywhere expects; it may not call out (`connect-src`), post
  * a form or open anything, and the sandbox gives it an opaque origin.
  */
 export function previewDocument(html: string): string {
-    return (
-        cspMeta(
-            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src 'none'; form-action 'none'"
-        ) + html
-    );
+    return cspMeta(PREVIEW_POLICY) + html;
 }
 
 /** TypeScript with its types taken out, which is all it needs to run as JavaScript. */

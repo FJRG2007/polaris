@@ -30,8 +30,10 @@ const coreSourceAliases = Object.fromEntries(
 );
 
 /** Every path except a published calendar's embed, a shared analytics link's
- *  embed and Polar's embed, in the matcher syntax Next uses for `headers()`. */
-const FRAMEABLE_EXCEPT_EMBEDS = "/:path((?!cal/embed/|sa/embed/|polar/embed$).*)";
+ *  embed, Polar's embed and the code runner's frame (which sends a sandboxing
+ *  policy of its own and is drawn wherever a code block is, Polar's embed in the
+ *  browser extension included), in the matcher syntax Next uses for `headers()`. */
+const FRAMEABLE_EXCEPT_EMBEDS = "/:path((?!cal/embed/|sa/embed/|polar/embed$|api/code-run/frame$).*)";
 
 /**
  * The browser extension's own origin, as `lib/polar/embed-bridge.ts` spells it

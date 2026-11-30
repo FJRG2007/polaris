@@ -8,13 +8,12 @@
  * Sent report-only for now. Next.js puts the nonce on its own scripts when it
  * finds one in the request's policy header (app-render reads
  * `content-security-policy-report-only` as well), and the root layout puts it on
- * its two inline scripts (`x-nonce`). What still stands between this and
- * enforcing it: a `srcdoc` frame inherits the policy of the page that draws it
- * (HTML, "policy container"), and the code runner and page preview
- * (`lib/code-run`) run code there that no nonce can cover - `eval` on a Worker,
- * inline scripts of the reader's own page. Those move to a frame served with a
- * policy of its own first. The reports (`/api/csp-report`, Management >
- * Security) say whether anything else does.
+ * its inline scripts (`x-nonce`). A `srcdoc` frame inherits the policy of the
+ * page that draws it (HTML, "policy container"), so the code runner and the page
+ * preview (`lib/code-run`), which run code no nonce can cover, are served from
+ * `/api/code-run/frame` with a policy of their own. What stands between this and
+ * enforcing it is what the reports (`/api/csp-report`, Management > Security)
+ * still name.
  *
  * Trusted Types (`require-trusted-types-for 'script'`) is report-only too: the
  * office editors and the rich-text editor write markup through sinks of their

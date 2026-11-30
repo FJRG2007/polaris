@@ -22,7 +22,7 @@ import {
     previewDocument,
     PYTHON_LOAD_TIMEOUT_MS,
     RUN_TIMEOUT_MS,
-    runnerDocument,
+    codeRunFrameUrl,
     stripTypes,
     type RunKind
 } from "@/lib/code-run";
@@ -37,12 +37,12 @@ interface Line {
 interface RunState {
     readonly phase: Phase;
     readonly lines: readonly Line[];
-    /** The frame's document while one is drawn; null removes the frame. */
-    readonly srcdoc: string | null;
+    /** A run's frame address, or the page a preview shows, while one is drawn; null removes the frame. */
+    readonly content: string | null;
     readonly id: number;
 }
 
-const IDLE: RunState = { phase: "idle", lines: [], srcdoc: null, id: 0 };
+const IDLE: RunState = { phase: "idle", lines: [], content: null, id: 0 };
 
 export interface CodeRun {
     readonly state: RunState;
@@ -69,7 +69,7 @@ export function useCodeRun(code: string, kind: RunKind | null): CodeRun {
         if (!current) return;
         clearTimeout(current.timer);
         session.current = null;
-        setState((s) => ({ ...s, phase, srcdoc: null, lines: line ? [...s.lines, line] : s.lines }));
+        setState((s) => ({ ...s, phase, content: null, lines: line ? [...s.lines, line] : s.lines }));
     }, []);
 
     const arm = useCallback(
@@ -132,7 +132,7 @@ export function useCodeRun(code: string, kind: RunKind | null): CodeRun {
         if (!kind || session.current) return;
         const id = ++counter.current;
         if (kind === "html") {
-            setState({ phase: "preview", lines: [], srcdoc: previewDocument(code), id });
+            setState({ phase: "preview", lines: [], content: previewDocument(code), id });
             return;
         }
         void (async () => {
@@ -141,7 +141,7 @@ export function useCodeRun(code: string, kind: RunKind | null): CodeRun {
                 try {
                     prepared = await stripTypes(code);
                 } catch (error) {
-                    setState({ phase: "failed", lines: [{ stream: "stderr", text: error instanceof Error ? error.message : String(error) }], srcdoc: null, id });
+                    setState({ phase: "failed", lines: [{ stream: "stderr", text: error instanceof Error ? error.message : String(error) }], content: null, id });
                     return;
                 }
             }
@@ -150,7 +150,7 @@ export function useCodeRun(code: string, kind: RunKind | null): CodeRun {
             setState({
                 phase: kind === "python" ? "loading" : "running",
                 lines: [],
-                srcdoc: runnerDocument(kind, window.location.origin),
+                content: codeRunFrameUrl(kind === "python" ? "python" : "javascript", window.location.origin),
                 id
             });
             arm(kind === "python" ? PYTHON_LOAD_TIMEOUT_MS : RUN_TIMEOUT_MS[kind]);
@@ -231,10 +231,25 @@ export function withOutsideLinks(srcdoc: string): string {
  * picked elements (Polar's chat), the picker goes into the page too, and what
  * is clicked there goes into the next message, as in the Code preview.
  */
-function PagePreview({ id, srcdoc }: { id: number; srcdoc: string }) {
+function PagePreview({ id, page }: { id: number; page: string }) {
     const t = useTranslations("components");
     const onPick = useContext(PreviewPickContext);
     const { frame, picking, setPicking } = usePreviewPicker(onPick);
+    const html = onPick ? injectPicker(withOutsideLinks(page)) : withOutsideLinks(page);
+
+    // The frame comes from its own address (lib/code-run) and asks for the page
+    // once it is listening; "*" is the only name its opaque origin has.
+    useEffect(() => {
+        const onMessage = (event: MessageEvent) => {
+            const target = frame.current?.contentWindow;
+            if (!target || event.source !== target || event.origin !== "null") return;
+            if ((event.data as { type?: unknown } | null)?.type !== "ready") return;
+            target.postMessage({ type: "page", html }, "*");
+        };
+        window.addEventListener("message", onMessage);
+        return () => window.removeEventListener("message", onMessage);
+    }, [frame, html]);
+
     return (
         <div className="border-t border-border">
             {onPick ? (
@@ -266,7 +281,7 @@ function PagePreview({ id, srcdoc }: { id: number; srcdoc: string }) {
                 // never shares this origin.
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                 referrerPolicy="no-referrer"
-                srcDoc={onPick ? injectPicker(withOutsideLinks(srcdoc)) : withOutsideLinks(srcdoc)}
+                src={codeRunFrameUrl("preview", window.location.origin)}
                 className="block h-80 w-full resize-y bg-white"
             />
         </div>
@@ -278,11 +293,11 @@ export function RunOutput({ run }: { run: CodeRun }) {
     const t = useTranslations("components");
     const { state } = run;
     if (state.phase === "idle") return null;
-    if (state.phase === "preview") return <PagePreview id={state.id} srcdoc={state.srcdoc ?? ""} />;
+    if (state.phase === "preview") return <PagePreview id={state.id} page={state.content ?? ""} />;
 
     return (
         <div className="border-t border-border">
-            {state.srcdoc ? (
+            {state.content ? (
                 <iframe
                     key={state.id}
                     ref={run.frame}
@@ -290,7 +305,7 @@ export function RunOutput({ run }: { run: CodeRun }) {
                     title={t("editor.runnerTitle")}
                     sandbox="allow-scripts"
                     referrerPolicy="no-referrer"
-                    srcDoc={state.srcdoc}
+                    src={state.content}
                 />
             ) : null}
             <div className="flex items-center justify-between gap-2 px-2.5 py-1">
