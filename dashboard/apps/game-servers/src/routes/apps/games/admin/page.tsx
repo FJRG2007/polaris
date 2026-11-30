@@ -14,7 +14,9 @@ import { PlayerAddressesCard } from "../../../../screens/admin/player-addresses-
 export const dynamic = "force-dynamic";
 
 export default async function GameServersAdminPage() {
-    const user = await host.session.requireUser();
+    // The app's own permission first, as every Game servers screen asks it;
+    // the settings for everybody on this Polaris are then an administrator's.
+    const user = await host.session.requirePermissionAny("games.read");
     if (!user.isAdmin) notFound();
     return (
         <div className="flex min-w-0 max-w-2xl flex-col gap-4">
