@@ -7,6 +7,7 @@
  * thing that carries a call here.
  */
 
+import type { MuteReason } from "./mute-cause";
 import type { CallLock } from "./call-e2ee-session";
 import type { MeetingView } from "@/lib/chat/meetings";
 import type { CallAudioReport } from "./call-diagnosis";
@@ -41,6 +42,9 @@ export interface PeerState {
     /** Kept as the plain question the tiles ask. True only when it is actually
      *  known to be off. */
     readonly muted: boolean;
+    /** What turned it off, and when, as their browser said - see `mute-cause`.
+     *  Null while it is on, or when an older browser says nothing. */
+    readonly muteReason?: MuteReason | null;
     readonly deafened: boolean;
     /** Whether they are writing this call to a file. */
     readonly recording: boolean;
