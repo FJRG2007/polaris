@@ -504,16 +504,21 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
  * Fires what is still pending ("marchar"): all of it, or one course. With
  * `hold`, later courses stay pending for "Fire next" (model/courses). Answers
  * the lines this call fired, so their station orders print once; a retry
- * finds nothing pending and fires (and prints) nothing.
+ * finds nothing pending and fires (and prints) nothing. With `only`, just those
+ * of its lines still pending (a guest's round accepted: the waiter's own lines
+ * not sent yet stay theirs to send).
  */
-export async function fireLines(orderId: string, course: number | null, actor: Actor, hold = false): Promise<string[]> {
+export async function fireLines(orderId: string, course: number | null, actor: Actor, hold = false, only?: readonly string[]): Promise<string[]> {
     const order = await liveOrder(orderId, actor);
     const sentAt = new Date();
     const fired = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor);
         // Read under the order's lock, so a second till firing at once finds them sent.
         const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId, status: { not: "void" } }, select: { id: true, course: true, status: true } });
-        const ids = lines.filter((l) => (course === null ? firesNow(l, lines, hold) : l.status === "pending" && l.course === course)).map((l) => l.id);
+        const picked = only ? new Set(only) : null;
+        const ids = lines
+            .filter((l) => (picked ? picked.has(l.id) && l.status === "pending" : course === null ? firesNow(l, lines, hold) : l.status === "pending" && l.course === course))
+            .map((l) => l.id);
         if (ids.length === 0) return ids;
         // A delivery below the venue's minimum order is not cooked yet: the check says what is missing.
         if (order.channel === "delivery") await checkMinimum(tx, orderId);

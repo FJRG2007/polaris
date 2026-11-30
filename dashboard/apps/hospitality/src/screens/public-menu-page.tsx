@@ -14,9 +14,9 @@ import { host } from "@polaris/app-host";
 import { parseAcceptLanguage } from "@polaris/core";
 import { hospitalityT } from "../lib/i18n";
 import { readPublicMenu } from "../lib/public-menu";
-import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
 import { pickLanguage } from "../model/menu-translations";
-import { PublicMenu, type PublicMenuWords } from "./public-menu";
+import { PublicMenu } from "./public-menu";
+import { menuWords } from "./self-order-words";
 
 /** Menu pages one address may open per minute: a table of guests behind the venue's Wi-Fi each open it. */
 const PER_MINUTE = 60;
@@ -32,21 +32,7 @@ export async function PublicMenuPage({ slug }: { slug: string }) {
     const menu = await readPublicMenu(slug);
     if (!menu) return <Gone title={t("guestMenu.goneTitle")} body={t("guestMenu.gone")} />;
     const wanted = parseAcceptLanguage((await headers()).get("accept-language")).map((range) => range.tag);
-    const words: PublicMenuWords = {
-        language: t("guestMenu.language"),
-        original: t("guestMenu.original"),
-        categories: t("guestMenu.categories"),
-        allergies: t("guestMenu.allergies"),
-        allergiesTitle: t("guestMenu.allergiesTitle"),
-        hidden: Array.from({ length: ALLERGEN_KEYS.length + 1 }, (_, count) => t("guestMenu.hidden", { count })),
-        showAll: t("guestMenu.showAll"),
-        soldOut: t("guestMenu.soldOut"),
-        allergens: t("guestMenu.allergens"),
-        empty: t("guestMenu.empty"),
-        emptyFiltered: t("guestMenu.emptyFiltered"),
-        allergenNote: t("guestMenu.allergenNote"),
-        allergenNames: Object.fromEntries(ALLERGEN_KEYS.map((a) => [a, t(`allergens.${a}`)])) as Record<Allergen, string>
-    };
+    const words = menuWords(t);
     return (
         <main className="flex min-h-dvh justify-center bg-muted/40 px-4 py-6">
             {/* The link is the menu's only key: no picture or link followed from here sends it on. */}
@@ -58,7 +44,7 @@ export async function PublicMenuPage({ slug }: { slug: string }) {
     );
 }
 
-function Gone({ title, body }: { title: string; body: string }) {
+export function Gone({ title, body }: { title: string; body: string }) {
     return (
         <main className="flex min-h-dvh items-center justify-center bg-background px-4">
             <div className="flex max-w-sm min-w-0 flex-col gap-2 text-center">

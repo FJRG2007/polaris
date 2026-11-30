@@ -7,6 +7,7 @@
  * `/hospitality-link/f/<token>` is a full invoice's printable page.
  * `/hospitality-link/m/<slug>` a venue's menu, opened from the QR on a table.
  * `/hospitality-link/c/<token>` a customer's loyalty card.
+ * `/hospitality-link/t/<token>` one table's QR: its menu, and ordering from it.
  */
 
 import { cookies } from "next/headers";
@@ -18,6 +19,7 @@ import { ReceiptPage } from "../../../screens/receipt-page";
 import { InvoicePage } from "../../../screens/invoice-page";
 import { PublicMenuPage } from "../../../screens/public-menu-page";
 import { CardPage } from "../../../screens/card-page";
+import { SelfOrderPage } from "../../../screens/self-order-page";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,7 @@ export default async function HospitalityLinkPage({ params }: { params: Promise<
     if (Array.isArray(path) && path.length === 2 && path[0] === "f" && path[1]) return <InvoicePage token={path[1]} />;
     if (Array.isArray(path) && path.length === 2 && path[0] === "m" && path[1]) return <PublicMenuPage slug={path[1]} />;
     if (Array.isArray(path) && path.length === 2 && path[0] === "c" && path[1]) return <CardPage token={path[1]} />;
+    if (Array.isArray(path) && path.length === 2 && path[0] === "t" && path[1]) return <SelfOrderPage token={path[1]} />;
     if (path && (!Array.isArray(path) || path.length > 0)) notFound();
     const token = (await cookies()).get(DEVICE_COOKIE)?.value;
     const device = token ? await deviceFromToken(token) : null;

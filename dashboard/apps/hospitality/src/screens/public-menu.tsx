@@ -12,12 +12,12 @@
  * dishes switch language here, with no reload.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Languages, ListFilter, X } from "lucide-react";
 import { Button, Select, cn } from "@polaris/ui";
 import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
 import { localized, type MenuLanguage } from "../model/menu-translations";
-import { withoutAllergens, type PublicMenu as Menu } from "../model/public-menu";
+import { withoutAllergens, type PublicMenu as Menu, type PublicMenuProduct } from "../model/public-menu";
 import { ALLERGEN_ICON } from "./allergen-icons";
 import { MenuProductList, type MenuListWords } from "./menu-product-list";
 
@@ -73,10 +73,31 @@ function endonym(code: MenuLanguage): string {
     }
 }
 
-export function PublicMenu(props: { slug: string; initial: Menu; language: MenuLanguage | null; locale: string; words: PublicMenuWords }) {
+export function PublicMenu(props: {
+    slug: string;
+    initial: Menu;
+    language: MenuLanguage | null;
+    locale: string;
+    words: PublicMenuWords;
+    /** What a dish offers beyond reading it: self-order's Add button. */
+    action?: (product: PublicMenuProduct) => ReactNode;
+    /** How the open page asks what is on now, when not by the menu's link (a table's ordering menu, the kiosk). */
+    poll?: () => Promise<Menu | null>;
+    /** Told of every menu read, and of the language the guest picks. */
+    onMenu?: (menu: Menu) => void;
+    onLanguage?: (language: MenuLanguage | null) => void;
+    /** Drawn under the header: a table's own rounds and calls. */
+    top?: ReactNode;
+}) {
     const { words } = props;
-    const [menu, setMenu] = useState<Menu>(props.initial);
-    const [language, setLanguage] = useState<MenuLanguage | null>(props.language);
+    const [menu, setMenuState] = useState<Menu>(props.initial);
+    const [language, setLanguageState] = useState<MenuLanguage | null>(props.language);
+    const hooks = useRef({ poll: props.poll, onMenu: props.onMenu, onLanguage: props.onLanguage });
+    hooks.current = { poll: props.poll, onMenu: props.onMenu, onLanguage: props.onLanguage };
+    const setLanguage = (next: MenuLanguage | null) => {
+        setLanguageState(next);
+        hooks.current.onLanguage?.(next);
+    };
     const [avoid, setAvoid] = useState<Allergen[]>([]);
     const [filtering, setFiltering] = useState(false);
 
@@ -87,9 +108,14 @@ export function PublicMenu(props: { slug: string; initial: Menu; language: MenuL
         let stopped = false;
         const ask = () => {
             if (stopped || document.visibilityState !== "visible" || Date.now() - started > POLL_FOR_MS) return;
-            fetch(`/api/hospitality/menu?s=${encodeURIComponent(props.slug)}`, { cache: "no-store" })
-                .then((answer) => (answer.ok ? (answer.json() as Promise<Menu>) : null))
-                .then((next) => next && !stopped && setMenu(next))
+            const read = hooks.current.poll
+                ? hooks.current.poll()
+                : fetch(`/api/hospitality/menu?s=${encodeURIComponent(props.slug)}`, { cache: "no-store" }).then((answer) => (answer.ok ? (answer.json() as Promise<Menu>) : null));
+            read.then((next) => {
+                if (!next || stopped) return;
+                setMenuState(next);
+                hooks.current.onMenu?.(next);
+            })
                 .catch(() => undefined);
         };
         const timer = setInterval(ask, MENU_POLL_MS);
@@ -185,6 +211,8 @@ export function PublicMenu(props: { slug: string; initial: Menu; language: MenuL
                 ) : null}
             </header>
 
+            {props.top}
+
             {sections.length > 1 ? (
                 <nav aria-label={words.categories} className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1">
                     {sections.map(({ category }) => {
@@ -218,7 +246,7 @@ export function PublicMenu(props: { slug: string; initial: Menu; language: MenuL
                                 ) : null}
                                 <h2 className="min-w-0 text-lg font-semibold break-words">{name}</h2>
                             </div>
-                            <MenuProductList products={products} language={current} money={money} words={listWords} />
+                            <MenuProductList products={products} language={current} money={money} words={listWords} action={props.action} />
                         </section>
                     );
                 })

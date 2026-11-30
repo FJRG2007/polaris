@@ -20012,6 +20012,9 @@ model HospitalityTable {
     // Set when its check is paid and the guests leave; cleared when it is marked
     // clean or the next guests sit down. Null: ready for guests.
     dirtySince DateTime?
+    // The key of the table's own ordering QR (/hospitality-link/t/<token>): random, made
+    // the first time a manager prints the room's codes, replaced when they change it.
+    orderToken String?  @unique
     createdAt DateTime @default(now())
 
     room HospitalityRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
@@ -20491,6 +20494,11 @@ model HospitalityVenue {
     // The slug is random, made on the first ask, and replaced when the manager changes the link.
     menuEnabled       Boolean @default(false)
     menuSlug          String? @unique
+    // Guests order from their table's QR (lib/self-order): off until a manager turns it
+    // on, and only while the digital menu is on. With approval (the default) a waiter
+    // accepts each guest round before it reaches the kitchen.
+    selfOrderEnabled  Boolean @default(false)
+    selfOrderApproval Boolean @default(true)
     // Dishes whose recipe the venue's stock can no longer make are sold out by
     // themselves, and back once it can; off until the venue turns it on.
     stockAutoSoldOut  Boolean @default(false)
@@ -20692,6 +20700,52 @@ model HospitalityStationMessage {
     ackByName   String    @default("")
 
     @@index([venueId, createdAt])
+}
+
+// A round a guest sent from the table's QR or the counter's kiosk. The id is made by
+// the phone, so a resend stores nothing twice. Lines are kept as checked and priced
+// when it arrived ([{ id, productId, name, quantity, modifierIds, modifiers, note,
+// unitPrice }]); accepting it adds exactly those lines to the check and fires them.
+model HospitalityGuestRound {
+    id            String    @id @db.Uuid
+    venueId       String    @db.Uuid
+    // Null for a kiosk round (a takeaway with a pickup number).
+    tableId       String?   @db.Uuid
+    // The check it goes on: opened when it arrived, so the table shows as taken.
+    orderId       String?   @db.Uuid
+    // Whether this round opened that check (so a rejected first round closes it again).
+    openedOrder   Boolean   @default(false)
+    // A random id the guest's phone (or the kiosk device) keeps: it sees only its own rounds.
+    phoneId       String
+    name          String    @default("")
+    lines         Json
+    total         Int       @default(0)
+    // pending (waiting for a waiter), accepted (on the check and fired), rejected.
+    status        String    @default("pending")
+    reason        String    @default("")
+    decidedAt     DateTime?
+    decidedByName String    @default("")
+    createdAt     DateTime  @default(now())
+
+    @@index([venueId, status, createdAt])
+    @@index([tableId, status])
+    @@index([phoneId, createdAt])
+}
+
+// A guest asking from the table's QR for a waiter or for the bill; done when a waiter
+// dismisses it.
+model HospitalityGuestCall {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    venueId    String    @db.Uuid
+    tableId    String    @db.Uuid
+    // waiter or bill.
+    kind       String
+    createdAt  DateTime  @default(now())
+    doneAt     DateTime?
+    doneByName String    @default("")
+
+    @@index([venueId, doneAt])
+    @@index([tableId, kind, doneAt])
 }
 
 // A guest's phone asking to be told when their takeaway is ready: a Web Push
