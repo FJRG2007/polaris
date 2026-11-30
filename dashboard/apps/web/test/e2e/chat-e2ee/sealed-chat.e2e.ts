@@ -15,6 +15,7 @@
 
 import { join } from "node:path";
 import * as session from "./support/session";
+import * as content from "./support/content";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
@@ -38,14 +39,16 @@ const contexts: BrowserContext[] = [];
 const pages = new Map<string, Page>();
 
 /** A signed-in page for one account, made once and reused across scenarios. */
-async function as(username: keyof typeof seed.users): Promise<Page> {
-    const open = pages.get(username);
+async function as(username: keyof typeof seed.users, device: string = username): Promise<Page> {
+    const open = pages.get(device);
     if (open && !open.isClosed()) return open;
     const context = await session.personContext(browser);
+    // A voice note records from Chromium's fake microphone (the launch flags below).
+    await context.grantPermissions(["microphone", "camera"]);
     await context.tracing.start({ screenshots: true, snapshots: true });
     contexts.push(context);
     const page = await session.signIn(context, username);
-    pages.set(username, page);
+    pages.set(device, page);
     return page;
 }
 
@@ -57,7 +60,10 @@ function report(line: string): void {
 
 beforeAll(async () => {
     mkdirSync(ARTIFACTS, { recursive: true });
-    browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+    browser = await chromium.launch({
+        headless: true,
+        args: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]
+    });
 }, 120_000);
 
 afterEach(async (context) => {
@@ -241,4 +247,218 @@ describe("sealed chat between two browsers", () => {
         // Sent: the composer let go of the words.
         expect((await session.composer(javier).innerText()).trim(), "the text is still in the composer").not.toContain(body);
     }, 120_000);
+
+    // Everything a sealed chat carries, between two browsers: the other side
+    // opens it (files hash to the bytes sent), the sender still has it after a
+    // reload, and a device that signs in later reads it all. Each case is
+    // recorded on its own, so one red run lists every case that failed.
+    for (const where of ["sealed", "sealedGroup"] as const) {
+        it(`7${where === "sealed" ? "a" : "b"}. a sealed ${where === "sealed" ? "direct message" : "group"} carries text, files, voice and every message action`, async () => {
+            const javier = await as("javier");
+            const demo = await as("demo");
+            const cases = new content.Cases();
+            const channel = seed.channels[where];
+            const kind = where === "sealed" ? "dm" : "group";
+            const t = (name: string) => session.tag(`t7-${kind}-${name}`);
+            /** Text a later look has to find again. */
+            const texts: { name: string; tag: string }[] = [];
+            /** Messages whose files a later look has to open again. */
+            const filed: { name: string; tag: string; files: content.Fixture[] }[] = [];
+            let voiceHash: string | null = null;
+
+            await session.openChat(javier, channel);
+            await session.openChat(demo, channel);
+
+            const words = async (name: string, body: string) =>
+                cases.run(`${name}: received`, async () => {
+                    await session.send(javier, body);
+                    await session.seen(demo, body, 30_000);
+                    texts.push({ name, tag: body });
+                });
+            await words("text", t("text"));
+            await words("emoji", `${t("emoji")} 🎉🔒👍🏽 ✨`);
+            await words("long text", `${t("long")} ${"Sealed words travel whole. ".repeat(120)}`.trim());
+
+            const attach = async (name: string, files: content.Fixture[]) =>
+                cases.run(`${name}: received and opened`, async () => {
+                    const tag = t(name.replace(/\W+/g, "-"));
+                    await session.write(javier, tag);
+                    await content.drop(javier, files);
+                    await javier.waitForTimeout(1_000);
+                    await javier.getByRole("button", { name: STRINGS.send, exact: true }).first().click();
+                    await session.seen(javier, tag, 60_000);
+                    filed.push({ name, tag, files });
+                    await content.expectFiles(demo, tag, files, 60_000);
+                    expect(await javier.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on the sender`).toBe(0);
+                });
+            await attach("image", [content.png(`image-${kind}.png`)]);
+            await attach("video", [await content.webm(javier, `video-${kind}.webm`)]);
+            await attach("audio file", [content.wav(`audio-${kind}.wav`)]);
+            await attach("generic file", [content.binary(`data-${kind}.bin`)]);
+            await attach("several attachments", [content.png(`many-${kind}.png`), content.wav(`many-${kind}.wav`), content.binary(`many-${kind}.bin`)]);
+
+            await cases.run("several messages sent quickly: all received, in order", async () => {
+                const burst = [1, 2, 3, 4, 5].map((n) => `${t("burst")}-${n}`);
+                for (const body of burst) {
+                    await session.write(javier, body);
+                    await javier.keyboard.press("Enter");
+                }
+                for (const body of burst) await session.seen(demo, body, 30_000);
+                const order = await session.rows(demo).allInnerTexts();
+                const at = burst.map((body) => order.findIndex((row) => row.includes(body)));
+                expect(at, "the order they were sent in").toEqual([...at].sort((a, b) => a - b));
+                for (const body of burst) texts.push({ name: "burst", tag: body });
+            });
+
+            await cases.run("voice note: recorded, received and played back", async () => {
+                const before = await javier.getByRole("button", { name: session.text("voiceNote.playThisMessage") }).count();
+                await javier.getByRole("button", { name: session.text("composer.recordAVoiceMessage"), exact: true }).first().click();
+                await javier.waitForTimeout(2_500);
+                await javier.getByRole("button", { name: session.text("composer.sendThisRecording"), exact: true }).first().click();
+                const players = javier.getByRole("button", { name: session.text("voiceNote.playThisMessage") });
+                await expect.poll(() => players.count(), { timeout: 30_000 }).toBeGreaterThan(before);
+                const sent = javier.locator('li[id^="message-"]').filter({ has: players }).last();
+                await expect.poll(async () => (await content.blobHashes(sent)).length, { timeout: 30_000 }).toBeGreaterThan(0);
+                const [hash] = await content.blobHashes(sent);
+                voiceHash = hash!;
+                const theirs = demo.locator('li[id^="message-"]').filter({ has: demo.getByRole("button", { name: session.text("voiceNote.playThisMessage") }) }).last();
+                await expect.poll(() => content.blobHashes(theirs), { timeout: 60_000 }).toContain(voiceHash);
+            });
+
+            const quoted = t("quoted");
+            await words("message to act on", quoted);
+
+            await cases.run("reply: received with what it answers", async () => {
+                const reply = t("reply");
+                await (await content.hoverButton(demo, quoted, session.text("messageList.reply"))).click();
+                await session.write(demo, reply);
+                await demo.keyboard.press("Enter");
+                await session.seen(javier, reply, 30_000);
+                const row = session.rowWith(javier, reply).last();
+                expect(await row.innerText(), "the reply quotes the message it answers").toContain(quoted.slice(0, 20));
+                texts.push({ name: "reply", tag: reply });
+            });
+
+            await cases.run("reaction: the other side sees it", async () => {
+                await (await content.hoverButton(demo, quoted, session.text("messageList.reactWith").replace("{emoji}", "👍"))).click();
+                await expect.poll(async () => session.rowWith(javier, quoted).last().innerText(), { timeout: 30_000 }).toContain("👍");
+            });
+
+            await cases.run("mention: received, naming the person", async () => {
+                const body = t("mention");
+                await session.composer(javier).click();
+                await javier.keyboard.type("@Demo");
+                await javier.waitForTimeout(800);
+                await javier.keyboard.press("Enter");
+                await javier.keyboard.type(` ${body}`);
+                await javier.keyboard.press("Enter");
+                await session.seen(demo, body, 30_000);
+                expect(await session.rowWith(demo, body).last().innerText()).toContain("Demo");
+                texts.push({ name: "mention", tag: body });
+            });
+
+            await cases.run("thread reply: the other side reads it in the thread", async () => {
+                const reply = t("thread");
+                const open = await content.hoverButton(javier, quoted, session.text("messageList.replyInAThread"));
+                if ((await open.count()) === 0) throw new Error("no Reply in a thread on this conversation");
+                await open.click();
+                const box = javier.locator('[contenteditable="true"]').last();
+                await box.waitFor({ state: "visible", timeout: 15_000 });
+                await box.click();
+                await javier.keyboard.type(reply);
+                await javier.keyboard.press("Enter");
+                await (await content.hoverButton(demo, quoted, session.text("messageList.replyInAThread"))).click();
+                await demo.getByText(reply).first().waitFor({ state: "visible", timeout: 30_000 });
+                for (const page of [javier, demo]) await page.keyboard.press("Escape");
+            });
+
+            await cases.run("link: received as a link", async () => {
+                const tag = t("link");
+                const url = `https://example.com/${tag}`;
+                await session.send(javier, url);
+                await session.seen(demo, tag, 30_000);
+                await session.rowWith(demo, tag).last().locator(`a[href="${url}"]`).first().waitFor({ state: "visible", timeout: 10_000 });
+                texts.push({ name: "link", tag });
+            });
+
+            await cases.run("edit: the other side sees the new words only", async () => {
+                const before = t("before-edit");
+                const after = t("after-edit");
+                await session.send(javier, before);
+                await session.seen(demo, before, 30_000);
+                await content.messageMenu(javier, before, session.text("messageMenu.edit"));
+                await javier.keyboard.press("Control+A");
+                await javier.keyboard.type(after);
+                await javier.keyboard.press("Enter");
+                await session.seen(demo, after, 30_000);
+                await expect.poll(() => session.rowWith(demo, before).count(), { timeout: 15_000 }).toBe(0);
+                texts.push({ name: "edit", tag: after });
+            });
+
+            await cases.run("delete: gone from the other side", async () => {
+                const body = t("delete");
+                await session.send(javier, body);
+                await session.seen(demo, body, 30_000);
+                await content.messageMenu(javier, body, session.text("messageMenu.delete"));
+                await javier.getByRole("dialog").getByRole("button", { name: session.text("deleteMessage.delete"), exact: true }).click();
+                await expect.poll(() => session.rowWith(demo, body).count(), { timeout: 30_000 }).toBe(0);
+            });
+
+            await cases.run("forward: arrives in the other conversation, readable", async () => {
+                const target = where === "sealed" ? seed.channels.sealedGroup : seed.channels.sealed;
+                const name = where === "sealed" ? "Sealed group" : "Demo";
+                await content.messageMenu(javier, quoted, session.text("messageMenu.forward"));
+                const dialog = javier.getByRole("dialog");
+                await dialog.getByPlaceholder(session.text("forward.findAPersonAGroup")).fill(name);
+                await dialog.getByRole("button", { name, exact: false }).first().click();
+                await dialog.getByRole("button", { name: /^Forward/ }).last().click();
+                await dialog.waitFor({ state: "hidden", timeout: 15_000 });
+                await session.openChat(demo, target);
+                await session.seen(demo, quoted, 30_000);
+                await session.openChat(demo, channel);
+            });
+
+            await cases.run("view once with an image: sent, and the other side is told where it opens", async () => {
+                const image = content.png(`once-${kind}.png`);
+                const notice = session.text("viewOnce.opensOnPhone");
+                const before = await session.rowWith(demo, notice).count();
+                await content.drop(javier, [image]);
+                await javier.waitForTimeout(1_000);
+                const toggle = javier.getByRole("button", { name: session.text("viewOnce.chooseNamed").replace("{name}", image.name), exact: true });
+                if ((await toggle.count()) > 0) {
+                    await toggle.first().click();
+                    await javier.getByRole("button", { name: STRINGS.send, exact: true }).first().click();
+                } else {
+                    await javier.getByRole("button", { name: STRINGS.moreWaysToSend, exact: true }).first().click();
+                    await javier.getByRole("menuitem", { name: STRINGS.sendOnce }).click();
+                }
+                await expect.poll(() => session.rowWith(demo, notice).count(), { timeout: 30_000 }).toBeGreaterThan(before);
+                expect(await javier.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on the sender`).toBe(0);
+            });
+
+            // The sender, after a reload: everything it sent is still readable and opens.
+            await javier.reload();
+            await session.composer(javier).waitFor({ state: "visible", timeout: 60_000 });
+            for (const item of texts) await cases.run(`${item.name}: sender after reload`, () => session.seen(javier, item.tag, RELOAD_BUDGET_MS).then(() => undefined));
+            for (const item of filed) await cases.run(`${item.name}: sender after reload`, () => content.expectFiles(javier, item.tag, item.files));
+
+            // A device that signs in only now: the same account, a browser that never saw any of it.
+            const late = await as("demo", `demo-late-${kind}`);
+            await session.openChat(late, channel);
+            for (const item of texts) await cases.run(`${item.name}: late device`, () => session.seen(late, item.tag, LATE_BUDGET_MS).then(() => undefined));
+            for (const item of filed) await cases.run(`${item.name}: late device`, () => content.expectFiles(late, item.tag, item.files, LATE_BUDGET_MS));
+            if (voiceHash)
+                await cases.run("voice note: late device", async () => {
+                    const theirs = late.locator('li[id^="message-"]').filter({ has: late.getByRole("button", { name: session.text("voiceNote.playThisMessage") }) }).last();
+                    await expect.poll(() => content.blobHashes(theirs), { timeout: LATE_BUDGET_MS }).toContain(voiceHash);
+                });
+            expect(await session.emptyBubbles(late, [...texts.map((item) => item.tag), ...filed.map((item) => item.tag), STRINGS.waiting, STRINGS.sealingOn, session.text("viewOnce.opensOnPhone")]).then((rows) => rows.filter((row) => row.trim() === "")), "empty bubbles on the late device").toEqual([]);
+
+            report(`### Sealed ${kind}: ${cases.results.length - cases.failed.length} of ${cases.results.length} cases passed`);
+            report(`| case | result |\n| --- | --- |`);
+            for (const result of cases.results) report(`| ${result.name} | ${result.ok ? "pass" : `FAIL: ${result.why}`} |`);
+            writeFileSync(join(ARTIFACTS, `cases-${kind}.json`), `${JSON.stringify(cases.results, null, 4)}\n`);
+            expect(cases.failed, "failed cases").toEqual([]);
+        }, 1_200_000);
+    }
 });

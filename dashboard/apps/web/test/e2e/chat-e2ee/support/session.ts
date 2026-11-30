@@ -16,7 +16,7 @@ const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
 export interface Seed {
     readonly users: Record<"javier" | "demo" | "nova" | "iris", string>;
-    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched", string>;
+    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup", string>;
 }
 
 export function readSeed(): Seed {

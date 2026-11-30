@@ -99,13 +99,15 @@ const channels = {
     // Never in the pilot: the plain baseline the sealed timing is measured against.
     plain: await group("Plain baseline", ids.javier, [ids.demo]),
     // Put into the pilot by the test itself, through the switch on its details.
-    switched: await group("Switch test", ids.javier, [ids.demo])
+    switched: await group("Switch test", ids.javier, [ids.demo]),
+    // Sealed from the start, with a third member: what a sealed group carries.
+    sealedGroup: await group("Sealed group", ids.javier, [ids.demo, ids.iris])
 };
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
 const settings = {
     "chat.e2ee.rollout": "pilot",
-    "chat.e2ee.pilotChannels": JSON.stringify([channels.sealed, channels.late, channels.receipts]),
+    "chat.e2ee.pilotChannels": JSON.stringify([channels.sealed, channels.late, channels.receipts, channels.sealedGroup]),
     // A fresh instance asks every account to arm a second factor before it can
     // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at
     // that enrollment screen and never reach Chat. The second step is not what
