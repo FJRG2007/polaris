@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakePipe, noSleep, RECORDED } from "./fake-pipe";
 import { pipeStream, PipeClosedError } from "@/lib/agents/acp/transport";
+import { ACP_WRITE_BYTES } from "@/lib/agents/acp/pipe-commands";
 import { CLIENT_CAPABILITIES, connectAcp, permissionOutcome } from "@/lib/agents/acp/client";
 import type { RequestPermissionRequest, SessionNotification } from "@agentclientprotocol/sdk";
 
@@ -155,7 +156,7 @@ describe("pipeStream", () => {
         const writer = stream.writable.getWriter();
         await writer.write({ jsonrpc: "2.0", method: "x", params: { text: "a".repeat(120 * 1024) } });
         expect(pipe.writes.length).toBeGreaterThanOrEqual(3);
-        expect(pipe.writes.every((piece) => piece.byteLength <= 48 * 1024)).toBe(true);
+        expect(pipe.writes.every((piece) => piece.byteLength <= ACP_WRITE_BYTES)).toBe(true);
         expect(pipe.received[0]).toMatchObject({ method: "x" });
     });
 });

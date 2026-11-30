@@ -13,6 +13,15 @@ import type { PrivacySettings } from "@polaris/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TrustedDeviceRow } from "@/lib/session-directory";
 
+vi.mock("@/components/use-step-up-gate", () => ({
+    useStepUpGate: () => ({
+        run: (attempt: () => Promise<unknown>) => attempt(),
+        cancel: () => {},
+        dialog: null,
+        panel: null,
+        pending: false
+    })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({
         refresh: () => undefined,

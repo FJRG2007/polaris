@@ -21,6 +21,7 @@ import * as qr from "@polaris/chat-crypto/qr-approval";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import type { KeysBody } from "@/lib/chat/e2ee/schemas";
 import * as account from "@polaris/chat-crypto/account-key";
+import * as generations from "@polaris/chat-crypto/generations";
 import * as deviceLock from "@polaris/chat-crypto/device-lock";
 import * as passkeyLock from "@polaris/chat-crypto/passkey-lock";
 import { LOCK_ENVELOPE_BYTES } from "@polaris/chat-crypto/locks";
@@ -33,7 +34,7 @@ import { platformSealedStore } from "@polaris/chat-crypto/platform-store";
 import { platformKeyWrap } from "@/lib/chat/e2ee/platform-key-wrap";
 
 const ROUTE = "/api/e2ee/keys";
-/** The first key version of an account. Rotation is a later phase. */
+/** The first key version of an account; rotation moves it on (`key-rotation-client.ts`). */
 const FIRST_VERSION = 1;
 
 /** What `/api/e2ee/keys` answers to `state`. */
@@ -51,9 +52,93 @@ export interface KeyState {
     readonly identity?: { readonly name: string | null; readonly email: string | null };
 }
 
-interface HeldKey {
+export interface HeldKey {
     readonly accountKey: Uint8Array;
     readonly akVersion: number;
+}
+
+/** One replaced generation as `/api/e2ee/keys` answers `generations`. */
+export interface ServedGeneration {
+    readonly akVersion: number;
+    readonly signPublicKey: string;
+    readonly hpkePublicKey: string;
+    readonly sealedUnderNext: string;
+    readonly handoverSignature: string;
+}
+
+/** One replaced Drive key generation as `generations` answers it. */
+export interface ServedDriveGeneration {
+    readonly dkVersion: number;
+    readonly signPublicKey: string;
+    readonly hpkePublicKey: string;
+    readonly rootEnvelope: string;
+    readonly sealedUnderNext: string;
+}
+
+export async function servedGenerations(): Promise<{ account: ServedGeneration[]; drive: ServedDriveGeneration[] } | null> {
+    return (await post<{ account: ServedGeneration[]; drive: ServedDriveGeneration[] }>({ op: "generations" })).data;
+}
+
+/**
+ * Every generation before `held`, newest first, each opened from the one after
+ * it (VULN-0058). A generation that does not open, or opens to keys other than
+ * the ones the server lists for it, ends the walk: what is returned is only
+ * what the chain proves. The caller zeroes every `accountKey`.
+ */
+export async function previousAccountKeys(userId: string, held: HeldKey, served?: ServedGeneration[]): Promise<HeldKey[]> {
+    if (held.akVersion <= FIRST_VERSION) return [];
+    const rows = served ?? (await servedGenerations())?.account ?? [];
+    const found: HeldKey[] = [];
+    let next = held;
+    for (let version = held.akVersion - 1; version >= FIRST_VERSION; version--) {
+        const row = rows.find((entry) => entry.akVersion === version);
+        if (!row) break;
+        try {
+            const accountKey = await generations.openPreviousGeneration(next.accountKey, fromText(row.sealedUnderNext), userId, version);
+            const keys = await account.accountPublicKeys(accountKey);
+            if (!account.samePublicKeys(keys, { signPublicKey: fromText(row.signPublicKey), hpkePublicKey: fromText(row.hpkePublicKey) })) {
+                accountKey.fill(0);
+                break;
+            }
+            next = { accountKey, akVersion: version };
+            found.push(next);
+        } catch {
+            break;
+        }
+    }
+    return found;
+}
+
+/**
+ * The generations after `held` that the hand-over signatures prove: each one
+ * signed by the generation before it, starting from the key this browser
+ * holds. A browser left on an older generation by a rotation on another device
+ * tells that from a key somebody substituted.
+ */
+async function signedSuccessors(state: KeyState, held: { akVersion: number; signPublicKey: Uint8Array }): Promise<Map<number, account.AccountPublicKeys>> {
+    const proved = new Map<number, account.AccountPublicKeys>();
+    const current = publishedOf(state);
+    const currentVersion = state.accountKey?.akVersion ?? 0;
+    if (!current || currentVersion <= held.akVersion) return proved;
+    const rows = (await servedGenerations())?.account ?? [];
+    let signer = held.signPublicKey;
+    for (let version = held.akVersion; version < currentVersion; version++) {
+        const row = rows.find((entry) => entry.akVersion === version);
+        const nextRow = rows.find((entry) => entry.akVersion === version + 1);
+        const next =
+            version + 1 === currentVersion
+                ? current
+                : nextRow
+                  ? { signPublicKey: fromText(nextRow.signPublicKey), hpkePublicKey: fromText(nextRow.hpkePublicKey) }
+                  : null;
+        if (!row || !next) break;
+        const statement = generations.rotationStatement({ userId: state.userId, fromVersion: version, toVersion: version + 1, next });
+        const key = await crypto.subtle.importKey("raw", new Uint8Array(signer), { name: "Ed25519" }, false, ["verify"]);
+        if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromText(row.handoverSignature)), new Uint8Array(statement)))) break;
+        proved.set(version + 1, next);
+        signer = next.signPublicKey;
+    }
+    return proved;
 }
 
 
@@ -130,7 +215,14 @@ export async function ownKeyAlarm(): Promise<{ ownId: string; foreign: ReadonlyA
         if (!held) return null;
         const mine = await account.accountPublicKeys(held.accountKey);
         const foreign = await keyLog.foreignOwnEntries(state.userId, { akVersion: held.akVersion, ...mine });
-        return foreign ? { ownId: state.userId, foreign } : null;
+        if (!foreign) return null;
+        // A newer generation this browser's own key signed over to is a rotation, not a substitute.
+        const successors = foreign.length ? await signedSuccessors(state, { akVersion: held.akVersion, signPublicKey: mine.signPublicKey }) : new Map();
+        const unexplained = foreign.filter((entry) => {
+            const signed = entry.userId === state.userId ? successors.get(entry.akVersion) : undefined;
+            return !signed || !keyLog.entryMatches(entry, entry.akVersion, signed);
+        });
+        return { ownId: state.userId, foreign: unexplained };
     } catch {
         return null;
     } finally {
@@ -256,15 +348,22 @@ export function deviceStore(): deviceLock.DeviceLockStore {
  * device to seal and open history keys with; null when this browser holds no
  * copy of the account's published key. The key itself is not kept.
  */
-export async function deviceAccountHpke(): Promise<{ hpkePublicKey: Uint8Array; hpkePrivateKey: CryptoKey } | null> {
+export async function deviceAccountHpke(): Promise<{ hpkePublicKey: Uint8Array; hpkePrivateKey: CryptoKey; previousPrivateKeys: CryptoKey[] } | null> {
     const state = await keyState();
     const held = state ? await fromDevice(state) : null;
-    if (!held) return null;
+    if (!state || !held) return null;
+    // History keys sealed before a rotation open with the generation they were sealed to.
+    const previous = await previousAccountKeys(state.userId, held).catch((): HeldKey[] => []);
     try {
-        const [published, pair] = await Promise.all([account.accountPublicKeys(held.accountKey), account.accountHpkeKeyPair(held.accountKey)]);
-        return { hpkePublicKey: published.hpkePublicKey, hpkePrivateKey: pair.privateKey };
+        const [published, pair, older] = await Promise.all([
+            account.accountPublicKeys(held.accountKey),
+            account.accountHpkeKeyPair(held.accountKey),
+            Promise.all(previous.map((generation) => account.accountHpkeKeyPair(generation.accountKey)))
+        ]);
+        return { hpkePublicKey: published.hpkePublicKey, hpkePrivateKey: pair.privateKey, previousPrivateKeys: older.map((entry) => entry.privateKey) };
     } finally {
         held.accountKey.fill(0);
+        for (const generation of previous) generation.accountKey.fill(0);
     }
 }
 
@@ -291,6 +390,33 @@ async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
 }
 
 /**
+ * Where a rotation keeps the next generation on this browser until the server
+ * has committed it (`key-rotation-client.ts`): a device lock of its own, under
+ * its own name, so the current generation's lock is never overwritten by a key
+ * the account does not use yet. Deleted with every other lock at sign-out.
+ */
+export const nextGenerationSlot = (userId: string) => `${userId}/next`;
+
+/**
+ * The next generation this browser kept for a rotation, promoted to its
+ * device lock once the account publishes it: how a rotation interrupted after
+ * its commit finishes, on whichever call reaches the key first.
+ */
+export async function promoteNextGeneration(state: KeyState): Promise<HeldKey | null> {
+    const store = deviceStore();
+    const slot = nextGenerationSlot(state.userId);
+    const next = await deviceLock.openDeviceLock(store, slot).catch(() => null);
+    if (!next) return null;
+    if (!(await isPublished(state, next))) {
+        next.accountKey.fill(0);
+        return null;
+    }
+    await keepOnDevice(state.userId, next);
+    await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
+    return next;
+}
+
+/**
  * A key opened with the personal recovery code (recovery-kit-client.ts): kept on this device
  * only when it is the key the account published and logged, exactly the check
  * the QR hand-over makes. The caller zeroes `accountKey`.
@@ -306,13 +432,19 @@ export async function adoptRecoveredKey(userId: string, accountKey: Uint8Array, 
 async function fromDevice(state: KeyState): Promise<HeldKey | null> {
     try {
         const held = await deviceLock.openDeviceLock(deviceStore(), state.userId);
-        if (!held) return null;
-        if (await isPublished(state, held)) return held;
-        held.accountKey.fill(0);
+        if (held && (await isPublished(state, held))) return held;
+        held?.accountKey.fill(0);
+        // A rotation from this browser that committed before it could swap its lock.
+        if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) return await promoteNextGeneration(state);
         return null;
     } catch {
         return null;
     }
+}
+
+/** This browser's copy of the published key, for the rotation. The caller zeroes it. */
+export async function publishedDeviceKey(state: KeyState): Promise<HeldKey | null> {
+    return fromDevice(state);
 }
 
 /**
@@ -490,7 +622,12 @@ async function openReleased(state: KeyState, lockKey: CryptoKey, lock: ReleasedL
     }
 }
 
-async function sealPasswordLock(password: string, held: HeldKey): Promise<boolean> {
+/**
+ * Seal a password lock for `held` through the OPAQUE unlock, the only path that
+ * may write one. For a rotation (`key-rotation-client.ts`) `held` is the next
+ * generation, which the server keeps beside the rotation until its commit.
+ */
+export async function sealPasswordLock(password: string, held: HeldKey): Promise<boolean> {
     const login = await passwordWorker.startPasswordLogin(password);
     const step = await post<{
         loginId: string;

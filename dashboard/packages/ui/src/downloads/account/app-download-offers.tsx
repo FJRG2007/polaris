@@ -21,7 +21,7 @@ import { Download, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, Button } from "../../index";
 import { useTranslations } from "../../i18n";
-import { pickFile, type AppDownload, type AppFile } from "./app-releases";
+import { pickFileAcross, type AppDownload, type FoundFile } from "./app-releases";
 import { BrowserChoice } from "./browser-choice";
 import { browserGuide } from "./browser-guide";
 import { DownloadRow, DownloadRows } from "../download-card";
@@ -104,9 +104,11 @@ export function ExtensionDownloadOffer({ download }: { download: AppDownload | n
  * says which file that is.
  *
  * `has` and `not` are the terms `pickFile` matches on. A row whose file is not on
- * the release is drawn anyway, saying so: a Linux build that failed while the
- * others succeeded is worth seeing, and a missing row is indistinguishable from
- * one nobody thought to add.
+ * the newest release offers the newest earlier one that has it, naming that
+ * version: a release is public before its last installer is attached, and a
+ * Windows build still compiling used to leave Windows with nothing to press. A
+ * row no recent release has is drawn anyway, saying so: a missing row is
+ * indistinguishable from one nobody thought to add.
  */
 interface PlatformRow {
     /** What the platform is called, as `downloads.platforms.<platform>`. */
@@ -165,14 +167,14 @@ const EXTENSION_ROWS: readonly PlatformRow[] = [
     { platform: "firefox", has: [".zip", "firefox"], not: ["sources"], guide: "extension-firefox" }
 ];
 
-/** One row: the file to fetch, or the fact that this release has not got one. */
+/** One row: the file to fetch, or the fact that no recent release has one. */
 function PlatformFile({
     row,
-    file,
+    found,
     name
 }: {
     row: PlatformRow;
-    file: AppFile | null;
+    found: FoundFile | null;
     /** What to call it instead of the platform, for a browser already picked. */
     name?: string;
 }) {
@@ -186,9 +188,22 @@ function PlatformFile({
                         {t(`downloads.notes.${row.note}`)}
                     </p>
                 ) : null}
+                {found?.earlier ? (
+                    <p
+                        className="truncate text-xs text-muted-foreground"
+                        title={t("downloads.fromVersion", { version: found.version })}
+                    >
+                        {t("downloads.fromVersion", { version: found.version })}
+                    </p>
+                ) : null}
             </div>
-            {file ? (
-                <DownloadWithGuide item={row.guide} href={file.url} fileName={file.name} size="sm">
+            {found ? (
+                <DownloadWithGuide
+                    item={row.guide}
+                    href={found.file.url}
+                    fileName={found.file.name}
+                    size="sm"
+                >
                     <Download className="size-4" /> {t("downloads.download")}
                 </DownloadWithGuide>
             ) : (
@@ -282,7 +297,7 @@ function PlatformList({
                         key={`${row.platform}-${row.has.join("-")}`}
                         row={row}
                         name={name}
-                        file={pickFile(download.files, row.has, row.not)}
+                        found={pickFileAcross(download, row.has, row.not)}
                     />
                 ))}
             </div>
@@ -391,7 +406,7 @@ export function AndroidFilesOffer({
     unreachable?: string;
 }) {
     const t = useTranslations("components");
-    const apk = download ? pickFile(download.files, [".apk"]) : null;
+    const apk = download ? (pickFileAcross(download, [".apk"])?.file ?? null) : null;
     const first = stores.play ? "play" : stores.fdroid ? "fdroid" : "apk";
     const recommended = (
         <Badge variant="neutral" className="shrink-0">

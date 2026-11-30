@@ -21,6 +21,7 @@ const audits: { action: string }[] = [];
 let allowsAddress = true;
 const touched: string[] = [];
 
+vi.mock("@/lib/step-up-gate", () => ({ stepUpRefusal: async () => null }));
 vi.mock("@/lib/session", () => ({
     requireUser: async () => ({ id: ADA, sessionId: "s1", isAdmin: false })
 }));

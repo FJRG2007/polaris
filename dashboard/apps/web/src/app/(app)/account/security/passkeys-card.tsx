@@ -29,6 +29,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import { rememberLocalPasskey } from "@/lib/local-passkeys";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { RelativeTime } from "@/components/relative-time";
 import type { PasskeyView } from "@/lib/passkey-directory";
 import { Feedback, type SettingLock } from "./setting-card";
@@ -79,6 +80,7 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
     const tv = useTranslations("validation");
     const tc = useTranslations("common");
     const [confirm, confirmElement] = useConfirm();
+    const gate = useStepUpGate("device-security");
     const [here, setHere] = useState<Here | null>(null);
     const [name, setName] = useState("");
     const [asking, setAsking] = useState(false);
@@ -156,7 +158,8 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
         });
         if (!ok) return;
         startRemove(async () => {
-            const result = await removePasskeyAction(passkey.id);
+            const result = await gate.run(() => removePasskeyAction(passkey.id));
+            if (!result) return;
             if (result.error) {
                 setError(result.error);
                 return;
@@ -287,6 +290,7 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
 
                 <Feedback error={lock?.reason ?? (asking ? null : error)} />
                 {confirmElement}
+                {gate.dialog}
             </CardBody>
 
             <Dialog

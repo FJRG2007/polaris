@@ -1499,7 +1499,17 @@
         "resend": "Resend",
         "send": "Send code",
         "sending": "Sending code...",
-        "sendAgainIn": "Send again in {seconds}s"
+        "sendAgainIn": "Send again in {seconds}s",
+        "gate": {
+            "deviceSecurity": {
+                "title": "Confirm it is you",
+                "description": "Signing devices out and removing passkeys needs a fresh proof, so a device left signed in cannot lock you out. It holds for two minutes."
+            },
+            "breachResponse": {
+                "title": "Confirm it is you",
+                "description": "This ends sessions across the whole instance, so it needs a fresh proof. It holds for two minutes."
+            }
+        }
     },
     "desktop": {
         "logsTitle": "Logs - {label}",
@@ -1597,6 +1607,7 @@
         "download": "Download",
         "system": "Which system it is for",
         "notInRelease": "Not in this release",
+        "fromVersion": "From version {version}, not in the newest yet",
         "unreachable": "GitHub did not answer just now, so the files cannot be listed here. Try again in a minute, or <link>open the release page</link>.",
         "whatChanged": "What changed",
         "noDesktopVersion": "Not available yet. To use Polaris in its own window today, install it as an app below.",
