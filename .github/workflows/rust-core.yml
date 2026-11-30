@@ -15,6 +15,8 @@ name: rust-core
 
 on:
   push:
+    # Branches only: a release tag names a commit its branch push already checked.
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 

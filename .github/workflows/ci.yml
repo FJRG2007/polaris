@@ -18,6 +18,8 @@ on:
   # name and the crate, so this run and the publish's calls never queue behind or
   # replace one another.
   push:
+    # Branches only: a release tag names a commit its branch push already checked.
+    branches: ["**"]
     paths:
       - "crates/**"
       - "vendor/**"
