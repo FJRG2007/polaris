@@ -225,6 +225,41 @@ describe("an account with no key", () => {
         expect(await signKeyOf(opened)).toBe(await publishedKeyBytes());
     });
 
+    it("keeps a first key whose publish landed after its page was gone (BUG-0139)", async () => {
+        // The server stores the key, but the page navigated away before the answer came back.
+        vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+            const body = JSON.parse(init.body as string);
+            if (body.op !== "create-account-key") return respond(url, init);
+            route(body);
+            throw new TypeError("Failed to fetch");
+        });
+        expect(await client.settleAfterPassword("pw", null)).toBe(false);
+        expect(server.key).not.toBeNull();
+        expect(await onDevice()).toBeNull();
+
+        // The next page: this browser still holds the published key, and promotes it.
+        vi.stubGlobal("fetch", respond);
+        const hpke = (await client.deviceAccountHpke())!;
+        expect(text(hpke.hpkePublicKey)).toBe(server.key!.hpkePublicKey);
+        expect(await signKeyOf((await onDevice())!)).toBe(await publishedKeyBytes());
+        const slot = await deviceLock.openDeviceLock(deviceLock.indexedDbDeviceLockStore(), client.firstKeySlot(server.userId));
+        expect(slot).toBeNull();
+    });
+
+    it("drops the waiting first key when another sign-in published first", async () => {
+        const other = account.generateAccountKey();
+        const racing = route;
+        vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+            const body = JSON.parse(init.body as string);
+            if (body.op === "create-account-key" && !server.key) await publish(other);
+            return String(url).includes("/api/e2ee/keys") ? racing(body) : respond(url, init);
+        });
+        expect(await client.setUpAccountKey()).toBe(true);
+        const slot = await deviceLock.openDeviceLock(deviceLock.indexedDbDeviceLockStore(), client.firstKeySlot(server.userId));
+        expect(slot).toBeNull();
+        expect(await onDevice()).toBeNull();
+    });
+
     it("is left alone by a password sign-in on an account not moved to OPAQUE yet", async () => {
         server.adopted = false;
         expect(await client.settleAfterPassword("pw", null)).toBe(false);
@@ -609,7 +644,8 @@ describe("a sign-in that owed a second factor (no envelope came with it)", () =>
             }
         });
         expect(await client.settleAfterPassword("pw", null)).toBe(true);
-        expect(sealedWith.size).toBe(1);
+        // The first key while it publishes (BUG-0139), then the device lock.
+        expect(sealedWith.size).toBe(2);
         // The raw IndexedDB record is the sealed one, not a device lock envelope.
         await expect(deviceLock.openDeviceLock(deviceLock.indexedDbDeviceLockStore(), server.userId)).rejects.toThrow();
         const opened = await deviceLock.openDeviceLock(client.deviceStore(), server.userId);

@@ -403,8 +403,21 @@ export const nextGenerationSlot = (userId: string) => `${userId}/next`;
  * its commit finishes, on whichever call reaches the key first.
  */
 export async function promoteNextGeneration(state: KeyState): Promise<HeldKey | null> {
+    return promoteSlot(state, nextGenerationSlot(state.userId));
+}
+
+/**
+ * Where the account's first key waits on this browser while its publish is in
+ * flight (`createFirstKey`): a sign-in redirects without waiting for it, so the
+ * page that made the key can be gone before the server's answer arrives
+ * (BUG-0139). Promoted to the device lock by whichever call next finds the
+ * account's published key to be this one.
+ */
+export const firstKeySlot = (userId: string) => `${userId}/first`;
+
+/** A key kept under `slot`, moved to the device lock once it is the account's published key. */
+async function promoteSlot(state: KeyState, slot: string): Promise<HeldKey | null> {
     const store = deviceStore();
-    const slot = nextGenerationSlot(state.userId);
     const next = await deviceLock.openDeviceLock(store, slot).catch(() => null);
     if (!next) return null;
     if (!(await isPublished(state, next))) {
@@ -436,6 +449,8 @@ async function fromDevice(state: KeyState): Promise<HeldKey | null> {
         held?.accountKey.fill(0);
         // A rotation from this browser that committed before it could swap its lock.
         if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) return await promoteNextGeneration(state);
+        // A first key whose publish outlived the page that made it (BUG-0139).
+        if (!held && state.accountKey?.akVersion === FIRST_VERSION) return await promoteSlot(state, firstKeySlot(state.userId));
         return null;
     } catch {
         return null;
@@ -452,9 +467,14 @@ export async function publishedDeviceKey(state: KeyState): Promise<HeldKey | nul
  * the server keeps exactly one key per account, and the one whose publish was
  * refused discards its key without sealing a single lock under it.
  */
-async function createFirstKey(): Promise<HeldKey | null> {
+async function createFirstKey(userId: string): Promise<HeldKey | null> {
     const accountKey = account.generateAccountKey();
     const keys = await account.accountPublicKeys(accountKey);
+    // Kept on this browser before the server hears of it: a publish that lands
+    // after its page closed must not leave the account a key nobody holds (BUG-0139).
+    const store = deviceStore();
+    const slot = firstKeySlot(userId);
+    await deviceLock.createDeviceLock(store, slot, accountKey, FIRST_VERSION);
     const created = await post<{ created: boolean }>({
         op: "create-account-key",
         akVersion: FIRST_VERSION,
@@ -463,6 +483,9 @@ async function createFirstKey(): Promise<HeldKey | null> {
     });
     if (created.data?.created === true) return { accountKey, akVersion: FIRST_VERSION };
     accountKey.fill(0);
+    // Refused because another sign-in published first: this key is never the account's.
+    // Any other failure leaves it, in case the publish went through after all.
+    if (created.status === 409) await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
     return null;
 }
 
@@ -470,8 +493,11 @@ async function createFirstKey(): Promise<HeldKey | null> {
  *  brand-new one when the account has none at all. */
 async function reachableKey(state: KeyState): Promise<HeldKey | null> {
     if (!state.accountKey) {
-        const created = await createFirstKey();
-        if (created) await keepOnDevice(state.userId, created);
+        const created = await createFirstKey(state.userId);
+        if (created) {
+            await keepOnDevice(state.userId, created);
+            await deviceLock.forgetDeviceLock(deviceStore(), firstKeySlot(state.userId)).catch(() => undefined);
+        }
         return created;
     }
     return fromDevice(state);
