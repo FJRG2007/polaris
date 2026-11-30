@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const sql = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290123000200_hospitality_kitchen_pass/migration.sql"), "utf8");
+const sql = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290124000100_hospitality_kitchen_pass/migration.sql"), "utf8");
 const schema = readFileSync(join(process.cwd(), "../../packages/db/prisma/schema.prisma"), "utf8");
 const statements = sql
     .split("\n")
