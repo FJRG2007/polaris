@@ -149,6 +149,11 @@ describe("Stop on a runner's turn", () => {
         expect(existsSync(`${where.root}/hooks`)).toBe(false);
     });
 
+    it("travels to the container as one exec step, never staged", () => {
+        const stop = commands.interruptTurnCommand(`${commands.SESSION_ROOT}/polaris`);
+        expect(commands.stagedCommands(stop, "stop-token-1")).toEqual([stop]);
+    });
+
     it("stops the agent's own interface with its Escape while it is open", () => {
         const where = session({ interfaceOpen: true });
         expect(stop(where).code).toBe(0);
