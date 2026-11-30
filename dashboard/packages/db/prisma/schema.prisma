@@ -20395,6 +20395,8 @@ model HospitalityVenue {
     // Minutes after midnight the business day ends: a sale at 02:00 counts for
     // the day before until then (reports, "today", the day comparisons).
     dayEndsAt         Int     @default(360)
+    // Weekly hours the time clock counts overtime against, in minutes; null is 40 hours.
+    clockWeeklyMinutes Int?
     // The venue's own ways to pay (meal vouchers, gift cards...): [{ id, name, inDrawer,
     // change, refundSameWay, archived }]. A payment with one is stored as "tender:<id>".
     tenders           Json?
@@ -20640,10 +20642,80 @@ model HospitalityStaff {
     areaIds   String[] @default([]) @db.Uuid
     active    Boolean  @default(true)
     createdAt DateTime @default(now())
+    // Contracted minutes a week, for the time clock's overtime; null follows the venue.
+    weeklyMinutes Int?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
     @@index([venueId, active])
+}
+
+// The time clock: Spain's registro de jornada (RDL 8/2019), the start and end of
+// each person's working day and their breaks, kept four years. Append-only (a
+// trigger refuses updates, and deletes younger than four years): a correction is
+// a HospitalityClockAmendment. No foreign key to the person or the venue, so
+// removing either keeps the record. The id is made by the device, so a clocking
+// replayed from its offline queue is stored once.
+model HospitalityClockEvent {
+    id         String    @id @db.Uuid
+    venueId    String    @db.Uuid
+    staffId    String    @db.Uuid
+    // The name when it was clocked, so the record reads the same after a rename or removal.
+    staffName  String    @default("")
+    // in, out, breakStart, breakEnd.
+    kind       String
+    // When it counts: the server's clock, or the device's when it was clocked offline.
+    at         DateTime
+    // The device's own clock when it was pressed, and when the server received it.
+    deviceAt   DateTime?
+    receivedAt DateTime  @default(now())
+    // pin, nfc, tap (the person has no PIN), offline (a PIN this server never saw).
+    method     String    @default("tap")
+    // False when clocked offline with a PIN the server could not check; shown to managers.
+    verified   Boolean   @default(true)
+    deviceId   String?   @db.Uuid
+    actorName  String    @default("")
+    // device or user.
+    actorKind  String    @default("device")
+
+    @@index([venueId, at])
+    @@index([staffId, at])
+}
+
+// A manager's correction of the time clock, with why and who. Never changes the
+// event it corrects: move (a new time), void (it does not count) or add (one
+// that was never clocked, a forgotten clock-out). `targetId` is a clock event or
+// an earlier "add" amendment. Append-only like the events.
+model HospitalityClockAmendment {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    venueId    String    @db.Uuid
+    staffId    String    @db.Uuid
+    action     String
+    targetId   String?   @db.Uuid
+    // add: the kind it adds.
+    kind       String?
+    // move and add: the time it counts at.
+    at         DateTime?
+    reason     String
+    authorId   String?   @db.Uuid
+    authorName String    @default("")
+    createdAt  DateTime  @default(now())
+
+    @@index([venueId, createdAt])
+    @@index([staffId, at])
+}
+
+// An NFC tag a person holds to the device instead of typing their PIN. Only a
+// hash of the tag's serial number is kept; one tag, one person per venue.
+model HospitalityClockTag {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    venueId   String   @db.Uuid
+    staffId   String   @db.Uuid
+    hash      String
+    createdAt DateTime @default(now())
+
+    @@unique([venueId, hash])
+    @@index([staffId])
 }
 
 // The menu's own trail: every bulk price change and import, who made it and what
