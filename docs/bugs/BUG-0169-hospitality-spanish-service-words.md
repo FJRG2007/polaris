@@ -13,13 +13,14 @@
   for the change handed back; staff read it as change, not as the float.
 - The tip picker was titled "Bote" (the shared tip jar) with "Nada" as the
   no-tip choice, and the sales report called the tips column "Bote".
-- The equal-split mode said "A partes", which reads unfinished.
+- The equal-split mode said "A partes", which reads unfinished; "Por igual"
+  keeps it short enough for the three split buttons on a 360 px phone.
 
 ## Changed
 
 `dashboard/apps/hospitality/messages/es-ES/hospitality.json`: "Comensales",
 "Más comensales" / "Menos comensales", "Fondo de caja", "Propina" / "Sin
-propina", "Propinas" in the report, "Partes iguales".
+propina", "Propinas" in the report, "Por igual".
 
 ## Test
 

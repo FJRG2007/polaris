@@ -154,3 +154,4 @@ Security findings are not kept here; they live in
 | BUG-0163 | Hospitality's menu was white with white text on the dark theme, and the standard view was larger than the rest of Polaris | Hospitality | Fixed, watching | dashboard/apps/web/tailwind.config.ts, dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-30 |
 | BUG-0168 | The receipt printed the VAT rate twice ("IVA 10 % 10%") | Hospitality | Fixed | dashboard/packages/core/src/receipt-print/ticket-layout.ts | 2026-12-01 |
 | BUG-0169 | Hospitality said "personas", "cambio" and "bote" where a Spanish bar says comensales, fondo de caja and propina | Hospitality | Fixed | dashboard/apps/hospitality/messages/es-ES/hospitality.json | 2026-12-01 |
+| BUG-0170 | Opening the till showed a bare "0,00" box with no label | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/till-screen.tsx | 2026-12-01 |

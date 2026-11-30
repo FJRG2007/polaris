@@ -460,6 +460,7 @@
     "till": {
         "openTitle": "Abrir la caja",
         "float": "Fondo de caja",
+        "floatHint": "El dinero que dejas en el cajón para dar cambio. Si no hay, déjalo vacío.",
         "open": "Abrir caja",
         "openSince": "Caja abierta por {name}",
         "moveTitle": "Entrada o salida",
@@ -553,7 +554,7 @@
         "modes": {
             "whole": "Todo",
             "items": "Por plato",
-            "even": "Partes iguales"
+            "even": "Por igual"
         },
         "tip": "Propina",
         "noTip": "Sin propina",
