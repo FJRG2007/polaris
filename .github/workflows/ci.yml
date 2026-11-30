@@ -26,7 +26,8 @@ on:
   # daemon (`crate` below) whenever that daemon's image is rebuilt, and rust-core.yml
   # checks the polaris-core crates with more features and targets than this does.
   # What is left is the rest of the workspace: the native host and the device
-  # plugins' crates.
+  # plugins' crates - and the daemons too when the push changed the toolchain or
+  # the workspace manifest or lock (see `Select the crate`).
   push:
     branches: [main]
     paths:
@@ -102,14 +103,31 @@ jobs:
           CRATE: ${{ inputs.crate }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           if [ -z "$CRATE" ]; then
             # The whole workspace but what is checked elsewhere on the same commit
             # (see `on:`). Formatting stays workspace-wide: it takes seconds.
             skip="--exclude polaris-core --exclude polaris-core-vectors --exclude polaris-core-node --exclude polaris-core-usb --exclude polaris-core-wasm --exclude polaris-core-opaque-wasm"
+            # The daemons are left to the publish on main, except when the push
+            # changed the toolchain or the workspace manifest or lock: the publish
+            # does not rebuild a daemon for a new toolchain, nor for a lock change
+            # that does not reach it, and pushes often land on main with no pull
+            # request to have tested them. A push base that cannot be read keeps
+            # them in.
             if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
-              skip="$skip --exclude polaris-hostd --exclude polaris-tunnel"
+              shared=true
+              if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
+                 && git fetch --no-tags --quiet --depth=1 origin "$BEFORE" \
+                 && changed=$(git diff --name-only "$BEFORE" HEAD); then
+                grep -qxE 'Cargo\.toml|Cargo\.lock|rust-toolchain\.toml' <<< "$changed" || shared=false
+              fi
+              if [ "$shared" = false ]; then
+                skip="$skip --exclude polaris-hostd --exclude polaris-tunnel"
+              else
+                echo "The toolchain or the workspace manifest or lock changed (or the push base is unknown): the daemons are checked here too."
+              fi
             fi
             { echo "fmt=--all"; echo "clippy=--workspace $skip"; echo "test=--workspace $skip"; } >> "$GITHUB_OUTPUT"
           elif [[ "$CRATE" =~ ^[a-z0-9_-]+$ ]]; then

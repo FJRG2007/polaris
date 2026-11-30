@@ -55,7 +55,10 @@
   - On main, `CI` no longer checks the crates other runs check on the same
     commit: the publish calls it for `polaris-hostd` and `polaris-tunnel`
     whenever their image is rebuilt, and `rust-core` checks the `polaris-core`
-    crates. On a pull request `CI` leaves out only the `polaris-core` crates.
+    crates. A push to main that changes `rust-toolchain.toml`, `Cargo.toml`
+    or `Cargo.lock` still checks both daemons in `CI`, since pushes often land
+    on main without a pull request. On a pull request `CI` leaves out only the
+    `polaris-core` crates.
   - The publish measures each image from the newest run that published it, not
     only from the last run that published everything. Most images are tagged on
     their own result, so while the web suite was red every run rebuilt and
