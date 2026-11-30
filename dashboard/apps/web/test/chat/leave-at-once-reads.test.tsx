@@ -65,6 +65,22 @@ const markRead = vi.fn(async () => ({}));
 const markChannelsRead = vi.fn(async () => ({}));
 // The read from the screen goes out through `read-marks` (a plain request, not
 // an action); what is pinned here is the screen deciding to send it.
+// The pages are read through a route now; here they answer from the actions' mock.
+vi.mock("@/app/(app)/chat/message-reads", async () => {
+    const actions = await import("@/app/(app)/chat/actions");
+    const read = actions as unknown as {
+        readChannelAction: (channelId: string, before?: string, proof?: string | null) => Promise<unknown>;
+        readSinceAction: (channelId: string, after: string | null, proof?: string | null) => Promise<unknown>;
+    };
+    return {
+        readNewestPage: (channelId: string, proof?: string | null) => read.readChannelAction(channelId, undefined, proof),
+        readOlderPage: (channelId: string, before: string, proof?: string | null) =>
+            read.readChannelAction(channelId, before, proof),
+        readSincePage: (channelId: string, after: string, proof?: string | null) =>
+            read.readSinceAction(channelId, after, proof)
+    };
+});
+
 vi.mock("@/lib/chat/read-marks", async (original) => ({
     ...(await original<typeof import("@/lib/chat/read-marks")>()),
     markRead: (channelId: string, messageId: string) => markRead({ channelId, messageId })

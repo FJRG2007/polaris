@@ -10,7 +10,7 @@
  * of the visit, so a second peek draws at once and is brought up to date behind.
  */
 
-import * as actions from "./actions";
+import { readNewestPage } from "./message-reads";
 import { useChat } from "./chat-context";
 import { Skeleton, cn } from "@polaris/ui";
 import { unlockProofFor } from "./lock-session";
@@ -47,11 +47,11 @@ export function ConversationPeek({ channel }: { channel: ChatChannelView }) {
         // Behind the reader's chat lock the peek says so instead of asking: the
         // code is asked for where the conversation opens, not in a menu.
         if (channel.locked) return;
-        let live = true;
-        void actions.readChannelAction(channel.id, undefined, unlockProofFor(channel.id)).then(
+        const asking = new AbortController();
+        void readNewestPage(channel.id, unlockProofFor(channel.id), asking.signal).then(
             (result) => {
-                if (!live) return;
-                if (!result.page) {
+                if (asking.signal.aborted) return;
+                if (!result?.page) {
                     setFailed(true);
                     return;
                 }
@@ -59,12 +59,10 @@ export function ConversationPeek({ channel }: { channel: ChatChannelView }) {
                 setMessages(result.page.messages);
             },
             () => {
-                if (live) setFailed(true);
+                if (!asking.signal.aborted) setFailed(true);
             }
         );
-        return () => {
-            live = false;
-        };
+        return () => asking.abort();
     }, [channel.id, channel.locked]);
     const opened = useOpenedSealed(messages ?? NONE);
 
