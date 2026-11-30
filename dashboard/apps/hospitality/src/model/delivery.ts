@@ -92,8 +92,11 @@ export function nextStatus(status: DeliveryStatus): DeliveryStatus | null {
     return i >= 0 && i < DELIVERY_FLOW.length - 1 ? DELIVERY_FLOW[i + 1]! : null;
 }
 
-const STAMP: Readonly<Record<DeliveryStatus, "receivedAt" | "kitchenAt" | "readyAt" | "outAt" | "deliveredAt" | "canceledAt">> = {
-    received: "receivedAt",
+/** The time each step after received is stamped with (received is stamped when the order is taken). */
+export type DeliveryStamp = "kitchenAt" | "readyAt" | "outAt" | "deliveredAt" | "canceledAt";
+
+const STAMP: Readonly<Record<DeliveryStatus, DeliveryStamp | null>> = {
+    received: null,
     kitchen: "kitchenAt",
     ready: "readyAt",
     out: "outAt",
@@ -102,9 +105,10 @@ const STAMP: Readonly<Record<DeliveryStatus, "receivedAt" | "kitchenAt" | "ready
 };
 
 /** The times a move writes: the step reached is stamped, a step undone is cleared. */
-export function stampsFor(from: DeliveryStatus, to: DeliveryStatus, now: Date): Partial<Record<(typeof STAMP)[DeliveryStatus], Date | null>> {
+export function stampsFor(from: DeliveryStatus, to: DeliveryStatus, now: Date): Partial<Record<DeliveryStamp, Date | null>> {
     const back = DELIVERY_FLOW.indexOf(to as (typeof DELIVERY_FLOW)[number]) < DELIVERY_FLOW.indexOf(from as (typeof DELIVERY_FLOW)[number]) && to !== "canceled";
-    return back ? { [STAMP[from]]: null } : { [STAMP[to]]: now };
+    const key = back ? STAMP[from] : STAMP[to];
+    return key ? { [key]: back ? null : now } : {};
 }
 
 /**

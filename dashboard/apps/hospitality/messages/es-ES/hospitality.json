@@ -1051,7 +1051,7 @@
         "noshow": "{name} no vino",
         "cancel": "Anular {name}",
         "markedNoshow": "{name}: no vino.",
-        "markedCanceled": "{name} anulado.",
+        "markedCancelled": "{name} anulado.",
         "seated": "{name} sentado en {table}.",
         "seatTitle": "Sentar a {name}, {count, plural, one {# comensal} other {# comensales}}",
         "noTables": "Ahora no hay mesa libre.",
@@ -1068,7 +1068,7 @@
         "notePlaceholder": "Alergias, trona, terraza...",
         "status": {
             "seated": "Sentado",
-            "canceled": "Anulado",
+            "cancelled": "Anulado",
             "noshow": "No vino",
             "booked": "Reservado",
             "waiting": "Esperando"

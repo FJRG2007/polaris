@@ -1037,7 +1037,7 @@
         "waitlist": "Waitlist",
         "today": "Today",
         "later": "Coming up",
-        "done": "Seated and canceled",
+        "done": "Seated and cancelled",
         "noneWaiting": "Nobody is waiting.",
         "noneToday": "No more bookings today.",
         "noneLater": "No bookings coming up.",
@@ -1051,7 +1051,7 @@
         "noshow": "{name} did not come",
         "cancel": "Cancel {name}",
         "markedNoshow": "{name} marked as a no-show.",
-        "markedCanceled": "{name} canceled.",
+        "markedCancelled": "{name} cancelled.",
         "seated": "{name} seated at {table}.",
         "seatTitle": "Seat {name}, {count, plural, one {# guest} other {# guests}}",
         "noTables": "No free table right now.",
@@ -1068,13 +1068,13 @@
         "notePlaceholder": "Allergies, high chair, terrace...",
         "status": {
             "seated": "Seated",
-            "canceled": "Canceled",
+            "cancelled": "Cancelled",
             "noshow": "No-show",
             "booked": "Booked",
             "waiting": "Waiting"
         },
         "gone": "This party is no longer on the list.",
-        "closed": "This party is already seated or canceled.",
+        "closed": "This party is already seated or cancelled.",
         "wrongStatus": "That change does not apply to this party.",
         "tableBusy": "Someone just sat at that table. Pick another."
     },
