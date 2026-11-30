@@ -57,7 +57,11 @@ export const addLinesInput = z.object({
         .min(1)
         .max(200)
 });
-export type AddLinesInput = z.infer<typeof addLinesInput>;
+type ParsedAddLines = z.infer<typeof addLinesInput>;
+/** As parsed, except that a caller in this process may leave out `set` for a line that is not a set menu. */
+export type AddLinesInput = Omit<ParsedAddLines, "lines"> & {
+    lines: Array<Omit<ParsedAddLines["lines"][number], "set"> & { set?: ParsedAddLines["lines"][number]["set"] }>;
+};
 
 /**
  * `course` fires that course only; null fires what is pending. With `hold`,
