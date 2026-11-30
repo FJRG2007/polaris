@@ -3,7 +3,8 @@
  * open on. Outside sign-in (core draws it as a public page): unlinked it shows
  * the code to type on the Devices tab, linked it opens straight into the work.
  * What a linked device may do is decided by each action, for its venue only.
- * `/hospitality-link/r/<token>` is a paid check's receipt, opened from its QR.
+ * `/hospitality-link/r/<token>` is a paid check's receipt, opened from its QR;
+ * `/hospitality-link/c/<token>` a customer's loyalty card.
  */
 
 import { cookies } from "next/headers";
@@ -12,12 +13,14 @@ import { deviceFromToken } from "../../../lib/devices";
 import { DEVICE_COOKIE } from "../../../model/device-link";
 import { DeviceWork, LinkScreen } from "../../../screens/device-screens";
 import { ReceiptPage } from "../../../screens/receipt-page";
+import { CardPage } from "../../../screens/card-page";
 
 export const dynamic = "force-dynamic";
 
 export default async function HospitalityLinkPage({ params }: { params: Promise<Record<string, string | string[]>> }) {
     const path = (await params).path;
     if (Array.isArray(path) && path.length === 2 && path[0] === "r" && path[1]) return <ReceiptPage token={path[1]} />;
+    if (Array.isArray(path) && path.length === 2 && path[0] === "c" && path[1]) return <CardPage token={path[1]} />;
     if (path && (!Array.isArray(path) || path.length > 0)) notFound();
     const token = (await cookies()).get(DEVICE_COOKIE)?.value;
     const device = token ? await deviceFromToken(token) : null;
