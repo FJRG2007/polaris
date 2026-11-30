@@ -59,6 +59,20 @@ HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Rockstar Games\\Launcher
         ]);
     });
 
+    it("Rockstar: a title keyed by its short code is named after its install folder, the name its art is found by", () => {
+        const keys = reg(`
+HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Rockstar Games\\GTAV Enhanced
+    InstallFolder    REG_SZ    C:\\Program Files\\Rockstar Games\\Grand Theft Auto V Enhanced
+
+HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Rockstar Games\\Fixture Code
+    InstallFolder    REG_SZ    D:\\Games
+`);
+        expect(stores.rockstarFolders(keys)).toEqual([
+            { name: "Grand Theft Auto V Enhanced", folder: "C:\\Program Files\\Rockstar Games\\Grand Theft Auto V Enhanced", store: "rockstar:gtav-enhanced" },
+            { name: "Fixture Code", folder: "D:\\Games", store: "rockstar:fixture-code" }
+        ]);
+    });
+
     it("EA: the EA Games key's Install Dir, and Origin's manifest path", () => {
         const keys = reg(`
 HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\EA Games\\Battlefield 2042

@@ -146,3 +146,4 @@ Security findings are not kept here; they live in
 | BUG-0153 | An update to Polaris took hours to publish because CI runs filled every runner first | CI | Open, mitigated by hand | .github/workflows/dashboard-publish.yml, .github/workflows/dashboard-ci.yml | 2026-11-30 |
 | BUG-0154 | A change the browser extension ships reached main without an extension version bump | CI | Fixed, watching | dashboard/apps/extension/package.json, dashboard/package-lock.json | 2026-11-30 |
 | BUG-0152 | Every commit started workflows for things it did not touch | CI | Fixed, watching | .github/workflows/rust-core.yml, .github/workflows/terminal.yml, .github/workflows/extension-version-check.yml | 2026-11-30 |
+| BUG-0155 | GTA V Enhanced from the Rockstar Games Launcher was shown as "GTAV Enhanced" with no art | Desktop / presence | Fixed, watching | clients/desktop/src/main/launcher-stores.ts, dashboard/apps/web/src/lib/presence-activity/game-art-sources.ts | 2026-11-30 |
