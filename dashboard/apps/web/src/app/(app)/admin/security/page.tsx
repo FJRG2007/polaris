@@ -16,6 +16,7 @@ import { PageHeader } from "@polaris/ui";
 import { requireAdmin } from "@/lib/session";
 import { SecurityAdminLoader } from "./loader";
 import { CodeIntegrityCard } from "./code-integrity-card";
+import { BreachResponseCard } from "./breach-response-card";
 import { getTranslations } from "@/lib/i18n/request";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ export default async function AdminSecurityPage() {
             <div className="flex flex-col gap-4">
                 <SecurityAdminLoader revision={Date.now()} />
                 <CodeIntegrityCard />
+                <BreachResponseCard />
             </div>
         </div>
     );
