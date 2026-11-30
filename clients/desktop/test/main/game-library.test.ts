@@ -93,6 +93,14 @@ HKEY_CURRENT_USER\\System\\GameConfigStore\\Children\\b2
     MatchedExeFullPath    REG_SZ    C:\\Windows\\System32\\notepad.exe
 `);
         expect(stores.gameConfigFolders(keys, "C:\\Windows").map((game) => game.folder)).toEqual(["E:\\Games\\Hades\\x64"]);
+        expect(stores.gameConfigFolders(keys, "C:\\Windows").map((game) => game.name)).toEqual(["Hades"]);
+    });
+
+    it("Game Bar names the game, never its build folder", () => {
+        expect(stores.gameNameFromExe("D:\\SteamLibrary\\steamapps\\common\\Fixture Game\\Binaries\\Win64\\Fixture-Win64-Shipping.exe")).toBe("Fixture Game");
+        expect(stores.gameNameFromExe("C:\\Program Files\\Fixture Studio\\bin\\fixture.exe")).toBe("Fixture Studio");
+        expect(stores.gameNameFromExe("D:\\Games\\bin\\x64\\fixture.exe")).toBe("fixture");
+        expect(stores.gameNameFromExe("C:\\bin\\fixture.exe")).toBe("fixture");
     });
 
     it("Xbox: a title folder holding MicrosoftGame.config, on any drive", async () => {

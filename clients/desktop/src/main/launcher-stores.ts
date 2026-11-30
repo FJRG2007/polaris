@@ -653,6 +653,26 @@ export function battleNetFolders(keys: readonly RegistryKey[]): GameFolder[] {
     return out;
 }
 
+/** Folders a game keeps its executable in, named for the build rather than the game. */
+const BUILD_FOLDER = /^(bin|bin32|bin64|binaries|win32|win64|x86|x64|x86_64|amd64|windows|windowsnoeditor|release|retail|shipping|game|client|launcher)$/i;
+
+/** Folders that hold many games, so never the name of one. */
+const LIBRARY_FOLDER = /^(program files|program files \(x86\)|games|steamapps|common|steamlibrary|epic games|gog galaxy|xboxgames|content)$/i;
+
+/**
+ * A game's name from its executable's path: the nearest folder above it that is
+ * neither a build folder (`bin`, `x64`, `Binaries\Win64`) nor a library folder,
+ * else the executable's own name.
+ */
+export function gameNameFromExe(exe: string): string {
+    const parts = win32.dirname(exe).split(/[\\/]+/).filter(Boolean).slice(1);
+    for (let at = parts.length - 1; at >= 0; at--) {
+        if (LIBRARY_FOLDER.test(parts[at])) break;
+        if (!BUILD_FOLDER.test(parts[at])) return parts[at];
+    }
+    return win32.basename(exe, win32.extname(exe));
+}
+
 /** Windows' Game Bar matches: the folder of each `MatchedExeFullPath`, never a system one. */
 export function gameConfigFolders(keys: readonly RegistryKey[], windowsDir: string): GameFolder[] {
     const out: GameFolder[] = [];
@@ -661,7 +681,7 @@ export function gameConfigFolders(keys: readonly RegistryKey[], windowsDir: stri
         if (!exe || !/\.exe$/i.test(exe) || !folder.safeParse(exe).success) continue;
         const dir = win32.dirname(exe);
         if (dir.toLowerCase().startsWith(windowsDir.toLowerCase())) continue;
-        out.push({ name: basename(dir), folder: dir, store: "windows:gamebar" });
+        out.push({ name: gameNameFromExe(exe), folder: dir, store: "windows:gamebar" });
     }
     return out;
 }
