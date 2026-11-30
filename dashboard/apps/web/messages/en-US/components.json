@@ -1499,7 +1499,17 @@
         "resend": "Resend",
         "send": "Send code",
         "sending": "Sending code...",
-        "sendAgainIn": "Send again in {seconds}s"
+        "sendAgainIn": "Send again in {seconds}s",
+        "gate": {
+            "deviceSecurity": {
+                "title": "Confirm it is you",
+                "description": "Signing devices out and removing passkeys needs a fresh proof, so a device left signed in cannot lock you out. It holds for two minutes."
+            },
+            "breachResponse": {
+                "title": "Confirm it is you",
+                "description": "This ends sessions across the whole instance, so it needs a fresh proof. It holds for two minutes."
+            }
+        }
     },
     "desktop": {
         "logsTitle": "Logs - {label}",

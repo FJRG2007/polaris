@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { carryHref, readCarry } from "@polaris-app/hospitality/src/model/device-carry";
 import { capabilitiesOf, DEVICE_ROLES, deviceRole, roleAllows, worksOf } from "@polaris-app/hospitality/src/model/device-roles";
 
-const WORK_NEEDS = { service: "service", kitchen: "kitchen", calling: "board", reservations: "reservations", display: "display" } as const;
+const WORK_NEEDS = { service: "service", kitchen: "kitchen", pass: "pass", calling: "board", reservations: "reservations", display: "display" } as const;
 
 describe("hospitality device roles", () => {
     it("keeps a handheld out of the kitchen, paid checks and bookings (BUG-0107)", () => {
@@ -25,6 +25,16 @@ describe("hospitality device roles", () => {
         expect(roleAllows("kds", "pay")).toBe(false);
         expect(roleAllows("kds", "service")).toBe(false);
         expect(capabilitiesOf("customer")).toEqual(["display", "board"]);
+    });
+
+    it("puts the pass on the kitchen screen and the bar terminal, never on a handheld or the guest's screen", () => {
+        expect(worksOf("kds")).toEqual(["kitchen", "pass", "calling"]);
+        expect(worksOf("pos")).toContain("pass");
+        expect(roleAllows("handheld", "pass")).toBe(false);
+        expect(roleAllows("customer", "pass")).toBe(false);
+        // Messages go between the floor and the stations; the guest's screen sends none.
+        for (const role of ["handheld", "pos", "kds"] as const) expect(roleAllows(role, "messages")).toBe(true);
+        expect(roleAllows("customer", "messages")).toBe(false);
     });
 
     it("opens only screens the role may read", () => {

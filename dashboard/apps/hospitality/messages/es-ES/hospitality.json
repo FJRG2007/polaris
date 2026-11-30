@@ -286,7 +286,8 @@
         "calling": "Recogida",
         "reservations": "Reservas",
         "display": "Pantalla cliente",
-        "reports": "Informes"
+        "reports": "Informes",
+        "pass": "Pase"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -434,7 +435,21 @@
         "minutes": "{count} min",
         "allReady": "Todo listo",
         "count": "{count, plural, one {# comanda} other {# comandas}}",
-        "emptyHint": "Los pedidos nuevos aparecen aquí al enviarse."
+        "emptyHint": "Los pedidos nuevos aparecen aquí al enviarse.",
+        "paceOpen": "Tiempos",
+        "paceLive": "{count} min última hora",
+        "paceTimes": "Tiempos",
+        "soundOn": "Con sonido",
+        "soundOff": "Sin sonido",
+        "behind": "Retraso",
+        "behindHint": "Sus platos suelen tardar {count} min",
+        "totals": "En marcha",
+        "totalHint": "{count, plural, one {En # comanda} other {En # comandas}}",
+        "totalsMore": "+{count} más",
+        "paceTitle": "Preparación",
+        "paceSummary": "{bumps, plural, one {# plato listo} other {# platos listos}} en la última hora, normalmente en {count} min.",
+        "paceQuiet": "No se ha marcado nada en la última hora.",
+        "paceCount": "{count, plural, one {# hecho} other {# hechos}}"
     },
     "till": {
         "openTitle": "Abrir la caja",
@@ -1080,7 +1095,8 @@
         "qrHint": "El cliente lo escanea para guardar el ticket.",
         "copy": "Copiar",
         "copied": "Enlace copiado",
-        "linkFailed": "No se pudo crear el enlace del ticket."
+        "linkFailed": "No se pudo crear el enlace del ticket.",
+        "scanPickup": "Escanea para saber cuándo está listo"
     },
     "display": {
         "screen": "Pantalla {no}",
@@ -1491,6 +1507,70 @@
         "percentsHint": "Hasta 4, separados por comas.",
         "badPercents": "Números enteros del 1 al 50, hasta 4."
     },
+    "pass": {
+        "count": "{count, plural, one {# cuenta} other {# cuentas}}, {ready} listas",
+        "undo": "Anular servido",
+        "empty": "Nada en el pase",
+        "emptyHint": "Aquí salen las cuentas con platos en cocina o barra, primero las listas.",
+        "allReady": "Todo listo",
+        "readyOf": "{ready} de {count} listos",
+        "lineReady": "Listo en el pase",
+        "lineCooking": "Aún en marcha",
+        "nothingReady": "Nada listo aún",
+        "serveAll": "Servido",
+        "serveReady": "Servir {count} listos"
+    },
+    "messages": {
+        "incoming": "Mensajes",
+        "fromLine": "{name}, {time}",
+        "ack": "Recibido",
+        "more": "+{count} más",
+        "send": "Mensaje",
+        "title": "Enviar un mensaje",
+        "to": "Enviar a",
+        "own": "Tu mensaje",
+        "ownHint": "Escribe un mensaje corto",
+        "sendShort": "Enviar",
+        "tooLong": "Que no pase de {count} caracteres.",
+        "lastSent": "Enviados aquí",
+        "seenBy": "Visto por {name} a las {time}",
+        "notSeen": "Aún sin ver",
+        "sent": "Enviado a {place}",
+        "samePlace": "Elige otro sitio al que enviarlo.",
+        "gone": "Ese mensaje ya no está.",
+        "places": {
+            "kitchen": "Cocina",
+            "bar": "Barra",
+            "floor": "Sala"
+        },
+        "presets": {
+            "fire": "Marcha el siguiente plato",
+            "hurry": "Date prisa, la mesa espera",
+            "allergy": "Alergia: revisa antes de emplatar",
+            "cancel": "Espera, la mesa no está lista",
+            "pickup": "Hay platos en el pase",
+            "outOf": "Se acaba algo: pregunta antes",
+            "waitAMoment": "A tope: 10 minutos más",
+            "needHands": "Necesito ayuda aquí"
+        }
+    },
+    "guestPickup": {
+        "pushTitle": "El pedido {no} está listo",
+        "pushBody": "Recógelo en la barra de {venue}.",
+        "number": "Tu número de pedido",
+        "preparing": "En preparación",
+        "preparingHint": "Esta página se actualiza sola y suena cuando esté listo.",
+        "ready": "Listo para recoger",
+        "readyHint": "Enseña este número en la barra.",
+        "collected": "Recogido. ¡Que aproveche!",
+        "notify": "Avísame cuando esté listo",
+        "notifyOn": "Te llegará un aviso a este móvil cuando esté listo.",
+        "notifyOff": "Quitar el aviso",
+        "keepOpen": "Deja esta página abierta: suena cuando tu pedido esté listo.",
+        "blocked": "Las notificaciones están bloqueadas en esta página. Déjala abierta: suena cuando esté listo.",
+        "failed": "No se pudo activar el aviso. Deja esta página abierta: suena cuando tu pedido esté listo.",
+        "readyTitle": "{no} está listo"
+    },
     "view": {
         "button": "Vista",
         "title": "Esta pantalla",
@@ -1511,6 +1591,7 @@
     "hint": {
         "service": "Toca una mesa para tomar nota",
         "kitchen": "Toca un plato cuando esté listo",
+        "pass": "Saca los platos que ya están listos",
         "calling": "Avisa los números que están listos",
         "reservations": "Apunta reservas y sienta a quien llega",
         "display": "Lo que ve el cliente en la caja",

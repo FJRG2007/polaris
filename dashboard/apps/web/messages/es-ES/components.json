@@ -1499,7 +1499,17 @@
         "resend": "Reenviar",
         "send": "Enviar código",
         "sending": "Enviando código...",
-        "sendAgainIn": "Reenviar en {seconds} s"
+        "sendAgainIn": "Reenviar en {seconds} s",
+        "gate": {
+            "deviceSecurity": {
+                "title": "Confirma que eres tú",
+                "description": "Cerrar sesión en dispositivos y quitar llaves de acceso pide una prueba reciente, para que un dispositivo con sesión abierta no te deje fuera. Vale dos minutos."
+            },
+            "breachResponse": {
+                "title": "Confirma que eres tú",
+                "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+            }
+        }
     },
     "desktop": {
         "logsTitle": "Registros - {label}",

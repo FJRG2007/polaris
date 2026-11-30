@@ -38,6 +38,7 @@ import { useKitchenPrintNotice, usePrintNotice } from "./print-notice";
 import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
+import { MessageButton, MessageStrip, useFloorMessages } from "./station-messages";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -76,6 +77,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const [me, setMe] = useState<string | null>(() => readCache<string>("me"));
     const [mineOnly, setMineOnly] = useState(false);
     const venueId = menu?.venueId ?? null;
+    // What the kitchen and the bar said to the floor ("no queda pan"), and the waiter's own word to them.
+    const [floorMessages, reloadMessages] = useFloorMessages(venueId);
 
     // One request for everything this screen draws; the cached copy shows meanwhile.
     const load = useCallback(() => {
@@ -208,6 +211,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <User aria-hidden /> {t("floor.mine")}
                         </Button>
                     ) : null}
+                    {!editing ? <MessageButton venueId={venueId} at="floor" messages={floorMessages} onSent={reloadMessages} /> : null}
                     {service.orders.length > 0 && !editing ? (
                         <Button className={cn(TOUCH, WIDE)} variant="ghost" onClick={() => setHanding(true)}>
                             <UserRoundCog aria-hidden /> {t("handover.title")}
@@ -220,6 +224,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     ) : null}
                     </div>
                 </div>
+                {!editing ? <MessageStrip at="floor" messages={floorMessages} onChange={reloadMessages} sound /> : null}
                 {editing ? (
                     <FloorEditor
                         key={room.id}

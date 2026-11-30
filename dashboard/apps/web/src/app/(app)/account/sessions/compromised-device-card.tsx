@@ -10,6 +10,7 @@
  * press keeps.
  */
 
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -28,7 +29,8 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    settingType
+    settingType,
+    useResetOnOpen
 } from "@polaris/ui";
 import { reportCompromisedDeviceAction } from "./actions";
 
@@ -70,14 +72,19 @@ export function CompromisedDeviceCard({
         };
     }, [userId]);
 
+    const gate = useStepUpGate("device-security");
+
+    // Every open starts with nothing chosen and the default choices.
+    useResetOnOpen(open, () => {
+        setChosen(null);
+        setRemovePasskeys(true);
+        setError(null);
+        setOutcome(null);
+    });
+
     function show(next: boolean) {
         setOpen(next);
-        if (!next) {
-            setChosen(null);
-            setRemovePasskeys(true);
-            setError(null);
-            setOutcome(null);
-        }
+        if (!next) gate.cancel();
     }
 
     const candidate = candidates.find((row) => row.id === chosen) ?? null;
@@ -86,14 +93,17 @@ export function CompromisedDeviceCard({
         if (!candidate) return;
         setBusy(true);
         setError(null);
-        const result = await reportCompromisedDeviceAction({
-            target: candidate.target,
-            label: candidate.label,
-            os: candidate.os,
-            keepSealedDevice: ownSealed,
-            removePasskeys
-        });
+        const result = await gate.run(() =>
+            reportCompromisedDeviceAction({
+                target: candidate.target,
+                label: candidate.label,
+                os: candidate.os,
+                keepSealedDevice: ownSealed,
+                removePasskeys
+            })
+        );
         setBusy(false);
+        if (!result) return;
         if (result.error || !result.outcome) {
             setError(result.error ?? t("sessions.compromised.failed"));
             return;
@@ -152,11 +162,17 @@ export function CompromisedDeviceCard({
                                 <Button variant="outline" onClick={() => show(false)}>
                                     {t("sessions.compromised.close")}
                                 </Button>
-                                <Button asChild>
+                                <Button asChild variant="outline">
                                     <Link href="/account/security">{t("sessions.compromised.changePassword")}</Link>
+                                </Button>
+                                <Button asChild>
+                                    <Link href="/account/security#rotate-keys">{t("sessions.compromised.rotateKeys")}</Link>
                                 </Button>
                             </div>
                         </div>
+                    ) : gate.pending ? (
+                        // Asked in place, so the proof never opens a second dialog over this one.
+                        gate.panel
                     ) : (
                         <div className="flex flex-col gap-4">
                             <div role="radiogroup" aria-label={t("sessions.compromised.pick")} className="flex max-h-64 flex-col gap-1 overflow-y-auto">
@@ -177,11 +193,11 @@ export function CompromisedDeviceCard({
                                                 {row.label}
                                             </span>
                                             {row.os ? (
-                                                <span className="truncate text-xs text-muted-foreground">{row.os}</span>
+                                                <span className={cn(settingType.small, "truncate text-muted-foreground")}>{row.os}</span>
                                             ) : null}
                                         </span>
                                         {row.lastSeenAt ? (
-                                            <span className="shrink-0 text-xs text-muted-foreground">
+                                            <span className={cn(settingType.small, "shrink-0 text-muted-foreground")}>
                                                 <RelativeTime iso={row.lastSeenAt} />
                                             </span>
                                         ) : null}

@@ -20,6 +20,7 @@ import { requireUser } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { newDeviceRefusal } from "@/lib/device-grace";
+import { stepUpRefusal } from "@/lib/step-up-gate";
 import { getTranslations } from "@/lib/i18n/request";
 import { localized } from "../security/action-messages";
 import { revokeTrustedDevice, revokeTrustedDevices } from "@polaris/auth";
@@ -72,10 +73,12 @@ async function refuse(key: SessionError): Promise<{ error: string }> {
     return { error: (await getTranslations("accountSecurity"))(key) };
 }
 
-export async function revokeSessionAction(sessionId: unknown): Promise<{ error?: string }> {
+export async function revokeSessionAction(sessionId: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = sessionIdSchema.safeParse(sessionId);
     if (!parsed.success) return refuse("errors.unknownSession");
     if (parsed.data === user.sessionId) return refuse("errors.useSignOut");
@@ -126,10 +129,12 @@ export async function pinSessionAction(
     return {};
 }
 
-export async function revokeOtherSessionsAction(): Promise<{ count: number; error?: string }> {
+export async function revokeOtherSessionsAction(): Promise<{ count: number; error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ count: 0, error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return { count: 0, ...unproved };
     const count = await revokeOtherSessions(user.id, user.sessionId);
     revalidatePath("/account/sessions");
     return { count };
@@ -170,10 +175,12 @@ export async function forgetTrustedDeviceAction(id: unknown): Promise<{ error?: 
  * move that reaches another device. The screen never offers this browser's own
  * row; sent anyway, it only costs this browser a fresh registration.
  */
-export async function removeSealedDeviceAction(device: unknown): Promise<{ error?: string }> {
+export async function removeSealedDeviceAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = sealedDeviceIdSchema.safeParse(device);
     if (!parsed.success) return refuse("errors.unknownDevice");
     const known = await prisma.mlsDevice.findUnique({
@@ -220,10 +227,12 @@ export async function trustedDeviceAction(
  */
 export async function signOutTrustedDeviceAction(
     id: unknown
-): Promise<{ count?: number; endedCurrent?: boolean; error?: string }> {
+): Promise<{ count?: number; endedCurrent?: boolean; error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = trustedDeviceIdSchema.safeParse(id);
     if (!parsed.success) return refuse("errors.deviceForgotten");
     const result = await revokeDeviceSessions(user.id, user.sessionId, parsed.data);
@@ -300,10 +309,12 @@ export async function decideLoginApprovalAction(
  * What the extension holds stops working on its next request, which it makes
  * when it wakes and on a timer - and any vault it was let into goes with it.
  */
-export async function disconnectExtensionAction(id: unknown): Promise<{ error?: string }> {
+export async function disconnectExtensionAction(id: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = sessionIdSchema.safeParse(id);
     if (!parsed.success) return refuse("errors.unknownConnection");
 
@@ -356,10 +367,12 @@ export async function pinExtensionAction(
  * is refused and says it was signed out. The same gate as every other device
  * action here.
  */
-export async function signOutDeviceSessionAction(id: unknown): Promise<{ error?: string }> {
+export async function signOutDeviceSessionAction(id: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = sessionIdSchema.safeParse(id);
     if (!parsed.success) return refuse("errors.unknownSession");
 
@@ -411,10 +424,12 @@ const deviceGroupSchema = z.object({
 
 /** Sign out every session and app on one device. The reader's own session is
  *  spared; the group is read again from the caller's own rows. */
-export async function signOutDeviceGroupAction(device: unknown): Promise<{ error?: string }> {
+export async function signOutDeviceGroupAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = deviceGroupSchema.safeParse(device);
     if (!parsed.success) return refuse("errors.unknownDevice");
     const found = await resolveDeviceGroup(user.id, user.sessionId, parsed.data.key);
@@ -430,10 +445,12 @@ export async function signOutDeviceGroupAction(device: unknown): Promise<{ error
  * the press was made on and leave nothing to undo it from - and so is one with
  * no device key, which nothing could hold a block against.
  */
-export async function blockDeviceAction(device: unknown): Promise<{ error?: string }> {
+export async function blockDeviceAction(device: unknown): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = deviceGroupSchema.safeParse(device);
     if (!parsed.success) return refuse("errors.unknownDevice");
     const found = await resolveDeviceGroup(user.id, user.sessionId, parsed.data.key);
@@ -482,10 +499,12 @@ const compromisedSchema = z.object({
  */
 export async function reportCompromisedDeviceAction(
     input: unknown
-): Promise<{ outcome?: CompromiseOutcome; error?: string }> {
+): Promise<{ outcome?: CompromiseOutcome; error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
+    const unproved = await stepUpRefusal(user, "device-security");
+    if (unproved) return unproved;
     const parsed = compromisedSchema.safeParse(input);
     if (!parsed.success) return refuse("errors.unknownDevice");
     const outcome = await reportCompromisedDevice({
