@@ -1305,7 +1305,13 @@
         "placeholder": "Search by name or code",
         "clear": "Clear search",
         "none": "No product matches \"{query}\"",
-        "count": "{count, plural, one {# product} other {# products}}"
+        "count": "{count, plural, one {# product} other {# products}}",
+        "scan": "Scan a barcode",
+        "scanTitle": "Scan a barcode",
+        "scanHint": "Hold the product's barcode up to the camera.",
+        "noCamera": "The camera could not start. Allow it for this site and try again.",
+        "soldOut": "{name} is sold out.",
+        "notNow": "{name} is not on sale right now."
     },
     "modifiers": {
         "title": "Sizes and extras",

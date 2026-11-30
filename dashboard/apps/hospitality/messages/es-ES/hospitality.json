@@ -1305,7 +1305,13 @@
         "placeholder": "Buscar por nombre o código",
         "clear": "Borrar búsqueda",
         "none": "Ningún producto coincide con \"{query}\"",
-        "count": "{count, plural, one {# producto} other {# productos}}"
+        "count": "{count, plural, one {# producto} other {# productos}}",
+        "scan": "Escanear código",
+        "scanTitle": "Escanear código",
+        "scanHint": "Acerca el código de barras del producto a la cámara.",
+        "noCamera": "No se pudo encender la cámara. Permítela en este sitio y vuelve a intentarlo.",
+        "soldOut": "{name} está agotado.",
+        "notNow": "{name} no se vende ahora."
     },
     "modifiers": {
         "title": "Tamaños y extras",
