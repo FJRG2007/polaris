@@ -1,6 +1,6 @@
 # BUG-0127: "Read" shown for a sealed message the recipient had not opened
 
-Found 2026-11-29 by the two-browser chat test (`.github/workflows/chat-e2ee-e2e.yml`, run 46294656258, scenario 3): Javier's message showed "Read" while Iris's screen could not show its words yet. Security finding: VULN-0058.
+Found 2026-11-29 by the two-browser chat test (`.github/workflows/chat-e2ee-e2e.yml`, run 46294656258, scenario 3): Javier's message showed "Read" while Iris's screen could not show its words yet. Security finding: VULN-0060.
 
 ## What happened
 

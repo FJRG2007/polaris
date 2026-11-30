@@ -1,5 +1,5 @@
 ---
-id: VULN-0058
+id: VULN-0060
 title: A sealed chat showed "Read" for a message the recipient's device had not decrypted
 status: fixed
 severity: low
