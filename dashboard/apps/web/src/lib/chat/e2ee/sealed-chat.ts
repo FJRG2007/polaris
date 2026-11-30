@@ -99,17 +99,21 @@ export const sealedLinkSchema = z
 
 export type SealedLink = z.infer<typeof sealedLinkSchema>;
 
-const sealedContent = z.object({
-    v: z.literal(SEALED_CONTENT_VERSION),
-    body: core.chatSendSchema.shape.body,
-    translation: core.chatSendSchema.shape.translation,
-    files: z.array(sealedFileSchema).min(1).max(core.CHAT_ATTACHMENT_COUNT_CEILING).optional(),
-    poll: sealedPollSchema.optional(),
-    /** A forum post's title, on the message that opens it. */
-    title: core.chatForumPostFieldsSchema.shape.title.optional(),
-    /** The card of the body's first link, when one was made. */
-    link: sealedLinkSchema.optional()
-});
+const sealedContent = z
+    .object({
+        v: z.literal(SEALED_CONTENT_VERSION),
+        // Empty only beside files (BUG-0142): a voice note, a picture with no caption. Read with the
+        // plain body's rule, every one of those opened to nothing on every device, the sender's too.
+        body: z.union([core.chatSendSchema.shape.body, z.literal("")]),
+        translation: core.chatSendSchema.shape.translation,
+        files: z.array(sealedFileSchema).min(1).max(core.CHAT_ATTACHMENT_COUNT_CEILING).optional(),
+        poll: sealedPollSchema.optional(),
+        /** A forum post's title, on the message that opens it. */
+        title: core.chatForumPostFieldsSchema.shape.title.optional(),
+        /** The card of the body's first link, when one was made. */
+        link: sealedLinkSchema.optional()
+    })
+    .refine((content) => content.body !== "" || (content.files?.length ?? 0) > 0, { message: "a sealed message says something or carries a file" });
 
 /** What a sealed message carries inside its seal. */
 export type SealedContent = Omit<z.infer<typeof sealedContent>, "v">;
