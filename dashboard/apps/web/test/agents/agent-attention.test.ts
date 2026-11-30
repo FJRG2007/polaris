@@ -175,6 +175,9 @@ vi.mock("@/lib/agents/agent-defaults-service", () => ({
     scopeOf: vi.fn()
 }));
 vi.mock("@/lib/agents/agent-gate", () => ({ parseGateSteps: () => [] }));
+// The model title a finished turn asks for (BUG-0136); asserted as asked, not run.
+const naming = vi.hoisted(() => ({ titleSessionAfterTurn: vi.fn(async (_id: string) => null) }));
+vi.mock("@/lib/agents/session-title", () => naming);
 
 const service = await import("@/lib/agents/session-service");
 const runtime = await import("@/lib/agents/session-runtime");
@@ -490,5 +493,17 @@ describe("the sweep of silent sessions", () => {
         expect(await runtime.sweepSilentSessions(HOUR)).toBe(0);
         expect(daemon.container).toHaveBeenCalledWith("polaris-session-s1", "start");
         expect(db.sessions.get("s1")).toMatchObject({ state: "working" });
+    });
+});
+
+describe("the session title", () => {
+    it("is asked of the model once a turn ends, and not before", async () => {
+        session();
+        naming.titleSessionAfterTurn.mockClear();
+        await service.recordSessionEvents("s1", [{ kind: "tool.start", detail: "", subject: "" }]);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(naming.titleSessionAfterTurn).not.toHaveBeenCalled();
+        await service.recordSessionEvents("s1", [{ kind: "turn.end", detail: "", subject: "" }]);
+        await vi.waitFor(() => expect(naming.titleSessionAfterTurn).toHaveBeenCalledWith("s1"));
     });
 });

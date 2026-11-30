@@ -134,3 +134,5 @@ Security findings are not kept here; they live in
 | BUG-0132 | A device profile's "in a meeting" rule was on all day (background services hold the microphone) | Desktop | Fixed, watching | clients/desktop/src/main/game-detect.ts | 2026-11-30 |
 | BUG-0133 | What a device plugin said was lost when the app closed | Desktop | Fixed, watching | clients/desktop/src/main/plugins/electron.ts | 2026-11-30 |
 | BUG-0134 | Polaris Terminal still offered Sign up, plans and upgrades after a Polaris sign-in | Terminal | Fixed, watching | clients/terminal/crates/pterm_server_auth/src/auth_state.rs | 2026-11-29 |
+| BUG-0135 | Stop and Escape did not stop the agent in Polar Code | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/session-commands.ts, dashboard/apps/web/src/components/polar/polar-code-keys.tsx | 2026-11-30 |
+| BUG-0136 | Polar Code session titles were the prompt's first line, tables included | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/session-title.ts | 2026-11-30 |
