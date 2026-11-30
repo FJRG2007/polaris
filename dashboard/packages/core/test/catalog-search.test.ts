@@ -1,9 +1,9 @@
 /**
- * Searching a game's catalogue, now that it runs the shared search.
+ * Searching a game's catalog, now that it runs the shared search.
  *
  * What it promised before has to still hold: the item called exactly what was
  * typed comes first, a typo still finds it, an item with no picture sinks among
- * equals - and a catalogue without the thing answers nothing.
+ * equals - and a catalog without the thing answers nothing.
  */
 
 import { describe, expect, it } from "vitest";
@@ -27,7 +27,7 @@ const CATALOG: readonly SearchableItem[] = [
 const labels = (query: string, limit = 10): string[] =>
     searchCatalog(CATALOG, query, limit).map((entry) => entry.label);
 
-describe("searching a catalogue", () => {
+describe("searching a catalog", () => {
     it("puts the item called exactly that first, and the one inside a longer name last", () => {
         expect(labels("diamond")).toEqual([
             "Diamond",
@@ -45,7 +45,7 @@ describe("searching a catalogue", () => {
         expect(labels("dimaond")[0]).toBe("Diamond");
     });
 
-    it("answers nothing for a thing the catalogue does not have", () => {
+    it("answers nothing for a thing the catalog does not have", () => {
         expect(labels("beacon")).toEqual([]);
     });
 

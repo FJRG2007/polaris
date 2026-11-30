@@ -97,7 +97,7 @@ opens: with `key_filter` false the helper never sees the Home key. Put the helpe
 `enabled_accessibility_services` again, as the Remote buttons command above does but with
 `app.polaris.tv/.HomeKeyService`.
 
-## Holding Power shows an empty grey circle
+## Holding Power shows an empty gray circle
 
 That is the firmware, not the debloat or the launcher: its product overlay
 (`framework-res__auto_generated_rro_product.apk`) sets `config_globalActionsList` to an empty array, so the
@@ -136,7 +136,7 @@ launcher's built-in config.
 ## When you are done
 
 Switch **USB debugging** and **Wireless debugging** off in Developer options, revoke the debugging
-authorisations there, restart, and check that ADB is closed:
+authorizations there, restart, and check that ADB is closed:
 
 ```bash
 tools/venv/bin/python tools/adb-closed.py <projector-ip>

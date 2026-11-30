@@ -2,7 +2,7 @@
  * Polar's AI providers for the whole deployment (/admin/apps/polar/settings/providers):
  * the keys, plans, clouds and agent accounts every account falls back to, the
  * providers added by address, whether accounts may run on the deployment's keys,
- * and the model catalogue those keys are picked from. Everything here is Polar's
+ * and the model catalog those keys are picked from. Everything here is Polar's
  * AI - its chats, Polar Code and the code review bot all run on these keys - so it
  * is kept with Polar's settings rather than with the services under Integrations.
  * A person's own keys stay under Polar > Settings > AI providers.

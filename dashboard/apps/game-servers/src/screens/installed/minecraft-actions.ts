@@ -415,7 +415,7 @@ export async function setPlayerExperienceAction(
 }
 
 /** What was handed out on this server lately, for the palette to open on rather
- *  than on the whole catalogue. Empty is an answer: a server nobody has given
+ *  than on the whole catalog. Empty is an answer: a server nobody has given
  *  anything on has no recent items, and the picker falls back to the full list. */
 export async function recentItemsAction(installedAppId: string): Promise<{ items: string[] }> {
     const parsed = z.string().uuid().safeParse(installedAppId);
@@ -837,7 +837,7 @@ export async function saveGameScheduleAction(
  *
  * Only reaches a routed server: a stopped one has no port open, so the only thing
  * that can see the attempt is the router that already reads the name a player
- * dialled. Turning it off is for a server somebody wants to decide about
+ * dialed. Turning it off is for a server somebody wants to decide about
  * themselves - a machine that should not come up at four in the morning because
  * one person tried.
  */
@@ -3204,7 +3204,7 @@ const enchantSchema = z.object({
 export type EnchantStackInput = z.input<typeof enchantSchema>;
 
 /**
- * Give the stack in one slot exactly this set of enchantments: added, levelled,
+ * Give the stack in one slot exactly this set of enchantments: added, leveled,
  * removed, or none at all. Only while the player is on.
  */
 export async function enchantInventoryStackAction(

@@ -59,8 +59,8 @@ const titlebarWidths = plugin(({ addVariant }) => {
 const withAlpha = (variable: string) => `hsl(var(--${variable}) / <alpha-value>)`;
 
 /**
- * A status's colour and the parts a chip is made of - see the Status block in
- * tokens.css. `soft` and `edge` are whole colours with their alpha already in
+ * A status's color and the parts a chip is made of - see the Status block in
+ * tokens.css. `soft` and `edge` are whole colors with their alpha already in
  * them, set per theme, so they take no opacity modifier: a chip that needs a
  * different tint needs a different token, not a different number at the site.
  */
@@ -108,7 +108,7 @@ const preset: Omit<Config, "content"> = {
                 },
                 // `bg-success-soft text-success-ink border-success-edge` is a chip;
                 // `bg-success-solid text-success-foreground` is a filled badge.
-                // Amber and green are light colours here, so what is written on a
+                // Amber and green are light colors here, so what is written on a
                 // solid one is dark ink - never `text-background`, which turns
                 // white on amber the moment the reader is not in the dark theme.
                 success: status("success"),
@@ -116,8 +116,8 @@ const preset: Omit<Config, "content"> = {
                 danger: status("danger")
             },
             // What a bare `border` or `divide-y` is drawn in. Tailwind's own default
-            // is a fixed light grey, which on the dark theme is a bright white line
-            // around anything that forgot to name its colour.
+            // is a fixed light gray, which on the dark theme is a bright white line
+            // around anything that forgot to name its color.
             borderColor: {
                 DEFAULT: withAlpha("border")
             },

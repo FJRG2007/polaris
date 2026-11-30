@@ -182,9 +182,9 @@ function xmlAttribute(value: string): string {
         .replace(/>/g, "&gt;");
 }
 
-/** One run, in the engine's own words. Colours lose their hash; a highlight in
- *  any colour is a shading, because Word's highlight is a list of sixteen
- *  named colours and the one somebody picked is rarely one of them. */
+/** One run, in the engine's own words. Colors lose their hash; a highlight in
+ *  any color is a shading, because Word's highlight is a list of sixteen
+ *  named colors and the one somebody picked is rarely one of them. */
 export function asRun(run: core.DocRun): Record<string, unknown> {
     return {
         text: run.text,

@@ -2,7 +2,7 @@
  * Why a deployment did not go live, read back from what was stored.
  *
  * The reason is written once in English and said on screen in the reader's
- * language, so the fixed ones have to be recognised exactly - including rows
+ * language, so the fixed ones have to be recognized exactly - including rows
  * written before the wording was shared, which carry the same text.
  */
 
@@ -26,7 +26,7 @@ describe("a deploy stopped by hand", () => {
 });
 
 describe("reading a stored deploy reason", () => {
-    it("recognises a deploy cut off by a restart, as old rows stored it", () => {
+    it("recognizes a deploy cut off by a restart, as old rows stored it", () => {
         expect(
             deployFailureReason("failed", "Polaris restarted while this deploy was running")
         ).toEqual({
@@ -35,7 +35,7 @@ describe("reading a stored deploy reason", () => {
         expect(RESTARTED_REASON).toBe("Polaris restarted while this deploy was running");
     });
 
-    it("recognises a cancel and a deadline, with the minutes it ran", () => {
+    it("recognizes a cancel and a deadline, with the minutes it ran", () => {
         expect(deployFailureReason("cancelled", CANCELED_REASON)).toEqual({ kind: "canceled" });
         expect(deployFailureReason("cancelled", "Canceled")).toEqual({ kind: "canceled" });
         expect(deployFailureReason("cancelled", timedOutReason(60))).toEqual({

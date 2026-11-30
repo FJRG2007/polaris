@@ -42,7 +42,7 @@ export function isPhoneCountry(code: string | null | undefined): code is PhoneCo
     return typeof code === "string" && known.has(code);
 }
 
-/** The calling code dialled before a country's numbers, without the plus: `34`. */
+/** The calling code dialed before a country's numbers, without the plus: `34`. */
 export function phoneCallingCode(country: PhoneCountry): string {
     return getCountryCallingCode(country);
 }

@@ -3,7 +3,7 @@
  *
  * Assigning somebody is the control people use most and the one that felt slowest,
  * because several screens sent the change and then waited for a reload to repaint.
- * The resolution that makes the repaint possible - ids in, names and colours out -
+ * The resolution that makes the repaint possible - ids in, names and colors out -
  * is what this covers, plus the two ways it can go wrong quietly: a key nobody
  * touched being erased, and a shape the row cannot draw being copied in from the
  * wider patch the task panel sends.
@@ -39,7 +39,7 @@ describe("the overlay an edit paints straight away", () => {
         expect(taskOverlay({ assigneeIds: [] }, context).assignees).toEqual([]);
     });
 
-    it("carries a status's name and colour with its id", () => {
+    it("carries a status's name and color with its id", () => {
         const overlay = taskOverlay({ statusId: "s2" }, context);
 
         expect(overlay.statusName).toBe("Done");
@@ -48,7 +48,7 @@ describe("the overlay an edit paints straight away", () => {
     });
 
     it("applies nothing for a status the space does not have", () => {
-        // Half-applying it would leave a new id beside the old name and colour.
+        // Half-applying it would leave a new id beside the old name and color.
         expect(taskOverlay({ statusId: "gone" }, context)).toEqual({});
     });
 

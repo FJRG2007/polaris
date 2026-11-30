@@ -4,7 +4,7 @@
  * A word over a call control: the short warning when somebody talks into a
  * muted microphone.
  *
- * Drawn in a portal so the strip the controls sit in can never clip it, centred
+ * Drawn in a portal so the strip the controls sit in can never clip it, centered
  * over the button, kept inside the window, and flipped below the button where
  * there is no room above. It takes no clicks: it is a label, and the button
  * under it is the thing to press.
@@ -28,7 +28,7 @@ const EDGE = 8;
 
 /**
  * Where the hint goes, from the button's box, the hint's own size and the
- * window's. Null when the button is not on screen - a call minimised or
+ * window's. Null when the button is not on screen - a call minimized or
  * scrolled away - where a hint pointing at nothing is worse than none.
  */
 export function placeHint(

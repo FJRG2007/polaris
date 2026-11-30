@@ -32,7 +32,7 @@ describe("a face without a photo", () => {
         expect(initials("  ")).toBe("?");
     });
 
-    it("keeps one colour per id", () => {
+    it("keeps one color per id", () => {
         expect(tintFor("abc")).toBe(tintFor("abc"));
         expect(tintFor("abc")).toMatch(/^hsl\(\d+ 36% 42%\)$/);
     });

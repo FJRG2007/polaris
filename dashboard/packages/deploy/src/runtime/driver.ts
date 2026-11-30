@@ -143,7 +143,7 @@ export interface AppDeployPlan {
     readonly edge?: AppEdgeConfig;
     /** Further ports to publish beside the main one. A Java Minecraft server that
      *  Bedrock clients can also join answers on a second, UDP port - one service,
-     *  two doors, so it cannot be modelled as the single exposed port. */
+     *  two doors, so it cannot be modeled as the single exposed port. */
     readonly extraPorts?: readonly {
         readonly host: number;
         readonly container: number;
@@ -308,7 +308,7 @@ export interface DeployResult {
     /**
      * The container port read from the image, when it differed from the one the plan
      * guessed. Handed back so the caller can store it: a service kept off the host's
-     * interfaces is dialled by the edge on exactly this port, and a guess left in the
+     * interfaces is dialed by the edge on exactly this port, and a guess left in the
      * route is a 502 with a healthy container behind it.
      */
     readonly detectedPort?: { readonly from: number; readonly to: number };

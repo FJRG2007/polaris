@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Ranks tab: the symbol, tag and colour players carry in chat and in the tab
+ * The Ranks tab: the symbol, tag and color players carry in chat and in the tab
  * list, who has which, and the teams the server already had.
  *
  * Edited as a draft and saved as one: the order is what the tab list sorts by,
@@ -61,7 +61,7 @@ function span(text: string, color: RankColor | null, bold = false): MotdSpan {
 }
 
 /** The name as the game draws it with this rank: prefix, then the name in the
- *  team's colour. */
+ *  team's color. */
 function rankedName(rank: Rank, player: string): MotdSpan[] {
     return [
         ...ranks.prefixRuns(rank).map((run) => span(run.text, run.color, run.bold)),

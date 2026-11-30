@@ -113,7 +113,7 @@ export async function resolveDisplayPreferencesFor(
  * Reported rather than asked for: the alternative is a screen telling somebody
  * to go and pick a timezone before their own schedule works, which is a setup
  * step for something the browser already knows. Refused unless it is a zone this
- * runtime recognises, because it arrives from one.
+ * runtime recognizes, because it arrives from one.
  *
  * Returns whether anything changed, so the caller can leave the page alone when
  * nothing did - which is every load after the first.

@@ -106,7 +106,7 @@ export const reviewSettingsSchema = z.object({
     /** The most mentions a repository answers in an hour. Zero is no limit. */
     mentionsPerHour: nullable(z.number().int().min(0).max(MENTIONS_PER_HOUR_MAX)),
 
-    // What the review says. Every default is the runtime's own behaviour, so a
+    // What the review says. Every default is the runtime's own behavior, so a
     // tier that sets none of these reviews exactly as before.
     profile: nullable(z.enum(REVIEW_PROFILES)),
     /** Free prose on how to phrase the review (language, tone, length). */
@@ -130,7 +130,7 @@ export const reviewSettingsSchema = z.object({
     applyLabels: nullable(z.boolean()),
     /** Suggest who should review, from who owns and last changed the code. */
     suggestReviewers: nullable(z.boolean()),
-    /** Run the pinned static analysers (secrets, shell, Dockerfiles, workflows,
+    /** Run the pinned static analyzers (secrets, shell, Dockerfiles, workflows,
      *  vulnerable dependencies) over the changed files and report their findings. */
     scanners: nullable(z.boolean()),
     /** Pre-merge checks, each off, a warning, or an error. */
@@ -177,7 +177,7 @@ export const INHERIT_REVIEW: ReviewSettings = Object.fromEntries(
 
 /**
  * Every field decided. New pushes are not reviewed unless somebody turns it on:
- * that was the behaviour before these settings existed, and a repository that
+ * that was the behavior before these settings existed, and a repository that
  * suddenly reviewed every push would be a bill nobody agreed to. Every output
  * extra is off for the same reason.
  */
@@ -268,7 +268,7 @@ export function resolveReview(
 }
 
 /**
- * Read a stored settings column back. Anything unrecognised becomes null -
+ * Read a stored settings column back. Anything unrecognized becomes null -
  * inherit - because a value this build cannot read is not its to answer. Each
  * field is read on its own, so one bad value never costs the others.
  */

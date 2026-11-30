@@ -196,7 +196,7 @@ describe("downwards, back out of it", () => {
 });
 
 describe("around one message, for a link to it", () => {
-    it("centres the window on a message from long ago, in one read", async () => {
+    it("centers the window on a message from long ago, in one read", async () => {
         const page = await readAround(actor, "c1", "m040");
         if (!page.found) throw new Error("expected a window");
         expect(page.messages).toHaveLength(51);

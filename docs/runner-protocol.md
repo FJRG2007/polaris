@@ -56,7 +56,7 @@ The runner must send `hello` within 10 seconds; the server answers `welcome`.
 | --- | --- |
 | Frame size, either way | 1 MiB |
 | Prompt | 100,000 characters |
-| Hook payload | 256 KiB serialised |
+| Hook payload | 256 KiB serialized |
 | Terminal chunk | 64 KiB before base64 |
 | Heartbeat interval | 20 s |
 | Silence before the server drops the socket | 60 s |
@@ -87,7 +87,7 @@ The runner must send `hello` within 10 seconds; the server answers `welcome`.
 | `session.started` | `sessionId`, `workdir`, `branch?` | |
 | `session.ended` | `sessionId`, `reason: exited/stopped/failed`, `exitCode?`, `detail?` | |
 | `hook` | `sessionId`, `seq?`, `payload` | A vendor hook payload as the CLI handed it. Same handling as the HTTP hook route. |
-| `event` | `sessionId`, `kind`, `detail` | For a CLI without hooks, in Polaris's normalised vocabulary. |
+| `event` | `sessionId`, `kind`, `detail` | For a CLI without hooks, in Polaris's normalized vocabulary. |
 | `permission.request` | `requestId`, `sessionId`, `payload` | Waits on a person (up to about two minutes); answered with `permission.decision`. |
 | `terminal.output` | `sessionId`, `seq`, `data` (base64) | Never stored; fanned out to viewers. |
 | `error` | `code`, `message`, `sessionId?` | |
@@ -187,7 +187,7 @@ vendor's ROCm pack unpacked over it. Pulls use Ollama's `/api/pull`, which
 checks every blob's digest. A pull is refused before it starts when the disk
 cannot hold it with a 5% and 1 GiB margin.
 
-The catalogue of models offered, with the size of each quantization, is
+The catalog of models offered, with the size of each quantization, is
 `@polaris/core` `local-models/catalogue.json`. The dashboard reads the newest
 from the repository's main branch (validated, 512 KiB at most) and falls back
 to the copy in the build, so a model is added without a release. Which fits

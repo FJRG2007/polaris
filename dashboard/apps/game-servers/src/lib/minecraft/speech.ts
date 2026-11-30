@@ -24,7 +24,7 @@ export const EVERY = "*";
 export type Speech = Language | typeof EVERY;
 
 /** A token inside a line: every rendering of one message. The characters are
- *  private-use ones and the body base64url, so no colour code, brace or quote a
+ *  private-use ones and the body base64url, so no color code, brace or quote a
  *  line is read for can appear in it. */
 const OPEN = "\uE000";
 const CLOSE = "\uE001";
@@ -153,7 +153,7 @@ export function spoken<M extends object>(module: M): Spoken<M> {
 }
 
 /**
- * A line with `&` colour codes as the game's JSON. A line holding messages in
+ * A line with `&` color codes as the game's JSON. A line holding messages in
  * every language becomes a placeholder carrying each language's own JSON, so
  * each is formatted exactly as it would be alone; `localize` puts the right one
  * back before it is sent.

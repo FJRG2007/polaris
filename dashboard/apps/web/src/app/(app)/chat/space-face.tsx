@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * How a space looks wherever it is named: its initials in its own colour, with
+ * How a space looks wherever it is named: its initials in its own color, with
  * the picture whoever runs it put on it drawn over them.
  *
  * The server rail drew this and every other list that named a space drew a
  * generic server glyph instead, so the forward dialog listed four identical
  * icons for four servers somebody tells apart at a glance in the column. One
- * face, read from the same pieces, so a space is recognisable wherever it shows.
+ * face, read from the same pieces, so a space is recognizable wherever it shows.
  */
 
 import { useState } from "react";
@@ -15,7 +15,7 @@ import { cn } from "@polaris/ui";
 import { chatAvatarUrl } from "@/lib/avatar-url";
 import type { ChatSpaceView } from "@/lib/chat/chat-service";
 
-/** A stored colour as `#rrggbb`, or null when it is not one this can draw with.
+/** A stored color as `#rrggbb`, or null when it is not one this can draw with.
  *  The column is a free string, so a space could hold anything at all. */
 export function spaceColor(color: string | undefined): string | null {
     if (!color) return null;
@@ -71,7 +71,7 @@ export function SpaceFace({
             aria-hidden="true"
             style={
                 color
-                    ? // The rail's two alphas of the space's own colour, so the
+                    ? // The rail's two alphas of the space's own color, so the
                       // tile reads as the same space in both themes.
                       { backgroundColor: `${color}1f`, borderColor: `${color}66`, color }
                     : undefined

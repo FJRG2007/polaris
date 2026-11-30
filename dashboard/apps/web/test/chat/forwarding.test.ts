@@ -9,8 +9,8 @@
  *
  * What it is honestly worth is stated in the copy on the screen and not
  * pretended at here: anybody who can read a message can retype it. This takes
- * away the one-press way, which is the difference between something travelling
- * because somebody meant it to and something travelling because it was easy.
+ * away the one-press way, which is the difference between something traveling
+ * because somebody meant it to and something traveling because it was easy.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

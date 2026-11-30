@@ -35,7 +35,7 @@ export type ThumbnailKind = "image" | "pdf";
  * The videos a browser will draw a frame of for itself.
  *
  * Deliberately not part of `thumbnailKind`: nothing on the server opens these.
- * The browser already holds a decoder, the download route honours Range, and a
+ * The browser already holds a decoder, the download route honors Range, and a
  * four-gigabyte film therefore costs the first chunk of itself and nothing else
  * - where drawing it here would mean a decoder in the image and the whole file
  * read into memory to produce four kilobytes.

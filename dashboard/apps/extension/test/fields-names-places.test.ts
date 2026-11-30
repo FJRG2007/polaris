@@ -72,7 +72,7 @@ describe("every part of a name", () => {
 });
 
 describe("address words", () => {
-    it("recognises city and region boxes by their own word", () => {
+    it("recognizes city and region boxes by their own word", () => {
         expect(profilePart(field({ words: "city" }))).toBe("city");
         expect(profilePart(field({ words: "state" }))).toBe("state");
         expect(profilePart(field({ words: "zip" }))).toBe("postalCode");

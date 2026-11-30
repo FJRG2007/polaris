@@ -11,7 +11,7 @@
  *
  * Callers authorize, open a writable address and record the audit entry. The
  * statements run through a `Run`, so the checks can be read in a test, and every
- * value is bound as a parameter - only a name already found in the catalogue is
+ * value is bound as a parameter - only a name already found in the catalog is
  * quoted into a statement.
  *
  * Server-only.

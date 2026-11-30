@@ -187,7 +187,7 @@ describe("noticePullEvent", () => {
     });
 });
 
-describe("catalogue", () => {
+describe("catalog", () => {
     it("declares every kind, on the bell by default and switchable", () => {
         for (const id of ["agent.approval", "agent.ci.failed", "agent.pr.ready", "agent.pr.merged"]) {
             const event = notificationEvent(id);

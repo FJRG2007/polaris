@@ -66,7 +66,7 @@ export function policyOf(raw: unknown): AgentView["modelPolicy"] {
 }
 
 /** Whether an engine is one an agent can run on: Polar, or a coding tool the
- *  catalogue knows (a custom command is not one). */
+ *  catalog knows (a custom command is not one). */
 export function isAgentEngine(engine: string): boolean {
     return engine === POLAR_ENGINE || (engine !== core.CUSTOM_AGENT_CLI && core.isKnownAgentCli(engine));
 }

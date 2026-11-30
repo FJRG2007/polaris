@@ -32,7 +32,7 @@ below. Do not apply either list solely because the brand or the board name match
 
 The report names packages and states only; the descriptions come from the Cecotec and Cosmos notes
 for the same packages. Every `uk.co.freeview.*` package ships disabled from the factory on this
-Freeview (UK-market) firmware, the same behaviour both those folders record. A list must not name
+Freeview (UK-market) firmware, the same behavior both those folders record. A list must not name
 them: `disable.sh` would have nothing to do, and `tools/restore.sh` would turn them back on.
 
 The phone app matched no profile, and its Home switch was blocked at the Wi-Fi setup wizard

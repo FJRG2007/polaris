@@ -2,7 +2,7 @@
  * Free/busy: which stretches of time an occurrence list makes busy, and the
  * times when everybody asked is free.
  *
- * Free time (TRANSP:TRANSPARENT), cancelled occurrences and invitations the
+ * Free time (TRANSP:TRANSPARENT), canceled occurrences and invitations the
  * person turned down do not block anything. A tentative event blocks as
  * BUSY-TENTATIVE and an out-of-office block as BUSY-UNAVAILABLE, the RFC 5545
  * FBTYPE values a CalDAV free/busy answer uses.

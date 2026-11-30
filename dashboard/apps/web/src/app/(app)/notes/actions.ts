@@ -697,7 +697,7 @@ export async function revealNoteShareAction(
 }
 
 /** Take it down. What goes back up later is a new address, which is the honest
- *  behaviour: a link that was revoked and restored is not the same link. */
+ *  behavior: a link that was revoked and restored is not the same link. */
 export async function unpublishNoteAction(noteId: string): Promise<{ error?: string }> {
     const caller = await actor();
     try {

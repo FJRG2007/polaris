@@ -8,7 +8,7 @@
  * is not a call, it is a notice. Whoever is reading a log or a task board has to
  * be told, which is what every messenger does and what Polaris did not.
  *
- * It rings, once, for as long as a telephone would. The sound is synthesised
+ * It rings, once, for as long as a telephone would. The sound is synthesized
  * rather than fetched - see `call-sounds` - so it needs no asset and no network,
  * and it is refused rather than played on a tab the reader has never touched,
  * which is every browser's rule and not one worth fighting.
@@ -98,7 +98,7 @@ interface Ringing {
      *  every case except a person pressing the button. */
     readonly name: string;
     /** Their account, for the face on the card. A name on its own is read; a
-     *  face is recognised, which is the whole of what somebody deciding whether
+     *  face is recognized, which is the whole of what somebody deciding whether
      *  to answer is doing. */
     readonly userId: string;
     /** The group it rings in; absent for a one-to-one. */

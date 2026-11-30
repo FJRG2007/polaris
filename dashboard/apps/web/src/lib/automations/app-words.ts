@@ -1,7 +1,7 @@
 /**
  * The words a run screen needs for the steps and triggers installed apps
  * declare in their manifests, in the reader's language, read from the
- * catalogue this dashboard holds - so a run names them without the editor
+ * catalog this dashboard holds - so a run names them without the editor
  * having been opened first. Only the ones its graph uses are sent.
  *
  * Server-only.

@@ -7,7 +7,7 @@
 //! - [`render`]: that page as a 480x272 indexed image, with a fixed palette
 //!   so a redraw never has to resend it.
 //! - [`Painter`]: everything one session sends on the display interface -
-//!   the keep-alive and the heartbeat between, the acknowledgement the controller asks for, and the
+//!   the keep-alive and the heartbeat between, the acknowledgment the controller asks for, and the
 //!   tiles of each new page that differ from what the panel shows - as ready
 //!   transfers, paced the way the official software paces them. It is the same on every transport; a transport
 //!   only writes what it is handed.
@@ -164,7 +164,7 @@ pub struct Screen {
     pub playing: Option<NowPlaying>,
     /// The idle page, shown instead of `mode`'s while it is set.
     pub idle: Option<Idle>,
-    /// How it looks: colours, label size and pictures.
+    /// How it looks: colors, label size and pictures.
     pub theme: std::sync::Arc<Theme>,
     /// Which page the buttons and presses are on, marked on the knobs page
     /// once there is more than one.
@@ -253,7 +253,7 @@ pub enum Glyph {
 enum Stroke {
     /// From, to, width.
     Line(f32, f32, f32, f32, f32),
-    /// Centre, radius, from and to angle (radians, clockwise from +x as the
+    /// Center, radius, from and to angle (radians, clockwise from +x as the
     /// screen's y grows down), width.
     Arc(f32, f32, f32, f32, f32, f32),
 }
@@ -385,7 +385,7 @@ impl Glyph {
     }
 }
 
-/// How far `(x, y)` is from the stroke's centre line, and the stroke's width, in grid units.
+/// How far `(x, y)` is from the stroke's center line, and the stroke's width, in grid units.
 fn stroke_distance(stroke: &Stroke, x: f32, y: f32) -> (f32, f32) {
     match *stroke {
         Stroke::Line(x1, y1, x2, y2, width) => {
@@ -482,7 +482,7 @@ fn printable(text: &str) -> Vec<char> {
         .collect()
 }
 
-/// A page being drawn, in full colour at the panel's own 480x272: letters
+/// A page being drawn, in full color at the panel's own 480x272: letters
 /// and pictures are blended here and only the finished page is put into
 /// the palette ([`Canvas::finish`]).
 struct Canvas<'a> {
@@ -491,7 +491,7 @@ struct Canvas<'a> {
 }
 
 impl<'a> Canvas<'a> {
-    /// A page of the theme's background colour, or its picture.
+    /// A page of the theme's background color, or its picture.
     fn new(theme: &'a Theme) -> Self {
         let pixels = match &theme.background {
             Some(picture) => picture
@@ -610,7 +610,7 @@ impl<'a> Canvas<'a> {
         self.draw_text(text, left, y, 7 * scale, max, role);
     }
 
-    /// Text centred on `center`, capitals `cap` pixels tall.
+    /// Text centered on `center`, capitals `cap` pixels tall.
     /// `glyph` in a `size`-pixel square from `(left, top)`, with smooth edges.
     fn glyph(&mut self, glyph: Glyph, left: usize, top: usize, size: usize, role: u8) {
         let color = self.color(role);
@@ -635,7 +635,7 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    /// An action's name centred on `center`, after its icon when it has one.
+    /// An action's name centered on `center`, after its icon when it has one.
     fn action(
         &mut self,
         name: &str,
@@ -669,7 +669,7 @@ impl<'a> Canvas<'a> {
         self.draw_text(text, center.saturating_sub(width / 2), y, cap, max, role);
     }
 
-    /// Text centred on `center`, otherwise as [`Canvas::text_at`].
+    /// Text centered on `center`, otherwise as [`Canvas::text_at`].
     fn text(&mut self, text: &str, center: usize, y: usize, scale: usize, max: usize, role: u8) {
         self.text_cap(text, center, y, 7 * scale, max, role);
     }
@@ -1016,7 +1016,7 @@ const UNKNOWN: u16 = 256;
 /// panel in 8x4 blocks for as long as anything kept changing; finishing the
 /// pass first leaves it sharp at least once every 32 tiles.
 ///
-/// The panel is modelled twice, because how the firmware treats a tile sent
+/// The panel is modeled twice, because how the firmware treats a tile sent
 /// again after the whole picture is not documented: once as if it fills each
 /// sample's block ([`display::TILE_BLOCKS`], what it does on the first pass)
 /// and once as if it stores only the sample. A tile goes out while either
@@ -1139,7 +1139,7 @@ impl Painter {
             self.brightness_due = true;
         }
         if !self.setup_due && self.palette != Some(frame.palette) {
-            // Another look: every index on the panel means another colour
+            // Another look: every index on the panel means another color
             // now, so the new palette goes first and the page is drawn whole.
             self.palette_due = true;
             self.cursor = 0;
@@ -1183,7 +1183,7 @@ impl Painter {
         self.sampled.fill(UNKNOWN);
     }
 
-    /// The controller asked for an acknowledgement ([`display::asks_for_ack`]).
+    /// The controller asked for an acknowledgment ([`display::asks_for_ack`]).
     pub fn acknowledge(&mut self) {
         self.ack = true;
     }

@@ -97,7 +97,7 @@ export function hostOf(value: string): string | null {
  * monthly - to know that `co.uk` is a suffix and `com.br` is too while
  * `github.io` is as well. Shipping and refreshing that list is a real cost for a
  * gain that only shows on the last label: without it, `a.example.co.uk` and
- * `b.example.co.uk` are still recognised as the same site, and the case that
+ * `b.example.co.uk` are still recognized as the same site, and the case that
  * suffers is two unrelated sites sharing a two-label suffix.
  *
  * So: the last two labels, or three when the second-to-last is one of the

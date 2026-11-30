@@ -10,7 +10,7 @@ describe("chat unlock duration", () => {
         expect(timing.proofTtlMs(60)).toBe(60 * 60_000);
     });
 
-    it("keeps the old behaviour for anybody who never chose", () => {
+    it("keeps the old behavior for anybody who never chose", () => {
         expect(timing.unlockMinutesOf(undefined)).toBe(timing.UNLOCK_UNTIL_CLOSED);
         expect(timing.unlockMinutesOf(7)).toBe(timing.UNLOCK_UNTIL_CLOSED);
         expect(timing.proofTtlMs(timing.UNLOCK_UNTIL_CLOSED)).toBe(12 * 60 * 60_000);

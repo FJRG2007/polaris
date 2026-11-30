@@ -1,9 +1,9 @@
 /**
  * A chat's `/goal` kept on its thread (`goal-store.ts`) and judged at the end
  * of each turn inside the answer's own stream (`goal-service.ts`): set and
- * cleared per owner, a judgement saved only over the goal it judged, the
+ * cleared per owner, a judgment saved only over the goal it judged, the
  * verdict written into the answer before its finish, and a turn waiting on an
- * approval passed through without a judgement.
+ * approval passed through without a judgment.
  */
 
 import { MockLanguageModelV4 } from "ai/test";
@@ -152,7 +152,7 @@ describe("keeping a goal on its thread", () => {
         expect((await store.polarGoal(OWNER, THREAD))?.condition).toBe("two");
     });
 
-    it("saves a judgement only over the goal it judged", async () => {
+    it("saves a judgment only over the goal it judged", async () => {
         const first = await store.setPolarGoal(OWNER, THREAD, "one");
         await store.setPolarGoal(OWNER, THREAD, "two");
         expect(await store.savePolarGoal(OWNER, THREAD, { ...first!, turns: 1 })).toBe(false);

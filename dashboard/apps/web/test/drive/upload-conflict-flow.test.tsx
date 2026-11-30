@@ -198,7 +198,7 @@ describe("uploading onto names already taken", () => {
         expect(sent()).toEqual([["b.txt", "replace"]]);
     });
 
-    it("sends nothing at all when the question is cancelled", async () => {
+    it("sends nothing at all when the question is canceled", async () => {
         const user = userEvent.setup();
         dropped = [file("a.txt"), file("free.txt")];
         nameClashesAction.mockResolvedValue({ clashes: [clash("a.txt")] });

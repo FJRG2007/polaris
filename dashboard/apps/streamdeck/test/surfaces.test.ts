@@ -1,6 +1,6 @@
 /**
  * The call, soundboard and Places actions are the same key and dial offering
- * only their part of the catalogue, and a key draws the icon its state names.
+ * only their part of the catalog, and a key draws the icon its state names.
  */
 
 import { ICONS } from "../src/icons";
@@ -31,7 +31,7 @@ const ids = (surface: Parameters<typeof offered>[1]) =>
     offered(CATALOGUE, surface).map((action) => action.id);
 
 describe("surfaceOf", () => {
-    it("names the surface of every action that takes the catalogue", () => {
+    it("names the surface of every action that takes the catalog", () => {
         expect(surfaceOf(`${PLUGIN_UUID}.key`)).toBe("key");
         expect(surfaceOf(`${PLUGIN_UUID}.dial`)).toBe("dial");
         expect(surfaceOf(`${PLUGIN_UUID}.call`)).toBe("call");

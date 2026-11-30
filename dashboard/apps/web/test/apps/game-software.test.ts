@@ -119,7 +119,7 @@ describe("what follows from the choice", () => {
         expect(arclight).toBeGreaterThan(paper);
     });
 
-    it("still prices a server stored before the catalogue existed", () => {
+    it("still prices a server stored before the catalog existed", () => {
         expect(plannedHeapMb({ concurrentPlayers: 4, loader: "fabric" })).toBe(
             plannedHeapMb({ concurrentPlayers: 4, loader: "fabric", software: "FABRIC" })
         );

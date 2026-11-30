@@ -372,8 +372,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const [sharing, setSharing] = useState(false);
     /**
      * Whether what is being shared has stopped sending pictures: the browser
-     * mutes the track while the window it films is minimised or covered - a
-     * game in full screen minimises itself the moment somebody switches away.
+     * mutes the track while the window it films is minimized or covered - a
+     * game in full screen minimizes itself the moment somebody switches away.
      * Everybody else then sees the last picture, frozen, and only the person
      * sharing can do anything about it, so they are the one told.
      */
@@ -1329,7 +1329,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         // turned on instead - see `toggleCamera`.
         const usable = track?.readyState === "live" && track.enabled;
         const wanted = usable ? cameraBackground() : "off";
-        // The light, colour and framing go through the same canvas, so they are
+        // The light, color and framing go through the same canvas, so they are
         // built - and swapped - on exactly the same terms as the background.
         const look = cameraLook();
         const nothing = !usable || (wanted === "off" && lookIsPlain(look));
@@ -2108,7 +2108,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // The chair asking for a hand to come down. A hand rides in an
                 // attribute and a browser may only write its own, so this is a
                 // request rather than an instruction - and who is making it is
-                // the whole of the safety, which is why it is honoured from the
+                // the whole of the safety, which is why it is honored from the
                 // host's seat and dropped from every other one.
                 if (signal.data.kind === "lower-hand") {
                     if (participant.identity === hostSeat.current) putHandDown.current?.();
@@ -2142,7 +2142,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         }
 
         /** Who is talking, measured by the server rather than by this browser.
-         *  One number per participant instead of an analyser per stream. */
+         *  One number per participant instead of an analyzer per stream. */
         function onSpeakers(speakers: Participant[]): void {
             setSpeaking(new Set(speakers.map((speaker) => speaker.identity)));
         }
@@ -3130,7 +3130,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 sound("shareOn");
             })
             .catch((caught) => {
-                // Cancelling the picker is the ordinary way out of this dialog,
+                // Canceling the picker is the ordinary way out of this dialog,
                 // not a failure worth a line on the screen.
                 if (isDenial(caught) || (caught as Error)?.name === "AbortError") return;
                 // Anything else is a share that did not happen for a reason the
@@ -3399,7 +3399,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         pickImage
     } = useCameraBackground();
 
-    /** Light, colour and framing: the rest of what is done to the camera. */
+    /** Light, color and framing: the rest of what is done to the camera. */
     const { look, change: rememberLook } = useCameraLook();
 
     const swapBackground = useCallback(async () => {
@@ -4148,7 +4148,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *
      * The roster change is the clock. Every browser in the call is told about it
      * within the same moment, so every browser starts listening while every
-     * other one is playing its tone - which is the only synchronisation this
+     * other one is playing its tone - which is the only synchronization this
      * needs, and it costs nothing because the frame was already being sent.
      *
      * A short wait first, so the browser that caused the change has finished

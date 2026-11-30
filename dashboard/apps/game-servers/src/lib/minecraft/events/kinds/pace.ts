@@ -122,7 +122,7 @@ const ONE_FILL = 32_768;
 /**
  * Blocks placed in one trip: one whole fill's worth to start with, two at most,
  * an eighth of one on a server that is struggling. Placing is the heavy part -
- * light and neighbours updated for every block - so it is held to the size the
+ * light and neighbors updated for every block - so it is held to the size the
  * game itself takes in one command.
  */
 export function buildPacer(): Pacer {

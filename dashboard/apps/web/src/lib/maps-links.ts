@@ -46,7 +46,7 @@ export function placeUrl(target: GeoTarget, platform: MapsPlatform): string {
         : `https://www.google.com/maps/search/?api=1&query=${at}`;
 }
 
-/** Metres between two points on the Earth's surface (haversine). */
+/** Meters between two points on the Earth's surface (haversine). */
 export function distanceMeters(a: GeoTarget, b: GeoTarget): number {
     const radians = (degrees: number) => (degrees * Math.PI) / 180;
     const dLat = radians(b.latitude - a.latitude);

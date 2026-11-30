@@ -66,7 +66,7 @@ export interface TableBox {
 /** Chairs drawn per table at most: past that the plan writes the number instead. */
 export const MAX_DRAWN_CHAIRS = 24;
 
-/** Spread `count` points along a side of `length`, centred in equal slots. */
+/** Spread `count` points along a side of `length`, centered in equal slots. */
 function along(count: number, length: number): number[] {
     return Array.from({ length: count }, (_, i) => ((i + 0.5) * length) / count);
 }

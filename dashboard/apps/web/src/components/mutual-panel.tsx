@@ -98,7 +98,7 @@ export function MutualPanel({ friends, spaces, compact = false }: MutualPanelPro
                                 className="flex items-center gap-2 px-1.5 py-1 text-sm"
                             >
                                 {/* The dot the rail draws it by, so a space is
-                                    recognised here the way it is there. */}
+                                    recognized here the way it is there. */}
                                 <span
                                     aria-hidden
                                     className="size-2 shrink-0 rounded-full"

@@ -106,7 +106,7 @@ export const MIN_PASSWORD_LENGTH = 10;
  * must arrive named, and named something the account is not already using, since
  * the name is the only handle a person has on it when they come to take one away
  * - "Unnamed passkey" three times over is a list nobody can act on. And each
- * assertion stamps the credential it used, so a passkey nobody recognises can be
+ * assertion stamps the credential it used, so a passkey nobody recognizes can be
  * told apart from one that has simply been forgotten.
  */
 function passkeyPlugin(address: string, appOrigins: readonly string[] = []): BetterAuthPlugin | null {

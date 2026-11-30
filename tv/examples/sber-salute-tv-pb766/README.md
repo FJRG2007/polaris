@@ -50,7 +50,7 @@ ADB came back after a reboot. The Inputs menu lists HDMI 1–3 and Composite thr
 
 ## Apps
 
-Apps are installed and updated only by Sber's platform service and its catalogue (`ru.sberdevices.starmarket`,
+Apps are installed and updated only by Sber's platform service and its catalog (`ru.sberdevices.starmarket`,
 "Мои приложения" needs a Sber ID). VK Video and Rutube were updated within minutes of the TV going online; Wink
 (`1.48.8_SALUTTV`) and Kinopoisk were still at their September 2024 versions, and Wink showed "Плохое соединение с
 Интернетом" while the network was validated and its servers answered. Re-enabling the Sber packages in this list

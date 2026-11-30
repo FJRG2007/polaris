@@ -5,7 +5,7 @@
  * pointed at it answers anything: Docker with the shared proxy network, a Traefik
  * holding ports 80 and 443, and the small guard Traefik asks about a request the
  * firewall has an opinion on. All three run **on that server**. Polaris installs
- * them, configures them and then stays out of the way - so an app in a data centre
+ * them, configures them and then stays out of the way - so an app in a data center
  * keeps serving while the control plane at the end of somebody's home broadband is
  * off, unreachable, or being updated.
  *
@@ -193,7 +193,7 @@ const PROBE = [
     "if docker inspect -f '{{json .Args}}' polaris-traefik 2>/dev/null | grep -q 'httpchallenge.entrypoint=acme'; then printf 'challenges=true\\n'; else printf 'challenges=false\\n'; fi"
 ].join("\n");
 
-/** What the probe said, out of its own output. Anything unrecognised is false,
+/** What the probe said, out of its own output. Anything unrecognized is false,
  *  which is the answer that offers to fix it rather than the one that hides it. */
 export function readEdgeProbe(output: string): Omit<ServerEdgeState, "error" | "settingUp"> {
     const said = (key: string): string => {

@@ -13,7 +13,7 @@ import * as enigmaSlash from "@/lib/polar/enigma-slash";
 
 describe("the commands on offer", () => {
     it("starts a task with its own commands only", () => {
-        expect(codeCommands.codeCommandsFor("start", null)).toEqual(["help", "resume", "model", "clear", "goal", "config"]);
+        expect(codeCommands.codeCommandsFor("start", null)).toEqual(["help", "resume", "model", "clear", "goal", "config", "hooks"]);
     });
 
     it("gives a Claude Code session every handed-over command", () => {
@@ -38,6 +38,7 @@ describe("the commands on offer", () => {
             "copy",
             "btw",
             "config",
+            "hooks",
             "exit"
         ]);
     });
@@ -62,6 +63,7 @@ describe("the commands on offer", () => {
             "copy",
             "btw",
             "config",
+            "hooks",
             "exit"
         ]);
         expect(codeCommands.codeCommandsFor("thread", null)).not.toContain("compact");

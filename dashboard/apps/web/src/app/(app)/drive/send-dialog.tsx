@@ -7,7 +7,7 @@
  * anybody. A copy is the default, and the other option says what it does in
  * words rather than in a verb - "send the file itself" beside a line saying it
  * leaves your Drive, because "move" reads as a filing operation right up until
- * the file is gone. And a name that cannot receive is shown, greyed, rather than
+ * the file is gone. And a name that cannot receive is shown, grayed, rather than
  * hidden: a person missing from a list learns nothing, while a person who is
  * there and not offered is a question with an answer.
  */

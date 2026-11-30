@@ -1,7 +1,7 @@
 # Module card, spec 1
 
 An installed Android TV app can declare a card for the launcher. A card is the app's tile with a
-label of its choice, an optional caption and an optional glow colour, placed ahead of the
+label of its choice, an optional caption and an optional glow color, placed ahead of the
 alphabetical grid. The launcher shows a card only after the TV owner has answered Show on a prompt, and it
 remembers that answer for the app's signing key.
 
@@ -48,19 +48,19 @@ Rules for the declaration:
 ## Fields
 
 Values are literal text written in the XML file. References (`@string/name`, `?attr/name`) are
-not resolved in spec 1 and make the card invalid, so a card is not localisable in spec 1.
+not resolved in spec 1 and make the card invalid, so a card is not localizable in spec 1.
 
 | Attribute | Required | Rule |
 | :- | :- | :- |
 | `spec` | yes | Decimal integer. This launcher reads spec `1`. Any other value: the card is ignored, with one log line. |
 | `label` | yes | 1 to 24 characters from `A-Z a-z 0-9` space `. & + ' -`, no leading or trailing space, at least one letter or digit. See the reserved names below. |
 | `caption` | no | Up to 32 characters from the same set. Shown after the label while the card is focused in the grid. The name line under the tile is one line; label and caption together show about 26 characters on a 4 column grid, so keep the caption to a few words. |
-| `accent` | no | `#RRGGBB`. The ambient glow colour while the card is focused in the dock. |
+| `accent` | no | `#RRGGBB`. The ambient glow color while the card is focused in the dock. |
 
 The resource compiler stores some attribute values in a typed form; the launcher accepts the forms
-it hands back for the values above (`spec="1"` as an integer, `accent="#E8A33D"` as a colour,
+it hands back for the values above (`spec="1"` as an integer, `accent="#E8A33D"` as a color,
 which comes back as `#ffe8a33d`). Keep labels and captions as words: a value that reads as a
-number with a unit or as a colour is stored in that typed form and will not match what you wrote.
+number with a unit or as a color is stored in that typed form and will not match what you wrote.
 
 ### Reserved names
 
@@ -104,7 +104,7 @@ any violation drops that one card, with a log line and no other effect.
 | Label and caption length | 24 and 32 characters, checked before anything else looks at the value |
 | Signers | exactly one signing certificate; a package with several is rejected |
 
-## Launcher behaviour
+## Launcher behavior
 
 1. Discovery. Every time the home screen comes to the front, the launcher asks the package manager
    for activities with `MAIN` + `app.polaris.tv.category.DOCK_CARD` (a package manager query,

@@ -14,7 +14,7 @@ not a list: on this firmware a disable-only list can't keep the stock Home away,
 | Fingerprint | `ACER/ACER_NFF/R4_GTV:14/UKR1.260308/5597:user/release-keys` |
 
 The Panasonic 4KTV-3MUP in #1116 is the same MOKA `R4_GTV` platform on the same `UKR1.260308` build
-and shows the same behaviour.
+and shows the same behavior.
 
 ## What happens
 

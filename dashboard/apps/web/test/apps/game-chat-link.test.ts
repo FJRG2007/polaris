@@ -216,7 +216,7 @@ describe("repeating an announcement in the channel", () => {
         chat: "Back in 5 minutes, {server.online} online"
     };
 
-    it("fills in the server's values, drops the colours and anything written per player", () => {
+    it("fills in the server's values, drops the colors and anything written per player", () => {
         expect(
             announcementMirror("Survival", announcement, {
                 "server.name": "Survival",

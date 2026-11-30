@@ -31,13 +31,13 @@ import type { ClipboardKeep } from "./clipboard-store";
 
 export type Outcome = { readonly ok: true; } | { readonly ok: false; readonly error: string; };
 
-/** What taking in a list of hosts did. An error of null means it was cancelled. */
+/** What taking in a list of hosts did. An error of null means it was canceled. */
 export type HostImport =
     | { readonly ok: true; readonly added: number; readonly named: number; readonly skipped: number; }
     | { readonly ok: false; readonly error: string | null; };
 
 /** What the live check found about a typed address: whether it is a Polaris
- *  that can be opened, and the line to show. Null when it was cancelled by a
+ *  that can be opened, and the line to show. Null when it was canceled by a
  *  newer address. */
 export type AddressCheck = { readonly ok: boolean; readonly message: string | null; };
 
@@ -134,7 +134,7 @@ export interface PolarisDesktop {
      *  Only ever handed to the page that asked, on a press. */
     runningPrograms(): Promise<readonly string[]>;
     /** Install a tool on this computer, after the app has asked in a dialog of
-     *  its own. A cancelled confirmation is a failure with no sentence. */
+     *  its own. A canceled confirmation is a failure with no sentence. */
     installTool(input: InstallRequest): Promise<InstallResult>;
     /** Opens the window that installs Polaris TV on a set on this network. */
     openTvInstall(): Promise<boolean>;

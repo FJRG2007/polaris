@@ -173,7 +173,7 @@ describe("a background picture behind a camera of another shape", () => {
             expect(at.width / at.height).toBeCloseTo(1280 / 720, 6);
             expect(at.width).toBeGreaterThanOrEqual(width - 1e-6);
             expect(at.height).toBeGreaterThanOrEqual(height - 1e-6);
-            // Centred, so the excess falls off both edges equally.
+            // Centered, so the excess falls off both edges equally.
             expect(at.x * 2 + at.width).toBeCloseTo(width, 6);
             expect(at.y * 2 + at.height).toBeCloseTo(height, 6);
         }
@@ -183,7 +183,7 @@ describe("a background picture behind a camera of another shape", () => {
         expect(mask.coverRect(0, 0, 640, 480)).toEqual({ x: 0, y: 0, width: 640, height: 480 });
     });
 
-    it("maps the frame's corners inside the picture, centred", () => {
+    it("maps the frame's corners inside the picture, centered", () => {
         // A 4:3 webcam over a 16:9 picture: the sides of the picture fall off.
         const [sx, sy, ox, oy] = mask.coverUv(1280, 720, 640, 480);
         const left = ox;

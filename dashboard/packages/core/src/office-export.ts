@@ -58,7 +58,7 @@ export interface DocRun {
     readonly href?: string;
 }
 
-/** A colour as `#rrggbb`, or null for anything else - a value that came out of
+/** A color as `#rrggbb`, or null for anything else - a value that came out of
  *  a shared document and is about to be written into somebody's file. */
 export function cleanHexColor(value: unknown): string | null {
     const text = String(value ?? "").trim();
@@ -70,7 +70,7 @@ export function cleanHexColor(value: unknown): string | null {
 }
 
 /** A font family as one plain name - the first of a CSS list, unquoted - or
- *  null when it is not a name a word processor would recognise as one. */
+ *  null when it is not a name a word processor would recognize as one. */
 export function cleanFontName(value: unknown): string | null {
     const first = (String(value ?? "").split(",")[0] ?? "").trim().replace(/^["']|["']$/g, "");
     return /^[A-Za-z0-9][A-Za-z0-9 -]{0,63}$/.test(first) ? first : null;

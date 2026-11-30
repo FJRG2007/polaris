@@ -236,7 +236,7 @@ describe("private dictation", () => {
         expect(transcribe.mock.calls.length).toBe(sent);
     });
 
-    it("drops a chunk still on its way when cancelled", async () => {
+    it("drops a chunk still on its way when canceled", async () => {
         vi.useFakeTimers();
         const { stream } = fakeStream();
         micAnswers(async () => stream);

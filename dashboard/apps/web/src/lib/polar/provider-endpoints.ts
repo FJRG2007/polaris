@@ -1,5 +1,5 @@
 /**
- * Where Polar sends a chat for each provider in the catalogue's tail
+ * Where Polar sends a chat for each provider in the catalog's tail
  * (`model-providers.ts`), and which wire format it speaks there.
  *
  * Copied from https://models.dev/api.json on 2026-11-10: each provider's `api`

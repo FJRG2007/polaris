@@ -37,7 +37,7 @@ export function installLine(os: InstallOs, repo: string): string {
  * Which line to put in front of the reader first.
  *
  * Windows is the only one worth telling apart, because the other command covers
- * everything else. Anything unrecognised gets the shell line rather than the
+ * everything else. Anything unrecognized gets the shell line rather than the
  * PowerShell one: that is the answer that is right more often.
  */
 export function detectOs(userAgent: string): InstallOs {

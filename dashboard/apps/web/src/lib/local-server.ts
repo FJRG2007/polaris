@@ -73,7 +73,7 @@ export async function setLocalHostId(hostId: string | null): Promise<void> {
  *
  * That makes it the right thing to render with. The Servers screen used to draw a
  * skeleton where this line goes and wait for the status endpoint, which meant a
- * grey bar sitting under the name of a machine whose name was already on the
+ * gray bar sitting under the name of a machine whose name was already on the
  * page - a loading state for a fact that does not change and did not need
  * fetching. The live answer still arrives and still replaces this, so a machine
  * that has been given a different engine name is right a moment later, in the

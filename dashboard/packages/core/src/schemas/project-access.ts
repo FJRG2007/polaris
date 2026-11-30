@@ -142,7 +142,7 @@ export const IMPLIED_PROJECT_CAPABILITIES: Readonly<
     "members.manage": ["project.read"]
 };
 
-/** Complete a set with everything its members imply, in catalogue order so a
+/** Complete a set with everything its members imply, in catalog order so a
  *  stored set reads the same however it was picked. */
 export function expandProjectCapabilities(
     granted: Iterable<ProjectCapability>

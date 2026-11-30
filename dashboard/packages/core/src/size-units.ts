@@ -15,7 +15,7 @@
  *
  * Binary units throughout - 1 KB is 1024 bytes - because that is what the things
  * being limited are measured in: a disk quota, a file on disk, a container's
- * memory. Labelled the way people write them rather than as KiB/MiB, which is
+ * memory. Labeled the way people write them rather than as KiB/MiB, which is
  * correct and is not what anybody types.
  */
 

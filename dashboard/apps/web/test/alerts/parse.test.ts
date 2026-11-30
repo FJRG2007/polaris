@@ -43,7 +43,7 @@ describe("severity", () => {
         expect([0, 1, 3, 4, 7, 8, 9, 10].map(gotifyPriority)).toEqual([1, 2, 2, 3, 3, 4, 4, 5]);
     });
 
-    it("raises one catalogue event per severity, only urgent critical", () => {
+    it("raises one catalog event per severity, only urgent critical", () => {
         expect(alertEventId(1)).toBe("alerts.min");
         expect(alertEventId(5)).toBe("alerts.urgent");
         for (const priority of [1, 2, 3, 4] as const) {

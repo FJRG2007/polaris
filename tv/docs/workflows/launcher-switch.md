@@ -1,11 +1,11 @@
 # Workflow: Add an off-by-default launcher switch
 
-**When to use this:** a launcher behaviour or look that existing config keys can't carry.
+**When to use this:** a launcher behavior or look that existing config keys can't carry.
 
 The core takes a switch only if it changes nothing until a theme or `config.xml` turns it on:
 
 1. Add the key to `launcher/app/src/main/res/values/config.xml` with a comment that says what it does and
-   that a theme can set it, defaulting to off (`false`, `0` or the current behaviour).
+   that a theme can set it, defaulting to off (`false`, `0` or the current behavior).
 2. Read it in `launcher/app/src/main/java/app/polaris/tv/Config.java`, from the resource and from the
    theme JSON, the way existing keys such as `show_stats` are read.
 3. Add a row to the Keys table in `themes/README.md`, and the key's screenshot row in `docs/switches.md`
@@ -26,7 +26,7 @@ The core takes a switch only if it changes nothing until a theme or `config.xml`
 9. If you can, run the regression check in [`perf-ab.md`](perf-ab.md) with the
    switch on: a baseline before you start, your build after, and the numbers in the PR. It's optional, but welcome.
 
-Anything TV-specific goes in `config.xml` or a theme, not in code. A bug fix that corrects wrong behaviour needs
+Anything TV-specific goes in `config.xml` or a theme, not in code. A bug fix that corrects wrong behavior needs
 no switch. No new dependencies in `launcher/app/build.gradle` without an issue first.
 
 Then run the tests: `python3 -m unittest discover -s tests -v`.

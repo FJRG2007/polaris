@@ -14,7 +14,7 @@
  * instead is a 404 on every call, which is what this route did when it was
  * first written.
  *
- * Everything is optional and anything unrecognised is dropped, because the
+ * Everything is optional and anything unrecognized is dropped, because the
  * runtime sends what it has at the moment it has it and gains fields faster than
  * this does.
  */
@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 /**
  * What Polaris keeps.
  *
- * The runtime also sends GitHub node ids for the artefacts it made; those are
+ * The runtime also sends GitHub node ids for the artifacts it made; those are
  * its own bookkeeping and Polaris links to the pull request by number instead,
  * so they are accepted and ignored rather than stored under a column that would
  * only ever be written.
@@ -44,7 +44,7 @@ const patchSchema = z.object({
     outputTokens: z.number().int().min(0).max(2_000_000_000).optional(),
     // Which classification the failure landed on, as a value rather than as the
     // prose below - what decides whether the next model in the fallback chain is
-    // tried. Kept as sent even when unrecognised: this Polaris does not have to
+    // tried. Kept as sent even when unrecognized: this Polaris does not have to
     // know every kind a newer runtime reports, and a stored value it cannot act
     // on is still the truth about what happened.
     failureKind: z.string().trim().min(1).max(40).optional(),

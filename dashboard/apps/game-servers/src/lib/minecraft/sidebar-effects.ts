@@ -3,15 +3,15 @@
  * animation.
  *
  * Every effect works on the line as the game will draw it - its characters with
- * their own colour and styles, values already filled in - and hands back the
+ * their own color and styles, values already filled in - and hands back the
  * same text written out again, so a bold heading stays bold while a shine runs
- * across it. The colours the effects make are the game's six-digit ones, which
- * is what makes a rainbow a gradient rather than the same six named colours.
+ * across it. The colors the effects make are the game's six-digit ones, which
+ * is what makes a rainbow a gradient rather than the same six named colors.
  *
- * One command carries about a thousand bytes, and a colour per character is a
+ * One command carries about a thousand bytes, and a color per character is a
  * lot of them:
  * `fits` is asked of each try, and a line that does not fit is drawn again with
- * neighbouring characters sharing a colour until it does.
+ * neighboring characters sharing a color until it does.
  *
  * Pure, so every step can be asserted and the preview draws exactly what the
  * players see.
@@ -31,7 +31,7 @@ interface Glyph {
     readonly obfuscated: boolean;
 }
 
-/** The effects' own colours when none were chosen. */
+/** The effects' own colors when none were chosen. */
 export const EFFECT_DEFAULT_COLORS: Readonly<Record<string, readonly string[]>> = {
     wave: ["#ffaa00", "#ffff55"],
     shine: ["#ffffff"],
@@ -64,7 +64,7 @@ const NAMED = new Map(
     Object.entries(MOTD_COLORS).map(([code, color]) => [color.hex.toLowerCase(), code])
 );
 
-/** A colour as `&` codes: the named one where there is one, which is shorter. */
+/** A color as `&` codes: the named one where there is one, which is shorter. */
 function colorCode(hex: string): string {
     const named = NAMED.get(hex);
     if (named) return `&${named}`;
@@ -78,7 +78,7 @@ function styleCodes(glyph: Glyph): string {
 }
 
 /** Glyphs written back as text, a code only where the formatting changes. A
- *  colour clears the styles in the game, so the styles follow every colour. */
+ *  color clears the styles in the game, so the styles follow every color. */
 function written(all: readonly Glyph[]): string {
     let out = "";
     let current = "";
@@ -109,7 +109,7 @@ function rgbOf(hex: string): [number, number, number] {
     ];
 }
 
-/** A bright colour at `hue` degrees round the wheel. */
+/** A bright color at `hue` degrees round the wheel. */
 function hue(degrees: number): string {
     const h = (((degrees % 360) + 360) % 360) / 60;
     const x = 1 - Math.abs((h % 2) - 1);
@@ -135,7 +135,7 @@ function mix(from: string, to: string, amount: number): string {
     return hexOf(ar + (br - ar) * amount, ag + (bg - ag) * amount, ab + (bb - ab) * amount);
 }
 
-/** The effect's colour number `index`, or its default. */
+/** The effect's color number `index`, or its default. */
 function colorOf(effect: SidebarEffect, index: number): string {
     return (
         effect.colors[index] ??
@@ -144,7 +144,7 @@ function colorOf(effect: SidebarEffect, index: number): string {
     ).toLowerCase();
 }
 
-/** Recolour each character, `group` of them sharing one colour. */
+/** Recolour each character, `group` of them sharing one color. */
 function recolored(
     all: readonly Glyph[],
     group: number,
@@ -156,7 +156,7 @@ function recolored(
     }));
 }
 
-/** One try at the effect, with `group` characters to a colour. */
+/** One try at the effect, with `group` characters to a color. */
 function drawn(all: readonly Glyph[], effect: SidebarEffect, step: number, group: number): string {
     const length = all.length;
     switch (effect.kind) {
@@ -213,7 +213,7 @@ function drawn(all: readonly Glyph[], effect: SidebarEffect, step: number, group
 /**
  * The line at `step` of its effect. Unchanged for "none" and for an empty line.
  * `fits` says whether a result can be sent in one command; where it cannot,
- * neighbouring characters share a colour until it can, and as a last resort the
+ * neighboring characters share a color until it can, and as a last resort the
  * line is drawn without the effect.
  */
 export function applyEffect(

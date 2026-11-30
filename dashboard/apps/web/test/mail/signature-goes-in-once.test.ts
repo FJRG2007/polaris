@@ -109,7 +109,7 @@ describe("a body the composer already signed", () => {
         expect(sent.split("-- ").length - 1).toBe(1);
     });
 
-    it("is recognised even when the trailing space was eaten in transit", async () => {
+    it("is recognized even when the trailing space was eaten in transit", async () => {
         draft.body = "Morning.\n\n--\nMe, Example Ltd";
         await deliverQueued("d1");
         expect(sent).toBe("Morning.\n\n--\nMe, Example Ltd");

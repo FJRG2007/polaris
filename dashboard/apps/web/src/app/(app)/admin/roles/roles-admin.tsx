@@ -4,7 +4,7 @@
  * The roles editor. One card per role, each holding the whole answer to "what can
  * this role do" as a grid of permissions grouped the way the dashboard is.
  *
- * Two behaviours are worth naming. Permissions that imply one another are kept
+ * Two behaviors are worth naming. Permissions that imply one another are kept
  * honest as you click - taking "delete files" brings "see files" with it, and
  * dropping "see files" drops everything that cannot stand without it - so a role
  * can never be saved in a shape the evaluator would have to guess about. And Save

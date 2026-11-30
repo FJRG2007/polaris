@@ -302,8 +302,8 @@ const lightSchema = z
             .default({}),
         on: z.object({ on: z.boolean() }).optional(),
         // CLIP v2 light resource: present only on a light that has each.
-        // Brightness is a percent; colour temperature is in mirek, with the
-        // range the bulb accepts; colour is CIE xy.
+        // Brightness is a percent; color temperature is in mirek, with the
+        // range the bulb accepts; color is CIE xy.
         dimming: z.object({ brightness: z.number().finite() }).optional(),
         color_temperature: z
             .object({
@@ -382,7 +382,7 @@ export type HueLightUpdate = { readonly on: { readonly on: true } } & (
     | { readonly color: { readonly xy: { readonly x: number; readonly y: number } } }
 );
 
-/** Dim, warm or colour one light service. */
+/** Dim, warm or color one light service. */
 export async function updateLight(
     bridge: HueBridge,
     lightId: string,

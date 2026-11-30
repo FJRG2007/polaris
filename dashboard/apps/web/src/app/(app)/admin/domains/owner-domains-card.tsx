@@ -7,7 +7,7 @@
  * decision entirely: everything else on this page is about the address Polaris
  * answers on, and this is about what other people are allowed to point at the box.
  * On a home instance it is harmless and useful; on one handing out accounts it is
- * a door, so it says what it opens rather than being a switch labelled "allow".
+ * a door, so it says what it opens rather than being a switch labeled "allow".
  */
 
 import { useState } from "react";

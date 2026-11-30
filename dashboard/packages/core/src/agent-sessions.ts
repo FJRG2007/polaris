@@ -13,7 +13,7 @@
  *     window title to say whether they are thinking or waiting, which is enough
  *     to separate working from idle and nothing more.
  *
- * Both are normalised into the one vocabulary below before anything stores or
+ * Both are normalized into the one vocabulary below before anything stores or
  * renders them, so a screen never branches on which vendor it is looking at, and
  * a tool gaining hooks later does not change a single consumer.
  *
@@ -91,7 +91,7 @@ export function isSessionAsking(state: AgentSessionState): boolean {
  *
  * Named for what happened rather than for the vendor event that produced it:
  * Claude's `Stop`, another tool's `turn_complete` and a terminal going quiet are
- * all `turn.end` here, and the adapter that normalises them is the only code that
+ * all `turn.end` here, and the adapter that normalizes them is the only code that
  * has to know the difference.
  */
 export const AGENT_SESSION_EVENTS = [

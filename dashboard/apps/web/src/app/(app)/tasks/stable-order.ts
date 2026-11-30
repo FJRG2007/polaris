@@ -38,7 +38,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
  * where it was.
  *
  * `next` is walked in the order the engine chose. An id nobody has seen before
- * is emitted at the point it was found, so a new task lands among the neighbours
+ * is emitted at the point it was found, so a new task lands among the neighbors
  * it sorts next to; a familiar one hands over to the held sequence instead,
  * which drains up to and including it - everything the screen was holding ahead
  * of that row comes out with it, still in the order it was in.
@@ -59,7 +59,7 @@ export function mergeOrder(held: readonly string[], next: readonly string[]): st
             order.push(id);
             continue;
         }
-        // Already flushed by a neighbour that came before it.
+        // Already flushed by a neighbor that came before it.
         if (emitted.has(id)) continue;
         while (cursor < kept.length) {
             const taken = kept[cursor] as string;

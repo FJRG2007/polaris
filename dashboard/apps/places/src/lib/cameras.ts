@@ -368,7 +368,7 @@ export async function updateCamera(
     if (rejoins && !input.password)
         throw new HomeError("Type the pairing code the camera's app shared");
     const paths = rejoins ? { mainPath: "", subPath: "" } : resolvePaths(input);
-    // A battery camera is not dialled by the availability pass, and that pass is
+    // A battery camera is not dialed by the availability pass, and that pass is
     // the only thing that clears an outage. One moved onto a battery make while
     // it was down would keep the clock it was carrying for good: every screen
     // reading "not answering since" a date that can never advance, and the event

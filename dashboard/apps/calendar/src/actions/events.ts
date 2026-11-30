@@ -200,7 +200,7 @@ const colorInput = z.object({
     zone
 });
 
-/** Colour a whole event, or hand it back the calendar's colour. */
+/** Color a whole event, or hand it back the calendar's color. */
 export async function setEventColorAction(input: unknown): Promise<Outcome<object>> {
     const parsed = colorInput.safeParse(input);
     if (!parsed.success) return invalid(parsed.error.issues);

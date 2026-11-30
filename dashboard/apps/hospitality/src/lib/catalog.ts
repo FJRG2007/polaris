@@ -177,7 +177,7 @@ export async function resolveVenue(venueId: string | null): Promise<VenueMoney |
     return row ? { ...row, tenders: readTenders(row.tenders), tipsEnabled: row.tipsEnabled === true, tipPercents: readTipPercents(row.tipPercents) } : null;
 }
 
-/** A venue's own prices and its best sellers: what the menu needs beyond the shared catalogue. */
+/** A venue's own prices and its best sellers: what the menu needs beyond the shared catalog. */
 function venueExtras(venueId: string) {
     return Promise.all([prisma.hospitalityPriceOverride.findMany({ where: { venueId } }), salesOf(venueId)]);
 }
@@ -202,7 +202,7 @@ const PRODUCT_SELECT = {
 /**
  * The menu as one venue sells it. When the caller already knows the venue (the
  * one this device used last) its prices and best sellers are read alongside
- * the catalogue instead of after it, so the whole read is one database round.
+ * the catalog instead of after it, so the whole read is one database round.
  */
 export async function readMenu(venueId: string | null): Promise<MenuView> {
     const early = venueId ? venueExtras(venueId) : null;

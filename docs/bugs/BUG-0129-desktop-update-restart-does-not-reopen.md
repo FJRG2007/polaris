@@ -3,7 +3,7 @@
 - Area: Desktop (Windows)
 - Status: Fixed, watching
 - Reported: 2026-11-30 (owner: "pressed Update, it installed, but the app did not reopen by itself, which it always did")
-- Versions affected: every Windows Squirrel install up to 0.1.149 (the fix ships in 0.1.150)
+- Versions affected: every Windows Squirrel install up to 0.1.149 (the fix ships in 0.1.151)
 
 ## Seen
 
@@ -59,7 +59,7 @@ the case today's three releases in a row produced.
 Windows, even with a newer download in flight. It stays open and says why when
 the spawn fails, and keeps `quitAndInstall` on macOS. The test fails against the
 previous `updates.ts`. Desktop typecheck is green. Not exercised on a real
-Windows install. The first update it applies is the one *after* 0.1.150, because
+Windows install. The first update it applies is the one *after* 0.1.151, because
 the restart is run by the version that is already installed.
 
 ## If it comes back

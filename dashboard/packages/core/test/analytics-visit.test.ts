@@ -129,7 +129,7 @@ describe("groupVisitPath", () => {
         expect(groupVisitPath("/pricing/?ref=x")).toBe("/pricing");
     });
 
-    it("normalises the root", () => {
+    it("normalizes the root", () => {
         expect(groupVisitPath("/")).toBe("/");
         expect(groupVisitPath("")).toBe("/");
     });

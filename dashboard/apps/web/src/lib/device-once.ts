@@ -21,7 +21,7 @@
  * So the effect claims the moment instead of the connection. The claim is
  * written to `localStorage`, which every tab of the origin shares and writes
  * synchronously, and the writer then reads it back: two tabs writing at the same
- * instant both find the later of the two, so exactly one recognises its own
+ * instant both find the later of the two, so exactly one recognizes its own
  * claim and the other stays quiet. A claim still inside its window is not
  * contested at all, which is also what turns a burst of arrivals into one chime
  * rather than five.

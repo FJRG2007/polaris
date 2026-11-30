@@ -223,7 +223,7 @@ const companiesSchema = z.object({
  *
  * Its own action, like every other card on this page, so saving a decoration
  * does not write back a name that another card has changed since the page
- * loaded. Everything in it is checked against the catalogue it claims to come
+ * loaded. Everything in it is checked against the catalog it claims to come
  * from before it is stored - these values end up in a `style` attribute on a
  * page other people read, and an id Polaris did not ship is not one of them.
  */

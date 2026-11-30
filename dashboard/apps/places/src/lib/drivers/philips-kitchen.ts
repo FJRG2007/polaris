@@ -22,7 +22,7 @@
  *   sent to one that is already in standby.
  *
  * Deliberately not offered, though the source can do some of it: start, keep
- * warm, a programme or a temperature. Each of those sets an appliance heating,
+ * warm, a program or a temperature. Each of those sets an appliance heating,
  * and from a screen somewhere else nobody is there to see what is in it. Stop is
  * offered only on the three airfryer families whose stop is verified; a
  * multicooker or an espresso machine is watched and not driven (the espresso

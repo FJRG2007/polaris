@@ -28,7 +28,7 @@ files in it, then push the folder:
 tools\theme.ps1 -TvHost <tv ip> examples\xiaomi-mi-box-s\theme
 ```
 
-Without pictures the theme still works: Home keeps its plain colour.
+Without pictures the theme still works: Home keeps its plain color.
 
 On a 2 GB box a full-colour photo is heavy and a bright one drowns the clock and the tiles. Save each
 picture as a 1280×720 JPEG under about 300 KB, and darken it in the picture itself, so `wallpaper_dim`

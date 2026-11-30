@@ -33,7 +33,7 @@ export function parseFolders(json: string | null): StoredFolders {
     }
 }
 
-/** `folder` added to `list`: absolute, normalised, once, newest first, at most
+/** `folder` added to `list`: absolute, normalized, once, newest first, at most
  *  `FOLDERS_MOST`. A relative path is not added. Pure. */
 export function addFolder(list: readonly string[], folder: string): string[] {
     if (!isAbsolute(folder) || folder.length > 1000) return [...list];

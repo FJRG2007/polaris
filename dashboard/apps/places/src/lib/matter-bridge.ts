@@ -3,7 +3,7 @@
  * to that server's camera relay.
  *
  * Installed on demand like the relay - the first Matter camera brings it up on
- * the machine that camera is reached from - and dialled the same way. Polaris
+ * the machine that camera is reached from - and dialed the same way. Polaris
  * asks it to add a camera with the code the camera's own app shares, and the
  * relay watches the camera through it, so the camera holds one WebRTC session
  * however many people watch.

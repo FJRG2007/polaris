@@ -786,7 +786,7 @@ const QUERY = {
         "auto-submitted",
         "precedence",
         // What a forward stamps on its copy. Fetched because it is the only way
-        // a message that has been round once can be recognised on the way back
+        // a message that has been round once can be recognized on the way back
         // in - without it the loop guard in `rules.ts` reads a header nothing
         // ever stored, and two mailboxes pointed at each other fill both
         // servers overnight.
@@ -1116,7 +1116,7 @@ const TEXT_PREVIEW_BYTES = 4096;
  * An HTML part does not start with its words: it starts with a `<head>`, and a
  * marketing template's head is a stylesheet. One lender's approval notice has
  * 13.6 KB of it before `<body>`, so the 4 KB slice a plain part gets was all
- * CSS, the preview came out empty, and with no preview the categoriser had only
+ * CSS, the preview came out empty, and with no preview the categorizer had only
  * the subject to go on. Only messages whose plain part was silent pay for this.
  */
 const HTML_PREVIEW_BYTES = 65536;

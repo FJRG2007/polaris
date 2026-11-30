@@ -53,7 +53,7 @@ TV_HOST=<tv ip> tools/tv.py 'pm enable com.amazon.cloud9'      # one app back
   in Home's hero banner. `limit_ad_tracking` and `amz_limit_ad_tracking` were already `1`.
 - Private DNS was deliberately not set: the router already filters by domain, and Private DNS would send the
   TV around those rules. The Sponsored rows are the launcher's own feed and are only partly affected by either.
-- The favourites bar on Home keeps tiles for packages that are now disabled (Music, Photos, Kids, Silk):
+- The favorites bar on Home keeps tiles for packages that are now disabled (Music, Photos, Kids, Silk):
   highlight one, press the ☰ button and remove it.
 - The screen recorder returns black frames for Netflix and other DRM apps (`screencap` is not a bug in this
   list); check `dumpsys activity activities | grep topResumedActivity` instead.

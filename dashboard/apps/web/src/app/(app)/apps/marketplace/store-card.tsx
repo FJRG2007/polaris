@@ -6,7 +6,7 @@
  *
  * The preview is the app's first real capture. An app nobody has captured yet
  * gets a placeholder drawn from what it already is - its mark, name and summary
- * on its own colour - and never a mocked-up screen.
+ * on its own color - and never a mocked-up screen.
  */
 
 import Link from "next/link";
@@ -60,7 +60,7 @@ export function AppPreview({
     );
 }
 
-/** A built-in app's mark: its own logo, or its icon on its own colour for one without. */
+/** A built-in app's mark: its own logo, or its icon on its own color for one without. */
 export function BuiltInMark({ entry, size }: { entry: BuiltInListing; size: number }) {
     const Icon = entry.icon;
     const tint = tintFor(entry.id);

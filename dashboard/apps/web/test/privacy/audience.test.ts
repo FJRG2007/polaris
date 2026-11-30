@@ -44,7 +44,7 @@ describe("an account nobody has configured", () => {
     });
 
     it("lets the photo be opened, as its own question", () => {
-        // Two decisions, not one: being recognisable in a list of names is what
+        // Two decisions, not one: being recognizable in a list of names is what
         // a photo is for, and it is not the same as offering your face to be
         // studied. Both start open, and shutting the second must leave the first
         // alone - otherwise saying "do not open it" would take the face off
@@ -173,7 +173,7 @@ describe("the setting itself", () => {
 
     it("reads a stored value through the field it belongs to", () => {
         expect(storedAudience("email", "friends")).toBe("friends");
-        // Nothing stored, and nothing anybody recognises, both fall to what the
+        // Nothing stored, and nothing anybody recognizes, both fall to what the
         // field itself starts at - never to something more open.
         expect(storedAudience("email", undefined)).toBe("nobody");
         expect(storedAudience("phone", "sometimes")).toBe("nobody");

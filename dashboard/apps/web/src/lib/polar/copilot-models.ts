@@ -1,13 +1,13 @@
 /**
  * The models one GitHub Copilot login can actually call, in Copilot's own
- * words. The catalogue (models.dev) lists every model Copilot has ever
+ * words. The catalog (models.dev) lists every model Copilot has ever
  * offered on any plan, so a login on a plan without one of them answered
  * `400 model_not_supported` on every turn Automatic sent there.
  *
  * `GET {copilot api}/models`, with the login's GitHub token as the bearer,
  * lists `{ data: [{ id, name, policy: { state }, capabilities: { limits,
  * supports } }] }` for that account. A model whose `policy.state` is
- * `disabled` is one the plan or the organisation's policy has not enabled
+ * `disabled` is one the plan or the organization's policy has not enabled
  * (GitHub Docs, "Configuring access to AI models in GitHub Copilot" - models
  * available depend on the plan, and owners turn models on or off by policy:
  * https://docs.github.com/en/copilot/how-tos/use-ai-models/configure-access-to-ai-models).
@@ -21,7 +21,7 @@
  * remembered list answers at once and a fresh one is read in the background
  * once it is older than `KEPT_MS`. With nothing remembered the first read is
  * waited for, bounded by `TIMEOUT_MS`. A read that fails is remembered as
- * unknown for `FAILED_KEPT_MS`, and unknown means "the catalogue's list", so
+ * unknown for `FAILED_KEPT_MS`, and unknown means "the catalog's list", so
  * a Copilot hiccup never empties the picker. Server-only.
  */
 
@@ -140,7 +140,7 @@ type CopilotCredential = Pick<ChatCredential, "secret" | "oauth">;
 
 /**
  * The models this Copilot login can call, or null when Copilot could not be
- * asked - the caller then keeps the catalogue's list. Never throws.
+ * asked - the caller then keeps the catalog's list. Never throws.
  */
 export async function copilotModels(
     credential: CopilotCredential | null,

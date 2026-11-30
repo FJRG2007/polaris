@@ -6,7 +6,7 @@
  * A list of ids and slot numbers is a faithful report and a useless picture: an
  * operator asked to check whether somebody is carrying a beacon reads thirty
  * rows, and "Slot 27" tells them nothing about where it is. The game already
- * solved this - armour down the side, three rows of nine, the hotbar under them -
+ * solved this - armor down the side, three rows of nine, the hotbar under them -
  * and an operator who plays the game reads that layout without being taught it,
  * so the panel borrows it rather than inventing a table.
  *
@@ -48,7 +48,7 @@ import {
     type InventoryItem
 } from "../../lib/minecraft/inventory";
 
-/** A stack count sits on the item, so it is outlined in the slot's own colour to
+/** A stack count sits on the item, so it is outlined in the slot's own color to
  *  stay readable over whatever texture is under it - the game's own trick. */
 const COUNT_OUTLINE = {
     textShadow: [
@@ -210,7 +210,7 @@ export function InventoryGrid({
     );
 }
 
-/** A labelled block of slots. Nine to a row even on a phone: a bag that reflows
+/** A labeled block of slots. Nine to a row even on a phone: a bag that reflows
  *  to four columns is not the bag the operator is looking at in game. */
 function Section({
     label,
@@ -503,7 +503,7 @@ function StackDetails({
                 <span
                     className={cn(
                         "truncate font-medium",
-                        // A named or enchanted item's name is coloured in game.
+                        // A named or enchanted item's name is colored in game.
                         enchanted
                             ? "text-violet-500 dark:text-violet-300"
                             : details.name && "italic"

@@ -2249,13 +2249,13 @@ impl AISettings {
     }
 
     pub fn is_any_ai_enabled(&self, app: &AppContext) -> bool {
-        // Disable AI for anonymous and logged-out users.
-        let is_anonymous_or_logged_out = AuthStateProvider::as_ref(app)
-            .get()
-            .is_anonymous_or_logged_out();
+        // AI needs an account: the Polaris one the agent runs on. The vendor's
+        // own user never exists in this build, so asking whether it is
+        // anonymous would keep AI off for everyone signed in.
+        let has_account = !AuthStateProvider::as_ref(app).get().should_offer_sign_up();
 
         *self.is_any_ai_enabled
-            && !is_anonymous_or_logged_out
+            && has_account
             && !self.is_ai_disabled_due_to_remote_session_org_policy(app)
     }
 

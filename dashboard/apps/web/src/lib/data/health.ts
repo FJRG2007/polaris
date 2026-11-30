@@ -3,7 +3,7 @@
  * full is it, where is the room going, is it keeping up with its own cleaning,
  * and what does it spend its time on.
  *
- * One report per engine, read from the engine's own catalogue in a fixed set of
+ * One report per engine, read from the engine's own catalog in a fixed set of
  * bounded statements - every list is capped (`LIST_LIMIT`), nothing counts a
  * table's rows, and the planner's estimates stand in where a count would be a
  * scan. Each statement that may not be readable by this account (the WAL

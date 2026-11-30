@@ -4002,6 +4002,11 @@ impl DriveIndex {
         appearance: &Appearance,
         ctx: &AppContext,
     ) -> Option<Box<dyn Element>> {
+        // The limit card exists to sell an account; a terminal signed in to
+        // Polaris already has one.
+        if !self.auth_state.should_offer_sign_up() {
+            return None;
+        }
         let personal_object_limits = self.auth_state.personal_object_limits()?;
 
         let num_workflows = CloudModel::as_ref(ctx)

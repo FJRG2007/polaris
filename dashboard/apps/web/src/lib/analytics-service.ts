@@ -584,7 +584,7 @@ export interface AnalyticsView extends VisitReport {
 /**
  * Longest window still answered from the per-visit rows.
  *
- * Past this the daily totals are read instead. Not an optimisation - a year of raw
+ * Past this the daily totals are read instead. Not an optimization - a year of raw
  * requests on a busy service is millions of rows, and loading them to draw twelve
  * bars would take the process down. It is also why the rollup exists.
  */

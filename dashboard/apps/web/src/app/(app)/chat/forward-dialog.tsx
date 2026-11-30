@@ -11,7 +11,7 @@
  * list of everything is only usable while you have almost nothing.
  *
  * **People come with their faces on.** A row that says a name and nothing else
- * is read letter by letter; a row with a face is recognised. The dot on the face
+ * is read letter by letter; a row with a face is recognized. The dot on the face
  * is whether they are there, which is most of what decides whether forwarding
  * something to them is worth doing right now.
  *
@@ -150,7 +150,7 @@ export function ForwardDialog({
      * and the component stays there holding whatever was typed into it. So the
      * reply meant for one person was still in the box, focused, when the next
      * one opened, one press from being sent to somebody it was not about; and a
-     * forward cancelled with three conversations chosen offered to send the next
+     * forward canceled with three conversations chosen offered to send the next
      * message to those same three.
      *
      * Keyed on the message rather than only on closing, so a dialog reopened

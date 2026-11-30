@@ -54,7 +54,7 @@ describe("which mailbox a sender writes to", () => {
         expect(mail.subscriptions.to).toBe("to {mailbox}");
     });
 
-    it("wears the mailbox's own colour, so the row and the rail agree", async () => {
+    it("wears the mailbox's own color, so the row and the rail agree", async () => {
         const view = await readFile(
             `${SRC}app/(app)/mail/subscriptions/subscriptions-view.tsx`,
             "utf8"

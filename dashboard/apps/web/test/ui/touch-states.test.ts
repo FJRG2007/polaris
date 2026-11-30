@@ -3,7 +3,7 @@
  *
  * A touch screen keeps the last tapped element "hovered" and, after a sheet
  * closes, "focused" until the next tap, so anything drawn on `hover:` or plain
- * `focus:` stays lit. The chat's "+" went further and was drawn with a grey disc
+ * `focus:` stays lit. The chat's "+" went further and was drawn with a gray disc
  * at rest, which reads exactly like a hover circle that never goes away. These
  * guard the three ways back: Tailwind's hover only where the pointer hovers, a
  * hover never mirrored onto plain `focus:`, and the phone's "+" bare until pressed.

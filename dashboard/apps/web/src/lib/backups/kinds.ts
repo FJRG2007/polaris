@@ -32,7 +32,7 @@ export interface ResourceKindInfo {
      * Whether a copy can be put back where it came from.
      *
      * False for a NAS path today: putting one back means writing over whatever
-     * is there now, and a folder somebody has since reorganised is not a thing
+     * is there now, and a folder somebody has since reorganized is not a thing
      * to overwrite because a schedule said so. Download and restore by hand.
      */
     readonly canRestore: boolean;

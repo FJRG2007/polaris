@@ -292,7 +292,7 @@ export interface OrgEmailInviteView {
     readonly expiresAt: string;
 }
 
-/** "ana@example.com" as "a***@example.com": enough to recognise, not to copy. */
+/** "ana@example.com" as "a***@example.com": enough to recognize, not to copy. */
 function maskEmail(email: string): string {
     const at = email.indexOf("@");
     if (at <= 0) return "***";

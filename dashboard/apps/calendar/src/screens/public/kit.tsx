@@ -95,7 +95,7 @@ export function PublicFrame({
     );
 }
 
-/** A line saying how something stands, in the status colours. */
+/** A line saying how something stands, in the status colors. */
 export function StatusNote({
     tone,
     children,

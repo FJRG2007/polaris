@@ -690,7 +690,7 @@ export interface KnownPlayer {
 /**
  * The players these servers have seen, most recently seen first: those whose
  * name holds `query` first, then the rest, so the ranking that comes after has
- * candidates whose name is spelt differently. Bounded by `limit` in the
+ * candidates whose name is spelled differently. Bounded by `limit` in the
  * database - a server that has had ten thousand visitors is not read whole for
  * a search.
  */

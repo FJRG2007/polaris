@@ -54,7 +54,7 @@ import {
 
 type Translate = NamespaceTranslator<"accountSecurity">;
 
-/** The Security pages: /account/security and its three neighbours under it. */
+/** The Security pages: /account/security and its three neighbors under it. */
 export type SecurityPart = "sign-in" | "two-factor" | "passkeys" | "recovery";
 
 /** Human label for a minute count used by both limit dropdowns. */

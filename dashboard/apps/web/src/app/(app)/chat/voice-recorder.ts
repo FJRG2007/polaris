@@ -170,7 +170,7 @@ export interface VoiceRecording {
  * The recorder, as a piece of state.
  *
  * Everything it opens it closes: the microphone light going off when a recording
- * is cancelled is the whole reason the tracks are stopped in one place rather
+ * is canceled is the whole reason the tracks are stopped in one place rather
  * than at each of the three exits. Leaving the room - a navigation, a closed
  * conversation - is one of those exits, which is what the effect is for.
  */
@@ -297,7 +297,7 @@ export function useVoiceRecording(
                 };
 
                 // The same microphone, listened to as well as recorded. Nothing
-                // is connected to the speakers: this graph ends at the analyser,
+                // is connected to the speakers: this graph ends at the analyzer,
                 // or somebody would hear themselves half a second late.
                 const listening = new AudioContext();
                 listener.current = listening;

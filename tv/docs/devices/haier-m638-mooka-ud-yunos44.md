@@ -32,7 +32,7 @@ for Fire OS 5 sets with the same `pm disable-user` failure mode.
 | Network ADB                | port 5555 open; no Wireless debugging              |
 
 The firmware's `MBOOT` is `TVOS-3.a.12` (Jun 22 2016). The Android layer is YunOS, Alibaba's  
-fork — a deeply customised Android 4.4 used on Chinese-market TV sets, not Google-certified  
+fork — a deeply customized Android 4.4 used on Chinese-market TV sets, not Google-certified  
 Android TV or Google TV.
 
 ## Related units in the repo
@@ -149,7 +149,7 @@ filesync-based tool will hit the same wall on this firmware.
 
 A working escape hatch is shell + `busybox base64` (`busybox` is on this firmware), chunked with  
 `dd` and verified with `busybox md5sum`. The shape of it, in case a future `tools/pull.py`  
-generalises it:
+generalizes it:
 
 ```python
 # pull an APK from a set whose adbd filesync is broken, via shell + busybox base64
@@ -190,7 +190,7 @@ launched either.
 ## Validation scope
 
 - One unit, one probe, on 2026-10-26 over ADB on the LAN. No reboot campaign was run; the  
-  "reboot re-enables some packages" behaviour seen on TCL Android 9 was not  
+  "reboot re-enables some packages" behavior seen on TCL Android 9 was not  
   tested, since the disable half does not take effect in the first place on this firmware.
 - The factory-disabled state of `com.yunos.tv.remoteassistant` is reported as shipped; whether  
   it was set at the factory or by a prior owner could not be distinguished on a second-hand set.
@@ -201,7 +201,7 @@ launched either.
   cleared but the packages themselves remain installed and enabled.
 
 
-- The YunOS PMS patch is inferred from behaviour (silent exit 0 + unchanged `enabled` state on  
+- The YunOS PMS patch is inferred from behavior (silent exit 0 + unchanged `enabled` state on  
   every disable variant), not from reading framework source; the exact mechanism inside  
   `PackageManagerService` was not confirmed.
 - Network ADB on this firmware is `ro.adb.secure=0`, which means port 5555 gives a shell to any  

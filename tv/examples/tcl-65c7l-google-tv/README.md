@@ -144,7 +144,7 @@ Network debugging lets anyone on your network who is accepted at the prompt cont
 is unencrypted. Close it when you're done:
 
 1. **Developer options**: switch off Wireless debugging and USB debugging, and choose
-   **Revoke USB debugging authorisations**.
+   **Revoke USB debugging authorizations**.
 2. Restart the TV.
 3. Check that the port is closed. "Connection refused" means it worked:
 

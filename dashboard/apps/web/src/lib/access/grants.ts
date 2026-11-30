@@ -53,7 +53,7 @@ export interface LiveGrant {
     readonly until: Date | null;
     /** Whether spending it costs one of a limited number. */
     readonly counted: boolean;
-    /** Only near the place: the fence in metres, or null for anywhere. */
+    /** Only near the place: the fence in meters, or null for anywhere. */
     readonly nearbyMeters?: number | null;
 }
 

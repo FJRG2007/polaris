@@ -437,7 +437,7 @@ export async function listInstalledApps(
  * install would refuse.
  */
 export async function instanceWideInstallIds(): Promise<string[]> {
-    // catalogApps, not the image's list: an app from the published catalogue is instance-wide too.
+    // catalogApps, not the image's list: an app from the published catalog is instance-wide too.
     const catalogIds = catalogApps().filter((app) => app.instanceWide).map((app) => app.id);
     const rows = await prisma.installedApp.findMany({
         where: { catalogId: { in: catalogIds }, status: { not: "removed" } },

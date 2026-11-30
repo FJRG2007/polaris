@@ -22,7 +22,7 @@
 
 /** How many are remembered. Two rows of a picker: enough that the one somebody
  *  wants is usually there, few enough that it is still a shortcut rather than a
- *  second catalogue. */
+ *  second catalog. */
 const KEEP = 24;
 
 export const EMOJI_KEY = "polaris.chat.recent.emoji";

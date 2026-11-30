@@ -30,7 +30,7 @@ Apply it with `tools/disable.sh`, and undo it with the Undo line in the list hea
 - **Live TV & HDMI:** Live TV is `com.mediatek.wwtv.tvcenter`; the tuner/HDMI layer is
   `com.mediatek.tvinput` plus `com.mediatek.tv.service`. HDMI 1-3, Composite and "TV en vivo" work in the
   launcher's Inputs menu with this list applied.
-- **Remote buttons:** the YouTube and coloured buttons are raw IR scancodes on `/dev/input/event1`:
+- **Remote buttons:** the YouTube and colored buttons are raw IR scancodes on `/dev/input/event1`:
   YouTube `379`, red `398`, green `399`, yellow `400`, blue `401`. They keep working with the factory
   services enabled, and can be mapped with `app_keys` in the launcher (`scan:379:org.smarttube.beta`).
 - **No OTA updater:** this build has no firmware-update package or service. Play Store and Play Services

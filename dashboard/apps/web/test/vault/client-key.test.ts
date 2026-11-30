@@ -22,7 +22,7 @@ import {
 } from "@/lib/vault/client-key";
 
 describe("what counts as a client's credential", () => {
-    it("recognises one it issued", () => {
+    it("recognizes one it issued", () => {
         expect(isClientKey(clientKeyMark("device-abc"))).toBe(true);
     });
 

@@ -36,7 +36,7 @@
  * Held in memory, like the presence registry beside it and for the same reason: it
  * is worth knowing for as long as a connection is open and never again. It follows
  * that it is only true of the process it lives in, and the way it is wrong is that
- * two processes each elect one connection - which is the behaviour this replaced,
+ * two processes each elect one connection - which is the behavior this replaced,
  * a sound per client. Nothing here is allowed to make a device silent: an account
  * nothing has registered for is told to chime, because a doubled chime is an
  * annoyance and a swallowed one is a missed message.

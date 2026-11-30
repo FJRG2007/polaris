@@ -45,7 +45,7 @@ const mono = localFont({
  *
  * None of these is the interface font and none of them is ever used for one:
  * they exist so that somebody's name can look like theirs, in Chat, on a card,
- * in a member list. See `packages/core/src/profile-style.ts` for the catalogue
+ * in a member list. See `packages/core/src/profile-style.ts` for the catalog
  * and `../fonts/NOTICE.md` for what each one is and who made it.
  *
  * `preload: false` on every one of them, and that is the whole design. A
@@ -57,9 +57,9 @@ const mono = localFont({
  * on.
  *
  * The single-weight display faces declare a range rather than 400. They have one
- * weight; naming it truthfully would let the browser synthesise a bold for the
+ * weight; naming it truthfully would let the browser synthesize a bold for the
  * effects that ask for one, which smears the outline sideways and reads as a
- * blurred name. A range says "this file covers those", so nothing is synthesised.
+ * blurred name. A range says "this file covers those", so nothing is synthesized.
  */
 const nameSerif = localFont({
     src: "../fonts/PlayfairDisplay-Bold.woff2",

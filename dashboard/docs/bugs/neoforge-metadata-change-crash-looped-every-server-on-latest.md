@@ -82,7 +82,7 @@ That surfaced two bugs that had been waiting for exactly this kind of outage:
 - **The port-80 forwarder** (`deploy/portless.ts`, `deploy-service.ts`): planned
   only for a service whose main port actually speaks HTTP - not one with a
   pinned host port (every game server), not one published on UDP, and not a
-  catalogue app that declares its port as TCP or UDP.
+  catalog app that declares its port as TCP or UDP.
 
 ## What stops it coming back
 
@@ -95,7 +95,7 @@ convicted immediately. `game-crash-loop-resume.test.ts` replays the whole
 running rather than stopped a second time. `desired-state-adopt.test.ts` asserts
 the stopped-service pass asks an app before stopping a container under a
 service it finds recorded as stopped. `portless-forwarder.test.ts` asserts the
-forwarder is withheld from a pinned host port, a UDP port, and a catalogue app
+forwarder is withheld from a pinned host port, a UDP port, and a catalog app
 declaring TCP or UDP, and kept for everything else.
 
 ## The general rule

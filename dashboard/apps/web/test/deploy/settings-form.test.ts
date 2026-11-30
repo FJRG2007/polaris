@@ -32,7 +32,7 @@ describe("sameSettings", () => {
 });
 
 describe("withFields", () => {
-    it("sends one card's edits over what is stored for its neighbours", () => {
+    it("sends one card's edits over what is stored for its neighbors", () => {
         const stored = { rootDirectory: "", buildCommand: "pnpm run build" };
         const draft = { rootDirectory: "apps/web", buildCommand: "pnpm build:prod" };
         expect(withFields(stored, draft, ["rootDirectory"])).toEqual({

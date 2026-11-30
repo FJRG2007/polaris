@@ -93,7 +93,7 @@ async function runSearch(
         reachableChannelIds(actor),
         concealedFor(actor.id)
     ]);
-    // A conversation named in the request is honoured only if it was already in
+    // A conversation named in the request is honored only if it was already in
     // the set. Narrowing to something outside it narrows to nothing. One behind
     // the reader's code is searched only with the proof this tab was handed for
     // it - search would otherwise be the way round the lock. Across everything,

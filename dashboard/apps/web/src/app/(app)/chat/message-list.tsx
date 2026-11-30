@@ -50,6 +50,8 @@ import { LocationCard } from "./location-card";
 import { EphemeralNote, MessageComponents } from "./message-components-view";
 import { hasCard, referenced } from "./message-references";
 import { ReportDialog } from "./report-dialog";
+import { useModerationVerdict } from "@/lib/chat/space-moderation-client";
+import { foldsOnReceive } from "@/lib/chat/space-moderation-rules";
 import { NicknameDialog } from "./nickname-dialog";
 import { useAppUrl } from "@/components/app-url";
 import { useOpenDirect } from "./use-open-direct";
@@ -469,7 +471,7 @@ export function MessageList({
     );
     /** Delete, or stop a message still on its way, or nothing for Polar's answer
      *  while it is written - one handler for every row, so a row in flight does
-     *  not hand its neighbours a new one on each render. */
+     *  not hand its neighbors a new one on each render. */
     const remove = useSteady<Parameters<DeleteMessage>, void>((message, immediately) => {
         const going = sendingById.get(message.id);
         if (going) stopOutgoing(going.id);
@@ -1030,6 +1032,13 @@ const Message = memo(function Message({
         translatesIncoming(message, viewerId, liveTranslation, translator.target)
     );
     const { captionPosition } = useChatPreferences(viewerId);
+    // The space's moderation rules, run on the words this device opened: the
+    // server cannot, for a sealed message. A writer's own lines are never folded.
+    const moderationVerdict = useModerationVerdict(
+        message.kind === "system" || message.deleted || mine ? "" : message.body,
+        mine ? [] : message.attachments.map((file) => file.name)
+    );
+    const [moderationShown, setModerationShown] = useState(false);
 
     // Something Polaris said rather than somebody: joined, left, was added, a
     // call ended. Drawn in the same row as a message - the hover, the bar, the
@@ -1067,6 +1076,35 @@ const Message = memo(function Message({
                 >
                     {t("messageList.show")}
                 </button>
+                <MessageTime iso={message.createdAt} />
+            </p>
+        );
+    }
+
+    // Folded by a space rule: said why, opened on request, and - for a rule
+    // that reports - the report one press away. Never reported on its own:
+    // that would hand moderators whatever a rule matched without anybody
+    // choosing to (docs/chat-e2ee-moderation.md, "Why no silent auto-report").
+    if (foldsOnReceive(moderationVerdict) && !moderationShown && moderationVerdict) {
+        return (
+            <p className="flex min-w-0 flex-wrap items-baseline gap-2 py-1 ps-14 pe-4 text-xs text-muted-foreground">
+                <span className="min-w-0">{t("spaceModeration.hidden", { rule: moderationVerdict.rule.name })}</span>
+                <button
+                    type="button"
+                    onClick={() => setModerationShown(true)}
+                    className="rounded underline-offset-2 hover:underline focus-visible:underline"
+                >
+                    {t("spaceModeration.show")}
+                </button>
+                {moderationVerdict.action === "report" ? (
+                    <button
+                        type="button"
+                        onClick={() => onReport(message)}
+                        className="rounded text-danger underline-offset-2 hover:underline focus-visible:underline"
+                    >
+                        {t("spaceModeration.report")}
+                    </button>
+                ) : null}
                 <MessageTime iso={message.createdAt} />
             </p>
         );
@@ -2253,7 +2291,7 @@ function Writer({
 /**
  * How far a message got.
  *
- * One tick for sent, two for delivered, two in colour for read - the shape
+ * One tick for sent, two for delivered, two in color for read - the shape
  * everybody already reads without being taught. It only ever appears on your own
  * messages in a one-to-one conversation or a group, and only where the settings
  * allow it, so its absence is not a state to be explained. In a group it is read
@@ -2586,7 +2624,7 @@ function saidWhat(reference: ChatReferenceView): string {
  * Drawn as the message rather than as a link to it, which is the whole point:
  * the address said nothing, and this says what was said. It stays a link, so
  * pressing it lands on the line itself - by scrolling when the line is in the
- * conversation on screen, and by travelling when it is not.
+ * conversation on screen, and by traveling when it is not.
  *
  * What it shows is resolved every time it is read, never stored - so a message
  * edited after somebody pasted it reads as it is now, not as it was when the
@@ -2693,7 +2731,7 @@ function LinkArea({ message }: { message: ChatMessageView }) {
 
         // The card already on screen stays on screen while this runs. A stale
         // one is asked about too - a look that came back with nothing, or one
-        // taken before Polaris knew to read the channel and the colour - and
+        // taken before Polaris knew to read the channel and the color - and
         // blanking it first would make a refresh look like a failure.
         let live = true;
         void polls.linkPreview(message.id, unlockProofFor(message.channelId)).then((result) => {

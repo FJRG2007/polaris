@@ -26,7 +26,7 @@ export interface Upcoming {
 
 /**
  * What one person's calendar view is drawn from: the zone they read it in, the
- * calendars they reach and have not hidden, with their colours, and their
+ * calendars they reach and have not hidden, with their colors, and their
  * Calendar preferences. Shared by the Overview card and the assistant tools,
  * so both read the same calendar the person sees. Null for an account that is
  * not there.

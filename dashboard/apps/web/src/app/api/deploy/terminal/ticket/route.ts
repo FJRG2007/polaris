@@ -40,7 +40,7 @@ export async function POST(request: Request): Promise<Response> {
 
     if (body?.connectionId) return mintContainersTicket(body.connectionId, body.containerRef ?? "");
 
-    // A session terminal is the Agents app's, not Deploy's, so it is authorised
+    // A session terminal is the Agents app's, not Deploy's, so it is authorized
     // before the deploy permission below is asked for at all.
     if (body?.sessionId) {
         const session = sessionTicketBody.safeParse(body);

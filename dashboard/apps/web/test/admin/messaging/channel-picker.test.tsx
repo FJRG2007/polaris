@@ -3,7 +3,7 @@
 /**
  * Picking the service a new messaging channel sends through: the same searchable
  * list the email senders and AI keys use, each row drawn with its platform's
- * mark, the official WhatsApp API first and WhatsApp Web labelled with its ban
+ * mark, the official WhatsApp API first and WhatsApp Web labeled with its ban
  * risk and never the default.
  */
 
@@ -49,7 +49,7 @@ describe("the Add channel service list", () => {
         expect(screen.getByText("Template language")).toBeTruthy();
     });
 
-    it("lists every service with WhatsApp Web last and labelled with its ban risk", async () => {
+    it("lists every service with WhatsApp Web last and labeled with its ban risk", async () => {
         const user = userEvent.setup();
         renderDialog();
         await openPicker(user);

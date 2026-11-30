@@ -69,7 +69,7 @@ export function FilePreview({
     urlFor?: ViewerUrlFor;
     /** The share this is being viewed through, when it is one. A presentation is
      *  rendered by the server, and that request needs the same pass the bytes
-     *  came through - a share visitor has no session to authorise it. */
+     *  came through - a share visitor has no session to authorize it. */
     token?: string;
     readOnly?: boolean;
     /** Whether the file may be saved from here. A view-only share link says no,

@@ -10,14 +10,14 @@
  *
  * That property is not enforced by anything at runtime. It holds because
  * `credentialsForAgent` narrows the stored secrets to the variables a tool's own
- * catalogue entry names, and because `secretForAccount` resolves an account's
+ * catalog entry names, and because `secretForAccount` resolves an account's
  * provider through the same list. Both are one edit away from carrying something
  * else: the model-key store next door DOES hold `OPENAI_COMPATIBLE_BASE_URL`,
  * for runs, and the day that leaks into a session is the day every request from
  * it goes somewhere the person did not choose - through a machine that holds
  * their subscription.
  *
- * So it is pinned here. A new credential in the catalogue that is a URL, an
+ * So it is pinned here. A new credential in the catalog that is a URL, an
  * endpoint or a proxy fails this, and the failure is the conversation.
  */
 
@@ -36,7 +36,7 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
  *
  * Matched on shape rather than listed exactly, because the list that matters is
  * the one nobody has written yet - a vendor adds `*_BASE_URL` next year and a
- * catalogue entry picks it up without anybody here noticing.
+ * catalog entry picks it up without anybody here noticing.
  */
 const REDIRECTS = /(BASE_?URL|ENDPOINT|PROXY|HOST|GATEWAY|_URL)$/;
 

@@ -84,7 +84,7 @@ describe("a Matter camera that changes machine", () => {
     });
 });
 
-describe("Matter bridge signalling", () => {
+describe("Matter bridge signaling", () => {
     const target = { nodeId: 12, endpointId: 1 };
 
     it("reads the relay's offer and candidates and nothing else", () => {

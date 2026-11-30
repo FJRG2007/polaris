@@ -82,7 +82,7 @@ export function explainRelayFailure(log: string): string | null {
     return null;
 }
 
-/** The relay's own words, for a failure none of the above recognises. Redacted,
+/** The relay's own words, for a failure none of the above recognizes. Redacted,
  *  because its log quotes the source it was given and the source carries the
  *  camera password. */
 export function relaySaid(log: string): string | null {

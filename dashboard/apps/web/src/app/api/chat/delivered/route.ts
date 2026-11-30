@@ -8,7 +8,7 @@ import { backgroundUser, sessionCan } from "@/lib/session";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Acknowledgements a minute, per person. A screen gathers a burst into one,
+/** Acknowledgments a minute, per person. A screen gathers a burst into one,
  *  so this is several devices' worth of a busy afternoon. */
 const ACKS_PER_MINUTE = 120;
 

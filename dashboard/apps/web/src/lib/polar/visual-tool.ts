@@ -1,7 +1,7 @@
 /**
  * The tool Polar draws a view with (`visuals.ts`). It changes nothing, so it
  * never asks for an approval; its input is the view, checked against the
- * catalogue before the call counts, and its answer only tells the model the
+ * catalog before the call counts, and its answer only tells the model the
  * view is on screen, so it carries on in words instead of repeating it.
  *
  * Server-only by use.

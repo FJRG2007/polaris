@@ -5,9 +5,9 @@
  *
  * Two things it deliberately does not do. It does not scale on press: a control
  * plane is clicked hundreds of times an hour and a button that shrinks under the
- * cursor turns each one into an animation. And it does not carry a coloured
+ * cursor turns each one into an animation. And it does not carry a colored
  * shadow: the glow under a primary button is decoration that says nothing the
- * colour has not already said. What it does carry is a hairline top edge on the
+ * color has not already said. What it does carry is a hairline top edge on the
  * filled variants, which is what keeps a solid fill from reading as a flat
  * rectangle pasted onto the surface.
  *
@@ -17,7 +17,7 @@
  * A label never pushes a button out of its row: the button is at most as wide as
  * the row (`max-w-full`) and its text ends in an ellipsis past that, the whole of
  * it in `title`. It does not shrink below its label while the row has room - a
- * neighbour that can give way does so first.
+ * neighbor that can give way does so first.
  */
 
 import { cn } from "../lib/cn";

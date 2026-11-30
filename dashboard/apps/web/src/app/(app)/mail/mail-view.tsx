@@ -5,7 +5,7 @@
  *
  * Two things about it are worth knowing before changing it.
  *
- * **A row says which mailbox it came from.** In a merged view the colour down
+ * **A row says which mailbox it came from.** In a merged view the color down
  * the left of each row is the mailbox's own, the same one the rail draws beside
  * that mailbox. Without it a merged inbox is a list where nobody can tell work
  * from personal, which is the reason people keep separate tabs open instead.
@@ -859,7 +859,7 @@ export function MailView({
             }
             // The selection goes with the press as well: the rows have already
             // changed, and a toolbar still saying "3 picked" over them, every
-            // button greyed out, read as the action waiting on the server. It
+            // button grayed out, read as the action waiting on the server. It
             // comes back with the rows on a refusal.
             const picked = selected;
             setSelected([]);
@@ -1370,7 +1370,7 @@ export function MailView({
      * in the sender column of every row is a column of noise: no mail client
      * does it, because the one thing a reader already knows about their inbox is
      * that it is theirs. The mailboxes and every address they may send as, so an
-     * alias is recognised as them too.
+     * alias is recognized as them too.
      */
     const mine = useMemo(() => {
         const held = new Set<string>();
@@ -2032,7 +2032,7 @@ export function MailView({
                                 }
                             };
                         }}
-                        // Starred, marked unread, pinned or labelled from its own
+                        // Starred, marked unread, pinned or labeled from its own
                         // header: the row and the rail show it now as well.
                         onChange={(change) => {
                             const row = shown(openThread);
@@ -2488,7 +2488,7 @@ const SEARCH_BOX = "input[data-mail-search]";
 /**
  * What a row says about itself besides who and what: important, pinned, muted.
  *
- * Small and in the row's own grey, because they are facts about the row rather
+ * Small and in the row's own gray, because they are facts about the row rather
  * than calls to act - and each carries its name for a screen reader and on
  * hover, since three unlabelled glyphs in a row are three things nobody learns.
  */
@@ -2669,11 +2669,11 @@ function ThreadRow({
                 "group relative border-b border-border/60 [contain-intrinsic-size:auto_64px] [content-visibility:auto]",
                 // Unread is a lift off the page as well as bolder text. Weight
                 // alone is what a list of forty read messages and three unread
-                // ones looked like: three rows in a slightly darker grey,
+                // ones looked like: three rows in a slightly darker gray,
                 // which is not something anybody scans for. A tone difference
                 // is - it is what every mail client people already use does,
                 // and on the light theme it is exactly Protonmail's: the page
-                // is grey and an unread row is white.
+                // is gray and an unread row is white.
                 //
                 // A tier rather than a wash of its own, and `card` rather than
                 // `surface`: on the dark theme surface is two per cent off the
@@ -2683,11 +2683,11 @@ function ThreadRow({
                 unread && !open && !picked && "bg-card hover:bg-card-hover",
                 // The one being read, and the ones ticked, take the accent
                 // instead of a tone. They have to outrank unread and they
-                // cannot do it by being another shade of the same grey - on the
+                // cannot do it by being another shade of the same gray - on the
                 // light theme every tier above the page is white, so a selected
-                // row and an unread row were the same colour the moment unread
+                // row and an unread row were the same color the moment unread
                 // had one. Accent for "this one", tone for "not read yet"; the
-                // rail already spends its colour the same way.
+                // rail already spends its color the same way.
                 open || picked ? "bg-primary/10" : !unread && "hover:bg-card/60",
                 onCursor && "ring-1 ring-inset ring-border-strong",
                 rest.className

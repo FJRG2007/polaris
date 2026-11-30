@@ -463,7 +463,7 @@ export class MlsDevice {
      * `sealed`, whether it is sealed already (a public channel that sealed before
      * is not: it seals nothing new); `seals`, whether a new send is sealed while
      * sealed chat is on (not in a public channel, nor in one too large to seal);
-     * `open`, whether it is a public channel, labelled as not end-to-end encrypted.
+     * `open`, whether it is a public channel, labeled as not end-to-end encrypted.
      */
     async sealingOf(channelId: string): Promise<Sealing> {
         return sealingFrom(await this.send({ op: "group", channelId }), this.groupOf(channelId) !== null);
@@ -1265,7 +1265,7 @@ export class MlsDevice {
 
     /**
      * The secret one call in this conversation is bound to: the group's exporter
-     * at its current epoch, labelled for calls and bound to the room. Every
+     * at its current epoch, labeled for calls and bound to the room. Every
      * member at that epoch derives the same bytes and the server never can.
      * Null without a group, or on a member that cannot export.
      */

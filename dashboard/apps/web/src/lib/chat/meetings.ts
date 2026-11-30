@@ -291,7 +291,7 @@ export async function inviteToCall(
     userIds: readonly string[],
     /** Adding people to a conversation, which this needs and which lives next
      *  door. Passed in rather than imported: `chat-service` already imports this
-     *  module's neighbours, and a cycle between the two is the one thing that
+     *  module's neighbors, and a cycle between the two is the one thing that
      *  would make either untestable. */
     addMembers: (channelId: string, userIds: readonly string[]) => Promise<void>,
     /** Opening the group the call moves into. Same reason. `kept` is who was
@@ -588,7 +588,7 @@ async function seatedAccounts(meetingId: string): Promise<string[] | null> {
  *
  * The token is the whole credential, so what it grants is deliberately small:
  * one room, while it runs, under a name the guest typed. With approval on - the
- * default - the seat starts in the lobby and no signalling reaches it until
+ * default - the seat starts in the lobby and no signaling reaches it until
  * somebody inside admits them.
  */
 /** Said to somebody on a link into a meeting whose host asked for accounts. It
@@ -802,7 +802,7 @@ const MAX_TITLE_NAMES = 4;
  * A claim is about one seat, and it carries which one. That was the missing
  * half: it used to say only "this device has it", which every browser in the
  * room read as being addressed to them, and a device id nobody else could
- * recognise means everybody else concluded they had been replaced. The result
+ * recognize means everybody else concluded they had been replaced. The result
  * was that two people could not hold a call - the second to arrive ended the
  * first, whose rejoin then ended the second - and nothing on either screen
  * explained why the call kept dropping.
@@ -1118,7 +1118,7 @@ export async function seatForGuestKey(guestKey: string): Promise<MeetingSeat | n
  * about the people sitting in it with them - a guest's browser fetching a face,
  * first among them. Being in the room together is the whole of the permission:
  * their name is already on the tile, somebody in the call let this person in, and
- * a call whose faces are grey rectangles for one participant and photographs for
+ * a call whose faces are gray rectangles for one participant and photographs for
  * the rest is not the same room.
  */
 export async function inCallTogether(meetingId: string, userId: string): Promise<boolean> {

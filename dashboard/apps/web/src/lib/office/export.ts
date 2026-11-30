@@ -170,7 +170,7 @@ function runOf(text: string, marks: MarkAttributes | undefined): core.DocRun {
         ...(marks?.strike ? { strike: true } : {}),
         ...(marks?.code ? { code: true } : {}),
         ...(color ? { color } : {}),
-        // A highlight with no colour of its own is the editor's default yellow.
+        // A highlight with no color of its own is the editor's default yellow.
         ...(marks?.highlight ? { highlight: highlight ?? "#fef08a" } : {}),
         ...(font ? { font } : {}),
         ...(size ? { sizePt: Number(size[1]) } : {}),

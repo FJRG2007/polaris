@@ -3,22 +3,22 @@
  *
  * Five decisions, and none of them is a picture: a background for the band when
  * there is no banner over it, something worn around the face, a plate behind the
- * name, colours across the name itself, and a treatment on the card. They are
- * catalogue choices rather than uploads on purpose. A decoration somebody
+ * name, colors across the name itself, and a treatment on the card. They are
+ * catalog choices rather than uploads on purpose. A decoration somebody
  * uploads is an image served next to every face in the product - which is a
  * moderation queue, a storage bill and a way to put anything at all beside your
- * name in a list of colleagues. A catalogue is none of those, and it is the
+ * name in a list of colleagues. A catalog is none of those, and it is the
  * reason this can simply be on for everybody instead of being sold.
  *
- * Everything in the catalogues is drawn from parameters - colours, an angle, a
+ * Everything in the catalogs is drawn from parameters - colors, an angle, a
  * width - rather than named art. So there is no asset to fetch, nothing to go
  * missing behind a proxy, and a new entry is a line in a list here rather than a
- * file, a licence and a size budget. It also means the renderer is one small
+ * file, a license and a size budget. It also means the renderer is one small
  * piece of code for all of them instead of a switch that grows by one arm per
  * entry.
  *
  * All of it is data and pure functions: the parsing of what was stored, the
- * checking of a colour, the CSS a choice turns into. What the browser does with
+ * checking of a color, the CSS a choice turns into. What the browser does with
  * that is a component's business.
  */
 
@@ -35,7 +35,7 @@
  */
 export const MAX_PEOPLE_PER_STYLE_ASK = 200;
 
-/** A flat colour behind a profile, or two of them and an angle. */
+/** A flat color behind a profile, or two of them and an angle. */
 export type BannerFill =
     | { readonly kind: "solid"; readonly color: string }
     | { readonly kind: "gradient"; readonly angle: number; readonly from: string; readonly to: string };
@@ -59,11 +59,11 @@ export const NO_PROFILE_STYLE: ProfileStyle = {
 };
 
 /** Six hex digits with a hash. Three-digit shorthand, names and `rgb()` are all
- *  refused rather than converted: one stored spelling is what keeps a colour
+ *  refused rather than converted: one stored spelling is what keeps a color
  *  comparable, and every picker in the panel emits this one. */
 const HEX = /^#[0-9a-f]{6}$/;
 
-/** A colour as it will be stored, or null for anything that is not one. */
+/** A color as it will be stored, or null for anything that is not one. */
 export function readHex(value: unknown): string | null {
     if (typeof value !== "string") return null;
     const hex = value.trim().toLowerCase();
@@ -88,7 +88,7 @@ export function readAngle(value: unknown): number {
  * account has a row in.
  *
  * Anything that does not parse is no fill at all: a profile falls back to the
- * colour taken from its own face, which is a good answer and never a wrong one.
+ * color taken from its own face, which is a good answer and never a wrong one.
  */
 export function readFill(value: unknown): BannerFill | null {
     if (typeof value !== "string") return null;
@@ -112,7 +112,7 @@ export function writeFill(fill: BannerFill | null): string | null {
     return `gradient:${fill.angle}:${fill.from}:${fill.to}`;
 }
 
-/** The fill as CSS. A solid colour is still written as a gradient of itself so
+/** The fill as CSS. A solid color is still written as a gradient of itself so
  *  that whatever draws it has one property to set, and swapping between the two
  *  does not swap between `background-color` and `background-image`. */
 export function fillCss(fill: BannerFill): string {
@@ -123,7 +123,7 @@ export function fillCss(fill: BannerFill): string {
 /**
  * One painted layer of a decoration.
  *
- * A decoration is a small stack of these rather than a single band of colour,
+ * A decoration is a small stack of these rather than a single band of color,
  * which is the whole difference between a ring and something worth choosing: a
  * quiet track with one bright bead running round it, a dashed edge turning under
  * a still one, four points of light that come and go. Three families cover all
@@ -166,7 +166,7 @@ export type ArtMark = { readonly fill?: string; readonly stroke?: string; readon
           readonly cy: number;
           readonly rx: number;
           readonly ry: number;
-          /** Degrees, clockwise, about its own centre. */
+          /** Degrees, clockwise, about its own center. */
           readonly rotate?: number;
       }
 );
@@ -176,7 +176,7 @@ export type DecorationLayer =
           readonly kind: "ring";
           readonly at: number;
           readonly thickness: number;
-          /** One colour for a flat ring, two for a gradient across it. */
+          /** One color for a flat ring, two for a gradient across it. */
           readonly colors: readonly string[];
           readonly opacity?: number;
           /** How long a painted piece is and how long the gap after it, in the
@@ -241,7 +241,7 @@ export type DecorationLayer =
           /** How wide one glyph is, as a fraction of the face. */
           readonly size: number;
           readonly count: number;
-          /** Taken in turn, so two colours alternate around the circle. */
+          /** Taken in turn, so two colors alternate around the circle. */
           readonly colors: readonly string[];
           readonly opacity?: number;
           readonly spin?: number;
@@ -272,7 +272,7 @@ export interface AvatarDecoration {
  * The gallery.
  *
  * Every one of them is free and every one is available to everybody. That is the
- * point of a catalogue drawn from parameters: it costs nothing to give away, so
+ * point of a catalog drawn from parameters: it costs nothing to give away, so
  * there is nothing here to buy, earn or unlock.
  *
  * The seven ids at the top are the ones profiles already hold, so they keep
@@ -421,7 +421,7 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
             },
             { kind: "ring", at: 0.462, thickness: 0.022, colors: ["#4a4f5a", "#20242c"] },
             { kind: "ring", at: 0.436, thickness: 0.02, colors: ["#20242c"] },
-            // Four beads at the quarters, which is what turns two grey rings
+            // Four beads at the quarters, which is what turns two gray rings
             // into something somebody chose rather than a default border.
             {
                 kind: "orbit",
@@ -612,7 +612,7 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
             },
             // The corona: a thin bright edge outside the dark ring, and the
             // handful of stars a covered sun makes visible. Without them this
-            // was a gold arc on a grey circle.
+            // was a gold arc on a gray circle.
             {
                 kind: "arc",
                 at: 0.488,
@@ -997,7 +997,7 @@ export const AVATAR_DECORATIONS: readonly AvatarDecoration[] = [
  * The one thing a decoration must not do is escape the band reserved for it: a
  * ring wider than its `width` covers the picture, and one wider than half the
  * face is drawn outside the box the layout gave it and is cut in half by the
- * first panel it scrolls inside. Written out here so the catalogue can be
+ * first panel it scrolls inside. Written out here so the catalog can be
  * checked rather than eyeballed - see the test beside this file.
  */
 export function layerReach(layer: DecorationLayer): { readonly outer: number; readonly inner: number } {
@@ -1030,7 +1030,7 @@ export function layerReach(layer: DecorationLayer): { readonly outer: number; re
  *
  * So the pattern is nudged rather than the ring: the closest whole number of
  * repeats is chosen and the dash and the gap are scaled to fit it exactly. The
- * dash asked for in the catalogue is what it looks like, not what it measures.
+ * dash asked for in the catalog is what it looks like, not what it measures.
  */
 export function fittedDash(
     dash: readonly [number, number],
@@ -1044,7 +1044,7 @@ export function fittedDash(
     return [dash[0] * scale, dash[1] * scale];
 }
 
-/** Every colour a decoration paints with, so they can all be checked at once. */
+/** Every color a decoration paints with, so they can all be checked at once. */
 export function decorationColors(decoration: AvatarDecoration): readonly string[] {
     const colors = decoration.layers.flatMap((layer) =>
         layer.kind === "art"
@@ -1092,7 +1092,7 @@ export function orbitPoints(
 /**
  * The plate a name is drawn on in a list.
  *
- * Two colours and an angle, plus whether the text on it wants to be dark - which
+ * Two colors and an angle, plus whether the text on it wants to be dark - which
  * is a decision rather than a calculation, because contrast against a gradient
  * depends on where the letters land on it.
  */
@@ -1119,7 +1119,7 @@ export interface Nameplate {
  * The hues are the hues they were - this is the same seven plates, a shade
  * deeper at one end - and `contrast.test.ts` is what stops the next one being
  * added by eye. `dark` is gone with them: which ink to write in is measured from
- * the colours now (see `inkFor`) rather than declared once against a preview.
+ * the colors now (see `inkFor`) rather than declared once against a preview.
  */
 export const NAMEPLATES: readonly Nameplate[] = [
     { id: "dusk", label: "Dusk", from: "#3b2f63", to: "#7b4397", angle: 100 },
@@ -1139,7 +1139,7 @@ export const NAMEPLATES: readonly Nameplate[] = [
  * separate pickers would let somebody pick a combination that fights itself
  * without ever having been asked to look at the two together.
  *
- * `sheen` is a slow band of light across the top; `frame` is a coloured edge on
+ * `sheen` is a slow band of light across the top; `frame` is a colored edge on
  * the card. An entry may carry either or both.
  */
 export interface ProfileEffect {
@@ -1158,11 +1158,11 @@ export const PROFILE_EFFECTS: readonly ProfileEffect[] = [
 ];
 
 /**
- * A name painted the way its owner chose, rather than the way a catalogue did.
+ * A name painted the way its owner chose, rather than the way a catalog did.
  *
- * The catalogue below came first and is still here, because profiles hold its
+ * The catalog below came first and is still here, because profiles hold its
  * ids. What it could not do is the thing people actually asked for: their own
- * colours, and something other than a gradient. So a name style is now either
+ * colors, and something other than a gradient. So a name style is now either
  * one of those ids or a composed value, and which it is is decided by whether
  * there is a separator in it - the same trick the banner uses, for the same
  * reason. One column, one value, read and written whole, and a new effect is an
@@ -1172,12 +1172,12 @@ export const PROFILE_EFFECTS: readonly ProfileEffect[] = [
  * not control, so what this can change is the paint and the letterforms and
  * nothing else - no size, no weight beyond what an effect needs to exist, no
  * face that would make one row of a list taller than the others. A name bigger
- * than everybody else's is not personalisation, it is a fight over a column, and
+ * than everybody else's is not personalization, it is a fight over a column, and
  * the person who loses it is whoever is reading.
  */
 export const NAME_EFFECTS = [
     // No paint at all. Not the absence of a style: it is how somebody wears the
-    // letterforms without the colours, which is a thing people want and which
+    // letterforms without the colors, which is a thing people want and which
     // the effect list has to be able to say, or else choosing a face would
     // silently paint their name blue as well.
     "plain",
@@ -1192,7 +1192,7 @@ export const NAME_EFFECTS = [
 
 export type NameEffect = (typeof NAME_EFFECTS)[number];
 
-/** Whether an effect puts any colour on the letters at all. */
+/** Whether an effect puts any color on the letters at all. */
 export function effectTakesColor(effect: NameEffect): boolean {
     return effect !== "plain";
 }
@@ -1239,7 +1239,7 @@ export type NameFont = (typeof NAME_FONTS)[number];
 export interface NameLook {
     readonly effect: NameEffect;
     readonly font: NameFont;
-    /** One colour for most effects, two for the ones that run between them.
+    /** One color for most effects, two for the ones that run between them.
      *  Always at least one; the second is optional everywhere. */
     readonly colors: readonly string[];
     /** Whether the paint walks across the letters. A property of the effect
@@ -1247,12 +1247,12 @@ export interface NameLook {
     readonly moving: boolean;
 }
 
-/** Whether an effect runs between two colours or paints with one. */
+/** Whether an effect runs between two colors or paints with one. */
 export function effectTakesTwo(effect: NameEffect): boolean {
     return effect === "gradient" || effect === "gummy" || effect === "prism";
 }
 
-/** How a composed value is written. Effect, letterforms, then the colours. */
+/** How a composed value is written. Effect, letterforms, then the colors. */
 export function writeNameLook(look: NameLook): string {
     const colors = effectTakesTwo(look.effect) ? look.colors.slice(0, 2) : look.colors.slice(0, 1);
     return [look.effect, look.font, ...colors].join(":");
@@ -1261,8 +1261,8 @@ export function writeNameLook(look: NameLook): string {
 /**
  * A stored value as a look, whichever of the two shapes it is in.
  *
- * Null for anything that is neither - a catalogue id that has been withdrawn, a
- * colour that is not one, an effect from a version that is not this one. A name
+ * Null for anything that is neither - a catalog id that has been withdrawn, a
+ * color that is not one, an effect from a version that is not this one. A name
  * that cannot be read is drawn plain, which is what it was drawn as before
  * anybody chose anything.
  */
@@ -1271,7 +1271,7 @@ export function nameLookOf(value: string | null | undefined): NameLook | null {
     if (!value.includes(":")) {
         const entry = pick(NAME_STYLES, value);
         if (!entry) return null;
-        // The catalogue as a look: the gradients it always was, and the walk it
+        // The catalog as a look: the gradients it always was, and the walk it
         // always had.
         return {
             effect: entry.moving ? "prism" : "gradient",
@@ -1300,10 +1300,10 @@ export function nameLookOf(value: string | null | undefined): NameLook | null {
  * How the display name is painted.
  *
  * A name is the one piece of somebody's profile that appears in a hundred places
- * they do not control, so the catalogue here is deliberately quiet: two colours
+ * they do not control, so the catalog here is deliberately quiet: two colors
  * across the letters, at most. Nothing here changes the weight, the size or the
  * face - a name that is bigger than everybody else's in a list is not
- * personalisation, it is a fight over a column.
+ * personalization, it is a fight over a column.
  */
 export interface NameStyle {
     readonly id: string;
@@ -1312,11 +1312,11 @@ export interface NameStyle {
      *  moves, and then the last has to be the first again - see `moving`. */
     readonly colors: readonly string[];
     /**
-     * Whether the colours walk across the letters.
+     * Whether the colors walk across the letters.
      *
      * The walk is one tile of the gradient per cycle, so the frame it ends on is
      * the frame it started from and there is no moment where it snaps back. That
-     * only holds while the last colour equals the first, which is why the two
+     * only holds while the last color equals the first, which is why the two
      * live together and why the test beside this file checks it: a moving name
      * that jumps is a name that looks broken several times a minute, in every
      * list its owner appears in.
@@ -1379,10 +1379,10 @@ export function nameStyleOf(id: unknown): NameStyle | null {
 }
 
 /**
- * A stored row as a style, with every choice checked against the catalogue it
+ * A stored row as a style, with every choice checked against the catalog it
  * came from.
  *
- * An id that is no longer in a catalogue is dropped rather than kept: an entry
+ * An id that is no longer in a catalog is dropped rather than kept: an entry
  * withdrawn - because it rendered badly, or because it was a mistake - has to
  * stop being drawn everywhere at once, and a row still naming it would otherwise
  * be a decoration nothing knows how to draw and something has to guess about.
@@ -1400,10 +1400,10 @@ export function readProfileStyle(row: {
         decoration: decorationOf(row.decoration)?.id ?? null,
         nameplate: nameplateOf(row.nameplate)?.id ?? null,
         effect: effectOf(row.effect)?.id ?? null,
-        // Kept as it was written rather than reduced to a catalogue id: a
+        // Kept as it was written rather than reduced to a catalog id: a
         // composed look IS the value, and there is no id to reduce it to. Read
         // through the same function that decides whether it is one, so nothing
-        // reaches a `style` attribute without having been recognised.
+        // reaches a `style` attribute without having been recognized.
         nameStyle:
             typeof row.nameStyle === "string" && nameLookOf(row.nameStyle) ? row.nameStyle : null
     };

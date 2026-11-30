@@ -262,7 +262,7 @@ describe("openGeminiLink", () => {
         expect(link.snapshot().phase).toBe("closed");
     });
 
-    it("does not answer a cancelled call, and fails when the socket drops before it is live", async () => {
+    it("does not answer a canceled call, and fails when the socket drops before it is live", async () => {
         const world = fakes();
         let release: (value: string) => void = () => undefined;
         const link = openGeminiLink(

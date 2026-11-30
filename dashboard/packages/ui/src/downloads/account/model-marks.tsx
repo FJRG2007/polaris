@@ -1,7 +1,7 @@
 /**
  * The model providers agents run on, as inline SVG. Each is the vendor's own
  * official mark: in `currentColor` where the brand publishes a monochrome one,
- * and in its own colours where the colour IS the mark (Groq's tile, the Cerebras
+ * and in its own colors where the color IS the mark (Groq's tile, the Cerebras
  * rings). Grouped here rather than in `brand-icons` because the list grows with
  * every provider Polaris can hand a run.
  */
@@ -123,7 +123,7 @@ export function OpenRouterMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function GroqMark(props: SVGProps<SVGSVGElement>) {
-    // A filled tile, so it keeps both of its own colours on any surface.
+    // A filled tile, so it keeps both of its own colors on any surface.
     return (
         <svg
             viewBox="0 0 201 201"
@@ -167,7 +167,7 @@ export function CerebrasMark(props: SVGProps<SVGSVGElement>) {
 
 /**
  * Claude's spark, from Simple Icons (CC0, `claude.svg`), in Anthropic's own
- * Claude orange - the colour is the mark, and it reads on both surfaces.
+ * Claude orange - the color is the mark, and it reads on both surfaces.
  */
 export function ClaudeMark(props: SVGProps<SVGSVGElement>) {
     return (
@@ -206,13 +206,13 @@ export function CursorMark(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-/** A mark that can also be asked for in its brand colour. */
+/** A mark that can also be asked for in its brand color. */
 export type BrandMarkProps = SVGProps<SVGSVGElement> & { brand?: boolean };
 
 /**
  * The props for a one-colour mark: `currentColor` unless the caller asks for the
- * brand, and then the brand's colour through `color`, so every `currentColor`
- * fill in the mark follows it. A brand whose own colour is black (or as good as)
+ * brand, and then the brand's color through `color`, so every `currentColor`
+ * fill in the mark follows it. A brand whose own color is black (or as good as)
  * passes none and keeps following the surface, which is what its own black and
  * white variants do; one that would all but vanish on either theme does too.
  */
@@ -875,7 +875,7 @@ export function GooseMark({ brand, ...props }: BrandMarkProps) {
 }
 
 /** Kilo's mark, from SVG Logos via Iconify (CC0, gilbarbara/logos), `logos:kilo`. Published in
- *  black and in light grey for dark surfaces, so it is drawn in `currentColor`. */
+ *  black and in light gray for dark surfaces, so it is drawn in `currentColor`. */
 export function KiloMark(props: SVGProps<SVGSVGElement>) {
     return (
         <svg
@@ -894,7 +894,7 @@ export function KiloMark(props: SVGProps<SVGSVGElement>) {
 
 /**
  * OpenClaw's lobster, from svgl (`openclaw.svg`, listed there for openclaw.ai), in
- * its own reds: the colour is the mark. The gradient id is per instance, since a
+ * its own reds: the color is the mark. The gradient id is per instance, since a
  * shared one resolves to whichever copy is first in the document - hidden or not.
  */
 export function OpenClawMark(props: SVGProps<SVGSVGElement>) {
@@ -933,7 +933,7 @@ export function OpenClawMark(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-/** Cohere's three-shape mark in its own colours. The deep green shape is the
+/** Cohere's three-shape mark in its own colors. The deep green shape is the
  *  brand's near-black ink, drawn in `currentColor` so it stays visible on a
  *  dark surface; the pink and coral shapes carry the brand. */
 export function CohereMark(props: SVGProps<SVGSVGElement>) {
@@ -960,7 +960,7 @@ export function CohereMark(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-/** DigitalOcean's official mark, from Simple Icons 16.38.0, brand colour #0080FF. */
+/** DigitalOcean's official mark, from Simple Icons 16.38.0, brand color #0080FF. */
 export function DigitalOceanMark({ brand, ...props }: BrandMarkProps) {
     return (
         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...brandMark(props, brand, "#0080FF")}>
@@ -969,7 +969,7 @@ export function DigitalOceanMark({ brand, ...props }: BrandMarkProps) {
     );
 }
 
-/** Snowflake's official mark, from Simple Icons 16.38.0, brand colour #29B5E8. */
+/** Snowflake's official mark, from Simple Icons 16.38.0, brand color #29B5E8. */
 export function SnowflakeMark({ brand, ...props }: BrandMarkProps) {
     return (
         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...brandMark(props, brand, "#29B5E8")}>
@@ -978,7 +978,7 @@ export function SnowflakeMark({ brand, ...props }: BrandMarkProps) {
     );
 }
 
-/** Google Cloud's official mark, from Simple Icons 16.38.0 (Vertex AI is drawn with its parent brand: no Vertex mark is published there or on svgl), brand colour #4285F4. */
+/** Google Cloud's official mark, from Simple Icons 16.38.0 (Vertex AI is drawn with its parent brand: no Vertex mark is published there or on svgl), brand color #4285F4. */
 export function GoogleCloudMark({ brand, ...props }: BrandMarkProps) {
     return (
         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...brandMark(props, brand, "#4285F4")}>
@@ -1000,7 +1000,7 @@ export function AwsMark(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-/** Microsoft Azure's mark, from svgl, in its own gradients: the colour is the
+/** Microsoft Azure's mark, from svgl, in its own gradients: the color is the
  *  mark. Gradient ids are per instance, as for OpenClaw's. */
 export function AzureMark(props: SVGProps<SVGSVGElement>) {
     const id = `azure${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
@@ -1032,7 +1032,7 @@ export function AzureMark(props: SVGProps<SVGSVGElement>) {
 }
 
 /** Numes's mark, from the favicon its own site serves. Monochrome there too
- *  (near-black, lime in dark mode), so it follows the text colour here. */
+ *  (near-black, lime in dark mode), so it follows the text color here. */
 export function NumesMark(props: SVGProps<SVGSVGElement>) {
     return (
         <svg

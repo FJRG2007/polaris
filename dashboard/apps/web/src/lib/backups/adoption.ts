@@ -8,7 +8,7 @@
  * history already in the console, and one that never had any loses nothing.
  *
  * Idempotent and best-effort: it runs on the first console load, adopts what it
- * recognises, and stays quiet about anything it does not. A failure here must
+ * recognizes, and stays quiet about anything it does not. A failure here must
  * never be the reason the screen does not open.
  */
 

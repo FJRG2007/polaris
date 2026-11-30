@@ -1,8 +1,8 @@
 /**
- * Tuya's data centres, as a list anything may read.
+ * Tuya's data centers, as a list anything may read.
  *
  * Apart from the API client because both sides of the app need it and only one of
- * them may have the client: the screen that asks which data centre a project is
+ * them may have the client: the screen that asks which data center a project is
  * in draws these in a browser, and `tuya-api` signs requests with node's crypto.
  * A client component that reached the list through it pulled `node:crypto` into
  * the browser bundle, and the build failed with a webpack error that named
@@ -16,7 +16,7 @@ import { englishPlaces as en } from "../../../messages";
 /**
  * Where an account's devices live.
  *
- * Not a preference: a project is created in one data centre and its devices exist
+ * Not a preference: a project is created in one data center and its devices exist
  * in that one only, so asking anywhere else answers as though the account were
  * empty. It is on the developer console's own front page, which is why the field
  * asks for it in those words.

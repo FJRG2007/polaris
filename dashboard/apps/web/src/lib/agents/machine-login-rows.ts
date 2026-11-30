@@ -7,7 +7,7 @@
  * The fingerprint is fixed per agent, so the unique index on (owner, provider,
  * fingerprint) turns a second insert - two reads racing - into a no-op instead
  * of a duplicate row. Kept apart from `machine-logins.ts` so the sign-in runtime
- * can write rows without importing what reads its own catalogue.
+ * can write rows without importing what reads its own catalog.
  */
 
 import { prisma } from "@polaris/db";

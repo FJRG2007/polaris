@@ -75,7 +75,7 @@ const ALLOWED_MIME = new Map<string, string>([
  *
  * A declared content type is a client's word for it, and the type a file is
  * served back as decides what a browser will do with it. So the answer comes
- * from the first bytes instead, and anything unrecognised is refused rather than
+ * from the first bytes instead, and anything unrecognized is refused rather than
  * stored and worried about later.
  */
 export function sniffImageMime(bytes: Uint8Array): string | null {
@@ -716,7 +716,7 @@ export async function resolveAvatar(userId: string): Promise<AvatarAnswer> {
  * The banner on somebody's profile, or null when they have not put one up.
  *
  * Null is the ordinary answer rather than a failure, and it is most accounts:
- * what the profile draws instead is a colour taken from the face above it, which
+ * what the profile draws instead is a color taken from the face above it, which
  * is a banner nobody had to choose. There is nothing to fall through to here -
  * Gravatar has no banner - so this is the row or nothing.
  */
@@ -737,7 +737,7 @@ export async function resolveOrgAvatar(orgId: string): Promise<AvatarRef | null>
 }
 
 /** The band across the top of an organization's page, or null when it has none.
- *  Like a person's, the colour drawn underneath is the answer when it does. */
+ *  Like a person's, the color drawn underneath is the answer when it does. */
 export async function resolveOrgBanner(orgId: string): Promise<AvatarRef | null> {
     return uploadedAvatar({ kind: "orgBanner", id: orgId });
 }

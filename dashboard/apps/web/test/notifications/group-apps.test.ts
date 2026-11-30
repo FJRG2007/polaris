@@ -1,6 +1,6 @@
 /**
  * Every notification group wears a mark: an app's real logo, or one of the
- * explicit non-app marks. A group added to the catalogue without one fails
+ * explicit non-app marks. A group added to the catalog without one fails
  * here, rather than reaching Account > Notifications as a bare name.
  */
 

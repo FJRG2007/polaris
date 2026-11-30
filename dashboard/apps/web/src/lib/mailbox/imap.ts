@@ -136,7 +136,7 @@ const CLIENT_INFO = { name: "Polaris", vendor: "Polaris" };
  * Turn whatever came off the socket into one of the two answers above.
  *
  * Which one is `isCredentialRefusal`'s decision, shared with SMTP: anything it
- * does not recognise is treated as reachable-but-failed, which retries instead
+ * does not recognize is treated as reachable-but-failed, which retries instead
  * of telling somebody their password is wrong when it is not.
  */
 export function asMailFailure(caught: unknown): MailAuthError | MailUnreachableError {

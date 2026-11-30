@@ -38,7 +38,7 @@ describe("the logical-class codemod", () => {
         );
     });
 
-    it("turns corners and borders, keeping their size and colour", () => {
+    it("turns corners and borders, keeping their size and color", () => {
         expect(rewrite("rounded-l rounded-r-xl rounded-tl-none rounded-br-sm")).toBe(
             "rounded-s rounded-e-xl rounded-ss-none rounded-ee-sm"
         );
@@ -61,7 +61,7 @@ describe("the logical-class codemod", () => {
         expect(rewrite("flex space-x-2 space-x-reverse")).toBe("flex space-x-2 space-x-reverse");
     });
 
-    it("leaves centring, and lists that move on the x axis, physical", () => {
+    it("leaves centering, and lists that move on the x axis, physical", () => {
         expect(rewrite("absolute left-1/2 -translate-x-1/2")).toBe("absolute left-1/2 -translate-x-1/2");
         expect(rewrite("right-0 left-auto translate-x-0 rounded-l-xl border-r-0")).toBe(
             "right-0 left-auto translate-x-0 rounded-l-xl border-r-0"

@@ -61,7 +61,7 @@ export const SOUNDBOARD_TOPIC = "polaris.soundboard";
  * upload becomes. Where each one came from is in `sources.json` there. The name
  * each one is shown under lives in the catalogs, under `soundboard.defaults`.
  *
- * The ids are what plays and favourites store (`default:<id>`), so they never
+ * The ids are what plays and favorites store (`default:<id>`), so they never
  * change, whatever recording is behind them.
  */
 export const DEFAULT_SOUNDS = [
@@ -91,7 +91,7 @@ export function defaultSoundUrl(id: DefaultSoundId): string {
  *  for an uploaded one's id. */
 const DEFAULT_PREFIX = "default:";
 
-/** One sound, as a play and a favourite name it: a default by its id, or a
+/** One sound, as a play and a favorite name it: a default by its id, or a
  *  space's sound by its row id. */
 export type SoundRef = `default:${DefaultSoundId}` | string;
 

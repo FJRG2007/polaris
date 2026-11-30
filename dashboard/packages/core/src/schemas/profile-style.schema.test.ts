@@ -4,7 +4,7 @@
  * The writing door, where reading has its own. Both matter for the same reason:
  * these values are interpolated into a `style` attribute on a page other people
  * read, so the argument that no escaping is needed rests on nothing arriving
- * here that is not either a catalogue id Polaris shipped or six hex digits.
+ * here that is not either a catalog id Polaris shipped or six hex digits.
  */
 
 import { describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ describe("saving an appearance", () => {
         expect(profileStyleSchema.safeParse(PLAIN).success).toBe(true);
     });
 
-    it("accepts the catalogue's own ids", () => {
+    it("accepts the catalog's own ids", () => {
         const parsed = profileStyleSchema.safeParse({
             ...PLAIN,
             decoration: "aurora",
@@ -49,7 +49,7 @@ describe("saving an appearance", () => {
         }
     });
 
-    it("stores one spelling of a colour", () => {
+    it("stores one spelling of a color", () => {
         const parsed = profileStyleSchema.parse({ ...PLAIN, banner: { kind: "solid", color: " #AABBCC " } });
         expect(parsed.banner).toEqual({ kind: "solid", color: "#aabbcc" });
     });

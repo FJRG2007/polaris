@@ -7,7 +7,7 @@
  * kept inside the content is new on every open by construction. State kept by
  * the component that renders the `Dialog` root is not: that component stays
  * mounted while the dialog is closed, and without this a number typed into
- * "Add phone number" and cancelled is still in the box the next time it opens.
+ * "Add phone number" and canceled is still in the box the next time it opens.
  *
  * `reset` puts the form back to where a fresh mount would start it - empty for
  * an add, the record being edited for an edit - and runs at two moments:

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The address of a message, written rather than travelled to.
+ * The address of a message, written rather than traveled to.
  *
  * Following a link to a message said in the conversation already open used to be
  * an ordinary navigation, and a navigation is what it cost: the screen unmounted,
@@ -231,8 +231,8 @@ describe("a message quoted from this same conversation", () => {
 });
 
 describe("a jump to the newest message", () => {
-    it("opens at the bottom and stays there, rather than centring it", async () => {
-        // A message notice points at the newest line nearly every time. Centred,
+    it("opens at the bottom and stays there, rather than centering it", async () => {
+        // A message notice points at the newest line nearly every time. Centered,
         // the list stopped following the bottom, and a picture or a preview that
         // loaded under it afterwards left the reader scrolled up past it.
         const user = userEvent.setup();

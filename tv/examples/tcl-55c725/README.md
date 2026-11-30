@@ -44,9 +44,9 @@ crash in the log), Play Movies, Play Games, TCL T-Cast, and ambient mode. Then t
 
 **Found already disabled** and kept in the list (16), all from the `tcl-43c645` or `tcl-g10` lists: TCL analytics
 (`com.tcl.bi`), FAST channels, app show, partner customizer, store sticker, message box, guard, key help, user
-agreement, e-manual, USB media centre, the dashboard, Rakuten TV, Google feedback, TalkBack and the setup
+agreement, e-manual, USB media center, the dashboard, Rakuten TV, Google feedback, TalkBack and the setup
 wizard. Also found disabled and left out of the list because they were not checked one by one: `factory.view`
-(which the 43C645 list says to keep), gallery, browser, camera, messaging, user centre, Alexa, logkit, YouTube
+(which the 43C645 list says to keep), gallery, browser, camera, messaging, user center, Alexa, logkit, YouTube
 Music, print spooler, dynamic system updates.
 
 **Kept on purpose:** Netflix, YouTube, Prime Video and every user-installed app; voice search (Google
@@ -142,7 +142,7 @@ list disabled setupwraith with Wi-Fi still up.
 A 65" unit on the same build (`TCL/G03_4K_GB/BeyondTV4:11/RP1A.200622.001/AR09:user/release-keys`,
 `V8-R51MT05-LF1V620`, 2 GB), on Wi-Fi, set up on 2026-10-23. The same `debloat.txt` was applied in five batches
 with a screenshot after each, the launcher installed with `-HomeKeyService`, and the TV rebooted three times:
-nothing came back on at boot. Left on: the USB media centre and ambient mode (the owner's choice) and the
+nothing came back on at boot. Left on: the USB media center and ambient mode (the owner's choice) and the
 dashboard (not tried).
 Netflix, Prime Video and YouTube Music were turned off by choice, so their buttons open other apps here.
 

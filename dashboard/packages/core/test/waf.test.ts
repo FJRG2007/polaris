@@ -49,7 +49,7 @@ describe("guard rule codec", () => {
 
     it("round-trips a rule with nested condition groups", () => {
         // The decoder re-validates every rule and drops the ones that fail, so a
-        // group the schema does not recognise would not be a visible error - it would
+        // group the schema does not recognize would not be a visible error - it would
         // be a rule that quietly stops being enforced at the edge.
         const nested = {
             name: "admin from outside",

@@ -2,7 +2,7 @@
  * Local models: what a computer has (`LocalHardware`), the models Polaris
  * offers to put on it (`ModelCatalogue`), and whether each one fits.
  *
- * The catalogue is a JSON manifest kept in this repository
+ * The catalog is a JSON manifest kept in this repository
  * (`catalogue.json`, next to this file). The dashboard reads the newest one
  * from `LOCAL_MODEL_CATALOGUE_URL` and falls back to the copy bundled here,
  * so a new model reaches every install without a host release. Every tag in
@@ -24,9 +24,9 @@
 import { z } from "zod";
 import seed from "./catalogue.json" with { type: "json" };
 
-/** Where the newest catalogue is read from. Updated by a commit to main. */
+/** Where the newest catalog is read from. Updated by a commit to main. */
 export const LOCAL_MODEL_CATALOGUE_URL = "https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/packages/core/src/local-models/catalogue.json";
-/** The largest catalogue a client reads. */
+/** The largest catalog a client reads. */
 export const LOCAL_MODEL_CATALOGUE_BYTES = 512 * 1024;
 
 export const GPU_VENDORS = ["nvidia", "amd", "apple", "intel", "other"] as const;
@@ -91,10 +91,10 @@ export const modelCatalogueSchema = z.object({
 });
 export type ModelCatalogue = z.infer<typeof modelCatalogueSchema>;
 
-/** The catalogue that ships with this build. Validated, so a bad edit fails a test. */
+/** The catalog that ships with this build. Validated, so a bad edit fails a test. */
 export const BUNDLED_MODEL_CATALOGUE: ModelCatalogue = modelCatalogueSchema.parse(seed);
 
-/** A fetched catalogue, or null when it is not one. Unknown models are skipped
+/** A fetched catalog, or null when it is not one. Unknown models are skipped
  *  one by one rather than losing the whole list. Pure. */
 export function readModelCatalogue(raw: unknown): ModelCatalogue | null {
     const head = z.object({ version: z.literal(1), updated: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), runtime: z.literal("ollama"), models: z.array(z.unknown()).max(500) }).safeParse(raw);

@@ -15,7 +15,7 @@ export default async function UploadsPage() {
 
     return (
         // Narrow page: three settings cards and nothing wide, so the column is
-        // centred in the content area, header included, rather than left against
+        // centered in the content area, header included, rather than left against
         // the rail with the width beside it empty.
         <div className="mx-auto flex w-full max-w-2xl flex-col">
             <PageHeader title={t("uploads.title")} description={t("uploads.description")} />

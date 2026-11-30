@@ -10,7 +10,7 @@
  *
  * What the agent reports (`session/update`) is handed on in the order it
  * arrived, one at a time; what it asks (`session/request_permission`) is
- * answered with an option it offered, or cancelled. Both are the caller's to
+ * answered with an option it offered, or canceled. Both are the caller's to
  * decide: this module is the protocol, not the session.
  */
 
@@ -28,13 +28,13 @@ export interface AcpHandlers {
     onUpdate(notification: acp.SessionNotification): void | Promise<void>;
     /**
      * The id of the option to answer a permission request with, or null to
-     * cancel it. Anything that is not one of the offered ids is cancelled.
+     * cancel it. Anything that is not one of the offered ids is canceled.
      */
     onPermission(request: acp.RequestPermissionRequest, signal: AbortSignal): Promise<string | null>;
     /**
      * A form the agent puts to the person (`elicitation/create`): Claude
      * Code's AskUserQuestion (`elicitation.ts`). Without a handler, or when it
-     * throws, the form is cancelled.
+     * throws, the form is canceled.
      */
     onElicitation?(request: unknown, signal: AbortSignal): Promise<ElicitationReply>;
     /** A handler that threw: logged by the caller, never shown to anybody. */

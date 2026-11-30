@@ -59,7 +59,7 @@ const STREAM_PATH = "/api/chat/stream";
 const UNREAD_PATH = "/api/chat/unread";
 const DELIVERED_PATH = "/api/chat/delivered";
 
-/** The most conversations one acknowledgement names - `MAX_CHAT_DELIVERED`,
+/** The most conversations one acknowledgment names - `MAX_CHAT_DELIVERED`,
  *  which is not imported to keep the core schemas out of every page's bundle. */
 const MOST_DELIVERED = 100;
 
@@ -131,7 +131,7 @@ export function ChatUnreadProvider({
     // The open shelf's count, taken again from the server's seed on a switch.
     const [unread, setUnread] = useShelfSeed(initial);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // Conversations a message landed in since the last acknowledgement, said
+    // Conversations a message landed in since the last acknowledgment, said
     // with the recount below: one request a burst, not one a message.
     const landed = useRef(new Set<string>());
 

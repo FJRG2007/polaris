@@ -54,13 +54,13 @@ export interface DriverDeps {
     recordVendorId(sessionId: string, vendorSessionId: string): Promise<void>;
     permission(sessionId: string): (request: acp.RequestPermissionRequest, signal: AbortSignal) => Promise<string | null>;
     /** Put a question to the person as the session's prompt card; resolves
-     *  to their answer. Without it a question form is cancelled. */
+     *  to their answer. Without it a question form is canceled. */
     ask?(
         sessionId: string,
         request: { tool: string; detail: string; input: { questions: unknown[] }; carriesReason: boolean },
         signal: AbortSignal
     ): Promise<{ status: PermissionStatus; answer?: unknown }>;
-    /** Signal the agent's processes, for a Stop it did not honour. */
+    /** Signal the agent's processes, for a Stop it did not honor. */
     signal?(sessionId: string, signal: "INT" | "TERM"): Promise<unknown>;
     /** A turn ended well - one Polaris sent or one the agent started itself:
      *  the session's next queued message goes now. */
@@ -264,7 +264,7 @@ export class AcpSessionDriver {
 
     /**
      * Stop whatever the agent is running. `session/cancel` is a notification
-     * the agent may take its time over (or never honour), so the session
+     * the agent may take its time over (or never honor), so the session
      * leaves "working" at once, and a turn not ended a few seconds later is
      * stopped harder: `INT` to the agent's processes, then `TERM`, then the
      * connection closed - the next message starts it again on the same
@@ -412,7 +412,7 @@ export class AcpSessionDriver {
                 modes = opened.modes?.availableModes ?? [];
             }
             // Ids of rows from this connection never meet those of the last
-            // one: a fresh normaliser numbers its unnamed messages from one.
+            // one: a fresh normalizer numbers its unnamed messages from one.
             connection.normalizer = new AcpNormalizer(`${acpSessionId}:${Date.now().toString(36)}`);
             connection.acpSessionId = acpSessionId;
             connection.modes = modes;
@@ -519,7 +519,7 @@ export class AcpSessionDriver {
         if (how !== "failed") this.ended();
     }
 
-    /** A Stop the agent has not honoured yet, made harder step by step. */
+    /** A Stop the agent has not honored yet, made harder step by step. */
     private escalate(turn: Promise<void>): void {
         const grace = this.deps.stopGraceMs ?? STOP_GRACE_MS;
         const still = () => this.turn === turn;
@@ -537,7 +537,7 @@ export class AcpSessionDriver {
                     this.deps.log(`${this.sessionId}: the agent did not stop, stopping it harder (${index + 1})`);
                     void Promise.resolve()
                         .then(step)
-                        .catch((error: unknown) => this.deps.log(`${this.sessionId}: the agent was not signalled`, error));
+                        .catch((error: unknown) => this.deps.log(`${this.sessionId}: the agent was not signaled`, error));
                 }, grace * (index + 1))
             );
         });

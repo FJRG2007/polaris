@@ -233,7 +233,7 @@ describe("recording passes", () => {
         });
     });
 
-    it("reopens an outage that comes back within the merge gap, and honours a gap set to zero", async () => {
+    it("reopens an outage that comes back within the merge gap, and honors a gap set to zero", async () => {
         await tracker.recordPass(lineDown, T0);
         await tracker.recordPass(up, T0 + 20_000);
         await tracker.recordPass(lineDown, T0 + 40_000);

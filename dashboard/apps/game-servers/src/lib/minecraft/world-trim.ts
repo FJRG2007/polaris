@@ -42,8 +42,8 @@ export interface WorldTrimSettings {
      * Keep a chunk with more than this many ticks of inhabited time.
      *
      * Nought means "keep everything anybody has ever been inside", which is the
-     * only threshold that needs no judgement about how long counts as a visit.
-     * Raising it deletes more and starts making that judgement: 200 is ten
+     * only threshold that needs no judgment about how long counts as a visit.
+     * Raising it deletes more and starts making that judgment: 200 is ten
      * seconds of somebody standing there.
      */
     readonly keepTicks: number;

@@ -273,7 +273,7 @@ export class ComposeRuntime implements RuntimeDriver {
             }
         }
         // Running is not serving: the edge is only moved onto a release that
-        // accepts connections on the port it will be dialled on, so a version that
+        // accepts connections on the port it will be dialed on, so a version that
         // is still booting - or bound to localhost - never answers a visitor.
         const port = effectivePlan.awaitPort ? effectivePlan.expose?.container : undefined;
         let unchecked = false;

@@ -1,6 +1,6 @@
 /**
  * MySQL and MariaDB, which are one driver here because they are one protocol and
- * one catalogue. Where they differ is in what they call a version, and that is
+ * one catalog. Where they differ is in what they call a version, and that is
  * printed rather than branched on.
  *
  * A schema and a database are the same thing in this engine, so the namespace is
@@ -9,7 +9,7 @@
  *
  * The filter is built over the columns the table actually has, concatenated and
  * compared once, because there is no row-to-text cast to lean on. Every name in
- * it came from the catalogue read a moment earlier and is quoted anyway.
+ * it came from the catalog read a moment earlier and is quoted anyway.
  *
  * Read-only is the engine's: every typed statement runs inside `START
  * TRANSACTION READ ONLY` and is rolled back, so MySQL refuses the write itself -
@@ -42,7 +42,7 @@ export class MysqlDriver implements data.DataDriver {
         if (this.connection) return this.connection;
         const tls = this.address.tls;
         // mysql2 checks the certificate against `host`, so `host` is the name
-        // the connection was saved with and the socket is dialled separately -
+        // the connection was saved with and the socket is dialed separately -
         // at the address Polaris resolved and judged, or at a tunnel's port.
         const name = tls.mode === "disable" ? null : tls.name;
         const connection = await mysql.createConnection({

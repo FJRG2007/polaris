@@ -4,7 +4,7 @@
  * A published calendar as anybody with its link sees it, and the same grid for
  * the embed a web page frames. Read-only: month, week and list, in the
  * visitor's own zone (switchable). What is drawn is exactly what the range
- * route answers for the link's mode - a busy-only link gets blocks labelled
+ * route answers for the link's mode - a busy-only link gets blocks labeled
  * "Busy" and nothing else.
  *
  * The page's frame paints at once; the window's events arrive after.

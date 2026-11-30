@@ -303,7 +303,7 @@ describe("a background run that finished", () => {
         expect(notify.mock.calls[1]![0]).toMatchObject({ event: "agent.run", level: "danger" });
     });
 
-    it("says nothing about a run somebody cancelled", async () => {
+    it("says nothing about a run somebody canceled", async () => {
         run("r1");
         await runs.finishAgentRun("r1", { state: "cancelled" });
         expect(notify).not.toHaveBeenCalled();

@@ -10,7 +10,7 @@
 import { prisma } from "@polaris/db";
 import { calendarTFor } from "./i18n";
 
-/** The colour a first calendar gets: the first of the palette. */
+/** The color a first calendar gets: the first of the palette. */
 const FIRST_COLOR = "#2563eb";
 
 /** This person's first own calendar, made (named in their language) when they

@@ -6,7 +6,7 @@
  * retention bug does not throw, it deletes.
  *
  * The generalization of the Minecraft world policy this replaces, so its two
- * hardest-won behaviours are asserted here as well - due-ness is measured from
+ * hardest-won behaviors are asserted here as well - due-ness is measured from
  * what exists rather than from a recorded run, and the last surviving copy is
  * never proposed for deletion whatever the limits say.
  */

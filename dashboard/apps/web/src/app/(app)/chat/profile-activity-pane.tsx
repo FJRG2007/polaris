@@ -85,7 +85,7 @@ export function ProfileActivityPane({
                 options={options}
                 size="sm"
                 // Clear of the dialog's close in the corner, without pushing
-                // everything under the tabs off centre.
+                // everything under the tabs off center.
                 className="shrink-0 self-start max-w-full overflow-x-auto md:max-w-[calc(100%-2.75rem)]"
             />
             <div className="min-h-0 min-w-0 flex-1 md:overflow-y-auto md:overscroll-contain">

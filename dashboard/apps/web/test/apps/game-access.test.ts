@@ -169,7 +169,7 @@ describe("joinAccess", () => {
  */
 describe("what the game's whitelist is missing", () => {
     it("reads the names out of the line the server prints", () => {
-        // Colour codes and all, which is how it comes back over RCON.
+        // Color codes and all, which is how it comes back over RCON.
         expect(
             parseWhitelistNames("There are 3 whitelisted player(s): Steve, alice, Bob\x1b[0m")
         ).toEqual(["Steve", "alice", "Bob"]);
@@ -275,7 +275,7 @@ describe("gameReachAdvice", () => {
         expect(advice.steps.join(" ")).toContain("10.0.1.142");
     });
 
-    it("asks for a firewall rule rather than a forward in a data centre", () => {
+    it("asks for a firewall rule rather than a forward in a data center", () => {
         const advice = gameReachAdvice("vps", ports, false);
         expect(advice.forward).toBe(false);
         expect(advice.steps.join(" ")).toContain("firewall");

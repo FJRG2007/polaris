@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 /**
  * The installs, and the adoption of older install rows that has to run before
  * they are listed, are read after the paint (`data.ts`); only the redirect for a
- * deployable app is decided here, from the address and the static catalogue.
+ * deployable app is decided here, from the address and the static catalog.
  */
 export default async function PolarisAppsPage({
     searchParams

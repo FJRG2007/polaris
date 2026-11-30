@@ -10,7 +10,7 @@
  * The other half of what is pinned here is the refusals. A table of famous names
  * is the easiest way there is to junk somebody's real receipt, so: a message
  * FROM the brand is never this, a message that links to the brand is never this,
- * and the names that are also ordinary words - a visa, an apple, the colour
+ * and the names that are also ordinary words - a visa, an apple, the color
  * orange - do not count on their own.
  */
 

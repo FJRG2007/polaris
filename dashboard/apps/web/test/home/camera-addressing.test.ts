@@ -150,7 +150,7 @@ describe("the detection ladder", () => {
         expect(needsSomewhereToRun("objects")).toBe(true);
     });
 
-    it("honours a window that wraps midnight, which is the usual one", () => {
+    it("honors a window that wraps midnight, which is the usual one", () => {
         const night = { ...DEFAULT_DETECTION, hours: { from: 22, to: 6 } };
         expect(withinHours(night, 23)).toBe(true);
         expect(withinHours(night, 3)).toBe(true);

@@ -212,7 +212,7 @@ export async function cameraHls(
     }
 
     // A player only ever asks for these with a session the relay gave it a moment
-    // ago. One that does not look like one is not worth dialling out for.
+    // ago. One that does not look like one is not worth dialing out for.
     if (!query.session || !SESSION.test(query.session))
         throw new CameraOfflineError("That stream has ended");
     if (query.sequence && !SEQUENCE.test(query.sequence))

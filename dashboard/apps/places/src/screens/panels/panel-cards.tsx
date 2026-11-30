@@ -374,7 +374,7 @@ const STARTED_MS = 3000;
 /**
  * One automation as a button. With `confirm`, a press asks first - for the
  * button that locks every door or turns the whole house off. Somebody who may
- * not run it sees it greyed with the reason, not a refusal after the press.
+ * not run it sees it grayed with the reason, not a refusal after the press.
  */
 export function ActionCard({
     automation,

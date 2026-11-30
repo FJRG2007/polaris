@@ -1,6 +1,6 @@
 /**
  * One person's Polar spend over a window, for the Usage page: tokens per day,
- * per model and per chat, and the cost worked out from the catalogue's prices
+ * per model and per chat, and the cost worked out from the catalog's prices
  * where it has one. The layout follows the provider consoles (Anthropic's and
  * OpenAI's usage pages, OpenRouter's activity): a daily chart over a period,
  * then the same period split by model and by what spent it.

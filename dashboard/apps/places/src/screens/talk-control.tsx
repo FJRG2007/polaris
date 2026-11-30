@@ -7,7 +7,7 @@
  * pinned to a phone for as long as somebody speaks, and lifting it by accident
  * cuts them off mid-word.
  *
- * The microphone is recorded with the browser's echo cancelling on, brought
+ * The microphone is recorded with the browser's echo canceling on, brought
  * down to 8 kHz here, and posted to Polaris a quarter of a second at a time -
  * over the same HTTPS as the page, so it works wherever the page does. A camera
  * reached over RTSP has no way in to its speaker; its button says what does.
@@ -194,7 +194,7 @@ export function TalkControl({ cameraId, support }: { cameraId: string; support: 
             return;
         }
         const source = context.createMediaStreamSource(stream);
-        // Deprecated in favour of a worklet, and still in every browser; a
+        // Deprecated in favor of a worklet, and still in every browser; a
         // worklet would need a script file of its own served next to the page.
         const node = context.createScriptProcessor(4096, 1, 1);
         const resampler = new TalkResampler(context.sampleRate);

@@ -306,7 +306,7 @@ export function ChatProvider({
         // settled kept this list a skeleton until the page was reloaded.
         //
         // A read already running is left to finish and followed by one more:
-        // these calls arrive once per stream frame, and cancelling it for each
+        // these calls arrive once per stream frame, and canceling it for each
         // would let a busy moment stop every read from ever landing.
         if (attempt.current) {
             askAgain.current = true;

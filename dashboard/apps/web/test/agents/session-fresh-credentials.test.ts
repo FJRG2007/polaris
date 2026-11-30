@@ -1,6 +1,6 @@
 /**
  * A session's agent reads its credentials as they are now, not as they were
- * when its machine booted, and a refused sign-in is recognised.
+ * when its machine booted, and a refused sign-in is recognized.
  *
  * Seen on 2026-11-13: a session booted before the plan-over-key fix kept sending
  * the stored API key on every turn (a workspace 400), and the stored Claude

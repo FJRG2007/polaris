@@ -52,7 +52,7 @@ const TAG_OPTIONS = dns.CAA_TAGS.map((tag) => ({ value: tag, label: tag }));
 
 type NumberKey = "priority" | "weight" | "port" | "flags";
 
-/** The types whose value is one `content` field, labelled for what it holds. */
+/** The types whose value is one `content` field, labeled for what it holds. */
 const CONTENT_TYPES = ["A", "AAAA", "CNAME", "TXT", "MX", "NS"] as const;
 type ContentType = (typeof CONTENT_TYPES)[number];
 const hasContent = (type: dns.DnsRecordType): type is ContentType => (CONTENT_TYPES as readonly string[]).includes(type);

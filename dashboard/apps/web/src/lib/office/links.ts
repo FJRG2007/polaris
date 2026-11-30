@@ -383,7 +383,7 @@ export function linkPassCookie(documentId: string): string {
     return unlockCookieName(`${OFFICE_LINK_SCOPE}pass`, documentId);
 }
 
-/** How long a pass is honoured by the server, whatever the cookie's own age says:
+/** How long a pass is honored by the server, whatever the cookie's own age says:
  *  a cookie's lifetime is only the browser's promise, and a copied value keeps
  *  none of it. */
 export const LINK_PASS_TTL_SECONDS = 60 * 60 * 12;

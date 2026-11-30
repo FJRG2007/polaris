@@ -2,7 +2,7 @@
  * The message of the day: the two lines under a server's name in the multiplayer
  * list, and the formatting codes Minecraft renders them with.
  *
- * A MOTD is not plain text. It carries section-sign codes that set a colour or a
+ * A MOTD is not plain text. It carries section-sign codes that set a color or a
  * style, they persist until something resets them, and they survive a line break -
  * so a line typed on its own does not render on its own. That is exactly the sort
  * of thing nobody can hold in their head while typing, which is why this exists to
@@ -21,7 +21,7 @@ export const AMPERSAND = "&";
 /** What the server.properties file has to carry. */
 export const SECTION = "§";
 
-/** The sixteen colours, by code. */
+/** The sixteen colors, by code. */
 export const MOTD_COLORS: Readonly<Record<string, { readonly name: string; readonly hex: string }>> = {
     "0": { name: "Black", hex: "#000000" },
     "1": { name: "Dark blue", hex: "#0000AA" },
@@ -41,7 +41,7 @@ export const MOTD_COLORS: Readonly<Record<string, { readonly name: string; reado
     f: { name: "White", hex: "#FFFFFF" }
 };
 
-/** The style codes, which stack on top of a colour instead of replacing it. */
+/** The style codes, which stack on top of a color instead of replacing it. */
 export const MOTD_STYLES: Readonly<Record<string, string>> = {
     k: "Obfuscated",
     l: "Bold",
@@ -54,10 +54,10 @@ export const MOTD_STYLES: Readonly<Record<string, string>> = {
 export const RESET = "r";
 
 /** What the server list paints behind the text, for a preview that is honest about
- *  contrast - dark grey on black is a real way to make a MOTD unreadable. */
+ *  contrast - dark gray on black is a real way to make a MOTD unreadable. */
 export const MOTD_BACKGROUND = "#101010";
 
-/** The colour text starts in when nothing has been set. */
+/** The color text starts in when nothing has been set. */
 const DEFAULT_COLOR = MOTD_COLORS.f?.hex ?? "#FFFFFF";
 
 /** A run of characters that share one set of formatting. */
@@ -94,15 +94,15 @@ function freshState(): MotdState {
 }
 
 /** Whether a character is a code this understands, in either notation. */
-/** What introduces a six-digit colour, and how long the whole thing is: the marker,
+/** What introduces a six-digit color, and how long the whole thing is: the marker,
  *  the `x`, and six more marker-and-digit pairs. */
 const HEX_CODE = "x";
 const HEX_SEQUENCE_LENGTH = 14;
 
 /**
- * The colour written at this position, if a whole one is written there.
+ * The color written at this position, if a whole one is written there.
  *
- * All or nothing on purpose. A half-typed sequence is not a colour and must not be
+ * All or nothing on purpose. A half-typed sequence is not a color and must not be
  * read as one - reading it would swallow the characters after it and change what
  * the rest of the line says.
  */
@@ -120,7 +120,7 @@ export function hexColorAt(line: string, from: number): string | null {
     return `#${hex}`;
 }
 
-/** The same colour as the game wants it written. */
+/** The same color as the game wants it written. */
 export function hexMotdCode(hex: string): string | null {
     const digits = hex.trim().replace(/^#/, "").toLowerCase();
     if (!/^[0-9a-f]{6}$/.test(digits)) return null;
@@ -135,9 +135,9 @@ export function isFormatCode(character: string): boolean {
 /**
  * Split one line into its formatted runs.
  *
- * State carries across the whole line and a colour clears the styles with it,
+ * State carries across the whole line and a color clears the styles with it,
  * which is Minecraft's rule and the one that surprises people: `&lBold &cRed` is
- * not bold red, the colour dropped the bold. The preview only tells the truth if
+ * not bold red, the color dropped the bold. The preview only tells the truth if
  * it reproduces that.
  */
 function spansForLine(line: string, state: MotdState): MotdSpan[] {
@@ -163,11 +163,11 @@ function spansForLine(line: string, state: MotdState): MotdSpan[] {
         const marker = character === AMPERSAND || character === SECTION;
         const code = marker ? (line[index + 1] ?? "").toLowerCase() : "";
 
-        // The modern colour, which is fourteen characters that draw nothing: a
+        // The modern color, which is fourteen characters that draw nothing: a
         // marker, an x, and the six digits each behind a marker of its own. Read
         // before the sixteen named ones, because `x` is not one of them and the
         // whole sequence would otherwise come out as literal text in the preview -
-        // and, worse, be counted as literal text when centring the line.
+        // and, worse, be counted as literal text when centering the line.
         if (marker && code === HEX_CODE) {
             const hex = hexColorAt(line, index);
             if (hex) {
@@ -187,7 +187,7 @@ function spansForLine(line: string, state: MotdState): MotdSpan[] {
         if (code === RESET) {
             Object.assign(state, freshState());
         } else if (code in MOTD_COLORS) {
-            // A colour resets the styles - Minecraft's rule, not a simplification.
+            // A color resets the styles - Minecraft's rule, not a simplification.
             Object.assign(state, freshState(), { color: MOTD_COLORS[code]?.hex ?? DEFAULT_COLOR });
         } else if (code === "l") {
             state.bold = true;
@@ -228,9 +228,9 @@ export const MOTD_MAX_LINES = 2;
  * Character widths of Minecraft's default font, in pixels, including the one-pixel
  * gap after each. Only the exceptions are listed; everything else is six.
  *
- * Needed because centring a MOTD is not padding to a character count - the font is
+ * Needed because centering a MOTD is not padding to a character count - the font is
  * not fixed width, and an `i` is a third of an `m`. Getting this wrong produces a
- * line that looks centred in the editor and sits off to one side in the game.
+ * line that looks centered in the editor and sits off to one side in the game.
  */
 const GLYPH_WIDTHS: Readonly<Record<string, number>> = {
     " ": 4,
@@ -282,7 +282,7 @@ export function motdLineWidth(line: string): number {
 /**
  * Pad each line with spaces so it sits in the middle of the server list.
  *
- * Leading spaces are dropped first so centring twice does not walk the text
+ * Leading spaces are dropped first so centering twice does not walk the text
  * rightwards, and a line already too wide to fit is left alone rather than pushed
  * further out.
  */
@@ -298,7 +298,7 @@ export function centerMotd(text: string): string {
         .join("\n");
 }
 
-/** The padding taken back off, which is what centring added and nothing else. */
+/** The padding taken back off, which is what centering added and nothing else. */
 export function uncenterMotd(text: string): string {
     return motdLines(text)
         .map((line) => line.replace(/^ +/, ""))
@@ -306,15 +306,15 @@ export function uncenterMotd(text: string): string {
 }
 
 /** Whether the lines are already sitting in the middle. A line with no padding at
- *  all is not centred, which is what stops a MOTD that happens to be exactly wide
- *  enough from reading as centred and refusing to be centred. */
+ *  all is not centered, which is what stops a MOTD that happens to be exactly wide
+ *  enough from reading as centered and refusing to be centered. */
 export function isCenteredMotd(text: string): boolean {
     const lines = motdLines(text).filter((line) => line.trim().length > 0);
     if (lines.length === 0) return false;
     return lines.every((line) => line.startsWith(" ")) && centerMotd(text) === motdLines(text).join("\n");
 }
 
-/** Centre the lines, or put them back against the left if they already are. */
+/** Center the lines, or put them back against the left if they already are. */
 export function toggleCenterMotd(text: string): string {
     return isCenteredMotd(text) ? uncenterMotd(text) : centerMotd(text);
 }
@@ -355,9 +355,9 @@ export function stripMotd(text: string): string {
         .join("\n");
 }
 
-/** The codes in force at a point: a colour, and the styles stacked on it. */
+/** The codes in force at a point: a color, and the styles stacked on it. */
 export interface MotdCodes {
-    /** The colour code, or null while nothing has set one. */
+    /** The color code, or null while nothing has set one. */
     readonly color: string | null;
     readonly styles: readonly string[];
 }
@@ -371,7 +371,7 @@ const NO_CODES: MotdCodes = { color: null, styles: [] };
  * The editor works in the text a person sees and the server stores the text with
  * the codes in it, and the two do not line up: `&aHello` is six characters to a
  * reader and eight to the file. Anything that turns a selection into an edit -
- * colouring a word, typing in the middle of one - has to cross that gap, and this
+ * coloring a word, typing in the middle of one - has to cross that gap, and this
  * is the only place that crossing is worked out.
  */
 export interface MotdMap {
@@ -398,7 +398,7 @@ export function motdMap(raw: string): MotdMap {
         if (marker && isFormatCode(code)) {
             index += 1;
             if (code === RESET) current = NO_CODES;
-            // A colour clears the styles with it, which is the game's rule and
+            // A color clears the styles with it, which is the game's rule and
             // the one that has to survive into what gets written back.
             else if (code in MOTD_COLORS) current = { color: code, styles: [] };
             else current = { color: current.color, styles: [...new Set([...current.styles, code])] };
@@ -457,9 +457,9 @@ function sameCodes(left: MotdCodes, right: MotdCodes): boolean {
  * The codes that get from one formatting to another.
  *
  * Adding a style is the style's own code and nothing else. Everything else - a
- * different colour, or a style being taken off - has to go through a code that
+ * different color, or a style being taken off - has to go through a code that
  * clears, because there is no "stop being bold" in Minecraft: the only way back
- * is a colour or a reset, both of which drop every style, so whatever should
+ * is a color or a reset, both of which drop every style, so whatever should
  * survive is re-stated after it.
  */
 function transitionCodes(from: MotdCodes, to: MotdCodes): string {
@@ -497,8 +497,8 @@ function codeIsOn(codes: MotdCodes, code: string): boolean {
     return codes.styles.includes(code);
 }
 
-/** One character's formatting with a code turned on or off. A colour keeps the
- *  styles under it: colouring a bold word should leave it bold, whatever the
+/** One character's formatting with a code turned on or off. A color keeps the
+ *  styles under it: coloring a bold word should leave it bold, whatever the
  *  section-sign notation does on its own. */
 function withCode(codes: MotdCodes, code: string, on: boolean): MotdCodes {
     if (code === RESET) return NO_CODES;
@@ -524,8 +524,8 @@ function withCode(codes: MotdCodes, code: string, on: boolean): MotdCodes {
  * also means the codes come out minimal - one where something changes, none where
  * nothing does.
  *
- * A colour keeps the styles under it. The notation does not, which is why the
- * whole run has to be re-stated; what an operator means by colouring a bold word
+ * A color keeps the styles under it. The notation does not, which is why the
+ * whole run has to be re-stated; what an operator means by coloring a bold word
  * is not "and stop it being bold".
  *
  * With nothing selected there is nothing to re-write, so the caret takes the code
@@ -559,11 +559,11 @@ export function applyMotdCode(
 }
 
 /**
- * Colour the text from here on with a colour the sixteen do not have.
+ * Color the text from here on with a color the sixteen do not have.
  *
  * Written at the point the caret is, rather than around a selection, because that
- * is what a colour code does in the game: it applies until something changes it.
- * The named colours are toggled over a selection because they can be reasoned about
+ * is what a color code does in the game: it applies until something changes it.
+ * The named colors are toggled over a selection because they can be reasoned about
  * as a set; six digits out of sixteen million cannot, and pretending otherwise
  * would mean re-encoding the whole line to strip one shade back out.
  */
@@ -589,8 +589,8 @@ export function applyMotdHex(
  * which is what typing, pasting and deleting a selection all are - so the common
  * head and tail are found and only what lies between them is replaced.
  *
- * The codes at the seam are deliberately kept: typing at the end of a coloured
- * word extends the colour, which is what somebody watching the preview expects,
+ * The codes at the seam are deliberately kept: typing at the end of a colored
+ * word extends the color, which is what somebody watching the preview expects,
  * rather than dropping the new characters into whatever came before it.
  */
 export function replaceMotdPlain(raw: string, nextPlain: string): string {

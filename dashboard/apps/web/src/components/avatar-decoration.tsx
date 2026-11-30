@@ -3,11 +3,11 @@
 /**
  * A decoration, drawn.
  *
- * The catalogue in `@polaris/core` is parameters - a radius, a thickness, a
+ * The catalog in `@polaris/core` is parameters - a radius, a thickness, a
  * count, a number of seconds - and this is the one place they become marks on a
  * screen. One component for every entry rather than a component per decoration:
- * the whole reason the catalogue is data is that a new decoration should be a
- * line in a list, not a new file, a licence and a size budget.
+ * the whole reason the catalog is data is that a new decoration should be a
+ * line in a list, not a new file, a license and a size budget.
  *
  * It is SVG rather than a stack of gradients because the shapes are shapes. A
  * ring of beads, a piece of an arc with round ends, a dashed edge, four points
@@ -26,8 +26,8 @@
  * layout, and out of the way of the panel it is scrolling inside. Anything drawn
  * further in than that band is simply behind an opaque photograph.
  *
- * Movement is CSS classes with the pace applied inline from the catalogue, never
- * SMIL: `prefers-reduced-motion` is honoured for every animation in the product
+ * Movement is CSS classes with the pace applied inline from the catalog, never
+ * SMIL: `prefers-reduced-motion` is honored for every animation in the product
  * by one rule in the design tokens, and an `<animateTransform>` would be the one
  * ornament in Polaris that ignored it.
  */
@@ -57,7 +57,7 @@ function round(value: number): number {
     return Math.round(value * 1000) / 1000;
 }
 
-/** How a turning layer is paced: the catalogue's seconds, and its sign as a
+/** How a turning layer is paced: the catalog's seconds, and its sign as a
  *  direction. Two rings turning opposite ways read as two rings; two turning the
  *  same way read as one that has been drawn twice. */
 function turning(seconds: number | undefined) {
@@ -78,7 +78,7 @@ function onCircle(radius: number, degrees: number): { x: number; y: number } {
 }
 
 /**
- * A four-pointed spark, centred on the origin.
+ * A four-pointed spark, centered on the origin.
  *
  * Drawn with curves pulled in towards the middle rather than as a diamond: a
  * star is the concavity between its points, and a polygon with straight edges
@@ -97,7 +97,7 @@ function sparkPath(radius: number): string {
     ].join(" ");
 }
 
-/** One stroked layer's paint: a flat colour, or the gradient it was given. */
+/** One stroked layer's paint: a flat color, or the gradient it was given. */
 function paint(colors: readonly string[], gradientId: string): string {
     return colors.length > 1 ? `url(#${gradientId})` : (colors[0] ?? "#ffffff");
 }
@@ -301,7 +301,7 @@ export function AvatarDecorationArt({
 }) {
     // Gradient ids are document-wide, and a busy screen draws thirty faces. A
     // per-instance prefix is what stops the second avatar's ring being painted
-    // with the first one's colours.
+    // with the first one's colors.
     // React's own ids carry colons, and a colon in a fragment identifier is a
     // reference some browsers decline to resolve. Dropped rather than escaped.
     const seed = useId().replace(/:/g, "");

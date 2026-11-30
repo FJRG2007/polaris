@@ -127,7 +127,7 @@ export function readBackupPolicy(config: Record<string, unknown>): BackupPolicy 
  * Whether a copy is due.
  *
  * Measured from the newest archive that exists rather than from a "last run"
- * timestamp, so the answer survives everything that could desynchronise the two:
+ * timestamp, so the answer survives everything that could desynchronize the two:
  * a restart, a restore, an operator deleting the last backup, or a sweep that
  * recorded a run it never finished. What is on disk is the only thing that
  * matters, and it is also the only thing that cannot be wrong.

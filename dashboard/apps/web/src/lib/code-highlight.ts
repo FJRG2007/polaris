@@ -120,14 +120,14 @@ export function useHighlighter(token: string | null): Highlighter | null {
  *
  * A ProseMirror plugin redraws inside a transaction: there is no point at which
  * it may wait for a grammar to arrive. So these two split the job the hook does
- * in one - ask whether a grammar is here yet and colour with it, or start
+ * in one - ask whether a grammar is here yet and color with it, or start
  * fetching it and be told when to redraw.
  *
  * Everything they need is already loaded by the pair above; this adds a way to
  * read that state synchronously, not a second cache.
  */
 
-/** Colour a snippet with a grammar that is already loaded, or null. Nothing is
+/** Color a snippet with a grammar that is already loaded, or null. Nothing is
  *  fetched: a redraw that had to fetch would be a redraw that blocks. */
 export function highlightIfReady(code: string, token: string): string | null {
     const language = languageForToken(token);

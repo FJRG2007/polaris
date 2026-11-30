@@ -180,7 +180,7 @@ differently"; Codex's deny-with-message; OpenCode's `CorrectedError(feedback)`
 applied to every parallel ask (`packages/core/src/permission.ts`) and its
 inbox that steers by default, queues on Mod+Enter (`packages/core/src/session/inbox.ts`).
 
-| Behaviour | Claude Code | Codex | Polaris |
+| Behavior | Claude Code | Codex | Polaris |
 | --- | --- | --- | --- |
 | Message mid-turn goes into the running turn | yes | yes (`turn/steer`) | yes in Chat, when the agent advertises steering (Claude Code adapter, Codex app-server); a runner turn (`claude -p`) and agents without it queue |
 | Waiting list: send now / edit / delete / reorder | yes | partial | yes on every row (`QueueItem`, shared by Chat and Code): Send now, Edit and Remove as buttons, reordering in a "..." menu; the row shows the message as typed, line breaks kept, and saving unchanged words is no change |

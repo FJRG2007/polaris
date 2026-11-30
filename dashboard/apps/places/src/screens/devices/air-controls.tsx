@@ -30,8 +30,8 @@ const FILTER_TONES: Readonly<Record<kinds.FilterState, string>> = {
     now: "border-danger-edge bg-danger-soft text-danger-ink"
 };
 
-/** Each air-quality level's colours. The level's name is always written in the
- *  chip, so the colour only repeats what the words already say. */
+/** Each air-quality level's colors. The level's name is always written in the
+ *  chip, so the color only repeats what the words already say. */
 const QUALITY_TONES: Readonly<Record<kinds.AirQualityLevel, string>> = {
     good: "border-success-edge bg-success-soft text-success-ink",
     fair: "border-border bg-muted text-muted-foreground",
@@ -132,7 +132,7 @@ export function AirControls({
     canControl: boolean;
     busy: DeviceAction | null;
     onAct: (action: DeviceAction, command?: DeviceCommand) => void;
-    /** The panel's version: labelled, with the switches, readings and filters. */
+    /** The panel's version: labeled, with the switches, readings and filters. */
     detailed?: boolean;
     className?: string;
 }) {

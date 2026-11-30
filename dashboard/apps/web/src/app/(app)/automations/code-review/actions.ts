@@ -103,7 +103,7 @@ const AGENTS_PATH = "/automations/code-review";
  * Narrowed to the connected providers rather than served whole: offering a model
  * nothing here holds a key for is offering a run that cannot start. An empty
  * result is normal - no provider connected, or a deployment that has not reached
- * the catalogue yet - and the picker takes free text in that case.
+ * the catalog yet - and the picker takes free text in that case.
  */
 export async function agentModelChoices(): Promise<PickerModel[]> {
     const user = await requirePermission("agents.manage");
@@ -501,7 +501,7 @@ export async function cancelRunAction(input: unknown): Promise<{ error?: string 
     const run = await getAgentRun(user.id, parsed.data.runId);
     if (!run) return { error: await say("errors.runNotFound") };
 
-    // Only the container is ours to stop. A GitHub-scheduled job is cancelled at
+    // Only the container is ours to stop. A GitHub-scheduled job is canceled at
     // GitHub, and saying so is better than a button that appears to work.
     if (run.execution === "server") await stopServerRun(run.id);
     // i18n-ignore stored on the run, and said in the reader's words by lib/agents/words

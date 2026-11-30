@@ -182,7 +182,7 @@ export function knownMessage(
 /** What the device's own passkey prompt answered, as a code the passkey client
  *  sets. The browser's sentence for these ("The operation either timed out or
  *  was not allowed...") names a spec section, not what happened, so it is
- *  never shown: Windows Hello, Touch ID or a key that was cancelled or left
+ *  never shown: Windows Hello, Touch ID or a key that was canceled or left
  *  waiting reads as exactly that. */
 const PASSKEY_PROMPT: Record<string, "passkeys.cancelled" | "passkeys.alreadyHere" | "passkeys.addressRefused"> = {
     ERROR_CEREMONY_ABORTED: "passkeys.cancelled",

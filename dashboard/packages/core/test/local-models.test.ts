@@ -20,15 +20,15 @@ const m3: models.LocalHardware = {
     gpus: [{ vendor: "apple", name: "Apple M3", vramBytes: 16 * GIB, unified: true }]
 };
 
-describe("local model catalogue", () => {
-    it("ships a valid catalogue with unique ids and tags", () => {
+describe("local model catalog", () => {
+    it("ships a valid catalog with unique ids and tags", () => {
         expect(catalogue.models.length).toBeGreaterThan(10);
         expect(new Set(catalogue.models.map((model) => model.id)).size).toBe(catalogue.models.length);
         const tags = catalogue.models.flatMap((model) => model.variants.map((variant) => variant.tag));
         expect(new Set(tags).size).toBe(tags.length);
     });
 
-    it("keeps the good entries of a fetched catalogue and refuses one that is not a catalogue", () => {
+    it("keeps the good entries of a fetched catalog and refuses one that is not a catalog", () => {
         const fetched = { ...catalogue, models: [catalogue.models[0], { id: "Bad Id", name: "" }] };
         expect(models.readModelCatalogue(fetched)?.models).toEqual([catalogue.models[0]]);
         expect(models.readModelCatalogue({ version: 2 })).toBeNull();

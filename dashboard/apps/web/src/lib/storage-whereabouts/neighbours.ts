@@ -1,5 +1,5 @@
 /**
- * The host's neighbour table: which hardware address answered for which IP.
+ * The host's neighbor table: which hardware address answered for which IP.
  *
  * Neither the web container nor the host daemon can read it. Both sit on Docker
  * bridges, so their own tables list the bridge gateway and nothing on the LAN.
@@ -65,12 +65,12 @@ let lastComplaint = 0;
 function complain(reason: string): Map<string, string> {
     if (Date.now() - lastComplaint > 60_000) {
         lastComplaint = Date.now();
-        console.error(`storage: the host's neighbour table could not be read - ${reason}`);
+        console.error(`storage: the host's neighbor table could not be read - ${reason}`);
     }
     return new Map();
 }
 
-/** Read the host's neighbour table, or an empty one when it cannot be read. */
+/** Read the host's neighbor table, or an empty one when it cannot be read. */
 export async function readNeighbourTable(client = new HostdClient()): Promise<NeighbourTable> {
     try {
         const listing = await client.dockerRequest(

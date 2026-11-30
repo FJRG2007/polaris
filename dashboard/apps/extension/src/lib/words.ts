@@ -2,7 +2,7 @@
  * The words the extension says, in the reader's language.
  *
  * The language is the connected account's, as its Polaris last said - the same
- * choice the dashboard honours - and the browser's own where no account is
+ * choice the dashboard honors - and the browser's own where no account is
  * connected yet, or where the server is too old to say. Anything else falls
  * back to English, the language every message is written in first.
  *

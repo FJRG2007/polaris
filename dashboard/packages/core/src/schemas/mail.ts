@@ -1,6 +1,6 @@
 /**
  * The outbound-email providers Polaris can send through, and the shape each one
- * needs to be configured with. One catalogue, shared by the connect dialog that
+ * needs to be configured with. One catalog, shared by the connect dialog that
  * renders the fields, the server action that validates them, and the senders
  * that use them - so a provider is described in exactly one place.
  *

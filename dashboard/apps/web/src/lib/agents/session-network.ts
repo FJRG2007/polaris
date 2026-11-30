@@ -21,7 +21,7 @@ export function sessionNetwork(sessionId: string): string {
  * The networks a session's container joins where it is going.
  *
  * Only on this box, where Polaris is itself a container and reaches another
- * only over a network both are on. On a pool server the preview is dialled from
+ * only over a network both are on. On a pool server the preview is dialed from
  * that server, which reaches the container on its own network already, so a
  * network per session there would only be one more left behind. And only when
  * the box's daemon makes private networks: an older one would hand compose a

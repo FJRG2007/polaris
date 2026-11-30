@@ -128,7 +128,7 @@ export interface MaskedCamera {
  * `track` is null when it could not be built and whose `problem` then says why.
  *
  * Two passes, each only when it is wanted. The background is composited on the
- * GPU; the look - light, colour, framing - is then one more draw of that onto
+ * GPU; the look - light, color, framing - is then one more draw of that onto
  * what is sent, through a canvas filter and a crop.
  */
 export async function maskCamera(
@@ -145,7 +145,7 @@ export async function maskCamera(
     const finishing = !lookIsPlain(look);
     if (background === "off" && !finishing) return null;
     // The model is what says where the person is: the background needs it to
-    // cut them out, framing to follow them. Light and colour need nothing.
+    // cut them out, framing to follow them. Light and color need nothing.
     const segmenting = background !== "off" || look.frame === "auto";
 
     const path = framePath(frameSupport(window as unknown as Record<string, unknown>));
@@ -291,7 +291,7 @@ export async function maskCamera(
     }
 
     /**
-     * The look: light, colour and framing, as one draw onto what is sent.
+     * The look: light, color and framing, as one draw onto what is sent.
      *
      * The brightness is measured from a tiny copy of the frame every so often,
      * and eased towards rather than jumped to, so a lamp switched on is a

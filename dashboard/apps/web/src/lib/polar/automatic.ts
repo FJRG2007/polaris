@@ -138,24 +138,24 @@ export function statedBillions(model: Pick<PolarModelOption, "model" | "name">):
 /** A model whose name states fewer parameters than this (billions) does not
  *  hold a conversation: it continues the transcript it is shown. */
 export const CHAT_MIN_BILLIONS = 3;
-/** A model whose catalogue window is smaller than this, in tokens, is a small
+/** A model whose catalog window is smaller than this, in tokens, is a small
  *  or special-purpose one, not a chat model. */
 export const CHAT_MIN_CONTEXT_TOKENS = 16_000;
-/** A model the catalogue says writes fewer tokens than this cannot answer. */
+/** A model the catalog says writes fewer tokens than this cannot answer. */
 export const CHAT_MIN_OUTPUT_TOKENS = 1_024;
 /**
- * Model families that are not conversational, for the ones whose catalogue
+ * Model families that are not conversational, for the ones whose catalog
  * entry states no size: on-device "edge" and "tiny" models, safety
  * classifiers, embedders, rerankers, OCR, speech and moderation models. The
- * last of the checks in `holdsConversation`, after the catalogue's own fields.
+ * last of the checks in `holdsConversation`, after the catalog's own fields.
  */
 const NOT_CONVERSATIONAL =
     /(?:^|[-_/ .:])(?:edge|tiny|guard|embed(?:ding)?s?|rerank(?:er)?|ocr|whisper|tts|transcribe|moderation)(?=$|[-_/ .:\d])/i;
 
 /**
- * Whether a model can hold a conversation, from what the catalogue says of it:
+ * Whether a model can hold a conversation, from what the catalog says of it:
  * its stated size, its window, its longest answer, what it reads, and its
- * family. A model the catalogue knows nothing about is given the benefit of
+ * family. A model the catalog knows nothing about is given the benefit of
  * the doubt. Pure.
  */
 export function holdsConversation(
@@ -319,7 +319,7 @@ export const GARBLED_MS = 6 * 60 * 60_000;
  * Whether an answer holds a tool call written out as text rather than made:
  * the markup a model's own chat template uses (`<invoke name=`, `<tool_call>`,
  * `<|tool_call...|>`, `<function_calls>`) leaking into what the reader sees.
- * Such a model cannot drive tools through this API, whatever its catalogue
+ * Such a model cannot drive tools through this API, whatever its catalog
  * says. Pure.
  */
 export function toolMarkupIn(text: string): boolean {
@@ -341,7 +341,7 @@ export function garbledModels(userId: string, now = Date.now()): Set<string> {
 const unpaid = providerMemo(UNPAID_MS, "unpaid");
 
 /** How long a model its provider said it does not serve stays out of
- *  Automatic: its catalogue lists it, its API answers `invalid_model`. */
+ *  Automatic: its catalog lists it, its API answers `invalid_model`. */
 export const GONE_MS = 24 * 60 * 60_000;
 /** How long a model that answered with the conversation it was shown, in
  *  place of a reply, stays out of Automatic. */

@@ -90,4 +90,4 @@ described in `docs/TROUBLESHOOTING.md`).
   no casting or full physical-remote test after the changes.
 - `screencap` over network ADB produced corrupted images on this set; verification was done with
   `dumpsys` and `settings` queries instead of screenshots.
-- Turn debugging off and revoke ADB authorisations when maintenance is done.
+- Turn debugging off and revoke ADB authorizations when maintenance is done.

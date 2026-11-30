@@ -2,7 +2,7 @@
  * A face for a sender.
  *
  * A column of names is harder to scan than a column of faces, and almost every
- * message in a mailbox is from an organisation that has a mark - which is what
+ * message in a mailbox is from an organization that has a mark - which is what
  * makes this worth having at all.
  *
  * Four answers, in this order:
@@ -18,7 +18,7 @@
  *   the site learns is that a server asked. The one already in front of the
  *   reader is a page they are not visiting.
  * - **Nothing.** The list draws initials, which is better than a broken picture
- *   and better than a grey circle pretending to be one.
+ *   and better than a gray circle pretending to be one.
  *
  * A person's picture is served here rather than through a redirect to their
  * avatar, which saves the browser a second request per face, and is kept by the

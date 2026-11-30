@@ -3,7 +3,7 @@
  * adds beside the MCP server's own: `read_current_view` and `find_tools`.
  *
  * Polaris reaches Polar as one MCP connector (`tools.ts`), and the model is
- * sent its discovery tools, not its catalogue: `polaris_search` finds a thing
+ * sent its discovery tools, not its catalog: `polaris_search` finds a thing
  * and names the tools that act on it, `polaris_tools` lists the tools by
  * category, and `find_tools` loads tools by name or by what they do. A tool
  * any of them turns up is sent from the next step on (the AI SDK's
@@ -42,14 +42,14 @@ export interface CatalogEntry extends SearchEntry {
 export const DISCOVERY_TOOL_NAMES: readonly string[] = ["polaris_search", "polaris_tools"];
 
 /** Most tools one discovery answer loads. A list longer than this is a
- *  catalogue to read, not a choice made: the model loads from it by name. */
+ *  catalog to read, not a choice made: the model loads from it by name. */
 export const LOAD_MAX = 12;
 
 /**
  * The names the model is sent this turn, in a fixed order (the catalog's), so
  * the same conversation sends byte-identical tools and a provider's prefix
  * cache holds: `always`, the discovery tools, and `extra` - what earlier turns
- * used or discovery already loaded. Nothing else of the catalogue is sent.
+ * used or discovery already loaded. Nothing else of the catalog is sent.
  */
 export function activeToolNames(
     catalog: readonly SearchEntry[],

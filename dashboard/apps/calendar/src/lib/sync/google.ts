@@ -5,7 +5,7 @@
  * way round: the master is one event and each changed occurrence is another,
  * linked by `recurringEventId`. The sync engine stores one object per UID, so a
  * pull gathers a series back into one object - master plus overrides, with a
- * cancelled occurrence becoming an EXDATE - and a write splits it again.
+ * canceled occurrence becoming an EXDATE - and a write splits it again.
  *
  * Incremental pulls use Google's `syncToken`; a 410 means the token expired and
  * the caller starts over. Writes carry the master's etag in `If-Match`, so an
@@ -431,7 +431,7 @@ export function eventToGoogle(
         [...palette].find(
             ([, hex]) => event.color && hex.toLowerCase() === event.color.toLowerCase()
         )?.[0];
-    // null clears a colour on a patch; an insert simply has none.
+    // null clears a color on a patch; an insert simply has none.
     if (colorId) body.colorId = colorId;
     else if (!options.insert) body.colorId = null;
     const popupOrEmail = event.alarms

@@ -23,7 +23,7 @@ import {
 
 describe("recognizing the router", () => {
     it("reads the brand out of the header the firmware sends", () => {
-        // Verbatim from a ZTE HGU, which is what a Spanish fibre line usually ships.
+        // Verbatim from a ZTE HGU, which is what a Spanish fiber line usually ships.
         expect(detectRouterBrand("ZTE web server 1.0 ZTE corp 2015.")).toBe("zte");
         expect(detectRouterBrand("Huawei EchoLife")).toBe("huawei");
         expect(detectRouterBrand("Mikrotik HttpProxy")).toBe("mikrotik");
@@ -312,7 +312,7 @@ describe("one rule where the router's form can hold two", () => {
     });
 });
 
-describe("one catalogue for every router topic", () => {
+describe("one catalog for every router topic", () => {
     it("backs every topic a guide claims with steps and the document they came from", () => {
         for (const brand of ROUTER_BRANDS) {
             if (brand.id === "other") continue;

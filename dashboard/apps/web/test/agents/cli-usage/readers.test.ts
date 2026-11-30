@@ -211,7 +211,7 @@ describe("Pi family", () => {
         expect(read("pi")).toEqual([]);
     });
 
-    it("finds Kimchi under its own folder and honours its gateway's zero cost", () => {
+    it("finds Kimchi under its own folder and honors its gateway's zero cost", () => {
         file(
             ".config/kimchi/harness/sessions/s.jsonl",
             jsonl({

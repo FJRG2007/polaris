@@ -3,7 +3,7 @@
  *
  * Resend, Brevo and Amazon SES are the Simple Icons paths (simple-icons 13.21.0,
  * CC0); Mailjet is not in Simple Icons, so its paper plane is the Iconify `logos`
- * set's `mailjet-icon`. Each keeps the colour its vendor or registry gives it,
+ * set's `mailjet-icon`. Each keeps the color its vendor or registry gives it,
  * except Resend, whose brand page ships the mark in black on light and white on
  * dark - which is what currentColor does.
  */

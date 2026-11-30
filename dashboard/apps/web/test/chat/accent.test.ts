@@ -1,17 +1,17 @@
 /**
- * The colour a link card takes from the site it points at.
+ * The color a link card takes from the site it points at.
  *
- * Two things are being tested and only one of them is cosmetic. The colour goes
+ * Two things are being tested and only one of them is cosmetic. The color goes
  * into a style attribute on a card built from a page somebody else controls, so
- * anything that is not plainly a hex colour has to come back as nothing - a site
- * that answers `red; background: url(...)` is not choosing a colour.
+ * anything that is not plainly a hex color has to come back as nothing - a site
+ * that answers `red; background: url(...)` is not choosing a color.
  */
 
 import { describe, expect, it } from "vitest";
 import { usableAccent } from "@/lib/chat/accent";
 
 describe("what it takes", () => {
-    it("takes a hex colour", () => {
+    it("takes a hex color", () => {
         expect(usableAccent("#ff0033")).toBe("#ff0033");
         expect(usableAccent("#FF0033")).toBe("#ff0033");
         expect(usableAccent("#c33")).toBe("#c33");
@@ -35,7 +35,7 @@ describe("what it refuses", () => {
         expect(usableAccent(value)).toBeNull();
     });
 
-    it("refuses a colour that would not be visible", () => {
+    it("refuses a color that would not be visible", () => {
         // A site saying it is white is saying nothing about itself, and a white
         // bar on a white card is no bar at all. Same for black in the dark
         // theme.

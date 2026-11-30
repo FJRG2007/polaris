@@ -199,8 +199,8 @@ describe("passkey lock", () => {
         expect(passkey.prfOutputOf({ prf: { results: { first: PRF.buffer } } })?.length).toBe(32);
     });
 
-    it("asks one fixed, labelled PRF input, usable before the account is known", async () => {
-        // One fixed, labelled input: asked for before the account is known.
+    it("asks one fixed, labeled PRF input, usable before the account is known", async () => {
+        // One fixed, labeled input: asked for before the account is known.
         const input = await passkey.prfInput();
         expect(input.length).toBe(32);
         expect(hex(input)).toBe(hex(await passkey.prfInput()));

@@ -618,8 +618,8 @@ function create(): BrowserWindow {
 
 /**
  * Lay the window over the work area of the screen the pointer is on and bring
- * it up. The window is clear and the page centres the panel in it both ways,
- * exactly as the dashboard's dialog centres its palette in a browser window -
+ * it up. The window is clear and the page centers the panel in it both ways,
+ * exactly as the dashboard's dialog centers its palette in a browser window -
  * so the panel lands in the middle of that screen, whatever its size, and grows
  * from the middle as results arrive instead of hanging from a fixed top.
  */

@@ -199,7 +199,7 @@ describe("a chart", () => {
         expect(charts.readChart(null).categories).toEqual([""]);
     });
 
-    it("never holds more series than it has colours", () => {
+    it("never holds more series than it has colors", () => {
         const many = Array.from({ length: 20 }, (_, at) => ({ name: `${at}`, values: [at] }));
         expect(charts.readChart({ categories: ["a"], series: many }).series).toHaveLength(
             charts.SERIES_MAX
@@ -207,7 +207,7 @@ describe("a chart", () => {
         expect(charts.SERIES_COLORS.light).toHaveLength(charts.SERIES_MAX);
     });
 
-    it("takes its series colours by place, stepped for a dark slide", () => {
+    it("takes its series colors by place, stepped for a dark slide", () => {
         expect(charts.seriesColor(0, "#ffffff")).toBe(charts.SERIES_COLORS.light[0]);
         expect(charts.seriesColor(1, "#0b3954")).toBe(charts.SERIES_COLORS.dark[1]);
     });
@@ -259,7 +259,7 @@ describe("a chart", () => {
         expect(layout.legend.map((item) => item.label)).toEqual(["C1", "C2", "C3", "C4"]);
     });
 
-    it("folds a pie's categories past its colours into one last slice", () => {
+    it("folds a pie's categories past its colors into one last slice", () => {
         const categories = Array.from({ length: 12 }, (_, at) => `C${at + 1}`);
         const chart = charts.readChart({
             kind: "pie",

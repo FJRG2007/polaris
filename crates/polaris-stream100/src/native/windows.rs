@@ -89,7 +89,7 @@ pub struct CoreAudio {
 impl CoreAudio {
     pub fn open() -> Result<Self, AudioError> {
         unsafe {
-            // Already initialised on this thread in another mode is fine.
+            // Already initialized on this thread in another mode is fine.
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let enumerator =
                 CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(backend)?;

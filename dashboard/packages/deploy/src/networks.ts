@@ -29,7 +29,7 @@
  * somebody picked can never answer a lookup the stack makes for its own.
  *
  * Pure: the names are derived from ids, so a network is found again by name on
- * every deploy, and the daemon that creates it recognises the shape.
+ * every deploy, and the daemon that creates it recognizes the shape.
  */
 
 import { shortHash } from "./naming.js";

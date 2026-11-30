@@ -203,7 +203,7 @@ export function joinAccess(edition: MinecraftEdition, player: string): JoinAcces
  * The server prints them as one line - "There are 3 whitelisted player(s): a, b,
  * c" - and a server with an empty list prints a sentence with no colon in it at
  * all, which is how nothing is told apart from a reply that could not be read.
- * RCON wraps the line in colour codes, so those come off first.
+ * RCON wraps the line in color codes, so those come off first.
  */
 export function parseWhitelistNames(output: string): string[] {
     const clean = output.replace(/\x1b?\[[0-9;]*m/g, "");

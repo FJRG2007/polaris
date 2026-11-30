@@ -1,5 +1,5 @@
 /**
- * The site's data builders over fixtures: the catalogue to marketplace entries,
+ * The site's data builders over fixtures: the catalog to marketplace entries,
  * the README to the "replaces" table and the screenshots, and the OpenAPI
  * document to the reference.
  */

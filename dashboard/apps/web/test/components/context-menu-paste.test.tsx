@@ -6,7 +6,7 @@
  * Pinned here: the text lands at the caret the menu was opened on, not where
  * the focus went meanwhile; a picture on the clipboard reaches a composer's
  * attachments through the editor's own paste handling; a field that stops the
- * paste without cancelling it (a terminal) is not typed into a second time; a
+ * paste without canceling it (a terminal) is not typed into a second time; a
  * refused clipboard says so and names the keys; and a browser that can never
  * share it draws Paste disabled with the reason.
  */

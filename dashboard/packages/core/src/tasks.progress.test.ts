@@ -3,7 +3,7 @@
  *
  * A space that has drawn three stages of work in progress had them rendered as
  * three identical filled circles, so "In progress", "In review" and "Ready to
- * ship" were told apart only by a colour somebody had to have learned. The
+ * ship" were told apart only by a color somebody had to have learned. The
  * fraction here is what makes the mark itself say which.
  */
 

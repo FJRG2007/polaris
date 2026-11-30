@@ -382,7 +382,7 @@ function wordAfterFiller(text: string, start: number): string | null {
  * `'a'='a'`, `2>1`, `1 like 1`.
  *
  * A constant is a number or a quoted string, and nothing else. That restriction is
- * the entire false-positive defence: `?filter=name or type=x` is a comparison of two
+ * the entire false-positive defense: `?filter=name or type=x` is a comparison of two
  * names and passes, while `' or 1=1--` cannot be written without one, because an
  * injected condition has to be true regardless of what the column contains.
  */

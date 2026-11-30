@@ -31,7 +31,7 @@ describe("impossibleTravel", () => {
         expect(impossibleTravel({ country: "ES", at: new Date(NOW.getTime() - 60_000) }, "US", NOW)).toBe(true);
     });
 
-    it("lets a neighbouring country, a long gap, or an unknown place through", () => {
+    it("lets a neighboring country, a long gap, or an unknown place through", () => {
         expect(impossibleTravel({ country: "ES", at: new Date(NOW.getTime() - 60_000) }, "FR", NOW)).toBe(false);
         expect(impossibleTravel({ country: "ES", at: new Date(NOW.getTime() - TRAVEL_WINDOW_MS - 1) }, "US", NOW)).toBe(false);
         expect(impossibleTravel(null, "US", NOW)).toBe(false);

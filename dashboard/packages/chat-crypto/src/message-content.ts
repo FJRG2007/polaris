@@ -209,7 +209,7 @@ export async function verifyMessageSignature(
     }
 }
 
-/** Who a history-key envelope is for: an account (its `AK`), or the organisation key. */
+/** Who a history-key envelope is for: an account (its `AK`), or the organization key. */
 export interface HistoryKeyBinding {
     readonly recipient: string;
     readonly conversationId: string;

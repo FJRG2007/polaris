@@ -95,7 +95,7 @@ interface TextLike {
  *
  * The first run of each paragraph keeps its own styling and takes the new line;
  * the rest are emptied rather than removed, because a run carries its size,
- * weight and colour and dropping it would silently reformat the box. A paragraph
+ * weight and color and dropping it would silently reformat the box. A paragraph
  * beyond what the box already had reuses the last one's shape, which is what
  * pressing Enter at the end of a text box does in PowerPoint too.
  *

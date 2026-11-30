@@ -208,7 +208,7 @@ export const nasPathSource: BackupSource = {
         }
     }
     // No restore: putting a folder back means writing over whatever is there
-    // now, and a folder somebody has since reorganised is not a thing to
+    // now, and a folder somebody has since reorganized is not a thing to
     // overwrite because a schedule said so. The console offers the download.
 };
 

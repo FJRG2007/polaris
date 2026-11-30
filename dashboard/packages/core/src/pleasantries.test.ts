@@ -36,7 +36,7 @@ describe("a message with nothing in it to act on", () => {
         }
     });
 
-    it("catches the acknowledgements", () => {
+    it("catches the acknowledgments", () => {
         for (const text of ["ok", "vale", "perfecto", "listo", "okay!"]) {
             expect(isPleasantry(text), text).toBe(true);
         }

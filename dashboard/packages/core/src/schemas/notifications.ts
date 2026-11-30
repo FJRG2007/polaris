@@ -1,7 +1,7 @@
 /**
  * What Polaris can tell you about, and how it is allowed to reach you.
  *
- * One catalogue of events, shared by the code that raises them, the settings
+ * One catalog of events, shared by the code that raises them, the settings
  * page that lists them, and the dispatcher that routes them - so an event is
  * described in exactly one place and nothing can raise an alert nobody can
  * turn off or find.
@@ -131,7 +131,7 @@ export const NOTIFICATION_GROUP_LABEL: Record<NotificationGroup, string> = {
     system: "Polaris"
 };
 
-/** Styling severity, mirrored by the in-app row and the webhook colour. */
+/** Styling severity, mirrored by the in-app row and the webhook color. */
 export type NotificationLevel = "info" | "success" | "warning" | "danger";
 
 /** One thing Polaris can tell you about. */
@@ -1490,7 +1490,7 @@ export function notificationEvents(): readonly NotificationEventInfo[] {
     return kindRegistry.size === 0 ? NOTIFICATION_EVENTS : [...NOTIFICATION_EVENTS, ...kindRegistry.values()];
 }
 
-/** The catalogue entry for an event id, or null when nothing declares it. */
+/** The catalog entry for an event id, or null when nothing declares it. */
 export function notificationEvent(id: string): NotificationEventInfo | null {
     return EVENT_BY_ID.get(id) ?? kindRegistry.get(id) ?? null;
 }
@@ -1546,7 +1546,7 @@ export const notificationRuleSchema = z.object({
 export type NotificationRule = z.infer<typeof notificationRuleSchema>;
 
 /** Every rule an account has set, keyed by event id. Events left out follow
- *  their catalogue default, so a new event starts sensible without a migration. */
+ *  their catalog default, so a new event starts sensible without a migration. */
 export const notificationPreferencesSchema = z.record(
     z.string().refine(isNotificationEvent, "Unknown event"),
     notificationRuleSchema
@@ -1560,7 +1560,7 @@ export function defaultRule(event: NotificationEventInfo): NotificationRule {
 }
 
 /**
- * The rule in force for one event: what the account saved, else the catalogue
+ * The rule in force for one event: what the account saved, else the catalog
  * default. A critical event always keeps the bell, so muting one can silence
  * mail and webhooks but never the record itself; an off-bell one never has it.
  */

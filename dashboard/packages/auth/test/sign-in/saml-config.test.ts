@@ -52,7 +52,7 @@ describe("identity provider details", () => {
         );
     });
 
-    it("accepts a certificate with or without its armour, and refuses junk or an expired one", () => {
+    it("accepts a certificate with or without its armor, and refuses junk or an expired one", () => {
         expect(readCertificate(BARE).pem).toBe(readCertificate(CERT).pem);
         expect(problem(() => readCertificate("not a certificate"))).toBe("certificate");
         expect(problem(() => readCertificate(CERT, new Date("2999-01-01")))).toBe(

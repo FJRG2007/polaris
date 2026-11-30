@@ -43,7 +43,7 @@ describe("resolveEnigma", () => {
         expect(resolved.scope).toBe("policies");
     });
 
-    it("honours a deliberate refusal rather than reading it as unset", () => {
+    it("honors a deliberate refusal rather than reading it as unset", () => {
         expect(
             resolveEnigma(
                 { ...INHERIT_ENIGMA, enabled: false },

@@ -1,6 +1,6 @@
 /**
  * A file this instance verified for a TV, streamed back with a single
- * `Range: bytes=` honoured so an interrupted download resumes. The ETag is the
+ * `Range: bytes=` honored so an interrupted download resumes. The ETag is the
  * file's SHA-256, so an `If-Range` for any other file is answered whole.
  */
 

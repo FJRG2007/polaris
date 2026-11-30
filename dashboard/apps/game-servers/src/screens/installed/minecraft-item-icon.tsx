@@ -46,12 +46,12 @@ export function ItemIcon({
     // over from the previous item - or the previous gun of the same item - would
     // blank out the next one.
     const [failed, setFailed] = useState<string | null>(null);
-    // Re-read whenever a server's modded catalogue lands, which is what turns the
+    // Re-read whenever a server's modded catalog lands, which is what turns the
     // placeholder in an already-drawn slot into the real picture.
     useSyncExternalStore(subscribeModItems, modItemsVersion, noModItems);
 
     const picture = modItemPictureFor(id, tag);
-    // A modded item's picture comes from that server's catalogue, which nothing
+    // A modded item's picture comes from that server's catalog, which nothing
     // else may have asked for yet - a player's inventory is drawn without the
     // palette ever opening. The load is shared and cached per server, so a bag of
     // forty modded slots is still one request.

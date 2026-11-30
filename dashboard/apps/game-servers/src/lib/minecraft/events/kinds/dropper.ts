@@ -806,7 +806,7 @@ export const SCORES_REMOVED = [
 
 /** A racer coming in, or let go again from the top: not finished, nowhere yet,
  *  and on the racers' team - only if they are on none of the server's own,
- *  whose colour and prefix are theirs to keep. */
+ *  whose color and prefix are theirs to keep. */
 export function racerScores(name: string, shaft: Shaft): string[] {
     return [
         `scoreboard players set ${name} ${FINISH_SCORE} 0`,

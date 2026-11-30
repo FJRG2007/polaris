@@ -170,7 +170,7 @@ describe("the launcher's order", () => {
 });
 
 describe("app usage", () => {
-    it("counts listed apps only, so it never outgrows the catalogue", () => {
+    it("counts listed apps only, so it never outgrows the catalog", () => {
         expect(recordAppOpen({}, "nope", 1)).toEqual({});
         expect(recordAppOpen({}, "account", 1)).toEqual({});
         expect(recordAppOpen({}, "chat", 5)).toEqual({ chat: { score: 1, at: 5 } });

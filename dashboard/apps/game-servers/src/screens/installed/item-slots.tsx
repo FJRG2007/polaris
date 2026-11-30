@@ -120,7 +120,7 @@ export function ItemSlots({
     const [over, setOver] = useState<number | null>(null);
     const row = useRef<HTMLUListElement | null>(null);
     // Where the last drag was over, so a slot let go of outside the row is
-    // removed while one let go of inside it, or cancelled, is not.
+    // removed while one let go of inside it, or canceled, is not.
     const outside = useRef(false);
     const panelId = useId();
 
@@ -214,7 +214,7 @@ export function ItemSlots({
                                     }}
                                     onDragEnd={(event) => {
                                         // Let go of outside the row: out of the reward.
-                                        // Cancelled, or dropped back inside: left alone.
+                                        // Canceled, or dropped back inside: left alone.
                                         if (outside.current && event.dataTransfer.dropEffect === "none") remove(index);
                                         outside.current = false;
                                     }}

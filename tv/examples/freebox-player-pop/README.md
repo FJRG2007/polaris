@@ -77,7 +77,7 @@ then shows "Vérifiez votre connexion réseau", switch DNS back and log in to Sp
 
 ## When you're done: close ADB
 
-Port 5555 is plaintext. On the TV: Developer options > Revoke USB debugging authorisations, then
+Port 5555 is plaintext. On the TV: Developer options > Revoke USB debugging authorizations, then
 turn USB debugging off. Then check from the Mac that the player refuses the port:
 
 ```bash

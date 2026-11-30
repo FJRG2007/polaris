@@ -1,5 +1,5 @@
 /**
- * Polar reaches every catalogue provider whose chat endpoint is known, not
+ * Polar reaches every catalog provider whose chat endpoint is known, not
  * only the nine it started with, and talks to each in its own wire format.
  */
 
@@ -26,7 +26,7 @@ const credential = (provider: string) => ({
 });
 
 describe("the providers Polar can call", () => {
-    it("serves every provider it has an endpoint for, and each is a catalogue provider", () => {
+    it("serves every provider it has an endpoint for, and each is a catalog provider", () => {
         const seeded = new Set(MODEL_PROVIDER_SEEDS.map((seed) => seed.slug));
         for (const slug of Object.keys(PROVIDER_ENDPOINTS)) {
             expect(seeded.has(slug), slug).toBe(true);

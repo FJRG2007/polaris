@@ -2,7 +2,7 @@
  * The second tick: a device of the recipient has the message.
  *
  * It used to be recorded only when the conversation was opened - which also
- * reads it - so the sender went from one tick straight to two in colour. Now a
+ * reads it - so the sender went from one tick straight to two in color. Now a
  * screen told a message arrived acknowledges it, and so does loading Polaris.
  * The rules: only the caller's own marks move, only forwards, only in their own
  * conversations, one write per burst, and the senders are told live.
@@ -218,7 +218,7 @@ describe("acknowledging", () => {
         expect(announced).toEqual([{ channelId: DM, kind: "delivered", actorId: ADA, audience: [GRACE] }]);
     });
 
-    it("is idempotent: a second acknowledgement writes and announces nothing", async () => {
+    it("is idempotent: a second acknowledgment writes and announces nothing", async () => {
         await markDelivered(ADA, [DM], at(20));
         announced = [];
         stamped = [];

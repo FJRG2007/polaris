@@ -4,7 +4,7 @@
  * The connected trackers, and the form that adds one.
  *
  * The form is generated from what each provider says it needs rather than written
- * twice, so a third tracker is an entry in the catalogue and nothing here. Which
+ * twice, so a third tracker is an entry in the catalog and nothing here. Which
  * also means the hints on screen are the ones the provider's own settings page
  * uses - the operator is being told where to click in a product Polaris does not
  * own, and being vague about that is how an integration goes unused.

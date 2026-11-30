@@ -44,7 +44,7 @@ class FakeNode {
     disconnect(): void {}
 }
 
-/** What the analyser after the model reads: a constant level, set per test. */
+/** What the analyzer after the model reads: a constant level, set per test. */
 let heardAmplitude = 0;
 
 const gains: (FakeNode & { gain: FakeParam })[] = [];

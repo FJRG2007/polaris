@@ -52,7 +52,7 @@ import {
 const POLL_MS = 30_000;
 
 /** What each group is painted in. Deliberately not the warning and danger tones:
- *  a container Polaris did not start is not a problem, and colouring it like one
+ *  a container Polaris did not start is not a problem, and coloring it like one
  *  would say it is. */
 const TONE: Record<ConsumptionGroup["id"], string> = {
     polaris: "bg-primary",

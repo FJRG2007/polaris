@@ -13,7 +13,7 @@
  *
  * Nobody but the account ever holds its whole `AK`: not the server, not a
  * custodian, not the last approver. That is why the split is per account rather
- * than one organisation key whose private half would have to be rebuilt in some
+ * than one organization key whose private half would have to be rebuilt in some
  * browser on every recovery, handing that browser every account at once.
  *
  * What the server could still try is to swap the requester's public key for its
@@ -164,7 +164,7 @@ export async function requestCode(requestId: string, requesterPublicKey: Uint8Ar
 const ORK_LABEL = "polaris/chat-e2ee/ork/v1/hpke-xwing";
 
 /**
- * The organisation recovery key (`ORK`): an X-Wing pair derived from a 32-byte
+ * The organization recovery key (`ORK`): an X-Wing pair derived from a 32-byte
  * seed, the seed split to the custodians like an account key (owner id
  * `ork:<id>`). It is only what history is sealed to for members who have no
  * account key yet (the legacy migration, design 8.4); an account's own key is
@@ -251,7 +251,7 @@ export async function createRecoveryKey(
 const STATEMENT_LABEL = "polaris/chat-e2ee/recovery-key-statement/v1";
 
 /**
- * What the custodian who creates an organisation recovery key signs with their
+ * What the custodian who creates an organization recovery key signs with their
  * account signing key: its id, scope, public key and threshold. A device seals
  * a conversation's history key to that public key (the `ork:<id>` envelope)
  * only under a valid statement from an account key the key log vouches for,

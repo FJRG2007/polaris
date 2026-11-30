@@ -7,7 +7,9 @@ a regression. Entries are sorted open/regressed first, then by severity.
 
 | ID | Title | Severity | Status | Location | CWE | Discovered |
 |----|-------|----------|--------|----------|-----|------------|
-| VULN-0056 | Organisation administrators could open any member's sealed chats through quorum recovery | High | Fixed | dashboard/apps/web/src/lib/chat/e2ee/handlers.ts | CWE-639 | 2026-11-29 |
+| VULN-0059 | The instance auth secret and master key cannot be rotated from the interface after a leak | Medium | Open | dashboard/packages/config/src/env.ts | CWE-321 | 2026-11-30 |
+| VULN-0058 | The account key never rotates, so a stolen device's copy keeps opening the owner's future chat history and Drive key | Medium | Open | dashboard/apps/web/src/lib/chat/e2ee/account-keys.ts | CWE-324 | 2026-11-30 |
+| VULN-0056 | Organization administrators could open any member's sealed chats through quorum recovery | High | Fixed | dashboard/apps/web/src/lib/chat/e2ee/handlers.ts | CWE-639 | 2026-11-29 |
 | VULN-0057 | An account on OPAQUE still sent its password in the clear on any failed proof | Medium | Fixed | dashboard/apps/web/src/lib/chat/e2ee/password-flows-client.ts | CWE-757 | 2026-11-29 |
 | VULN-0055 | A document's text can close the fence Polar reads it in and speak as the person | Low | Fixed | dashboard/apps/web/src/lib/polar/attachments.ts | CWE-1427 | 2026-11-29 |
 | VULN-0060 | A sealed chat showed "Read" for a message the recipient's device had not decrypted | Low | Fixed | dashboard/apps/web/src/app/(app)/chat/sealed-receipts.ts | CWE-451 | 2026-11-29 |

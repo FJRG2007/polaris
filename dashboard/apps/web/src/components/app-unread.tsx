@@ -33,7 +33,7 @@ import { useMailUnread } from "@/components/mail-unread";
 import { useAdminWaiting } from "@/components/admin-waiting";
 import type { LauncherWaitingApp } from "@/lib/launcher-waiting";
 
-/** How much is waiting in each app, by the id the app catalogue uses. Apps with
+/** How much is waiting in each app, by the id the app catalog uses. Apps with
  *  nothing to count are simply absent rather than zero, so a caller can ask
  *  `?? 0` and be right either way. */
 export type AppUnread = Readonly<Record<string, number>>;

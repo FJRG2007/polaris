@@ -251,7 +251,7 @@ export function NotificationsProvider({
                     // install served over plain http every tab holds one of its
                     // own; see `device-once`.
                     // Two gates, because there are two ways to end up with one
-                    // event and several Polarises. The server says which CLIENT
+                    // event and several Polarizes. The server says which CLIENT
                     // makes the sound, which is the only place the browser and the
                     // desktop app can be compared at all; `claimForDevice` then
                     // says which TAB of that client does, which no server can see.

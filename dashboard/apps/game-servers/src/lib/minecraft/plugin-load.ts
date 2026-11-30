@@ -24,7 +24,7 @@ export interface RefusedPlugin {
     /** The jar, as the server named it: `IridiumSkyblock-4.1.5.jar`. */
     readonly jar: string;
     /** What the plugin is called, with the version and `.jar` taken off - which
-     *  is what somebody recognises from the list they installed it from. */
+     *  is what somebody recognizes from the list they installed it from. */
     readonly name: string;
     /** Why, in the server's own words, cut to a sentence. Empty when it gave a
      *  line nobody can act on. */

@@ -197,7 +197,7 @@ export function MeetingRoom({ meetingId, viewerId }: { meetingId: string; viewer
         (person) => person.admission === "admitted"
     );
     /** Closing it is ending it only once somebody is in it: before that it is
-     *  cancelling the diary entry, or deleting a room nobody used. */
+     *  canceling the diary entry, or deleting a room nobody used. */
     const removal = removalFor(
         meetingState({
             present: Math.max(admitted.length, about?.present ?? 0),
@@ -526,7 +526,7 @@ const OUTSIDE_POLL_MS = 8000;
 
 /**
  * The meeting's two doors, as items of a "more" menu: the decisions somebody
- * makes once, when they realise the link went further than they meant. Each one
+ * makes once, when they realize the link went further than they meant. Each one
  * says what it does under its name, and stays open on a press so the other can
  * be set next.
  */

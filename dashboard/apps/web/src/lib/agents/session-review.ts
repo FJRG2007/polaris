@@ -251,7 +251,7 @@ const TITLE_MAX = 256;
 const BODY_MAX = 60_000;
 
 /** A pull request's title and body, from the session's task and its first
- *  prompt. The sentences come in the reader's language, from the catalogue. */
+ *  prompt. The sentences come in the reader's language, from the catalog. */
 export function pullRequestDraft(input: {
     title: string;
     prompt: string | null;

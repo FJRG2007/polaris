@@ -14,7 +14,7 @@
  *   actually copy - `aabbccddeeff`, `AA:BB:CC:DD:EE:FF`, `AA-BB-CC-DD-EE-FF`,
  *   and Cisco's `aabb.ccdd.eeff` - and nothing else, so a typo is a typo rather
  *   than a different address.
- * - `macHex` is for what a machine reported (a neighbour table, a protocol
+ * - `macHex` is for what a machine reported (a neighbor table, a protocol
  *   answer): whatever the separators, twelve hex digits or nothing.
  *
  * The rest is the field: `formatMacInput`, `macBackspace` and `macDelete` keep a
@@ -24,7 +24,7 @@
  */
 
 /** Twelve hex digits, lowercase, or null. The all-zero address is what an
- *  unresolved neighbour entry shows and the all-ones one is broadcast: neither
+ *  unresolved neighbor entry shows and the all-ones one is broadcast: neither
  *  is a device. */
 export function macHex(value: string | null | undefined): string | null {
     if (!value) return null;

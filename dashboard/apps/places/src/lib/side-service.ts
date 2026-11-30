@@ -3,7 +3,7 @@
  *
  * Three of them now - the relay that holds each camera's single connection, the
  * worker that looks at pixels, and the recognizer that says who somebody is - and
- * they are all found and dialled the same way. Each is a deploy on a server the
+ * they are all found and dialed the same way. Each is a deploy on a server the
  * owner picked, so "where is it" is the same question every time: the server's
  * own address and the app's stable port when Polaris and that machine are on
  * speaking terms, and the SSH connection Polaris already has when they are not.
@@ -112,7 +112,7 @@ export async function findService(
 /**
  * Where one of them answers.
  *
- * The direct address is how every other deployed app is dialled, and it works
+ * The direct address is how every other deployed app is dialed, and it works
  * whenever Polaris and the server are on speaking terms - the ordinary case and
  * the fast one. When it does not answer, the service is on a machine Polaris can
  * only reach through SSH: a second router, a guest network, another building.

@@ -387,7 +387,7 @@ export interface IngestProject {
  * is a request that names one project with another's key, which is the whole of
  * what a public key can be asked to do. The comparison is constant-time anyway -
  * it costs nothing, and "public" is a statement about how a value is distributed
- * rather than a licence to leak it a byte at a time.
+ * rather than a license to leak it a byte at a time.
  *
  * What comes back with it is the rules, so admission is decided from one read
  * rather than two.

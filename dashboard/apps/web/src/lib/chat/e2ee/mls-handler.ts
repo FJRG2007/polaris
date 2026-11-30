@@ -40,7 +40,7 @@ import { rateLimit } from "@/lib/rate-limit-service";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const PER_ACCOUNT = 1_200;
-/** How a (retired, VULN-0056) organisation recovery key was named as a history-key recipient (`recoveryRecipient`). */
+/** How a (retired, VULN-0056) organization recovery key was named as a history-key recipient (`recoveryRecipient`). */
 const ORK_PREFIX = "ork:";
 /** Members per `member-account-keys` page. */
 const MEMBER_PAGE = 100;
@@ -187,7 +187,7 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             });
         }
         case "recovery-keys":
-            // Organisation recovery is gone (VULN-0056): an older tab asking gets none to seal to.
+            // Organization recovery is gone (VULN-0056): an older tab asking gets none to seal to.
             return json({ recoveryKeys: [] });
         case "member-account-keys": {
             // The people in the conversation (the same list @ offers), by id, after the cursor.
@@ -250,7 +250,7 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 // Sealed with no group yet (the migration cut it): a send into it is sealed, also while held.
                 // A public channel keeps its group for what it sealed before, but seals nothing new.
                 sealed: sealedNow,
-                // The join rule's answer (`encryption-policy.ts`): an open channel is labelled and sends in the clear.
+                // The join rule's answer (`encryption-policy.ts`): an open channel is labeled and sends in the clear.
                 open: mode === "open",
                 // Whether a new send is sealed while sealed chat is on: never in a public channel, and a
                 // conversation with no group yet only while it fits the cap - one too large stays as it was,

@@ -1,6 +1,6 @@
 /**
  * The module's connection to Polaris, over a stubbed fetch: the device flow,
- * the catalogue, a 401, a 429, and the stream coming back after a drop.
+ * the catalog, a 401, a 429, and the stream coming back after a drop.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";

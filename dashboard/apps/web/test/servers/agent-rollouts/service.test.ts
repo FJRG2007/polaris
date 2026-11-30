@@ -414,7 +414,7 @@ describe("a rollout", () => {
         expect(rollout().status).toBe("halted");
     });
 
-    it("rolls back: no further wave, waiting updates cancelled, reached servers pinned", async () => {
+    it("rolls back: no further wave, waiting updates canceled, reached servers pinned", async () => {
         await service.tick(minutes(0));
         await start();
         await service.tick(minutes(1));

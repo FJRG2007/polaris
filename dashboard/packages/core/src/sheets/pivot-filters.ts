@@ -2,7 +2,7 @@
  * Ported from GenOffice (github.com/genspark-ai/genoffice), Apache-2.0.
  * Copyright 2026 Mainfunc, Inc.
  *
- * Behaviour unchanged; formatting follows this repository's conventions.
+ * Behavior unchanged; formatting follows this repository's conventions.
  */
 
 /// Shared model for pivot filters: label filters (by row/column field member

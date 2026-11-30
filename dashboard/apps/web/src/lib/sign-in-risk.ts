@@ -10,7 +10,7 @@
  *   there - every sign-in would otherwise be asked.
  * - Impossible travel: the last sign-in was on another continent less than
  *   `TRAVEL_WINDOW_MS` ago. Read by continent because the country is all a
- *   session keeps; two neighbouring countries an hour apart are an ordinary
+ *   session keeps; two neighboring countries an hour apart are an ordinary
  *   train ride.
  *
  * - Datacenter: the address belongs to a hosting provider, which is where
@@ -39,7 +39,7 @@ const HOSTING_RULE = ["is_hosting"] as const;
 /** How recent another continent's sign-in has to be to make this one impossible. */
 export const TRAVEL_WINDOW_MS = 3 * 60 * 60_000;
 
-/** Pure: whether two sign-ins could not both be the same person travelling. */
+/** Pure: whether two sign-ins could not both be the same person traveling. */
 export function impossibleTravel(
     previous: { country: string | null; at: Date } | null,
     country: string | null,

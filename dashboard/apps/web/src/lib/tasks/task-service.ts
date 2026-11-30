@@ -1,13 +1,13 @@
 /**
  * Reading and writing the tasks themselves.
  *
- * Three things are deliberately centralised here rather than left to call sites.
+ * Three things are deliberately centralized here rather than left to call sites.
  * A task's reference number is allocated by incrementing the space counter
  * inside the same transaction that inserts the row, so two people typing at once
  * cannot be handed the same "ENG-42". Every field change writes an activity line
  * with the values already resolved to names, so the history panel never has to
  * look up a status that has since been deleted. And completing a recurring task
- * reschedules it instead of closing it, which is the behaviour people expect and
+ * reschedules it instead of closing it, which is the behavior people expect and
  * the one that is easy to get subtly wrong.
  *
  * Authorization happened in the action layer (see access.ts); everything here
@@ -1020,7 +1020,7 @@ export async function setAssignees(
 }
 
 /**
- * Put a task where it was dropped. The client sends the two neighbours rather
+ * Put a task where it was dropped. The client sends the two neighbors rather
  * than a position, so the order key is computed from what is actually on screen
  * and two people dragging at once cannot swap each other's rows.
  */

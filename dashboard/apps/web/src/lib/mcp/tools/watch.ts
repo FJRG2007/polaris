@@ -306,7 +306,7 @@ const connectivityTool: McpTool<z.infer<typeof connectivityInput>> = {
         if (!caller.isAdmin)
             throw new McpRefusal("Connectivity is read by the people who manage this Polaris.");
         // Loaded on call: the sampler behind the line report reaches the network
-        // services, which nothing else in this catalogue needs at import time.
+        // services, which nothing else in this catalog needs at import time.
         const [{ connectivityReport }, { lineReport }] = await Promise.all([
             import("@/lib/connectivity/outage-tracker"),
             import("@/lib/connectivity/line-report")

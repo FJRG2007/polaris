@@ -2,7 +2,7 @@
  * Search providers an app declares in its manifest: registered under the app's
  * own id and permission before its bundle loads, asked through the bundle's
  * handler, and every hit checked, its next steps naming only the app's tools.
- * An app the catalogue delivers is searched only through what it declares.
+ * An app the catalog delivers is searched only through what it declares.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";

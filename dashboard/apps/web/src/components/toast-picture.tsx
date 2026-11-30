@@ -8,7 +8,7 @@ export function ToastPicture({ src, alt }: { readonly src: string; readonly alt:
     const [failed, setFailed] = useState(false);
     if (failed) return null;
     return (
-        // eslint-disable-next-line @next/next/no-img-element -- an authenticated attachment route, not an optimisable asset
+        // eslint-disable-next-line @next/next/no-img-element -- an authenticated attachment route, not an optimizable asset
         <img
             src={src}
             alt={alt}

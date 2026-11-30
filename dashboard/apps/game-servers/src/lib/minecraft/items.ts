@@ -54,7 +54,7 @@ export function typedItemId(raw: string): string | null {
 }
 
 /** The id without its namespace, which is what the set is named after and what an
- *  operator recognises. */
+ *  operator recognizes. */
 export function itemName(id: string): string {
     const colon = id.indexOf(":");
     return colon === -1 ? id : id.slice(colon + 1);
@@ -87,7 +87,7 @@ export function itemLabel(id: string): string {
 export const ITEM_CATALOG_URL = `${ICON_BASE}/items.json`;
 
 /** One entry of the picker's catalog: the id to send, and what it is searched and
- *  labelled by. The same shape every game panel searches, so the ranking lives in
+ *  labeled by. The same shape every game panel searches, so the ranking lives in
  *  one place and this does not carry a second copy of the fields. */
 export type CatalogItem = SearchableItem;
 
@@ -381,7 +381,7 @@ export function searchItems(
 /**
  * How many of an item fit in one stack.
  *
- * The catalogue is a directory listing of icons - ids and nothing else - so this
+ * The catalog is a directory listing of icons - ids and nothing else - so this
  * is derived from the id rather than looked up. Only the exceptions to
  * sixty-four are worth encoding: the things that come one at a time, and the
  * sixteens. Everything else is sixty-four, and the server clamps whatever this

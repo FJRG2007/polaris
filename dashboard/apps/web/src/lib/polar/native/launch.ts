@@ -69,6 +69,7 @@ export function sessionRoutes(config: Pick<LaunchConfig, "POLARIS_URL" | "POLARI
         events: `${base}/events`,
         permission: `${base}/permission`,
         tools: `${base}/tools`,
+        hooks: `${base}/hooks`,
         web: `${base}/web`,
         models: `${config.POLARIS_URL}/api/v1`
     };
@@ -108,6 +109,9 @@ export interface LaunchParts {
     /** The person's custom tools (`fetchCustomTools`), the MCP servers' and the
      *  Skill tool: everything beside the built-in ones. */
     readonly customTools?: NativeSessionOptions["customTools"];
+    /** The person's own hooks (`user-hooks.ts`). */
+    readonly userHooks?: NativeSessionOptions["userHooks"];
+    readonly onHookNotice?: NativeSessionOptions["onHookNotice"];
     readonly web?: WebClient;
 }
 
@@ -130,6 +134,8 @@ export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeS
             }),
         writeTranscript: parts.writeTranscript,
         ...(parts.customTools ? { customTools: parts.customTools } : {}),
+        ...(parts.userHooks ? { userHooks: parts.userHooks } : {}),
+        ...(parts.onHookNotice ? { onHookNotice: parts.onHookNotice } : {}),
         web: parts.web ?? httpWebClient(routes.web, config.POLARIS_SESSION_TOKEN, parts.fetchImpl),
         workflowSize: config.POLARIS_WORKFLOW_SIZE ?? null,
         ...(config.POLARIS_MAX_AGENTS ? { maxAgents: config.POLARIS_MAX_AGENTS } : {}),

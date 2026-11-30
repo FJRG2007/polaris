@@ -366,7 +366,7 @@ const List = forwardRef<SuggestionHandle, ListProps>(function List(props, ref) {
     if (items.length === 0) return null;
 
     // Plain, like every other picker: an @ list is read at typing speed to find
-    // one name, and plates and coloured names down it are noise between the
+    // one name, and plates and colored names down it are noise between the
     // reader and the person they are looking for.
     return (
         <PlainNames>

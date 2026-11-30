@@ -2,7 +2,7 @@
  * Which tab a message belongs under.
  *
  * The cases are drawn from a real inbox, because that is the only way to tell
- * whether a categoriser is any use: the failure mode is not "it is wrong", it is
+ * whether a categorizer is any use: the failure mode is not "it is wrong", it is
  * "it is wrong about the one message somebody was looking for".
  *
  * The security tab is held to a higher standard than the rest and tested hardest
@@ -172,7 +172,7 @@ describe("the other three", () => {
 describe("money that is about to move", () => {
     it("catches the reminder a payment plan sends before it takes anything", () => {
         // The one that started this: a card sends the dates of the next
-        // instalments, days before the first of them leaves the account.
+        // installments, days before the first of them leaves the account.
         expect(
             categoriseMail(
                 message({
@@ -304,7 +304,7 @@ describe("what is left", () => {
         ).toBe("primary");
     });
 
-    it("is where anything unrecognised lands", () => {
+    it("is where anything unrecognized lands", () => {
         // Deliberate. A promotion in the main list is an annoyance; a colleague
         // behind a tab nobody opens is the feature doing harm.
         expect(categoriseMail(message({ subject: "???", fromAddress: "x@y.example" }))).toBe(
@@ -439,10 +439,10 @@ describe("mail about the safety of an account", () => {
 });
 
 /**
- * The receipt, and why it was not being recognised.
+ * The receipt, and why it was not being recognized.
  *
  * A Steam receipt says `Invoice`, `VAT` and `Total` - in its body, which the
- * categoriser never opens. All it gets is the subject, the snippet, the sender
+ * categorizer never opens. All it gets is the subject, the snippet, the sender
  * and the headers, and the line anybody actually sees says "Thank you for your
  * recent transaction on Steam". Nothing in that is a billing word, so a purchase
  * landed under Updates beside a parcel and a service notice.
@@ -451,7 +451,7 @@ describe("mail about the safety of an account", () => {
  * there is no Steam in here, and adding a shop to Polaris must never mean adding
  * a line to a list.
  */
-describe("a purchase, recognised by what it says", () => {
+describe("a purchase, recognized by what it says", () => {
     const seen = (subject: string, snippet: string, from = "noreply@example.com") =>
         categoriseMail(message({ subject, snippet, fromAddress: from }));
 
@@ -514,7 +514,7 @@ describe("a purchase, recognised by what it says", () => {
 
 describe("a lender's payment confirmation", () => {
     it("is money, not an update", () => {
-        // "Paga en 4" is a lender's instalment plan, and this is the message
+        // "Paga en 4" is a lender's installment plan, and this is the message
         // that says a payment went through. It arrived under Updates, beside a
         // parcel, which is the tab for what is about to happen rather than for
         // what already cost something.
@@ -745,7 +745,7 @@ describe("mail about a purchase somebody financed", () => {
 
     it("knows an advert in the other four languages the nouns are written in", () => {
         // The nouns cover six languages, so the words that give an advert away
-        // have to cover the same six: an advert nothing recognises as one is
+        // have to cover the same six: an advert nothing recognizes as one is
         // read as somebody's own credit.
         for (const [subject, snippet] of [
             ["Paiement en 3 fois sans frais", "Offre valable jusqu'à dimanche"],

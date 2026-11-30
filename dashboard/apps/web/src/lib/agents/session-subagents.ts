@@ -9,7 +9,7 @@
  * it with the transcript path. A start is paired with the oldest call of its
  * type that has none yet, which is the order the CLI launches them in.
  *
- * Pure and total: a payload it does not recognise is skipped, never a reason
+ * Pure and total: a payload it does not recognize is skipped, never a reason
  * to drop the tree.
  */
 

@@ -1,5 +1,5 @@
 /**
- * Every surface colour a screen names exists in the Tailwind preset.
+ * Every surface color a screen names exists in the Tailwind preset.
  *
  * The preset (`packages/ui/src/tailwind-preset.ts`) gives the depth tiers as
  * single tokens - `background`, `surface`, `card`, `elevated` - plus `muted`,
@@ -41,7 +41,7 @@ function* sources(dir: string): Generator<string> {
 const UNDEFINED_SURFACE =
     /\b(?:bg|text|border|ring|divide|outline|from|via|to|fill|stroke)-surface-[a-z]+\b/g;
 
-describe("surface colours", () => {
+describe("surface colors", () => {
     it("are only the ones the preset defines", () => {
         const found: string[] = [];
         for (const root of roots()) {

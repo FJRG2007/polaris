@@ -200,9 +200,9 @@ interface ChecksResult {
  * skipped on any given commit, so treating that as anything but fine would call
  * every commit broken.
  *
- * `gates` narrows the answer to the suites that produce the artefact being
+ * `gates` narrows the answer to the suites that produce the artifact being
  * offered. Without it every run counts, which is what a host building the whole
- * checkout needs; with it, a suite covering a different artefact cannot veto
+ * checkout needs; with it, a suite covering a different artifact cannot veto
  * this one. Filtering everything out is the same as finding nothing: unjudged,
  * not failed.
  */

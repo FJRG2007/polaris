@@ -63,7 +63,7 @@ export interface SpigotPlugin {
      *  enforced: it is a claim rather than a build list. */
     readonly testedVersions: readonly string[];
     readonly iconUrl: string | null;
-    /** The page somebody reads before installing anything from a catalogue with
+    /** The page somebody reads before installing anything from a catalog with
      *  no review process. */
     readonly pageUrl: string;
     /** Why this one cannot be installed from here, or null when it can. */

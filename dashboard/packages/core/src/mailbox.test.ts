@@ -310,7 +310,7 @@ describe("addresses", () => {
         expect(all.cc.map((entry) => entry.address)).toEqual(["list@x.com"]);
     });
 
-    it("honours Reply-To, which is what a mailing list depends on", () => {
+    it("honors Reply-To, which is what a mailing list depends on", () => {
         const message = {
             ...envelope({ from: [{ name: "", address: "noreply@x.com" }] }),
             replyTo: [{ name: "List", address: "list@x.com" }]
@@ -332,7 +332,7 @@ describe("what the list shows", () => {
         expect(mailbox.snippetFrom("x".repeat(400)).length).toBeLessThanOrEqual(200);
     });
 
-    it("undoes the encoding a message travelled in", () => {
+    it("undoes the encoding a message traveled in", () => {
         // Straight out of a real thread. Every one of these was on screen.
         expect(mailbox.snippetFrom("Hola Mar=C3=ADa, =C2=BFqu=C3=A9 tal?")).toBe(
             "Hola María, ¿qué tal?"
@@ -386,7 +386,7 @@ describe("folders", () => {
         expect(mailbox.folderRole("Papelera", ["\\Trash"], "/")).toBe("trash");
     });
 
-    it("recognises a role by name where the server flags nothing", () => {
+    it("recognizes a role by name where the server flags nothing", () => {
         expect(mailbox.folderRole("Gesendete Objekte", [], "/")).toBe("sent");
         expect(mailbox.folderRole("INBOX/Sent Items", [], "/")).toBe("sent");
         expect(mailbox.folderRole("Projects/2026", [], "/")).toBe("none");
@@ -787,7 +787,7 @@ describe("privacy", () => {
 });
 
 describe("working out where a domain's mail lives", () => {
-    it("recognises a company on a hosting provider by its exchangers, region and all", () => {
+    it("recognizes a company on a hosting provider by its exchangers, region and all", () => {
         // The real records for a domain this was built against: nothing else
         // about it says where its mail is, so this is the only thing that can
         // answer.

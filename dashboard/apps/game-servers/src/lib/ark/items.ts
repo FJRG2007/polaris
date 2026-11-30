@@ -4,14 +4,14 @@
  * The game's own vocabulary here is three names for one thing: an operator says
  * "Metal Ingot", the picture on disk is keyed by the item's class
  * (`PrimalItemResource_MetalIngot`), and the command that hands one over wants the
- * blueprint path the class lives at. So the catalogue carries all three and
+ * blueprint path the class lives at. So the catalog carries all three and
  * nothing else has to know how they line up.
  *
  * The class is the key rather than the name because two items can share a name -
  * a mission variant of a gun is called the same thing as the gun - and the class
  * is what the game distinguishes them by.
  *
- * Where the catalogue comes from is documented in `resources/arkicons`: the item
+ * Where the catalog comes from is documented in `resources/arkicons`: the item
  * data is extracted from the game's own assets by Project Purlovia and the
  * pictures come from the community wiki, both vendored rather than fetched so
  * nothing here talks to anybody at runtime.
@@ -22,7 +22,7 @@ import { searchCatalog, type SearchableItem } from "@polaris/core/catalog-search
 
 /** An item's class, which is what the picture is named after and what a screen
  *  sends back. Deliberately strict: it is turned into a URL and looked up in a
- *  catalogue, and it arrives from a browser. */
+ *  catalog, and it arrives from a browser. */
 export const ARK_ITEM_KEY = /^[A-Za-z0-9_]{1,80}$/;
 
 /**
@@ -30,13 +30,13 @@ export const ARK_ITEM_KEY = /^[A-Za-z0-9_]{1,80}$/;
  * the `Blueprint'…'` wrapper.
  *
  * Proved rather than trusted, because this ends up inside a console command. The
- * catalogue is Polaris' own file, so this is not the security boundary - that is
+ * catalog is Polaris' own file, so this is not the security boundary - that is
  * the class key, which is what a browser is allowed to send - but a bad line in a
- * regenerated catalogue should fail here rather than reach a server.
+ * regenerated catalog should fail here rather than reach a server.
  */
 export const ARK_BLUEPRINT_PATH = /^\/Game\/[A-Za-z0-9_./-]{3,200}$/;
 
-/** Where the staged pictures and the browser's copy of the catalogue are served
+/** Where the staged pictures and the browser's copy of the catalog are served
  *  from: this app's bundle, where `scripts/stage-assets.mjs` put them. */
 const ICON_BASE = "/api/app-bundles/game-servers/current/assets/arkicons";
 
@@ -59,7 +59,7 @@ export interface ArkItem extends SearchableItem {
 }
 
 /** The manifest as the picker uses it. Anything that is not a list of items is an
- *  empty catalogue: the picker says the pictures did not load rather than drawing
+ *  empty catalog: the picker says the pictures did not load rather than drawing
  *  an empty grid it cannot explain. */
 export function readArkItemCatalog(manifest: unknown): ArkItem[] {
     if (!Array.isArray(manifest)) return [];
@@ -132,7 +132,7 @@ export const MAX_ARK_GIVE_ITEMS = 20;
 
 /** One thing to hand over: what, how many, and how it arrives. */
 export interface ArkGiveLine {
-    /** The item's class, as the catalogue keys it. */
+    /** The item's class, as the catalog keys it. */
     readonly key: string;
     readonly quantity: number;
     /** How good it arrives. Ignored by the game for anything that does not have a
@@ -146,7 +146,7 @@ export interface ArkGiveLine {
  * One line of a give, as the list in the form says it.
  *
  * The name is passed in rather than looked up: this runs in a browser that has
- * the catalogue open in front of it, and on a server that has just handed the
+ * the catalog open in front of it, and on a server that has just handed the
  * thing over and knows what it was called.
  */
 export function describeArkGive(name: string, line: ArkGiveLine): string {

@@ -53,7 +53,7 @@ and similar) and machinery paths (`/_next/`, `/__nextjs`, `/api/`,
 from the edge log** in the collection settings.
 
 Both sources go through the same recording path, so they never count
-differently. Recognised bots are not recorded unless **Count recognized bots as
+differently. Recognized bots are not recorded unless **Count recognized bots as
 visitors** is on.
 
 ## Script tag options
@@ -183,7 +183,7 @@ polaris.identify({ plan: "pro" }); // data only, no id
 - `data` follows the same rules as event properties and is stored on the visit.
 - Identify starts no visit of its own. If it arrives before the first view has
   been recorded, its `data` is lost; the id still travels with the next beats.
-- The id is what recognises a returning visitor past the daily session reset,
+- The id is what recognizes a returning visitor past the daily session reset,
   and what the **Retention** report counts.
 
 Only send ids you are allowed to process. Prefer an opaque id to an email.

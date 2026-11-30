@@ -31,7 +31,7 @@ export function compactModel(value: string): string {
 function withCompact(value: string): string {
     const words = value.split(/[\s,()/"]+/).filter(Boolean);
     const compact = words.filter((word) => /[-_]/.test(word)).map(compactModel);
-    // Neighbouring words joined, so "55 C71K" typed as one word finds them.
+    // Neighboring words joined, so "55 C71K" typed as one word finds them.
     const pairs = words.slice(1).map((word, at) => compactModel(`${words[at]}${word}`));
     return [value, ...compact, ...pairs].join(" ");
 }

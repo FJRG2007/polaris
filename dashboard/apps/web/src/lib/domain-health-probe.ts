@@ -96,7 +96,7 @@ interface HealthState {
  *   emptied by a failed write, a domain that was never published - and it is the outage
  *   nobody was ever told about, because a 404 looks like an answer.
  * - The vacant page, which says the same thing deliberately for a name in the zone with
- *   nothing deployed on it, and marks itself with a header so it can be recognised.
+ *   nothing deployed on it, and marks itself with a header so it can be recognized.
  *
  * The status is what separates that page from the other thing it is used for. It has two
  * states and carries the same header in both: 404 for a name nothing claims, and 502 for

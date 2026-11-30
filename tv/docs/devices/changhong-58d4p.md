@@ -32,7 +32,7 @@ is the one thing worth copying from this note — disable the stock launcher bef
 the first reboot, then confirm the result rather than trusting the command's
 silence.
 
-The same reboot boundary showed a second behaviour worth knowing about. On this
+The same reboot boundary showed a second behavior worth knowing about. On this
 firmware, `cmd package set-home-activity` issued while the TV is half-way into
 standby can be lost without an error message, so a command that printed nothing
 proves nothing. The check that did hold up was reading the resolved Home back
@@ -109,7 +109,7 @@ SourceActivity!". It is not the input application.
 One detail about this model's power state matters for testing it: the remote's
 power key performs a real shutdown here, not standby
 (`boot reason=shutdown,userrequested`), so every switch-on counts as a cold boot
-and the once-per-boot behaviour is easy to observe.
+and the once-per-boot behavior is easy to observe.
 
 Note that `com.changhong.source/.SourceActivity`, which sounds like the input
 screen, is a debug stub that draws a cyan test pattern and the text

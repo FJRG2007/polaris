@@ -61,7 +61,7 @@ export async function ownNetwork(): Promise<string | null> {
 /** Every other address on the /24 an address is on: where a unit that was on
  *  another network than Polaris's is looked for after it moves. Only in the
  *  private ranges a home network is built from: a unit typed with a public
- *  address is never a reason to knock on its neighbours. */
+ *  address is never a reason to knock on its neighbors. */
 export function subnetAround(address: string): string[] {
     const network = isLocalAddress(address) ? networkOf(address) : null;
     return network ? hostsInCidr(network).filter((entry) => entry !== address) : [];

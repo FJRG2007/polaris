@@ -2,13 +2,13 @@
 
 /**
  * The floor of a room as a drawing: every table in its shape and size with
- * its chairs around it, coloured and marked by state (free, seated, not sent,
+ * its chairs around it, colored and marked by state (free, seated, not sent,
  * waiting on the kitchen, served, bill asked, paying), with the minutes since
  * the last thing happened, the covers, the waiter and the running total. One
  * SVG scaled to the space it has, so a handheld and a wall tablet draw the
  * same plan crisply; zoom in and out or fit it back.
  *
- * Fast with a hundred tables: each table is a memoised group redrawn only when
+ * Fast with a hundred tables: each table is a memoized group redrawn only when
  * its own order changes, and one timer per plan moves the clocks.
  */
 
@@ -28,8 +28,8 @@ const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: 
     // One hue per step of the service, opaque so it stays clean on both themes:
     // waiting (amber), with the kitchen (blue), served (green), bill (violet),
     // paying (fuchsia). Chairs stay neutral - a seat taken is ink, not more
-    // colour - so the state is read from the table alone. The state is always
-    // paired with its own icon too, so colour is never the only cue.
+    // color - so the state is read from the table alone. The state is always
+    // paired with its own icon too, so color is never the only cue.
     free: { table: "fill-background stroke-foreground/40", chair: "fill-foreground/45 stroke-foreground/45", icon: Armchair },
     dirty: { table: "fill-stone-200 stroke-stone-500 dark:fill-stone-500/30 dark:stroke-stone-400", chair: "fill-foreground/45 stroke-foreground/45", icon: SprayCan },
     seated: { table: "fill-sky-100 stroke-sky-600 dark:fill-sky-500/25 dark:stroke-sky-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Users },

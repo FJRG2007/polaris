@@ -112,7 +112,7 @@ export function isGrantSubject(value: unknown): value is GrantSubject {
  * Who a grant is to.
  *
  * A person, or one of the two ways an organization already groups people. Teams
- * and roles are deliberately both offered rather than one being modelled in
+ * and roles are deliberately both offered rather than one being modeled in
  * terms of the other: a team is who you work with and a role is what you are
  * trusted with, organizations use them for different things, and the grant that
  * says "whoever is on security" should not have to be rewritten when somebody
@@ -207,7 +207,7 @@ export const GRANT_CAPABILITIES = {
     // (CalendarShare, with its four levels); a grant here is only ever a role.
     "calendar.calendar": ["view", "edit"],
     // A booking page, handed to a co-host: seeing it and every booking made
-    // through it, or also changing how it books and cancelling bookings. The
+    // through it, or also changing how it books and canceling bookings. The
     // calendars it books into, duplicating and deleting stay with its owner.
     "calendar.booking": ["view", "edit"],
     // One CRM record - a company, a person or an opportunity - named
@@ -344,7 +344,7 @@ export const GRANT_ACTIONS = {
  * An empty list is a row written before grants named their actions (or by a
  * dashboard that had not been updated yet) and means everything the capability
  * reaches - which is what it allowed when it was written. A listed action the
- * capability does not reach is dropped rather than honoured: a `view` grant
+ * capability does not reach is dropped rather than honored: a `view` grant
  * that somehow says `open` still opens nothing.
  */
 export function grantActions(
@@ -644,8 +644,8 @@ function grantMoment(message: string) {
 }
 
 /** The narrowest and widest "only near the place" fence a grant may draw. A
- *  browser's fix is rarely better than tens of metres, and past a few
- *  kilometres it is not "near" any more. */
+ *  browser's fix is rarely better than tens of meters, and past a few
+ *  kilometers it is not "near" any more. */
 export const NEARBY_MIN_M = 25;
 export const NEARBY_MAX_M = 5000;
 
@@ -682,7 +682,7 @@ const grantBounds = z.object({
     // of them. Checked against the subject where the subject is known.
     actions: z.array(z.string().trim().min(1).max(32)).max(8).default([]),
     // Only near the place: the act is allowed when the browser says it is
-    // within this many metres of where the subject stands. A convenience
+    // within this many meters of where the subject stands. A convenience
     // fence, not a lock - a browser's location can be made up.
     nearbyMeters: z.number().int().min(NEARBY_MIN_M).max(NEARBY_MAX_M).nullable().default(null),
     note: z.string().trim().max(200).default("")
@@ -850,7 +850,7 @@ export type GrantUpdateInput = z.infer<typeof grantUpdateSchema>;
 export interface ReportedLocation {
     readonly latitude: number;
     readonly longitude: number;
-    /** The browser's own radius of uncertainty, in metres. */
+    /** The browser's own radius of uncertainty, in meters. */
     readonly accuracy: number;
 }
 
@@ -904,7 +904,7 @@ export const reportedLocationSchema = z.object({
     accuracy: z.number().min(0).max(100_000)
 });
 
-/** Metres between two points on the Earth (haversine, mean radius). */
+/** Meters between two points on the Earth (haversine, mean radius). */
 export function metresBetween(
     a: { latitude: number; longitude: number },
     b: { latitude: number; longitude: number }

@@ -15,7 +15,7 @@
  * nobody takes. Pressing one fills the field in, which is the whole point of
  * offering them.
  *
- * Three states and they are deliberately not three colours of the same sentence.
+ * Three states and they are deliberately not three colors of the same sentence.
  * Nothing is said about an empty field or one that has not changed - a handle
  * somebody already owns does not need to be congratulated on every page load.
  * A malformed one is answered by the schema's own words, which is what the save

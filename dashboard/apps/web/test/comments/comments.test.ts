@@ -162,7 +162,7 @@ describe("changing what was said", () => {
     });
 
     it("keeps a moderator's delete to the thread they were cleared for", async () => {
-        // Moderating one task's thread is not a licence over every comment on
+        // Moderating one task's thread is not a license over every comment on
         // the instance: the subject is always part of the match.
         await comments.remove("u1", { subjectType: "host", subjectId: "h1" }, "c9", true);
         const where = (commentDeleteMany.mock.calls[0]?.[0] as { where: Record<string, unknown> })

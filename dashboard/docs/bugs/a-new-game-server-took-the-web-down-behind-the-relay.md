@@ -26,7 +26,7 @@ tunnels' listen ports - and the relay end published every one of them.
 Docker cannot add a published port to a running container. So any change to the set
 of ports changed both ends' compose specs, compose recreated both link containers,
 and every hostname behind the relay dropped until the two ends had come back up and
-dialled each other again. Adding or removing a game server is exactly such a change:
+dialed each other again. Adding or removing a game server is exactly such a change:
 in the case that was traced, the link's containers were recreated about thirty
 seconds after the game server's own container was created.
 

@@ -2,7 +2,7 @@
  * The Microsoft Graph provider against an in-memory Graph.
  *
  * Graph's delta speaks in expanded occurrences; the store keeps one object per
- * series. These pin the regrouping (master + exceptions + cancelled
+ * series. These pin the regrouping (master + exceptions + canceled
  * occurrences), the delta-link lifecycle, `patternedRecurrence` <-> RRULE for
  * every pattern type Outlook has, and the etag discipline on writes.
  */
@@ -127,7 +127,7 @@ describe("createGraphProvider", () => {
         });
     });
 
-    it("lists calendars with colour and write access", async () => {
+    it("lists calendars with color and write access", async () => {
         const calendars = await provider.listCalendars();
         expect(calendars.map((c) => [c.remoteId, c.name, c.color, c.readOnly])).toEqual([
             ["cal-1", "Calendar", "#e3008c", false],
@@ -176,7 +176,7 @@ describe("createGraphProvider", () => {
         ]);
     });
 
-    it("groups a series master, its exception and a cancelled occurrence into one object", () => {
+    it("groups a series master, its exception and a canceled occurrence into one object", () => {
         const object = first.changed.find((o) => o.href === "m1")!;
         expect(object.etag).toBe('W/"m1-1",W/"ex1-1"');
         const item = eventsOf(object.ics);

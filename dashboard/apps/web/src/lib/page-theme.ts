@@ -1,7 +1,7 @@
 /**
  * Which way round the page is, for the code that cannot ask CSS.
  *
- * Almost nothing needs this: a colour comes from a token and follows the theme
+ * Almost nothing needs this: a color comes from a token and follows the theme
  * on its own. What cannot is anything that draws outside the stylesheet - a
  * canvas, an embedded editor with a palette of its own, a library that takes the
  * word "dark" as a parameter. Those have to be told, and this is what tells

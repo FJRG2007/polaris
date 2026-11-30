@@ -6,7 +6,7 @@
  * The reason a vault is worth having is that nothing in it has to be memorable,
  * so this is not a garnish - it is how most items get their password. It draws
  * from `crypto.getRandomValues` rather than `Math.random`, and it rejects the
- * modulo shortcut that would quietly favour the first characters of the
+ * modulo shortcut that would quietly favor the first characters of the
  * alphabet.
  *
  * Passphrases are here for the handful of passwords a person still has to type

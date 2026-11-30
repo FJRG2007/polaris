@@ -301,7 +301,7 @@ export async function createFolderAction(input: unknown): Promise<{ id?: string;
         return { error: await inputError(parsed.error.issues[0]?.message, "errors.enterName") };
     try {
         // A subfolder is authorized against the folder it goes into, so somebody
-        // invited to one client can organise inside it without holding the space.
+        // invited to one client can organize inside it without holding the space.
         if (parsed.data.parentId)
             await access.requireFolder(caller, parsed.data.parentId, "member");
         else await access.requireSpace(caller, parsed.data.spaceId, "member");

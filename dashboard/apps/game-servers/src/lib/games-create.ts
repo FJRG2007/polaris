@@ -1166,7 +1166,7 @@ function seededPlugins(edition: "java" | "bedrock"): Set<string> {
  * The protection a server actually gets, once its software is known.
  *
  * The manifest already says its protection seed is for servers that run plugins,
- * and an install assembled from manifest defaults honours that. This path is not
+ * and an install assembled from manifest defaults honors that. This path is not
  * assembled that way: it builds the environment itself and passes the mod list
  * explicitly, which downstream is indistinguishable from a value the operator
  * typed - and a typed value is kept, deliberately. So a modded server created

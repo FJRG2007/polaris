@@ -83,7 +83,7 @@ function gauge(
 
 /** Redis reports everything in one text blob of `field:value` lines. */
 async function redisStats(address: DataAddress): Promise<DatabaseStats> {
-    // Through `withDriver` like every other read, so a tunnelled connection is
+    // Through `withDriver` like every other read, so a tunneled connection is
     // reached through its tunnel rather than at an address only the far side
     // can see.
     return withDriver(address, async (opened) => {

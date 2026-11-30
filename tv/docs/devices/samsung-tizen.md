@@ -285,7 +285,7 @@ Across the four sets on this page, the Q67BA adds two data points:
   2018 and 2024 units. The service remains unidentified, and four observations are too few to read
   a generational rule from.
 - **`firmwareVersion: Unknown`** is now confirmed across four TV years and three regions, which
-  looks like a Samsung API behaviour rather than a per-model defect.
+  looks like a Samsung API behavior rather than a per-model defect.
 
 What carries over unchanged: no ADB, no shell on retail firmware, and with `developerMode: 0` no
 `sdb`, so the developer-mode path (signed custom app, debug install, Web Inspector) was neither

@@ -74,7 +74,7 @@ describe("a proof just given", () => {
 
     it("is not a proof on another device", async () => {
         // The whole value of the gate is that it is not the open session, and a
-        // grant that travelled between sessions would be exactly that.
+        // grant that traveled between sessions would be exactly that.
         await grants.grantStepUp("ada", "s1", "connected-sign-in");
         expect(await grants.stepUpGranted("ada", "s2", "connected-sign-in")).toBe(false);
     });

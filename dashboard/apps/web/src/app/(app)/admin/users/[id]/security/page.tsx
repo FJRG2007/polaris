@@ -2,7 +2,7 @@
  * Getting somebody back into their account and where they may sign in from:
  * the password recovery actions, the sign-in address, and the sign-in limits.
  *
- * The limits editor is the only part that needs the group catalogue, so it is
+ * The limits editor is the only part that needs the group catalog, so it is
  * read here and nowhere else.
  */
 

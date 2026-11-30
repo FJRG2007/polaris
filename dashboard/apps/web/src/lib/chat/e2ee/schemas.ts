@@ -93,7 +93,7 @@ export const keysBody = z.discriminatedUnion("op", [
     // that account only. Replacing it is what retires the previous code.
     z.object({ op: z.literal("put-recovery-code"), akVersion, envelope: lockEnvelope }),
     z.object({ op: z.literal("recovery-code-envelope") }),
-    // Retired: organisation (quorum) recovery. Still parsed so an older tab
+    // Retired: organization (quorum) recovery. Still parsed so an older tab
     // gets a plain "retired" answer instead of "invalid"; never served.
     z.object({ op: z.literal("recovery-state") }),
     z.object({
@@ -113,7 +113,7 @@ export const keysBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("recovery-approve"), requestId: z.string().uuid(), envelope: recoveryEnvelope }),
     z.object({ op: z.literal("recovery-decline"), requestId: z.string().uuid() }),
     z.object({ op: z.literal("recovery-complete"), requestId: z.string().uuid() }),
-    // The organisation recovery key of each scope this account is a custodian
+    // The organization recovery key of each scope this account is a custodian
     // of, and storing a scope's first one (its seed split like an account key).
     z.object({ op: z.literal("recovery-key-state") }),
     z.object({
@@ -205,7 +205,7 @@ export const mlsBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("account-keys"), channelId, userIds: z.array(z.string().uuid()).min(1).max(100) }),
     // Every member's public account key, a page at a time: the committer seals each epoch's history key to all of them.
     z.object({ op: z.literal("member-account-keys"), channelId, after: z.string().uuid().optional() }),
-    // The signed organisation recovery keys of the scopes the conversation's members belong to: the committer
+    // The signed organization recovery keys of the scopes the conversation's members belong to: the committer
     // seals each epoch's history key to them too (`ork:<id>`), after checking each statement and its signer.
     z.object({ op: z.literal("recovery-keys"), channelId }),
     // Members whose account key has no envelope of a key the server sealed and forgot (the migrated history's, a

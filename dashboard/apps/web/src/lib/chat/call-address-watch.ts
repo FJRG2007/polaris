@@ -9,7 +9,7 @@
  * address changes is the day every call from outside stops, and nothing anywhere
  * says so:
  *
- * - the call connects, because signalling goes through the edge on 443 with
+ * - the call connects, because signaling goes through the edge on 443 with
  *   everything else and that follows the domain;
  * - both people appear, both rings light up;
  * - and the sound is sent to an address that belongs to somebody else now, so it

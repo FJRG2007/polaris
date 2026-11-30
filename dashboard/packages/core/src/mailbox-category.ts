@@ -43,7 +43,7 @@
  * Which set of rules decided a message's category.
  *
  * Stored beside the answer, and the reason is the whole difference between a
- * categoriser that improves and one that only improves for mail that has not
+ * categorizer that improves and one that only improves for mail that has not
  * arrived yet. A category is decided once, as a message lands, and written to
  * the row - so every rule added afterwards was invisible on every message
  * already in the mailbox, for ever. A Stripe notice that a trial was ending sat
@@ -88,7 +88,7 @@ export const MAIL_CATEGORY_NOTES: Readonly<Record<MailCategory, string>> = {
         "Codes, sign-in links, password notices - and anything else about the safety of an account you have. The codes stop working long before they stop taking up room; the alerts are the ones worth reading first."
 };
 
-/** What the categoriser reads. Everything is already on the row: no message body
+/** What the categorizer reads. Everything is already on the row: no message body
  *  is fetched to decide this. */
 export interface CategorisableMessage {
     readonly subject: string;
@@ -566,7 +566,7 @@ const BILLING_WORDS: readonly string[] = [
  * question, so it stayed behind.
  *
  * These are matched against the subject and the snippet, which is everything the
- * categoriser gets - it never opens the body. That is why "invoice" and "total"
+ * categorizer gets - it never opens the body. That is why "invoice" and "total"
  * are not enough on their own and this list exists: a Steam receipt says
  * `Invoice`, `VAT` and `Total` in its body and, in the line anybody sees, only
  * "Thank you for your recent transaction". Written against what a receipt says
@@ -652,7 +652,7 @@ const PAYMENT_SETTLED: readonly RegExp[] = [
 ];
 
 /**
- * Credit being arranged: a loan, a mortgage, a purchase paid in instalments.
+ * Credit being arranged: a loan, a mortgage, a purchase paid in installments.
  *
  * This is money about to move in the plainest sense - an approved application
  * is a schedule of payments that starts next month - and none of it says so in
@@ -706,7 +706,7 @@ const FINANCING: readonly RegExp[] = [
  *
  * The strong patterns above answer "was credit applied for, approved or
  * refused". They say nothing about the mail that comes AFTER that - the survey
- * about the purchase it paid for, the note about the instalment plan, the
+ * about the purchase it paid for, the note about the installment plan, the
  * lender writing about the arrangement itself:
  *
  *     Financiación Ejemplobank en BAZAR. Tu opinión es muy importante para nosotros
@@ -786,13 +786,13 @@ const FINANCING_NOUNS: readonly RegExp[] = [
  * otherwise slip past `PROMOTION_WORDS` and be read as somebody's own credit.
  *
  * Deliberately not added to the promotion words themselves: "sin intereses" is
- * also how a real instalment receipt describes what was charged, and a receipt
+ * also how a real installment receipt describes what was charged, and a receipt
  * that landed in Promotions would be the worse mistake of the two.
  *
  * Six languages, the same six the nouns above are written in, and that pairing
  * is the point: a guard that stops at Spanish and English leaves "paiement en 3
  * fois sans frais" and "Ratenzahlung ab 0 Euro - jetzt entdecken" with no offer
- * word to be recognised by, and an advert nothing recognises is read as
+ * word to be recognized by, and an advert nothing recognizes is read as
  * somebody's own credit. The nouns and the guard travel together or the guard
  * is not one.
  */
@@ -1032,7 +1032,7 @@ export function categoriseMail(message: CategorisableMessage): MailCategory {
     if (transactional) return "updates";
     if (purchased) return "billing";
 
-    // Not bulk, nothing recognised - somebody wrote this.
+    // Not bulk, nothing recognized - somebody wrote this.
     return "primary";
 }
 

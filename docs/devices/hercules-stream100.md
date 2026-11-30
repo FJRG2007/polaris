@@ -65,7 +65,7 @@ Checksum: 16 bits, starting at zero, over every byte except offsets 4 and 5;
 per byte `crc ^= byte`, then eight times `crc = crc & 1 ? (crc >> 1) ^ 0x8005 : crc >> 1`.
 It matches every message recorded from the official software (192 in one
 recording of its start-up, and the keep-alive, configuration and
-acknowledgement published by New-Hera-lunx); the firmware drops a message
+acknowledgment published by New-Hera-lunx); the firmware drops a message
 whose checksum is wrong before reading it.
 
 | Command | Bytes | Meaning |
@@ -103,13 +103,13 @@ is dropped after a few seconds: the Hercules logo, then a dark screen.
 
 Polaris draws its own page (`screen::render`): one column under each knob
 with what it follows, its volume as a number and a bar (red when muted, a
-dash when nothing it follows is playing). The page is drawn in full colour
+dash when nothing it follows is playing). The page is drawn in full color
 at the panel's own 480 x 272 and put into the palette only once finished:
 letters come from the outlines of Roboto Medium (`crates/polaris-stream100/assets`,
 SIL OFL 1.1) with smooth edges, not a 5x7 bitmap blown up into blocks. The
-palette is a function of the look alone (`theme`): the page's seven colours,
-fourteen shades of each text colour over the background, and with a picture
-that picture's own colours (median cut). A redraw never resends it; a new look
+palette is a function of the look alone (`theme`): the page's seven colors,
+fourteen shades of each text color over the background, and with a picture
+that picture's own colors (median cut). A redraw never resends it; a new look
 sends it on the first tile and draws the page whole, since a new palette
 recolours every pixel already on the panel.
 
@@ -164,7 +164,7 @@ byte-matched against captures). Facts only; no code was copied.
 - **The firmware's own panel layers** (icons, labels, meters) are composited
   over the background. Polaris never sends them, so nothing should be drawn
   over its page; this has not been seen on a device yet.
-- **The `0x38` colours and action-zone style** for a custom background.
+- **The `0x38` colors and action-zone style** for a custom background.
   Polaris sends zeros, as New-Hera-lunx does for its background preview.
 
 ### Other sources checked (2026-11-26)
@@ -330,7 +330,7 @@ first run.
 | Session on Linux and macOS | `session::Session`, the same driver the WinUSB route runs (start-up reads, keep-alive, reports), over libusb (`native::libusb`, libusb 1.0 built from its vendored source into the module: nothing to install). Each system supplies only a `session::Link`. Built by CI; never run on a real unit on either system |
 | Linux access | the `uaccess` udev rule `/etc/udev/rules.d/70-polaris-stream100.rules` (sorted before `73-seat-late.rules`, where udev turns the tag into the seat user's ACL), declared in the manifest's `requires` for linux-x64 and linux-arm64 like the Windows driver: listed in the install consent, written with one polkit prompt (`pkexec`) right after the install, put back by itself when it goes missing, and offered on the plugin's page when it was never consented to or the prompt was declined (`clients/desktop/src/main/plugins/hercules-udev.ts`). Without it the plugin says the system does not let Polaris open the controller |
 | macOS access | nothing to set up for the controller: no driver claims the vendor interfaces. Per-app volume needs "record system audio" allowed once (`requires`: `audioCapture`) |
-| Display transport | written (`screen::Painter`, `display`): sync packet, keep-alive, 20 ms heartbeat, acknowledgement, screen setup and the 32 interlaced tiles, tested against recorded messages (`tests/screen.rs`). Sent by `session::Session` over every link: WinUSB on Windows, libusb on Linux and macOS (multi-packet isochronous transfers, up to 10 packets). Not yet seen on a device |
+| Display transport | written (`screen::Painter`, `display`): sync packet, keep-alive, 20 ms heartbeat, acknowledgment, screen setup and the 32 interlaced tiles, tested against recorded messages (`tests/screen.rs`). Sent by `session::Session` over every link: WinUSB on Windows, libusb on Linux and macOS (multi-packet isochronous transfers, up to 10 packets). Not yet seen on a device |
 | Per-app audio backends | Windows Core Audio and PulseAudio/PipeWire (PipeWire through `pipewire-pulse`) done. macOS 14.2+: Core Audio process taps (`native::macos`), the approach of Apple's "Capturing system audio with Core Audio taps" and insidegui/AudioCap: an app moved off 100% gets a private `CATapDescription` tap with `CATapMutedWhenTapped` and a private aggregate device on the default output whose IO proc plays it back at the knob's gain (cubic, like PulseAudio); back at 100% the tap is removed. Apps are Core Audio process objects named by their outermost `.app` bundle, so the Windows/Linux categories apply. Needs the person to allow recording system audio: the desktop app declares `NSAudioCaptureUsageDescription` and asks (manifest `requires` key `audioCapture`, `clients/desktop/src/main/plugins/mac-audio-capture.ts`; a no is offered again on the page and opens System Settings). Without it nothing is tapped and the header says so (`perAppNotAllowed`). Before 14.2 the tap API is absent (looked up at run time), the whole output keeps working and the header says per-app volume needs macOS 14.2 (`perAppNeedsMacos`). Built by CI for both macOS targets; never run on a Mac |
 | Desktop binding (`crates/polaris-stream100-node`) | `Controller` (reports in, volume out, actions back) and `Reader` (reads on a worker thread, `await reader.next(500)`) |
 | Device plugin (`clients/device-plugins/hercules-stream100`) | manifest generated from the crate (`cargo run -p polaris-stream100 --example manifest`, a test keeps them equal), entry `any/main.cjs`, native module built per platform by `.github/workflows/device-plugins.yml` (Windows, Linux and macOS, x64 and arm64; Windows arm64 and macOS x64 cross-compiled). Settings live only on the plugin's page, never in the app's own settings |

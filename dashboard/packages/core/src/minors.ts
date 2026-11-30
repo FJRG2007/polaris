@@ -281,7 +281,7 @@ const BUILDER: StageLevels = [O, O, O, G, G];
 
 /**
  * The defaults per stage. Typed over every non-floor key, so a permission added
- * to the catalogue does not compile until somebody decides what a child gets.
+ * to the catalog does not compile until somebody decides what a child gets.
  */
 export const STAGE_PRESETS: Readonly<Record<PresetCapability, StageLevels>> = {
     "drive.read": EVERYDAY,
@@ -435,7 +435,7 @@ export function minorCeiling(input: {
     return { stage: input.stage, allowed, contactsOnly, ignored };
 }
 
-/** The permissions the ceiling denies, in catalogue order: what the server adds
+/** The permissions the ceiling denies, in catalog order: what the server adds
  *  as deny statements over whatever the account's roles grant. */
 export function deniedPermissions(ceiling: MinorCeiling): Permission[] {
     // Every known permission, an app's own included: one the ceiling does not

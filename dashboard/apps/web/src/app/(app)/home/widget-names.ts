@@ -1,9 +1,9 @@
 /**
  * The Overview's cards and widths, named in the reader's language.
  *
- * The catalogue in `lib/overview/catalog.ts` is data the server reads too, and
+ * The catalog in `lib/overview/catalog.ts` is data the server reads too, and
  * keeps its English; the words are chosen where they are drawn, keyed by the
- * card's id. A card this catalog does not know yet keeps the catalogue's name.
+ * card's id. A card this catalog does not know yet keeps the catalog's name.
  */
 
 import type { OverviewWidgetSize } from "@polaris/core";

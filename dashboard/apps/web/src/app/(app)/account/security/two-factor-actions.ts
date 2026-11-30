@@ -133,7 +133,7 @@ const regenerateBackupCodesSchema = z.object({
 /**
  * Mint a fresh set of backup codes and hand them back once.
  *
- * The only path by which a user gets codes after enrolment, and the only way to
+ * The only path by which a user gets codes after enrollment, and the only way to
  * replace a set that has been spent, printed and lost, or read over somebody's
  * shoulder. It invalidates whatever is left of the old set, which is the point:
  * the answer to "my printout is compromised" has to be one action, not turning

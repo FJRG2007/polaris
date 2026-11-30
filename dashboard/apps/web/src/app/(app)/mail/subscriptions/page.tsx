@@ -2,7 +2,7 @@
  * Everything sending you mail you could stop.
  *
  * The screen exists because the way out of a mailing list is at the bottom of
- * one message, in six-point grey, and there is no way to see them all at once -
+ * one message, in six-point gray, and there is no way to see them all at once -
  * so people unsubscribe from the newsletter in front of them and never from the
  * forty they stopped reading two years ago.
  *

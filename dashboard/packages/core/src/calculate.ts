@@ -474,7 +474,7 @@ class Evaluator {
                 left = { ...left, value: op === "+" ? left.value + amount : left.value - amount, percent: false };
                 continue;
             }
-            // "1 m + 20 cm" is in metres; "5 km + 3" is 8 km.
+            // "1 m + 20 cm" is in meters; "5 km + 3" is 8 km.
             const measure = left.measure ?? right.measure;
             const a = measure ? this.convert(left, measure) : left;
             const b = measure ? this.convert(right, measure) : right;
@@ -616,7 +616,7 @@ class Evaluator {
             if (token.kind !== "name") break;
             words.push(token.value);
         }
-        // "3 sq ft", "2 square metres": an area from a length.
+        // "3 sq ft", "2 square meters": an area from a length.
         if (words[0] === "sq" || words[0] === "square" || words[0] === "cubic") {
             const length = units.unitAt(words, 1);
             if (length?.unit.family === "length") {

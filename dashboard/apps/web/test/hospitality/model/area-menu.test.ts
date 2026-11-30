@@ -9,12 +9,12 @@ const beer = { id: "beer", price: 250, available: true, areaId: null };
 const cocktail = { id: "mojito", price: 900, available: true, areaId: "rooftop" };
 
 describe("areaItem", () => {
-    it("is the plain catalogue for a venue with no areas", () => {
+    it("is the plain catalog for a venue with no areas", () => {
         expect(areaItem(beer, null)).toEqual({ listed: true, price: 250, available: true });
         expect(areaItem(cocktail, null).listed).toBe(false);
     });
 
-    it("layers prices: catalogue, then venue, then area", () => {
+    it("layers prices: catalog, then venue, then area", () => {
         const shared = { id: "terrace", menuMode: "shared" };
         expect(areaItem(beer, shared, { price: 280, available: true }).price).toBe(280);
         expect(areaItem(beer, shared, { price: 280, available: true }, { price: 320, available: null, listed: true }).price).toBe(320);

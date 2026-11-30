@@ -108,7 +108,7 @@ is a Bluetooth LE HID device; its microphone appears to Android as `AUDIO_DEVICE
   leanback entry, so `live_tv_package` is empty.
 - **Settings** opens the Android TV settings side panel (network, picture, sound, remotes).
 - Sber's own apps have no leanback entry. The app library that `config.json` turns on is where to add the old
-  Sber home ("Салют ТВ") or the app catalogue if you keep them enabled.
+  Sber home ("Салют ТВ") or the app catalog if you keep them enabled.
 - Home stays with the launcher across restarts. The remote's Home key goes to it too.
 
 ## Undo everything
@@ -119,7 +119,7 @@ TV_HOST=<tv-ip> tools/tv.py 'settings delete global sys_storage_threshold_percen
 TV_HOST=<tv-ip> tools/tv.py 'settings delete secure screensaver_components'
 ```
 
-Removed system-app updates come back through the Sber app catalogue. The launcher stays installed but is no
+Removed system-app updates come back through the Sber app catalog. The launcher stays installed but is no
 longer Home.
 
 ## What stays
@@ -128,4 +128,4 @@ The platform service and the assistant (above), `ru.sberdevices.tvinputs` (HDMI 
 `ru.sberdevices.app.starkeyboard` (the only keyboard), `ru.sberdevices.webview` (the WebView provider), both
 system UIs, `SberDevicesServiceSystem`, the location provider, the setup app, Sber's settings, the overlays and
 resources, every `com.droidlogic.*` package (tuner, HDMI, picture) and every `com.cvte.*` package (TV API, media
-centre, factory apps).
+center, factory apps).

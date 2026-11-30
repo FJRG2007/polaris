@@ -2,8 +2,8 @@
 
 /**
  * A light's more-info controls, after Home Assistant's light dialog and the
- * Google Home / Apple Home tiles: a tall brightness bar you drag, a colour
- * temperature bar painted warm to cold in kelvin, and a colour wheel - each
+ * Google Home / Apple Home tiles: a tall brightness bar you drag, a color
+ * temperature bar painted warm to cold in kelvin, and a color wheel - each
  * drawn only when the light reports it. Every one shows where it is dragged at
  * once and sends the value it is let go on; the row's optimistic update and
  * rollback are `useDeviceAct`'s, which is what `onAct` reaches.
@@ -17,7 +17,7 @@ import { ColorWheel } from "./color-wheel";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
 
 /**
- * The colour of white light at a temperature, as sRGB 0-255: Tanner Helland's
+ * The color of white light at a temperature, as sRGB 0-255: Tanner Helland's
  * fit to the blackbody curve, which Home Assistant's `temperature2rgb` uses too.
  */
 export function kelvinToRgb(kelvin: number): [number, number, number] {
@@ -30,7 +30,7 @@ export function kelvinToRgb(kelvin: number): [number, number, number] {
     return [clamp(red), clamp(green), clamp(blue)];
 }
 
-/** The colour temperature track, warm at the left (its minimum) to cold. */
+/** The color temperature track, warm at the left (its minimum) to cold. */
 export function kelvinTrack(min: number, max: number, stops = 6): string {
     const colors = Array.from({ length: stops }, (_, index) => {
         const [r, g, b] = kelvinToRgb(min + ((max - min) * index) / (stops - 1));
@@ -39,7 +39,7 @@ export function kelvinTrack(min: number, max: number, stops = 6): string {
     return `linear-gradient(to right, ${colors.join(", ")})`;
 }
 
-/** Brightness, colour temperature and a colour wheel, each drawn only when the light has it. */
+/** Brightness, color temperature and a color wheel, each drawn only when the light has it. */
 export function LightControls({
     device,
     canControl,

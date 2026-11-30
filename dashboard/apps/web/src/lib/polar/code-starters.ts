@@ -48,7 +48,7 @@ function cut(text: string, most: number): string {
 /**
  * The first prompt: what the person typed, then the skill they picked as
  * instructions to follow, then the issue as somebody's report - fenced and
- * labelled, so a body claiming to be an instruction reads as what it is. What
+ * labeled, so a body claiming to be an instruction reads as what it is. What
  * the person typed is kept whole; the skill and then the issue's text are cut
  * to fit the session's bound.
  */

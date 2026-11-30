@@ -3,7 +3,7 @@
  * Polaris native, or one of the coding CLIs), the composer's override for one
  * session, and what the pick can actually run on.
  *
- * Automatic keeps today's behaviour - `resolveCodeEngine()` in
+ * Automatic keeps today's behavior - `resolveCodeEngine()` in
  * code-sources.ts - until `NATIVE_SESSIONS_ENABLED` is turned on, after which
  * it sends API keys and Polar's own providers to the native engine and keeps
  * subscriptions and machine sign-ins on their vendor's CLI.
@@ -25,17 +25,17 @@ export const NATIVE_SESSIONS_ENABLED = false;
 
 /**
  * Whether the native engine can be started on a placement yet: its bundle,
- * catalogue row and launch are wired. While false, "Polaris native" is listed
+ * catalog row and launch are wired. While false, "Polaris native" is listed
  * but disabled with that reason.
  */
 export const NATIVE_RUNTIME_READY = false;
 
-/** The native engine's id, beside the catalogue's CLI ids. */
+/** The native engine's id, beside the catalog's CLI ids. */
 export const NATIVE_ENGINE = "polaris-native";
 /** The stored value for Automatic is null; this is how the client names it. */
 export const AUTO_ENGINE = "auto";
 
-/** A stored or sent choice: Automatic, native, or a catalogue CLI id. */
+/** A stored or sent choice: Automatic, native, or a catalog CLI id. */
 export const sessionEngineSchema = z
     .string()
     .trim()
@@ -68,7 +68,7 @@ function cliEngines(source: SourceFacts): string[] {
 
 /**
  * Every engine the menu lists for a pick, each enabled or with the reason it
- * is not. `known` is every CLI id the catalogue knows; `installed` the ones
+ * is not. `known` is every CLI id the catalog knows; `installed` the ones
  * present on the placement, or null when that is not known (a fresh container
  * installs its CLI, so nothing is disabled for it).
  */

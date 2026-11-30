@@ -109,7 +109,7 @@ describe("the split at the top", () => {
         const { container } = render(<ConsumptionSplit consumption={CONSUMPTION} />);
         const bar = container.querySelector('[role="presentation"]');
         // Polaris, apps and everything else - not the empty services group, which
-        // would be a sliver of colour standing for nothing.
+        // would be a sliver of color standing for nothing.
         expect(bar?.children).toHaveLength(3);
         expect(
             [...(bar?.children ?? [])].map((segment) => segment.getAttribute("title"))

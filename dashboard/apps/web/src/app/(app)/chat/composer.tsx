@@ -9,7 +9,7 @@
  * breaks the line - the shape people already have in their fingers.
  *
  * Editing reuses this rather than growing a second editor inside the message
- * row. One composer means one set of keys, one set of mention behaviour and one
+ * row. One composer means one set of keys, one set of mention behavior and one
  * place a bug can be; an inline editor means two of each.
  *
  * Typing is announced on an interval rather than per keystroke. The indicator is
@@ -95,6 +95,8 @@ import { measureMedia } from "./media-measure";
 import { rememberLanded } from "./local-media";
 import { outgoingFileId, outgoingRowId } from "./outgoing-message";
 import { SavedDraftsBar, useSavedDrafts } from "./saved-drafts";
+import { useSpaceModeration } from "@/lib/chat/space-moderation-client";
+import { checkMessage, type Verdict } from "@/lib/chat/space-moderation-rules";
 import {
     OutgoingList,
     outgoingById,
@@ -418,6 +420,12 @@ export function Composer({
     /** Where the phone app said each picked file came from. */
     const pickedFrom = useRef(new WeakMap<File, "camera" | "gallery">());
     const [refused, setRefused] = useState("");
+    // The space's moderation rules (docs/chat-e2ee-moderation.md), checked here
+    // before anything leaves, since the server cannot read a sealed message. A
+    // rule that warns or reports holds the message until the writer chooses.
+    const moderation = useSpaceModeration();
+    const [moderationHold, setModerationHold] = useState<{ text: string; verdict: Verdict } | null>(null);
+    const moderationAccepted = useRef<string | null>(null);
     /** What the editor draws and offers for `:`, kept to one object per list so
      *  the editor is not told the list changed on every keystroke. */
     const customEntries = emoji?.custom?.entries ?? NO_CUSTOM_EMOJI;
@@ -735,7 +743,7 @@ export function Composer({
      *
      * Not staged like a picked file: somebody who has just said the thing has
      * already decided to send it, and a recording sitting in a tray waiting for
-     * a second press is the shape everybody gets wrong. Cancelling is the other
+     * a second press is the shape everybody gets wrong. Canceling is the other
      * button, and it is next to it while the recording runs.
      */
     /** The recording being made goes to be heard once. */
@@ -940,6 +948,21 @@ export function Composer({
             setRefused(appsOff);
             return;
         }
+        const verdict = checkMessage(moderation, {
+            text,
+            fileNames: [...files.map((file) => file.name), ...kept.map((pick) => pick.name)]
+        });
+        if (verdict?.action === "block") {
+            setModerationHold(null);
+            setRefused(t("spaceModeration.blocked", { rule: verdict.rule.name }));
+            return;
+        }
+        if (verdict && verdict.action !== "blur" && moderationAccepted.current !== text) {
+            setModerationHold({ text, verdict });
+            return;
+        }
+        moderationAccepted.current = null;
+        setModerationHold(null);
         let translation: core.ChatSentTranslation | undefined;
         let words = text;
         // Seen once goes as written: a translation shown first would be a second
@@ -1065,6 +1088,13 @@ export function Composer({
         // not one to keep a copy of: said, rather than sent without it.
         if (once.size > 0) {
             setScheduleError(t("viewOnce.notScheduled"));
+            return;
+        }
+        // Scheduled is sent later by the server on this writer's behalf, so a rule
+        // that would stop it now stops it here; one that only warns is not asked.
+        const verdict = checkMessage(moderation, { text, fileNames: files.map((file) => file.name) });
+        if (verdict?.action === "block") {
+            setScheduleError(t("spaceModeration.blocked", { rule: verdict.rule.name }));
             return;
         }
         setScheduleBusy(true);
@@ -1461,6 +1491,29 @@ export function Composer({
                 </p>
             )}
 
+            {moderationHold && moderationHold.text === (isBlankMarkdown(body) ? "" : body.trim()) ? (
+                <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="min-w-0 flex-1 text-warning">
+                        {t(moderationHold.verdict.action === "report" ? "spaceModeration.reportWarn" : "spaceModeration.warn", {
+                            rule: moderationHold.verdict.rule.name
+                        })}
+                    </span>
+                    <Button size="sm" variant="ghost" onClick={() => setModerationHold(null)}>
+                        {t("spaceModeration.keepEditing")}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                            moderationAccepted.current = moderationHold.text;
+                            void submit(body);
+                        }}
+                    >
+                        {t("spaceModeration.sendAnyway")}
+                    </Button>
+                </div>
+            ) : null}
+
             {/* Shown only while it is a translation of what is in the box: a
                 word changed after Send was pressed is a different message. */}
             {outgoingTo &&
@@ -1742,7 +1795,7 @@ export function Composer({
                         onSubmit={(next) => void submit(next)}
                         emoji={editorEmoji}
                     />
-                    {/* What is still being guessed at, greyed until it is final
+                    {/* What is still being guessed at, grayed until it is final
                         and goes into the text at the caret. */}
                     {dictation.interim && (
                         <p
@@ -2251,7 +2304,7 @@ function StagedFile({
                 // Shown as it will arrive. A cover that is only a checkbox is one
                 // people press and then wonder about. The blur is clipped by the
                 // frame around it, the same way the conversation clips it: left
-                // unclipped it throws the picture's colour past its own edges as
+                // unclipped it throws the picture's color past its own edges as
                 // a halo, which reads as a broken thumbnail rather than a covered
                 // one.
                 <tile.AttachmentThumbnail

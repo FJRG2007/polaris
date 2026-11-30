@@ -12,7 +12,7 @@ const id = z.string().uuid();
 export const RESERVATION_KINDS = ["booking", "waitlist"] as const;
 export type ReservationKind = (typeof RESERVATION_KINDS)[number];
 
-/** booked/waiting: still to come. seated: sat down. cancelled / noshow: will not. */
+/** booked/waiting: still to come. seated: sat down. canceled / noshow: will not. */
 export const RESERVATION_STATUSES = ["booked", "waiting", "seated", "cancelled", "noshow"] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 
@@ -156,7 +156,7 @@ export function isLate(booking: Pick<ReservationView, "status" | "at">, now: num
     return booking.status === "booked" && booking.at !== null && Date.parse(booking.at) + 15 * 60_000 < now;
 }
 
-/** The stand's list: bookings by time, then the waitlist by who came first. Seated, cancelled and no-shows go last. */
+/** The stand's list: bookings by time, then the waitlist by who came first. Seated, canceled and no-shows go last. */
 export function standOrder(list: readonly ReservationView[]): ReservationView[] {
     const open = (r: ReservationView) => isOpenReservation(r.status);
     const when = (r: ReservationView) => Date.parse(r.kind === "booking" && r.at ? r.at : r.createdAt);

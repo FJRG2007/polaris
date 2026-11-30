@@ -31,7 +31,7 @@ function idNeeding(ink: string): string {
     throw new Error(`no id needs ${ink}`);
 }
 
-/** The colour a browser reports for an ink, as jsdom normalizes it. */
+/** The color a browser reports for an ink, as jsdom normalizes it. */
 const computed = (ink: string) => (ink === INK_LIGHT ? "rgb(255, 255, 255)" : "rgb(0, 0, 0)");
 
 describe("a person's face", () => {
@@ -65,7 +65,7 @@ describe("a conversation's face", () => {
         expect(inks).toEqual(new Set(["rgb(0, 0, 0)", "rgb(255, 255, 255)"]));
     });
 
-    it("reads on a space's own colour too", () => {
+    it("reads on a space's own color too", () => {
         render(<ChatAvatar kind="space" id="s1" name="Lemon" color="#fde047" square />);
         expect(screen.getByTitle("Lemon").style.color).toBe(computed(INITIALS_INK_DARK));
         cleanup();

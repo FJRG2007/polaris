@@ -54,7 +54,7 @@ vi.mock("@polaris/db", () => ({
             // The fake ignores `orderBy` and `select`: each list is already in
             // priority order, and returning more fields than were asked for is
             // indistinguishable from returning exactly them. The owner it does
-            // honour, because which list a read is against is the question half
+            // honor, because which list a read is against is the question half
             // of these ask, and so is the expiry filter.
             findMany: vi.fn(
                 async ({

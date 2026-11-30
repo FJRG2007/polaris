@@ -80,7 +80,7 @@ describe("the Add sender provider list", () => {
         }
     });
 
-    it("keeps the vendors' own colours on the marks that have one", async () => {
+    it("keeps the vendors' own colors on the marks that have one", async () => {
         const user = userEvent.setup();
         renderDialog();
         await openPicker(user);

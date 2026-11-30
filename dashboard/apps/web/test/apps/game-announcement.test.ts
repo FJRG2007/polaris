@@ -1,5 +1,5 @@
 /**
- * An announcement, written with colour codes, and the commands that draw it.
+ * An announcement, written with color codes, and the commands that draw it.
  *
  * The preview and the send both read these, so an assertion here is a promise
  * about what the players see.
@@ -25,7 +25,7 @@ import { english, thrown } from "../setup/game-english";
 const draft = (over: Partial<Announcement>): Announcement => ({ ...BLANK_ANNOUNCEMENT, ...over });
 
 describe("the text as Java draws it", () => {
-    it("names the sixteen colours and styles each run on its own", () => {
+    it("names the sixteen colors and styles each run on its own", () => {
         expect(JSON.parse(javaComponent("&6&lDymo&r: &bRestarting", false))).toEqual([
             { text: "" },
             { text: "Dymo", color: "gold", bold: true },
@@ -34,7 +34,7 @@ describe("the text as Java draws it", () => {
         ]);
     });
 
-    it("sends any other colour as hex", () => {
+    it("sends any other color as hex", () => {
         expect(JSON.parse(javaComponent("&x&8&b&5&c&f&6Polaris", false))).toEqual([
             { text: "" },
             { text: "Polaris", color: "#8b5cf6" }
@@ -53,7 +53,7 @@ describe("the text as Java draws it", () => {
 });
 
 describe("the text as Bedrock draws it", () => {
-    it("writes section-sign codes, bringing a custom colour to the nearest of the sixteen", () => {
+    it("writes section-sign codes, bringing a custom color to the nearest of the sixteen", () => {
         const body = JSON.parse(bedrockComponent("&x&f&f&a&a&0&1&lHi", false)) as {
             rawtext: { text: string }[];
         };
@@ -232,7 +232,7 @@ describe("a part with a lot of formatting", () => {
     const warning =
         "&8[&cServer&8] &fGrumm&7, we have detected possible &cX-Ray &7use.\n&7This is your &efirst warning&7. If it happens again, you will receive a &ctemporary ban&7. &8(&7Read the &brules &7with &b/rules&8)";
 
-    it("sends a warning with ten colour changes, which the old 512 limit refused", () => {
+    it("sends a warning with ten color changes, which the old 512 limit refused", () => {
         const problems = announcementProblems(
             { ...BLANK_ANNOUNCEMENT, target: "Grumm", chat: warning, tagged: false },
             "java"

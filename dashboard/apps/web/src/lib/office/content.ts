@@ -72,7 +72,7 @@ export function documentState(doc: Y.Doc): Uint8Array {
 }
 
 /** How much of a document the list and the search hold. Long enough to
- *  recognise it by, short enough that a hundred rows are not a page of prose. */
+ *  recognize it by, short enough that a hundred rows are not a page of prose. */
 export const MAX_EXCERPT = 600;
 
 /**

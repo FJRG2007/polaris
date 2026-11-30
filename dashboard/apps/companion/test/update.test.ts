@@ -78,7 +78,7 @@ describe("how it is shown", () => {
 });
 
 describe("the connection", () => {
-    it("keeps the newest releases its Polaris answered with the catalogue", async () => {
+    it("keeps the newest releases its Polaris answered with the catalog", async () => {
         const fetcher = vi.fn(async () => json({ actions: [], latest: LATEST }));
         const host: Host = {
             phase: () => undefined,

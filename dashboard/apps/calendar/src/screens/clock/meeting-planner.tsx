@@ -3,8 +3,8 @@
 /**
  * The meeting planner: the 24 hours of a chosen day in the reader's zone, and
  * what each of them is in every saved city - green while people there are at
- * work, amber while they are awake but off, grey at night and at the weekend
- * (timeanddate's colours, with the reader's own working hours for their own
+ * work, amber while they are awake but off, gray at night and at the weekend
+ * (timeanddate's colors, with the reader's own working hours for their own
  * city). Picking an hour lines it up across the cities and offers to make an
  * event at that time.
  *

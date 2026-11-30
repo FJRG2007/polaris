@@ -4,8 +4,8 @@
  *
  * The rows already moved under an overlay. What still waited was everything
  * around them: the selection stayed ticked and the toolbar stayed "3 picked"
- * with every button greyed out until the mail server answered, which read as
- * the action not having happened. Snoozing and labelling did not move the rows
+ * with every button grayed out until the mail server answered, which read as
+ * the action not having happened. Snoozing and labeling did not move the rows
  * at all, the reading pane's star and unread waited for the server, and a
  * request that threw put the rows back without a word.
  *
@@ -111,7 +111,7 @@ describe("the list screen", () => {
         );
     });
 
-    it("says how many are picked through the catalogue", async () => {
+    it("says how many are picked through the catalog", async () => {
         expect(await source("mail-view.tsx")).not.toMatch(/\{selected\.length\} picked/);
     });
 });

@@ -256,7 +256,7 @@ describe("decodeClaudeLine", () => {
 });
 
 describe("tool inputs and decoders", () => {
-    it("summarise a tool by what a person would recognise", () => {
+    it("summarize a tool by what a person would recognize", () => {
         expect(toolInputSummary({ file_path: "/session/repo/src/auth.ts", old_string: "a" })).toBe(
             "/session/repo/src/auth.ts"
         );

@@ -462,7 +462,7 @@ describe("removing a node", () => {
 });
 
 describe("whether a complaint is about a node", () => {
-    it("counts a field of the node and the node itself, not a neighbour", () => {
+    it("counts a field of the node and the node itself, not a neighbor", () => {
         const node = ["definition", "actions", 2];
         expect(graphs.within(["definition", "actions", 2, "setting", "target"], node)).toBe(true);
         expect(graphs.within(node, node)).toBe(true);

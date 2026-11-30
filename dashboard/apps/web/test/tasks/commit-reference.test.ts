@@ -27,7 +27,7 @@ describe("parseGithubCommit", () => {
         });
     });
 
-    it("accepts the API's plural path and normalises the sha", () => {
+    it("accepts the API's plural path and normalizes the sha", () => {
         expect(parseGithubCommit("https://github.com/o/r/commits/ABCDEF1234567")?.sha).toBe("abcdef1234567");
     });
 

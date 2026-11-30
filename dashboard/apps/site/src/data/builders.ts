@@ -1,6 +1,6 @@
 /**
  * The public site's data, built from what the repository already has: the app
- * catalogue, the README, the OpenAPI document and the GitHub releases.
+ * catalog, the README, the OpenAPI document and the GitHub releases.
  *
  * Pure functions over plain inputs, so the build script feeds them the real
  * sources and the tests feed them fixtures. Nothing here fetches or reads files.
@@ -48,7 +48,7 @@ export interface AppFact {
 }
 
 /**
- * One app of the dashboard's Marketplace - a catalogue app or a Deploy
+ * One app of the dashboard's Marketplace - a catalog app or a Deploy
  * template - in one locale, already in the dashboard's own words: the build
  * script reads them with the dashboard's localizer, so the two never differ.
  */
@@ -66,7 +66,7 @@ export interface SiteApp {
     readonly markLarge: string;
     /** The Polaris app logo the entry wears instead of `mark`: `app-logos/<logo>.svg`. */
     readonly logo: string | null;
-    /** The placeholder preview's colour and the text colour on it. */
+    /** The placeholder preview's color and the text color on it. */
     readonly tint: string;
     readonly ink: string;
     readonly byline: string;
@@ -77,7 +77,7 @@ export interface SiteApp {
     readonly shelf: StoreShelf;
     /** In the dashboard's Featured row. */
     readonly featured: boolean;
-    /** The day it joined the catalogue (YYYY-MM-DD), for "Recently added". */
+    /** The day it joined the catalog (YYYY-MM-DD), for "Recently added". */
     readonly added: string | null;
     /** The dashboard's capability badges, in words. */
     readonly capabilities: readonly string[];
@@ -188,7 +188,7 @@ export interface SitePlugin {
     readonly picture: string | null;
     /** What the photograph shows, in the dashboard's words. */
     readonly pictureAlt: string;
-    /** The placeholder's colour and the ink that reads on it. */
+    /** The placeholder's color and the ink that reads on it. */
     readonly tint: string;
     readonly ink: string;
 }
@@ -594,10 +594,10 @@ export interface BuiltInSiteApp {
     readonly description: string;
     /** Its switcher category, in words, as its card's badge reads it. */
     readonly categoryLabel: string;
-    /** Its icon on its own colour at 40 and 44 px, for a built-in app without a logo file. */
+    /** Its icon on its own color at 40 and 44 px, for a built-in app without a logo file. */
     readonly mark: string;
     readonly markPreview: string;
-    /** The placeholder preview's colour and the text colour on it. */
+    /** The placeholder preview's color and the text color on it. */
     readonly tint: string;
     readonly ink: string;
     /** What the card's preview shows, for a screen reader. */

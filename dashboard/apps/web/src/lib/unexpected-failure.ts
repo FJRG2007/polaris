@@ -6,7 +6,7 @@
  * stored is this code, which each screen renders as a sentence in the reader's
  * language that says what they can do: try again. It used to be an English
  * sentence that sent the reader to the server log, which they cannot open;
- * rows written then are recognised too, so they read the same way.
+ * rows written then are recognized too, so they read the same way.
  *
  * Safe on the client: no server imports.
  */

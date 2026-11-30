@@ -178,10 +178,10 @@ export function cloudLanguageModel(secret: string, model: string): LanguageModel
 }
 
 /**
- * Whether a catalogue model can be asked through this cloud account's client.
+ * Whether a catalog model can be asked through this cloud account's client.
  * Vertex is reached on Google's own publisher path, so the partner models the
- * catalogue files under Vertex (Claude, Llama: `name@version`) are left out;
- * Azure lists its deployments instead of the catalogue. Pure.
+ * catalog files under Vertex (Claude, Llama: `name@version`) are left out;
+ * Azure lists its deployments instead of the catalog. Pure.
  */
 export function cloudListsModel(provider: string, model: string): boolean {
     if (provider === "google-vertex") return /^(gemini|gemma)/.test(model) && !model.includes("@");

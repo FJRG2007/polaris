@@ -32,10 +32,10 @@ function pieOf(progress: number | null | undefined): string {
 }
 
 /**
- * What a state looks like, as a shape rather than only a colour.
+ * What a state looks like, as a shape rather than only a color.
  *
  * One shape per stage of the work, so a row is readable at a glance and stays
- * readable to somebody who cannot tell the colours apart:
+ * readable to somebody who cannot tell the colors apart:
  *
  *   - not started: a broken ring, open and clearly empty
  *   - under way: a ring filling up like a clock face, and how far round it has
@@ -45,21 +45,21 @@ function pieOf(progress: number | null | undefined): string {
  *   - closed: a solid disc with a cross
  *
  * Those last two were one shape until now, and it was the wrong one. Both kinds
- * stop the clock, so both drew the tick - which meant a task somebody cancelled,
+ * stop the clock, so both drew the tick - which meant a task somebody canceled,
  * filed as a duplicate, or decided not to do was shown as a task that had been
  * completed. On a board that is the difference between work that got done and
- * work that got dropped, and the colour was the only thing saying which.
+ * work that got dropped, and the color was the only thing saying which.
  *
  * The clock face is the one worth explaining. A space that has drawn three
  * stages of work in progress had all three rendered as the same filled circle,
  * so "In progress", "In review" and "Ready to ship" were told apart only by a
- * colour somebody had to have learned. Now the mark says which, and it says it
+ * color somebody had to have learned. Now the mark says which, and it says it
  * in the direction the work is going. Where the caller does not know the space's
  * stages it falls back to a half-filled one, which is what a single-stage space
  * draws anyway and is what this mark has always meant.
  *
  * Drawn rather than composed out of borders because a dashed CSS border on a
- * 20px circle renders as an uneven smudge, and the tick has to sit dead centre
+ * 20px circle renders as an uneven smudge, and the tick has to sit dead center
  * at every size a row, a card and a menu use.
  */
 export function StatusIcon({
@@ -73,8 +73,8 @@ export function StatusIcon({
     color: string;
     type: core.TaskStatusType;
     /** The tick or cross drawn on a done or closed disc. White suits every
-     *  status colour; a disc drawn in white ink - a task on a coloured calendar
-     *  chip - needs the chip's colour instead, or it is a plain white dot. */
+     *  status color; a disc drawn in white ink - a task on a colored calendar
+     *  chip - needs the chip's color instead, or it is a plain white dot. */
     markColor?: string;
     /**
      * How far through the space's stages of work in progress this status sits,

@@ -204,7 +204,7 @@ export function copilotEndpoint(model: string): CopilotEndpoint {
     return "chat";
 }
 
-/** Whether a catalogue model is offered on Copilot. `gpt-5-chat-latest` is a
+/** Whether a catalog model is offered on Copilot. `gpt-5-chat-latest` is a
  *  chat-only alias that collides with GPT-5's `/responses` route, so it is left
  *  out for Copilot alone, as OpenCode does. Pure. */
 export function copilotListsModel(model: string): boolean {

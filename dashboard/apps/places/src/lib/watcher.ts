@@ -62,7 +62,7 @@ export function kindForTopic(topic: string): Detection["kind"] {
 }
 
 interface Watch {
-    /** Cancelled when the camera is removed or its settings change. */
+    /** Canceled when the camera is removed or its settings change. */
     stop: () => void;
     /** What the loop was started for, so a change is noticed. */
     signature: string;
@@ -214,7 +214,7 @@ async function report(cameraId: string, kind: Detection["kind"]): Promise<void> 
     await recordDetection({ cameraId, kind });
 }
 
-/** Wait, without holding the process open. A cancelled watch is noticed by the
+/** Wait, without holding the process open. A canceled watch is noticed by the
  *  check at the top of the loop rather than by cutting the wait short: the
  *  longest anybody waits for a stopped loop to notice is one backoff, and it is
  *  doing nothing in the meantime. */

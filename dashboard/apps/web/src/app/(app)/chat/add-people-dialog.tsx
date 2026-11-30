@@ -3,7 +3,7 @@
 /**
  * Adding people to a channel.
  *
- * The people already in it are excluded rather than shown greyed out: offering
+ * The people already in it are excluded rather than shown grayed out: offering
  * somebody who is already here, and then doing nothing when they are picked,
  * reads as a broken button rather than as a no-op.
  *

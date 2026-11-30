@@ -1,7 +1,7 @@
 /**
  * The shared read cache behind screens that ask somebody else's service:
  * a held answer is served at once, concurrent callers share one refresh, a
- * slow first answer gives up waiting without cancelling it, and a failure
+ * slow first answer gives up waiting without canceling it, and a failure
  * keeps what was known.
  */
 
@@ -106,7 +106,7 @@ describe("staleWhileRevalidate", () => {
         expect(calls).toBe(2);
     });
 
-    it("passes the held answer to the load, and honours a per-answer freshness", async () => {
+    it("passes the held answer to the load, and honors a per-answer freshness", async () => {
         let clock = 0;
         const cache = staleWhileRevalidate<{ v: number; partial: boolean }>({
             freshMs: 1000,

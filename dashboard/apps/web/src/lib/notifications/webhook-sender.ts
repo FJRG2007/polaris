@@ -37,7 +37,7 @@ export interface WebhookPayload {
 /** The link's words when nobody's language is known. */
 const OPEN_IN_POLARIS = "Open in Polaris"; // i18n-ignore the fallback for a caller with no reader
 
-/** Accent colour per severity, as Discord's integer and Slack's hex. */
+/** Accent color per severity, as Discord's integer and Slack's hex. */
 const COLORS: Record<NotificationLevel, number> = {
     danger: 0xdc2626,
     warning: 0xf59e0b,

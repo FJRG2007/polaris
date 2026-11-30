@@ -53,7 +53,7 @@ checks. Commands are copy-pasteable. Nothing here needs root.
 | 4 | Remove the stock launcher from the candidate set | `pm disable --user 0 com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity` | HOME key stops working **and** boot never completes (see §4) |
 | 5 | Let the system resolve another built-in home | `pm enable com.android.settings` (enables `.FallbackHome`) + disable stock component | Boot resolves to `FallbackHome`, but it force-finishes itself in a loop and boot still never completes |
 | 6 | Accessibility guard | third-party accessibility service watching `TYPE_WINDOW_STATE_CHANGED` | Service binds, but **no window events arrive** for the stock launcher |
-| 7 | Inject HOME to test behaviour | `input keyevent 3` | **Swallowed by the firmware.** No `START` appears in logcat whether the stock component is enabled or disabled — key behaviour can only be checked with the physical remote |
+| 7 | Inject HOME to test behavior | `input keyevent 3` | **Swallowed by the firmware.** No `START` appears in logcat whether the stock component is enabled or disabled — key behavior can only be checked with the physical remote |
 
 ### Why the no-root paths fail (mechanisms)
 
@@ -63,7 +63,7 @@ checks. Commands are copy-pasteable. Nothing here needs root.
   does not override the priority comparison.
 - **The vendor pointer is bookkeeping.** `settings_startup_source_custom_pkg_key` lives in the `system`
   namespace and did not move the boot launcher in two controlled reboots.
-- **No window events to third-party services.** Same behaviour as the Vidda C1S report in aerial-tv (#545):
+- **No window events to third-party services.** Same behavior as the Vidda C1S report in aerial-tv (#545):
   the guard binds but never sees the stock launcher's `TYPE_WINDOW_STATE_CHANGED`, so it cannot bounce back.
 
 ---

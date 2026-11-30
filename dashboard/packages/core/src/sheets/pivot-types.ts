@@ -2,7 +2,7 @@
  * Ported from GenOffice (github.com/genspark-ai/genoffice), Apache-2.0.
  * Copyright 2026 Mainfunc, Inc.
  *
- * Behaviour unchanged; formatting follows this repository's conventions.
+ * Behavior unchanged; formatting follows this repository's conventions.
  */
 
 /**
@@ -14,7 +14,7 @@
  * that produces one from a `.xlsx` is a separate concern that arrives with the
  * import work.
  *
- * Everything here is a type. The engine beside it is where the behaviour is.
+ * Everything here is a type. The engine beside it is where the behavior is.
  */
 
 import type { PivotFieldGrouping } from "./pivot-grouping.js";

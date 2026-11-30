@@ -4,10 +4,10 @@
  * A task's priority, as the mark every screen shows it with.
  *
  * Three bars, and how many of them are solid IS the priority: one for low, two
- * for medium, three for high. That is the whole reason this replaced a coloured
- * flag. A flag carries its meaning only in its colour, so it says nothing at all
+ * for medium, three for high. That is the whole reason this replaced a colored
+ * flag. A flag carries its meaning only in its color, so it says nothing at all
  * to somebody who cannot tell red from amber, it says nothing in a screenshot
- * printed in grey, and it makes "how urgent" a thing you look up rather than a
+ * printed in gray, and it makes "how urgent" a thing you look up rather than a
  * thing you see. Bars are read the way signal strength is read, without being
  * taught.
  *

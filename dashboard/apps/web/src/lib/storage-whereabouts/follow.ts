@@ -2,7 +2,7 @@
  * A storage on the local network follows its device, not its address.
  *
  * The incident this exists for: a NAS configured at one address took a new
- * DHCP lease, nothing answered at the old one any more, and Polaris kept dialling
+ * DHCP lease, nothing answered at the old one any more, and Polaris kept dialing
  * it - uploads fell back to this server and every profile photo broke - while the
  * box sat on the shelf answering three addresses further along. The operator
  * never uses a terminal, so Polaris has to notice, look, and follow by itself.
@@ -16,7 +16,7 @@
  *   old address is refused, not signed in to.
  * - After credentials worked (`rememberAfterSuccess`), what the device said
  *   about itself is kept on the connection.
- * - When it stops answering (`searchFor`), the host's neighbour table is read for
+ * - When it stops answering (`searchFor`), the host's neighbor table is read for
  *   its hardware address, then the /24 is swept on 445, and a device that proves
  *   to be the same one becomes the connection's address.
  *
@@ -112,7 +112,7 @@ async function observe(
 }
 
 /** Compare, and when the SMB answer alone cannot decide, add the hardware
- *  address and compare again. The neighbour table costs an exec on the host, so
+ *  address and compare again. The neighbor table costs an exec on the host, so
  *  it is only read when it can change the answer. */
 async function judge(
     remembered: who.DeviceIdentity,
@@ -142,7 +142,7 @@ export class DeviceNotConfirmed extends Error {
          *  answers there, and it is not the device that was remembered.
          *  "unverified": something answers there and nothing it says proves it
          *  is the remembered device or another one - most often because the
-         *  host's neighbour table could not be read for its hardware address. */
+         *  host's neighbor table could not be read for its hardware address. */
         public readonly refusal: "silent" | "different" | "unverified" = "silent",
         public readonly address: string | null = null,
         /** What the device that answers calls itself, for "different" and
@@ -293,7 +293,7 @@ async function saveIdentity(row: FollowedRow, identity: who.RememberedIdentity):
 export type SearchOutcome =
     /** It is where it is meant to be, answering as itself. */
     | { readonly kind: "answering"; readonly address: string }
-    /** It was found elsewhere, proved to be itself, and is now dialled there. */
+    /** It was found elsewhere, proved to be itself, and is now dialed there. */
     | {
           readonly kind: "followed";
           readonly from: string;
@@ -451,7 +451,7 @@ async function search(connectionId: string, signal: AbortSignal): Promise<Search
     if (signal.aborted) return { kind: "unsupported" };
 
     // The sweep itself fills the host's table with everyone it reached, so it
-    // is read again: a device whose GUID changed is still recognised by its
+    // is read again: a device whose GUID changed is still recognized by its
     // hardware address.
     table = await network.neighbours();
     if (provable) {

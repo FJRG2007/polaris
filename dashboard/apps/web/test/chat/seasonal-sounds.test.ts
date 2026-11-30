@@ -4,7 +4,7 @@
  *
  * What a person depends on: the season's ring is still a ring - as loud, as
  * long, two pulses and done before it repeats - so a call is not missed because
- * it is Halloween; the sounds a call is followed by change colour but not shape
+ * it is Halloween; the sounds a call is followed by change color but not shape
  * or loudness; and the ordinary sounds come back the moment the season or the
  * pack ends.
  */

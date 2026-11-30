@@ -5,7 +5,7 @@
  * modded server that is a list missing everything the operator installed the mods
  * for: SecurityCraft's keycards, Rechiseled's blocks, Comforts' sleeping bags.
  * They could always be typed as ids, which assumed somebody knew that a keycard
- * is `securitycraft:keycard_lv1`, and the slot drew a grey box either way.
+ * is `securitycraft:keycard_lv1`, and the slot drew a gray box either way.
  *
  * What the mod ships for its own client is the answer, and it is exact rather
  * than derived:
@@ -17,7 +17,7 @@
  * - `assets/<mod>/lang/en_us.json` holds `item.<mod>.<path>` and
  *   `block.<mod>.<path>`, which is the label the game itself shows. Far better
  *   than title-casing the id: `keycard_lv1` is "Level 1 Keycard", which no
- *   amount of capitalising the id produces.
+ *   amount of capitalizing the id produces.
  * - The item definition names a model, the model names a texture, and the texture
  *   is a PNG in the same jar. That chain is followed here rather than guessed at,
  *   because guessing gets a fifth of them: 149 of SecurityCraft's 692 items
@@ -27,7 +27,7 @@
  * A texture the jar does not contain is a vanilla one, and Polaris already ships
  * every vanilla picture. So those are recorded as the vanilla texture they name
  * and resolved against the icon set on the other side - which is how a reinforced
- * stone block ends up drawn as stone rather than as a grey box.
+ * stone block ends up drawn as stone rather than as a gray box.
  *
  * Reading the running server would be the other way round, and it is the wrong
  * one: `/neoforge dump registry minecraft:item` is authoritative, NeoForge-only,
@@ -122,7 +122,7 @@ const MAX_PARENTS = 6;
 
 /** The faces worth drawing, in the order a slot should prefer them. `layer0` is
  *  every flat item; the rest are the block faces, front first, because a keypad
- *  is recognised by its keypad side and not by the iron block it is made of. */
+ *  is recognized by its keypad side and not by the iron block it is made of. */
 const FACES: readonly string[] = [
     "layer0",
     "all",
@@ -217,7 +217,7 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
  * What a picture is filed under.
  *
  * The texture's own location with the separators flattened, so it is one path
- * segment and stays recognisable in a cache folder somebody opens. Null for
+ * segment and stays recognizable in a cache folder somebody opens. Null for
  * anything that would not be a plain filename - these names end up in a URL and
  * then in a path, and the route that serves them checks the same shape again.
  */

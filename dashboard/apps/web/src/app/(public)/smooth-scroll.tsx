@@ -9,7 +9,7 @@
  * `scroll-behavior: smooth` only eases the jumps something else asks for - an anchor,
  * a `scrollTo` - and does nothing at all to the wheel.
  *
- * Only the public pages. The dashboard has virtualised lists and panes that scroll
+ * Only the public pages. The dashboard has virtualized lists and panes that scroll
  * inside themselves, and taking the wheel away from those to hand it to one animation
  * loop is how a file list starts fighting the page it sits in.
  *

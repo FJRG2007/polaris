@@ -1,13 +1,13 @@
 /**
- * A Home Assistant light's brightness, colour temperature and colour, read from
+ * A Home Assistant light's brightness, color temperature and color, read from
  * its state and set through `light.turn_on`.
  *
  * What a light can do is its `supported_color_modes` (Home Assistant's light
  * entity docs): `brightness` dims, `color_temp` also warms, and `hs`, `xy`,
- * `rgb`, `rgbw` or `rgbww` also colour. Anything but `onoff` dims. Brightness
+ * `rgb`, `rgbw` or `rgbww` also color. Anything but `onoff` dims. Brightness
  * is read on Home Assistant's 0-255 scale and written as `brightness_pct`; the
  * temperature is `color_temp_kelvin` within `min_color_temp_kelvin` and
- * `max_color_temp_kelvin`; the colour is `hs_color` (degrees, percent).
+ * `max_color_temp_kelvin`; the color is `hs_color` (degrees, percent).
  */
 
 import type * as ha from "../integrations/home-assistant-api";

@@ -5,7 +5,7 @@
  *
  * A plain listbox was what this was, and it was wrong on both counts. It listed
  * eleven tools as bare names, which is the one list where the name is the LEAST
- * recognisable thing about each entry - people know these by their marks - and it
+ * recognizable thing about each entry - people know these by their marks - and it
  * said nothing at all about whether the one being picked could actually sign in.
  * A person picked Claude Code, pressed Start, and got a session that came up at a
  * login prompt inside a container nobody would ever look at.
@@ -28,8 +28,8 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 
 type Words = NamespaceTranslator<"components">;
 
-/** What a row is called: the catalogue's name, or the reader's words for the
- *  entry that stands for a tool the catalogue does not know. */
+/** What a row is called: the catalog's name, or the reader's words for the
+ *  entry that stands for a tool the catalog does not know. */
 function labelOf(t: Words, option: AgentOption): string {
     return option.key === CUSTOM_CHOICE.key ? t("agentSelect.custom") : option.label;
 }
@@ -45,7 +45,7 @@ const READY_BADGE = {
     unknown: null
 };
 
-/** An entry for a tool that is not in the catalogue. Carried here rather than by
+/** An entry for a tool that is not in the catalog. Carried here rather than by
  *  the caller so every screen that picks an agent offers it on the same terms. */
 export const CUSTOM_CHOICE: AgentOption = {
     key: "custom",
@@ -166,7 +166,7 @@ export function AgentSelect({
                     {/* enigma:allow-hand-rolled-select - this is a combobox,
                         not a select: it filters as you type and each row carries
                         a mark, a name and a badge. The Select primitive this
-                        project standardises on has no filter and one line per
+                        project standardizes on has no filter and one line per
                         row, so the panel is its own here. */}
                     <div className="max-h-64 overflow-y-auto overscroll-contain p-1" role="listbox">
                         {results.map((option) => {

@@ -2,9 +2,9 @@
 
 Polaris is looked at for hours at a time by somebody who is trying to find out
 whether something is broken. Everything below follows from that: the surfaces are
-quiet, the density is high, and colour is spent only where it carries meaning.
+quiet, the density is high, and color is spent only where it carries meaning.
 
-Everything here is a token. If a screen needs a colour, a radius, a shadow or a
+Everything here is a token. If a screen needs a color, a radius, a shadow or a
 duration that is not in this file, the answer is almost always one of the ones
 that is.
 
@@ -47,7 +47,7 @@ Three steps, and they are not interchangeable:
 | `text-foreground-subtle` | The hint under it, a group heading, a resting icon. |
 
 Two steps is what makes a dense screen unreadable: a table row has a value, a
-label and a timestamp, and painting the last two the same grey means the eye has
+label and a timestamp, and painting the last two the same gray means the eye has
 to read all three to find one.
 
 ### Radius
@@ -60,12 +60,12 @@ Nothing is a capsule except an avatar, a switch, and a scrollbar thumb.
 ### Motion
 
 One easing curve (`--ease`) and two durations: `duration-fast` (120ms) for a
-hover or a colour change, `duration` (180ms) for something that moves or
+hover or a color change, `duration` (180ms) for something that moves or
 appears. Nothing has a duration of its own, nothing bounces, and nothing scales
 under the cursor. `prefers-reduced-motion` switches all of it off in one rule in
 `tokens.css`.
 
-## Colour
+## Color
 
 The neutrals carry a faint cool cast and almost no saturation. A hue washed
 across every surface is the difference between an interface that looks designed
@@ -206,5 +206,5 @@ apps/web/src/fonts/                 the typeface, and its licence
 
 Reuse before adding. A new token is justified when a value is needed in more
 than one place and means the same thing in both; a value used once belongs in
-the component that uses it. A new colour is almost never justified - if a screen
-wants a fifth status colour, the question is usually whether it has five states.
+the component that uses it. A new color is almost never justified - if a screen
+wants a fifth status color, the question is usually whether it has five states.

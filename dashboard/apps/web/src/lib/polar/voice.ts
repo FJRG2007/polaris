@@ -210,7 +210,7 @@ export async function polarVoiceAvailability(
     }
 }
 
-/** The AI SDK transcription model for one catalogue entry. */
+/** The AI SDK transcription model for one catalog entry. */
 export function transcriptionModelFor(
     option: TranscriptionOption,
     apiKey: string
@@ -255,7 +255,7 @@ export interface PolarTranscriber {
 /**
  * The transcription model for this person, or null without a key for any.
  * `chosen` is the pick the browser sent; absent, the stored one. Either is
- * honoured only while its key is there; otherwise the fastest model held,
+ * honored only while its key is there; otherwise the fastest model held,
  * trying the next provider when a payer's key is missing for one.
  */
 export async function polarTranscriber(
@@ -271,7 +271,7 @@ export async function polarTranscriber(
     const options = transcriptionOptions(sources);
     const first = pickTranscription(options, stored);
     if (!first) return null;
-    // The pick first, then one model per other provider in the catalogue's order.
+    // The pick first, then one model per other provider in the catalog's order.
     const order = [
         first,
         ...options.filter(

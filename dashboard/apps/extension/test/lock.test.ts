@@ -70,7 +70,7 @@ describe("deadlineFrom", () => {
         expect(deadlineFrom(1_000, UNTIL_BROWSER_CLOSES)).toBeNull();
     });
 
-    it("uses the default for a stored value it does not recognise", () => {
+    it("uses the default for a stored value it does not recognize", () => {
         expect(deadlineFrom(0, 7 * 60_000)).toBe(DEFAULT_TIMEOUT_MS);
     });
 });

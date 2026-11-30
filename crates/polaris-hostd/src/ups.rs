@@ -11,7 +11,7 @@
 //! Discovery needs no configuration: every USB device whose HID report
 //! descriptor declares the Power Device (0x84) or Battery System (0x85) usage
 //! page is a UPS, and a few vendors whose firmware hides that page behind a
-//! vendor page are recognised by their vendor id.
+//! vendor page are recognized by their vendor id.
 //!
 //! An SNMP UPS has no cable to find; the dashboard names its address, and the
 //! daemon runs `snmp-ups` for it beside the USB drivers.

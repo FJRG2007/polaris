@@ -1,9 +1,9 @@
 /**
  * Calendars: the list somebody sees, and what they may change about each.
  *
- * What belongs to the calendar (name, colour, zone, default reminders) is
+ * What belongs to the calendar (name, color, zone, default reminders) is
  * changed by its owner or a manager; how one reader shows it (hidden, their own
- * colour, its place in their list) is theirs alone and lives in
+ * color, its place in their list) is theirs alone and lives in
  * CalendarDisplay, so a sharee reordering their list never reorders anybody
  * else's.
  *
@@ -219,7 +219,7 @@ export async function createCalendar(user: SessionUser, input: CalendarInput): P
 
 /**
  * Change what belongs to a calendar. Its owner or a manager; a calendar synced
- * from a provider keeps the provider's name, so only its colour, reminders and
+ * from a provider keeps the provider's name, so only its color, reminders and
  * how it counts toward busy are Polaris's to change.
  */
 export async function updateCalendar(
@@ -241,7 +241,7 @@ export async function updateCalendar(
     await prisma.calendar.update({ where: { id: calendar.id }, data });
 }
 
-/** How this reader shows a calendar: hidden or not, and a colour of their own. */
+/** How this reader shows a calendar: hidden or not, and a color of their own. */
 export async function setDisplay(
     user: SessionUser,
     calendarId: string,

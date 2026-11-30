@@ -2,7 +2,7 @@
 
 /**
  * "Use my location": asks this browser where it is and hands back the answer
- * rounded to about a kilometre, which is all the sun needs and all a place
+ * rounded to about a kilometer, which is all the sun needs and all a place
  * keeps. The rounding happens here, before the coordinate leaves the browser,
  * and again on the server.
  *
@@ -64,7 +64,7 @@ export function UseLocationButton({
                     t(failure.code === PERMISSION_DENIED ? "location.denied" : "location.failed")
                 );
             },
-            // A kilometre is the most that is kept, so a coarse fix is plenty
+            // A kilometer is the most that is kept, so a coarse fix is plenty
             // and a recent one will do.
             { enableHighAccuracy: false, timeout: 15_000, maximumAge: 10 * 60_000 }
         );

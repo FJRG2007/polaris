@@ -23,7 +23,7 @@ export interface UnitDefinition {
 const DAY = 86_400;
 
 const DEFINITIONS: readonly (UnitDefinition & { readonly names: readonly string[] })[] = [
-    // Length, in metres.
+    // Length, in meters.
     { id: "nm", family: "length", factor: 1e-9, names: ["nm", "nanometer", "nanometers", "nanometre", "nanometres"] },
     { id: "µm", family: "length", factor: 1e-6, names: ["µm", "um", "micrometer", "micrometers", "micron", "microns"] },
     { id: "mm", family: "length", factor: 0.001, intl: "millimeter", names: ["mm", "millimeter", "millimeters", "millimetre", "millimetres", "milimetro", "milimetros", "milímetro", "milímetros"] },
@@ -43,7 +43,7 @@ const DEFINITIONS: readonly (UnitDefinition & { readonly names: readonly string[
     { id: "oz", family: "mass", factor: 28.349523125, intl: "ounce", names: ["oz", "ounce", "ounces", "onza", "onzas"] },
     { id: "lb", family: "mass", factor: 453.59237, intl: "pound", names: ["lb", "lbs", "pound", "pounds", "libra", "libras"] },
     { id: "st", family: "mass", factor: 6350.29318, intl: "stone", names: ["st", "stone", "stones"] },
-    // Volume, in litres.
+    // Volume, in liters.
     { id: "ml", family: "volume", factor: 0.001, intl: "milliliter", names: ["ml", "milliliter", "milliliters", "millilitre", "millilitres", "mililitro", "mililitros"] },
     { id: "cl", family: "volume", factor: 0.01, names: ["cl", "centiliter", "centiliters", "centilitre", "centilitres", "centilitro", "centilitros"] },
     { id: "dl", family: "volume", factor: 0.1, names: ["dl", "deciliter", "deciliters", "decilitre", "decilitres", "decilitro", "decilitros"] },
@@ -76,13 +76,13 @@ const DEFINITIONS: readonly (UnitDefinition & { readonly names: readonly string[
     { id: "MiB", family: "data", factor: 1024 ** 2, names: ["mib", "mebibyte", "mebibytes"] },
     { id: "GiB", family: "data", factor: 1024 ** 3, names: ["gib", "gibibyte", "gibibytes"] },
     { id: "TiB", family: "data", factor: 1024 ** 4, names: ["tib", "tebibyte", "tebibytes"] },
-    // Speed, in metres per second.
+    // Speed, in meters per second.
     { id: "m/s", family: "speed", factor: 1, intl: "meter-per-second", names: ["m/s", "mps"] },
     { id: "km/h", family: "speed", factor: 1000 / 3600, intl: "kilometer-per-hour", names: ["km/h", "kmh", "kph", "kmph"] },
     { id: "mph", family: "speed", factor: 0.44704, intl: "mile-per-hour", names: ["mph", "mi/h"] },
     { id: "ft/s", family: "speed", factor: 0.3048, names: ["ft/s", "fps"] },
     { id: "kn", family: "speed", factor: 1852 / 3600, names: ["kn", "kt", "knot", "knots", "nudo", "nudos"] },
-    // Area, in square metres.
+    // Area, in square meters.
     { id: "mm²", family: "area", factor: 1e-6, names: ["mm2", "mm²"] },
     { id: "cm²", family: "area", factor: 1e-4, names: ["cm2", "cm²"] },
     { id: "m²", family: "area", factor: 1, names: ["m2", "m²", "sqm"] },

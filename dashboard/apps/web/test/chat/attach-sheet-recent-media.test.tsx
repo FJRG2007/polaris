@@ -205,7 +205,7 @@ describe("recent photos in the phone app's + sheet", () => {
 });
 
 describe("the ways to add something", () => {
-    it("each wear a colour of their own, as WhatsApp's do", () => {
+    it("each wear a color of their own, as WhatsApp's do", () => {
         sheet();
         const tones = ["Camera", "Photos", "Files", "Poll"].map((name) => {
             const circle = screen.getByRole("button", { name }).querySelector("span");

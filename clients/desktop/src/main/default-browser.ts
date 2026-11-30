@@ -33,7 +33,7 @@ export interface Launch {
 const NEVER = new Set(["cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "conhost.exe"]);
 
 /**
- * One value out of `reg.exe query` output. The value's name is localised on
+ * One value out of `reg.exe query` output. The value's name is localized on
  * some systems ("(Default)", "(Predeterminado)"), so the line is read from its
  * type onwards rather than by name.
  */

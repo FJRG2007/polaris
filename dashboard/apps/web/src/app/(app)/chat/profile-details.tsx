@@ -10,7 +10,7 @@
  *
  * The shape is Discord's: a band across the top, the face cut out of its lower
  * edge on the left, and everything about them reading down from there. Almost
- * nobody uploads a banner, so the band is a colour taken from their own face -
+ * nobody uploads a banner, so the band is a color taken from their own face -
  * see `ProfileBanner`.
  *
  * What it shows is what the server decided this reader may be told (see

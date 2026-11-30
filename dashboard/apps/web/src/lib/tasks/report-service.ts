@@ -367,7 +367,7 @@ export async function myUrgentTasks(
             id: task.id,
             reference: `${task.space.prefix}-${task.number}`,
             name: task.name,
-            // The column is free-form TEXT; an unrecognised word reads as unset
+            // The column is free-form TEXT; an unrecognized word reads as unset
             // rather than sorting into a rank that does not exist.
             priority: (core.TASK_PRIORITIES as readonly string[]).includes(task.priority)
                 ? (task.priority as core.TaskPriority)

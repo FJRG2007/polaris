@@ -61,7 +61,7 @@ The TV's own power-off timer is in Settings > System > Power & energy ("Device p
 ## Close ADB afterwards
 
 Switch Wi-Fi debugging and USB debugging off in Developer options and revoke the USB debugging
-authorisations. With Wi-Fi debugging off, `tools/adb-closed.py <tv ip>` reported port 5555 closed.
+authorizations. With Wi-Fi debugging off, `tools/adb-closed.py <tv ip>` reported port 5555 closed.
 
 ## Undo
 

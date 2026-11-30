@@ -132,7 +132,7 @@ describe("the container", () => {
         expect(Object.keys(env).some((key) => key.startsWith("POLARIS_SESSION"))).toBe(false);
         const run = Buffer.from(env.POLARIS_REVIEW_RUN!, "base64").toString("utf8");
         expect(run).toContain("'-p'");
-        // The model goes where the catalogue says the tool reads it.
+        // The model goes where the catalog says the tool reads it.
         if (claude.model?.flag) expect(run).toContain("claude-opus-4");
         else if (claude.model?.env) expect(env[claude.model.env]).toBe("claude-opus-4");
     });

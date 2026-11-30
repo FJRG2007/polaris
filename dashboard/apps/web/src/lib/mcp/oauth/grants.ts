@@ -48,7 +48,7 @@ export const ACCESS_TTL_MS = 60 * 60 * 1000;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const CODE_TTL_MS = 5 * 60 * 1000;
 /** How long a rotated refresh token is remembered, so a replay of it is still
- *  recognised as one rather than as an unknown token. */
+ *  recognized as one rather than as an unknown token. */
 export const ROTATED_MEMORY_MS = 7 * 24 * 60 * 60 * 1000;
 /** A grant's last-used stamp is written at most this often. */
 const TOUCH_INTERVAL_MS = 60 * 1000;

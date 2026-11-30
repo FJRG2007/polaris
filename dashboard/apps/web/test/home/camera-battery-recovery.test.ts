@@ -14,7 +14,7 @@
  * settling it is part of the correction.
  *
  * What decides it is how the camera is powered rather than which make it is: the
- * same model on a cable is dialled like any other camera, and its outage is the
+ * same model on a cable is dialed like any other camera, and its outage is the
  * pass's to clear rather than this function's to erase.
  */
 
@@ -115,7 +115,7 @@ describe("a camera told it is running off its own charge", () => {
 
     it("leaves the same model's outage alone once it is plugged in", async () => {
         // The make is identical and the answer is opposite: a C410 on a cable is
-        // dialled like any other camera, so its outage is real and the pass is
+        // dialed like any other camera, so its outage is real and the pass is
         // what should clear it.
         await cameras.updateCamera("install", "cam-1", input("mains"));
 

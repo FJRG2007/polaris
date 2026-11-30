@@ -5,7 +5,7 @@
  *
  * Two things it has to get right are both about not surprising anybody: a copy
  * is the default and the other option is written as what it DOES rather than as
- * a verb, and a name that cannot receive is shown greyed rather than removed
+ * a verb, and a name that cannot receive is shown grayed rather than removed
  * from the list - a name missing teaches nobody anything, one that is there and
  * refused is a question with an answer.
  */
@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 
 describe("sending a file", () => {
-    it("shows somebody who cannot receive as greyed rather than gone, with the reason", async () => {
+    it("shows somebody who cannot receive as grayed rather than gone, with the reason", async () => {
         const user = userEvent.setup();
         render(
             <SendDialog

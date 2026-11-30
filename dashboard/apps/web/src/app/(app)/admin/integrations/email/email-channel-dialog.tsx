@@ -5,8 +5,8 @@
  * are the same either way and an operator fixing a typo should not meet a
  * different form from the one they filled in.
  *
- * The fields come from the provider catalogue rather than being written out per
- * provider, so adding a provider is a catalogue entry and a send function - no
+ * The fields come from the provider catalog rather than being written out per
+ * provider, so adding a provider is a catalog entry and a send function - no
  * form to keep in step. The stored key is never sent back to the browser: an
  * empty secret field on an existing channel means "keep the one you have".
  *

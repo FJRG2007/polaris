@@ -65,7 +65,7 @@ export interface SpaceScreenProps {
     readonly people: readonly PersonRef[];
     readonly canManage: boolean;
     readonly baseUrl: string;
-    /** Which tab to open on, from the URL. Anything unrecognised opens the
+    /** Which tab to open on, from the URL. Anything unrecognized opens the
      *  overview rather than a blank screen. */
     readonly initialTab?: string;
 }
@@ -282,7 +282,7 @@ function StatusesTab({
     }, [statuses, moved]);
 
     /**
-     * Move one status past its neighbour.
+     * Move one status past its neighbor.
      *
      * The same write the board's drag makes, reachable from a keyboard and from
      * a touch screen - which a drag on a column header is not.
@@ -669,7 +669,7 @@ function TagsTab({
     const [name, setName] = useState("");
     const [color, setColor] = useState("#7c5cff");
     /** The tag being renamed, and what it is being renamed to. Held apart from
-     *  the row so cancelling puts the stored one back rather than whatever was
+     *  the row so canceling puts the stored one back rather than whatever was
      *  half-typed. */
     const [editing, setEditing] = useState<TagView | null>(null);
     const [draft, setDraft] = useState<{ name: string; color: string } | null>(null);

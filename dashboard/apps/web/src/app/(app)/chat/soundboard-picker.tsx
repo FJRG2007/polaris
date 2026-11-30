@@ -5,7 +5,7 @@
  * and the cue drawn over the face of whoever played something.
  *
  * Laid out the way Discord's is, because that is the one people know: a search
- * field on top, a column of sections down the side - favourites, recently
+ * field on top, a column of sections down the side - favorites, recently
  * played, Polaris's own sounds, then this space's and every other space the
  * reader brought sounds from - and a grid of sounds, each its emoji and its
  * name. Pressing one plays it to the room. Hovering one offers its preview on
@@ -209,7 +209,7 @@ export function SoundboardButton({ meetingId, call }: { meetingId: string; call:
     }, [open, load]);
 
     // The sounds a press is most likely to be, fetched while nobody is waiting:
-    // the defaults, this call's space, and the reader's favourites. The rest
+    // the defaults, this call's space, and the reader's favorites. The rest
     // follow when the picker opens.
     useEffect(() => {
         if (!board) return;

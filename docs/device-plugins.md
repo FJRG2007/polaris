@@ -298,7 +298,7 @@ showed "botón" as "botÃ³n"; escaped, the bytes read the same either way.
 ## Names from before the rename
 
 Plugins were called add-ons until desktop 0.1.124. Desktop apps and hosts
-update on their own schedules, so both names are still honoured:
+update on their own schedules, so both names are still honored:
 
 | Old name | Kept as |
 |---|---|

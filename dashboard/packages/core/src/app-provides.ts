@@ -4,9 +4,9 @@
  * Stream Deck actions, automation nodes with their own settings, backup
  * sources, favorites and record search. Its manifest names each one
  * (`provides`); the host drops whatever its bundle adds without being named, so
- * a catalogue entry says up front everything it brings.
+ * a catalog entry says up front everything it brings.
  *
- * Only apps the published catalogue delivers are registered here. An app built
+ * Only apps the published catalog delivers are registered here. An app built
  * into this image has no entry and keeps everything its code adds.
  */
 

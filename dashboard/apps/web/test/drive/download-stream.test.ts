@@ -44,7 +44,7 @@ describe("download streams", () => {
         expect(driver.dispose).toHaveBeenCalledTimes(1);
     });
 
-    it("gives it back when the source refuses to be cancelled", async () => {
+    it("gives it back when the source refuses to be canceled", async () => {
         const driver = driverStub();
         const source = new ReadableStream<Uint8Array>({
             start(controller) {

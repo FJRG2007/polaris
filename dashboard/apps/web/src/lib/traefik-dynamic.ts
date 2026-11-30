@@ -18,7 +18,7 @@
  * Traefik ignores the temporary file - its file provider reads only `.toml`, `.yaml`,
  * `.yml` and `.json` - so the window in which it exists cannot be observed by the edge.
  *
- * The temporary name is unique per write, because nothing serialises the callers: the
+ * The temporary name is unique per write, because nothing serializes the callers: the
  * deploy pipeline, the tunnel service, the firewall actions, the boot pass and the
  * health poller's repair all write the app routes, and two of them sharing one
  * temporary name is two sets of bytes landing in one file and the mixture being renamed
@@ -36,9 +36,9 @@ import { chmod, readFile, readdir, rename, unlink, writeFile } from "node:fs/pro
  * between attempts.
  *
  * Two writers landing on one file at the same moment is the ordinary case here -
- * five callers write the app routes and nothing serialises them - and on a
+ * five callers write the app routes and nothing serializes them - and on a
  * filesystem where a rename onto a path something else is holding is refused
- * rather than serialised, one of the two gives out with EPERM. The write itself
+ * rather than serialized, one of the two gives out with EPERM. The write itself
  * was fine; the moment was taken. Waiting a few milliseconds and asking again is
  * what makes the outcome the same everywhere: whichever renamed last is the file,
  * and neither caller is told its routes did not land when they did.
@@ -129,7 +129,7 @@ export async function repairEmptySections(): Promise<string[]> {
 }
 
 /** Rename over the target, waiting out a filesystem that refuses one racing
- *  rename rather than serialising it. See RENAME_ATTEMPTS. */
+ *  rename rather than serializing it. See RENAME_ATTEMPTS. */
 async function renameOver(temp: string, target: string): Promise<void> {
     for (let attempt = 1; ; attempt += 1) {
         try {

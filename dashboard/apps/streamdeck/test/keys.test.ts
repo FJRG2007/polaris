@@ -111,7 +111,7 @@ describe("runOptions and turnLevel", () => {
 });
 
 describe("renderKey", () => {
-    it("draws a 144 pixel key with the tone's colour and the value", () => {
+    it("draws a 144 pixel key with the tone's color and the value", () => {
         const svg = renderKey({ icon: "bell", tone: "bad", value: "12", label: "Alarms" });
         expect(svg).toMatch(/^<svg [^>]*width="144" height="144"/);
         expect(svg).toContain('fill="#7f1d1d"');
@@ -208,7 +208,7 @@ describe("call keys", () => {
         ).toBeUndefined();
     });
 
-    it("keeps an offline call key grey, like every other key", () => {
+    it("keeps an offline call key gray, like every other key", () => {
         expect(
             faceFor("offline", { action: "call.hangup" }, hangup, undefined, words).look
         ).toBeUndefined();

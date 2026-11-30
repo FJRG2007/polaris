@@ -5,7 +5,7 @@
  * hybrid HPKE pair (X25519 + ML-KEM-768, as X-Wing) are both derived from it
  * with HKDF under distinct labels. Keeping the secret that small is what lets
  * every lock wrap the same 48-byte envelope, and it means a lock never has to
- * carry - or a reviewer never has to check the serialisation of - two private
+ * carry - or a reviewer never has to check the serialization of - two private
  * keys of different shapes.
  *
  * `AK` exists in clear only in this tab's memory. The server receives the two

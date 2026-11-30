@@ -83,7 +83,7 @@ describe("readIntendedLogin", () => {
         }
     });
 
-    it("accepts either scheme, however it was capitalised", () => {
+    it("accepts either scheme, however it was capitalized", () => {
         for (const uri of ["http://example.com", "HTTPS://example.com"]) {
             expect(readIntendedLogin(typed({ uri })).ok).toBe(true);
         }

@@ -60,7 +60,7 @@ export function serviceRunState(input: RunStateInput): ServiceRunState {
     if (input.desiredState === "stopped") return "stopped";
     if (input.asleep) return "sleeping";
     const status = input.deployStatus.toLowerCase();
-    // A cancelled release was never promoted, so a service only reads it when no
+    // A canceled release was never promoted, so a service only reads it when no
     // earlier release serves: nothing is running, and nothing went wrong either.
     if (status === "stopped" || status === "removed" || status === "cancelled") return "stopped";
     if (FAILED_DEPLOY_STATUSES.includes(status)) return "failed";

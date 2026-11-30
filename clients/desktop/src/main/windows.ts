@@ -72,7 +72,7 @@ function preferences(preload: string | null, extra: WebPreferences = {}): WebPre
  * edge, and the system's own minimize, maximize and close buttons are drawn over
  * its header (the Window Controls Overlay), the way Discord and Teams look. The
  * page leaves room for them and is dragged by its header - see `app-titlebar`
- * in the dashboard - and the preload paints them in the header's colours
+ * in the dashboard - and the preload paints them in the header's colors
  * (`titleBarColors`). The system's buttons rather than drawn ones, because they
  * keep Windows' snap layouts on hover. macOS keeps its own title bar.
  */
@@ -147,7 +147,7 @@ function contain(contents: WebContents, server: () => string | null, overlay: bo
     contents.on("will-redirect", guard);
     // A provider's page, or one of the Polaris's that is not a screen of the
     // dashboard, has no header to sit the window buttons in or to drag the
-    // window by, and no preload that may report its colours.
+    // window by, and no preload that may report its colors.
     contents.on("dom-ready", () => {
         const origin = server();
         if (process.platform === "darwin" || !overlay || !origin || !needsForeignTitleBar(contents.getURL(), origin)) return;

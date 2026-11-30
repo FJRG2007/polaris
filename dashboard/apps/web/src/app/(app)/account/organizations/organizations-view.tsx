@@ -136,7 +136,7 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
  *
  * Not a link: every screen of it is gated on seeing the organization, which is
  * exactly what a restricted role withholds, so the row would open a page that
- * does not exist for them. What they can do from here is recognise it, see why
+ * does not exist for them. What they can do from here is recognize it, see why
  * it opens nothing, and leave.
  */
 function RestrictedOrgRow({ org }: { org: OrgSummary }) {

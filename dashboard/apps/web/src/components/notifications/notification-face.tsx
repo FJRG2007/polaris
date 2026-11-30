@@ -5,7 +5,7 @@
  *
  * A severity icon for most of them, and the person's own face for the ones that
  * are about a person - somebody asking to be added, somebody who accepted. A
- * column of identical grey outlines is a column nobody scans, and "who is this
+ * column of identical gray outlines is a column nobody scans, and "who is this
  * about" is the first question those alerts raise.
  *
  * One component because the bell and the history both draw it, and two copies is

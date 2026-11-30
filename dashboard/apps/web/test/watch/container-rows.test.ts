@@ -6,7 +6,7 @@
  * ones with nothing to add beside them read as a size and nothing at all. These
  * pin the rule that replaced it: every row has a name on its first line, a
  * deployed service is called by its service name and keeps the engine's
- * container name to tell it from its neighbours, and a container nobody can
+ * container name to tell it from its neighbors, and a container nobody can
  * name is still called what the engine calls it.
  */
 

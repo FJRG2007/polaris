@@ -231,7 +231,7 @@ export const GROUPS: readonly Group[] = [
         commands: [
             {
                 verb: "run",
-                usage: '"PROMPT" [--repo OWNER/NAME] [--agent ID] [--model P/M] [--continue ID] [--format json] [--stop]',
+                usage: '"PROMPT" [--repo OWNER/NAME] [--agent ID] [--model P/M] [--continue|--resume ID] [--output-format text|json|stream-json] [--format json] [--stop]',
                 summary: "Put a coding agent on a task and follow it to the end of its turn",
                 run: async (context, flags, args) =>
                     (await import("./commands/run.js")).run(context, flags, args)

@@ -6,7 +6,7 @@
  * Polaris cannot order for, an internal CA every device on the network already trusts.
  * So a domain can carry its own certificate, and the edge serves it for that hostname.
  *
- * The judgement of whether to serve it lives in core (`judgeCertificate`) and is
+ * The judgment of whether to serve it lives in core (`judgeCertificate`) and is
  * deliberately narrow: it is served while it parses, covers the name, and is inside
  * its validity window. A certificate that stops meeting that - the usual case being
  * one that quietly expired - is not served, and the managed certificate takes over

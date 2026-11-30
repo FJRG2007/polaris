@@ -1,7 +1,7 @@
 /**
  * A connection's exception to the account's network rules, as a pure rule:
  * what the schema accepts, what a stored value reads as, what matches, and
- * what counts as narrowing it. The end-to-end behaviour on /api/mcp is pinned
+ * what counts as narrowing it. The end-to-end behavior on /api/mcp is pinned
  * in flow.test.ts.
  */
 

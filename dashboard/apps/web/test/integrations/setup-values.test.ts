@@ -4,7 +4,7 @@
  * A step that names a value nothing resolves renders as a step with a missing
  * field: the operator reads "paste the privacy policy URL", sees nothing to
  * paste, and either invents one or leaves the vendor's form empty - and both of
- * those come back months later as a failed review. The catalogue and the
+ * those come back months later as a failed review. The catalog and the
  * resolver are checked against each other here because nothing else can.
  */
 
@@ -21,7 +21,7 @@ import { commonSetupValues, hostnameOf, setupValuesFor } from "@/lib/integration
 const BASE = "https://polaris.example.com";
 
 describe("setup values", () => {
-    it("resolves every value the catalogue asks for", () => {
+    it("resolves every value the catalog asks for", () => {
         const common = commonSetupValues(BASE);
         for (const entry of INTEGRATIONS) {
             // The OAuth apps are the ones with a callback; the rest never ask for one.

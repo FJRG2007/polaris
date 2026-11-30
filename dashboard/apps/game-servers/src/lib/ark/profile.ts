@@ -6,7 +6,7 @@
  * the `.arkprofile` the server writes per player - one file per Steam id, in the
  * save folder, holding that survivor's name, level and stats.
  *
- * The file is Unreal's own property serialisation, and the part that matters is
+ * The file is Unreal's own property serialization, and the part that matters is
  * simple and stable: a property is two length-prefixed, null-terminated strings -
  * the name and the type - then a 32-bit size, a 32-bit index, then the value, all
  * little-endian. So rather than parse the whole document, this finds the two
@@ -100,7 +100,7 @@ function findProperty(bytes: Buffer, name: string, type: string): { at: number; 
  * The level this survivor is on, or null.
  *
  * The file records how many levels they have gained rather than the level itself,
- * so the one they were born at is added back - a survivor who has never levelled
+ * so the one they were born at is added back - a survivor who has never leveled
  * has no property at all, and is level 1.
  */
 export function readProfileLevel(bytes: Buffer): number | null {
@@ -141,7 +141,7 @@ export function parseArkProfile(bytes: Buffer): ArkProfile {
     const level = readProfileLevel(bytes);
     return {
         characterName: readProfileName(bytes),
-        // A survivor who has never levelled has no level property at all, so the
+        // A survivor who has never leveled has no level property at all, so the
         // read comes back with nothing - and "nothing" is also what an unreadable
         // file gives. The id tells them apart: a file this got a player number out
         // of is a file it understood, and a survivor in one who has gained no

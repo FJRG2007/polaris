@@ -34,7 +34,7 @@ export function carriable(values: Readonly<Record<string, string>>): Record<stri
  * there and nothing here can tell an API key from a feature flag by looking. The
  * exception is the prefixes every front-end framework uses to mean "this is
  * compiled into the browser bundle": those are public by definition, and storing
- * them masked would be theatre - it would hide from the operator a value that is
+ * them masked would be theater - it would hide from the operator a value that is
  * already in the page source of the site they just deployed.
  */
 export function isPublicKey(key: string): boolean {

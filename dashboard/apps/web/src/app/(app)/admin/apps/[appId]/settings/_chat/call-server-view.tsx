@@ -5,7 +5,7 @@
  *
  * Polaris starts a media server with the stack, so on a working install this
  * card has nothing to ask for and one thing to say: whether it is up. It is
- * still worth a card, because "the call button is greyed out" is answered here
+ * still worth a card, because "the call button is grayed out" is answered here
  * and nowhere else - and because an instance that already runs its own server
  * needs somewhere to say so.
  *

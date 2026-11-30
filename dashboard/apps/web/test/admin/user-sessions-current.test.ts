@@ -22,7 +22,7 @@ vi.mock("@/lib/session", () => ({
 vi.mock("@/lib/session-directory", () => ({ listUserSessions }));
 vi.mock("@/lib/device-sessions/sessions", () => ({ listDeviceSessions }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-// The rest of the module's neighbours reach the database; nothing here calls them.
+// The rest of the module's neighbors reach the database; nothing here calls them.
 vi.mock("@/lib/audit-service", () => ({}));
 vi.mock("@/lib/access-live", () => ({}));
 vi.mock("@/lib/setting-store", () => ({}));

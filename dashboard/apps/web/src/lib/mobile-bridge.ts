@@ -428,7 +428,7 @@ function hostsRequest(found: PolarisMobileBridge, op: string, args: Record<strin
     });
 }
 
-/** A file somebody picks, read as text; null when cancelled, "" when too big or unreadable. */
+/** A file somebody picks, read as text; null when canceled, "" when too big or unreadable. */
 function pickText(): Promise<string | null> {
     return new Promise((resolve) => {
         const input = document.createElement("input");
