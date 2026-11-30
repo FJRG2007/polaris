@@ -160,3 +160,44 @@ fn a_damaged_list_reads_as_signed_out() {
     assert!(load(&keychain).hosts.is_empty());
     assert!(active(&keychain).is_none());
 }
+
+#[test]
+fn the_move_keeps_the_key_and_what_the_host_said_about_itself() {
+    let keychain = Keychain::with_legacy_account();
+    keychain
+        .write_value(LEGACY_RECORD_KEY, r#"{"name":"Home"}"#)
+        .unwrap();
+    let hosts = load(&keychain);
+    let host = hosts.active_host().unwrap();
+    assert_eq!(host.instance, Some(serde_json::json!({ "name": "Home" })));
+    assert_eq!(key_for(&keychain, &host.id).as_deref(), Some("plr_home"));
+    assert_eq!(keychain.entries_holding("plr_home").len(), 1);
+    for legacy in [LEGACY_INSTANCE_KEY, LEGACY_TERMINAL_KEY, LEGACY_RECORD_KEY] {
+        assert!(keychain.read_value(legacy).is_err(), "{legacy} left behind");
+    }
+    // A second read finds the list, not a second copy of the account.
+    assert_eq!(load(&keychain), hosts);
+}
+
+#[test]
+fn a_refused_write_keeps_the_hosts_already_signed_in() {
+    let mut keychain = Keychain::default();
+    let home = add(&keychain, "https://home.example.com", "plr_home", None).unwrap();
+    keychain.refuse_writes = true;
+    assert!(add(&keychain, "https://work.example.com", "plr_work", None).is_err());
+    assert!(rename(&keychain, &home, "Home").is_err());
+    let (host, key) = active(&keychain).unwrap();
+    assert_eq!(host.id, home);
+    assert_eq!(key, "plr_home");
+    assert_eq!(load(&keychain).hosts.len(), 1);
+}
+
+#[test]
+fn unknown_hosts_are_left_alone() {
+    let keychain = Keychain::default();
+    add(&keychain, "https://home.example.com", "plr_home", None).unwrap();
+    let missing = "0123456789abcdef0123456789abcdef";
+    assert!(!rename(&keychain, missing, "x").unwrap());
+    assert!(remove(&keychain, missing).unwrap().is_none());
+    assert_eq!(load(&keychain).hosts.len(), 1);
+}
