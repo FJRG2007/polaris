@@ -185,7 +185,10 @@ export function NotificationsWidget() {
             {feed.items.slice(0, ROWS).map((item) => (
                 <WidgetRow
                     key={item.id}
-                    href={item.href ?? "/account/notifications"}
+                    // The notice itself, opened in the history - its whole
+                    // message and details, with "Open ..." to the record - not
+                    // the record's page, which may not say why it was raised.
+                    href={`/account/notifications?notice=${encodeURIComponent(item.id)}`}
                     icon={
                         <span
                             className={cn(

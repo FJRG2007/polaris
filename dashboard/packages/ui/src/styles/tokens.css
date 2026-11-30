@@ -409,6 +409,22 @@ thead th {
     color: hsl(var(--subtle-foreground));
 }
 
+/* The column of a list table that takes the leftover width (`w-full max-w-0` on
+   its heading) still has a floor once the page is wide enough to have columns.
+   `max-w-0` is what stops its truncated lines from widening the table, and on its
+   own it lets every other column take its full width first - so on a laptop the
+   name column came out 24px wide and every badge in it read "Tem...", one per
+   line, while the columns beside it had room to spare. With the floor the table
+   scrolls instead of shredding the one column that says what the row is.
+
+   Below lg a table has dropped its other columns, so nothing needs a floor there.
+   Zero specificity: a table that wants a different floor sets `min-w-*`. */
+@media (min-width: 1024px) {
+    :where(th.w-full.max-w-0) {
+        min-width: 12rem;
+    }
+}
+
 /* An icon is a fixed size, not slack to be taken up when a row runs out of room.
    Beside a long file name a flex row shares the shortfall between everything in
    it, and an SVG shrinks along with the text - which is how one folder ends up

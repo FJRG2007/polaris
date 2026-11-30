@@ -385,7 +385,8 @@ export async function noticeRunsPausedForCredit(ownerId: string, runId: string):
             event: "agent.run",
             title: t("agents.pausedCreditsTitle"),
             body: t("agents.pausedCreditsBody"),
-            href: "/automations/code-review/runs",
+            // The run that ran out, which says which provider and model.
+            href: runHref(runId),
             level: "danger",
             actionRequired: true,
             metadata: { runId, paused: "credits" }

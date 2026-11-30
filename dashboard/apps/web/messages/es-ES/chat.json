@@ -3227,7 +3227,7 @@
         "title": "Prueba: cifrado extremo a extremo",
         "encrypt": "Cifrar este chat de extremo a extremo (prueba)",
         "confirmTitle": "¿Cifrar este chat de extremo a extremo?",
-        "confirmBody": "Solo se cifra este chat; el resto sigue igual. Todos aquí necesitan el cifrado preparado en sus dispositivos: cada dispositivo se prepara la próxima vez que abran el chat, y uno nuevo se desbloquea con su contraseña, una llave de acceso o un dispositivo ya conectado. Las apps de Polaris antiguas tienen que actualizarse para leerlo. Los mensajes anteriores también se cifran, con una copia sin cifrar guardada {days} días para poder restaurarlos desde Seguridad en Administración.",
+        "confirmBody": "Solo se cifra este chat; el resto sigue igual. Todos aquí necesitan el cifrado preparado en sus dispositivos: cada dispositivo se prepara la próxima vez que abran el chat, y uno nuevo se desbloquea con su contraseña, una llave de acceso o un dispositivo ya conectado. Las apps de Polaris antiguas tienen que actualizarse para leerlo. Los mensajes anteriores también se cifran, con una copia sin cifrar guardada {days} días para poder restaurarlos desde Apps de Polaris > Chat > Ajustes.",
         "confirm": "Cifrar este chat",
         "stop": "Quitar de la prueba",
         "stopTitle": "¿Quitar este chat de la prueba?",
@@ -3235,7 +3235,7 @@
         "stateOff": "Sin cifrar. Pruébalo aquí antes de que llegue a todos los chats.",
         "stateWaiting": "Elegido para la prueba. El cifrado empieza con el próximo mensaje que se envíe aquí.",
         "stateSealed": "Cifrado de extremo a extremo como parte de la prueba.",
-        "rollbackHint": "Durante {days} días, sus mensajes anteriores se pueden restaurar desde Seguridad en Administración.",
+        "rollbackHint": "Durante {days} días, sus mensajes anteriores se pueden restaurar desde Apps de Polaris > Chat > Ajustes.",
         "chosen": "Chat añadido a la prueba",
         "stopped": "Chat quitado de la prueba",
         "errors": {
@@ -3243,7 +3243,7 @@
             "notFound": "Ese chat ya no existe.",
             "openChannel": "Los canales públicos no tienen cifrado de extremo a extremo.",
             "full": "Se pueden probar hasta 50 chats a la vez.",
-            "sealedAlready": "Este chat ya está cifrado, así que sigue en la prueba. Sus mensajes anteriores aún se pueden restaurar desde Seguridad en Administración.",
+            "sealedAlready": "Este chat ya está cifrado, así que sigue en la prueba. Sus mensajes anteriores aún se pueden restaurar desde Apps de Polaris > Chat > Ajustes.",
             "envSet": "El cifrado de esta instalación lo fija un ajuste interno, así que no se puede cambiar aquí.",
             "failed": "No se ha guardado. Inténtalo de nuevo.",
             "notAllowed": "Solo un administrador de la instancia puede cambiar esto."

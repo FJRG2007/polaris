@@ -152,7 +152,8 @@
         "needsSettings": "Ajustes que rellenas: {fields}.",
         "needsOnce": "Una instalación sirve a todos en este Polaris.",
         "needsPermission": "Instalarla requiere permiso para gestionar apps.",
-        "settings": "Ajustes"
+        "settings": "Ajustes",
+        "settingsNeedUpdate": "La versión de esta app que se ejecuta aquí aún no tiene ajustes en esta página. Actualízala en Apps, más abajo, para verlos."
     },
     "templateDeploy": {
         "title": "Desplegar {name}",

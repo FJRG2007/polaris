@@ -75,12 +75,19 @@ impl ops::AddAssign<usize> for SeqNumber {
 impl ops::Sub for SeqNumber {
     type Output = usize;
 
+    /// The distance from `rhs` up to `self`. Polaris patch: `rhs` past `self`
+    /// is a bug in the caller's bookkeeping, and upstream panics on it. In a
+    /// daemon carrying every connection on one stack that abort ends all of
+    /// them for one peer's odd segment, so a release build answers zero (no
+    /// distance: nothing acknowledged, no window) and goes on; debug builds and
+    /// the tests still stop on it.
     fn sub(self, rhs: SeqNumber) -> usize {
         let result = self.0.wrapping_sub(rhs.0);
-        if result < 0 {
-            panic!("attempt to subtract sequence numbers with underflow")
-        }
-        result as usize
+        debug_assert!(
+            result >= 0,
+            "attempt to subtract sequence numbers with underflow"
+        );
+        result.max(0) as usize
     }
 }
 
