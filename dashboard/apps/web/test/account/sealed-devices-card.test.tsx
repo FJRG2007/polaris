@@ -17,6 +17,15 @@ const calls = vi.hoisted(() => ({
     current: null as string | null
 }));
 
+vi.mock("@/components/use-step-up-gate", () => ({
+    useStepUpGate: () => ({
+        run: (attempt: () => Promise<unknown>) => attempt(),
+        cancel: () => {},
+        dialog: null,
+        panel: null,
+        pending: false
+    })
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/confirm-dialog", () => ({
     useConfirm: () => [

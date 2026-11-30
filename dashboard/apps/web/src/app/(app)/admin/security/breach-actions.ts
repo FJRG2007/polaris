@@ -6,6 +6,7 @@
  * Administrators only; every run is audited.
  */
 
+import { stepUpRefusal } from "@/lib/step-up-gate";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/session";
@@ -28,8 +29,12 @@ const choiceSchema = z
         message: "nothing"
     });
 
-export async function respondToBreachAction(input: unknown): Promise<{ outcome?: BreachOutcome; error?: "invalid" }> {
+export async function respondToBreachAction(input: unknown): Promise<{ outcome?: BreachOutcome; error?: string; stepUp?: boolean }> {
     const admin = await requireAdmin();
+    // A stolen administrator session must not be able to end every session,
+    // the real administrator's included, on its own say-so.
+    const unproved = await stepUpRefusal(admin, "breach-response");
+    if (unproved) return unproved;
     const parsed = choiceSchema.safeParse(input);
     if (!parsed.success) return { error: "invalid" };
     const outcome = await respondToBreach(admin.id, admin.sessionId, parsed.data);
