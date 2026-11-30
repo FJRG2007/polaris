@@ -167,7 +167,7 @@ describe("TodoWrite and subagent tools", () => {
 
     it("gives Explore read-only tools and never the asks or Task", () => {
         const names = (type?: "Explore" | "general-purpose") => tools.subagentTools(type).map((entry) => entry.name);
-        expect(names("Explore")).toEqual(["Read", "Glob", "Grep", "Bash", "BashOutput"]);
+        expect(names("Explore")).toEqual(["Read", "Glob", "Grep", "LSP", "Bash", "PowerShell", "BashOutput", "WebFetch", "WebSearch"]);
         expect(names()).not.toContain("Task");
         expect(names()).not.toContain("AskUserQuestion");
         expect(names()).toContain("Edit");

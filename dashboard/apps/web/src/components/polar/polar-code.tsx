@@ -1133,6 +1133,7 @@ function CodeStart({
             if (command === "help") return setPrompt("/");
             if (command === "resume") return onHistory();
             if (command === "model") return setModelOpen(true);
+            if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
             if (command === "config") {
                 return void runConfigCommand(rest, t as never).then((done) =>
                     done.kind === "open"
@@ -1866,6 +1867,7 @@ function CodeThread({
         if (command === "exit") return endSession();
         // The CLI holds this conversation: a side question would be a turn in it.
         if (command === "btw") return setInfo(t("slash.code.btwHere"));
+        if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
         if (command === "config") {
             return void runConfigCommand(rest, t as never).then((done) =>
                 done.kind === "open"

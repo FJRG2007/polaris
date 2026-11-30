@@ -91,6 +91,10 @@ export function PolarFailureNotice({
                     : t("errors.fileUnreadable", { name: stored.name })
               : stored?.code === "too_many_runs"
                 ? t("errors.tooManyRuns", { max: stored.max })
+                : stored?.code === "hook_blocked"
+                  ? stored.reason
+                      ? t("errors.hookBlocked", { reason: stored.reason })
+                      : t("errors.hookBlockedPlain")
                 : stored?.code === "running"
                   ? t("errors.running")
                   : stored?.code === "subscription"

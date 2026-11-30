@@ -12,7 +12,8 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
-import { TOUCH } from "./touch";
+import { TOUCH, WIDE } from "./touch";
+import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { useMoney } from "./menu-screen";
 import { DiscountDialog, PayDialog } from "./till-screen";
@@ -163,23 +164,23 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
             <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden" : "flex")}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1" role="group" aria-label={t("floor.rooms")}>
+                    <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1" role="group" aria-label={t("floor.rooms")}>
                         {service.rooms.map((r) => (
-                            <Button className={TOUCH} key={r.id} variant={r.id === room.id ? "primary" : "ghost"} size={basic ? "lg" : "md"} aria-pressed={r.id === room.id} onClick={() => setRoomId(r.id)}>
+                            <Button className={cn(TOUCH, WIDE, r.id === room.id && "bg-background text-foreground shadow-sm hover:bg-background")} key={r.id} variant="ghost" size={basic ? "lg" : "md"} aria-pressed={r.id === room.id} onClick={() => setRoomId(r.id)}>
                                 <span className="max-w-40 truncate" title={r.name}>{r.name}</span>
                             </Button>
                         ))}
                     </div>
                     {editing ? null : (
-                        <Button className={TOUCH} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
+                        <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
                             <ShoppingBag aria-hidden /> {t("takeaway.new")}
                         </Button>
                     )}
                     {editing ? null : takeaways.map((o) => (
                         <Button
-                            className={TOUCH}
+                            className={cn(TOUCH, WIDE)}
                             key={o.id}
-                            variant={o.id === takeawayId ? "primary" : "ghost"}
+                            variant={o.id === takeawayId ? "secondary" : "ghost"}
                             size={basic ? "lg" : "md"}
                             aria-label={t(o.readyAt ? "takeaway.readyNo" : "takeaway.no", { no: o.pickupNo ?? 0 })}
                             onClick={() => pick({ takeaway: o.id })}
@@ -190,9 +191,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     ))}
                     {editing ? null : paidPickups.map((p) => (
                         <Button
-                            className={TOUCH}
+                            className={cn(TOUCH, WIDE)}
                             key={p.id}
-                            variant={p.id === paidId ? "primary" : "ghost"}
+                            variant={p.id === paidId ? "secondary" : "ghost"}
                             size={basic ? "lg" : "md"}
                             aria-label={t(p.readyAt ? "takeaway.paidReadyNo" : "takeaway.paidNo", { no: p.pickupNo })}
                             onClick={() => pick({ paid: p.id })}
@@ -203,17 +204,17 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     ))}
                     <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1">
                     {me && !editing && (mineOnly || service.orders.some((o) => o.waiterId === me)) ? (
-                        <Button className={TOUCH} variant={mineOnly ? "primary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
+                        <Button className={cn(TOUCH, WIDE)} variant={mineOnly ? "secondary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
                             <User aria-hidden /> {t("floor.mine")}
                         </Button>
                     ) : null}
                     {service.orders.length > 0 && !editing ? (
-                        <Button className={TOUCH} variant="ghost" onClick={() => setHanding(true)}>
+                        <Button className={cn(TOUCH, WIDE)} variant="ghost" onClick={() => setHanding(true)}>
                             <UserRoundCog aria-hidden /> {t("handover.title")}
                         </Button>
                     ) : null}
                     {manager ? (
-                        <Button className={TOUCH} variant="ghost" onClick={() => setEditing(!editing)}>
+                        <Button className={cn(TOUCH, WIDE)} variant="ghost" onClick={() => setEditing(!editing)}>
                             <Move aria-hidden /> {editing ? t("floor.done") : t("floor.edit")}
                         </Button>
                     ) : null}
@@ -654,8 +655,8 @@ function OrderPanel(props: {
                     </Button>
                 </span>
                 {/* Course and seat share one row: on a handheld every line of height is menu the waiter does not see. */}
-                <div className="flex w-full min-w-0 gap-2">
-                    <div className="min-w-0 flex-1">
+                <div className="flex w-full min-w-0 gap-2 lg:w-auto">
+                    <div className="min-w-0 flex-1 lg:w-48 lg:flex-none">
                         <Select
                             className="h-11"
                             aria-label={t("order.course")}
@@ -665,7 +666,7 @@ function OrderPanel(props: {
                         />
                     </div>
                     {covers > 1 ? (
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 lg:w-48 lg:flex-none">
                             <Select
                                 className="h-11"
                                 aria-label={t("seats.label")}
@@ -688,11 +689,23 @@ function OrderPanel(props: {
             <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")}>
             <ProductSearch value={query} onChange={setQuery} large={props.basic} />
             <div className="flex min-w-0 gap-2 overflow-x-auto" role="group" aria-label={t("menu.categories")}>
-                {props.menu.categories.map((c) => (
-                    <Button className={cn("shrink-0", TOUCH)} key={c.id} size={props.basic ? "lg" : "sm"} variant={!searching && c.id === category ? "primary" : "outline"} onClick={() => { setCategory(c.id); setQuery(""); }}>
-                        <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
-                    </Button>
-                ))}
+                {props.menu.categories.map((c) => {
+                    // The current category is ink, not the violet of Send: one filled colour per screen.
+                    const current = !searching && c.id === category;
+                    return (
+                        <Button
+                            className={cn("shrink-0", TOUCH, current && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")}
+                            key={c.id}
+                            size={props.basic ? "lg" : "sm"}
+                            variant="outline"
+                            aria-pressed={current}
+                            onClick={() => { setCategory(c.id); setQuery(""); }}
+                        >
+                            <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[categoryColor(props.menu.categories, c.id)])} aria-hidden />
+                            <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
+                        </Button>
+                    );
+                })}
             </div>
             </div>
             {searching && products.length === 0 ? (
@@ -713,7 +726,7 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             ) : null}
-            <div className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", viewLines && "max-sm:hidden")}>
+            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", viewLines && "max-sm:hidden")}>
                 {products.map((p) => {
                     const selling = p.available && onSale(p);
                     return (
@@ -723,16 +736,21 @@ function OrderPanel(props: {
                         disabled={!selling}
                         onClick={() => add(p)}
                         className={cn(
-                            "flex min-w-0 flex-col items-start justify-between gap-1 rounded-lg border border-border bg-surface p-3 text-start shadow-sm transition-colors hover:border-foreground/30 active:scale-[0.98] disabled:cursor-not-allowed",
-                            props.basic ? "min-h-24 text-base" : "min-h-20 text-sm",
-                            !selling && "opacity-50"
+                            "flex min-w-0 flex-col overflow-hidden rounded-lg border text-start transition-[transform,border-color] duration-100 hover:border-border-strong active:scale-[0.97] disabled:cursor-not-allowed motion-reduce:active:scale-100",
+                            TILE_TINT[categoryColor(props.menu.categories, p.categoryId)],
+                            props.basic ? "text-base" : "text-sm",
+                            !selling && "opacity-50 saturate-0"
                         )}
                     >
-                        <span className="line-clamp-2 w-full break-words font-medium leading-snug" title={p.name}>
-                            <Highlight text={p.name} query={query} />
+                        {/* A product with a photo shows it: a new waiter finds it by sight before by name. */}
+                        {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="aspect-[16/9] w-full shrink-0 object-cover" onError={(e) => { e.currentTarget.hidden = true; }} /> : null}
+                        <span className={cn("flex w-full min-w-0 flex-1 flex-col justify-between gap-2 p-3", p.imageUrl ? null : props.basic ? "min-h-24" : "min-h-20")}>
+                            <span className="line-clamp-2 w-full break-words font-medium leading-snug" title={p.name}>
+                                <Highlight text={p.name} query={query} />
+                            </span>
+                            <span className={cn("tabular-nums", selling ? "font-semibold text-foreground" : "text-muted-foreground")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : money(area?.prices[p.id] ?? p.price)}</span>
+                            <ClashMark clash={allergenClash(p.allergens, allergies)} />
                         </span>
-                        <span className="tabular-nums text-muted-foreground">{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : money(area?.prices[p.id] ?? p.price)}</span>
-                        <ClashMark clash={allergenClash(p.allergens, allergies)} />
                     </button>
                     );
                 })}
@@ -818,6 +836,12 @@ function OrderPanel(props: {
                     <TotalRow show={preview.promotions > 0} label={t("order.promotion")} value={`-${money(preview.promotions)}`} saving />
                     <TotalRow show={preview.surcharges > 0} label={t("order.surcharge")} value={money(preview.surcharges)} />
                     <TotalRow show={preview.service > 0} label={t("order.service")} value={money(preview.service)} />
+                    {preview.taxes.length > 0 ? (
+                        <div className="flex min-w-0 items-baseline justify-between gap-3 max-sm:hidden">
+                            <dt className={settingType.hint}>{t("order.taxes")}</dt>
+                            <dd className={cn(settingType.hint, "tabular-nums")}>{money(preview.taxes.reduce((sum, x) => sum + x.amount, 0))}</dd>
+                        </div>
+                    ) : null}
                     {minimumSpend > 0 ? (
                         <div className="flex min-w-0 items-baseline justify-between gap-3" data-testid="minimum-spend">
                             <dt className={cn(settingType.hint, "min-w-0 truncate")}>{t("order.minimumSpend", { amount: money(minimumSpend) })}</dt>
@@ -1115,7 +1139,7 @@ function LineName({ name, extras, clash = [] }: { name: string; extras: string[]
     const detail = extras.filter(Boolean).join(" · ");
     return (
         <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate" title={name}>{name}</span>
+            <span className="line-clamp-2 break-words" title={name}>{name}</span>
             {detail ? <span className="truncate text-xs text-muted-foreground" title={detail}>{detail}</span> : null}
             <ClashMark clash={clash} />
         </span>

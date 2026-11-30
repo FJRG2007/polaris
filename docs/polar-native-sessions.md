@@ -116,26 +116,27 @@ no blocker), **gap** (not planned for the first switch, with the reason).
 | --- | --- | --- | --- | --- |
 | Read a file with line numbers, offset/limit, empty-file and past-end notices | `Read` | `read` | `Read` in `lib/polar/native/tools/files.ts` | exists |
 | Read a directory listing | via `Bash ls` | `read` (directory) | `Read` on a directory lists it | exists |
-| Read images and PDFs as content | `Read` | - | Images returned as media parts; PDF pages | to build |
+| Read images and PDFs as content, notebooks with their cells | `Read` | - | PNG/JPEG/GIF/WebP as images; a PDF whole up to 10 pages, else `pages` ranges of 20 rendered with poppler's `pdftoppm` (text through `pdftotext` when only it is there); `.ipynb` cells and outputs | exists |
 | Write / create a file | `Write` | `write` | `Write`, creates parents | exists |
 | Exact-string edit, unique match or `replace_all`, read-before-edit | `Edit` | `edit` | `Edit`, refuses non-unique and unread files | exists |
 | Multi-file patch | - | `patch` (GPT only) | `Edit` per file | gap (OpenCode gives `edit` to non-GPT models too) |
 | Glob, `**`, sorted by mtime, capped at 100 | `Glob` | `glob` | `Glob` | exists |
 | Grep: regex, `files_with_matches` / `content` / `count`, `glob`, `-i`, `head_limit`, gitignore | `Grep` (ripgrep) | `grep` | `Grep`: ripgrep when installed, a built-in scan otherwise | exists |
 | Shell with timeout (default 2 min, max 10 min), cwd carried inside the project | `Bash` | `shell` | `Bash` | exists |
-| Background shell, read its output, stop it | `Bash run_in_background`, `TaskStop`, output file | `shell` background | `Bash run_in_background`, `BashOutput`, `KillShell` | exists |
-| PowerShell on Windows | `PowerShell` | `shell` | `Bash` picks `powershell` when no POSIX shell exists | to build |
-| Todo list shown live above the composer | `TodoWrite` / `TaskCreate` | `todowrite` | `TodoWrite`, same shape | exists |
+| Background shell, read its output, stop it | `Bash run_in_background`, `TaskStop`, output file | `shell` background | `Bash run_in_background`, `BashOutput`, `KillShell`, `TaskStop` | exists |
+| Watch a command or a WebSocket, an event per line | `Monitor` | - | `Monitor` (`native/monitor.ts`): events handed in before each model call; a turn that would end waits for the next one; 5 min default, 30 max | exists |
+| PowerShell on Windows | `PowerShell` | `shell` | `PowerShell` on Windows only: `pwsh`, else Windows PowerShell, no profile, cwd carried | exists |
+| Todo list shown live above the composer | `TodoWrite` / `TaskCreate` | `todowrite` | `TodoWrite`, and `TaskCreate`/`TaskGet`/`TaskList`/`TaskUpdate` (`native/task-tools.ts`) over the same list | exists |
 | Ask the user with choices | `AskUserQuestion` | `question` | `AskUserQuestion` through the permission route | exists |
-| Plan mode, plan approval | `EnterPlanMode`, `ExitPlanMode` | plan agent | `ExitPlanMode`; write tools withheld while planning | exists |
+| Plan mode, plan approval | `EnterPlanMode`, `ExitPlanMode` | plan agent | `EnterPlanMode`, `ExitPlanMode`; write tools withheld while planning | exists |
 | Subagents with their own context, parallel, typed | `Agent` / `Task` | `subagent` | `Task`: a child loop, read-only `explore` or `general` | exists |
 | Background subagents, resume, message a running one | `Agent`, `SendMessage` | `subagent` (always background) | - | to build |
-| Web fetch | `WebFetch` | `webfetch` | `WebFetch` through Polaris (guarded fetch, never from the container's own network policy alone) | to build |
-| Web search | `WebSearch` | `websearch` | `WebSearch` through Polaris's search (`lib/polar/web.ts`) | to build |
-| Skills | `Skill` | `skill` | `Skill` reading the session's skill folder | to build |
-| MCP servers the session is configured with | MCP | MCP | MCP client over the session's `mcpConfig` (Polaris `/api/mcp` first) | to build |
-| LSP | `LSP` | - | - | gap (OpenCode's pinned build has none either) |
-| Notebook edit | `NotebookEdit` | - | - | gap (not used by OpenCode sessions; Claude Code sessions keep it) |
+| Web fetch | `WebFetch` | `webfetch` | `WebFetch` through the session's `web` route (guarded fetch); the session's model answers the prompt from the fenced page, as Claude Code's separate call does | exists |
+| Web search | `WebSearch` | `websearch` | `WebSearch` through the `web` route and Polaris's keyless search (`searchWeb`, Wikipedia); `allowed_domains`/`blocked_domains`, 200 a session | exists (encyclopedia results only: Polaris has no keyless general web index) |
+| Skills | `Skill` | `skill` | `Skill` (`native/skills.ts`) over the skills the boot wrote under the home and the repository's `.claude/skills` | exists |
+| MCP servers the session is configured with | MCP, `ListMcpResourcesTool`, `ReadMcpResourceTool` | MCP | `native/mcp-client.ts` over the state folder's `mcp.json` (Polaris `/api/mcp`, the worker browser); tools `mcp__<server>__<tool>` behind the permission prompt | exists (container sessions; the runner on a computer has no `mcp.json`, and ACP mode still declines editor MCP servers) |
+| LSP | `LSP` | - | `LSP` (`native/lsp-tool.ts`) over the diagnostics servers: definition, references, hover, symbols, implementations, call hierarchy | exists |
+| Notebook edit | `NotebookEdit` | - | `NotebookEdit` (`native/notebook.ts`): replace, insert, delete by cell id | exists |
 | Worktrees | `EnterWorktree` | `worktree_*` | Session already runs on its own clone and branch | exists (by placement) |
 | Code Mode / workflows / cron / artifacts / push | `Workflow`, `Cron*`, `Artifact`, `PushNotification` | `execute` | - | gap (Claude-product features, not used by Polar Code) |
 | Image generation | - | `experimental_image_generate` | - | gap (experimental upstream) |

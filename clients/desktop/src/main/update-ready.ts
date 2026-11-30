@@ -83,7 +83,7 @@ export class UpdateReadyState {
         } catch (caught) {
             this.restartingUntil = 0;
             console.error("[update]", caught);
-            return { ok: false, error: "The update could not be installed. Polaris installs it the next time it starts." };
+            return { ok: false, error: "Polaris could not restart into the update. Try again, or quit and open Polaris to start it." };
         }
     }
 }

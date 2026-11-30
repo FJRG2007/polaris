@@ -1327,10 +1327,30 @@ function start(): void {
             showNotice(
                 antivirusNotice(
                     "update",
-                    { guide: () => openExternal(antivirusHelpUrl(app.getLocale())), page: () => openExternal(update.page) },
+                    {
+                        guide: () => openExternal(antivirusHelpUrl(app.getLocale())),
+                        page: () => openExternal(update.page),
+                        retry: () => void updateWatch?.retry()
+                    },
                     update.version
                 )
             );
+        };
+        /**
+         * The restart the menu and the notice offer. It goes through the same
+         * state as the page's button, so a press that could not restart says
+         * why on a notice that tries again, instead of leaving the app as it
+         * was with nothing on screen.
+         */
+        const restartFromApp = (update: Update) => () => {
+            const outcome = updates.install();
+            if (outcome.ok) return;
+            showNotice({
+                title: `Polaris ${update.version} did not restart`,
+                body: `${outcome.error} Click to try again.`,
+                tag: "desktop-update",
+                onClick: restartFromApp(update)
+            });
         };
         app.on("activate", () => {
             // A window kept in the tray is still a window: the Dock brings it back.
@@ -1341,14 +1361,16 @@ function start(): void {
         updateWatch = openBeforeChecking({
             open: showOpening,
             check: () =>
-                watchForUpdates((update) => {
+                watchForUpdates((found) => {
+                    updates.found(found);
+                    // What the menu and the notice press: never a throw out of a click.
+                    const update: Update = found.restart ? { ...found, restart: restartFromApp(found) } : found;
                     menuUpdate = {
                         version: update.version,
                         open: () => openDownloads(update),
                         ...(update.restart ? { restart: update.restart } : {})
                     };
                     refreshMenu();
-                    updates.found(update);
                     announce(update);
                 }, notInstalled)
         });

@@ -19,6 +19,7 @@ import { pruneOldRestorePoints } from "@/lib/restore-points/service";
 import { withLease } from "./lease";
 import { sweepTrash } from "@/lib/mailbox/trash";
 import { sweepDriveTrash } from "@/lib/trash-service";
+import { expireGrants as expireDriveE2eeGrants } from "@/lib/drive/e2ee/service";
 import { wakeSnoozed } from "@/lib/mailbox/messages";
 import { sweepBounces } from "@/lib/mailbox/bounces";
 import { sweepExpiredSends } from "@/lib/vault/sends";
@@ -207,6 +208,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // and one runner doing it is the whole point.
         leaseMs: 5 * MINUTE,
         run: () => runAnnouncementClock()
+    },
+    {
+        key: "drive-e2ee-grants",
+        // Every five minutes. A grant already stops opening the moment it runs
+        // out (`activeGrantKeys` checks the time); this pass destroys the keys
+        // it kept, so an expired grant holds nothing at rest for long.
+        everyMs: 5 * MINUTE,
+        // Unleased: one conditional update, and two runners expire the same rows.
+        leaseMs: null,
+        run: () => expireDriveE2eeGrants()
     },
     {
         key: "retention",

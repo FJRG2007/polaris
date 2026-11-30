@@ -107,6 +107,53 @@ describe("plr run", () => {
         expect(lines.map((line) => line.type)).toEqual(["started", "session", "event"]);
     });
 
+    it("prints Claude Code's stream-json messages, the result last, with --output-format stream-json", async () => {
+        const tool = { ...message("agent", "npm test"), id: "0190a1b2-c3d4-7e5f-8a9b-000000000002", kind: "tool", subject: "Bash", ref: "call-1" };
+        const output = { ...message("agent", "1 failed"), id: "0190a1b2-c3d4-7e5f-8a9b-000000000003", kind: "result", subject: "error", ref: "call-1" };
+        const { fetch } = server([
+            ["session", session("working")],
+            ["message", message("user", "go")],
+            ["message", tool],
+            ["message", output],
+            ["message", message("agent", "Fixed.")],
+            ["event", event("turn.end")]
+        ]);
+        const { context, stdout, stderr } = await testContext({ fetch, env });
+        await run(["run", "go", "--output-format", "stream-json", "--model", "anthropic/claude-opus-4-1"], context, clean);
+        const lines = stdout().trim().split("\n").map((line) => JSON.parse(line) as Record<string, any>);
+        expect(lines.map((line) => line.subtype ? `${line.type}/${line.subtype}` : line.type)).toEqual([
+            "system/init",
+            "assistant",
+            "user",
+            "assistant",
+            "result/success"
+        ]);
+        expect(lines[0]).toMatchObject({ session_id: ID, agent: "claude", model: "anthropic/claude-opus-4-1" });
+        expect(lines[1]!.message.content[0]).toEqual({ type: "tool_use", id: "call-1", name: "Bash", input: { summary: "npm test" } });
+        expect(lines[2]!.message.content[0]).toEqual({ type: "tool_result", tool_use_id: "call-1", content: "1 failed", is_error: true });
+        expect(lines[4]).toMatchObject({ result: "Fixed.", session_id: ID, is_error: false, num_turns: 2 });
+        // Nothing but JSON lines on stdout; no "Started" chatter either.
+        expect(stderr()).toBe("");
+    });
+
+    it("prints one result object with --output-format json, also when the turn fails", async () => {
+        const { fetch } = server([["session", session("working")], ["event", event("turn.failed")]]);
+        const { context, stdout } = await testContext({ fetch, env });
+        await expect(run(["run", "go", "--output-format", "json"], context, clean)).rejects.toMatchObject({ exitCode: 1 });
+        const result = JSON.parse(stdout()) as Record<string, unknown>;
+        expect(result).toMatchObject({ type: "result", subtype: "error_during_execution", is_error: true, session_id: ID });
+    });
+
+    it("takes --resume as --continue, and refuses an unknown --output-format", async () => {
+        const answered = server([["session", session("waiting")], ["event", event("turn.end")]]);
+        const { context, stdout } = await testContext({ fetch: answered.fetch, env });
+        await run(["run", "-r", ID, "yes", "--output-format", "json"], context, clean);
+        expect(JSON.parse(stdout())).toMatchObject({ subtype: "success", session_id: ID });
+        expect(answered.seen.find((call) => call.url.endsWith("/prompt"))!.body).toEqual({ text: "yes" });
+        const bad = await testContext({ fetch: answered.fetch, env });
+        await expect(run(["run", "go", "--output-format", "yaml"], bad.context, clean)).rejects.toMatchObject({ exitCode: 2 });
+    });
+
     it("says which permission the key needs when it is refused", async () => {
         const { fetch } = server([], { refuse: 403 });
         const { context } = await testContext({ fetch, env });

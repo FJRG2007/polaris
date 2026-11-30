@@ -129,7 +129,7 @@ export function KitchenScreen() {
                 <EmptyState title={t("kitchen.empty")} description={t("kitchen.emptyHint")} />
             ) : (
                 <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                    {tickets.map((ticket) => {
+                    {tickets.map((ticket, index) => {
                         const waited = minutesSince(ticket.lines[0]?.sentAt ?? new Date(now).toISOString(), now);
                         return (
                             <article
@@ -156,7 +156,7 @@ export function KitchenScreen() {
                                     {byCourse(ticket.lines).flatMap((group, _i, groups) => [
                                         ...(groups.length > 1
                                             ? [
-                                                  <li key={`course-${group.course}`} data-course-heading className="border-b border-border/60 bg-muted/50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground 2xl:text-lg">
+                                                  <li key={`course-${group.course}`} data-course-heading className="border-b border-border/60 bg-muted px-3 py-1 text-xs font-bold uppercase tracking-wide text-foreground 2xl:text-lg">
                                                       {t(`order.courses.${courseKey(group.course)}`)}
                                                   </li>
                                               ]
@@ -184,7 +184,7 @@ export function KitchenScreen() {
                                         ))
                                     ])}
                                 </ul>
-                                <Button className={cn("m-3 shrink-0 2xl:h-14 2xl:text-2xl", TOUCH)} size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
+                                <Button className={cn("m-3 shrink-0 2xl:h-14 2xl:text-2xl", TOUCH)} data-primary-action={index === 0 || undefined} variant="outline" size={mode === "basic" ? "lg" : "md"} onClick={() => bump(ticket.lines.map((l) => l.id), true)}>
                                     <Check aria-hidden /> {t("kitchen.allReady")}
                                 </Button>
                             </article>

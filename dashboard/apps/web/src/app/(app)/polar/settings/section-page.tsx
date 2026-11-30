@@ -32,6 +32,8 @@ import { listSkills } from "@/lib/polar/skills/store";
 import { overrideSummaries } from "@/lib/polar/skills/override-store";
 import { PolarAgents } from "./polar-agents";
 import { PolarCustomTools } from "./polar-custom-tools";
+import { PolarHooks } from "./polar-hooks";
+import { listHookProjects, listHookSets } from "@/lib/polar/user-hooks/store";
 import * as customTools from "@/lib/polar/custom-tools/store";
 import { listAgents } from "@/lib/polar/agents/store";
 import type { AgentWork } from "@/lib/polar/agents/shared";
@@ -62,6 +64,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         connectors: t("settings.nav.connectors"),
         skills: t("settings.nav.skills"),
         agents: t("settings.nav.agents"),
+        hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),
@@ -103,6 +106,18 @@ async function ConnectorsSection({
 }) {
     const [initial, policy] = await Promise.all([listConnectorViews(userId), connectorPolicy()]);
     return <PolarConnectors initial={initial} returned={returned} hosts={policy.hosts} />;
+}
+
+/** The hooks and the projects they may be scoped to, once read. */
+async function HooksSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
+    const [initial, projects] = await Promise.all([listHookSets(userId), listHookProjects(userId)]);
+    return (
+        <PolarHooks
+            initial={initial}
+            projects={projects}
+            readOnly={readOnly}
+        />
+    );
 }
 
 /** The skills, once read; a viewer acting as somebody else reads and never writes. */
@@ -237,6 +252,12 @@ export async function SettingsSectionPage({
                         <CustomToolsSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
                     </Suspense>
                 </div>
+            );
+        case "hooks":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <HooksSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                </Suspense>
             );
         case "permissions": {
             const account = await getTranslations("account");
