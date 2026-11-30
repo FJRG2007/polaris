@@ -18,6 +18,7 @@ import { Button, Input, Select, Switch, cn } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
+import { ViewPrefsFields } from "./view-menu";
 import { StaffPanel } from "./staff-panel";
 import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
@@ -129,6 +130,11 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                 ).then(props.onSaved)
             }
         >
+            {/* This device's view first: it is what a bar owner opens settings looking for. */}
+            <fieldset className="flex min-w-0 flex-col gap-2 border-b pb-4">
+                <legend className="mb-2 text-sm font-semibold">{t("view.title")}</legend>
+                <ViewPrefsFields />
+            </fieldset>
             <div className="grid grid-cols-2 gap-3">
                 <Field label={t("venue.country")}>
                     <Select value={country} onValueChange={pickCountry} options={options} />

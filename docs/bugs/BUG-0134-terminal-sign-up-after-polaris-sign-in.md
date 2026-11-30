@@ -1,4 +1,4 @@
-# BUG-0125: Polaris Terminal still offered "Sign up" after a Polaris sign-in
+# BUG-0134: Polaris Terminal still offered "Sign up" after a Polaris sign-in
 
 - Area: Terminal
 - Status: Fixed, watching

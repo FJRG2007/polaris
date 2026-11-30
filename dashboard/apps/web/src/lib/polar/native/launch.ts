@@ -17,6 +17,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { httpHookSink, type HookSink } from "@/lib/polar/native/hooks";
+import { httpWebClient, type WebClient } from "@/lib/polar/native/web";
 import { nodeWorkspace, type Workspace } from "@/lib/polar/native/workspace";
 import { NativeSession, type NativeSessionOptions } from "@/lib/polar/native/engine";
 import { AGENTS_AT_ONCE_MAX, AGENTS_AT_ONCE_MIN, WORKFLOW_SIZES } from "@/lib/polar/subagents/sizing";
@@ -39,6 +40,9 @@ export const launchEnvSchema = z.object({
     POLARIS_REPOSITORY: z.string().trim().max(255).optional(),
     /** Where the Claude-shaped JSONL transcript is written. */
     POLARIS_TRANSCRIPT: z.string().trim().min(1).max(4096).optional(),
+    /** Polaris's own files for the session, where the boot wrote `mcp.json`.
+     *  Optional: a session without it starts with no MCP servers. */
+    POLARIS_STATE_DIR: z.string().trim().min(1).max(4096).optional().catch(undefined),
     /**
      * The person's subagent size guideline and how many subagents run at once
      * (`subagents/sizing.ts`). Optional with defaults in code, so a session a
@@ -65,6 +69,7 @@ export function sessionRoutes(config: Pick<LaunchConfig, "POLARIS_URL" | "POLARI
         events: `${base}/events`,
         permission: `${base}/permission`,
         tools: `${base}/tools`,
+        web: `${base}/web`,
         models: `${config.POLARIS_URL}/api/v1`
     };
 }
@@ -100,8 +105,10 @@ export interface LaunchParts {
     readonly task?: string | null;
     /** The conversation's own id, as hooks report it; the session's when absent. */
     readonly conversationId?: string;
-    /** The person's custom tools (`fetchCustomTools`). */
+    /** The person's custom tools (`fetchCustomTools`), the MCP servers' and the
+     *  Skill tool: everything beside the built-in ones. */
     readonly customTools?: NativeSessionOptions["customTools"];
+    readonly web?: WebClient;
 }
 
 /** A session ready to `start()`, from a validated config. */
@@ -123,13 +130,14 @@ export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeS
             }),
         writeTranscript: parts.writeTranscript,
         ...(parts.customTools ? { customTools: parts.customTools } : {}),
+        web: parts.web ?? httpWebClient(routes.web, config.POLARIS_SESSION_TOKEN, parts.fetchImpl),
         workflowSize: config.POLARIS_WORKFLOW_SIZE ?? null,
         ...(config.POLARIS_MAX_AGENTS ? { maxAgents: config.POLARIS_MAX_AGENTS } : {}),
         transcriptPath: transcriptPathOf(config, conversationId),
         environment: {
             platform: process.platform,
             // What the Bash tool runs (`tools.ts`): bash on Windows, sh elsewhere.
-            shell: process.platform === "win32" ? "bash" : "sh",
+            shell: process.platform === "win32" ? "bash (PowerShell through the PowerShell tool)" : "sh",
             branch: config.POLARIS_BRANCH || null,
             repository: config.POLARIS_REPOSITORY || null,
             place: config.POLARIS_PLACE,

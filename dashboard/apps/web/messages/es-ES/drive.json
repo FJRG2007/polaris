@@ -1208,7 +1208,25 @@
         "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
         "trashKeep": "Vaciado",
         "trashKeepHint": "Lo que está en la papelera se elimina para siempre al llegar a esta antigüedad.",
-        "trashKeepChoice": "{days, plural, =0 {Hasta que la vacíe} =1 {Después de un día} other {Después de # días}}"
+        "trashKeepChoice": "{days, plural, =0 {Hasta que la vacíe} =1 {Después de un día} other {Después de # días}}",
+        "encryption": {
+            "title": "Cifrado extremo a extremo",
+            "hint": "Solo tus dispositivos pueden leer tus archivos y sus nombres. Ni Polaris, ni un administrador, ni quien tenga el disco.",
+            "kitFirst": "Guarda antes tu kit de recuperación. Si pierdes la contraseña y todos tus dispositivos, es la única forma de volver a tus archivos.",
+            "saveKit": "Guardar kit",
+            "setUpHint": "Crea tu clave de Drive en este dispositivo para activar el cifrado.",
+            "setUp": "Crear clave de Drive",
+            "migrating": "Cifrando tus archivos: {sealed} de {total} listos.",
+            "reverting": "Desactivando el cifrado. Tus archivos vuelven a quedar como estaban.",
+            "held": "El cifrado está en pausa en este servidor. Lo ya cifrado se sigue abriendo.",
+            "errors": {
+                "noAccountKey": "Desbloquea primero tus chats cifrados en este dispositivo y vuelve a intentarlo.",
+                "noRecoveryKit": "Guarda tu kit de recuperación antes de activar el cifrado.",
+                "purged": "Ya no se puede desactivar: algunas copias sin cifrar ya se han borrado.",
+                "held": "El cifrado está en pausa en este servidor. Inténtalo más tarde.",
+                "failed": "No se pudo guardar. Inténtalo de nuevo."
+            }
+        }
     },
     "disposable": {
         "title": "Envío rápido",
