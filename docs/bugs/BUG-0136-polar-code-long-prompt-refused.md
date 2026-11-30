@@ -1,4 +1,4 @@
-# BUG-0135: A long prompt in Polar Code never reached the agent, and the session read as dead
+# BUG-0136: A long prompt in Polar Code never reached the agent, and the session read as dead
 
 - Area: Polar Code (agent sessions)
 - Status: Fixed, watching

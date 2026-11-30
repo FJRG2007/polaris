@@ -734,7 +734,7 @@ describe("steering a session", () => {
         expect(pastedText(command)).toBe("'; rm -rf / #<ESC>[201~");
     });
 
-    it("loads a long prompt from standard input, never as a tmux argument (BUG-0135)", () => {
+    it("loads a long prompt from standard input, never as a tmux argument (BUG-0136)", () => {
         const long = "│ Petición │ \"quoted\" │\n".repeat(8_000);
         const command = commands.pastePromptCommand(long);
         expect(command).toContain("tmux load-buffer -b polaris-prompt -");

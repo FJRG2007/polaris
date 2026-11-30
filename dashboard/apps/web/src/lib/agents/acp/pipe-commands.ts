@@ -36,7 +36,7 @@ export const ACP_READ_BYTES = 11_000;
  * (`commands.EXEC_ARG_MAX_BYTES`); base64 of this is 15020, with room for the
  * rest of the command. At 48 KiB every frame over about 12 KB - a long
  * prompt - was refused before it reached the agent, and the turn read as the
- * agent's process ending (BUG-0135).
+ * agent's process ending (BUG-0136).
  */
 export const ACP_WRITE_BYTES = 11 * 1024;
 

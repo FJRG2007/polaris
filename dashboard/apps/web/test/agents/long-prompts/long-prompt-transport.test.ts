@@ -1,5 +1,5 @@
 /**
- * BUG-0135: a long prompt (15-20 KB, box-drawing tables, accents, quotes) was
+ * BUG-0136: a long prompt (15-20 KB, box-drawing tables, accents, quotes) was
  * refused by the host daemon before it reached the agent, because every
  * command to a container is one argument and the daemon refuses one over
  * 16384 bytes. These run the real shell commands in `sh`, so what the agent's

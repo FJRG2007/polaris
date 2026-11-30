@@ -1972,7 +1972,7 @@ export function pastePromptCommand(text: string, session = TMUX_SESSION): string
     // Loaded from standard input rather than given to `set-buffer`: tmux sends a
     // command's arguments to its server in one message of at most 16 KiB and
     // answers "command too long" past it, so a long prompt never reached the
-    // terminal (BUG-0135). Base64 has nothing the shell reads.
+    // terminal (BUG-0136). Base64 has nothing the shell reads.
     const encoded = Buffer.from(safe, "utf8").toString("base64");
     return [
         `printf %s ${encoded} | base64 -d | tmux load-buffer -b ${buffer} -`,
@@ -2071,7 +2071,7 @@ export const EXEC_ARG_MAX_BYTES = 16_384;
 const STAGE_PIECE_CHARS = 15_360;
 
 /**
- * A command as the steps that run it through the daemon's exec (BUG-0135).
+ * A command as the steps that run it through the daemon's exec (BUG-0136).
  *
  * One that fits is itself. One that does not - a long prompt typed into the
  * runner's queue or the terminal, a conversation file - is written into a

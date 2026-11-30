@@ -1,5 +1,5 @@
 /**
- * BUG-0135, end to end: a long pasted prompt - a box-drawing table, several
+ * BUG-0136, end to end: a long pasted prompt - a box-drawing table, several
  * lines, accents and quotes, over 16 KiB - sent the three ways a Polar Code
  * turn reaches a container's agent, through the real `runInSession`, the real
  * pipe transport and the real shell commands, with only the host daemon's exec
@@ -122,7 +122,7 @@ beforeEach(() => {
     DAEMON.argv = [];
 });
 
-describe.runIf(hasSh())("a long pasted prompt reaches a container's agent whole (BUG-0135)", () => {
+describe.runIf(hasSh())("a long pasted prompt reaches a container's agent whole (BUG-0136)", () => {
     const text = pastedTable(24 * 1024);
 
     it("is a prompt the composer accepts, and longer than one daemon argument", () => {
