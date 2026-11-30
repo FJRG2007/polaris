@@ -24,6 +24,7 @@ import { cn } from "@polaris/ui";
 import { useEffect, useRef } from "react";
 import { useHighlighter } from "@/lib/code-highlight";
 import { markedParts, type Match } from "@/app/(app)/drive/viewer/find-in-file";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 
 /** Metrics both layers must agree on, to the pixel. */
 const CODE_LAYER = "col-start-1 row-start-1 whitespace-pre p-4 font-mono text-xs leading-relaxed";
@@ -96,7 +97,7 @@ export function CodeSurface({
                         {painted === null ? (
                             <code>{`${code}\n`}</code>
                         ) : (
-                            <code dangerouslySetInnerHTML={{ __html: `${painted}\n` }} />
+                            <code dangerouslySetInnerHTML={{ __html: trustedHtml(`${painted}\n`) }} />
                         )}
                     </pre>
                     {onChange ? (

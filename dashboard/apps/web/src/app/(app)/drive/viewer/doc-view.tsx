@@ -27,6 +27,7 @@ import { Loading, ViewerError } from "./status";
 import { sanitizeDocHtml } from "./doc-html";
 import { pageIsDark } from "@/lib/page-theme";
 import type { ViewerTarget } from "./types";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -183,7 +184,7 @@ export function DocView({
             `}</style>
                         <div
                             className="doc-preview text-sm"
-                            dangerouslySetInnerHTML={{ __html: html }}
+                            dangerouslySetInnerHTML={{ __html: trustedHtml(html) }}
                         />
                     </div>
                 </div>

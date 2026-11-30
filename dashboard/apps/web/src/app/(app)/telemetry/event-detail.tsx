@@ -30,6 +30,7 @@ import { useHighlighter } from "@/lib/code-highlight";
 import { languageForFile } from "@/lib/code-language";
 import { environmentOf, type EnvironmentFact } from "@/lib/telemetry/environment";
 import { PlatformMarkIcon } from "./platform-marks";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 
 /** The grammar a frame's file is written in, by its name past any query. */
 function frameLanguage(file: string): string | null {
@@ -115,7 +116,7 @@ function Fields({ fields }: { fields: readonly HeaderField[] }) {
 function Line({ line, painted }: { line: string; painted: string | null }) {
     // highlight.js escapes what it is given; the only markup is its own spans.
     if (painted === null) return <span className="whitespace-pre">{line}</span>;
-    return <span className="whitespace-pre" dangerouslySetInnerHTML={{ __html: painted }} />;
+    return <span className="whitespace-pre" dangerouslySetInnerHTML={{ __html: trustedHtml(painted) }} />;
 }
 
 /**

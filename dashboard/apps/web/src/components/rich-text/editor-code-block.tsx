@@ -32,6 +32,7 @@ import { CODE_LANGUAGES, languageForToken } from "@/lib/code-language";
 import { ensureGrammar, highlightIfReady } from "@/lib/code-highlight";
 import { renderedFence } from "./outline";
 import { FenceRender } from "./document-blocks";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 import {
     NodeViewContent,
     NodeViewWrapper,
@@ -57,7 +58,7 @@ const key = new PluginKey("polaris-code-highlight");
 function decorationsFrom(html: string, base: number): Decoration[] {
     const found: Decoration[] = [];
     const template = document.createElement("template");
-    template.innerHTML = html;
+    template.innerHTML = trustedHtml(html);
 
     let at = base;
     const walk = (node: Node, inherited: string): void => {

@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createPortal } from "react-dom";
 import { CopyButton } from "@/components/copy-button";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 
 /** Where a "Copied" acknowledgement is showing, in container coordinates. */
 interface Acknowledgement {
@@ -76,7 +77,7 @@ export function MarkdownContent({ html, className }: { html: string; className?:
 
     return (
         <div className="relative" ref={container} onClick={copyInline}>
-            <div className={className} dangerouslySetInnerHTML={{ __html: html }} />
+            <div className={className} dangerouslySetInnerHTML={{ __html: trustedHtml(html) }} />
             {hosts.map(({ node, code }, index) =>
                 createPortal(
                     <CopyButton

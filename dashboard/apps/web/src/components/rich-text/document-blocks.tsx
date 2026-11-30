@@ -18,6 +18,7 @@ import type { OutlineEntry, RenderedFence } from "./outline";
 import { useEffect, useId, useState } from "react";
 import { cn, CopyIcon, useCopied } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 
 let katexChunk: Promise<typeof import("./katex-render")> | null = null;
 
@@ -56,7 +57,7 @@ export function Formula({ latex, display = false }: { latex: string; display?: b
             data-math=""
             className={cn(display && "overflow-x-auto py-1 text-center")}
             // KaTeX's own markup, rendered with `trust` off: see katex-render.
-            dangerouslySetInnerHTML={{ __html: html }}
+            dangerouslySetInnerHTML={{ __html: trustedHtml(html) }}
         />
     );
 }
@@ -116,7 +117,7 @@ export function Diagram({ code }: { code: string }) {
                 data-diagram=""
                 className="flex justify-center overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full"
                 // Mermaid's SVG, sanitized by its strict security level.
-                dangerouslySetInnerHTML={{ __html: state.svg }}
+                dangerouslySetInnerHTML={{ __html: trustedHtml(state.svg) }}
             />
         );
     }

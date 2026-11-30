@@ -14,6 +14,7 @@
 import { useMemo } from "react";
 import * as core from "@polaris/core";
 import { useSearchParams } from "next/navigation";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 
 /** The attribute every mark carries, so the pane can find and step through them. */
 export const HIT_ATTRIBUTE = "data-search-hit";
@@ -65,7 +66,7 @@ const SKIPPED = new Set(["STYLE", "SCRIPT", "TITLE", "TEXTAREA", "NOSCRIPT", "MA
 export function markHtml(html: string, needles: readonly string[]): string {
     if (needles.length === 0 || !html || typeof document === "undefined") return html;
     const template = document.createElement("template");
-    template.innerHTML = html;
+    template.innerHTML = trustedHtml(html);
     const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
     const texts: Text[] = [];
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {

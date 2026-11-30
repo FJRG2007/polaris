@@ -19,6 +19,7 @@ import { cn } from "@polaris/ui";
 import { CopyButton } from "@/components/copy-button";
 import { useHighlighter } from "@/lib/code-highlight";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 
 /** Metrics both layers of the editor must agree on, to the pixel. */
 const CODE_LAYER = "col-start-1 row-start-1 whitespace-pre p-3 font-mono text-xs leading-relaxed";
@@ -68,7 +69,7 @@ function Painted({
             {painted === null ? (
                 <code>{`${code}\n`}</code>
             ) : (
-                <code dangerouslySetInnerHTML={{ __html: `${painted}\n` }} />
+                <code dangerouslySetInnerHTML={{ __html: trustedHtml(`${painted}\n`) }} />
             )}
         </pre>
     );
@@ -142,7 +143,7 @@ export function CodeLine({
         <code
             className={cn("font-mono", className)}
             title={title}
-            dangerouslySetInnerHTML={{ __html: painted }}
+            dangerouslySetInnerHTML={{ __html: trustedHtml(painted) }}
         />
     );
 }

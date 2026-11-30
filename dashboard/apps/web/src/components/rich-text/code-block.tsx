@@ -28,6 +28,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { runKindFor } from "@/lib/code-run";
 import { RunButton, RunOutput, useCodeRun } from "@/components/rich-text/code-run";
 import { fileNameForFence, languageForToken } from "@/lib/code-language";
+import { trustedHtml } from "@/lib/integrity/trusted-html";
 
 export function CodeBlock({ code, language }: { code: string; language: string | null }) {
     // Resolved before asking for a grammar, so an unknown fence tag ("output",
@@ -59,7 +60,7 @@ export function CodeBlock({ code, language }: { code: string; language: string |
                 {marked ? (
                     // Highlight.js' own markup: it escaped the source, and the
                     // only elements in it are the spans it added.
-                    <code className="hljs" dangerouslySetInnerHTML={{ __html: marked }} />
+                    <code className="hljs" dangerouslySetInnerHTML={{ __html: trustedHtml(marked) }} />
                 ) : (
                     <code>{code}</code>
                 )}
