@@ -23,6 +23,7 @@ import { audit, LIVE, nextNumber, ownVenue, touchOrder, type Actor } from "./aud
 import { pickupKey, pickupLabel } from "../model/pickup";
 import { heldTables, HOLD_AFTER_MS, HOLD_BEFORE_MS, type TableBooking } from "../model/reservations";
 import { publishHospitalityChange } from "./live";
+import { takeStock } from "./stock";
 import type { Approve } from "./approval";
 import * as events from "./events";
 import { applyReprice, areaOfTable, itemsInArea, previewReprice, repriceOrder, type MovePreview } from "./pricing";
@@ -491,6 +492,8 @@ export async function fireLines(orderId: string, course: number | null, actor: A
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
     events.orderSent(orderId, order.venueId, fired.length, sentAt);
+    // Sent is when its stock leaves (lib/stock); never in the way of the kitchen.
+    if (fired.length > 0) await takeStock(order.venueId, { lineIds: fired }, actor);
     return fired;
 }
 
@@ -542,6 +545,8 @@ export async function remakeLine(input: RemakeInput, actor: Actor): Promise<{ or
     if (!made) return { orderId: order.id, fired: [] };
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    // Made again: its stock leaves again, as waste with the remake's reason.
+    await takeStock(order.venueId, { lineIds: [input.id] }, actor, "waste", input.reason);
     return { orderId: order.id, fired: [input.id] };
 }
 
@@ -614,7 +619,7 @@ export async function removeLine(lineId: string, actor: Actor, seen?: number, re
             orderId: order.id,
             subjectId: lineId,
             kind: "line.remove",
-            payload: { reason: reason.trim(), approvedBy: approvedBy ? { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } : null, line: { ...line, createdAt: line.createdAt.toISOString(), sentAt: line.sentAt?.toISOString() ?? null, readyAt: line.readyAt?.toISOString() ?? null } }
+            payload: { reason: reason.trim(), approvedBy: approvedBy ? { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via } : null, line: { ...line, createdAt: line.createdAt.toISOString(), sentAt: line.sentAt?.toISOString() ?? null, readyAt: line.readyAt?.toISOString() ?? null, stockAt: line.stockAt?.toISOString() ?? null } }
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });

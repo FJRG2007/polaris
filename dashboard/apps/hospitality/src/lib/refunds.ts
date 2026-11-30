@@ -24,6 +24,7 @@ import { lineTotal, orderTotals } from "../model/pricing";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { refundable, refundedLines, refundProblem, type Refundable } from "../model/refunds";
 import { tenderRules, venueTenders } from "./tenders";
+import { takeStock } from "./stock";
 import type { RefundInput, ReopenInput, WalkOutInput } from "../model/till-schemas";
 
 export interface PaidCheck {
@@ -283,7 +284,9 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
                     status: l.status === "pending" ? "pending" : "served",
                     byName: l.byName,
                     sentAt: l.sentAt,
-                    readyAt: l.readyAt
+                    readyAt: l.readyAt,
+                    // Its stock left with the check it came from: charging it again takes none.
+                    stockAt: l.stockAt
                 }))
             });
         }
@@ -338,5 +341,7 @@ export async function walkOut(input: WalkOutInput, actor: Actor, approve: Approv
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "orders" });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
+    // Eaten all the same: what was never sent takes its stock now (lib/stock).
+    await takeStock(head.venueId, { orderId: head.id }, actor);
     return { lost };
 }

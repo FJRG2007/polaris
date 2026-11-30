@@ -27,6 +27,7 @@ import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
+import { takeStock } from "./stock";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
 import { givesChange, readTenders, tenderOf } from "../model/tenders";
@@ -314,6 +315,8 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
         publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
         const { paymentIds, ...answer } = result;
         events.billPaid(input.orderId, head.venueId, answer.due, answer.closed, paymentIds);
+        // A closed check takes the stock of anything never sent (lib/stock).
+        if (answer.closed) await takeStock(head.venueId, { orderId: input.orderId }, actor);
         return answer;
     }
     // Nothing new: answer the order as it stands.

@@ -20117,6 +20117,9 @@ model HospitalityOrderLine {
     promoName String    @default("")
     // The area surcharge on this line, frozen like the price once it is sent.
     surcharge Int       @default(0)
+    // When its stock was taken (sent, or its check closed unsent); null: not yet.
+    // Taken once: a reopened or split line carries it, so nothing is taken twice.
+    stockAt   DateTime?
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -20401,6 +20404,9 @@ model HospitalityVenue {
     // Tips offered at payment and suggested on the bill; off until the venue turns them on.
     tipsEnabled       Boolean @default(false)
     tipPercents       Int[]   @default([5, 10, 15])
+    // Dishes whose recipe the venue's stock can no longer make are sold out by
+    // themselves, and back once it can; off until the venue turns it on.
+    stockAutoSoldOut  Boolean @default(false)
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
@@ -20662,6 +20668,191 @@ model HospitalityCatalogChange {
     at        DateTime @default(now())
 
     @@index([at])
+}
+
+// Stock (inventario): ingredients and goods for resale, counted per venue. The
+// on-hand quantity of an item at a venue is the sum of its movements, which are
+// append-only (a trigger refuses edits and deletes) and kept summed in
+// HospitalityStockLevel in the same transaction. Quantities are in the item's
+// base unit (unit, g or ml; model/stock-units), costs in cents, tax excluded.
+model HospitalityStockItem {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    name       String
+    // How it is counted and bought: unit, g, kg, ml or l.
+    unit       String    @default("unit")
+    sku        String?
+    barcode    String?
+    // Cents per one `unit` (a kg, a liter, a bottle): the weighted average of what was received.
+    cost       Int       @default(0)
+    category   String    @default("")
+    // The product sold as one of these when it has no recipe (a bottle of beer).
+    productId  String?   @unique @db.Uuid
+    // Who it is usually bought from.
+    supplierId String?   @db.Uuid
+    archivedAt DateTime?
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    @@index([name])
+    @@index([barcode])
+    @@index([sku])
+    @@index([category])
+    @@index([supplierId])
+}
+
+// One item at one venue: what is there now and when to buy more.
+model HospitalityStockLevel {
+    venueId   String    @db.Uuid
+    itemId    String    @db.Uuid
+    onHand    Float     @default(0)
+    // Low-stock threshold and the level an order tops it up to; null: none.
+    low       Float?
+    par       Float?
+    // Set when on-hand fell to the threshold (the managers were told once), cleared when it rose above it.
+    lowSince  DateTime?
+    updatedAt DateTime  @updatedAt
+
+    @@id([venueId, itemId])
+    @@index([itemId])
+}
+
+model HospitalityStockMovement {
+    id              String   @id @default(uuid(7)) @db.Uuid
+    venueId         String   @db.Uuid
+    itemId          String   @db.Uuid
+    // sale, waste, purchase, adjust, count.
+    kind            String
+    // Signed, in the item's base unit.
+    quantity        Float
+    // Signed cents at the item's cost when it moved.
+    value           Int      @default(0)
+    reason          String   @default("")
+    orderId         String?  @db.Uuid
+    lineId          String?  @db.Uuid
+    purchaseOrderId String?  @db.Uuid
+    countId         String?  @db.Uuid
+    byName          String   @default("")
+    at              DateTime @default(now())
+
+    @@index([venueId, at])
+    @@index([venueId, kind, at])
+    @@index([itemId, at])
+}
+
+// What one sold product (optionId "") or one chosen option of it uses.
+model HospitalityRecipe {
+    id        String @id @default(uuid(7)) @db.Uuid
+    productId String @db.Uuid
+    optionId  String @default("")
+    itemId    String @db.Uuid
+    // Base units per one sold.
+    quantity  Float
+    // The unit it was typed in, to show it back the same way.
+    unit      String @default("unit")
+
+    @@unique([productId, optionId, itemId])
+    @@index([itemId])
+}
+
+// A product the venue's stock sold out by itself; lifted (and the product back) when the stock returns.
+model HospitalityStockHold {
+    venueId   String   @db.Uuid
+    productId String   @db.Uuid
+    at        DateTime @default(now())
+
+    @@id([venueId, productId])
+}
+
+model HospitalitySupplier {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    name       String
+    taxId      String    @default("")
+    contact    String    @default("")
+    email      String    @default("")
+    phone      String    @default("")
+    // Days from ordering to delivery.
+    leadDays   Int       @default(0)
+    note       String    @default("")
+    archivedAt DateTime?
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    @@index([name])
+}
+
+// An order to a supplier: draft, sent, partial (some received), received, canceled.
+// The id is made by the screen, so a retried save makes one.
+model HospitalityPurchaseOrder {
+    id         String    @id @db.Uuid
+    venueId    String    @db.Uuid
+    supplierId String    @db.Uuid
+    // Numbered per venue.
+    number     Int
+    status     String    @default("draft")
+    note       String    @default("")
+    sentAt     DateTime?
+    receivedAt DateTime?
+    byName     String    @default("")
+    version    Int       @default(0)
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    lines HospitalityPurchaseLine[]
+
+    @@unique([venueId, number])
+    @@index([venueId, status, createdAt])
+    @@index([supplierId])
+}
+
+model HospitalityPurchaseLine {
+    id              String @id @default(uuid(7)) @db.Uuid
+    purchaseOrderId String @db.Uuid
+    itemId          String @db.Uuid
+    // Base units ordered and received so far.
+    quantity        Float
+    received        Float  @default(0)
+    // Cents per one of the item's unit, as agreed.
+    unitCost        Int    @default(0)
+
+    order HospitalityPurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+    @@index([purchaseOrderId])
+    @@index([itemId])
+}
+
+// A stock count (inventario) of one venue, of one category or of everything.
+model HospitalityStockCount {
+    id            String    @id @db.Uuid
+    venueId       String    @db.Uuid
+    // "" counts every category.
+    category      String    @default("")
+    // open, applied, canceled.
+    status        String    @default("open")
+    byName        String    @default("")
+    appliedAt     DateTime?
+    appliedByName String    @default("")
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    lines HospitalityStockCountLine[]
+
+    @@index([venueId, status, createdAt])
+}
+
+model HospitalityStockCountLine {
+    countId   String    @db.Uuid
+    itemId    String    @db.Uuid
+    // Null until somebody counts it; an uncounted item is left as it was.
+    counted   Float?
+    // What the stock said when the count was applied, and the difference's cost in cents.
+    expected  Float?
+    value     Int       @default(0)
+    countedAt DateTime?
+
+    count HospitalityStockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+
+    @@id([countId, itemId])
+    @@index([itemId])
 }
 
 // The column match last used for a spreadsheet with these headers, from this program.
