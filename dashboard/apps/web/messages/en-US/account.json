@@ -1765,7 +1765,8 @@
             "app": "Installers",
             "signIn": "Sign in",
             "signInHint": "In Polaris Terminal, open Settings > Account, enter this address and press Sign in. You approve it here, or in the desktop app if it is open.",
-            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet."
+            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet.",
+            "updateOnce": "Polaris Terminal says a new version is out but never installs it? Download it here once. Earlier versions cannot install updates; this one updates itself."
         },
         "cards": {
             "install": "Install",
