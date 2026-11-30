@@ -172,6 +172,14 @@ describe("the invoice of a check", () => {
         expect(draft.total).toBe(1210);
     });
 
+    it("charges a set menu as its own line, its dishes left off", () => {
+        const set = line({ id: "set", unitPrice: 1450, taxRateBp: 1000 });
+        const dish = { ...line({ id: "dish", unitPrice: 0, taxRateBp: 1000 }), setOf: "set" };
+        const draft = invoiceDraft({ lines: [set, dish], discount: null, taxIncluded: true, serviceBp: 0 });
+        expect(draft.lines).toHaveLength(1);
+        expect(draft.total).toBe(1450);
+    });
+
     it("keeps a 0 % line in its own rate", () => {
         const draft = invoiceDraft({ lines: [line({ unitPrice: 500, taxRateBp: 0 }), line({ id: "b", unitPrice: 1100, taxRateBp: 400 })], discount: null, taxIncluded: true, serviceBp: 0 });
         expect(draft.taxes).toEqual([

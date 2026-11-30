@@ -170,7 +170,7 @@ export interface InvoiceDraft {
 }
 
 export interface DraftOrder {
-    readonly lines: ReadonlyArray<PricedLine & { readonly name: string }>;
+    readonly lines: ReadonlyArray<PricedLine & { readonly name: string; readonly setOf?: string | null }>;
     readonly discount: Discount | null;
     readonly taxIncluded: boolean;
     readonly serviceBp: number;
@@ -180,7 +180,8 @@ export interface DraftOrder {
 export function invoiceDraft(order: DraftOrder): InvoiceDraft {
     const live = order.lines.filter((l) => l.status !== "void");
     const totals = orderTotals(live, order.discount, order.taxIncluded, order.serviceBp);
-    const lines = live.map((l) => {
+    // A set menu is one line at its price, its dishes already named in it: a dish of its own costs nothing.
+    const lines = live.filter((l) => !l.setOf).map((l) => {
         const unit = unitWithModifiers(l);
         const extras = (l.modifiers ?? []).map((m) => m.name).filter(Boolean);
         return {
