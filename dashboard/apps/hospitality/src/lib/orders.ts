@@ -359,8 +359,9 @@ export async function openOrder(input: OpenOrderInput, actor: Actor): Promise<st
         });
         if (open) return open.id;
     }
+    let made: boolean;
     try {
-        await createOrder(input, actor);
+        made = await createOrder(input, actor);
     } catch (caught) {
         // Another device opened this table a moment ago: both end up on that order.
         if (!(caught instanceof Prisma.PrismaClientKnownRequestError && caught.code === "P2002") || !input.tableId) throw caught;
@@ -368,11 +369,23 @@ export async function openOrder(input: OpenOrderInput, actor: Actor): Promise<st
         if (!open) throw caught;
         return open.id;
     }
+    if (!made && input.tableId) {
+        // Skipped rather than refused: the insert skips a row any unique index already has, and the
+        // table's one live check is one. Unless it was this id (a replay), another device opened the
+        // table a moment ago, and both end up on that order rather than on an id that was never stored.
+        const stored = await prisma.hospitalityOrder.findUnique({ where: { id: input.id }, select: { id: true } });
+        if (!stored) {
+            const open = await prisma.hospitalityOrder.findFirst({ where: { tableId: input.tableId, status: { in: LIVE } }, select: { id: true } });
+            if (!open) throw new HospitalityRefusal("orders.changed");
+            return open.id;
+        }
+    }
     publishHospitalityChange({ venueId: input.venueId, actorId: actor.id, topic: "orders" });
     return input.id;
 }
 
-function createOrder(input: OpenOrderInput, actor: Actor) {
+/** Whether this call stored the order (false: skipped as a duplicate of a row already there). */
+function createOrder(input: OpenOrderInput, actor: Actor): Promise<boolean> {
     return prisma.$transaction(async (tx) => {
         const venue = await tx.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { pricesIncludeTax: true, serviceBp: true } });
         // A takeaway gets the venue's next number of the day. A replay of an open already stored
@@ -407,6 +420,7 @@ function createOrder(input: OpenOrderInput, actor: Actor) {
             if (input.delivery) await openDelivery(tx, { orderId: input.id, venueId: input.venueId, details: input.delivery });
             await audit(tx, actor, { venueId: input.venueId, orderId: input.id, kind: "order.open", payload: { tableId: input.tableId, label: input.label, covers: input.covers, pickupNo, delivery: Boolean(input.delivery) } });
         }
+        return made.count > 0;
     });
 }
 
