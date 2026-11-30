@@ -26,6 +26,7 @@ import { hostUi } from "@polaris/app-host/client";
 import { readCarry } from "../model/device-carry";
 import { DeviceGrants } from "./device-grants";
 import { useAddresses, useMoveToLan } from "./lan-address";
+import { useDevicePageKept } from "./device-offline";
 import { worksOf, type DeviceRole, type DeviceWork as Work } from "../model/device-roles";
 
 type Started = { readonly deviceCode: string; readonly userCode: string; readonly interval: number };
@@ -47,6 +48,7 @@ export function LinkScreen() {
     /** Arrived from the internet address with a carry: redeemed instead of asking for a code. */
     const [carrying, setCarrying] = useState<boolean | null>(null);
     useMoveToLan(useAddresses(), false);
+    useDevicePageKept();
 
     useEffect(() => {
         const carry = readCarry(window.location.hash);
@@ -160,6 +162,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
     const [work, setWork] = useState<Work>(works[0]!);
     const read = useRef(false);
     useMoveToLan(useAddresses(), true);
+    useDevicePageKept();
     useEffect(() => {
         if (read.current) return;
         read.current = true;

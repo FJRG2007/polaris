@@ -2610,6 +2610,7 @@
         "hospitality/src/screens/till-screen.tsx",
         "hospitality/src/screens/reason-picker.tsx",
         "hospitality/src/lib/till.ts",
-        "hospitality/src/model/cash.ts"
+        "hospitality/src/model/cash.ts",
+        "hospitality/src/screens/device-offline.ts"
     ]
 }
