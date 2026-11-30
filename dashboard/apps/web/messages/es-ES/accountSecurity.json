@@ -251,25 +251,25 @@
             "blockedAt": "Bloqueado <time></time>"
         },
         "compromised": {
-            "title": "Dispositivo perdido o comprometido",
+            "title": "Equipo perdido o comprometido",
             "intro": "Si perdiste un dispositivo, te lo robaron o lo usó otra persona, córtale el acceso desde aquí.",
             "none": "No hay otro dispositivo con sesión en esta cuenta.",
-            "open": "Proteger un dispositivo",
+            "open": "Proteger equipo",
             "pick": "Elige el dispositivo en el que ya no confías.",
-            "pickFirst": "Elige primero un dispositivo",
-            "unnamed": "Dispositivo sin nombre",
+            "pickFirst": "Elige un equipo",
+            "unnamed": "Equipo sin nombre",
             "whatTitle": "Qué ocurre",
             "what": {
                 "signOut": "Se cierra todo lo que tenga sesión en él y se bloquea cuando se identifica.",
                 "trusted": "Se olvidan todos los navegadores recordados, así que el próximo inicio de sesión vuelve a pedir el segundo paso.",
-                "sealed": "Tus otros dispositivos de chat cifrado salen de todas las conversaciones. Este navegador se queda y el resto vuelve al abrir un chat.",
+                "sealed": "Tus otros dispositivos de chat cifrado salen de todas las conversaciones. {surface, select, app {Esta app se queda} other {Este navegador se queda}} y el resto vuelve al abrir un chat.",
                 "limit": "Lo que el dispositivo ya abrió sigue legible en él. Cambia tu contraseña para que quien lo tenga no pueda volver a entrar."
             },
             "passkeys": "Quitar también las llaves de acceso creadas en él",
             "confirm": "Proteger mi cuenta",
             "cancel": "Cancelar",
             "failed": "No se pudo proteger el dispositivo. Inténtalo de nuevo.",
-            "doneTitle": "Dispositivo desconectado",
+            "doneTitle": "Acceso cortado",
             "doneIntro": "Esto es lo que se hizo.",
             "result": {
                 "signedOut": "{count, plural, =0 {No tenía nada con sesión} one {1 sesión cerrada} other {# sesiones cerradas}}",

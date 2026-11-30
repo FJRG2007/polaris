@@ -262,7 +262,7 @@
             "what": {
                 "signOut": "Everything signed in on it is signed out, and it is blocked when it identifies itself.",
                 "trusted": "Every remembered browser is forgotten, so the next sign-in asks for your second step again.",
-                "sealed": "Your other encrypted chat devices are taken out of every conversation. This browser stays, and the rest rejoin when they open a chat.",
+                "sealed": "Your other encrypted chat devices are taken out of every conversation. {surface, select, app {This app stays} other {This browser stays}}, and the rest rejoin when they open a chat.",
                 "limit": "Anything the device already opened stays readable on it. Change your password so whoever has it cannot sign back in."
             },
             "passkeys": "Also remove the passkeys that were created on it",

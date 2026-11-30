@@ -3456,15 +3456,15 @@
             "dialogIntro": "Elige qué hacer. Todo se ejecuta a la vez y queda en el registro de auditoría.",
             "options": {
                 "sessions": {
-                    "label": "Cerrar la sesión de todos",
+                    "label": "Cerrar sesión a todos",
                     "hint": "Terminan todas las sesiones de navegador y conexiones de extensión, salvo tu propia sesión. Las apps y claves de API siguen funcionando; la base de datos solo guarda sus hashes."
                 },
                 "trusted": {
-                    "label": "Olvidar todos los navegadores recordados",
+                    "label": "Olvidar navegadores",
                     "hint": "El próximo inicio de sesión de cualquier cuenta vuelve a pedir su segundo paso."
                 },
                 "notify": {
-                    "label": "Avisar a todas las cuentas",
+                    "label": "Avisar a todos",
                     "hint": "Cada cuenta recibe un aviso de seguridad en Polaris que le pide revisar sus sesiones y cambiar su contraseña."
                 }
             },
@@ -3473,7 +3473,7 @@
             "messageCount": "{count} de {limit} caracteres",
             "limit": "Esto no cambia el secreto de inicio de sesión ni la clave maestra del servidor, y lo ya copiado no se puede recuperar. Consulta el plan de respuesta a incidentes para el resto.",
             "pickOne": "Elige al menos un paso",
-            "confirm": "Ejecutar ahora",
+            "confirm": "Ejecutar",
             "running": "Ejecutando",
             "cancel": "Cancelar",
             "failed": "No se pudo completar. No se deshizo nada; vuelve a ejecutarlo para terminar el resto.",
