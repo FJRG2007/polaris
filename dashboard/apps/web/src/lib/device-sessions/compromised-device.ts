@@ -175,7 +175,7 @@ export async function reportCompromisedDevice(input: {
     const t = await wordsFor(input.userId, "notices");
     await notify({
         userId: input.userId,
-        // The catalogue's critical "used by somebody else" event: it reaches every
+        // The catalog's critical "used by somebody else" event: it reaches every
         // channel the account has, which is the point when a device is not theirs.
         event: "account.session.compromised",
         title: t("compromised.title", { device: input.label }),
