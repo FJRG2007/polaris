@@ -487,7 +487,7 @@ function activePath(view: BackupView): InboundPath | null {
 
 /**
  * Whether the line itself takes visitors, and what works on the path in use. A
- * carrier NAT is said in words with the reason it was recognised, and the way
+ * carrier NAT is said in words with the reason it was recognized, and the way
  * out is the path picker right below.
  */
 function LineReach({ view }: { view: BackupView }) {

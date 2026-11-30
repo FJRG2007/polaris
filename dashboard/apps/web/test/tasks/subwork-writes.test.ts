@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 
 describe("moving a dependency", () => {
-    it("writes the waiting-on key, between neighbours read from this task's list", async () => {
+    it("writes the waiting-on key, between neighbors read from this task's list", async () => {
         taskDependency.findFirst
             .mockResolvedValueOnce({ blockingOrder: 9000, waitingOrder: 1024 })
             .mockResolvedValueOnce({ blockingOrder: 1, waitingOrder: 2048 });
@@ -109,7 +109,7 @@ describe("moving a dependency", () => {
         );
     });
 
-    it("refuses a neighbour that is not in this task's list", async () => {
+    it("refuses a neighbor that is not in this task's list", async () => {
         taskDependency.findFirst.mockResolvedValueOnce(null);
         await expect(
             details.moveDependency(TASK, "edge-3", {
@@ -187,7 +187,7 @@ describe("renaming", () => {
 });
 
 describe("moving a checklist", () => {
-    it("reads its neighbours on the same task only", async () => {
+    it("reads its neighbors on the same task only", async () => {
         taskChecklist.findFirst.mockResolvedValueOnce({ order: 1024 });
         await details.moveChecklist(TASK, "list-2", { beforeId: "list-1", afterId: null });
         expect(taskChecklist.findFirst).toHaveBeenCalledWith({

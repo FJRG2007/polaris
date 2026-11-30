@@ -606,5 +606,14 @@
         "digestBody": "{visitors} visitantes ({visitorsChange}) y {views} vistas ({viewsChange}) frente al periodo anterior.",
         "noChange": "sin cambios",
         "noPrevious": "sin datos previos"
+    },
+    "compromised": {
+        "title": "{device} ya no tiene acceso a tu cuenta",
+        "body": "Se cerraron sus sesiones y se olvidaron tus navegadores recordados. Si no fuiste tú, cambia tu contraseña ahora."
+    },
+    "breachNotice": {
+        "title": "Aviso de seguridad de tu administrador",
+        "body": "Es posible que otra persona haya accedido a este servidor. Revisa tus sesiones, cambia tu contraseña y vuelve a entrar donde se cerró tu sesión.",
+        "link": "Revisar tu seguridad"
     }
 }

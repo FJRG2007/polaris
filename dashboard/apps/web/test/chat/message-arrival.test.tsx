@@ -5,7 +5,7 @@
  *
  * The conversation open in a tab used to be skipped outright: the address
  * matched, so no card, no chime and no notice - even when the tab was in the
- * background, the window minimised, or another program on top. Asserted here
+ * background, the window minimized, or another program on top. Asserted here
  * from the decision itself and from the component that acts on it: a sound plays
  * whenever the reader is not actively in that conversation, and only the
  * attended conversation stays quiet.

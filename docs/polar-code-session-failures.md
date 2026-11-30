@@ -57,7 +57,7 @@ show a recurrence is listed).
   an `anthropic` model key with no workspace in its config.
 - **Cause:** `sessionCredentials` (lib/agents/agent-readiness.ts) returned the
   picked account *merged over* `credentialsForAgent`, which carried every
-  credential in the tool's catalogue entry - so the container got both
+  credential in the tool's catalog entry - so the container got both
   `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY`. Claude Code reads
   `ANTHROPIC_API_KEY` before `CLAUDE_CODE_OAUTH_TOKEN`, so the key answered,
   and a key not scoped to a workspace is refused on every request. The same
@@ -175,6 +175,6 @@ All read-only, on the server, never on the development machine (no Docker there)
 ## Keeping these from coming back
 
 - Every new failure gets an entry here with its evidence before it is called fixed.
-- A fix lands with a test that fails on the old behaviour.
+- A fix lands with a test that fails on the old behavior.
 - Error text shown on a session must name what to do (the credential, the
   workspace, the login) - not only the vendor's message.

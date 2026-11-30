@@ -349,7 +349,7 @@ const scopeSchema = z.object({
  * their own services on it - is offered the roles and groups they are in, and
  * nothing that would tell them who else the instance serves. People are never
  * listed here: they are found by name with `findWafPeopleAction`, which is bounded
- * and honours each person's own say over who can find them. The directory this
+ * and honors each person's own say over who can find them. The directory this
  * used to return was every account's name and email address, to anybody who could
  * deploy.
  *

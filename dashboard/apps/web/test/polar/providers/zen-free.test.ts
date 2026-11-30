@@ -1,5 +1,5 @@
 /**
- * OpenCode Zen's free models for a person with no key: the catalogue answers
+ * OpenCode Zen's free models for a person with no key: the catalog answers
  * with them when nothing else would, never lists a priced model, and an
  * administrator's switch takes them away.
  */
@@ -112,7 +112,7 @@ describe("Zen's free list", () => {
     });
 });
 
-describe("the catalogue with no keys", () => {
+describe("the catalog with no keys", () => {
     // A day both fixture models are current on (one a year old, one new), so
     // the list Polar keeps (`currentModels`) does not change with the day the
     // suite runs.

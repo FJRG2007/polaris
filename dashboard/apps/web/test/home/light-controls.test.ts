@@ -1,5 +1,5 @@
 /**
- * Light brightness, colour temperature and colour: the core rules, each
+ * Light brightness, color temperature and color: the core rules, each
  * driver's mapping to its own wire, and the overview card drawing a control
  * only for what the device has.
  */
@@ -92,7 +92,7 @@ describe("light rules", () => {
         ).toBe(false);
     });
 
-    it("applies a setting where the row shows it, a colour clearing the white", () => {
+    it("applies a setting where the row shows it, a color clearing the white", () => {
         const target = { kind: "light", climate: null, air: null, light: FULL };
         expect(kinds.applyCommand(target, { action: "set-brightness", level: 80 })).toEqual({
             light: { ...FULL, brightness: { level: 80 } }
@@ -123,7 +123,7 @@ describe("Home Assistant lights", () => {
     const entity = (attributes: Record<string, unknown>, state = "on") =>
         ({ entity_id: "light.desk", state, attributes }) as unknown as HomeAssistantState;
 
-    it("reads what the colour modes say it can do", () => {
+    it("reads what the color modes say it can do", () => {
         expect(haLightSettings(entity({ supported_color_modes: ["onoff"] }))).toBeNull();
         expect(
             haLightSettings(
@@ -173,7 +173,7 @@ describe("Hue lights", () => {
             ...extra
         }) as HueLight;
 
-    it("reads dimming, mirek range and colour from the CLIP v2 resource", () => {
+    it("reads dimming, mirek range and color from the CLIP v2 resource", () => {
         expect(hueLightSettings(light({}))).toBeNull();
         expect(
             hueLightSettings(
@@ -208,7 +208,7 @@ describe("Hue lights", () => {
 });
 
 describe("Shelly lights", () => {
-    it("reads brightness, and colour on an RGBW2 in colour mode", () => {
+    it("reads brightness, and color on an RGBW2 in color mode", () => {
         expect(shellyLightSettings({ output: true }, "brightness", true, false)).toBeNull();
         expect(shellyLightSettings({ brightness: 64 }, "brightness", true, false)).toEqual({
             brightness: { level: 64 },
@@ -271,7 +271,7 @@ describe("overview card", () => {
             (control) => control.id
         );
 
-    it("draws brightness, warmth and colour only where the light has them", () => {
+    it("draws brightness, warmth and color only where the light has them", () => {
         expect(ids({ ...base, kind: "light", light: null })).toEqual(["power"]);
         expect(
             ids({ ...base, kind: "light", light: { ...FULL, temperature: null, color: null } })

@@ -58,7 +58,7 @@ too, because the tab was only marked once something had been handed.
 ## Verified
 
 `test/mobile/open-in-app.test.ts` (each approval path, as current and as
-landing path, and the neighbouring screens still handed over) and
+landing path, and the neighboring screens still handed over) and
 `test/mobile/open-in-app-handoff.test.ts` (no handoff and no server request on
 `/vault/authorize`, none on a tab returning from a provider). Both fail
 without the fix. Not exercised in a real browser with the extension and the

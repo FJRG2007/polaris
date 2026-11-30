@@ -8,7 +8,7 @@
  * laptop shows up once as 10.0.1.131 and once as the address its line is seen
  * at - and read on their own, those two rows are two strangers. Wherever the
  * address is a local one it is therefore shown with the public one under it, so
- * the rows for one device can be recognised as one device.
+ * the rows for one device can be recognized as one device.
  *
  * The pairing is the network's, not the device's: what it says is that this
  * address is on our network, and our network leaves through that one.

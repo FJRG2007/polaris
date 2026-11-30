@@ -22,7 +22,7 @@ import { otpauthUri, totpCode, totpKey, totpRemaining } from "@/lib/vault/totp-b
  * A number counting down says the same thing, and says it worse: the question
  * somebody has while looking at a six-digit code is "do I have time to type
  * this", which is a shape rather than an arithmetic. The ring is read at a
- * glance, and the colour walks green to amber to red as the answer changes from
+ * glance, and the color walks green to amber to red as the answer changes from
  * yes to hurry to wait for the next one.
  *
  * Drawn as an SVG circle with a dashed outline rather than as a spinning border,
@@ -95,7 +95,7 @@ function TotpKeyPanel({
     if (!key || !uri) return null;
     return (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3">
-            {/* Fixed light colours: a QR has to stay readable in dark mode. */}
+            {/* Fixed light colors: a QR has to stay readable in dark mode. */}
             <div className="shrink-0 rounded-md bg-white p-2">
                 <QRCodeSVG value={uri} size={132} bgColor="#ffffff" fgColor="#000000" />
             </div>

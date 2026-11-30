@@ -522,7 +522,7 @@ export class SshPorts implements RuntimePorts {
         // `polaris:already` when the target was mounted, `polaris:created` otherwise.
         //
         // A mount point whose server has gone away stays in the mount table but
-        // cannot be read or even stat'ed, so it is recognised from the table and
+        // cannot be read or even stat'ed, so it is recognized from the table and
         // detached - otherwise `mkdir -p` fails on it and every later deploy of
         // the service dies on a path nobody can touch.
         //

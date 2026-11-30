@@ -141,7 +141,7 @@ export function statusTypeFromName(name: string): TaskStatusType {
  * A Jira site, reduced to the one form Polaris stores and calls.
  *
  * Operators paste what they have: with the scheme, without it, with a trailing
- * slash. Those are one site, and normalising in one place is what stops the form,
+ * slash. Those are one site, and normalizing in one place is what stops the form,
  * the stored row and the client each having their own idea of which.
  */
 export function normalizeTrackerSite(value: string): string {
@@ -153,7 +153,7 @@ export function normalizeTrackerSite(value: string): string {
 }
 
 /**
- * Whether a normalised site is an address Polaris will call.
+ * Whether a normalized site is an address Polaris will call.
  *
  * The only place an operator chooses a host the server itself connects to, so
  * what it accepts is a hostname and nothing more. Anything carrying credentials,
@@ -168,7 +168,7 @@ export function isTrackerSite(value: string): boolean {
     const site = normalizeTrackerSite(value);
     if (!site || site.length > 255) return false;
     // One or more dot-separated labels, and nothing else: no scheme survived the
-    // normaliser, and a userinfo, a path or a query never matches at all.
+    // normalizer, and a userinfo, a path or a query never matches at all.
     const match =
         /^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)(?::([0-9]{1,5}))?$/.exec(
             site

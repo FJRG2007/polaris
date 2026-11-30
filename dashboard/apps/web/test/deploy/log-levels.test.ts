@@ -55,7 +55,7 @@ describe("level detection", () => {
         expect(levelOf("[GET /api/health] 200")).toBe("default");
     });
 
-    it("strips terminal colour codes before reading the line", () => {
+    it("strips terminal color codes before reading the line", () => {
         const coloured = "\u001b[33m[12:00:01] [Server thread/WARN]: low memory\u001b[0m";
         expect(stripAnsi(coloured)).toBe("[12:00:01] [Server thread/WARN]: low memory");
         const [entry] = parseLog(coloured);

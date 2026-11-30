@@ -159,7 +159,7 @@ China firmware `OS3.0.103.0.UFTMATV` (Android 14, security patch 2025-07-05). No
 used and no file of the firmware was edited. It is a different unit from the OTA set
 above, not a re-run on it.
 
-The 3.0.28 behaviour reproduced first:
+The 3.0.28 behavior reproduced first:
 
 - `cmd package set-home-activity --user 0 <a third-party HOME app>` printed `Success` and
   Home still went to PatchWall. Logcat carried
@@ -192,14 +192,14 @@ The HOME choice follows the package name: the same APK is accepted under `com.ts
 and not under its default `app.polaris.tv`, which is why the identity is rebuilt with the
 Gradle property rather than renamed after the fact.
 
-### What the behaviour does and does not establish
+### What the behavior does and does not establish
 
 The underlying firmware mechanism has not been fully established by the supported, non-root
-procedure documented here. The results show the package-name-dependent behaviour and the
+procedure documented here. The results show the package-name-dependent behavior and the
 builds it was seen on; they are not a root-free inspection of the firmware's internal
 allowlist, and this note does not claim one.
 
-Treat the rule as observed behaviour on the builds named above, not as a documented
+Treat the rule as observed behavior on the builds named above, not as a documented
 interface: another build, region or channel can differ.
 
 One timing detail cost a wrong conclusion here: after `pm disable-user` the shell returns

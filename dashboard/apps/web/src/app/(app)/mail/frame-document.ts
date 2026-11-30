@@ -1,6 +1,6 @@
 /**
  * The document a received message is drawn inside: its policy, base target,
- * colours, height reporter and link handling. Kept apart from the React
+ * colors, height reporter and link handling. Kept apart from the React
  * component so the desktop app's Electron harness can draw exactly this page
  * without the rest of the dashboard (clients/desktop/test/electron/links).
  */
@@ -8,13 +8,13 @@
 import * as selectionMenu from "@/lib/selection-menu";
 
 /**
- * How a message is coloured.
+ * How a message is colored.
  *
  * The hard case, and the reason this is a choice rather than a constant. A
- * newsletter carries its own colours and was designed against a white page:
+ * newsletter carries its own colors and was designed against a white page:
  * drawing it on a dark one leaves black text on black, which is the single most
  * common complaint about dark mode in any mail client. A plain message carries
- * no colours at all, and drawing THAT on white is a bright rectangle in the
+ * no colors at all, and drawing THAT on white is a bright rectangle in the
  * middle of a dark screen.
  *
  * So: a message that dresses itself keeps its own page, and one that does not
@@ -26,17 +26,17 @@ export type MessagePaper = "own" | "reader";
 /**
  * Whether the message brought a page of its own.
  *
- * A background is the test, and a text colour is not. A newsletter that set a
+ * A background is the test, and a text color is not. A newsletter that set a
  * background was designed against it, and taking that away is what leaves black
  * text on black. The much commoner thing - an automated message that sets a
- * colour on a heading or a signature and nothing else - was designed against
+ * color on a heading or a signature and nothing else - was designed against
  * whatever page it happened to land on, which for most of its life was white
  * because that is what its author's client used. Treating those as designed put
  * a bright white card in the middle of a dark screen for every receipt and
  * password reset anybody gets, and there was nothing in them that needed it.
  *
- * They take the reader's page instead, with their own colours neutralised so
- * nothing arrives unreadable - see `frameDocument`. What is lost is a coloured
+ * They take the reader's page instead, with their own colors neutralized so
+ * nothing arrives unreadable - see `frameDocument`. What is lost is a colored
  * heading; what is gained is a mailbox that looks like one screen.
  */
 export function dressesItself(html: string): boolean {
@@ -44,7 +44,7 @@ export function dressesItself(html: string): boolean {
 }
 
 /**
- * The reader's own colours, read off the page this frame is drawn in.
+ * The reader's own colors, read off the page this frame is drawn in.
  *
  * Taken from the live tokens rather than restated, so the frame follows whatever
  * theme is in force - including a light one, a dark one, and one an operator has
@@ -71,7 +71,7 @@ function readerColors(): { foreground: string; link: string; dark: boolean } {
 }
 
 /** The wrapper the message is drawn inside. Nothing here is the message's: the
- *  policy, the base target, the colours and the height reporter are all ours. */
+ *  policy, the base target, the colors and the height reporter are all ours. */
 export function frameDocument(
     body: string,
     showRemote: boolean,
@@ -95,11 +95,11 @@ export function frameDocument(
     // table and does not need this; the plain white rectangle a simple message
     // gets is exactly what looked wrong without it.
     const inset = paper === "own" ? "padding:16px;" : "";
-    // Their colours, on our page, made readable.
+    // Their colors, on our page, made readable.
     //
-    // Only ever on the reader's page, and only ever colours: a message that got
+    // Only ever on the reader's page, and only ever colors: a message that got
     // here set no background of its own, so its author had no idea what would be
-    // behind their dark grey heading - and on a dark page it is not there at all.
+    // behind their dark gray heading - and on a dark page it is not there at all.
     // Anything the message drew rather than wrote is untouched, which is why this
     // leaves images, borders and layout exactly as they are.
     const adapt =
@@ -200,7 +200,7 @@ export function frameDocument(
     // did nothing. A link to a place in the message scrolls there instead.
     //
     // What the link points at is decided before the click is touched: a click
-    // is only ever cancelled when it is opened from here, scrolled, or refused
+    // is only ever canceled when it is opened from here, scrolled, or refused
     // for its scheme - never for a link this script could not read. SVG links
     // (whose href is not a string) and image-map areas are read here, so none
     // of them is swallowed silently. A relative address was already resolved
@@ -249,7 +249,7 @@ export function frameDocument(
   /* A message that turned selection off (user-select:none on everything is a
      common newsletter template) left nothing in it to select or copy. */
   #polaris-body,#polaris-body *{-webkit-user-select:text!important;user-select:text!important;}
-  /* The words a search found. After the reader's colours, which clear every
+  /* The words a search found. After the reader's colors, which clear every
      background, so a mark is still a mark on a dark page. */
   #polaris-body mark[data-search-hit]{background-color:#fde68a!important;color:#111111!important;border-radius:2px;}
 </style>

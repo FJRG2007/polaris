@@ -3,7 +3,7 @@
  *
  * A production host filled to 99% because every prune leaves release images
  * alone and the only thing that removed them read the database: the pins of
- * failed deploys, cancelled ones and deleted services stayed forever, eight
+ * failed deploys, canceled ones and deleted services stayed forever, eight
  * versions of one 1.25 GB image among them. These are the rules that decide what
  * goes when the engine's own listing is the source - and the mistakes they guard
  * against all take a service down: removing what it serves, what a rollback in

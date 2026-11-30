@@ -206,7 +206,7 @@ export interface FavoriteItem {
  *
  * Their own drives are filed under them; a company's are filed under the
  * organization, because that is who the shelf belongs to. Both are asked for,
- * or a star put on the company shelf goes into Favourites for nobody - the one
+ * or a star put on the company shelf goes into Favorites for nobody - the one
  * place it was put there to appear.
  *
  * A star on a company shelf is the company's, so being on the roster is what

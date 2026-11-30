@@ -19,10 +19,10 @@
  * Files is the picker Mail uses, so Drive is there too. Poll is offered only
  * where a poll has somewhere to go.
  *
- * Each way in wears its own colour, a filled circle with a white glyph, as
- * WhatsApp's attach sheet does: after a day the thumb goes to the colour
+ * Each way in wears its own color, a filled circle with a white glyph, as
+ * WhatsApp's attach sheet does: after a day the thumb goes to the color
  * before the eye reads the word. Solid fills read the same on a light and a
- * dark sheet, so one colour serves both themes.
+ * dark sheet, so one color serves both themes.
  */
 
 import { RecentMedia } from "./recent-media";

@@ -11,7 +11,7 @@
  * set in their own settings and two people can pick the same one, so nothing is
  * ever keyed on it: every rule Polaris writes is written against an identifier,
  * which the game hands over and the player cannot choose. There are several kinds
- * and they are not interchangeable - a licence is the account, a Steam id is the
+ * and they are not interchangeable - a license is the account, a Steam id is the
  * shop it was bought from, an address is where they happen to be sitting - so each
  * is kept as it came and named by its kind.
  *
@@ -19,7 +19,7 @@
  */
 
 /** The kinds of identifier a FiveM client presents, in the order they are worth
- *  trusting. The licence is the account itself and is always there; the rest are
+ *  trusting. The license is the account itself and is always there; the rest are
  *  whatever that account happens to be linked to. */
 import { gameMessage } from "../game-message";
 
@@ -142,10 +142,10 @@ export function identifierOf(player: { identifiers: readonly string[] }, kind: I
 /**
  * The one identifier a rule about this player should be written against.
  *
- * The licence, because it is the Cfx account itself: it is present on every
+ * The license, because it is the Cfx account itself: it is present on every
  * client, it survives them signing out of Steam, and it is not something they can
  * change to get back in. The rest are a fallback for the rare client that
- * presented no licence at all, in the order they are worth trusting - and the
+ * presented no license at all, in the order they are worth trusting - and the
  * address is deliberately last, because a ban on one is a ban on whoever is
  * sitting behind it tomorrow.
  */

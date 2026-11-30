@@ -61,7 +61,7 @@ describe("a document's page against its desk", () => {
             const own = block(selector);
             for (const token of ["canvas", "paper", "paper-edge"]) expect(own[token]).toBeDefined();
             const { canvas, paper } = own as Record<string, Hsl>;
-            // A clearer step than any two neighbouring depth tiers.
+            // A clearer step than any two neighboring depth tiers.
             expect(contrast(paper!, canvas!)).toBeGreaterThanOrEqual(1.15);
             expect(contrast(own["paper-edge"]!, paper!)).toBeGreaterThanOrEqual(1.3);
             // The page is lighter than its desk - a sheet, never a hole.

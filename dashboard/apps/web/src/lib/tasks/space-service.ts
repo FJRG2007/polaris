@@ -593,9 +593,9 @@ async function nextOrder(
 }
 
 /**
- * The order key for a container dropped between two neighbours, re-spacing the
+ * The order key for a container dropped between two neighbors, re-spacing the
  * siblings first when the gap has become too thin to split honestly. Returns
- * null when a neighbour named by the client has since disappeared, so the caller
+ * null when a neighbor named by the client has since disappeared, so the caller
  * refuses the drop rather than writing an order derived from nothing.
  */
 async function orderForDrop(
@@ -623,7 +623,7 @@ async function orderForDrop(
     }
 
     // Too tight to split: re-space the whole container, then read the two
-    // neighbours again so the drop lands in the gap that now exists.
+    // neighbors again so the drop lands in the gap that now exists.
     await rebalanceContainer(model, spaceId, parentId);
     const spacedBefore = move.beforeId ? await read(move.beforeId) : null;
     const spacedAfter = move.afterId ? await read(move.afterId) : null;
@@ -690,14 +690,14 @@ export async function renameFolder(folderId: string, name: string): Promise<void
     await prisma.taskFolder.update({ where: { id: folderId }, data: { name } });
 }
 
-/** Every folder in a space, as the tree maths wants them. */
+/** Every folder in a space, as the tree math wants them. */
 async function spaceFolders(spaceId: string): Promise<{ id: string; parentId: string | null }[]> {
     return prisma.taskFolder.findMany({ where: { spaceId }, select: { id: true, parentId: true } });
 }
 
 /**
  * Move a folder to a new parent, a new position among its siblings, or both.
- * The refusals live in the engine so a drag can grey out an illegal drop with
+ * The refusals live in the engine so a drag can gray out an illegal drop with
  * the same rule that rejects it here.
  */
 export async function moveFolder(
@@ -1133,7 +1133,7 @@ export async function listTags(spaceId: string): Promise<TagView[]> {
 
 /** Returns the whole tag, not just its id: it is created where it is about to be
  *  used, and the screen that asked has to be able to draw it - with its name and
- *  colour - before the space's own list has been read again. */
+ *  color - before the space's own list has been read again. */
 export async function createTag(spaceId: string, name: string, color: string): Promise<TagView> {
     const existing = await prisma.taskTag.findUnique({
         where: { spaceId_name: { spaceId, name } },

@@ -2,7 +2,7 @@
  * The times of year Polaris dresses up for, and the one thing an account can say
  * about it.
  *
- * Modelled on Discord's seasonal events: Polaris carries the packs and runs each
+ * Modeled on Discord's seasonal events: Polaris carries the packs and runs each
  * one on its dates - a light decoration and a set of sounds - with nothing to
  * set up. The windows are Discord's: Halloween from 7 October to 2 November (its
  * 2026 event), the winter pack from 15 November to 9 January (earlier than

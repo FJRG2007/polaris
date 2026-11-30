@@ -3,7 +3,7 @@
  * one, one an installed app registered from its manifest, or one shaped like an
  * app's own that no app registers now. The last is kept, never stripped or
  * refused, and is inert (`hasPermission` grants nothing for it), so a role
- * holding a permission of an app the catalogue later drops still saves.
+ * holding a permission of an app the catalog later drops still saves.
  */
 
 import { z } from "zod";

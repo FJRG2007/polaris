@@ -29,7 +29,7 @@ import { usePhone } from "@/components/use-phone";
 import type { MapStyle } from "@/lib/map-layers";
 import { MapStyleSwitch, PhoneLocationViewer } from "./location-viewer";
 
-/** Within this many metres, the reader is at the place rather than some way from it. */
+/** Within this many meters, the reader is at the place rather than some way from it. */
 const HERE_METERS = 50;
 
 export function LocationCard({

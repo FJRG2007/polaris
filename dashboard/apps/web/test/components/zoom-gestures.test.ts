@@ -24,13 +24,13 @@ describe("pinchBy", () => {
         ] as const;
         const zoomed = geometry.pinchBy(geometry.NO_ZOOM, before, after);
         near(zoomed.scale, 2);
-        // Centred fingers, centred zoom.
+        // Centered fingers, centered zoom.
         near(zoomed.x, 0);
         near(zoomed.y, 0);
     });
 
     it("keeps the point between the fingers under them", () => {
-        // Fingers around a point right of centre, spreading to double.
+        // Fingers around a point right of center, spreading to double.
         const before = [
             { x: 0.2, y: 0.1 },
             { x: 0.3, y: 0.1 }

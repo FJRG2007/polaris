@@ -52,7 +52,7 @@ const MINT = "#34D399";
 /**
  * What the mark wears, season by season, painted in order. Each sits on the
  * star's top point, leaving its other three points and the square untouched,
- * so the mark stays recognisable at 16 px.
+ * so the mark stays recognizable at 16 px.
  */
 export const SEASON_MARK_ACCESSORIES: Readonly<Record<Season, readonly MarkShape[]>> = {
     // A witch's hat, crooked tip to the left, with an orange band.

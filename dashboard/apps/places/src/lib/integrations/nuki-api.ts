@@ -6,7 +6,7 @@
  * building on it is building on a box nobody can buy. MQTT is native to the newer
  * locks but the lock will only connect to a broker on its own LAN, which rules
  * out the office across town and means shipping a broker for the ones it does
- * not. Bluetooth needs a radio within a few metres of the door. Matter over
+ * not. Bluetooth needs a radio within a few meters of the door. Matter over
  * Thread needs a border router and a commissioner.
  *
  * The Web API needs an account and a token, works the same from the next room and

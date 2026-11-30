@@ -214,7 +214,7 @@ describe("a shortcut whose closing character the rules never saw", () => {
         expect(current.state.doc.textContent).toBe("kept `as xtyped`");
     });
 
-    it("does not reach into a neighbouring pair when typing between two", () => {
+    it("does not reach into a neighboring pair when typing between two", () => {
         const current = insertedPlainly("`a` and `b`");
         expect(md.docToMarkdown(current.getJSON())).toBe("`a` and `b`");
         insertedPlainly("!", current);

@@ -1,7 +1,7 @@
 /**
  * What a call sounds like.
  *
- * Every tone is synthesised in the browser rather than fetched. That is not
+ * Every tone is synthesized in the browser rather than fetched. That is not
  * cleverness for its own sake: a self-hosted Polaris must not need the network
  * to tell somebody their phone is ringing, an audio file is a request that can
  * be blocked, cached wrong or 404 after a deploy, and half a dozen of them is
@@ -269,7 +269,7 @@ export const SOUNDS: Record<CallSound, readonly Note[]> = {
  * by - arriving, leaving, a screen, a hand, the microphone and the headphones.
  *
  * The ring and the message are written for each season. The rest are the
- * ordinary sounds with the season's colour on them (`recast`): the same notes
+ * ordinary sounds with the season's color on them (`recast`): the same notes
  * in the same number, order, timing and wave - which is what tells them apart,
  * see `call-sound-shapes` - moved into the season's key and given its touch.
  *
@@ -277,7 +277,7 @@ export const SOUNDS: Record<CallSound, readonly Note[]> = {
  * the same three again, at the same gain and on the same timings - so what
  * `call-ring` proves about loudness and fit holds for every pack, and
  * `seasonal-sounds` checks that it does. What changes is the notes and the
- * wave: that is what makes a season recognisable in the first half-second.
+ * wave: that is what makes a season recognizable in the first half-second.
  */
 function ringOf(
     notes: readonly [number, number, number],
@@ -319,7 +319,7 @@ const SEASON_COLOUR: Record<Season, { ratio: number; touch: (note: Note) => Part
     lunarNewYear: { ratio: 1.122, touch: () => ({ bell: true }) }
 };
 
-/** An ordinary sound in a season's colour. Count, order, timing, loudness and
+/** An ordinary sound in a season's color. Count, order, timing, loudness and
  *  wave are kept; only the pitch and the touch change. */
 export function recast(notes: readonly Note[], season: Season): readonly Note[] {
     const { ratio, touch } = SEASON_COLOUR[season];
@@ -407,7 +407,7 @@ export const RING_FOR_MS = 45_000;
  * How many passes cover the span a ring is allowed to ring for.
  *
  * Every one of them is scheduled on the audio clock the moment the ring starts,
- * and that is the whole point rather than an optimisation: a repeat driven by
+ * and that is the whole point rather than an optimization: a repeat driven by
  * `setInterval` is throttled to about once a minute in a tab nobody is looking
  * at, which is every tab a call arrives in. The ring rang once and then stopped
  * for the rest of its forty-five seconds, and the code looked correct - the

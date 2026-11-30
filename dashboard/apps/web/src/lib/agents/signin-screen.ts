@@ -69,7 +69,7 @@ function collapseRestart(line: string): string {
  *
  * A line rewritten without clearing to the end of the row keeps whatever was
  * past its own end: "... the code 37FB-F903 manually.ice and enter code
- * 37FB-F903". Recognised only narrowly - glued straight onto the end of a
+ * 37FB-F903". Recognized only narrowly - glued straight onto the end of a
  * sentence, at least eight characters with a space inside, and exactly the
  * ending of a line printed ABOVE this one - so ordinary text that happens to
  * end the same way as another line ("Saved. Press Enter to continue") is left

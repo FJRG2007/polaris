@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-// The rest of the catalogue loads with these tools; its operations are not under test here.
+// The rest of the catalog loads with these tools; its operations are not under test here.
 vi.mock("@/lib/deploy/api/surface", () => ({}));
 vi.mock("@/lib/chat/access", () => ({
     ChatAccessError: mocks.ChatAccessError,
@@ -110,7 +110,7 @@ beforeEach(() => {
 });
 
 describe("the chat tools", () => {
-    it("are all in the catalogue, reads before writes, each asking for chat.use", () => {
+    it("are all in the catalog, reads before writes, each asking for chat.use", () => {
         const names = MCP_TOOLS.map((tool) => tool.name);
         for (const tool of CHAT_TOOLS) {
             expect(names).toContain(tool.name);

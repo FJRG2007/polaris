@@ -51,7 +51,7 @@ export const PROJECT_ROLE_HINTS: Record<ProjectRole, string> = {
 // ---------------------------------------------------------------------------
 
 /**
- * A project's behaviour toggles. Every one of these changes what Polaris actually
+ * A project's behavior toggles. Every one of these changes what Polaris actually
  * does - there are no display-only flags here - so the list doubles as the
  * documentation for the Feature Flags screen.
  */

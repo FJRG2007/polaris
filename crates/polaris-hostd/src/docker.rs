@@ -96,7 +96,7 @@ pub fn validate<'a>(method: &'a str, path: &'a str) -> Result<AllowedRequest<'a>
         // holds it.
         //
         // No query string: `?force=` is the only thing that could be passed
-        // here, and forcing is exactly the judgement this route refuses to make.
+        // here, and forcing is exactly the judgment this route refuses to make.
         ("DELETE", ["volumes", name]) => valid_volume_name(name) && !path.contains('?'),
         // Which networks exist. Read-only, so a network a removed application
         // left behind can be named on screen rather than found by hand.
@@ -345,7 +345,7 @@ mod tests {
         // Removing one named volume is allowed; deciding for yourself which ones
         // are unused and taking them all is not.
         assert!(validate("DELETE", "/volumes").is_err());
-        // Forcing is the judgement this route refuses to make.
+        // Forcing is the judgment this route refuses to make.
         assert!(validate("DELETE", "/volumes/data?force=1").is_err());
         assert!(validate("DELETE", "/volumes/-leading-dash").is_err());
         assert!(validate("DELETE", "/volumes/..").is_err());

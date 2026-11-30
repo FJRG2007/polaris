@@ -5,7 +5,7 @@
  * settings open `/polar?new=1&skill=<catalog id>` for a built-in one, or
  * `skill=draft` with the editor's draft left in this tab's session storage.
  * The chat sends it with every turn; the server checks it again each time
- * and honours it only in a temporary chat. From here it can be added.
+ * and honors it only in a temporary chat. From here it can be added.
  */
 
 import { useState } from "react";

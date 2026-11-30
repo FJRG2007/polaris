@@ -645,7 +645,7 @@ describe("an event's arena dressed for the season", () => {
                     if (!dressing.era.soulLanterns)
                         expect(piece.block).not.toBe("minecraft:soul_lantern");
                 }
-                // Halloween in its colours, winter in its own: never the other's.
+                // Halloween in its colors, winter in its own: never the other's.
                 const blocks = pieces.map((piece) => piece.block).join(" ");
                 if (dressing.season === "halloween")
                     expect(blocks).not.toMatch(/red_|green_|spruce/);

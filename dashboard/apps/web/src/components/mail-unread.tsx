@@ -188,7 +188,7 @@ async function announceArrivals(
     for (const arrival of answer.named) {
         await notifyDesktop({
             // Says it is mail: a bare name over a subject read as a chat message
-            // or anything else, and the system's notice centre gives no other clue.
+            // or anything else, and the system's notice center gives no other clue.
             // The sender is the title and "Email" the line under it where the
             // notice draws one; the sentence where it does not.
             title: clipped(arrival.from),

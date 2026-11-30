@@ -1,10 +1,10 @@
 /**
  * What a generated password has to be true of.
  *
- * Two of these are the ones that matter. A password must honour what was asked
+ * Two of these are the ones that matter. A password must honor what was asked
  * for - the minimums especially, because a form that demands a digit and a
  * generator that sometimes omits one is a generator people stop trusting. And the
- * draw must not favour the front of the alphabet, which is what taking a
+ * draw must not favor the front of the alphabet, which is what taking a
  * remainder of a random number does and what nobody would ever notice by looking
  * at the output.
  */
@@ -32,7 +32,7 @@ describe("making up a password", () => {
         expect(only).toMatch(/^[a-z]+$/);
     });
 
-    it("honours the minimums every single time", () => {
+    it("honors the minimums every single time", () => {
         // The one that has to hold over many runs rather than once: a generator
         // that meets a minimum most of the time is the one that fails on the
         // afternoon somebody is filling in a form that demands it.
@@ -58,7 +58,7 @@ describe("making up a password", () => {
         }
     });
 
-    it("does not favour the front of the alphabet", () => {
+    it("does not favor the front of the alphabet", () => {
         // The bias a remainder introduces, which is invisible in any one password.
         // Lowercase only, so each of 26 letters should appear about 1/26 of the
         // time; a modulo-biased draw pushes the first letters measurably up. The

@@ -54,7 +54,7 @@ function sessionLabel(
     const name = sessionName(session.id);
     // Nothing names a session that has ended, so the row has to. The derived name
     // still leads - it is what this session was called in the list while it was
-    // live, which is how somebody recognises it here - but it cannot stand on its
+    // live, which is how somebody recognizes it here - but it cannot stand on its
     // own, or a session that is gone reads exactly like one still signed in.
     if (!session.label) {
         return session.lastAt

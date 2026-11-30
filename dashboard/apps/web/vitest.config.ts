@@ -38,6 +38,7 @@ export default defineConfig({
             "./test/setup/layout-box.ts",
             "./test/setup/mention-actions.ts",
             "./test/setup/activity-card-actions.ts",
+            "./test/setup/space-moderation-actions.ts",
             "./test/setup/vanish-actions.ts",
             "./test/setup/server-options-actions.ts",
             "./test/setup/polar-agent-actions.ts"

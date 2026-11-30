@@ -5,7 +5,7 @@
  * you move between them - drawn the way Google's launcher is: one grid of icons
  * with the name under each, no headings and no description. A description under
  * every app made the list a page to read; an icon and a name is a thing to
- * recognise, and one grid is one place to look.
+ * recognize, and one grid is one place to look.
  *
  * It has to stay that with thirty apps as much as with three, so it borrows what
  * the launchers built for many apps do:
@@ -610,7 +610,7 @@ function AppTile({
                         drag && "cursor-grab active:cursor-grabbing"
                     )}
                 >
-                    {/* A logo stands on its own, with no tile behind it: its colour is
+                    {/* A logo stands on its own, with no tile behind it: its color is
                         what tells it apart. An app without one keeps its icon on the
                         accent tile. */}
                     <span

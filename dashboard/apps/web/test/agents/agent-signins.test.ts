@@ -1,7 +1,7 @@
 /**
  * Which credentials have nowhere else to live, and what they are stored under.
  *
- * The set is derived rather than listed - the catalogue says what each tool
+ * The set is derived rather than listed - the catalog says what each tool
  * reads, the model key store already answers for its own providers, and the
  * session already answers for GitHub - so the thing worth testing is the
  * subtraction. A provider added to the key store has to stop being asked for

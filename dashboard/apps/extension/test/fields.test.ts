@@ -225,7 +225,7 @@ describe("what the form is for", () => {
         expect(form.oneTimeCodeBoxes).toEqual([0]);
     });
 
-    it("does not read a box labelled 'login code' as the username", () => {
+    it("does not read a box labeled 'login code' as the username", () => {
         // It says "login", which is an identifier word; it is the code box.
         const form = readForm([field({ words: "login code", maxLength: 6 })]);
         expect(form).toMatchObject({ username: null, oneTimeCode: 0 });

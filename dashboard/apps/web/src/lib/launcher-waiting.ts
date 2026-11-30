@@ -68,7 +68,7 @@ const itemSchema = z.object({
     /** The conversation, the mail thread, or the Management entry. */
     id: z.string().min(1).max(64),
     /** Who or what it is: the conversation's name, the sender. For Management,
-     *  empty - the words come from the catalogue by `id`. */
+     *  empty - the words come from the catalog by `id`. */
     title: z.string().max(LAUNCHER_TEXT_MAX),
     /** The subject of a message; empty where there is none. */
     detail: z.string().max(LAUNCHER_TEXT_MAX),

@@ -122,7 +122,7 @@ export interface AgentEngine {
 }
 
 /** How long the model lists are kept. They are the same for everybody and
- *  change when the catalogue is refreshed, so one read serves every composer. */
+ *  change when the catalog is refreshed, so one read serves every composer. */
 const CATALOGUE_TTL_MS = 5 * 60_000;
 let cached: { at: number; models: Promise<ComposerModel[]> } | null = null;
 
@@ -147,7 +147,7 @@ function toolCatalogue(): Promise<ComposerModel[]> {
     return models;
 }
 
-/** The coding tools this machine offers, each once, in the catalogue's order. */
+/** The coding tools this machine offers, each once, in the catalog's order. */
 export async function agentEnginesFor(options: readonly AgentOption[]): Promise<AgentEngine[]> {
     const catalogue = await toolCatalogue().catch(() => []);
     const byCli = new Map<string, AgentOption[]>();

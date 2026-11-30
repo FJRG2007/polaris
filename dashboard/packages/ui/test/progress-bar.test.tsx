@@ -50,7 +50,7 @@ describe("ProgressBar", () => {
         expect(fill().style.width).toBe("");
     });
 
-    it("colours the fill by tone", () => {
+    it("colors the fill by tone", () => {
         render(<ProgressBar value={90} tone="danger" />);
         expect(fill().className).toContain("bg-danger");
     });

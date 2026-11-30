@@ -288,7 +288,7 @@ export const POLARIS_APPS: AppEntry[] = [
          * watch a camera are rarely the people who deploy anything - and it is
          * only here at all once somebody installs it.
          *
-         * The id stays `home` however it is labelled: it is the catalog app
+         * The id stays `home` however it is labeled: it is the catalog app
          * people have already installed, and renaming it would orphan every one
          * of those installs to rename a word on screen.
          */
@@ -673,14 +673,14 @@ export interface AppSection {
      * itself costs.
      *
      * Most sections need nothing: reaching Drive is what reaches its files, its
-     * favourites and its bin. A few are a different subject that happens to live
+     * favorites and its bin. A few are a different subject that happens to live
      * in the same rail - Snippets under Drive, half of Apps - and those were
      * drawn for everybody and then turned people away on the click, which is the
-     * worst of the three possible behaviours: it advertises something, wastes a
+     * worst of the three possible behaviors: it advertises something, wastes a
      * navigation, and says "not for you" in a place nobody can act on.
      *
      * A section that names one is left out of the rail entirely rather than
-     * drawn greyed. A permanent row saying there is something here you cannot
+     * drawn grayed. A permanent row saying there is something here you cannot
      * have is noise on every render for the many accounts that will never have
      * it, and it is not how the app switcher behaves either - an app nobody can
      * open is simply not in it.
@@ -3674,7 +3674,7 @@ export function adminAppIdForPath(pathname: string): string | null {
 /**
  * One app's administrator screens as a rail of their own: its details and its
  * settings, and for a built-in app with several settings screens, each of
- * them. Back goes to Polaris apps. Named by the catalogue's label where the app
+ * them. Back goes to Polaris apps. Named by the catalog's label where the app
  * is one of Polaris's own, and by its id otherwise - the rail is drawn from the
  * path alone, and the app's own name is on the page it opens.
  */

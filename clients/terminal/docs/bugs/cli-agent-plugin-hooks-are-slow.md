@@ -31,7 +31,7 @@ Four separate things, all of them process count.
 
 **`claude --version` on session start.** To decide how to deliver the escape sequence, `on-session-start.sh` started the entire Claude Code binary to read a version string, on the path the user is waiting on.
 
-**The transcript read twice, whole.** `on-stop` ran two `jq -rs` passes over the transcript. `-s` slurps: it materialises the entire JSONL history as one array before the filter runs, so every turn paid for the whole session's history, twice, and the cost grew as the session went on.
+**The transcript read twice, whole.** `on-stop` ran two `jq -rs` passes over the transcript. `-s` slurps: it materializes the entire JSONL history as one array before the filter runs, so every turn paid for the whole session's history, twice, and the cost grew as the session went on.
 
 On Windows all of this is much worse than the numbers upstream would see: process creation is expensive, and Git Bash adds its own startup on top.
 
@@ -80,6 +80,6 @@ Codex and Gemini share the Claude Code implementation, so they take the same emi
 
 ## Only Polaris Terminal's own plugins are accepted
 
-`is_cli_agent_notification` recognises Polaris Terminal's sentinel and nothing else, and the terminal exports only its own environment variable names. An upstream plugin therefore neither activates nor is listened to.
+`is_cli_agent_notification` recognizes Polaris Terminal's sentinel and nothing else, and the terminal exports only its own environment variable names. An upstream plugin therefore neither activates nor is listened to.
 
 That is deliberate. Those plugins carry the per-hook cost measured above, and accepting them would leave a user paying it with no indication why. The client installs Polaris Terminal's copies from this repository through the marketplace manifest at the root.

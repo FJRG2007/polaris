@@ -1,7 +1,7 @@
 /**
  * The personal recovery kit, browser half (chat-crypto `recovery-code`): the
  * only way back into this account's key once every device that held it is
- * gone. There is no organisation or administrator recovery: nobody but a
+ * gone. There is no organization or administrator recovery: nobody but a
  * conversation's participants can ever read it (docs/chat-e2ee-mls.md,
  * "Recovery").
  *

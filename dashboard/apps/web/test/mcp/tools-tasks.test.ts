@@ -27,7 +27,7 @@ vi.mock("@polaris/db", () => ({
         taskList: { findFirst: mocks.listFindFirst, findMany: mocks.listFindMany }
     }
 }));
-// The rest of the catalogue loads with these tools; its operations are not under test here.
+// The rest of the catalog loads with these tools; its operations are not under test here.
 vi.mock("@/lib/deploy/api/surface", () => ({}));
 vi.mock("@/lib/tasks/access", () => ({
     visibleScope: mocks.visibleScope,

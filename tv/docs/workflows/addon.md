@@ -6,7 +6,7 @@
    wrappers and an `app` module), with its own package name. Copy the two wrappers from an add-on that is
    already here: the add-on build names `./gradlew` on macOS and Linux and `gradlew.bat` in a Command Prompt,
    and `tests/test_addons.py` refuses a folder without either one.
-2. Copy a neighbour's `.gitignore` into the folder as well, so a build leaves nothing to commit: it keeps
+2. Copy a neighbor's `.gitignore` into the folder as well, so a build leaves nothing to commit: it keeps
    the Gradle output and the local.properties file Android Studio writes with your own SDK path out of
    git. `tests/test_addon_local_properties_ignored.py` asks git about each of those.
 3. It talks to the launcher only through the module-card contract (`docs/modules.md`, `docs/specs/card.md`).

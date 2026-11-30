@@ -33,7 +33,7 @@ describe("the services an app reads", () => {
         );
     });
 
-    it("lets an area be awaited and serialised rather than failing", async () => {
+    it("lets an area be awaited and serialized rather than failing", async () => {
         provide("client", services);
         const proxy = hostProxy<{ greetings: Area }>("client", () => {
             throw new Error("asked too early");

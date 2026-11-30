@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * The Ranks tab: the symbol, tag and colour in front of players' names.
+ * The Ranks tab: the symbol, tag and color in front of players' names.
  *
  * Gated on the console grant, like the tab, because a rank is sent to the server
  * as console commands and anybody who can type those can make the same teams by

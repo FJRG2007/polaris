@@ -9,7 +9,7 @@
  * a decision about what a colleague sees, and here every field is a decision
  * about how Polaris reaches you. Mixing them made one long form where the
  * consequence of a field changed halfway down, with the only warning a line of
- * small grey text.
+ * small gray text.
  *
  * Credentials, sessions and second factors are not here either - they are their
  * own screens under Security, for the same reason.

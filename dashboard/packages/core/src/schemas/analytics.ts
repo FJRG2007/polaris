@@ -2,12 +2,12 @@
  * What the tracker is allowed to send.
  *
  * This is the one endpoint in Polaris that anonymous traffic writes to, from a
- * script running on somebody else's page, so the schema is the whole defence. Every
+ * script running on somebody else's page, so the schema is the whole defense. Every
  * field is bounded: a length cap on each string, an enum where there is one, and
  * nothing open-ended. Without that, one line of JavaScript on a page Polaris does
  * not control can fill the database with whatever it likes.
  *
- * Anything unrecognised is rejected rather than passed through. A payload that only
+ * Anything unrecognized is rejected rather than passed through. A payload that only
  * mostly matches is a payload someone is experimenting with.
  */
 
@@ -46,7 +46,7 @@ export const visitBeatSchema = z.object({
     props: visitPropsSchema.optional(),
     /** The site's own name for this visitor, sent by `polaris.identify()`. Only
      *  ever what the page chose to send; it is what lets a returning visitor be
-     *  recognised past the daily salt, and only on sites that ask for it. */
+     *  recognized past the daily salt, and only on sites that ask for it. */
     distinctId: z.string().trim().min(1).max(100).optional(),
     /** What `polaris.identify()` says about the visitor, kept on the visit. */
     data: visitPropsSchema.optional(),
@@ -90,7 +90,7 @@ export const VISIT_RANGE_SPEC: Readonly<Record<VisitRange, { ms: number; buckets
 export const analyticsSettingsSchema = z.object({
     /** Whether the edge's access log is folded into visits at all. */
     ingestEdgeLog: z.boolean(),
-    /** Whether requests from recognised bots are recorded. Off by default: a
+    /** Whether requests from recognized bots are recorded. Off by default: a
      *  dashboard where a crawler outranks every real page is one nobody reads. */
     countBots: z.boolean(),
     /** Days of per-visit detail. The daily totals outlive it. */

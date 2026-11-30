@@ -153,7 +153,7 @@ describe("status commands", () => {
 });
 
 describe("more than one account per agent", () => {
-    // Sourced in docs/agent-catalogue.md ("More than one account"). A home login
+    // Sourced in docs/agent-catalog.md ("More than one account"). A home login
     // is marked single only where no variable, credential file or key lets a
     // second account sit beside it, or Polaris does not use the one documented.
     const SINGLE = ["MIMO_HOME_LOGIN", "MINIMAX_HOME_LOGIN"];

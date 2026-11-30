@@ -141,7 +141,7 @@ export async function clearPolarMemories(userId: string): Promise<number> {
     return count;
 }
 
-/** The memories as the model reads them: fenced, labelled as data, one line each. */
+/** The memories as the model reads them: fenced, labeled as data, one line each. */
 export function fenceMemories(memories: readonly Pick<PolarMemoryView, "id" | "text">[]): string {
     if (memories.length === 0) return "";
     return [

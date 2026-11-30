@@ -1528,7 +1528,7 @@ export async function setDomainCertificateAction(
 }
 
 /** The current probe result for a service's domains, so the panel can settle its own
- *  status dots rather than leaving them grey until the page is reloaded. */
+ *  status dots rather than leaving them gray until the page is reloaded. */
 export async function domainHealthAction(applicationId: string): Promise<
     {
         id: string;

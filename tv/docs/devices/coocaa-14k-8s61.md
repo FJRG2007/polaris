@@ -20,7 +20,7 @@ Report for the mainland-China Coocaa firmware on the oldest family member seen s
 - No Developer options in Settings. The factory menu opens from the **本机信息** (device info) page: press the remote's direction keys **up up down down left right left right** and then keep the remote still for about two seconds.
 - The ADB switch is factory menu → 其他设置 (other settings) → **Adbd Enable** 0→1. Everything else in the factory menu is panel calibration (ADC, white balance, Panel Timing and friends) — leave it alone.
 - Unlike the toggles in #417 and #692, this one is **persistent across reboots**: adbd comes back on its own after a power cycle.
-- TCP adb connects with no authorisation prompt.
+- TCP adb connects with no authorization prompt.
 - **`adb reboot` powers the TV off** on this board instead of rebooting. All reboot testing has to go through the remote or the mains switch.
 
 ## The disable guard

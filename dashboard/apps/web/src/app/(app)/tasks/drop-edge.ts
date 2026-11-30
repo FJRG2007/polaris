@@ -22,16 +22,16 @@ export function dropEdge(clientY: number, element: Element): DropEdge {
 }
 
 /**
- * The neighbours a drop on `targetId` landed between, reported rather than an
+ * The neighbors a drop on `targetId` landed between, reported rather than an
  * index so the server computes the order key from what was actually on screen
  * and two people dragging at once cannot renumber each other's rows.
  *
  * The dragged row is taken out of the sequence first: it is leaving the place it
- * is in, so it is not a neighbour of anything.
+ * is in, so it is not a neighbor of anything.
  *
  * Null when the row landed on is not in the sequence - it is the dragged row
  * itself, or one that somebody else has since removed. That is not a pair of
- * empty neighbours: every server here reads two nulls as "no position given" and
+ * empty neighbors: every server here reads two nulls as "no position given" and
  * puts the row at the end of its container, which would send a row released on
  * its own place to the bottom of the list. A drop that names no place is a drop
  * that moves nothing.

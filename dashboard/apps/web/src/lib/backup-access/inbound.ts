@@ -2,7 +2,7 @@
  * Whether visitors can reach this line at all, and what follows from it.
  *
  * Pure. A line behind carrier-grade NAT (Starlink's residential plans, most
- * mobile uplinks, a growing number of fibre ISPs) goes out fine and takes
+ * mobile uplinks, a growing number of fiber ISPs) goes out fine and takes
  * nothing in: the address the echo services report belongs to the carrier and is
  * shared with hundreds of other customers. Publishing it in DNS sends every
  * visitor to somebody else's router, and a call server that hands it out sends
@@ -213,7 +213,7 @@ export function callReach(input: {
     readonly relayAddress: string | null;
 }): CallReach {
     if (callNodeIp(input)) return "relay";
-    // A tunnel carries the web only: signalling on 443 gets through, media does not.
+    // A tunnel carries the web only: signaling on 443 gets through, media does not.
     if (input.cgnat || input.serving === "backup") return "local-only";
     return "direct";
 }

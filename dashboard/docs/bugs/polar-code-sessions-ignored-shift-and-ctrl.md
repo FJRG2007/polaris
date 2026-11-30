@@ -52,4 +52,4 @@ The list was bundled with esbuild and driven in Chrome with real mouse and
 keyboard events: 16 checks pass with the fix, and 10 of them fail against the
 previous version. Headless Chrome does not highlight text inside a button on a
 Shift press either way, so the text-highlight part is proved by the jsdom test,
-which asserts the Shift mousedown is cancelled.
+which asserts the Shift mousedown is canceled.

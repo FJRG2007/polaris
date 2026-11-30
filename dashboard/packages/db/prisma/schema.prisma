@@ -50,6 +50,7 @@ model User {
     polarCommentCalls PolarCommentCall[]
     polarCustomTools  PolarCustomTool[]
     polarPlugins      PolarPlugin[]
+    polarHookSets     PolarHookSet[]
     polarProjectToolApprovals PolarProjectToolApproval[]
     polarConnectors   PolarConnector[]
     polarSkills       PolarSkill[]
@@ -93,7 +94,7 @@ model User {
     usernameChangedAt DateTime?
     emailVerified Boolean  @default(false)
     image         String?
-    // Free-text organisation the account belongs to; shown on the profile only,
+    // Free-text organization the account belongs to; shown on the profile only,
     // and never verified: Polaris knows nothing about it beyond that somebody
     // typed it. The organizations on this Polaris that an account belongs to are
     // the verified half of the same answer - see `profileOrgIds`.
@@ -147,7 +148,7 @@ model User {
     locale         String?
     // Which events this account wants told about and how, as stringified JSON
     // keyed by event id. Events absent here (and a null column) follow the
-    // catalogue default, so a newly added event never arrives muted.
+    // catalog default, so a newly added event never arrives muted.
     notifyPrefs   String?
     // Hours this account's mail, webhooks and texts hold off, as stringified
     // JSON ({ enabled, start, end, criticalBypass }) read in the account's own
@@ -174,7 +175,7 @@ model User {
     mailPrefs     String?
     // How this account has arranged its Overview - which cards, in what order and
     // size, and the links it pinned - as stringified JSON. Cards absent here (and
-    // a null column) follow the catalogue, so one added later still appears.
+    // a null column) follow the catalog, so one added later still appears.
     overviewPrefs String?
     // Whether a Polaris link followed in a browser opens in the Polaris app this
     // account uses on that device (desktop or phone), the way WhatsApp and Discord
@@ -877,7 +878,7 @@ model NoteFolder {
 // One row per account, and only ever written by the account itself: naming a
 // successor is a statement about your own estate, so nobody - not an
 // administrator, not the successor - can put themselves in this column. The
-// acknowledgement the owner read when they named one is kept as `acknowledgedAt`
+// acknowledgment the owner read when they named one is kept as `acknowledgedAt`
 // rather than as a boolean, because what matters later is that consent was given
 // and when, not that a checkbox was true at some unrecorded moment.
 //
@@ -943,7 +944,7 @@ model EmailVerification {
 // one), and a confirmed number belongs to one account only - checked by the
 // code that confirms it, since numbers several accounts confirmed before that
 // rule existed are left as they were (sign-in by such a number names neither).
-// Stored in international form, exactly as it will be dialled.
+// Stored in international form, exactly as it will be dialed.
 //
 // The pending confirmation lives on the row - a low-entropy code, hashed with
 // the password hasher like the quick-unlock PIN, with an expiry and a cap on
@@ -1010,7 +1011,7 @@ model UserAvatar {
 // pictures with two lifetimes: taking your photo down is not taking your banner
 // down, and a row that had to describe both would need every column twice.
 //
-// An account with no row is not missing anything: the profile draws a colour
+// An account with no row is not missing anything: the profile draws a color
 // worked out from the face above it, which is what almost everybody will have.
 model UserBanner {
     userId       String   @id @db.Uuid
@@ -1027,9 +1028,9 @@ model UserBanner {
 // when no banner is over it, a ring around their face, a plate behind their name
 // and a treatment on the card.
 //
-// Catalogue ids and colours, never files. A decoration somebody could upload
+// Catalog ids and colors, never files. A decoration somebody could upload
 // would be an image drawn beside their name in every list in the product, which
-// is a moderation queue and a storage bill; the catalogue is neither, which is
+// is a moderation queue and a storage bill; the catalog is neither, which is
 // why all of it is simply on for everybody. What each id means, and every check
 // applied to what is stored here, is `profile-style.ts` in @polaris/core - an id
 // withdrawn there stops being drawn everywhere at once, and a row still naming
@@ -1063,7 +1064,7 @@ model UserProfileStyle {
 // these existed and offered to drop the lot.
 //
 // This is the half Polaris keeps: what the device looked like when it was
-// remembered, so the owner can recognise one in the list and end that one. It is
+// remembered, so the owner can recognize one in the list and end that one. It is
 // a label, never the pass - deleting a row here forgets a device, and the
 // Verification row is what actually decides whether the challenge is skipped.
 // A runner on somebody's own computer: the daemon that lets Polar Code drive the
@@ -1278,7 +1279,7 @@ model Passkey {
     backedUp     Boolean
     // Comma-separated transport hints (usb, nfc, ble, internal, hybrid).
     transports   String?
-    // Identifies the authenticator model, for labelling it in the UI.
+    // Identifies the authenticator model, for labeling it in the UI.
     aaguid       String?
     // The address it was registered on, which is the only one it signs in on.
     // Null on rows that predate this: those were all issued under the app URL.
@@ -1295,7 +1296,7 @@ model Passkey {
     // user-agent, which a browser emulating a phone rewrites and this outlives.
     userAgentPlatform String?
     // Where the registration came from. Nothing decides on it; it is what
-    // answers "was this me?" about a credential the owner does not recognise.
+    // answers "was this me?" about a credential the owner does not recognize.
     ip           String?
     createdAt    DateTime @default(now())
     // When this credential last proved a sign-in. Null until it has been used
@@ -1755,7 +1756,7 @@ model ApiKey {
     lastUsedAt        DateTime?
     lastUsedIp        String?
     // What last presented it, so a key that is being used from somewhere
-    // unexpected can be recognised as such rather than only dated.
+    // unexpected can be recognized as such rather than only dated.
     lastUsedUserAgent String?
     revokedAt         DateTime?
     // Switched off by its owner: refused like a revoked key, but reversible.
@@ -2130,7 +2131,7 @@ model SessionState {
     // Both hang off the administrator's own session on purpose - the account
     // being acted as gets no session of its own, so nothing appears on their
     // devices list and nothing survives the administrator signing out.
-    // viewAsAt is when it started; the pretence lapses on its own after a while.
+    // viewAsAt is when it started; the pretense lapses on its own after a while.
     viewAsUserId String?  @db.Uuid
     viewAsRoleId String?  @db.Uuid
     viewAsAt     DateTime?
@@ -2613,7 +2614,7 @@ model Host {
     cloudServer   CloudServer?
     templateAssignments HostTemplateAssignment[]
     vpnNode       VpnNode?
-    // Database connections tunnelled through this server, directly or as a jump.
+    // Database connections tunneled through this server, directly or as a jump.
     dataTunnels   DataConnection[] @relation("DataConnectionSshHost")
     dataJumps     DataConnection[] @relation("DataConnectionSshJump")
 
@@ -3599,7 +3600,7 @@ model VaultFolder {
 // Which items one person starred.
 //
 // Its own table rather than a column, because an item an organization owns is
-// one row seen by everybody in it: a favourite on the row would be one person
+// one row seen by everybody in it: a favorite on the row would be one person
 // starring something for the whole team.
 model VaultFavorite {
     userId   String @db.Uuid
@@ -4395,7 +4396,7 @@ model NotificationDestination {
 model NotificationDelivery {
     id              String   @id @default(uuid(7)) @db.Uuid
     userId          String   @db.Uuid
-    // Catalogue event id, e.g. "deploy.failed".
+    // Catalog event id, e.g. "deploy.failed".
     event           String
     // inapp | email | webhook | sms
     kind            String
@@ -4435,7 +4436,7 @@ model OutboundWebhook {
     encryptedSecret     Bytes
     secretNonce         Bytes
     secretKeyId         String?
-    // Catalogue event ids this endpoint is sent.
+    // Catalog event ids this endpoint is sent.
     events              String[]
     // Extra headers and the sign-in sent with every body: names, the auth type
     // and every value not marked secret. Null is no extra headers, no sign-in.
@@ -4754,7 +4755,7 @@ model EventInventoryStash {
 model GameRuleSetting {
     id             String    @id @default(uuid(7)) @db.Uuid
     installedAppId String    @db.Uuid
-    // A game rule id from the catalogue, or "difficulty".
+    // A game rule id from the catalog, or "difficulty".
     rule           String
     value          String
     setAt          DateTime
@@ -4838,7 +4839,7 @@ model GamePlayerSession {
     id             String    @id @default(uuid(7)) @db.Uuid
     installedAppId String    @db.Uuid
     // As the server spells it. Compared case-insensitively by the reader, because
-    // only the server decides how it capitalises a name.
+    // only the server decides how it capitalizes a name.
     name           String
     // The identity the game itself keys on, where it has one: an ARK survivor can
     // be renamed at will and two of them can share a name, so a visit there is the
@@ -5115,7 +5116,7 @@ model MinecraftChatBlock {
 // One player's challenges on one Minecraft server: what they were dealt today,
 // this week and on the month's card, and how far each has got. The shape is
 // the game-servers app's own (`challenges/state.ts`), kept as JSON because it
-// changes with the catalogue and is only ever read whole, one player at a time.
+// changes with the catalog and is only ever read whole, one player at a time.
 model MinecraftChallengePlayer {
     id             String   @id @default(uuid(7)) @db.Uuid
     installedAppId String   @db.Uuid
@@ -5325,7 +5326,7 @@ model Project {
     // to it; an internal one is readable by anyone on the instance holding
     // deploy.read, which is what a home lab with one household usually wants.
     visibility  String   @default("private")
-    // Project-level behaviour toggles as a JSON object (see ProjectFlags in
+    // Project-level behavior toggles as a JSON object (see ProjectFlags in
     // @polaris/core). One column rather than a table: they are read together on
     // every project load and never addressed one at a time.
     flags       String   @default("{}")
@@ -6168,7 +6169,7 @@ model Deployment {
     cutover        Boolean   @default(false)
     // True when it was started with the service's host port closed, the port the
     // release before it published. Its service stores the port as closed only when
-    // this is promoted, so the edge keeps dialling the release still serving.
+    // this is promoted, so the edge keeps dialing the release still serving.
     closesPort     Boolean   @default(false)
     // The machine its image was built on, as the history names it, when that was
     // not the one it runs on. Null for a build where it runs, and for an image
@@ -6257,7 +6258,7 @@ model Domain {
     // which is every domain created before this existed.
     privateAccess String?
     // Who answers this hostname: "server" - the machine the service runs on, by
-    // its own edge - or "polaris" - this instance's edge, dialling that machine.
+    // its own edge - or "polaris" - this instance's edge, dialing that machine.
     //
     // It matters on a remote server and only there. "server" means DNS points at
     // that machine and it serves the site whether or not Polaris is running, which
@@ -6520,7 +6521,7 @@ model WafBan {
 model SubjectReputation {
     /// ip | domain | email | url
     kind      String
-    /// Normalised by the caller: lower case, and an address without its tag.
+    /// Normalized by the caller: lower case, and an address without its tag.
     subject   String
     /// dymo | virustotal
     provider  String
@@ -7799,7 +7800,7 @@ model AccessGrant {
     /// written before this column allowed.
     actions     String[]  @default([])
     /// Only near the place: the act is allowed when the browser says it is
-    /// within this many metres of where the subject stands. Null for anywhere.
+    /// within this many meters of where the subject stands. Null for anywhere.
     /// The location itself is never stored - only whether it was near.
     nearbyMeters Int?
 
@@ -9124,7 +9125,7 @@ model AgentRepo {
     // shape of ReviewSettings. Null, and any null inside it, inherits.
     review        String?
     // The tool that reviews every new head of a Code session's pull request
-    // in this repository, read-only, in a container of its own: a catalogue id
+    // in this repository, read-only, in a container of its own: a catalog id
     // from AGENT_CLIS with a headless mode, or null for no reviewer (the
     // default). Its model, or null for the tool's own default.
     sessionReviewer      String?
@@ -9290,7 +9291,7 @@ model UserModelKey {
     enabled         Boolean  @default(true)
     // Non-secret settings this credential needs, as stringified JSON. Only the
     // gateway shape uses it - a base URL, a model, and the two token limits an
-    // endpoint publishes no catalogue for.
+    // endpoint publishes no catalog for.
     config          String   @default("{}")
     // When a run last used it, so somebody can tell a key that is working from
     // one they pasted and forgot. Null until the first run reads it.
@@ -9318,7 +9319,7 @@ model UserModelKey {
     @@index([expiresAt])
 }
 
-// One model a provider serves, as its public catalogue describes it.
+// One model a provider serves, as its public catalog describes it.
 //
 // Downloaded rather than written down. Providers add and retire models
 // constantly, and the hand-kept list this replaced offered exactly one model per
@@ -9328,7 +9329,7 @@ model UserModelKey {
 // holds before a run finds out the hard way.
 //
 // Nothing depends on this being present. A deployment that has never reached the
-// catalogue, or is offline, falls back to the one default each provider carries
+// catalog, or is offline, falls back to the one default each provider carries
 // in the integrations registry, so the pickers are never empty.
 model AgentModel {
     // `provider/model-id` exactly as it is handed to the runtime, e.g.
@@ -9338,7 +9339,7 @@ model AgentModel {
     provider      String
     modelId       String
     name          String
-    // What it can hold, and the most it will write. Zero means the catalogue did
+    // What it can hold, and the most it will write. Zero means the catalog did
     // not say - which is not the same as none, and callers have to tell them
     // apart before doing arithmetic on it.
     contextTokens Int      @default(0)
@@ -9350,7 +9351,7 @@ model AgentModel {
     attachment    Boolean  @default(false)
     // USD per million tokens as published. What an operator is actually billed
     // is settled by the provider, so it is never presented as a charge - Polar
-    // shows what an answer spent as an estimate worked out from it, labelled so.
+    // shows what an answer spent as an estimate worked out from it, labeled so.
     costInput     Float?
     costOutput    Float?
     // What the model reads, as a JSON string array from the index ("text",
@@ -9383,11 +9384,11 @@ model AgentNativeModels {
     @@unique([userId, cli])
 }
 
-// One AI provider a key can be stored for: the catalogue the marketplace lists,
+// One AI provider a key can be stored for: the catalog the marketplace lists,
 // a run is handed keys from, and a pasted key is checked against. Data rather
 // than code, because it is a marketplace of thousands: seeded from the table in
 // apps/web/src/lib/integrations/model-providers.ts on every boot, widened from
-// the public model index on the catalogue's daily refresh, and added to by hand
+// the public model index on the catalog's daily refresh, and added to by hand
 // (`source` custom) for an OpenAI- or Anthropic-compatible endpoint the index
 // does not carry (apps/web/src/lib/integrations/provider-catalog.ts).
 model ModelProviderEntry {
@@ -9436,7 +9437,7 @@ model ModelProviderEntry {
 
 // The public index's last download, as the provider refresh remembers it: the
 // validator to send next time and what went wrong last, so a failure keeps the
-// last good catalogue and says why. One row, id "index".
+// last good catalog and says why. One row, id "index".
 model ModelProviderIndexState {
     id          String    @id
     etag        String?
@@ -9556,7 +9557,7 @@ model AgentRun {
     // `server` runs and until the dispatch is acknowledged.
     githubRunId String?
     // The container `server` runs happen in, so the log can be streamed and the
-    // run can be cancelled.
+    // run can be canceled.
     containerId String?
     // What the agent was asked to do, so a retry on the next model asks the same
     // thing. A webhook run cannot rebuild it - the event is gone - and a retry
@@ -9692,10 +9693,10 @@ model AgentSession {
     // record of work that happened, and it has to survive the account closing.
     startedById String?   @db.Uuid
     title       String
-    // A catalogue id from AGENT_CLIS in @polaris/core, or `custom`.
+    // A catalog id from AGENT_CLIS in @polaris/core, or `custom`.
     cli         String
     // What starts a `custom` agent, exactly as the operator typed it. Null for a
-    // catalogued one, whose command is the catalogue's business.
+    // cataloged one, whose command is the catalog's business.
     command     String?
     // local | host | computer - a container on the Polaris box, an enrolled
     // server, or the starter's own computer through its runner.
@@ -9877,7 +9878,7 @@ model AgentSession {
     // is read. Zero for an agent whose transcript says nothing about usage.
     tokensIn    Int       @default(0)
     tokensOut   Int       @default(0)
-    // The estimated cost in USD, from the model catalogue's prices for the model
+    // The estimated cost in USD, from the model catalog's prices for the model
     // the transcript names. Null while no counted turn had a priced model.
     costUsd     Float?
     // The vendor message id last counted. One API message is written as several
@@ -9997,7 +9998,7 @@ model SessionReview {
     attempt   Int       @default(1)
     // auto | manual
     trigger   String    @default("auto")
-    // The catalogue id that reviewed it, and the model, when one was picked.
+    // The catalog id that reviewed it, and the model, when one was picked.
     cli       String
     model     String?
     // Where its container runs: the pool server, or null for this box.
@@ -10065,7 +10066,7 @@ model AgentSpare {
     @@index([expiresAt])
 }
 
-// One thing a session reported, normalised.
+// One thing a session reported, normalized.
 //
 // Written by the machine the session runs on, through the ingest endpoint, and
 // never by a person. The vocabulary is AGENT_SESSION_EVENTS in @polaris/core, so
@@ -11434,7 +11435,7 @@ model ChatMessageLinkFlag {
 // What one person calls another.
 //
 // Theirs alone and visible to nobody else, which is the whole feature: somebody
-// whose display name is a handle nobody recognises is "Dad" in one person's
+// whose display name is a handle nobody recognizes is "Dad" in one person's
 // list and unchanged in everybody else's. It replaces the name wherever Polaris
 // draws it *for that reader* - the conversation list, the message they wrote,
 // the roster - and never where it would be a claim about who somebody is: an
@@ -11760,7 +11761,7 @@ model ChatLocation {
     mode      String
     latitude  Float?
     longitude Float?
-    // Radius in metres the device vouched for, when it said.
+    // Radius in meters the device vouched for, when it said.
     accuracy  Float?
     // A picked place's name and address.
     placeName String?
@@ -12171,7 +12172,7 @@ model ChatScheduledFile {
     // covered arrives covered rather than quietly uncovering itself on the way.
     spoiler      Boolean  @default(false)
     // Somebody's own Drive file, shared rather than copied: sent the same way,
-    // and never deleted when the message is cancelled - it was never ours.
+    // and never deleted when the message is canceled - it was never ours.
     borrowed     Boolean  @default(false)
     // The pixel size and ThumbHash the sending browser measured, carried across
     // so a scheduled picture arrives at its final size like one sent now.
@@ -12261,7 +12262,7 @@ model LinkPreview {
     // byline on an article.
     author      String   @default("")
     siteName    String   @default("")
-    // The colour the site declares for itself, as `#rrggbb`. Written by the edge
+    // The color the site declares for itself, as `#rrggbb`. Written by the edge
     // of the card, so a video reads as the site it is on before it is read at
     // all.
     accent      String?
@@ -12315,7 +12316,7 @@ model UserPrivacy {
     readReceipts String?
     avatar       String?
     // Whether the photo can be opened and looked at full size, which is a
-    // separate question from whether it is shown at all: being recognisable in a
+    // separate question from whether it is shown at all: being recognizable in a
     // list is what a photo is for, and it is not the same as offering it to be
     // studied. Open by default like the rest.
     photoFullSize String?
@@ -13083,7 +13084,7 @@ model Place {
     address        String?
     /// Where it is on the Earth, for sunrise and sunset - the one use a
     /// coordinate has here. Stored only when somebody sets it (from their
-    /// browser or typed), and rounded to 2 decimals, about a kilometre, on the
+    /// browser or typed), and rounded to 2 decimals, about a kilometer, on the
     /// server as well as in the browser: close enough for the sun, which moves
     /// seconds over that distance, and too coarse to find a front door by.
     /// Both null until then, and sun automations wait for it.
@@ -13576,7 +13577,7 @@ model HomePerson {
 //
 // A camera sees one rectangle and has no opinion about it, and that is where
 // almost every useless alert comes from: the road at the bottom of the drive,
-// the tree by the fence, the neighbour's door. None of those is a detection
+// the tree by the fence, the neighbor's door. None of those is a detection
 // fault - the detector is right, a car really did go past - so no amount of
 // sensitivity fixes them. What is missing is a way to say where in the picture
 // Polaris is looking.
@@ -13695,12 +13696,12 @@ model PlaceDevice {
     /// measures and how worn its filters are, as `air-kinds` validates it. Null
     /// for every other kind. Its headline figure is also `value`.
     air            Json?
-    /// How bright a light is, how warm, what colour, and the range it accepts,
+    /// How bright a light is, how warm, what color, and the range it accepts,
     /// as `light-kinds` validates it. Null for a light that only switches and for
     /// every other kind.
     light          Json?
     /// What a kitchen appliance (an airfryer, a multicooker, an espresso
-    /// machine) last reported doing - its status, programme, temperatures and
+    /// machine) last reported doing - its status, program, temperatures and
     /// time left - as `appliance-kinds` validates it. Null for every other kind.
     appliance      Json?
     /// What a litter box last reported - its cycle, litter level, waste bin,
@@ -14107,7 +14108,7 @@ model AgentSigninAttempt {
     // The environment variable being signed in, e.g. CLAUDE_CODE_OAUTH_TOKEN.
     env       String
     startedAt DateTime  @default(now())
-    // Set when the container went, however it went: copied out, cancelled, or
+    // Set when the container went, however it went: copied out, canceled, or
     // swept. Null is the only state that counts against the per-account bound.
     endedAt   DateTime?
 
@@ -14662,8 +14663,8 @@ model MailAccount {
     // The dot beside it, so three accounts are told apart at a glance. Null is a
     // color derived from the address, the way an avatar is.
     color        String?
-    // The service it was recognised as ("gmail", "fastmail", ""), for the
-    // behaviour that differs per service rather than per server.
+    // The service it was recognized as ("gmail", "fastmail", ""), for the
+    // behavior that differs per service rather than per server.
     service      String   @default("")
     // "password" or "oauth".
     auth         String   @default("password")
@@ -14908,10 +14909,10 @@ model MailFolder {
     subscribed Boolean @default(false)
     // Kept out of the rail without unsubscribing it.
     hidden     Boolean @default(false)
-    // A colour its owner gave it, or empty for none. Only ever set from here:
+    // A color its owner gave it, or empty for none. Only ever set from here:
     // IMAP has no notion of it, so a resync must not blank what somebody chose.
     // Folders are how people actually file mail, and a rail of twenty identical
-    // grey rows is one nobody scans - the two or three that matter are the ones
+    // gray rows is one nobody scans - the two or three that matter are the ones
     // worth being able to find without reading.
     color      String  @default("")
     // Whether a person said what this folder is for, rather than the server or a
@@ -15251,7 +15252,7 @@ model MailSendKey {
 //
 // The same row covers both, because they are the same thing at different times:
 // a message with a `sendAt` in the future is a draft the scheduler will pick up,
-// and cancelling a scheduled send is clearing one column.
+// and canceling a scheduled send is clearing one column.
 model MailDraft {
     id         String  @id @default(uuid(7)) @db.Uuid
     accountId  String  @db.Uuid
@@ -15292,7 +15293,7 @@ model MailDraft {
     attempts Int       @default(0)
 
     // Set on the message a sending check sends to the mailbox's own address, so
-    // the check can recognise its own result. False for everything anybody
+    // the check can recognize its own result. False for everything anybody
     // wrote.
     probe Boolean @default(false)
 
@@ -15523,7 +15524,7 @@ model MailTrustedSender {
 //
 // Deliberately keyed on the sender rather than on the List-Id: half the mail
 // this is about publishes no List-Id at all, and the address is what somebody
-// recognises anyway.
+// recognizes anyway.
 model MailSubscription {
     id        String @id @default(uuid(7)) @db.Uuid
     accountId String @db.Uuid
@@ -15829,7 +15830,7 @@ model Calendar {
 }
 
 // How one reader shows a calendar they reach: its place in their list, whether
-// it is drawn, and a colour of their own.
+// it is drawn, and a color of their own.
 model CalendarDisplay {
     id         String  @id @default(uuid(7)) @db.Uuid
     calendarId String  @db.Uuid
@@ -18017,7 +18018,7 @@ model PolarThread {
     // branch, so files they carry in common are looked for only in that family.
     branchRootId String?          @db.Uuid
     // The chat's /goal (`lib/polar/goals.ts`): the condition Polar keeps
-    // working toward, its counters and the newest judgement. Null for none.
+    // working toward, its counters and the newest judgment. Null for none.
     goal        Json?
     // The repository a Code task asked Polar about ({ repo, branch }), so the
     // conversation reopens in Code with it. Null for a plain chat.
@@ -18139,6 +18140,23 @@ model PolarPlugin {
     @@index([ownerId])
 }
 
+// One person's hooks in Claude Code's shape (`lib/polar/user-hooks/schema.ts`):
+// `scope` "account" applies everywhere they use Polar, "repository" only in
+// Code sessions on `target` (an owner/name, lowercased), "project" only in the
+// chats of the Polar project `target` names. Validated whole where written.
+model PolarHookSet {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    scope     String
+    target    String   @default("")
+    hooks     Json     @default("{}")
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([ownerId, scope, target])
+}
+
 // A person's yes to a repository's own tools (`.polaris/tools`), for the exact
 // set of tool files they reviewed: `digest` hashes them, so a revision that
 // changes any of them needs a new yes.
@@ -18242,7 +18260,7 @@ model PolarAgent {
     web          Boolean       @default(true)
     choice       Json?
     // What does the work: "polar", or the id of a coding tool in the agent
-    // catalogue (claude, codex, gemini, ...).
+    // catalog (claude, codex, gemini, ...).
     engine       String        @default("polar")
     // The account it signs in with: a UserModelKey id, "machine" for the
     // machine's own login, or null for the first one that works.
@@ -18348,7 +18366,7 @@ model PolarProject {
 // One thing Polar remembers about its person across chats: a short sentence the
 // person can read, change and delete in Polar's settings. Written by the
 // `polar_remember` tool or by hand; never carries a secret (refused on write).
-// `threadId` is the chat it was learnt in, kept only as a pointer.
+// `threadId` is the chat it was learned in, kept only as a pointer.
 model PolarMemory {
     id        String   @id @default(uuid(7)) @db.Uuid
     userId    String   @db.Uuid
@@ -18404,7 +18422,7 @@ model PolarPreference {
     // The order the model picker lists providers and sources in, as their
     // keys (`polar:<provider>`, `account:<id>`, ...). Unlisted ones follow.
     sourceOrder    String[] @default([])
-    // The engine Polar Code sessions run on: a coding CLI's catalogue id, or
+    // The engine Polar Code sessions run on: a coding CLI's catalog id, or
     // "polaris-native". Null is Automatic (lib/polar/native/engine-choice.ts).
     sessionEngine  String?
     // The colors Polar Code paints code and diffs in: one of CODE_THEMES
@@ -18550,7 +18568,7 @@ model PolarAnswerFeedback {
 }
 
 // What one Polar answer spent: the provider's own token counts and, when the
-// model catalogue carries a price for the model, the cost worked out from it.
+// model catalog carries a price for the model, the cost worked out from it.
 // A ledger of its own rather than a read of message metadata, so the monthly
 // view and the spending ceilings are one indexed sum, and deleting a chat does
 // not undo what it cost. `threadId` and `messageId` are not keys: the row
@@ -18575,7 +18593,7 @@ model PolarUsage {
     // this was recorded, and calls that are not a streamed chat answer.
     firstTokenMs Int?
     answerMs     Int?
-    // Null when the catalogue has no price for the model: tokens only.
+    // Null when the catalog has no price for the model: tokens only.
     costUsd      Float?
     // A transcription's length in seconds, as the provider reported it or as
     // recorded; 0 for a chat answer.
@@ -19413,7 +19431,7 @@ model ChatGroupInvite {
 // device sign-in claiming it was ended, and none may sign in again while the
 // row stands. Matched by the per-account device key (SessionState.deviceKey,
 // ApiKey.clientDeviceKey), so it holds against clients that report their
-// device; one that hides it is not recognised, which the screen says.
+// device; one that hides it is not recognized, which the screen says.
 model BlockedDevice {
     id        String   @id @default(uuid()) @db.Uuid
     userId    String   @db.Uuid
@@ -19767,7 +19785,7 @@ model ChatRecoveryApproval {
     @@index([custodianId])
 }
 
-// The organisation recovery key (ORK): only what history is sealed to for
+// The organization recovery key (ORK): only what history is sealed to for
 // members with no account key yet (the legacy migration, proposal 8.4). Its
 // private seed is split to the custodians in ChatRecoveryKeyShare; the server
 // holds the public half. One live key per scope ("org:<id>" | "instance").
@@ -19848,7 +19866,7 @@ model ChatRecoveryKeyShare {
     @@index([custodianId])
 }
 // The conversation's history key for one epoch, sealed to one account's key
-// (or "org" for the organisation recovery key): what lets that account's next
+// (or "org" for the organization recovery key): what lets that account's next
 // device read the past (proposal 4.2 item 4). Opaque to the server.
 // Shared search segments (docs/chat-e2ee-mls.md, "Shared search segments"):
 // the search terms of a stretch of one conversation's sealed messages, sealed
@@ -19909,7 +19927,7 @@ model ChatHistoryKey {
 model HospitalityCategory {
     id        String   @id @default(uuid(7)) @db.Uuid
     name      String
-    // A colour token ("amber", "sky"...) and an icon name for the order grid.
+    // A color token ("amber", "sky"...) and an icon name for the order grid.
     color     String   @default("slate")
     icon      String   @default("utensils")
     imageUrl  String?
@@ -19925,7 +19943,7 @@ model HospitalityCategory {
 
 model HospitalityProduct {
     id          String   @id @default(uuid(7)) @db.Uuid
-    // Set for a product only one area sells (its own menu); null is the shared catalogue.
+    // Set for a product only one area sells (its own menu); null is the shared catalog.
     areaId      String?  @db.Uuid
     categoryId  String   @db.Uuid
     name        String
@@ -20288,7 +20306,7 @@ model HospitalityCounter {
 // not take goes to its backup, and a retry of it stays there. Swept after a week.
 // A booking or a party on the waitlist at a venue's host stand. kind: booking
 // (has `at`, maybe a table) or waitlist (has `quotedMinutes`, its clock starts
-// at createdAt). status: booked, waiting, seated, cancelled, noshow. The id is
+// at createdAt). status: booked, waiting, seated, canceled, noshow. The id is
 // made by the screen, so a retried save never writes two.
 model HospitalityReservation {
     id            String    @id @db.Uuid
@@ -20472,8 +20490,8 @@ model HospitalityArea {
     name        String
     // Shown as a group label ("Planta 1", "Azotea"); empty for none.
     floorLabel  String   @default("")
-    // shared (the whole catalogue), subset (only products listed for it) or own
-    // (only its own products, plus any it lists from the catalogue).
+    // shared (the whole catalog), subset (only products listed for it) or own
+    // (only its own products, plus any it lists from the catalog).
     menuMode    String   @default("shared")
     // Its own till and X/Z, or the venue's (false).
     ownTill     Boolean  @default(false)
@@ -20525,7 +20543,7 @@ model HospitalityPromotion {
     @@index([venueId, active])
 }
 
-// The third layer of a price: catalogue -> venue override -> area override.
+// The third layer of a price: catalog -> venue override -> area override.
 model HospitalityAreaOverride {
     areaId    String   @db.Uuid
     productId String   @db.Uuid
@@ -20533,7 +20551,7 @@ model HospitalityAreaOverride {
     price     Int?
     // Null keeps the venue's availability.
     available Boolean?
-    // On a subset or own menu, whether this catalogue product is sold here.
+    // On a subset or own menu, whether this catalog product is sold here.
     listed    Boolean  @default(true)
     updatedAt DateTime @updatedAt
 

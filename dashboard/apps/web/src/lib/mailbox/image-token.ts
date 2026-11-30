@@ -2,7 +2,7 @@
  * The pass a picture in a message carries.
  *
  * A message is drawn inside a sandboxed frame with no same-origin privileges -
- * that is the whole defence, and it is not negotiable. What it costs is the
+ * that is the whole defense, and it is not negotiable. What it costs is the
  * session: a frame with an opaque origin is a different site as far as cookies
  * are concerned, so a `SameSite=Lax` cookie is not sent with anything that frame
  * asks for. Measured rather than assumed - an image requested from inside such a

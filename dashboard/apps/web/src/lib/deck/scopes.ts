@@ -8,7 +8,7 @@
  * databases stay off: a key that could send mail as you, read your passwords,
  * publish a file or run SQL from a button would be a credential broader than
  * anything a deck should carry. Each is narrowed again to what the approving
- * account holds, and the catalogue offers only what the key ends up carrying.
+ * account holds, and the catalog offers only what the key ends up carrying.
  * A deck connected before a scope was added does not gain it: connecting again
  * asks for the new list.
  *

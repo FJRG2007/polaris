@@ -1,5 +1,5 @@
 /**
- * The Stats report, read from canned catalogue answers rather than a database.
+ * The Stats report, read from canned catalog answers rather than a database.
  *
  * Asserted: each figure lands where the screen reads it, every list is bounded,
  * a statement the account may not run (the WAL directory, pg_stat_statements)

@@ -25,14 +25,14 @@ function rows(accountId: string, env: string, clis: readonly string[], apiKey: b
     }));
 }
 
-/** Every catalogue tool that reads `env`, in the catalogue's order. */
+/** Every catalog tool that reads `env`, in the catalog's order. */
 const readers = (env: string) =>
     core.AGENT_CLIS.filter((cli) => cli.credentials.some((credential) => credential.env === env)).map(
         (cli) => cli.id
     );
 
 describe("the rule table", () => {
-    // Every credential in the catalogue that has a rule, and what runs it.
+    // Every credential in the catalog that has a rule, and what runs it.
     const EXPECTED: Record<string, string> = {
         CLAUDE_CODE_OAUTH_TOKEN: "claude",
         ANTHROPIC_API_KEY: "claude",
@@ -81,13 +81,13 @@ describe("the rule table", () => {
         });
     });
 
-    it("covers every credential the catalogue declares", () => {
+    it("covers every credential the catalog declares", () => {
         const envs = new Set(core.AGENT_CLIS.flatMap((cli) => cli.credentials.map((entry) => entry.env)));
         for (const env of envs) expect(cs.SOURCE_RULES[env], env).toBeDefined();
         expect(Object.keys(cs.SOURCE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
     });
 
-    it("never adds an engine the catalogue does not offer for the account", () => {
+    it("never adds an engine the catalog does not offer for the account", () => {
         // Only OpenCode reads it here: the rule's first choice is not there.
         const [source] = cs.codeSourcesFor(rows(KEY, "ANTHROPIC_API_KEY", ["opencode"], true));
         expect(source!.engines).toEqual(["opencode"]);

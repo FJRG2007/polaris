@@ -594,7 +594,7 @@ async function requestClient(): Promise<{
  * it will say.
  *
  * The comparison itself is `bindingBreach` and lives in core, because every one
- * of its judgement calls is a false positive waiting to happen and each of them
+ * of its judgment calls is a false positive waiting to happen and each of them
  * is worth being able to state and check on its own.
  */
 function breachOf(

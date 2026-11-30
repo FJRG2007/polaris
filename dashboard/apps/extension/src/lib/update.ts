@@ -175,7 +175,7 @@ export function managedByDesktop(): boolean {
     return false;
 }
 
-/** The toolbar badge's two colours: the count of logins, and an update. */
+/** The toolbar badge's two colors: the count of logins, and an update. */
 export const COUNT_COLOR = "#2f6feb";
 export const UPDATE_COLOR = "#d97706";
 

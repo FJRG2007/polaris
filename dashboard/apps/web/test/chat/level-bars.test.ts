@@ -2,7 +2,7 @@
  * A microphone's level as a row of bars.
  *
  * What is pinned: a quiet room lights nothing, the row fills with the level and
- * never past its end, and the colours run green, yellow, red from left to right
+ * never past its end, and the colors run green, yellow, red from left to right
  * whatever the reading - so red is only ever reached by being loud.
  */
 
@@ -29,7 +29,7 @@ describe("how many bars a level lights", () => {
     });
 });
 
-describe("the colour of each bar", () => {
+describe("the color of each bar", () => {
     it("runs green, then yellow, then red", () => {
         const tones = Array.from({ length: METER_BARS }, (_, index) => barTone(index));
         expect(tones[0]).toBe("low");

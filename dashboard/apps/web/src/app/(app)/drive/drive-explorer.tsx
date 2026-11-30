@@ -402,7 +402,7 @@ export function DriveExplorer({
         },
         [reachability, t]
     );
-    /** Where Polaris dialled for the source being looked at. The reason on its own
+    /** Where Polaris dialed for the source being looked at. The reason on its own
      *  is not something anybody can act on: what has to be fixed depends on which
      *  address was tried. */
     const downEndpoint =
@@ -564,7 +564,7 @@ export function DriveExplorer({
     /**
      * Ask about every name an upload would take that is already taken - the items
      * landing in the folder, then the files inside any folder being merged - and
-     * work out what to send. Null when the person cancelled or a check failed.
+     * work out what to send. Null when the person canceled or a check failed.
      */
     async function planUpload(items: UploadItem[]): Promise<PlannedUpload[] | null> {
         if (!connectionId) return null;
@@ -639,7 +639,7 @@ export function DriveExplorer({
     /**
      * Send one planned upload. A 409 is a name somebody took after the check -
      * the person is asked again and the file re-sent their way. False when they
-     * cancelled, which stops the rest of the upload too.
+     * canceled, which stops the rest of the upload too.
      */
     async function sendUpload(step: PlannedUpload, batch: boolean): Promise<boolean> {
         if (!connectionId) return false;
@@ -1765,7 +1765,7 @@ function UnreachableServer({
 }: {
     name: string;
     detail: string;
-    /** Where Polaris dialled, as `host:port`. Null for a source whose address
+    /** Where Polaris dialed, as `host:port`. Null for a source whose address
      *  could not be worked out at all. */
     endpoint: string | null;
     /** This machine's own page, when the source is a registered server. Null for
@@ -1852,7 +1852,7 @@ function UnreachableServer({
                             ? t("explorer.down.localBody", { name })
                             : t("explorer.down.body", { detail })}
                     </p>
-                    {/* The address it dialled, which is what turns a reason into
+                    {/* The address it dialed, which is what turns a reason into
                         something somebody can act on: "that address does not
                         resolve" is a different afternoon depending on whether it
                         is a public name, a machine name only the office knows, or

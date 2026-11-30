@@ -14,10 +14,10 @@ export const SWATCH: Record<string, string> = {
 };
 
 /**
- * A product tile in its category's colour: a pale fill with an edge of the same
+ * A product tile in its category's color: a pale fill with an edge of the same
  * hue in daylight, a low tint on the dark theme, ink kept at full contrast.
- * The way Toast and Square colour item buttons by group, so a waiter finds
- * drinks by colour before reading a word.
+ * The way Toast and Square color item buttons by group, so a waiter finds
+ * drinks by color before reading a word.
  */
 export const TILE_TINT: Record<string, string> = {
     slate: "border-slate-200 bg-slate-50 dark:border-slate-500/30 dark:bg-slate-500/10",
@@ -33,10 +33,10 @@ export const TILE_TINT: Record<string, string> = {
     pink: "border-pink-200 bg-pink-50 dark:border-pink-500/30 dark:bg-pink-500/10"
 };
 
-/** The order a category without a colour of its own takes one in: neighbours never share a hue. */
+/** The order a category without a color of its own takes one in: neighbors never share a hue. */
 const ROTATION = ["orange", "sky", "green", "violet", "amber", "teal", "pink", "blue", "lime", "red"] as const;
 
-/** A category's colour: the one it was given, or one from the rotation by its place in the menu. */
+/** A category's color: the one it was given, or one from the rotation by its place in the menu. */
 export function categoryColor(categories: readonly { readonly id: string; readonly color?: string | null }[], id: string): string {
     const index = categories.findIndex((c) => c.id === id);
     const own = index >= 0 ? categories[index]!.color : null;

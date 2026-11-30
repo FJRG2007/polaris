@@ -9,7 +9,7 @@
  * until they finish.
  *
  * The actions on the password are icons, like the copy mark on a login's line,
- * because at 360 pixels three labelled buttons beside a 20-character password
+ * because at 360 pixels three labeled buttons beside a 20-character password
  * push the password onto a line of its own. Each carries its name as a label and
  * a tooltip, so neither a screen reader nor a pointer is left guessing.
  */

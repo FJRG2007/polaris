@@ -16,6 +16,7 @@ import { PageHeader } from "@polaris/ui";
 import { requireAdmin } from "@/lib/session";
 import { SecurityAdminLoader } from "./loader";
 import { CodeIntegrityCard } from "./code-integrity-card";
+import { BreachResponseCard } from "./breach-response-card";
 import { getTranslations } from "@/lib/i18n/request";
 
 export const dynamic = "force-dynamic";
@@ -25,13 +26,14 @@ export default async function AdminSecurityPage() {
     const t = await getTranslations("admin");
 
     return (
-        // Narrow page, as Uploads: the column is centred in the content area,
+        // Narrow page, as Uploads: the column is centered in the content area,
         // header included, rather than left against the rail.
         <div className="mx-auto flex w-full max-w-2xl flex-col">
             <PageHeader title={t("security.title")} description={t("security.description")} />
             <div className="flex flex-col gap-4">
                 <SecurityAdminLoader revision={Date.now()} />
                 <CodeIntegrityCard />
+                <BreachResponseCard />
             </div>
         </div>
     );

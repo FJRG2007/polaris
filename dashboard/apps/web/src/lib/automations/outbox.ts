@@ -7,7 +7,7 @@
  * starts runs keyed `<eventId>:<nodeId>`, so an event processed twice (a crash
  * between the match and `processedAt`) starts each run once.
  *
- * Admission is serialised across processes by the intake lease, so a "single"
+ * Admission is serialized across processes by the intake lease, so a "single"
  * automation started by two events at once runs once.
  */
 

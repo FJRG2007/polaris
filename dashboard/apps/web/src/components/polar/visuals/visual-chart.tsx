@@ -5,7 +5,7 @@
  * (`MultiSeriesChart`); anything over names - and any series that dips below
  * zero, which that chart does not draw - is drawn here with the same rules:
  * marks in a stretched box, every word in HTML around it so text never
- * distorts, the dashboard's series colours, and pointing at a column reading
+ * distorts, the dashboard's series colors, and pointing at a column reading
  * out its values above the plot instead of in a floating box something could
  * clip. The values are also there as a table only a screen reader reads,
  * since a picture carries none of them to one.

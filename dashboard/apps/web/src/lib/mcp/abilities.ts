@@ -7,7 +7,7 @@
  * tool added to a scope is on the list the day it ships. Core's tools are
  * named in the dashboard's catalog (`mcp.tools.<name>`), an installed app's in
  * its own (`mcpToolLabels`); a tool neither names falls back to its English
- * title, and a test holds every catalogue to naming all of them.
+ * title, and a test holds every catalog to naming all of them.
  *
  * Server-only.
  */
@@ -59,7 +59,7 @@ export async function scopeAbilities(
     locale: Locale,
     scopes: readonly McpScope[]
 ): Promise<ScopeAbilities> {
-    // Loaded when asked: the catalogue reaches every tool module, which the
+    // Loaded when asked: the catalog reaches every tool module, which the
     // pages that import this for its types have no need of.
     const [{ mcpTools }, { appMcpToolLabels }] = await Promise.all([
         import("./catalog"),

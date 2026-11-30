@@ -7,7 +7,7 @@
  * the formulas and the formatting and deliberately does not ship pivot tables,
  * charts, flash fill or range sorting - those are what its makers sell.
  * GenOffice had written exactly those, as pure TypeScript with no framework in
- * it, under a licence that lets them be used.
+ * it, under a license that lets them be used.
  *
  * So they are here rather than reimplemented, and rather than bought:
  *

@@ -28,7 +28,7 @@
  * plain words beside it, and a mode that checks nothing is only ever the
  * reader's choice. Typing a host that is not a tunnel and looks public
  * (`looksPublic`) turns SSL on at `verify-full`, since that is the one a reader
- * would want and the one easy to not think to pick; a private or tunnelled host
+ * would want and the one easy to not think to pick; a private or tunneled host
  * leaves it off. A self-signed server is trusted the way the SSH key is: its
  * certificate is read when the connection is saved and checked every time
  * after.

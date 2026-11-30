@@ -19,7 +19,7 @@ describe("publicFailure", () => {
         });
     });
 
-    it("answers every flavour of not found with the same 404", () => {
+    it("answers every flavor of not found with the same 404", () => {
         for (const said of ["Project not found", "Application not found", "Deployment not found"]) {
             expect(publicFailure(new Error(said), "deploy")).toEqual({ status: 404, message: "Not found" });
         }

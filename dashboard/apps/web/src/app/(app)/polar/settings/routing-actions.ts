@@ -59,7 +59,7 @@ export async function loadUsageReportAction(
     return { report: await polarUsageReport(found.user.id, parsed.data) };
 }
 
-/** An agent's name as the catalogue gives it, else its id. */
+/** An agent's name as the catalog gives it, else its id. */
 export type LabelledCodeUsage = CodeUsage & { readonly labels: Readonly<Record<string, string>> };
 
 /** What this person's Code sessions spent this month and the limits they hit. */

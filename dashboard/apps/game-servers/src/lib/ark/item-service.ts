@@ -58,7 +58,7 @@ export interface ArkGiveResult {
  * read out of the survivor's own file, once here rather than once per item.
  *
  * Everything that can be refused is refused before anything is sent, so the two
- * ordinary failures - an item the catalogue does not know, a player with no file
+ * ordinary failures - an item the catalog does not know, a player with no file
  * to read - leave nobody half-given. A command that dies part way through cannot
  * be taken back, so the refusal says how far it got instead of pretending it did
  * nothing.

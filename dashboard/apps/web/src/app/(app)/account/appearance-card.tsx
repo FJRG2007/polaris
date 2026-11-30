@@ -11,8 +11,8 @@
  * components that draw it on your profile, and it changes as each option is
  * pressed.
  *
- * Nothing here is sold, gated or earned. The whole reason it is a catalogue
- * rather than an upload is that a catalogue costs nothing to give everybody: no
+ * Nothing here is sold, gated or earned. The whole reason it is a catalog
+ * rather than an upload is that a catalog costs nothing to give everybody: no
  * moderation queue, no storage, and no way to put an arbitrary image beside your
  * name in a list of colleagues.
  *
@@ -57,7 +57,7 @@ import {
     SHEEN_LAYER
 } from "@/lib/profile-style-css";
 
-/** The colours a background starts from when somebody turns one on, so the first
+/** The colors a background starts from when somebody turns one on, so the first
  *  thing they see is a band rather than black. */
 const FIRST_COLOR = "#5b8def";
 const SECOND_COLOR = "#a06bff";
@@ -117,7 +117,7 @@ export function AppearanceCard({
     };
 
     /** Turning a background on and off, and switching between its two kinds
-     *  without losing the colour already picked. */
+     *  without losing the color already picked. */
     const setBackground = (kind: Background) => {
         if (kind === "photo") return set({ banner: null });
         const first =
@@ -171,7 +171,7 @@ export function AppearanceCard({
                             className="h-24"
                         />
                         {/* Only over a banner that is actually a picture. With a
-                            colour or a gradient chosen, the uploaded one is not
+                            color or a gradient chosen, the uploaded one is not
                             what is on screen, and a handle to reframe something
                             invisible is a handle that does nothing anybody can
                             see. */}
@@ -423,7 +423,7 @@ export function AppearanceCard({
                 {/* Its own section rather than a row inside the one above,
                     because it is its own question: wanting a name in that
                     handwriting is not wanting a name that is a gradient, and
-                    inside the colour controls the face could only be chosen by
+                    inside the color controls the face could only be chosen by
                     first choosing paint. */}
                 <section className="flex flex-col gap-2">
                     <Field

@@ -3,7 +3,7 @@
 /**
  * The Security page's recovery kit for encrypted chats: the personal code that
  * is the only way back into this account's chat key once every device is lost.
- * There is no administrator or organisation recovery - nobody but the people in
+ * There is no administrator or organization recovery - nobody but the people in
  * a conversation can read it. Create (shown once, with copy, download and
  * print), create a new one (the old code stops working), and, on a device that
  * lacks the key, restore from the code alone. See lib/chat/e2ee/recovery-kit-client.ts.

@@ -236,7 +236,7 @@ fn without_the_display_interface_no_keep_alive_is_sent_and_input_is_still_read()
 }
 
 /// A report carrying the device-information message (`sm`, type 1), which
-/// asks the host for an acknowledgement.
+/// asks the host for an acknowledgment.
 fn ack_request() -> Vec<u8> {
     let mut report = vec![0u8; 64];
     report[0] = 12;

@@ -2,7 +2,7 @@
 
 Owner report for a China-market Hisense 85E7Q. The tested package list lives in
 [`examples/hisense-85e7q/debloat.txt`](../../examples/hisense-85e7q/debloat.txt); what is here is the
-firmware behaviour around it, in particular the four things that decide which app answers Home on this
+firmware behavior around it, in particular the four things that decide which app answers Home on this
 set. None of them can be worked around from a package list.
 
 ## Observed firmware

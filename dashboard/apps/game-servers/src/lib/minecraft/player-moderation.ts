@@ -60,7 +60,7 @@ export function moderationArgv(input: PlayerModeration): string[] {
 
 /**
  * Carry one moderation out, by whichever route this server will actually
- * honour, and keep the sanction it leaves.
+ * honor, and keep the sanction it leaves.
  *
  * How each verb has to reach an unauthenticated server is decided in
  * `player-access`, not here, and this opens the server once and hands it over.

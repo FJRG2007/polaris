@@ -923,7 +923,7 @@ function withSignature(
     if (how.auto === "new" && how.answering) return body;
     if (SIGNATURE_LINE.test(body)) return body;
     const above = how.above;
-    // The two-hyphen line is the convention every client recognises as the start
+    // The two-hyphen line is the convention every client recognizes as the start
     // of a signature, which is what lets them collapse it.
     const block = `-- \n${trimmed}`;
     const lines = body.split("\n");

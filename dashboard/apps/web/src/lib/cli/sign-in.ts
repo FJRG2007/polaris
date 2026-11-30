@@ -157,7 +157,7 @@ function storedKind(raw: unknown): SignInKind {
  * `polaris-cli/<version> (<platform>; <arch>; node <version>)` - the Stream Deck
  * plugin says the same as `polaris-streamdeck/`, the Companion module as
  * `polaris-companion/`, Polaris Terminal as `polaris-terminal/` - which no browser
- * parser recognises, so it is read here; anything else goes to the shared parser.
+ * parser recognizes, so it is read here; anything else goes to the shared parser.
  */
 export function cliOs(userAgent: string | null): string {
     const platform =

@@ -510,7 +510,7 @@ describe("overrides and extra dates", () => {
         expect(starts(found)).toEqual(["2026-01-02T09:00"]);
     });
 
-    it("keeps a cancelled occurrence, marked cancelled", () => {
+    it("keeps a canceled occurrence, marked canceled", () => {
         const item = onlyItem(
             calendar(
                 ...weekly(
@@ -790,7 +790,7 @@ describe("rules ical.js would never finish", () => {
     });
 
     it(
-        "bounds a never-matching rule it cannot recognise by the steps ical.js takes",
+        "bounds a never-matching rule it cannot recognize by the steps ical.js takes",
         { timeout: 10_000 },
         () => {
             // BYMONTH makes ical.js jump between months, which no lattice predicts.

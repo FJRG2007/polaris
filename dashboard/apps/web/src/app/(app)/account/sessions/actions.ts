@@ -31,6 +31,7 @@ import {
     unblockDevice
 } from "@/lib/device-sessions/device-block";
 import { pinDeviceSession, revokeDeviceSession } from "@/lib/device-sessions/sessions";
+import { reportCompromisedDevice, type CompromiseOutcome } from "@/lib/device-sessions/compromised-device";
 import { pinExtensionSession, revokeExtensionSession } from "@/lib/extension/sessions";
 import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
 import { deviceId as sealedDeviceIdSchema } from "@/lib/chat/e2ee/schemas";
@@ -458,4 +459,41 @@ export async function unblockDeviceAction(id: unknown): Promise<{ error?: string
     if (!(await unblockDevice(user.id, parsed.data))) return refuse("errors.unknownDevice");
     revalidatePath("/account/sessions");
     return {};
+}
+
+/** A lost or compromised device as the dialog names it: a device group of the
+ *  table, or one session, with the name shown for it and this browser's own
+ *  encrypted-chat device, which stays. */
+const compromisedSchema = z.object({
+    target: z.union([
+        z.object({ key: z.string().regex(DEVICE_GROUP_KEY_PATTERN) }),
+        z.object({ sessionId: sessionIdSchema })
+    ]),
+    label: z.string().trim().min(1).max(120),
+    os: z.string().trim().min(1).max(80).nullable().default(null),
+    keepSealedDevice: sealedDeviceIdSchema.nullable().default(null),
+    removePasskeys: z.boolean().default(true)
+});
+
+/**
+ * Everything a lost or compromised device could still use, taken away from
+ * another device of the account (`reportCompromisedDevice`). Gated like every
+ * other move that reaches another device; the device in hand is refused.
+ */
+export async function reportCompromisedDeviceAction(
+    input: unknown
+): Promise<{ outcome?: CompromiseOutcome; error?: string }> {
+    const user = await requireUser();
+    const blocked = await newDeviceRefusal(user);
+    if (blocked) return localized({ error: blocked });
+    const parsed = compromisedSchema.safeParse(input);
+    if (!parsed.success) return refuse("errors.unknownDevice");
+    const outcome = await reportCompromisedDevice({
+        userId: user.id,
+        currentSessionId: user.sessionId,
+        ...parsed.data
+    });
+    if (!outcome) return refuse("errors.unknownDevice");
+    revalidatePath("/account/sessions");
+    return { outcome };
 }

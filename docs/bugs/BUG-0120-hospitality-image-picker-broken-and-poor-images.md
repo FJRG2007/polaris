@@ -47,10 +47,10 @@ policy. Measured from Node against the live hosts on 2026-11-29:
   `polaris.assets.library`), served by Polaris at
   `/api/app-bundles/hospitality/current/assets/library/`, so they work offline on
   a LAN install. 512 px WebP, under 60 KB each, from Wikimedia Commons; author,
-  licence and source per image in `manifest.json`.
+  license and source per image in `manifest.json`.
 - Whatever is chosen is stored through the app's own image route; nothing
   remote is kept on the product.
 - Tests: `test/web-images/web-image-search.test.ts` (406 / 403 hosts),
-  `test/hospitality/model/image-library.test.ts` (files, size, licences,
+  `test/hospitality/model/image-library.test.ts` (files, size, licenses,
   names), `test/hospitality/screens/picture-field.test.tsx` (local filter, no
   broken tiles, proxy addresses, store on choose, retry).

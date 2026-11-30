@@ -7,7 +7,7 @@ import { LinkedText } from "./contact-links";
 import { cn, Dialog, DialogFloating, DialogTitle } from "@polaris/ui";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
-/** A calendar's or an event's colour, as a dot. */
+/** A calendar's or an event's color, as a dot. */
 export function ColorDot({ color, className }: { color: string; className?: string }) {
     return (
         <span
@@ -28,7 +28,7 @@ function readCard(fallback: string): string {
 }
 
 /**
- * The card colour of the theme on screen, as hex, for colours that are mixed
+ * The card color of the theme on screen, as hex, for colors that are mixed
  * toward the page (a faded event). Read again when the theme changes - a class
  * on the document, or the machine turning light or dark under "system".
  */
@@ -79,7 +79,7 @@ function placement(anchor: DOMRect | null, width: number): CSSProperties {
     // A phone has no room beside anything: the panel sits along the bottom.
     if (viewport.width < 640) return { left: 8, right: 8, bottom: 8, maxHeight: "80vh" };
     // Opened from no particular place (the header's New event): its own width,
-    // centred under the header, rather than a bar across the whole screen.
+    // centered under the header, rather than a bar across the whole screen.
     if (!anchor)
         return {
             left: Math.max(8, (viewport.width - width) / 2),
@@ -130,7 +130,7 @@ export function AnchoredPanel({
     );
 }
 
-/** A labelled row of a form: the label above on a phone, beside from `sm`. */
+/** A labeled row of a form: the label above on a phone, beside from `sm`. */
 export function FieldRow({
     label,
     htmlFor,

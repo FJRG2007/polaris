@@ -2,7 +2,7 @@
 
 Every client Polaris ships has its own way to reach people: the browser
 extension through its `extension-v*` releases, the desktop app through
-`desktop-v*`, the device plugins through the signed catalogue, the Stream Deck
+`desktop-v*`, the device plugins through the signed catalog, the Stream Deck
 plugin and the Companion module through their own tags, and the host through the
 dashboard image's `latest` tag and the Update card. The rule for all of them is
 the same:
@@ -97,7 +97,7 @@ nothing in CI can over-release it. The rule for whoever tags is the table's: a
 change outside `clients/desktop/**` and the shared inputs in `desktop.yml`'s
 `paths` (the TV compatibility list, `search-text.ts`, the Rust core binding and
 the native messaging host) is no reason for a desktop release. The device
-plugin catalogue reaches the desktop app at runtime and needs no desktop
+plugin catalog reaches the desktop app at runtime and needs no desktop
 version.
 
 ### Device plugins
@@ -105,7 +105,7 @@ version.
 A desktop app compares versions, not bytes, so a plugin whose package changed
 under a published version is refused (`version-guard.mjs`). A change that is
 not part of the package does not ask for a version: the plugin's `listing.json`
-and pictures (the catalogue shows them), and in its native crates the tests,
+and pictures (the catalog shows them), and in its native crates the tests,
 benches, examples and docs that `cargo build` never compiles.
 
 ### Host

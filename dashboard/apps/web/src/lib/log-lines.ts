@@ -23,7 +23,7 @@ export interface LogEntry {
 const LEVEL_RANK: Record<LogLevel, number> = { default: 0, info: 1, warn: 2, error: 3 };
 
 // `\w*errors?` so the named errors a runtime throws - TypeError, ReferenceError,
-// OSError - colour like the failures they are, which is what a stack trace leads
+// OSError - color like the failures they are, which is what a stack trace leads
 // with and what the eye goes to first.
 const ERROR_RE =
     /\b(\w*errors?|fatal|panic|exception|traceback|unhandled|failed|failure|denied|refused)\b/i;
@@ -38,8 +38,8 @@ const CONTINUATION_RE = /^(\s+|at\s|\.{3}|caused by\b)/i;
  *  Fractional seconds are optional: docker emits them, the updater does not. */
 const TIMESTAMP_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) (.*)$/;
 
-/** Terminal colour and cursor sequences (CSI, and OSC up to BEL or ST): a
- *  container that thinks it writes to a terminal colours its own output, and the
+/** Terminal color and cursor sequences (CSI, and OSC up to BEL or ST): a
+ *  container that thinks it writes to a terminal colors its own output, and the
  *  codes would otherwise reach the screen as `[33m` noise. */
 const ANSI_RE = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
 

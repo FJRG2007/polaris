@@ -5,7 +5,7 @@
  * a task, the panel itself - has to repaint on the click rather than on the round
  * trip, or assigning somebody feels like the click missed. They were not all doing
  * it, and the ones that were had their own copy of the resolution, so this is one
- * function: a change speaks in ids, a row draws names and colours, and turning one
+ * function: a change speaks in ids, a row draws names and colors, and turning one
  * into the other is the whole job.
  *
  * Only the fields a change can carry are resolved, and only from what the space
@@ -87,7 +87,7 @@ export function taskOverlay(
 
     if (fields.statusId !== undefined) {
         // A status the space does not have is not applied at all: the row would keep
-        // the old colour and name beside a new id, which reads as a rendering bug.
+        // the old color and name beside a new id, which reads as a rendering bug.
         const status = context.statuses.find((entry) => entry.id === fields.statusId);
         if (status) {
             overlay.statusId = status.id;

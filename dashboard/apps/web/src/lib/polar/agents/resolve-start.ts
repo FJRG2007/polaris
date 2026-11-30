@@ -42,7 +42,7 @@ function legacyPick(body: Record<string, unknown>): CodePick | null {
     return { source, provider: model?.provider ?? "", model: model?.model ?? null };
 }
 
-/** Every CLI id the catalogue knows, for the engine choice. */
+/** Every CLI id the catalog knows, for the engine choice. */
 const KNOWN_ENGINES = core.AGENT_CLIS.map((cli) => cli.id);
 
 /** The person's stored engine; Automatic when it cannot be read, so a start
@@ -107,7 +107,7 @@ export async function resolvedStart(
         : null;
     if (!source || !resolved) return { error: (await getTranslations("polar"))("code.noSource") };
     // The person's engine, or this session's override from the composer;
-    // either is honoured only where it can run the pick, else Automatic.
+    // either is honored only where it can run the pick, else Automatic.
     const override = sessionEngineSchema.safeParse(rawEngine);
     const engine = engineFor({
         source,

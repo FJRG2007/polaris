@@ -385,7 +385,7 @@ export function SourcesSection(props: PanelProps) {
 
 export function GeographySection(props: PanelProps) {
     const t = useTranslations("analytics");
-    // Every country fits in one page, so the map is coloured from the whole list.
+    // Every country fits in one page, so the map is colored from the whole list.
     const countries = useRanked(props, "country", 200);
     return (
         <div className="flex flex-col gap-3">
@@ -422,7 +422,7 @@ export function GeographySection(props: PanelProps) {
 // --- the map -----------------------------------------------------------------------
 
 /**
- * Visitors by country, darker where there are more. Colour runs on the square root
+ * Visitors by country, darker where there are more. Color runs on the square root
  * of the share of the top country, so one dominant country does not leave every
  * other one looking empty. Hovering a country names it beside the pointer;
  * picking one narrows the screen to it.

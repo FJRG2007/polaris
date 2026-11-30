@@ -285,7 +285,7 @@ impl Link for WinUsbLink {
             ..Default::default()
         };
         // SAFETY: the buffer is registered and boxed, the overlapped boxed;
-        // the write is waited for (or cancelled and waited for) below, so
+        // the write is waited for (or canceled and waited for) below, so
         // neither is touched by the system after this function returns.
         unsafe {
             let started = WinUsb_WriteIsochPipeAsap(
@@ -324,7 +324,7 @@ impl Link for WinUsbLink {
                 ..Default::default()
             };
             // SAFETY: buffer and overlapped are boxed and stay alive until
-            // the read completes or is cancelled in `drop`.
+            // the read completes or is canceled in `drop`.
             let started = unsafe {
                 WinUsb_ReadPipe(
                     self.input,

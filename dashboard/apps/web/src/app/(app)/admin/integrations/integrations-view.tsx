@@ -245,7 +245,7 @@ export function IntegrationsView({
     );
 
     /**
-     * The catalogue by category, in the catalogue's own order, with whatever is
+     * The catalog by category, in the catalog's own order, with whatever is
      * already set up at the top of each.
      *
      * A search collapses it to one list: somebody typing has already said what
@@ -645,7 +645,7 @@ function AccountLimitField({ slug, current }: { slug: string; current: number })
  */
 /** One value the step is asking for, ready to be taken across. The logo is a file
  *  rather than a string, so it is offered as a download instead of a copy. Each
- *  value is labelled with what it is called on the vendor's own form
+ *  value is labeled with what it is called on the vendor's own form
  *  (`setupValue.label`), so the label here matches the field it is meant to be
  *  pasted into. */
 function SetupValue({ kind, value }: { kind: IntegrationSetupValue; value: string }) {
@@ -997,7 +997,7 @@ function EmailTrustSwitch({
  * What an operator decides about a service people link an account of: whether it
  * may sign them in, and whether its word confirms the address it hands over.
  *
- * Drawn together because they are the same judgement about the same company, and
+ * Drawn together because they are the same judgment about the same company, and
  * every dialog that offers one offers the other. Each half draws only where the
  * service has that half to decide - a provider that vouches for no address gets
  * no switch about addresses.

@@ -4,7 +4,7 @@
  * Two sources, shared by every screen in Polaris that accepts an attachment: a
  * file already on a storage this person can reach, and one at an address they
  * pasted. Both are the server copying bytes it can already get at, and neither
- * has any business travelling out to the browser and back - which is what
+ * has any business traveling out to the browser and back - which is what
  * "download it out of your own Drive so you can upload it again" was.
  *
  * What is done with the bytes afterwards is each app's own business: mail keeps

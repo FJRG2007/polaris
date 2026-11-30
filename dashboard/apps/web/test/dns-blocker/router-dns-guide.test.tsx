@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * One router catalogue, three screens: the Domains forward, the game-port forward
+ * One router catalog, three screens: the Domains forward, the game-port forward
  * and the network filter's "point your network at it". Each renders from the same
  * guide, and the network filter's check reads who actually asked it in the last 24 hours.
  */
@@ -155,7 +155,7 @@ describe("the forward guides on the Domains page", () => {
         expect(html).toContain("eero Plus");
     });
 
-    it("renders the game-port rules from the same catalogue", () => {
+    it("renders the game-port rules from the same catalog", () => {
         const rules = gameForwardRules([
             { name: "Survival", ports: [{ port: 25565, protocol: "tcp" }] }
         ]);

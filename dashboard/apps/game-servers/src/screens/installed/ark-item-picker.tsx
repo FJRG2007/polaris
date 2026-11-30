@@ -6,7 +6,7 @@
  * No typed id here, unlike Minecraft: what the game takes is a blueprint path
  * ninety characters long, it is looked up on the server from the item's class, and
  * an operator who has one to paste is somebody already at a console. The field
- * searches, and the catalogue is the only way to name a thing.
+ * searches, and the catalog is the only way to name a thing.
  */
 
 import { ArkItemIcon } from "./ark-item-icon";
@@ -36,8 +36,8 @@ function loadCatalog(): Promise<ArkItem[]> {
     return catalog;
 }
 
-/** What to call an id the catalogue does not hold - an item given before a
- *  catalogue refresh renamed its class. The class itself is the honest answer. */
+/** What to call an id the catalog does not hold - an item given before a
+ *  catalog refresh renamed its class. The class itself is the honest answer. */
 function labelOf(id: string): string {
     return id.replace(/^PrimalItem(?:Resource|Consumable|Structure|Ammo|Armor|Skin|Weapon)?_?/, "") || id;
 }

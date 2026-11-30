@@ -1,6 +1,6 @@
 /**
  * U16: the input schemas the editor and the server share - what they accept,
- * how they normalise, and three wrong values refused for each rule.
+ * how they normalize, and three wrong values refused for each rule.
  */
 
 import { describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ const refuses = (change: Record<string, unknown>) =>
     expect(engine.eventInputSchema.safeParse({ ...valid, ...change }).success).toBe(false);
 
 describe("eventInputSchema", () => {
-    it("accepts what the editor sends, normalised", () => {
+    it("accepts what the editor sends, normalized", () => {
         const parsed = engine.eventInputSchema.parse(valid);
         expect(parsed.summary).toBe("Budget review");
         expect(parsed.start).toEqual({ dateTime: "2026-06-01T10:00:00", tzid: "Europe/Madrid" });
@@ -149,7 +149,7 @@ describe("eventInputSchema", () => {
         });
     });
 
-    it("refuses bad categories, colours and links", () => {
+    it("refuses bad categories, colors and links", () => {
         refuses({ categories: Array.from({ length: 21 }, (_, index) => `c${index}`) });
         refuses({ categories: ["   "] });
         refuses({ color: "red" });
@@ -256,7 +256,7 @@ describe("working hours and availability", () => {
         ).toBe(false);
     });
 
-    it("normalises addresses", () => {
+    it("normalizes addresses", () => {
         expect(engine.normalizeEmail("  MAILTO:Ana@Example.COM ")).toBe("ana@example.com");
     });
 });

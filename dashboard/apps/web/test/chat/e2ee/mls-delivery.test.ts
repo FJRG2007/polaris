@@ -565,7 +565,7 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await carol.historyKey(CHANNEL, 1n)).toEqual(epochOne);
         expect(await alice.historyKey(CHANNEL, 0n)).not.toEqual(epochOne);
         const sealed = (state.tables.chatHistoryKey ?? []).map((r) => `${r.epoch}:${r.recipient === ALICE ? "alice" : r.recipient === BOB ? "bob" : "other"}`);
-        // Carol has no account key, so nothing is sealed to her; the organisation key is not built.
+        // Carol has no account key, so nothing is sealed to her; the organization key is not built.
         // Bob, a member before he had a device in the group, gets epoch 0 as well.
         expect(sealed.sort()).toEqual(["0:alice", "0:bob", "1:alice", "1:bob"]);
 
@@ -1275,7 +1275,7 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await daveFirst.historyKey(CHANNEL, 1n)).toEqual(epochOne);
     });
 
-    it("never seals a history key to an organisation recovery key, even one its creator signed, and drops an `ork:` envelope an older tab sends", async () => {
+    it("never seals a history key to an organization recovery key, even one its creator signed, and drops an `ork:` envelope an older tab sends", async () => {
         // What the key log holds for each account (the device's `vouch` compares the served keys with it).
         const logged = new Map<string, { signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }>();
         const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));

@@ -386,7 +386,7 @@ async function postOneClick(address: string): Promise<boolean> {
  * The message a `mailto:` way out asks for, sent from the mailbox that got the
  * mail.
  *
- * It has to come from that address: the robot on the other end recognises a
+ * It has to come from that address: the robot on the other end recognizes a
  * subscriber by the address that writes to it, and a message from anywhere else
  * is one it discards. Nothing is filed in Sent - it is a message to a machine,
  * and somebody's Sent folder is a record of what they wrote.

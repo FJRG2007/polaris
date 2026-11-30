@@ -83,7 +83,7 @@ export function ImageSourceProvider({
     return <ImageSource.Provider value={source}>{children}</ImageSource.Provider>;
 }
 
-/** What each slide is drawn with - its background, its words' colour and
+/** What each slide is drawn with - its background, its words' color and
  *  faces - provided by whatever holds the deck; a drawing outside one is a
  *  plain white slide, whatever the app around it looks like. */
 const SlideLooks = createContext<(slideId: string) => deck.SlideLook>(() => deck.DEFAULT_LOOK);

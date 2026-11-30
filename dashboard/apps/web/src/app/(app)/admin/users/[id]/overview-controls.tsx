@@ -26,7 +26,7 @@ import {
 } from "@polaris/ui";
 import { setAdminAccessAction, setUserRoleAction } from "../actions";
 
-/** A labelled fact in the identity grid. */
+/** A labeled fact in the identity grid. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div className="min-w-0">

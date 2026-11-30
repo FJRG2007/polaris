@@ -4,7 +4,7 @@
  * The band across the top of somebody's profile.
  *
  * Two things in one, and only one of them is usually a picture: the banner an
- * account uploaded, over a colour taken from its face. The colour is not a
+ * account uploaded, over a color taken from its face. The color is not a
  * placeholder waiting to be replaced - it is what almost every profile will
  * show, because almost nobody uploads a banner, and a profile that looked
  * half-finished for everybody except the three people who did would be a worse
@@ -12,11 +12,11 @@
  *
  * The picture is simply drawn on top. An account without one is answered with a
  * transparent pixel by the route, exactly as a face without a photo is, so the
- * colour shows through and nothing here has to ask which case it is in first.
+ * color shows through and nothing here has to ask which case it is in first.
  *
- * A colour somebody actually chose outranks the one taken from their face. That
+ * A color somebody actually chose outranks the one taken from their face. That
  * is the whole of the appearance panel as far as this component is concerned:
- * the derived colour was always a good guess at what they would have picked, and
+ * the derived color was always a good guess at what they would have picked, and
  * it stops being interesting the moment they pick.
  */
 
@@ -32,10 +32,10 @@ import { useProfileStyle } from "@/components/profile-style-store";
  * What each band last looked like, kept for the life of the page.
  *
  * A band is drawn again from nothing whenever whatever holds it is - a card a
- * menu opened over, a panel that came back - and the colour under it used to
+ * menu opened over, a panel that came back - and the color under it used to
  * start again from what a new mount knows: no answer from the appearance store
- * yet, so the colour from their face, then the one they chose a moment later.
- * That was the flash. The last colour this page already drew for them stands in
+ * yet, so the color from their face, then the one they chose a moment later.
+ * That was the flash. The last color this page already drew for them stands in
  * until the store answers, and a picture that just failed is not asked for
  * again only to fail a second time - for a minute, or until the connection
  * comes back, since a dropped request is not a missing picture.
@@ -82,7 +82,7 @@ export function ProfileBanner({
      *
      * For the public profile page, which is rendered for readers who may not be
      * signed in at all: there is no store above that page to ask, so the server
-     * that already read the profile hands the colour down with it.
+     * that already read the profile hands the color down with it.
      */
     fill?: BannerFill | string | null;
     className?: string;
@@ -101,10 +101,10 @@ export function ProfileBanner({
     useEffect(() => {
         if (known !== undefined) drawnFill.set(key, known);
     }, [key, known]);
-    // A face with no colour in it - initials, a black and white photograph - is
-    // still that person's colour: the tint their initials are drawn on is
-    // already stable per account and already what everybody has learnt to
-    // recognise them by.
+    // A face with no color in it - initials, a black and white photograph - is
+    // still that person's color: the tint their initials are drawn on is
+    // already stable per account and already what everybody has learned to
+    // recognize them by.
     const background = chosen
         ? fillCss(chosen)
         : accent

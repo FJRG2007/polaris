@@ -33,7 +33,7 @@ itself is missing from the player screenshots because the TV keeps it out of scr
 | Dispatcharr | Works through its documented `/output/m3u[/profile]` and `/output/epg[/profile]` |
 | HDHomeRun network tuners | Works: UDP discovery or a typed address, channel list from the tuner's own `lineup.json`. No guide (see below) |
 | Installed live-TV apps | Shortcuts that open the app (Pluto TV, Tubi, Plex, Kodi, Channels, HDHomeRun, YouTube TV, Sling, Philo, Haystack, Live Channels, TiviMate, or any TV app you pick) |
-| Guide | Programme grid, now and next, categories, favourites, recently watched, search, programme details |
+| Guide | Program grid, now and next, categories, favorites, recently watched, search, program details |
 | Player | Media3: HLS and progressive streams (MPEG-TS, MP4 and the other containers Media3 reads), channel up/down, previous channel, number entry, audio and subtitle tracks, recovery and fallback |
 | Play a channel when the app opens | Off by default. On, the app opens straight into the player on the last channel watched, or the lowest channel number the first time, the way a set-top box does. Back from the player returns to the hub |
 | Merging | Channels with the same `tvg-id` in several sources show once; the player falls back between their streams. Can be turned off |
@@ -97,10 +97,10 @@ the hub. Later, go to **Sources > Add a source**.
 | Where | Key | Does |
 | :- | :- | :- |
 | Everywhere | Back | Back to the left menu; from the menu, leaves the app |
-| Lists and guide | OK | Play the channel (a future programme opens its details) |
+| Lists and guide | OK | Play the channel (a future program opens its details) |
 | Lists and guide | Hold OK | Add to or remove from Favorites |
-| Guide | Left / Right | Previous or next programme; Left from the first one goes to the menu |
-| Guide | Info or Menu | Programme details |
+| Guide | Left / Right | Previous or next program; Left from the first one goes to the menu |
+| Guide | Info or Menu | Program details |
 | Guide | Channel + / - | A page up or down |
 | Player | Up / Down, Channel + / - | Next or previous channel in the list you started from |
 | Player | Left or Last | Previous channel |
@@ -139,7 +139,7 @@ changes nothing under `launcher/`. On other launchers the card is ignored and TV
 
 ## Tested on
 
-MOKA R8G (Android 14, 1080p, 2 GB RAM): sources, guide, playback, fallback, favourites and app
+MOKA R8G (Android 14, 1080p, 2 GB RAM): sources, guide, playback, fallback, favorites and app
 shortcuts; results and what is still untested in [docs/TESTING.md](docs/TESTING.md). The card itself
 was checked in the built APK but not yet on a TV running this launcher.
 

@@ -168,7 +168,7 @@ function resolveDestination(userId: string, method: TwoFactorDeliveryMethod): Pr
 
 function maskDestination(method: TwoFactorDeliveryMethod, address: string): string {
     if (method === "email") return maskEmail(address);
-    // A chat id is not something the person recognises, and not worth showing.
+    // A chat id is not something the person recognizes, and not worth showing.
     return method === "telegram" ? "Telegram" : maskPhone(address);
 }
 
@@ -217,7 +217,7 @@ export async function describeTwoFactorMethods(userId: string): Promise<TwoFacto
             blocker
         };
     });
-    // Ordered by the catalogue rather than by how they were resolved, so every
+    // Ordered by the catalog rather than by how they were resolved, so every
     // surface lists them the same way.
     const byMethod = new Map<TwoFactorMethod, TwoFactorMethodStatus>(
         [authenticator, ...delivery].map((status) => [status.method, status])
@@ -228,7 +228,7 @@ export async function describeTwoFactorMethods(userId: string): Promise<TwoFacto
 }
 
 /** One way in, as the challenge screen lists it. The label and the explanation
- *  come from the shared catalogue, so only what varies per account travels. */
+ *  come from the shared catalog, so only what varies per account travels. */
 export interface ChallengeMethod {
     method: TwoFactorMethod;
     /** Masked address or number, for the methods that send somewhere. */
@@ -302,7 +302,7 @@ export async function deliverCode(
  * Send one second-factor code.
  *
  * The method the challenge screen asked for is a hint and nothing more: it is
- * honoured only when the account has that method turned on and it can deliver,
+ * honored only when the account has that method turned on and it can deliver,
  * and otherwise the account's own preference decides. That is what keeps a
  * forged header from doing anything - the worst it can do is pick between the
  * ways into an account that its owner already opened.

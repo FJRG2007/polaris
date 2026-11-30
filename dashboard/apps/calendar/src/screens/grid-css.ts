@@ -4,9 +4,9 @@
  * tokens and draw what the calendar adds: how the reader is taking part in an
  * event, what is past, what is a task, and where today and now are.
  *
- * An event's colours are its own inline style (`grid-events.ts` picks them, with
+ * An event's colors are its own inline style (`grid-events.ts` picks them, with
  * the ink checked for contrast); the rules here only say how a state is drawn -
- * outlined, striped, struck through - never which colour.
+ * outlined, striped, struck through - never which color.
  *
  * Scoped under `.pc-grid` so nothing leaks into the rest of the dashboard.
  */

@@ -10,7 +10,7 @@ import type { HookActivity } from "@/lib/agents/hook-activity";
  * for it (or not for every edge).
  *
  * Conservative by construction: a reader answers only on the tool's own
- * chrome, drawn where the tool draws it, and anything it does not recognise -
+ * chrome, drawn where the tool draws it, and anything it does not recognize -
  * a capture cut short, a popup, a layout a new release changed - is null, "no
  * signal", never `idle`. A session wrongly shown idle is one somebody types
  * into mid-turn; one shown with no new signal keeps whatever its hooks last
@@ -178,7 +178,7 @@ function stakpak(output: string): TerminalActivity | null {
 // ---------------------------------------------------------------------------
 
 /**
- * The readers by catalogue id. Only tools whose screen Agent Orchestrator
+ * The readers by catalog id. Only tools whose screen Agent Orchestrator
  * verified against real captures: MiMo Code, MiniMax Code and Hermes have no
  * reader there (MiMo reports through its plugin), and a reader guessed from
  * memory would be the "idle" this module exists to avoid.
@@ -196,7 +196,7 @@ export function hasTerminalActivity(cliId: string): boolean {
 
 /**
  * What one capture of a tool's terminal (`captureCommand`) says it is doing,
- * or null for no signal: an unknown tool, an empty or unrecognised screen.
+ * or null for no signal: an unknown tool, an empty or unrecognized screen.
  */
 export function terminalActivity(cliId: string, output: string): TerminalActivity | null {
     const read = READERS[cliId];

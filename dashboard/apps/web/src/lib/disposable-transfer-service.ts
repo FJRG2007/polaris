@@ -2,7 +2,7 @@
  * Disposable transfers: files handed to somebody by link, or sent to people
  * here, that delete themselves.
  *
- * Modelled on file.io and Firefox Send: a few files, an expiry, a cap on
+ * Modeled on file.io and Firefox Send: a few files, an expiry, a cap on
  * downloads, one link. What is shared is never a Drive item - the bytes sit
  * under Polaris's own folder on the instance's storage, count toward nobody's
  * Drive, and the sweep removes them once the transfer has expired, every file

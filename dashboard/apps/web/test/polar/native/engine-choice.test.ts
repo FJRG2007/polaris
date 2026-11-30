@@ -50,7 +50,7 @@ describe("engineOptions", () => {
         expect(engineOptions(plan, KNOWN, null, true)[0]).toEqual({ id: NATIVE_ENGINE, disabled: "cannotServe" });
     });
 
-    it("keeps the source's own engines first, then the rest of the catalogue, without Polar's chat runtime", () => {
+    it("keeps the source's own engines first, then the rest of the catalog, without Polar's chat runtime", () => {
         const ids = engineOptions(polar, KNOWN, null).map((option) => option.id);
         expect(ids).toEqual([NATIVE_ENGINE, "opencode", "claude", "codex", "gemini"]);
         expect(ids).not.toContain("polar");
@@ -108,7 +108,7 @@ describe("engineFor", () => {
         expect(engineFor({ ...base, setting: null, override: NATIVE_ENGINE })).toBe("claude");
     });
 
-    it("honours an explicit native pick once the runtime is ready", () => {
+    it("honors an explicit native pick once the runtime is ready", () => {
         expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, nativeReady: true })).toBe(NATIVE_ENGINE);
     });
 

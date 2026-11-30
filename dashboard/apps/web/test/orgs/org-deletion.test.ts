@@ -9,7 +9,7 @@
  * "The successor" is two things and the order between them is the part worth
  * pinning. An organization can name its own, and one that has not falls back to
  * whoever its owner named on their own account. They do not stack: an
- * organization that has chosen somebody has made a choice, and also honouring the
+ * organization that has chosen somebody has made a choice, and also honoring the
  * owner's personal successor would widen it past what was chosen - which is the
  * one thing a designation like this must never do.
  */

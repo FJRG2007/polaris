@@ -1,5 +1,5 @@
 /**
- * What a Steam Workshop mod is, and how to recognise one.
+ * What a Steam Workshop mod is, and how to recognize one.
  *
  * The pure half: the shape a mod is described in, the two addresses that belong to
  * Steam, and the id inside whatever somebody pasted. Kept apart from the calls that

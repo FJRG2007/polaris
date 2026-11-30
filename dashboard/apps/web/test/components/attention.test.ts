@@ -18,7 +18,7 @@ describe("attending", () => {
     });
 
     it("is false for a tab in the background", () => {
-        // Another tab selected, or the window minimised.
+        // Another tab selected, or the window minimized.
         expect(attending("hidden", true)).toBe(false);
         expect(attending("hidden", false)).toBe(false);
     });

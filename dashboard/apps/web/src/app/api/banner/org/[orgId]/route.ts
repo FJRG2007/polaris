@@ -4,7 +4,7 @@
  * The same arrangement as the mark beside it, for the same reasons: one URL
  * whatever the answer turns out to be, and a transparent pixel rather than a 404
  * for the organizations that have no banner - which is most of them - so a page
- * does not fire a failed request every time it opens, and the colour drawn
+ * does not fire a failed request every time it opens, and the color drawn
  * underneath shows through either way.
  *
  * Reading follows the organization's mark exactly: open to anybody signed in,

@@ -72,7 +72,7 @@ export function readStoredModels(raw: string | null | undefined): NativeModel[] 
     }
 }
 
-/** What each tool is asked. The binaries come from the catalogue. */
+/** What each tool is asked. The binaries come from the catalog. */
 type Source =
     | { kind: "command"; section: string; args: readonly string[]; parse: Parser }
     | { kind: "cache"; section: string; path: string; parse: Parser }
@@ -167,7 +167,7 @@ export function nativeModelsScript(cli: string, nonce: string): string | null {
     const lines = [
         `B=""; for c in ${binaries.map(quote).join(" ")}; do if command -v "$c" >/dev/null 2>&1; then B="$c"; break; fi; done`,
         `T=""; if command -v timeout >/dev/null 2>&1; then T="timeout ${COMMAND_SECONDS}"; fi`,
-        // Small enough to read, else nothing: half a file is not a catalogue.
+        // Small enough to read, else nothing: half a file is not a catalog.
         `fits() { [ -f "$1" ] && [ "$(wc -c < "$1" 2>/dev/null || echo ${CACHE_BYTES + 1})" -le ${CACHE_BYTES} ]; }`
     ];
     for (const source of sources) {
@@ -369,7 +369,7 @@ function providerRecords(raw: unknown, provider: string): NativeModel[] {
         const id = firstString(record, "id");
         const owner = provider || firstString(record, "provider");
         if (!id || !owner) continue;
-        // These catalogues store unqualified ids, including org/model.
+        // These catalogs store unqualified ids, including org/model.
         models.push({ id: `${owner}/${id}`, name: firstString(record, "name", "label") || id, provider: owner });
     }
     return models;

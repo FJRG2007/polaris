@@ -94,12 +94,12 @@ Columns:
   `notify` = the CLI's own notification command.
 - **Auth** - login command AO runs in a terminal
   (`service/agentauth/plans.go`), plus env keys the adapter's `auth.go`
-  recognises. Every adapter has an `auth.go` probe except codex/gemini/opencode
+  recognizes. Every adapter has an `auth.go` probe except codex/gemini/opencode
   (probed through their chat drivers) and dockeragent.
 - **Models** - `modelcatalog` source when the harness has a native one.
 - **Polaris** - `have` = in `packages/core/src/agent-clis.ts` with observation as
   stated; `partial` = listed but with a gap noted; `missing` = not in the
-  catalogue (it still runs as a "custom agent" with no status).
+  catalog (it still runs as a "custom agent" with no status).
 
 | AO id | Name | Bin | Install (Linux) | TUI/Chat/Rev | Chat driver | Activity | Auth (login / keys) | Models | Polaris |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -161,7 +161,7 @@ Shared AO helper packages behind the matrix (all ported, none vendored):
 | `hookutil` | atomic hook-file writes | boot script writes files from `asFile()` |
 | `activitystate` / `activitydispatch` | event name -> active/idle/waiting_input/blocked/exited, per agent | `normalizeHookEvent` (Claude-shaped) |
 | `authprobe` | auth status + identity without reading tokens | `agent-readiness.ts`, `key-status.ts` (keys only) |
-| `modelcatalog` | normalise each CLI's native model list | `model-catalog.ts` (models.dev only) |
+| `modelcatalog` | normalize each CLI's native model list | `model-catalog.ts` (models.dev only) |
 | `terminalui` | composer readiness from bounded terminal output | none |
 | `nativeconfig` / `importcopy` / `cursorstore` | provider session dirs, import and relocate native history | `session-history.ts` (Claude/Codex/Gemini transcripts) |
 | `binaryutil` | resolve binary incl. `~/.cargo/bin`, `~/.<tool>/bin` | `binaries` list, PATH only |
@@ -175,7 +175,7 @@ Size: S under a day of agent work, M one agent run, L two or more runs.
 
 ### 2.1 Orchestration and the board
 
-| Feature | AO behaviour (source) | Polaris today | Gap | Target | Size |
+| Feature | AO behavior (source) | Polaris today | Gap | Target | Size |
 | --- | --- | --- | --- | --- | --- |
 | Orchestrator plans and fans out | A project's orchestrator session gets the `using-ao` skill (`backend/internal/skillassets/using-ao`) and drives workers through the `ao` CLI: `ao spawn`, `ao send`, `ao session ls/get/kill/claim-pr`, `ao preview` (`docs/cli/README.md`); children shown under it (`OrchestratorChildrenSection.tsx`), replaceable (`OrchestratorReplacementDialog.tsx`) | Runs with a coordinator, task graph, dispatch, inbox, gates, variants (`lib/agents/orchestration-plan.ts`, `orchestration-service.ts`, `automations/code-review/orchestration/`) | Coordinator tools are not exposed as a session-callable surface with the AO verbs (send to a worker, list children with PR/CI state, claim PR, preview); per-role default agent and model per project (`ProjectAgentRoleControls.tsx`); generated title + task slug per worker | Polar | M |
 | Tasks as the plan | Workers come from the orchestrator chat; no tracker of its own beyond GitHub/GitLab issues (`adapters/tracker/github`, `gitlab`) | `tasks/hand-to-agent.tsx` opens one session from a task and comments on it | A plan's tasks become Tasks items; each item's status follows its session's derived status; starting a run from a Tasks list/sprint | Tasks | M |
@@ -187,7 +187,7 @@ Size: S under a day of agent work, M one agent run, L two or more runs.
 
 ### 2.2 Feedback loop, review, PRs
 
-| Feature | AO behaviour (source) | Polaris today | Gap | Target | Size |
+| Feature | AO behavior (source) | Polaris today | Gap | Target | Size |
 | --- | --- | --- | --- | --- | --- |
 | SCM observer | Polls PRs per session, stores durable `pr`, `pr_checks`, `pr_comment` facts, ProviderID-primary identity (`docs/scm-observer.md`, `adapters/scm/github`, `gitlab`, `observe/`) | GitHub App webhooks for runs (`agent-webhook.ts`); `linkedPullRequest` reads on demand | Durable PR facts per session, fed by webhook with a poll fallback | Polar | M |
 | CI failure, review comment, merge conflict -> owning worker | Lifecycle detects actionable feedback and sends it to the session (TUI runtime or Chat queue); agent/system messages batch into one turn, typed messages get their own (`docs/architecture.md` "Feedback routing flow", `lifecycle/`) | Manual: `failingChecksPrompt`, `reviewPrompt` (`session-review-loop.ts`) sent by a person; prompt queue (`session-prompt-queue.ts`) | Automatic routing with dedupe per fact, the batching rule, an opt-out per session, and a cap on retries | Polar | M |
@@ -197,7 +197,7 @@ Size: S under a day of agent work, M one agent run, L two or more runs.
 
 ### 2.3 Session surface
 
-| Feature | AO behaviour (source) | Polaris today | Gap | Target | Size |
+| Feature | AO behavior (source) | Polaris today | Gap | Target | Size |
 | --- | --- | --- | --- | --- | --- |
 | Chat mode over ACP / app-server | `service/chat` controller, `chatdriver/acp` + 20 provider bindings, `codexappserver`; queue, steer, approvals, elicitation (`ElicitationDock.tsx`), TUI<->Chat handoff (`SessionInterfaceSwitch.tsx`), hibernation | TUI in tmux; structured view from hooks + transcript decoders for Claude/Codex/Gemini | Structured chat for any ACP agent; this is what makes the 27 missing agents first-class rather than terminal-only | Polar | L |
 | Terminal | `terminal/` WebSocket per session, `XtermTerminal.tsx`, shell tabs (`service/shellterm`), titles (`service/terminaltitle`) | Session terminal exists (tmux attach) | Extra shell tabs per session | Polar | S |
@@ -219,20 +219,20 @@ Size: S under a day of agent work, M one agent run, L two or more runs.
 
 ### 2.4 Accounts, keys, usage
 
-| Feature | AO behaviour (source) | Polaris today | Gap | Target | Size |
+| Feature | AO behavior (source) | Polaris today | Gap | Target | Size |
 | --- | --- | --- | --- | --- | --- |
 | Use the CLI's own sign-in | Runs the user's binary with its own login; login plans run the CLI's documented login command in a terminal, logout only where documented (`service/agentauth/plans.go`) | Own machine: untouched home. Container: token/key carried in (`agent-auth.ts`, `signin-runtime.ts`, `signin-screen.ts`) | Login commands for the 27 new CLIs; a "sign in inside the session" flow that captures the resulting credential file into the user's encrypted store for the next container | Polar | M |
 | Subscription accounts | Claude Code and Codex accounts as separate CLI config folders, session pinned to one, switch restarts the agent (`adapters/agentaccount`, `service/agentaccounts`, `ao account switch`) | Rotation across the owner's accounts on a usage limit (`account-rotation.ts`) | Codex multi-account; explicit per-session account switch | Polar | M |
 | Usage-limit handling | `UsageLimitNotice.tsx`, `service/usage/limit_history.go` | `account-rotation.ts`, `agent-usage-limits.ts` | Limit history view | Polar | S |
 | Provider keys | `providerkeys/` env credentials, never in argv; tmux via a 0600 file read and deleted | BYOK model keys (`model-keys.ts`), credentials per CLI (`agent-clis.ts` `credentials`) | Credential lists for new CLIs; CLIs like crush/goose/pi read ~20 provider env names | Polar | S (in catalog units) |
 | Usage and cost | `service/usage` collectors (Claude, Codex, OpenCode DB, Qwen, Goose, Grok, Pi family), `pricing/`, budgets, `UsageView.tsx` | `session-usage.ts` (Claude transcript), `lib/polar/usage.ts`, `credit.ts` | Collectors for more CLIs; per-session cost; budget view | Polar | M |
-| Model catalogue per harness | Native discovery merged with provider sources, cached, enable/disable filter (`docs/harnesses/model-catalogs.md`, `adapters/agent/modelcatalog`) | models.dev catalogue (`model-catalog.ts`), `opencode-model.ts` | Native lists (opencode/kilo/mimo caches, codex app-server, pi/kimchi stores) | Polar | M |
+| Model catalog per harness | Native discovery merged with provider sources, cached, enable/disable filter (`docs/harnesses/model-catalogs.md`, `adapters/agent/modelcatalog`) | models.dev catalog (`model-catalog.ts`), `opencode-model.ts` | Native lists (opencode/kilo/mimo caches, codex app-server, pi/kimchi stores) | Polar | M |
 | Install and update CLIs | `service/systeminstall` plans per OS, version refresh, update advisory, update when idle | `install` string per CLI run by the boot script (`session-runtime.ts`), readiness (`agent-readiness.ts`) | Install strings for new CLIs; version shown per session | Polar | S |
 | Telemetry | `telemetrymeta`, `deliverytelemetry`, PostHog | - | Skipped by request | - | skip |
 
 ### 2.5 Away from the desk and remote
 
-| Feature | AO behaviour (source) | Polaris today | Gap | Target | Size |
+| Feature | AO behavior (source) | Polaris today | Gap | Target | Size |
 | --- | --- | --- | --- | --- | --- |
 | Notifications | `notify/` fan-out, `NotificationCenter.tsx` | Notifications + web push (`lib/notifications/dispatch.ts`, `web-push.ts`, `account/notifications/push-card.tsx`) | Agent events (needs input, approval, CI failed, PR ready) as notification kinds with deep links to the session | Both | S |
 | Push to phones | Expo push service relaying to APNs/FCM (`push/expo.go`, `push/dispatcher.go`), device registry (`mobilebridge/pushdevices.go`), presence of the open app suppresses push (`presence/`) | Web push to subscribed browsers/PWA | Suppress push while the session is open on that device; action buttons (reply/approve) | Both | S |
@@ -327,7 +327,7 @@ migrations, extension version bump when `packages/core/src` changes).
 
 ### Wave 1 (no dependencies)
 
-**U1 - Catalogue: npm-installed CLIs.** Add `auggie`, `continue` (bin `cn`),
+**U1 - Catalog: npm-installed CLIs.** Add `auggie`, `continue` (bin `cn`),
 `kilocode` (bin `kilo`), `mimo-code` (bin `mimo`), `minimax-code` (bin `mcode`),
 `deepseek-harness` (bin `dsh`), `command-code` (bin `cmd`), `autohand`,
 `opencode-v2` to `AGENT_CLIS` with binaries, install, home, docs, credentials
@@ -336,7 +336,7 @@ vendor docs confirm them. Files: `packages/core/src/agent-clis.ts`, its tests,
 agent logos (sourced per logo policy), i18n for labels. Also re-check Polaris
 `amp` install package against ampcode.com/manual. Port (data only). Size M.
 
-**U2 - Catalogue: script-installed CLIs.** Same for `grok`, `kimi`, `pi`,
+**U2 - Catalog: script-installed CLIs.** Same for `grok`, `kimi`, `pi`,
 `devin`, `kiro` (bin `kiro-cli`), `vibe`, `agy`, `muse`, `prime-agent`, `fx`,
 `omp`, `kimchi`, `hermes`, `stakpak`, `memcode`, `codewhale` (manual install:
 `install: null` with docs link), and fill `install` for `cursor`, `goose`,
@@ -353,7 +353,7 @@ Wire claude through it unchanged, then add codex `hooks.json`, gemini
 `settings.json`, copilot, qwen `settings.json`, goose/droid/agy/openhands
 `hooks.json`, kimchi `hooks.local.json`, auggie `settings.local.json`,
 devin `config.local.json`, autohand `config.json` (only those already in the
-catalogue when this lands; the table makes adding the rest one row each).
+catalog when this lands; the table makes adding the rest one row each).
 Files: `lib/agents/session-hooks.ts`, new `lib/agents/hook-files.ts`,
 `session-commands.ts` (boot writes via `asFile()`), `packages/core/src/agent-clis.ts`
 (`observe`), tests. Respect the control-character rule (base64 via `asFile`).
@@ -374,7 +374,7 @@ link to the session; suppress push while that session is open in a focused
 tab of the same user (AO `presence/` idea). Files: `lib/notifications/*`,
 `session-live.ts` hook-up, i18n, tests. Port (idea only). Size S.
 
-**U6 - Sign-in commands for every catalogued CLI.** Extend `LOGIN_COMMANDS`
+**U6 - Sign-in commands for every cataloged CLI.** Extend `LOGIN_COMMANDS`
 (`signin-runtime.ts`) with the documented login and logout commands from
 `service/agentauth/plans.go` (logout only where AO lists a documented one),
 run in a sign-in terminal, and capture the resulting credential file into the
@@ -382,10 +382,10 @@ user's encrypted store so the next container starts signed in. Never read or
 log the token beyond storing it; never route model traffic. Files:
 `lib/agents/signin-runtime.ts`, `signin-screen.ts`, `agent-signins.ts`,
 `agent-auth.ts`, i18n, tests. Depends on nothing (rows for CLIs not yet in the
-catalogue are added by U1/U2 later as one line each). Port. Size M.
+catalog are added by U1/U2 later as one line each). Port. Size M.
 
 **U7 - Native model lists.** Per-CLI native discovery merged with the models.dev
-catalogue, cached, last good kept on failure, manual entry always allowed:
+catalog, cached, last good kept on failure, manual entry always allowed:
 opencode/kilo/mimo model caches, codex model list, pi/kimchi local stores,
 omp DB (read only). Runs inside the session machine (container or own
 machine) through the existing exec path, output parsed with Zod and bounded.
@@ -403,7 +403,7 @@ minimax, stakpak, hermes) a bounded terminal-composer reader in the spirit of
 Files: `lib/agents/hook-files.ts`, new `lib/agents/terminal-activity.ts`,
 `session-commands.ts`, tests. Depends: U3, U1, U2. Port. Size M.
 
-**U9 - ACP client and normalisation.** A TypeScript Agent Client Protocol
+**U9 - ACP client and normalization.** A TypeScript Agent Client Protocol
 client over the session process's stdio (through hostd exec or a tmux-held
 pipe), translating ACP updates into Polaris's history rows (the same shape
 `transcript-decoders.ts` produces) and approvals into `session-permissions.ts`.
@@ -411,7 +411,7 @@ Before writing it, check npm for an official ACP TypeScript SDK and prefer it
 over a hand-written client if it is maintained (dependency policy). Files: new
 `lib/agents/acp/*`, `session-runtime.ts` (spawn mode), tests with recorded
 frames. Port of `chatdriver/acp` semantics. Size L - split: U9a protocol and
-transport, U9b event normalisation and approvals.
+transport, U9b event normalization and approvals.
 
 **U10 - Feedback routing.** On a new PR fact (U4): failing checks, new
 actionable review comments, merge conflict -> enqueue one prompt to the owning
@@ -425,7 +425,7 @@ i18n, tests. Depends: U4. Port. Size M.
 **U11 - Session board.** Polar Code board grouped by `deriveSessionStatus`:
 Needs you, Working, In review (pr_open/review_pending/ci_pending), Fix needed
 (ci_failed/changes_requested/merge_conflict), Ready to merge, Done; filters by
-repository/agent/person; live via `session-live.ts`; SWR first paint; virtualised
+repository/agent/person; live via `session-live.ts`; SWR first paint; virtualized
 columns. Files: new board route under Polar Code, components, i18n, tests.
 Depends: U4. Port (layout idea from `SessionsBoard.tsx`, no code). Size M.
 
@@ -485,7 +485,7 @@ touch. Depends: U12, U15, U17. Size M.
 
 **U19 - Usage collectors and cost.** Per-CLI usage readers (OpenCode DB, Qwen,
 Goose, Grok, Pi family, Codex) into `session-usage.ts`, prices from the model
-catalogue, per-session cost, limit history. Depends: U1, U2, U7. Port. Size M.
+catalog, per-session cost, limit history. Depends: U1, U2, U7. Port. Size M.
 
 **U20 - Artifacts.** A deliverables folder per session, versions on change,
 rendered view, share link through Polaris's public-link primitives; vendor

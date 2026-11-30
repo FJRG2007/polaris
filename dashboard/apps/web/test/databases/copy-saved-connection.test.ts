@@ -149,7 +149,7 @@ describe("a copy from a saved connection behind SSH", () => {
         });
         const dump = mocks.runIn.mock.calls.find(([, argv]) => argv.join(" ").includes("pg_dump"));
         expect(dump?.[0]).toBe("polaris-app-db");
-        // Dialled at the tunnel, never at the far side's own address.
+        // Dialed at the tunnel, never at the far side's own address.
         expect(dump?.[1]).toContain("172.18.0.4");
         expect(dump?.[1]).toContain("40123");
         expect(mocks.closeTunnel).toHaveBeenCalledTimes(1);

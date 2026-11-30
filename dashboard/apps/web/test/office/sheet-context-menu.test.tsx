@@ -218,7 +218,7 @@ describe("the spreadsheet's right-click menu", () => {
         expect(run).toHaveBeenCalledWith("sheet.command.insert-row-before", { value: 5 });
     });
 
-    it("names the tab on a sheet tab's menu and offers colours of its own", async () => {
+    it("names the tab on a sheet tab's menu and offers colors of its own", async () => {
         const { fake, run, open } = engine();
         render(<SheetContextMenu engine={fake} />, { wrapper: MessagesWrapper });
         open("contextMenu.footerTabs", { subUnitId: "sheet-2" });
@@ -276,7 +276,7 @@ describe("the spreadsheet's right-click menu", () => {
         }
     });
 
-    it("offers the tab colours as swatches with names", async () => {
+    it("offers the tab colors as swatches with names", async () => {
         const { fake, run, open } = engine();
         render(<SheetContextMenu engine={fake} />, { wrapper: MessagesWrapper });
         open("contextMenu.footerTabs", { subUnitId: "sheet-2" });

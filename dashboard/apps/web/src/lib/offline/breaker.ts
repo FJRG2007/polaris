@@ -7,7 +7,7 @@
  * timeout. Once the retry window has passed, exactly one caller is let through as
  * a probe (half-open): its success closes the breaker, its failure doubles the
  * window, up to a ceiling. A probe that never reports back loses its lease, so a
- * cancelled request cannot hold the breaker open forever.
+ * canceled request cannot hold the breaker open forever.
  *
  * Pure apart from the clock it is handed, so a test drives it without timers.
  */

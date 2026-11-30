@@ -21,9 +21,9 @@ import { defineMcpSearch, preferMatches } from "../search";
 import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
 
 /**
- * The notes services, loaded when a tool runs rather than when the catalogue
+ * The notes services, loaded when a tool runs rather than when the catalog
  * does. Listing the tools - which every client does first, and which the
- * catalogue test does - should not have to start the session and audit layers
+ * catalog test does - should not have to start the session and audit layers
  * these reach.
  */
 async function services() {

@@ -75,7 +75,7 @@ function reason(error: NodeJS.ErrnoException): string {
 /**
  * Probe every server this owner has. The local box is reported up without a
  * probe - it is the machine answering the request, so anything else would be a
- * contradiction - and the rest are dialled in parallel, since one unreachable
+ * contradiction - and the rest are dialed in parallel, since one unreachable
  * server should not add its timeout to the next one's wait.
  */
 export async function serverStatuses(ownerId: string): Promise<ServerStatus[]> {

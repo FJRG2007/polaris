@@ -128,7 +128,7 @@ describe("the share explorer", () => {
             }
         ]);
         explorer("es-ES");
-        // The rows are virtualised, and jsdom lays nothing out; the header
+        // The rows are virtualized, and jsdom lays nothing out; the header
         // above them is what arrives with the listing.
         await waitFor(() => expect(screen.getByText("Nombre")).toBeTruthy());
         expect(screen.getByText("Tamaño")).toBeTruthy();

@@ -60,7 +60,7 @@ export const RUN_OUTPUT_MAX = 16 * 1024;
  * argv element past this (`deploy_exec_run` in polaris-hostd) with "argv
  * element too long or contains a NUL", and a write carries the whole file in
  * its command - so the events data pack, once it outgrew it, could not be put
- * on any server and every event that needs it was cancelled.
+ * on any server and every event that needs it was canceled.
  */
 export const RUN_ARG_MAX = 16 * 1024;
 

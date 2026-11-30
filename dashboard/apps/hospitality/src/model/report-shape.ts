@@ -5,7 +5,7 @@
  * had no sales with zeros, and works out the averages.
  *
  * What adds up: `gross - discounts - comps - promotions + surcharges + service`
- * is what the checks charged before any tax added on top, `sales` is what the paid checks totalled, and `net` is
+ * is what the checks charged before any tax added on top, `sales` is what the paid checks totaled, and `net` is
  * `sales` less the money given back in the period (refunds and reopened
  * checks, which are charged again as a new check).
  *

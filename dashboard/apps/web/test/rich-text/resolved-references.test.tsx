@@ -1,7 +1,7 @@
 /**
  * A reference in written text, once somebody has resolved what it points at.
  *
- * Three behaviours, and each of them is what somebody reading actually sees.
+ * Three behaviors, and each of them is what somebody reading actually sees.
  *
  * **The name is the current one.** A chip draws the label frozen into the link
  * when it was pasted, which is right for something that does not move and wrong

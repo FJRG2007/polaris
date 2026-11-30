@@ -11,7 +11,7 @@
  * blocks (`UserBlock`), message and conversation reports naming the account
  * (`ChatReport.authorId`) and reports about the person (`SafetyCase`). Each
  * person counts once however many times they acted, so one angry person cannot
- * restrict anybody, and a report a moderator settled in the account's favour
+ * restrict anybody, and a report a moderator settled in the account's favor
  * (`kept`, `dismissed`) does not count. The restriction ends `hours` after the
  * latest of them; nothing has to run to lift it. The thresholds are the
  * instance's (`moderation-policy.ts`).

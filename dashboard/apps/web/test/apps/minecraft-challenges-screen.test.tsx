@@ -279,7 +279,7 @@ describe("the Challenges tab", () => {
         spy.mockRestore();
     });
 
-    it("explains every challenge in the catalogue", async () => {
+    it("explains every challenge in the catalog", async () => {
         render(<MinecraftChallenges installedAppId={ID} canManage />);
         fireEvent.click(screen.getByText("Catalog"));
         answerRead({ view });

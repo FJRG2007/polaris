@@ -6,7 +6,7 @@
  * asked in order, each cheaper and more trustworthy than the one after it, and
  * the first that answers wins:
  *
- * 1. **The catalogue.** The dozen services that run most of the world's consumer
+ * 1. **The catalog.** The dozen services that run most of the world's consumer
  *    mail, matched on the address domain. Costs nothing and is right for the
  *    majority of people.
  * 2. **The domain's own autoconfig.** Thunderbird's convention, which a large
@@ -17,9 +17,9 @@
  *    published one, kept by Mozilla for two decades.
  * 4. **What the domain's mail exchangers say.** A company on Workspace or
  *    Microsoft 365 has an address that gives nothing away and MX records that
- *    give everything away, and this is what turns an unrecognised company domain
+ *    give everything away, and this is what turns an unrecognized company domain
  *    into a Connect button.
- * 5. **The conventional names.** `imap.<domain>` and its three neighbours, tried
+ * 5. **The conventional names.** `imap.<domain>` and its three neighbors, tried
  *    with a TLS handshake. Most small mail servers answer at one of them.
  *
  * Only then is a form shown, and even then it is shown pre-filled with the
@@ -42,7 +42,7 @@ import { follow, readAtMost, reachable, safeUrl } from "@/lib/safe-fetch";
 /** What the account form is handed. */
 export interface MailDiscovery {
     readonly address: string;
-    /** The service it was recognised as, or "" when nobody recognised it. */
+    /** The service it was recognized as, or "" when nobody recognized it. */
     readonly service: string;
     readonly serviceName: string;
     readonly imap: core.MailServerSettings;

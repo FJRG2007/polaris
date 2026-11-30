@@ -35,7 +35,7 @@ page without saying which section, so it opened on its default tab.
 
 ## Fix
 
-- Every catalogue kind now declares `target`, the page where the reader acts on
+- Every catalog kind now declares `target`, the page where the reader acts on
   it. A notification sent without a link, or stored before this change, opens
   that kind's page (`eventFallbackHref`) - on delivery and when the bell reads
   old rows.

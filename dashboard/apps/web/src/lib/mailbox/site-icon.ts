@@ -3,11 +3,11 @@
  * two addresses everybody used to.
  *
  * `/favicon.ico` and `/apple-touch-icon.png` are conventions, not rules, and a
- * modern site built as a single page application very often honours neither:
+ * modern site built as a single page application very often honors neither:
  * npm answers both with its own 404 page and names its logo in the document
  * head, on a static host that has nothing to do with `npmjs.com`. Asking only
  * the two well-known paths is why a mailbox full of names anybody would
- * recognise still showed initials.
+ * recognize still showed initials.
  *
  * So the page itself is read, once, when the well-known paths have already
  * failed. Only the `<link>` elements are looked at - no parser, no dependency,
@@ -70,7 +70,7 @@ function largestSize(sizes: string): number {
  * Closest to `IDEAL` wins, with two thumbs on the scale. A vector mark is worth
  * having whatever it claims to measure, because it is the same drawing at every
  * size - but it loses a tie to a raster one, since an SVG cannot carry its own
- * colours through a browser that is only allowed to treat it as a picture.
+ * colors through a browser that is only allowed to treat it as a picture.
  */
 function distance(link: IconLink): number {
     const size = link.size || (link.vector ? IDEAL : 32);

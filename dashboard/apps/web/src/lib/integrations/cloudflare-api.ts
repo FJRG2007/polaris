@@ -644,7 +644,7 @@ export interface CfZoneRecord {
 /**
  * A TXT record's value as one string. Cloudflare may hand the content back as
  * the quoted character-strings it is stored as (`"v=spf1 " "mx -all"`); read
- * that way, an SPF record would not be recognised as one, and a second would be
+ * that way, an SPF record would not be recognized as one, and a second would be
  * published beside it - which invalidates both.
  */
 export function unquoteTxt(content: string): string {

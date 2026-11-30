@@ -14,7 +14,7 @@
 import { describe, expect, it } from "vitest";
 import { fenceLanguage } from "@/components/rich-text/markdown";
 
-describe("recognising a code fence", () => {
+describe("recognizing a code fence", () => {
     it("reads the language off a fence that names one", () => {
         expect(fenceLanguage("```py")).toBe("py");
         expect(fenceLanguage("```python")).toBe("python");

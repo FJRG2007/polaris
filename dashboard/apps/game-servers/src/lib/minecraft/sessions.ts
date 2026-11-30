@@ -37,7 +37,7 @@ const PROFILE_NAME =
  * Java also prints two lines for one departure: the network layer's "lost
  * connection" with the reason, then the chat's "left the game". The first is the
  * one no mod or setting can reword, so it is read too - a server whose join and
- * leave messages were customised still says when somebody went.
+ * leave messages were customized still says when somebody went.
  */
 const EVENT_PATTERNS: readonly {
     readonly kind: LineKind;
@@ -137,7 +137,7 @@ export interface DisconnectReason {
 }
 
 /** The server's words, most specific first. Matched without case: the same
- *  message is capitalised differently across versions. */
+ *  message is capitalized differently across versions. */
 const REASON_WORDS: readonly [DisconnectReasonKind, RegExp][] = [
     ["whitelist", /white-?listed|not on the whitelist/i],
     ["banned", /\bbanned\b/i],
@@ -182,7 +182,7 @@ export function classifyDisconnect(
     return { kind: "other", raw: text };
 }
 
-/** The section-sign colour codes a reason can carry, which are formatting and
+/** The section-sign color codes a reason can carry, which are formatting and
  *  not words. */
 function stripCodes(text: string): string {
     return text.replace(/\u00a7[0-9a-fk-or]/gi, "");
@@ -205,7 +205,7 @@ export interface PlayerSessionEvent {
 }
 
 /** Whether two stamps are close enough to describe one event. Two lines with no
- *  time at all are taken to be neighbours, which is what they are in the log. */
+ *  time at all are taken to be neighbors, which is what they are in the log. */
 function sameMoment(left: string | null, right: string | null): boolean {
     if (!left || !right) return true;
     const gap = Math.abs(Date.parse(right) - Date.parse(left));
@@ -380,7 +380,7 @@ const CONNECTING_MS = 60_000;
  * Deliberately only what the server actually reports. Vanilla Minecraft has no
  * idea of idleness - no command answers it and nothing prints it - so there is no
  * "away" here: it would be a guess from how long somebody has been quiet, and a
- * player mining in silence would be labelled away to the operator about to kick
+ * player mining in silence would be labeled away to the operator about to kick
  * them.
  */
 export type PlayerPresence = "playing" | "connecting" | "offline" | "never";

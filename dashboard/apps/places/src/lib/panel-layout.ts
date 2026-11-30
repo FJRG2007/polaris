@@ -57,7 +57,7 @@ const box = {
 };
 
 /** A place picked for a weather card instead of the panel's own: a name to
- *  show and a coordinate, kept to about a kilometre as a place's is. */
+ *  show and a coordinate, kept to about a kilometer as a place's is. */
 export const weatherLocationSchema = z.object({
     name: z.string().trim().min(1).max(120),
     latitude: z.number().finite().min(-90).max(90),

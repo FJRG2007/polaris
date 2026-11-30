@@ -91,7 +91,7 @@ export interface ArchiveInfo {
     /** Its sha256: what a server is pointed at. */
     readonly id: string;
     readonly kind: ArchiveKind;
-    /** The name it was sent under, for people to recognise it by. */
+    /** The name it was sent under, for people to recognize it by. */
     readonly name: string;
     readonly bytes: number;
     readonly loader: DetectedLoader | null;

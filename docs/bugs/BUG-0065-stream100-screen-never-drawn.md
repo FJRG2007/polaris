@@ -47,11 +47,11 @@ official SDK) and cont1nuity/hercules-stream-linux (`docs/PROTOCOL.md`,
 ## Fix
 
 - `display`: the sync packet and transfer framing, the keep-alive, screen
-  on/off, brightness, the custom-background configuration, the acknowledgement
+  on/off, brightness, the custom-background configuration, the acknowledgment
   check on input reports, and the interlaced tiles.
 - `screen`: the page (each knob's name, volume as a number and a bar, red when
   muted, a dash when nothing it follows plays) on a fixed palette, and
-  `Painter`, which sends the keep-alive, heartbeats, acknowledgements and the
+  `Painter`, which sends the keep-alive, heartbeats, acknowledgments and the
   32 tiles of a changed page one every 40 ms, the same for every transport.
 - The engine builds the page after each report and on new settings; the WinUSB
   session draws the newest one and acknowledges the controller.
@@ -61,7 +61,7 @@ official SDK) and cont1nuity/hercules-stream-linux (`docs/PROTOCOL.md`,
 ## Verification
 
 - `cargo test -p polaris-stream100` (with and without `--features native`),
-  `tests/screen.rs`: the keep-alive and acknowledgement are byte-identical to
+  `tests/screen.rs`: the keep-alive and acknowledgment are byte-identical to
   messages recorded from the official software, the recorded configuration's
   brightness matches, every pixel is in exactly one tile, the painter's
   transfers start with the sync packet, keep one sequence and never leave a

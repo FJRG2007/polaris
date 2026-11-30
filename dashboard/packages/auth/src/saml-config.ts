@@ -28,7 +28,7 @@ export class IdpConfigError extends Error {
     }
 }
 
-/** A certificate as PEM, whether it was pasted with its armour or as bare base64. */
+/** A certificate as PEM, whether it was pasted with its armor or as bare base64. */
 export function normalizeCertificate(value: string): string {
     const body = value.replace(/-----(BEGIN|END) CERTIFICATE-----/g, "").replace(/\s+/g, "");
     const lines = body.match(/.{1,64}/g) ?? [];

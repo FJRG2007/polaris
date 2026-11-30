@@ -263,7 +263,7 @@ describe("dictation and Send", () => {
 });
 
 describe("dictation", () => {
-    it("types what is said at the caret, greys what is still a guess, and never sends", async () => {
+    it("types what is said at the caret, grays what is still a guess, and never sends", async () => {
         withRecognizer();
         const onSend = vi.fn();
         const { container } = chatBox({ onSend });

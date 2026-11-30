@@ -112,7 +112,7 @@ function openMore(): void {
     fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: "mouse" });
 }
 
-/** The record item, found by the title it carries before a recording starts (the test reads the catalogue keys). */
+/** The record item, found by the title it carries before a recording starts (the test reads the catalog keys). */
 const recordButton = () => {
     openMore();
     return document.querySelector('[title$="writeThisCallToA"]');

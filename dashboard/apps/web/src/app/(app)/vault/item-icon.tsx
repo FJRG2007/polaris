@@ -7,7 +7,7 @@
  *
  * A brand Polaris already ships a mark for wins, because that mark is the
  * vendor's own artwork, it is already in the bundle, it needs no network, and it
- * is right in both themes. Recognised from the address and from the name, since
+ * is right in both themes. Recognized from the address and from the name, since
  * an item called "Amazon Web Services" with no URL on it is still obviously AWS.
  *
  * Then the site's own favicon, when the item names a website and the vault has
@@ -22,7 +22,7 @@
  * clicked through marks this whole page "Not secure".
  *
  * Then the letters, which always work: two characters off the domain, on a
- * colour derived from it, so the same site is the same square every time and two
+ * color derived from it, so the same site is the same square every time and two
  * items are told apart before either name is read.
  */
 
@@ -33,11 +33,11 @@ import type { VaultItem } from "./vault-model";
 import { CloudflareMark, DockerMark, GitHubMark, GoogleMark, NgrokMark } from "@/components/brand-icons";
 
 /**
- * Brands worth recognising by name as well as by address.
+ * Brands worth recognizing by name as well as by address.
  *
  * Deliberately short and deliberately Polaris': these are the marks the
  * dashboard already ships for its own screens, and this reuses them rather than
- * starting a logo collection that would need a licence audit and a size budget.
+ * starting a logo collection that would need a license audit and a size budget.
  * Everything else falls through to the favicon or the letters, which are
  * perfectly good answers.
  */
@@ -52,8 +52,8 @@ const KNOWN: readonly {
     { test: /(^|\.)ngrok\.com$|^ngrok$/i, Mark: NgrokMark }
 ];
 
-/** The colour behind the letters. From the domain rather than the name, so the
- *  same site is the same colour on every item that points at it. */
+/** The color behind the letters. From the domain rather than the name, so the
+ *  same site is the same color on every item that points at it. */
 /** A host whose favicon may be fetched: a public name, not an address or a name on
  *  the local network, which would serve it on a certificate no public CA issued. */
 const PRIVATE_HOST =

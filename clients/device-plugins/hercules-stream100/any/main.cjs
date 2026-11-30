@@ -15,7 +15,7 @@
  * A knob set to "Games" follows the games the app's game detection finds
  * running (`games` in the `polaris.state` answer, program keys), read every
  * GAMES_EVERY_MS while a knob is on games. An app that does not send them
- * leaves the knob on the games the native module recognises by itself.
+ * leaves the knob on the games the native module recognizes by itself.
  *
  * After `idleAfter` seconds with no control touched (any report that differs
  * from the one before), the screen shows the clock and this computer's

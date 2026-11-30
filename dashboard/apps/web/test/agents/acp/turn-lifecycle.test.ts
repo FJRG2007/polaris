@@ -2,7 +2,7 @@
  * A Chat turn's whole life on the ACP driver, from frames the way Claude
  * Code's adapter (claude-agent-acp 0.99.1) sends them: a turn the agent starts
  * on its own after its prompt ended (a Monitor or background task waking it),
- * a Stop the agent does not honour, the agent's process going away, and an
+ * a Stop the agent does not honor, the agent's process going away, and an
  * AskUserQuestion form.
  */
 
@@ -201,7 +201,7 @@ describe("Stop", () => {
         driver.close();
     });
 
-    it("signals nothing when the agent honours the cancel, and a message after it goes", async () => {
+    it("signals nothing when the agent honors the cancel, and a message after it goes", async () => {
         const pipe = new FakePipe(agent({ hold: true }));
         const { driver, kinds, signals, ended } = harness(pipe);
         await driver.prompt("Long job");

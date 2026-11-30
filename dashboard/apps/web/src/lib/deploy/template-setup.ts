@@ -247,7 +247,7 @@ async function servingFrom(applicationId: string, deploymentId: string): Promise
 /**
  * Deploy a template's database and wait until it answers, or say why not.
  *
- * Up is not answering: MySQL initialises its data folder after its container has
+ * Up is not answering: MySQL initializes its data folder after its container has
  * started, and a service started against it before then exits, is restarted, and
  * has its deploy counted as failed.
  */

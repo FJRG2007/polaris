@@ -1,11 +1,11 @@
 /**
  * The two rows that offer a name style.
  *
- * They are checked by rendering rather than by reading the catalogue, because
+ * They are checked by rendering rather than by reading the catalog, because
  * the way this goes wrong is not a missing entry in a list - it is an entry that
  * is in the list and does not reach the screen. An effect whose properties paint
  * transparent letters on a transparent ground is an option that exists, passes
- * every test of the catalogue, and is invisible to the person choosing.
+ * every test of the catalog, and is invisible to the person choosing.
  *
  * So: one button per effect and one per face, every one of them carrying the
  * word it is named by.
@@ -18,7 +18,7 @@ import { NameEffectPicker, NameFontPicker } from "@/app/(app)/account/name-style
 import { NAME_EFFECTS, NAME_FONTS } from "@polaris/core";
 
 /** With nothing chosen, which is what the picker looks like to somebody who has
- *  never opened it - and the state the colour controls stay out of. */
+ *  never opened it - and the state the color controls stay out of. */
 const effects = renderToStaticMarkup(withMessages(<NameEffectPicker value={null} onChange={() => {}} />));
 const fonts = renderToStaticMarkup(withMessages(<NameFontPicker value={null} onChange={() => {}} />));
 
@@ -52,9 +52,9 @@ describe("the display name pickers", () => {
         }
     });
 
-    it("keeps the colour controls out of the way when there is no colour", () => {
+    it("keeps the color controls out of the way when there is no color", () => {
         // "None" is the letterforms and nothing else, so there is nothing for a
-        // colour picker to be the colour of.
+        // color picker to be the color of.
         expect(effects.toLowerCase()).not.toContain("colour");
         expect(effects).not.toContain('type="color"');
     });

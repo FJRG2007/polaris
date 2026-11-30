@@ -29,7 +29,7 @@ export interface AttachmentZipPlan {
  * A file name that is safe as an archive entry.
  *
  * A name from a stranger's message can carry a path - `../../.bashrc`, `C:\x`,
- * a leading slash - and an extractor that honours it writes outside the folder
+ * a leading slash - and an extractor that honors it writes outside the folder
  * somebody chose. So separators become spaces, control characters go, a name of
  * only dots is no name, and what is left is trimmed and bounded.
  */

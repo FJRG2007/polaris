@@ -5,7 +5,7 @@
  *
  * Charts are inline SVG rather than a charting dependency: three shapes (a
  * stacked bar, a sparkline, a horizontal bar list) is not worth a library, and
- * they inherit the theme's colours for free this way.
+ * they inherit the theme's colors for free this way.
  */
 
 import * as core from "@polaris/core";

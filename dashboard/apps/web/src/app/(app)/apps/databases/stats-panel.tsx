@@ -29,7 +29,7 @@
  * the engine is asked most often, are the questions somebody opens this screen
  * with when a disk is filling or a page is slow - and neither is a counter
  * climbing. They are read once when the panel opens rather than on the poll:
- * both change over hours, and a catalogue scan every five seconds for a chart
+ * both change over hours, and a catalog scan every five seconds for a chart
  * nobody is watching change would make this panel the load it is measuring.
  */
 
@@ -288,9 +288,9 @@ export function StatsPanel() {
 /**
  * A bar in a list, drawn as a share of the largest.
  *
- * Deliberately not a chart component: ten labelled bars where the label is the
+ * Deliberately not a chart component: ten labeled bars where the label is the
  * thing being measured is a list, and a list is what somebody reads down looking
- * for a name they recognise. A pie of ten tables is unreadable, and a time series
+ * for a name they recognize. A pie of ten tables is unreadable, and a time series
  * of a number that changes hourly is a flat line.
  */
 function Bar({

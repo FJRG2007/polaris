@@ -134,7 +134,7 @@ before you remove the access: once the tunnel is gone, nobody can check from out
 `<tv ip>` is the address you connected to: `100.x.y.z`, or the TV's local address with option B.
 
 1. They switch off **USB debugging**, **Network/ADB debugging** and **Wireless debugging** in
-   Developer options, whichever the TV has, and revoke the USB debugging authorisations. The launcher
+   Developer options, whichever the TV has, and revoke the USB debugging authorizations. The launcher
    keeps working. If you connected through Wireless debugging, have them read you the port on the
    Wireless debugging screen again just before they switch it off; mDNS doesn't cross the tunnel, so
    only they can see it. Don't reuse the connect port from Connecting: Wireless debugging takes a new

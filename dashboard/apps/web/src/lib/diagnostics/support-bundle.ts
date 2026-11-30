@@ -138,7 +138,7 @@ export function scrubWithheld(
         .sort((a, b) => b.length - a.length);
     let out = text;
     for (const secret of secrets) out = out.split(secret).join("[redacted]");
-    // A secret serialised into JSON has its quotes and backslashes escaped.
+    // A secret serialized into JSON has its quotes and backslashes escaped.
     for (const secret of secrets) {
         const escaped = JSON.stringify(secret).slice(1, -1);
         if (escaped !== secret) out = out.split(escaped).join("[redacted]");

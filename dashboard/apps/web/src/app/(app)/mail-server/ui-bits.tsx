@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The small pieces every mail server screen shares: a labelled field, the badge
+ * The small pieces every mail server screen shares: a labeled field, the badge
  * a verdict is shown with, and the hook that loads a panel's data after the
  * first paint and keeps it for half a minute so switching tabs does not ask the
  * engine the same question again.

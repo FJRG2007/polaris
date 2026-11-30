@@ -6,7 +6,7 @@
  * back leaves no trace - the room hears about it at the moment it is sent and
  * not a second before. That is the difference between this and a draft that
  * posts itself, and it is why the row lives in a table of its own rather than as
- * a message with a flag on it: a flag would have to be honoured by every read
+ * a message with a flag on it: a flag would have to be honored by every read
  * path in the app, and the day one of them forgot, somebody's unsent message
  * would appear in a room.
  *
@@ -335,7 +335,7 @@ export async function countScheduled(actor: ChatActor): Promise<number> {
  * Take one back.
  *
  * The files go with it. They were written when it was scheduled, nothing else
- * points at them, and a cancelled message that left a video on a NAS is a disk
+ * points at them, and a canceled message that left a video on a NAS is a disk
  * that only fills up.
  */
 export async function cancelScheduled(actor: ChatActor, id: string): Promise<void> {
@@ -360,7 +360,7 @@ export async function cancelScheduled(actor: ChatActor, id: string): Promise<voi
     if (!row) return;
 
     await prisma.chatScheduledMessage.delete({ where: { id: row.id } });
-    // A borrowed file is somebody's own Drive file: cancelling the message does
+    // A borrowed file is somebody's own Drive file: canceling the message does
     // not delete it.
     const ours = row.files.filter((file) => !file.borrowed);
     await removeStoredFiles([

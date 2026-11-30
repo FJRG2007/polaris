@@ -2,7 +2,7 @@
  * What has recently been handed out on a game server, most recent first.
  *
  * A picker's default used to be every item the game has, in whatever order the
- * catalogue lists them, which is a hundred-odd tiles that answer nobody's
+ * catalog lists them, which is a hundred-odd tiles that answer nobody's
  * question. What an operator reaches for is nearly always what they or somebody
  * else reached for last on this same server - a kit for a new player, the thing
  * being tested this evening - so that is what a picker opens on.
@@ -20,7 +20,7 @@ export async function recentlyGivenItems(
     action: string,
     installedAppId: string,
     /** The id in the form the caller uses it, or null for one it does not
-     *  recognise - an item from a build before a rename, say. */
+     *  recognize - an item from a build before a rename, say. */
     normalize: (raw: string) => string | null,
     limit = 12
 ): Promise<string[]> {

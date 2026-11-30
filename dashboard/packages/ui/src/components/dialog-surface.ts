@@ -10,13 +10,13 @@ export const DIALOG_OVERLAY =
     "app-no-drag fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=closed]:duration-fast";
 
 /**
- * How a centred dialog arrives and leaves.
+ * How a centered dialog arrives and leaves.
  *
- * It is centred with a -50% translate, and the enter and exit keyframes write
- * `transform` as well - which on their own replace the centring, so the first
+ * It is centered with a -50% translate, and the enter and exit keyframes write
+ * `transform` as well - which on their own replace the centering, so the first
  * frame of an opening dialog sat half its size down and to the right and swept
  * into place. Seeding the keyframes' translate with the element's own keeps the
- * centring (and any caller's own placement, such as a dialog docked to an edge
+ * centering (and any caller's own placement, such as a dialog docked to an edge
  * with `translate-x-0`) and animates only the fade and the small scale on top
  * of it. A caller's own `slide-in-from-*` still wins, being behind a variant.
  */
@@ -61,7 +61,7 @@ export const PHONE_CLASSES: Record<PhoneLayout, string> = {
 };
 
 /**
- * A centred dialog's own box. Centred, so a dialog taller than the window would
+ * A centered dialog's own box. Centered, so a dialog taller than the window would
  * hang off both ends of it with no way to reach either - including the buttons.
  * Capping it and letting the content scroll is what keeps a long one usable on
  * a laptop in a small window and on a phone. Its width leaves a margin on each

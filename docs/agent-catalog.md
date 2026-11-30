@@ -1,8 +1,8 @@
-# Agent catalogue
+# Agent catalog
 
 The coding agents Polar Code can start a session with, compared against the
 agents Agent Orchestrator ("AO", github.com/OrchestratorInc/agent-orchestrator,
-Apache-2.0) supports. The catalogue lives in
+Apache-2.0) supports. The catalog lives in
 `dashboard/packages/core/src/agent-clis.ts`; this page records where each field
 came from and what was left out because it could not be verified.
 
@@ -17,7 +17,7 @@ credential or the login already on the machine; Polaris proxies no usage.
 
 ## How a session starts each one
 
-- Install: the catalogue's `install` line runs once, as the agent's own user,
+- Install: the catalog's `install` line runs once, as the agent's own user,
   when the binary is missing. Script installers drop their binary in
   `~/.local/bin`, which the boot script now puts on `PATH`. A tool whose
   installer needs `uv` gets the "could not be installed" message on a machine
@@ -27,58 +27,58 @@ credential or the login already on the machine; Polaris proxies no usage.
   checked against its documentation.
 - ACP: `acp` records the arguments that start the tool as an Agent Client
   Protocol server, as AO's chat driver starts it. Sessions do not use it yet:
-  Polar Code has no ACP client. It is catalogue data for when one exists.
+  Polar Code has no ACP client. It is catalog data for when one exists.
 - Activity: the agents with hooks (Claude Code, Codex, Gemini CLI, Copilot) report
   each turn. Every other one is read from its output.
 
 ## Inventory
 
-Status: **catalogued** is in `agent-clis.ts`; **upgraded** was already there and
-took fields from AO; **not catalogued** is explained in the notes.
+Status: **cataloged** is in `agent-clis.ts`; **upgraded** was already there and
+took fields from AO; **not cataloged** is explained in the notes.
 
 | Agent | AO adapter | Binary | Install | Launch | Sign-in | AO hooks | Polaris |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | `agent/claudecode` | `claude` | npm `@anthropic-ai/claude-code` | TUI, headless | subscription token, `ANTHROPIC_API_KEY` | yes | catalogued, hooks |
-| Codex | `agent/codex` | `codex` | npm `@openai/codex` | TUI (AO: app-server) | ChatGPT plan, `OPENAI_API_KEY` | yes | catalogued, hooks |
+| Claude Code | `agent/claudecode` | `claude` | npm `@anthropic-ai/claude-code` | TUI, headless | subscription token, `ANTHROPIC_API_KEY` | yes | cataloged, hooks |
+| Codex | `agent/codex` | `codex` | npm `@openai/codex` | TUI (AO: app-server) | ChatGPT plan, `OPENAI_API_KEY` | yes | cataloged, hooks |
 | OpenCode | `agent/opencode` | `opencode` | npm `opencode-ai` | TUI, ACP `acp` | provider keys | yes | upgraded (ACP) |
-| Gemini CLI | `agent/gemini` | `gemini` | npm `@google/gemini-cli` | TUI | Google account, `GEMINI_API_KEY` | yes | catalogued, hooks |
+| Gemini CLI | `agent/gemini` | `gemini` | npm `@google/gemini-cli` | TUI | Google account, `GEMINI_API_KEY` | yes | cataloged, hooks |
 | GitHub Copilot | `agent/copilot` | `copilot` | npm `@github/copilot` | TUI, ACP `--acp` | Copilot plan, `GH_TOKEN` | yes | upgraded (ACP) |
 | Cursor | `agent/cursor` | `cursor-agent` | `curl https://cursor.com/install` | TUI, ACP `acp` | `CURSOR_API_KEY` | yes | upgraded (install, ACP) |
 | Amp | `agent/amp` | `amp` | npm `@ampcode/cli` | TUI | `AMP_API_KEY` | yes | upgraded (install) |
 | Goose | `agent/goose` | `goose` | `download_cli.sh` with `CONFIGURE=false` | TUI | provider keys | yes | upgraded (install) |
-| Aider | `agent/aider` | `aider` | `aider-install` (pip) | TUI | provider keys | no | catalogued, now has a logo |
+| Aider | `agent/aider` | `aider` | `aider-install` (pip) | TUI | provider keys | no | cataloged, now has a logo |
 | Droid | `agent/droid` | `droid` | npm `droid` | TUI | `FACTORY_API_KEY` | yes | upgraded (install) |
 | Qwen Code | `agent/qwen` | `qwen` | npm `@qwen-code/qwen-code` | TUI, ACP `--acp` | own `/auth` | yes | upgraded (ACP) |
 | Crush | `agent/crush` | `crush` | npm `@charmland/crush` | TUI | provider keys | yes | upgraded (`--yolo`, logo) |
 | Cline | `agent/cline` | `cline` | npm `cline` | TUI | `CLINE_API_KEY`, provider keys | yes | upgraded (`--yolo`, home `.cline`, key) |
 | OpenHands | `agent/openhands` | `openhands` | `uv tool install openhands` | TUI | provider keys | yes | upgraded (install, `--always-approve`, home) |
-| Grok Build | `agent/grok` | `grok` | `curl https://x.ai/cli/install.sh` | TUI, ACP `agent stdio` | `XAI_API_KEY` | no | catalogued |
-| Kimi Code | `agent/kimi` | `kimi` | `curl https://code.kimi.com/kimi-code/install.sh` | TUI, ACP `acp` | `KIMI_API_KEY` | yes | catalogued |
-| Pi | `agent/pi` | `pi` | npm `@earendil-works/pi-coding-agent` | TUI | provider keys | yes | catalogued |
-| Auggie | `agent/auggie` | `auggie` | npm `@augmentcode/auggie` | TUI | Augment account (`~/.augment/session.json`) | yes | catalogued |
-| Continue | `agent/continueagent` | `cn` | npm `@continuedev/cli` | TUI | not sourced | no | catalogued |
-| Devin | `agent/devin` | `devin` | `curl https://cli.devin.ai/install.sh` | TUI | `DEVIN_API_KEY` | yes | catalogued |
-| Kiro | `agent/kiro` | `kiro-cli` | `curl https://cli.kiro.dev/install` | TUI (`chat`) | `KIRO_API_KEY` | yes | catalogued |
-| Kilo Code | `agent/kilocode` | `kilo` | npm `@kilocode/cli` | TUI | `KILO_API_KEY`, provider keys | yes | catalogued |
-| Mistral Vibe | `agent/vibe` | `vibe` | `uv tool install mistral-vibe` | TUI | `MISTRAL_API_KEY` | yes | catalogued |
-| Muse Code | `agent/muse` | `muse` | `curl https://dev.meta.ai/install.sh` | TUI | `META_API_KEY` | yes | catalogued |
-| Antigravity | `agent/agy` | `agy` | `curl https://antigravity.google/cli/install.sh` | TUI, ACP `acp` | Google account (not sourced) | yes | catalogued |
-| Autohand | `agent/autohand` | `autohand` | npm `autohand-cli` | TUI | `AUTOHAND_API_KEY`, provider keys | yes | catalogued |
-| Kimchi | `agent/kimchi` | `kimchi` | GitHub release `install.sh` | TUI, ACP `--mode acp` | `KIMCHI_API_KEY` | yes | catalogued |
-| Prime Agent | `agent/primeagent` | `prime-agent` | `curl https://app.primeintellect.ai/prime-agent/install.sh` | TUI | `PRIME_API_KEY`, provider keys | yes | catalogued |
-| Oh My Pi | `agent/omp` | `omp` | `curl https://omp.sh/install` | TUI, ACP `acp` | not sourced | yes | catalogued |
-| fx | `agent/fx` | `fx` | `curl https://fx.sh/setup.sh` | TUI | not sourced | no | catalogued |
-| Codewhale | `agent/codewhale` | `codewhale` | none (AO installs it manually too) | TUI | not sourced | yes | catalogued, no install |
-| MiMo Code | `agent/mimocode` | `mimo` | npm `@mimo-ai/cli` | TUI | per provider (not sourced) | yes | catalogued |
-| MiniMax Code | `agent/minimaxcode` | `mcode` | npm `@minimax-ai/code` | TUI | `MINIMAX_API_KEY`, provider keys | yes | catalogued |
-| DeepSeek Harness | `agent/deepseekharness` | `dsh` | npm `@deepseek-ai/dsh` | TUI | `DEEPSEEK_API_KEY` | no | catalogued |
-| Command Code | `agent/commandcode` | `command-code` | npm `command-code` | TUI, ACP `acp` | not sourced | yes | catalogued |
-| memcode | `agent/memcode` | `memcode` | `curl https://memcode.ai/install.sh` | TUI | `MEMCODE_API_TOKEN`, provider keys | yes | catalogued |
-| Hermes Agent | `agent/hermes` | `hermes` | `curl https://hermes-agent.nousresearch.com/install.sh` | TUI, ACP `acp` | `NOUS_API_KEY`, `OPENROUTER_API_KEY`, provider keys | no | catalogued |
-| Stakpak | `agent/stakpak` | `stakpak` | `curl https://stakpak.dev/install.sh` | TUI | `STAKPAK_API_KEY`, provider keys | no | catalogued |
-| Docker Agent | `agent/dockeragent` | `docker-agent` | manual | ACP only | provider keys | no | not catalogued |
-| OpenCode 2 | `agent/opencodev2` | not named | npm `@opencode/cli` | TUI, ACP `acp` | provider keys | yes | not catalogued |
-| Unreal Agent | `agent/unrealagent` | built into AO | none | AO runtime | provider keys | no | not catalogued |
+| Grok Build | `agent/grok` | `grok` | `curl https://x.ai/cli/install.sh` | TUI, ACP `agent stdio` | `XAI_API_KEY` | no | cataloged |
+| Kimi Code | `agent/kimi` | `kimi` | `curl https://code.kimi.com/kimi-code/install.sh` | TUI, ACP `acp` | `KIMI_API_KEY` | yes | cataloged |
+| Pi | `agent/pi` | `pi` | npm `@earendil-works/pi-coding-agent` | TUI | provider keys | yes | cataloged |
+| Auggie | `agent/auggie` | `auggie` | npm `@augmentcode/auggie` | TUI | Augment account (`~/.augment/session.json`) | yes | cataloged |
+| Continue | `agent/continueagent` | `cn` | npm `@continuedev/cli` | TUI | not sourced | no | cataloged |
+| Devin | `agent/devin` | `devin` | `curl https://cli.devin.ai/install.sh` | TUI | `DEVIN_API_KEY` | yes | cataloged |
+| Kiro | `agent/kiro` | `kiro-cli` | `curl https://cli.kiro.dev/install` | TUI (`chat`) | `KIRO_API_KEY` | yes | cataloged |
+| Kilo Code | `agent/kilocode` | `kilo` | npm `@kilocode/cli` | TUI | `KILO_API_KEY`, provider keys | yes | cataloged |
+| Mistral Vibe | `agent/vibe` | `vibe` | `uv tool install mistral-vibe` | TUI | `MISTRAL_API_KEY` | yes | cataloged |
+| Muse Code | `agent/muse` | `muse` | `curl https://dev.meta.ai/install.sh` | TUI | `META_API_KEY` | yes | cataloged |
+| Antigravity | `agent/agy` | `agy` | `curl https://antigravity.google/cli/install.sh` | TUI, ACP `acp` | Google account (not sourced) | yes | cataloged |
+| Autohand | `agent/autohand` | `autohand` | npm `autohand-cli` | TUI | `AUTOHAND_API_KEY`, provider keys | yes | cataloged |
+| Kimchi | `agent/kimchi` | `kimchi` | GitHub release `install.sh` | TUI, ACP `--mode acp` | `KIMCHI_API_KEY` | yes | cataloged |
+| Prime Agent | `agent/primeagent` | `prime-agent` | `curl https://app.primeintellect.ai/prime-agent/install.sh` | TUI | `PRIME_API_KEY`, provider keys | yes | cataloged |
+| Oh My Pi | `agent/omp` | `omp` | `curl https://omp.sh/install` | TUI, ACP `acp` | not sourced | yes | cataloged |
+| fx | `agent/fx` | `fx` | `curl https://fx.sh/setup.sh` | TUI | not sourced | no | cataloged |
+| Codewhale | `agent/codewhale` | `codewhale` | none (AO installs it manually too) | TUI | not sourced | yes | cataloged, no install |
+| MiMo Code | `agent/mimocode` | `mimo` | npm `@mimo-ai/cli` | TUI | per provider (not sourced) | yes | cataloged |
+| MiniMax Code | `agent/minimaxcode` | `mcode` | npm `@minimax-ai/code` | TUI | `MINIMAX_API_KEY`, provider keys | yes | cataloged |
+| DeepSeek Harness | `agent/deepseekharness` | `dsh` | npm `@deepseek-ai/dsh` | TUI | `DEEPSEEK_API_KEY` | no | cataloged |
+| Command Code | `agent/commandcode` | `command-code` | npm `command-code` | TUI, ACP `acp` | not sourced | yes | cataloged |
+| memcode | `agent/memcode` | `memcode` | `curl https://memcode.ai/install.sh` | TUI | `MEMCODE_API_TOKEN`, provider keys | yes | cataloged |
+| Hermes Agent | `agent/hermes` | `hermes` | `curl https://hermes-agent.nousresearch.com/install.sh` | TUI, ACP `acp` | `NOUS_API_KEY`, `OPENROUTER_API_KEY`, provider keys | no | cataloged |
+| Stakpak | `agent/stakpak` | `stakpak` | `curl https://stakpak.dev/install.sh` | TUI | `STAKPAK_API_KEY`, provider keys | no | cataloged |
+| Docker Agent | `agent/dockeragent` | `docker-agent` | manual | ACP only | provider keys | no | not cataloged |
+| OpenCode 2 | `agent/opencodev2` | not named | npm `@opencode/cli` | TUI, ACP `acp` | provider keys | yes | not cataloged |
+| Unreal Agent | `agent/unrealagent` | built into AO | none | AO runtime | provider keys | no | not cataloged |
 | OpenClaw | none | `openclaw` | none | TUI | not sourced | no | Polaris only |
 
 AO helper packages that are not agents and were left out: `activitydispatch`,
@@ -117,7 +117,7 @@ is offered the same sign-out.
 
 | Tool | Login | Logout | Source |
 | --- | --- | --- | --- |
-| Cursor | `NO_OPEN_BROWSER=1 cursor-agent login` | `cursor-agent logout` | cursor.com/docs/cli/reference/authentication (docs say `agent`; `cursor-agent` is the catalogue binary) |
+| Cursor | `NO_OPEN_BROWSER=1 cursor-agent login` | `cursor-agent logout` | cursor.com/docs/cli/reference/authentication (docs say `agent`; `cursor-agent` is the catalog binary) |
 | Kiro | `kiro-cli login` (device flow in remote environments) | - (none documented) | kiro.dev/docs/getting-started/authentication |
 | Grok Build | `grok login --device-auth` | `grok logout` | docs.x.ai/build/cli/reference |
 | Devin | `devin auth login --force-manual-token-flow` | `devin auth logout` | docs.devin.ai/cli/reference/commands (file: `~/.local/share/devin/credentials.toml`, docs.devin.ai/cli/enterprise/devin-auth) |
@@ -134,7 +134,7 @@ reuses the answer for a minute. No vendor documents the exit codes, so only a
 clean exit that does not say "not logged in" (or similar) reads as signed in; a
 tool not installed in the home reads as signed out; a check that fails reads as
 unknown. Every other row shows the outcome of the last sign-in or sign-out run
-from Polaris, labelled "last known". Both are kept in server memory only, so a
+from Polaris, labeled "last known". Both are kept in server memory only, so a
 restart reads "unknown" until the next check or sign-in. The row offers one
 action, Sign out when signed in (where a logout is documented) and Sign in
 otherwise, with the other in its menu.
@@ -182,7 +182,7 @@ beside them, so nothing an install already has is lost.
 | Amp | yes | `AMP_API_KEY`, an access token from Settings (`sgamp_`); the docs say the CLI rejects the session token `amp login` stores | ampcode.com/docs/cli/execute-mode |
 | Droid | yes | `FACTORY_API_KEY` | docs.factory.com/cli/configuration/cli-reference |
 | fx | yes | `AI_GATEWAY_API_KEY` ("for a script or CI job"), filled from the Vercel AI Gateway provider keys | fx.sh/docs/getting-started/authentication |
-| Kimi Code | yes | `KIMI_CODE_HOME` moves the data root, OAuth credentials included; each stored account (`KIMI_ACCOUNT_HOME`) signs in inside a folder of its own and a session on it gets `KIMI_CODE_HOME` on that folder. `KIMI_API_KEY` is only read from `config.toml`, never from the shell, so the catalogue's key does not sign it in | moonshotai.github.io/kimi-code/en/configuration/env-vars.html |
+| Kimi Code | yes | `KIMI_CODE_HOME` moves the data root, OAuth credentials included; each stored account (`KIMI_ACCOUNT_HOME`) signs in inside a folder of its own and a session on it gets `KIMI_CODE_HOME` on that folder. `KIMI_API_KEY` is only read from `config.toml`, never from the shell, so the catalog's key does not sign it in | moonshotai.github.io/kimi-code/en/configuration/env-vars.html |
 | Pi | yes | `PI_CODING_AGENT_DIR` overrides `~/.pi/agent`; each stored account (`PI_ACCOUNT_HOME`) signs in inside a folder of its own and a session on it gets `PI_CODING_AGENT_DIR` on that folder. Provider keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) already take several rows | npm `@earendil-works/pi-coding-agent` README |
 | Autohand | yes | `AUTOHAND_HOME` moves `~/.autohand`; each stored account (`AUTOHAND_ACCOUNT_HOME`) signs in inside a folder of its own and a session on it gets `AUTOHAND_HOME` on that folder. Where `autohand login` keeps the credential inside it is not documented (`--bare` mentions keychain reads) | docs.autohand.ai/working-with-autohand-code/cli-reference |
 | MiMo Code | no | nothing documented: no variable, credential path or key; "No manual API Key configuration is required" | mimo.mi.com/docs/en-US/tokenplan/integration/mimo-code |
@@ -190,7 +190,7 @@ beside them, so nothing an install already has is lost.
 
 Kimi Code, Pi and Autohand document a variable that moves the tool's whole
 data folder but name no credential file inside it, so Polaris keeps a folder
-per account instead of a file (`dir` on the catalogue credential,
+per account instead of a file (`dir` on the catalog credential,
 `apps/web/src/lib/agents/account-folders.ts`). The folder is
 `~/.polaris-accounts/<tool>/<id>` in the person's agent home, the one
 directory both the sign-in container and every session container of that
@@ -205,7 +205,7 @@ folder. The existing home login of each stays its own row. MiMo Code and
 MiniMax Code still say on their Add connection card that one account is held at
 a time (`single` in `LOGIN_COMMANDS`).
 
-`KIMI_API_KEY`, `AUTOHAND_API_KEY` and `MINIMAX_API_KEY` stay in the catalogue
+`KIMI_API_KEY`, `AUTOHAND_API_KEY` and `MINIMAX_API_KEY` stay in the catalog
 as Agent Orchestrator has them; none of the three is named by its vendor's
 documentation as a variable the CLI reads.
 
@@ -230,7 +230,7 @@ Not listed, and why (checked 2026-11-15):
 - **Muse, Prime Agent**: no vendor page documenting a login was found (AO links
   ai.meta.com/llama and a quickstart that returns 404).
 - **Codewhale**: `codewhale login` (one-time code) and `codewhale account
-  logout` are documented (codewhale.net/en/docs/auth), but the catalogue has no
+  logout` are documented (codewhale.net/en/docs/auth), but the catalog has no
   sourced install line, so a sign-in machine would have nothing to run.
 - **MiniMax Code (Mainland China)**: only the Global region is offered; the bare
   `mcode login` is the China one.
@@ -246,7 +246,7 @@ Not listed, and why (checked 2026-11-15):
   already OpenCode's. Adding it waits on a verified binary name.
 - **Unreal Agent**: built into AO, with nothing to install on its own.
 - **Model flags and model catalogs**: most new agents take `--model`, but the
-  catalogue's `model` field also needs the models.dev provider each one runs.
+  catalog's `model` field also needs the models.dev provider each one runs.
   That was not verified, so none of them takes a model from Polaris yet.
 - **Hooks for the new agents**: AO writes hooks for most of them (see the AO
   hooks column), each in its own format. None was added: a hook file in the wrong

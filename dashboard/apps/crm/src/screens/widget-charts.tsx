@@ -5,10 +5,10 @@
  * ring of shares - and, for every one of them, the same numbers as a table.
  *
  * Plain HTML and SVG on the dashboard's tokens. Bars and the ring take their
- * colours from one fixed categorical order (`--crm-series-*`, light and dark
+ * colors from one fixed categorical order (`--crm-series-*`, light and dark
  * each stepped for their own surface and checked for colour-blind separation);
  * a ring has at most eight slices, the eighth being everything else. Every
- * value is written beside its mark, so no figure is told by colour alone.
+ * value is written beside its mark, so no figure is told by color alone.
  */
 
 import { useMemo, useState } from "react";
@@ -23,7 +23,7 @@ export interface ChartPoint {
 /** The categorical order, light then dark, as the stylesheet below sets it. */
 const SERIES = 8;
 
-/** Drawn once per page: the series colours for both themes. */
+/** Drawn once per page: the series colors for both themes. */
 export function ChartColors() {
     const light = [
         "#2a78d6",
@@ -152,7 +152,7 @@ export function ShareRing({
     otherLabel: string;
 }) {
     const [active, setActive] = useState<string | null>(null);
-    // Seven named slices and the rest as one: an eighth colour is the last.
+    // Seven named slices and the rest as one: an eighth color is the last.
     const positive = points.filter((point) => (point.value ?? 0) > 0);
     const shown = positive.slice(0, SERIES - 1);
     const restValue = positive
@@ -198,7 +198,7 @@ export function ShareRing({
                         <title>{`${point.label}: ${format(point.value ?? 0)}`}</title>
                     </path>
                 ))}
-                {/* The 2px gap between slices, in the card's own colour. */}
+                {/* The 2px gap between slices, in the card's own color. */}
                 {arcs.length > 1
                     ? arcs.map(({ point, start }) => (
                           <line

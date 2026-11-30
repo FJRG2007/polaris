@@ -35,14 +35,14 @@ The native Android Settings are hidden behind the factory menu on this set, the 
    to reach the native Android Settings: **About → Build number** repeatedly, then
    **Developer options → USB debugging**.
 4. When the work is done, set ToFac back from M to U and reboot. M mode is what the E5Q Pro notes name
-   as blocking the OTA check, and leaving the TV in it serves no purpose; the authorised ADB key
+   as blocking the OTA check, and leaving the TV in it serves no purpose; the authorized ADB key
    survives the switch back. Switch USB debugging off as well: on this firmware it also leaves ADB
    open on port 5555 over Wi-Fi.
 
 `service.adb.tcp.port` is already 5555, so switching USB debugging on opens the port over Wi-Fi;
 there is no separate network-debugging toggle and no cable is needed.
 
-`ro.adb.secure=1`, so the computer has to be authorised once. This unit is slow to show the prompt:
+`ro.adb.secure=1`, so the computer has to be authorized once. This unit is slow to show the prompt:
 
 - The dialog is drawn by the Android layer. If the TV is showing HDMI or the live-TV picture, the
   prompt exists but cannot be seen; stay on the JuUI home or inside the native Settings pages.

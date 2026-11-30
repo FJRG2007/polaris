@@ -407,7 +407,7 @@ export function centerline(points: readonly Point[], design = DESIGN): Sample[] 
         const arc = Math.max(2, Math.round((Math.PI / 2) * radius));
         for (let piece = 0; piece < arc; piece += 1) {
             const angle = ((piece / arc) * Math.PI) / 2;
-            // From the centre, out along -e and swinging round to +d.
+            // From the center, out along -e and swinging round to +d.
             const ox = -ex * Math.cos(angle) + dx * Math.sin(angle);
             const oz = -ez * Math.cos(angle) + dz * Math.sin(angle);
             const tx = dx * Math.cos(angle) + ex * Math.sin(angle);

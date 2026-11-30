@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { coversWhole, markColor, plateFor } from "@/lib/mailbox/mark-plate";
 import { INK_DARK, INK_LIGHT, contrastRatio } from "@polaris/core";
 
-/** An image of one colour at one opacity, as the browser hands the pixels over. */
+/** An image of one color at one opacity, as the browser hands the pixels over. */
 function image(color: [number, number, number], alpha = 255, size = 16): Uint8ClampedArray {
     const pixels = new Uint8ClampedArray(size * size * 4);
     for (let index = 0; index < pixels.length; index += 4) {
@@ -43,7 +43,7 @@ function markOnNothing(color: [number, number, number], covered: number): Uint8C
 }
 
 describe("measuring a mark", () => {
-    it("reads a solid colour as itself", () => {
+    it("reads a solid color as itself", () => {
         expect(markColor(image([255, 72, 0]))).toBe("#ff4800");
     });
 
@@ -76,7 +76,7 @@ describe("deciding what goes behind it", () => {
     });
 
     it("leaves a mark that reads on both themes exactly as it was", () => {
-        // A mid-tone brand colour is legible on a white page and on a dark one,
+        // A mid-tone brand color is legible on a white page and on a dark one,
         // and a plate under it would be a badge nobody asked for.
         expect(plateFor("#ff4800")).toBeNull();
         expect(plateFor("#7c3aed")).toBeNull();

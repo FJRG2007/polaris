@@ -11,7 +11,7 @@
  * almost always - is worked out from the freshest session: here a moment ago is
  * online, here within the quarter hour is idle, and anything older is offline.
  *
- * **Invisible is offline.** Not "invisible" - there is no such colour to draw,
+ * **Invisible is offline.** Not "invisible" - there is no such color to draw,
  * and a state that renders differently is a state that gives itself away. The
  * person themselves is told the truth, because a setting nobody can see the
  * effect of is a setting nobody trusts.
@@ -60,7 +60,7 @@ export interface PresenceView {
      *
      * Empty for somebody who is offline, and that is the rule rather than a
      * consequence: a status is what somebody is doing now, and "back in five
-     * minutes" under a grey dot is a sentence from an afternoon that has ended.
+     * minutes" under a gray dot is a sentence from an afternoon that has ended.
      * Empty too once its own window has passed, which is worked out here
      * because nothing sweeps them.
      *
@@ -175,8 +175,8 @@ export async function presenceFor(
         const mine = person.id === viewer.id;
         const inCall = calls.joinable.get(person.id) ?? null;
         if (!mine && !visible.has(person.id)) {
-            // Not "unknown": there is no third colour, and a dot that is absent
-            // for some people and grey for others says which is which.
+            // Not "unknown": there is no third color, and a dot that is absent
+            // for some people and gray for others says which is which.
             answer.set(person.id, {
                 status: "offline",
                 note: "",
@@ -209,7 +209,7 @@ export async function presenceFor(
         answer.set(person.id, {
             status,
             // Only while they are actually here. Both halves matter: a status
-            // whose window has passed is not a status, and one under a grey dot
+            // whose window has passed is not a status, and one under a gray dot
             // is a note from a day that is over.
             note:
                 status !== "offline" && core.statusInForce(person, new Date(now))
@@ -244,7 +244,7 @@ export async function presenceFor(
             answer.set(person.id, {
                 ...view,
                 // The same "busy" a chosen do not disturb is, so everything that
-                // honours one honours the other.
+                // honors one honors the other.
                 status: auto.busy ? "busy" : view.status,
                 auto: person.id === viewer.id ? auto : core.autoPresenceForOthers(auto)
             });
@@ -443,7 +443,7 @@ export async function presenceChoiceOf(userId: string): Promise<PresenceChoiceVi
  * Say what to appear as, and until when.
  *
  * A window with no end is "until I change it", which is what a status was before
- * there was one at all - so the old behaviour is still one of the options rather
+ * there was one at all - so the old behavior is still one of the options rather
  * than something that was taken away. Going back to `auto` clears the window with
  * it: a lapse time on "work it out from whether I am here" would be a rule about
  * nothing.
@@ -479,7 +479,7 @@ function statusOf(chosen: string, lastSeen: Date | undefined, now: number): Pres
     // reasoning that they are plainly here and reading this. What that actually
     // did was answer the only question they were asking - "am I hidden?" - with
     // the amber dot that means away, which is a state they did not pick and
-    // which the picker right above it draws in grey. Somebody who sets
+    // which the picker right above it draws in gray. Somebody who sets
     // themselves invisible and then sees the away dot has been told they are
     // not invisible.
     if (chosen === "invisible") return "offline";

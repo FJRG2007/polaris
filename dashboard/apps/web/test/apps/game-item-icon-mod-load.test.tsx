@@ -2,7 +2,7 @@
 
 /**
  * A modded item drawn outside the palette - a player's inventory - asks for its
- * server's catalogue itself, once for the whole bag, so its picture fills in
+ * server's catalog itself, once for the whole bag, so its picture fills in
  * without anyone opening the item picker first.
  */
 
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe("a modded item's icon", () => {
-    it("asks its server's catalogue once, however many slots draw it", async () => {
+    it("asks its server's catalog once, however many slots draw it", async () => {
         const fetch = stubFetch();
         render(
             <ItemServer.Provider value={SERVER}>
@@ -44,7 +44,7 @@ describe("a modded item's icon", () => {
         await waitFor(() => expect(catalogueCalls(fetch)).toBe(1));
     });
 
-    it("leaves the catalogue alone for vanilla items and outside a server", async () => {
+    it("leaves the catalog alone for vanilla items and outside a server", async () => {
         const fetch = stubFetch();
         render(
             <>

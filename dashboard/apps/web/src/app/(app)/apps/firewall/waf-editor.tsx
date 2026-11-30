@@ -578,7 +578,7 @@ export function WafEditor({
      * The rules are named in the operator's second language as often as their first,
      * so "scaner"/"wordpres"/"tor exit" all have to find the row somebody meant - a
      * typo in the name is forgiven when nothing matches as typed. Run each render
-     * rather than memoised - it is a few dozen short strings, and a stale result
+     * rather than memoized - it is a few dozen short strings, and a stale result
      * would silently stop finding a rule that was just renamed.
      */
     const needle = search.trim();

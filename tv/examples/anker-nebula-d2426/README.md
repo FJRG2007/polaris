@@ -121,7 +121,7 @@ remote: if it does not land on the new launcher, undo as above.
 ## ADB
 
 ADB was left on at the end of the setup, by choice. Port 5555 is plaintext, so close it when you no longer need it:
-Settings > Device Preferences > Developer options > revoke USB debugging authorisations, switch off Wireless
+Settings > Device Preferences > Developer options > revoke USB debugging authorizations, switch off Wireless
 debugging and USB debugging, restart, then check from the repo:
 
 ```bash

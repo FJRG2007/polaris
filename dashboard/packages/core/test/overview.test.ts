@@ -4,7 +4,7 @@
  * Three rules are worth protecting here, because each of them is a way somebody
  * loses their screen without touching it: a card whose permission the account no
  * longer holds must never be drawn from a saved layout, a card added to Polaris
- * after somebody arranged theirs must arrive where the catalogue puts it rather
+ * after somebody arranged theirs must arrive where the catalog puts it rather
  * than at the bottom, and an unreadable blob must cost the arrangement rather
  * than the page.
  */
@@ -30,7 +30,7 @@ const {
 
 const ALL = [...OVERVIEW_WIDGET_IDS];
 
-describe("the catalogue the layout is written in", () => {
+describe("the catalog the layout is written in", () => {
     it("ships a default position for every card, exactly once", () => {
         const ids = DEFAULT_OVERVIEW_LAYOUT.map((widget) => widget.id);
         expect(new Set(ids).size).toBe(ids.length);
@@ -130,7 +130,7 @@ describe("resolveOverviewLayout", () => {
         expect(resolved.map((widget) => widget.id)).toEqual(["shortcuts"]);
     });
 
-    it("puts a card nobody has arranged where the catalogue has it, not at the end", () => {
+    it("puts a card nobody has arranged where the catalog has it, not at the end", () => {
         // Somebody who only ever hid Services, with Usage (which ships before it)
         // and Tasks (after) never touched. Read from the shipped order rather than
         // hard-coded, so this keeps testing the rule when the order changes.
@@ -248,7 +248,7 @@ describe("cards with nothing to show", () => {
         expect(ids(ranked).at(-1)).toBe("games");
     });
 
-    it("read an old layout that breaks the catalogue order as arranged by hand", () => {
+    it("read an old layout that breaks the catalog order as arranged by hand", () => {
         const widget = (id: (typeof ALL)[number]) => ({ id, size: "md" as const, hidden: false });
         expect(
             overviewArranged({
@@ -301,7 +301,7 @@ describe("the one order both kinds of card share", () => {
         const order = ["usage", "app:card0001", "usage", "app:gone0000", "app:card0001"] as const;
         const drawn = orderOverviewCards(builtIns, apps, order);
         expect([...drawn].sort()).toEqual([...builtIns, ...apps].sort());
-        // A new Overview card follows its neighbour; a new app card goes last.
+        // A new Overview card follows its neighbor; a new app card goes last.
         expect(drawn).toEqual(["shortcuts", "usage", "services", "app:card0001", "app:card0002"]);
         expect(orderOverviewCards(builtIns, apps, ["app:card0001", "services"])).toEqual([
             "shortcuts",

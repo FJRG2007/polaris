@@ -10,7 +10,7 @@
  *
  * The awkward case is that a connected client presents several identifiers at
  * once. Somebody added by their Discord id has to be the same row as the player
- * whose licence the server is reporting, or the operator adds them a second time.
+ * whose license the server is reporting, or the operator adds them a second time.
  */
 
 import { describe, expect, it } from "vitest";
@@ -47,7 +47,7 @@ describe("the roster", () => {
     it("folds a player onto their own list row by any identifier they presented", () => {
         const rows = foldFivemPlayers([ALICE], {
             ...EMPTY,
-            // Added by the Discord id, reported by the licence. One person.
+            // Added by the Discord id, reported by the license. One person.
             allowList: [{ identifier: DISCORD, label: "Alice on the list", addedAt: NOW, appliedAt: NOW }],
             admins: [{ identifier: LICENSE, label: "Alice", addedAt: NOW }]
         });

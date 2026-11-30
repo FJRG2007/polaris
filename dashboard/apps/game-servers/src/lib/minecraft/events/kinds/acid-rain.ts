@@ -25,7 +25,7 @@
  *   from two over their feet up past the roof is looked at; any block but air
  *   and the roof's barrier is cover. Under none, their acid goes up by the
  *   dose, and they hear it hiss. Nobody is ever hurt: Resistance V as on
- *   every stage, and the Poison shown is only the colour of the hearts.
+ *   every stage, and the Poison shown is only the color of the hearts.
  * - **What the rain eats**: a few invisible stands are scattered over the
  *   arena on every quick look (`spreadplayers ... under`, from 1.17), each onto
  *   the highest block under the roof where it lands - the top of a shelter, or
@@ -456,7 +456,7 @@ export function rainOf(spell: Pick<Spell, "sky">): number {
     return { calm: 0, drizzle: 1, surge: 2, downpour: 3 }[spell.sky];
 }
 
-/** What each sky sounds like as it starts, and the colour of its boss bar. */
+/** What each sky sounds like as it starts, and the color of its boss bar. */
 export const SKY_SOUNDS: Readonly<Record<Sky, string>> = {
     drizzle: "minecraft:weather.rain",
     surge: "minecraft:entity.lightning_bolt.thunder",

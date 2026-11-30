@@ -78,7 +78,7 @@ describe("runner chat turns", () => {
         expect(answer).toEqual({ behavior: "allow", updatedInput: { q: 1 } });
     });
 
-    it("cancels: a waiting approval is declined and the turn finishes cancelled", async () => {
+    it("cancels: a waiting approval is declined and the turn finishes canceled", async () => {
         const sdk = fakeSdk(async function* (options) {
             const canUseTool = options.canUseTool as (name: string, input: Record<string, unknown>) => Promise<{ behavior: string; }>;
             const result = await canUseTool("x", {});

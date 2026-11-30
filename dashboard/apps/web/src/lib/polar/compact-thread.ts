@@ -1,6 +1,6 @@
 /**
  * Writes a compaction marker into a Polar thread (`compaction.ts`): reads the
- * stored path up to a message, has the thread's model summarise it, and saves
+ * stored path up to a message, has the thread's model summarize it, and saves
  * the summary as a message under that one. Owner-scoped: another person's
  * thread, or a message not in it, is a thread that does not exist.
  */

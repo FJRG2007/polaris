@@ -6,12 +6,12 @@
  * Two pickers rather than one, because they are two questions and people arrive
  * with only one of them: "I want my name in that handwriting" is asked far more
  * often than "I want my name to be a gradient", and burying the faces inside the
- * colour controls meant the first question could only be answered by first
+ * color controls meant the first question could only be answered by first
  * answering the second. So the effect and the letterforms are separate sections
  * of the card, and either can be left alone.
  *
  * They still write one value. A name style is a single column - `effect:font:
- * colours` - read and written whole, so a new effect or a new face is an entry
+ * colors` - read and written whole, so a new effect or a new face is an entry
  * in a list rather than a migration on a table every account has a row in. Both
  * pickers therefore compose the WHOLE look every time, and neither can leave the
  * value half-changed.
@@ -51,8 +51,8 @@ function read(value: string | null) {
  *
  * No paint and the default face is not a style, it is the absence of one, and it
  * has to be stored as the absence of one: a row saying `plain:sans:#5b8def`
- * would be a name that reads as customised everywhere the two are compared, and
- * a colour kept against a name nobody chose to colour.
+ * would be a name that reads as customized everywhere the two are compared, and
+ * a color kept against a name nobody chose to color.
  */
 function compose(effect: core.NameEffect, font: core.NameFont, colors: string[]): string | null {
     if (effect === "plain" && font === "sans") return null;
@@ -80,7 +80,7 @@ export function NameEffectPicker({
                         chosen={effect === entry}
                         onClick={() => put(entry)}
                         label={t(`appearance.nameEffects.${entry}` as const)}
-                        // Painted as the thing it selects, in the colours
+                        // Painted as the thing it selects, in the colors
                         // already chosen and the face already chosen, so the
                         // choice is made by looking rather than by guessing.
                         labelClass={nameStyleClass({ moving: entry === "prism" })}
@@ -94,7 +94,7 @@ export function NameEffectPicker({
                 ))}
             </div>
 
-            {/* Only where there is paint to choose the colour of. Two pickers
+            {/* Only where there is paint to choose the color of. Two pickers
                 under "None" are two controls that change nothing, which is worse
                 than two that are not there. */}
             {core.effectTakesColor(effect) ? (
@@ -135,9 +135,9 @@ export function NameFontPicker({
                     chosen={font === entry}
                     onClick={() => onChange(compose(effect, entry, [first, second]))}
                     label={t(`appearance.nameFonts.${entry}` as const)}
-                    // Set in the face it selects and in no colour of its own:
+                    // Set in the face it selects and in no color of its own:
                     // this row answers "what does my name look like", and a row
-                    // of eleven words in eleven colours answers a question
+                    // of eleven words in eleven colors answers a question
                     // nobody asked here.
                     style={nameLookCss({
                         effect: "plain",

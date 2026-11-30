@@ -163,8 +163,8 @@ export function useMailList(
     refreshing: boolean;
     failed: string | null;
 } {
-    // Read straight rather than memoised on the object: `page` is built fresh by
-    // the render above this one, so memoising on it would produce a new key every
+    // Read straight rather than memoized on the object: `page` is built fresh by
+    // the render above this one, so memoizing on it would produce a new key every
     // render and a fetch behind every one of them. The string is the identity.
     const params = mailPageParams(page).toString();
     const keptId = `${shelf}.${params}`;

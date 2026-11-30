@@ -128,7 +128,7 @@ export type SessionBindingInput = z.infer<typeof sessionBindingSchema>;
  *
  * Offered as a list rather than a free number so the screen can name each one,
  * and so a value nobody chose cannot be stored through the endpoint. An
- * unrecognised one is refused rather than rounded: every direction it could be
+ * unrecognized one is refused rather than rounded: every direction it could be
  * rounded in is a different promise about the account.
  */
 export const NEW_DEVICE_GRACE_CHOICES = [0, 1, 3, 7, 14, 30] as const;

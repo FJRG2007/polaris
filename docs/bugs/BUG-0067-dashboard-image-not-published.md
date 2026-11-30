@@ -17,7 +17,7 @@ fix_commit:
 ## What was seen
 
 The "Publish dashboard image" workflow had no successful run after 826f960f92
-(2026-11-26 21:51 UTC). Every push to main either failed or was cancelled by
+(2026-11-26 21:51 UTC). Every push to main either failed or was canceled by
 the next one, so the Update button in Settings had nothing new to install.
 
 ## Cause

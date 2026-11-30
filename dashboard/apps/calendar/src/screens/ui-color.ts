@@ -1,4 +1,4 @@
-/** Colour arithmetic the screens share. Pure. */
+/** Color arithmetic the screens share. Pure. */
 
 type Rgb = readonly [number, number, number];
 
@@ -33,7 +33,7 @@ function luminance(rgb: Rgb): number {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** The WCAG contrast ratio of two colours, 1 to 21; 1 when either is unreadable. */
+/** The WCAG contrast ratio of two colors, 1 to 21; 1 when either is unreadable. */
 export function contrast(a: string, b: string): number {
     const first = rgbOf(a);
     const second = rgbOf(b);
@@ -49,7 +49,7 @@ export function contrast(a: string, b: string): number {
  * The ink for text on one or more fills (a striped fill is two): white or the
  * design's near-black, whichever reads better on the worst of them, and pure
  * black when neither reaches 4.5:1 - which against white always does, since
- * every colour clears 4.5:1 with either white or black.
+ * every color clears 4.5:1 with either white or black.
  */
 export function inkFor(...fills: string[]): string {
     const worst = (ink: string) => Math.min(...fills.map((fill) => contrast(ink, fill)));
@@ -59,7 +59,7 @@ export function inkFor(...fills: string[]): string {
     return worst(BLACK) >= light ? BLACK : LIGHT_INK;
 }
 
-/** `weight` of `color` over `base`, as a hex colour; `color` when either is unreadable. */
+/** `weight` of `color` over `base`, as a hex color; `color` when either is unreadable. */
 export function mix(color: string, base: string, weight: number): string {
     const top = rgbOf(color);
     const bottom = rgbOf(base);
@@ -71,7 +71,7 @@ export function mix(color: string, base: string, weight: number): string {
     );
 }
 
-/** A design token's channels ("225 11% 9%") as a hex colour, or null. */
+/** A design token's channels ("225 11% 9%") as a hex color, or null. */
 export function hexOfHslChannels(channels: string): string | null {
     const match = /^\s*(-?[\d.]+)(?:deg)?\s+([\d.]+)%\s+([\d.]+)%\s*$/.exec(channels);
     if (!match) return null;

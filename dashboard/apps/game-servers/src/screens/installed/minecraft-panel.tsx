@@ -104,8 +104,8 @@ type GameReachAdvice = AppHostTypes["GameReachAdvice"];
  *  raw fields on Settings. */
 const MODS_GROUP = "Mods";
 
-/** The description has an editor of its own - a preview, a colour toolbar and the
- *  centring - so it is not also offered as a raw text field two cards below, where
+/** The description has an editor of its own - a preview, a color toolbar and the
+ *  centering - so it is not also offered as a raw text field two cards below, where
  *  the two would quietly disagree about what the server is running on. */
 const MOTD_KEY = "MOTD";
 
@@ -768,7 +768,7 @@ export function MinecraftPanel({
                             polarisModsInstalled={edition === "java" && symbioteInstalled}
                             onSaved={reloadSettings}
                         />
-                        {/* A second catalogue rather than a second source in the one
+                        {/* A second catalog rather than a second source in the one
                             above: SpigotMC publishes a page and a claim about which
                             releases were tested, where Modrinth publishes builds, and
                             only one of the two can be checked before installing. Not

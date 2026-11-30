@@ -397,7 +397,7 @@ export const privacySettingsSchema = z.object({
      * Whether somebody may open the photo and look at it full size.
      *
      * Separate from the photo itself because they are two different questions.
-     * Being recognisable in a list of names is what a photo is for, and most
+     * Being recognizable in a list of names is what a photo is for, and most
      * people who are happy with that are still not offering their face as
      * something to be studied - which is the whole appeal of tapping a picture
      * in a messenger and what makes it worth being able to say no to.
@@ -553,7 +553,7 @@ export const privacySettingsSchema = z.object({
      * What it is honestly worth is said in the note beside it. Anybody who can
      * read a message can retype it, and this does not pretend otherwise - it
      * takes away the one-press way, which is the difference between something
-     * travelling because somebody meant it to and something travelling because
+     * traveling because somebody meant it to and something traveling because
      * it was easy.
      */
     forwarding: open

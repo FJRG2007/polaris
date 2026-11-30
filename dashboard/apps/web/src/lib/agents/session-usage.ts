@@ -8,7 +8,7 @@
  * kept on the session so a response split across two reads is not counted
  * twice.
  *
- * The cost is an estimate: the catalogue's input and output prices per million
+ * The cost is an estimate: the catalog's input and output prices per million
  * tokens, with cache writes at 1.25x and cache reads at 0.1x the input price,
  * which is how Anthropic prices prompt caching.
  */
@@ -145,7 +145,7 @@ export function turnCost(turn: TurnUsage, price: ModelPrice): number {
     return (input * price.input + turn.output * price.output) / 1_000_000;
 }
 
-/** The catalogue slugs a transcript's model name may be filed under. Pure. */
+/** The catalog slugs a transcript's model name may be filed under. Pure. */
 export function priceSlugs(model: string): string[] {
     if (!model) return [];
     const undated = model.replace(/-\d{8}$/, "");

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The way in for an invite that travelled as a code rather than a link. The code
+ * The way in for an invite that traveled as a code rather than a link. The code
  * is checked before anything else is asked for, so somebody who mistyped it
  * finds out immediately instead of after filling in a whole profile.
  */

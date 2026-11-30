@@ -78,7 +78,7 @@ function textOf(failure: MailFailureShape): string {
 /**
  * Whether a failure is the server refusing this mailbox's credential.
  *
- * Anything unrecognised is not, which is the safer of the two mistakes for the
+ * Anything unrecognized is not, which is the safer of the two mistakes for the
  * person reading the screen - but the markers are read first, because the
  * sentence alone missed every IMAP refusal: imapflow reports one as "Command
  * failed", and that was being filed as an unreachable server and retried on

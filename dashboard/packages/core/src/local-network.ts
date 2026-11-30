@@ -1,7 +1,7 @@
 /**
  * Telling "the same network as Polaris" from "somewhere on the internet".
  *
- * It matters because of what a wrong answer costs. A server standing two metres
+ * It matters because of what a wrong answer costs. A server standing two meters
  * away, on the same switch, can be reached through its public name - out to the
  * router, back in through the port forward, and every byte of a file transfer
  * makes that trip twice. It works, so nothing looks wrong; it is simply slower
@@ -40,7 +40,7 @@ function bareHost(stored: string): string {
 }
 
 /**
- * What a stored address says, against the host's neighbour table. A field may
+ * What a stored address says, against the host's neighbor table. A field may
  * hold a MAC instead of an address, which is then looked up the other way round.
  * Only a local address has a hardware address worth showing: the table's entry
  * for anything else is the router's. Null when nothing is stored.

@@ -365,7 +365,7 @@ function decodeUncached(header: string): GuardRule {
                 emailObfuscation: obj.e === true,
                 challenge: obj.c === true,
                 // Re-validated like the rules: each origin is written into a response
-                // header, so one that does not normalise is dropped, never echoed.
+                // header, so one that does not normalize is dropped, never echoed.
                 frameAncestors: Array.isArray(obj.f) ? cleanFrameAncestors(obj.f) : undefined,
                 ...(Array.isArray(obj.f) && Array.isArray(obj.fr)
                     ? { frameRules: parseFrameRules(obj.fr) }
@@ -779,7 +779,7 @@ export function verifyEdgeToken(
                 (audience === undefined || obj.aud === audience)
             ) {
                 // Both left undefined when the payload carries neither, which is how a
-                // token minted before membership existed stays recognisable as one.
+                // token minted before membership existed stays recognizable as one.
                 const prn = Array.isArray(obj.prn)
                     ? obj.prn.filter((v): v is string => typeof v === "string")
                     : undefined;

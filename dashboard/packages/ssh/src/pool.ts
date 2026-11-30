@@ -6,7 +6,7 @@
  * and lending it out is the difference between browsing a machine and waiting on it.
  *
  * `LeasePool` is generic because the reuse is not specific to SSH: it is whatever a
- * caller can open, close and hand back. `SshPool` is the ssh2 flavour of it.
+ * caller can open, close and hand back. `SshPool` is the ssh2 flavor of it.
  *
  * Three properties make reuse safe rather than merely fast:
  *

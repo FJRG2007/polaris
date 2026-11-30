@@ -173,7 +173,7 @@ describe("a dialog pinned to the top of the window", () => {
         expect(screen.getByRole("dialog").className.split(" ")).toContain("max-sm:top-[var(--window-controls-height)]");
     });
 
-    it("stays centred where it is not pinned", () => {
+    it("stays centered where it is not pinned", () => {
         render(
             <Dialog open>
                 <DialogContent>

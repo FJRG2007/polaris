@@ -9,7 +9,7 @@
  * would otherwise send codes to a stranger for as long as nobody noticed. The
  * confirmation arrives the same way the codes themselves will, so a number that
  * confirms is a number that can be reached, not just one that looks right. The
- * code box only ever appears under the number it was sent to, labelled with
+ * code box only ever appears under the number it was sent to, labeled with
  * that number, so it never reads as a second phone field.
  */
 
@@ -462,7 +462,7 @@ function needsCode(entry: UserPhoneView): boolean {
     return !entry.verified || entry.reconfirm === true;
 }
 
-/** The code box for one number, labelled with the number the code went to. */
+/** The code box for one number, labeled with the number the code went to. */
 function ConfirmPhoneForm({
     entry,
     number,

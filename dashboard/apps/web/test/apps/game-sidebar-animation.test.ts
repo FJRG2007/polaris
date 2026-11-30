@@ -109,7 +109,7 @@ describe("taking turns", () => {
 });
 
 describe("effects", () => {
-    it("keep the words, at every step, for the ones that only colour them", () => {
+    it("keep the words, at every step, for the ones that only color them", () => {
         for (const kind of ["rainbow", "wave", "shine", "blink"] as const) {
             for (const step of [0, 1, 7, 30]) {
                 expect(plain(applyEffect("&6&lTop players", effect(kind), step))).toBe(
@@ -131,7 +131,7 @@ describe("effects", () => {
         );
     });
 
-    it("sweep a shine across, leaving the rest in its own colour", () => {
+    it("sweep a shine across, leaving the rest in its own color", () => {
         const out = applyEffect("&6abcdefgh", effect("shine", { colors: ["#ffffff"] }), 4);
         expect(out).toContain("&f");
         expect(out).toContain("&6");

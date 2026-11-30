@@ -153,7 +153,7 @@ describe("Spotify", () => {
         );
     });
 
-    it("plays every kind, localised or shared", () => {
+    it("plays every kind, localized or shared", () => {
         for (const kind of ["album", "playlist", "episode", "show", "artist"]) {
             expect(
                 embedFor(`https://open.spotify.com/${kind}/4cOdK2wGLETKBW3PvgPWqT?si=abc`)?.url
@@ -454,7 +454,7 @@ describe("Kick", () => {
 });
 
 describe("share-button short links", () => {
-    it("recognises the shape each site hands out", () => {
+    it("recognizes the shape each site hands out", () => {
         for (const address of [
             "https://vm.tiktok.com/ZMJxrLUGr/",
             "https://vt.tiktok.com/ZSmhQWGRu/",

@@ -17,7 +17,7 @@
  * The store is module-level rather than a context because one tag has to be
  * resolvable in several places at once - the picker that made it, the row behind
  * it, the subtask list under it, and the write each of them sends - and those hold
- * their own state. Entries last the session; they cost a name and a colour each.
+ * their own state. Entries last the session; they cost a name and a color each.
  */
 
 import * as actions from "./actions";

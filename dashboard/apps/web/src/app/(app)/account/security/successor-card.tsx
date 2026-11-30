@@ -9,7 +9,7 @@
  * is the thing that otherwise cannot happen at all once the only person allowed
  * to do it is gone.
  *
- * The acknowledgement sits above the button rather than behind a checkbox,
+ * The acknowledgment sits above the button rather than behind a checkbox,
  * because the click is the consent and a checkbox next to it is one more thing
  * to tick without reading. It is deliberately unhedged about what this is and is
  * not: somebody arranging their estate is entitled to know that this is not a

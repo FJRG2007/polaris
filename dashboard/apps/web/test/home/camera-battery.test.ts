@@ -141,7 +141,7 @@ describe("what is stored when the rung was never named", () => {
     // The rung the schema fills in when a payload leaves it out is the camera's
     // own alerts, so a body with no `detector` key has nothing for the
     // normalizer to correct and arrives at the database on the one setting this
-    // camera can never honour.
+    // camera can never honor.
     it("does not let the field's own default put back the rung that cannot fire", () => {
         expect(parseCameraInput(payload("tapo-battery")).detector).toBe("none");
     });

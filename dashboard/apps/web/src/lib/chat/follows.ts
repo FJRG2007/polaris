@@ -6,7 +6,7 @@
  * and from then on whatever an administrator of the source publishes is copied
  * there, signed with where it came from.
  *
- * A copy is a message with no author, labelled "Space · #channel", carrying the
+ * A copy is a message with no author, labeled "Space · #channel", carrying the
  * id of the message it was copied from. `ChatMessage(channelId,
  * publishedFromId)` is unique, so publishing the same message twice - or two
  * administrators pressing Publish at once - delivers it once per follower, and

@@ -1,10 +1,10 @@
 /**
- * A Shelly light channel's brightness and colour, from Shelly's own API docs.
+ * A Shelly light channel's brightness and color, from Shelly's own API docs.
  *
  * Gen2+ (RPC): the `Light` component reports `brightness` (percent) in its
  * status and takes it in `Light.Set`. Gen1 (HTTP): a dimmer, a bulb and an
  * RGBW2 in white mode report `brightness` on `light/N` or `white/N` and take
- * `?brightness=`; an RGBW2 in colour mode reports `gain` and `red`/`green`/
+ * `?brightness=`; an RGBW2 in color mode reports `gain` and `red`/`green`/
  * `blue` on `color/0` and takes them the same way.
  */
 

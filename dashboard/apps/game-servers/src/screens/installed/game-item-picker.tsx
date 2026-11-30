@@ -11,7 +11,7 @@
  * so the panel searches them instead.
  *
  * One component for both games because the difference between them is three
- * values, not a layout: where the catalogue is fetched from, what draws one
+ * values, not a layout: where the catalog is fetched from, what draws one
  * picture, and whether a written-out id is worth offering. Each game passes those
  * and keeps its own thin wrapper.
  */
@@ -25,18 +25,18 @@ import { useEffect, useMemo, useState, type ComponentType } from "react";
 import type { SearchableItem } from "@polaris/core/catalog-search";
 
 /** How many tiles are drawn before the operator is asked to type more. A whole
- *  catalogue is a thousand pictures or two; a grid of all of them is a scroll
+ *  catalog is a thousand pictures or two; a grid of all of them is a scroll
  *  nobody finds anything in, and a search of two more letters is faster. */
 const SHOWN = 120;
 
-/** How many more times an unfinished catalogue is asked for while the picker is
+/** How many more times an unfinished catalog is asked for while the picker is
  *  open, and how long apart. Each answer already spends up to the server's read
  *  budget, so this covers a few hundred jars read for the first time. */
 const MORE_ROUNDS = 12;
 const MORE_PAUSE_MS = 1500;
 
 export interface ItemPickerSource<T extends SearchableItem> {
-    /** The catalogue, fetched once and shared by every picker in the tab. The
+    /** The catalog, fetched once and shared by every picker in the tab. The
      *  caller owns the caching, because it also owns the failure. */
     readonly load: () => Promise<T[]>;
     /**
@@ -45,20 +45,20 @@ export interface ItemPickerSource<T extends SearchableItem> {
      * Minecraft's is what the server's own mods add, which means reading their
      * jars: seconds the first time, and nothing anybody should watch a spinner
      * for. So it is appended when it arrives and the grid is drawn from the first
-     * batch meanwhile. Absent for a game whose catalogue is one file.
+     * batch meanwhile. Absent for a game whose catalog is one file.
      */
     readonly more?: () => Promise<{ items: T[]; note: string | null; pending?: boolean }>;
     readonly search: (items: readonly T[], query: string, limit: number) => T[];
     /** One item's picture at whatever size the slot draws it. */
     readonly Icon: ComponentType<{ id: string; className?: string }>;
     /** What an item is called, for the ids that came from somewhere other than the
-     *  catalogue - a recent give of something since renamed, or a typed id. */
+     *  catalog - a recent give of something since renamed, or a typed id. */
     readonly labelOf: (id: string) => string;
     /** An id somebody typed, when the game has ids worth typing - a modded item
-     *  that no catalogue covers. Absent means the field only searches. */
+     *  that no catalog covers. Absent means the field only searches. */
     readonly typedId?: (query: string) => string | null;
     readonly placeholder: GameKey<"games">;
-    /** What to say when the catalogue did not load. */
+    /** What to say when the catalog did not load. */
     readonly whenMissing: GameKey<"games">;
 }
 
@@ -81,7 +81,7 @@ export function GameItemPicker<T extends SearchableItem>({
      *  Called with the id when a drag starts and null when it ends. */
     onDragItem?: (id: string | null) => void;
     /** What was handed out on this server lately, shown before anybody types.
-     *  The catalogue's own order answers nobody's question - what somebody
+     *  The catalog's own order answers nobody's question - what somebody
      *  reaches for is nearly always what was reached for last. */
     recent?: readonly string[];
 }) {
@@ -136,7 +136,7 @@ export function GameItemPicker<T extends SearchableItem>({
     }, [more]);
 
     const searching = query.trim().length > 0;
-    // The second batch behind the first, so a catalogue that arrived late does not
+    // The second batch behind the first, so a catalog that arrived late does not
     // reorder a grid somebody is already looking at.
     const all = useMemo(
         () => (items === null ? null : extra.length === 0 ? items : [...items, ...extra]),
@@ -146,7 +146,7 @@ export function GameItemPicker<T extends SearchableItem>({
         if (all === null) return [];
         const found = search(all, query, SHOWN + 1);
         // Recent goes in front of the list, not in place of it. What was given
-        // here lately is the better first row, but the rest of the catalogue is
+        // here lately is the better first row, but the rest of the catalog is
         // still what somebody browses when the thing they want was not given
         // recently - dropping it made the picker useless for anything new.
         if (searching || !recent || recent.length === 0) return found;
@@ -163,7 +163,7 @@ export function GameItemPicker<T extends SearchableItem>({
     // server, so it is offered rather than refused.
     const typed = typedId?.(query) ?? null;
     const offerTyped = typed !== null && shown.every((item) => item.id !== typed);
-    // The catalogue's own entry for what is chosen, which is the only place the
+    // The catalog's own entry for what is chosen, which is the only place the
     // real name of a modded item is: `labelOf` can only title-case the id.
     const chosen = value === null ? null : (all?.find((item) => item.id === value) ?? null);
 
@@ -261,7 +261,7 @@ function Tile({
 }: {
     id: string;
     label: string;
-    /** Which catalogue it came from, when it was not the game's own. */
+    /** Which catalog it came from, when it was not the game's own. */
     from?: string;
     Icon: ComponentType<{ id: string; className?: string }>;
     selected: boolean;

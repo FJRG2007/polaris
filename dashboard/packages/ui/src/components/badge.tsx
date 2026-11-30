@@ -9,7 +9,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 // to square-cornered controls, and a capsule among them reads as a sticker. The
 // status variants are drawn from the per-theme chip tokens (tokens.css), so the
 // tint and the ink inside it are right on a white card and a dark one alike.
-// A label never breaks inside itself and never gives up width to a neighbour: a
+// A label never breaks inside itself and never gives up width to a neighbor: a
 // badge squeezed into "Time / out" or a sliver beside a long title reads as a bug.
 // It is still never wider than the row it is in (`max-w-full`): a translation
 // longer than the row ends in an ellipsis, the whole of it in `title`, instead of

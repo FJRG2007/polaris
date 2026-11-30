@@ -8,10 +8,10 @@
  * re-resolves every start, and the tests read the same rules.
  *
  * The rules live in one table, `SOURCE_RULES`, keyed by the credential a
- * source signs in with (the catalogue's `credentials[].env`). Each lists the
+ * source signs in with (the catalog's `credentials[].env`). Each lists the
  * engines that can use it, the vendor's own tool first. The resolver keeps to
- * the engines the catalogue actually offers for that account, so a rule can
- * order engines but never add one the catalogue does not declare.
+ * the engines the catalog actually offers for that account, so a rule can
+ * order engines but never add one the catalog does not declare.
  */
 
 import { z } from "zod";
@@ -180,7 +180,7 @@ const POLAR_PROVIDER_OF: Readonly<Record<string, string>> = {
     GEMINI_API_KEY: "google-ai"
 };
 
-/** Candidates in the rule's order, then the rest in the catalogue's. */
+/** Candidates in the rule's order, then the rest in the catalog's. */
 function ordered(candidates: readonly string[], rule: SourceRule | null): string[] {
     const preferred = (rule?.engines ?? []).filter((engine) => candidates.includes(engine));
     return [...preferred, ...candidates.filter((engine) => !preferred.includes(engine))];

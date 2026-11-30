@@ -250,7 +250,7 @@ export function GroupSettingsDialog({
                             </p>
                         ) : (
                             // Plain: this is where somebody is chosen to own the
-                            // group, and a plate or a coloured name is not what
+                            // group, and a plate or a colored name is not what
                             // tells two members apart - the name they go by is.
                             <PlainNames>
                                 <ul className="flex flex-col gap-1">

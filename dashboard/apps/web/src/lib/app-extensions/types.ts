@@ -372,7 +372,7 @@ export interface AppExtension {
      * (`mcpSearch`), by provider id. The host has already checked the caller
      * holds the provider's permission; the handler enforces anything finer and
      * answers candidates, each checked against the hit shape (its `next` naming
-     * only the app's own tools). An app the catalogue delivers is searched only
+     * only the app's own tools). An app the catalog delivers is searched only
      * through these: its bundle's `mcpSearch` is not asked.
      */
     readonly mcpSearchHandlers?: () => Promise<Readonly<Record<string, AppMcpSearchHandler>>>;

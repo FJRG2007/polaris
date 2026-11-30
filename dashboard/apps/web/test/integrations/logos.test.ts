@@ -1,8 +1,8 @@
 /**
- * Every integration in the catalogue has a logo of its own.
+ * Every integration in the catalog has a logo of its own.
  *
  * The fallback is a generic block, and a generic block is indistinguishable from
- * a logo that failed to load: a card whose whole job is to be recognised at a
+ * a logo that failed to load: a card whose whole job is to be recognized at a
  * glance instead reads as one that is broken. Six of them were drawing it -
  * Criminal IP, Minecraft, Krisp, Tenor, Giphy and the gateway - and nothing said
  * so, because a missing entry in a map is not an error anywhere.
@@ -23,7 +23,7 @@ import { INTEGRATIONS } from "@/lib/integrations/registry";
 import { DEVICE_CONNECTIONS } from "@polaris-app/places/src/lib/device-connections";
 
 describe("integration logos", () => {
-    it("covers every entry in the catalogue", () => {
+    it("covers every entry in the catalog", () => {
         const missing = INTEGRATIONS.filter(
             (entry) => !hasIntegrationLogo(entry.slug, entry.category === "Models" ? entry.name : undefined)
         ).map(
@@ -42,7 +42,7 @@ describe("integration logos", () => {
         expect(missing).toEqual([]);
     });
 
-    it("does not claim one for something that is not in the catalogue", () => {
+    it("does not claim one for something that is not in the catalog", () => {
         // The map is keyed by slug and nothing checks the spelling, so a typo
         // would otherwise be a logo registered for an integration that does not
         // exist while the real one draws the block.
@@ -53,7 +53,7 @@ describe("integration logos", () => {
 /**
  * The providers and agents with no official mark that could be sourced (the
  * vendor's own file, Simple Icons, svgl or an Iconify logo set). Everything else
- * in the seeded table and the agent catalogue must draw its mark, so a mark that
+ * in the seeded table and the agent catalog must draw its mark, so a mark that
  * stops being wired - or one added without leaving this list - fails here.
  */
 const MONOGRAM_PROVIDERS = [
@@ -78,8 +78,8 @@ const MONOGRAM_PROVIDERS = [
     "cortecs",
     "edenai"
 ];
-// Every catalogued agent has a mark: Aider and Crush are drawn from the files
-// Agent Orchestrator ships for them, like the agents added from its catalogue.
+// Every cataloged agent has a mark: Aider and Crush are drawn from the files
+// Agent Orchestrator ships for them, like the agents added from its catalog.
 const MONOGRAM_AGENTS: string[] = [];
 
 /** A monogram is the one logo drawn as a tinted span of letters. */

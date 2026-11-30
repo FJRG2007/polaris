@@ -208,13 +208,13 @@ export function withLength(
     return { ...timer, durationMs: local.newTimer("countdown", minutes * 60_000).durationMs };
 }
 
-/** The catalogue entry Polaris timers run, when this account has it. */
+/** The catalog entry Polaris timers run, when this account has it. */
 export function timerEntry(catalogue: readonly DeckAction[]): DeckAction | undefined {
     return catalogue.find((entry) => entry.id === shared.CALENDAR_TIMER);
 }
 
 /** The timers Polaris offers to pick from: a new one, the focus cycle and the
- *  account's own, as the catalogue last listed them. */
+ *  account's own, as the catalog last listed them. */
 export function timerChoices(entry: DeckAction | undefined): { id: string; label: string }[] {
     const field = entry?.options.find((option) => option.name === TIMER_OPTION);
     const listed = (field?.choices ?? []).map((choice) => ({
@@ -289,7 +289,7 @@ export function timerTitle(ref: TimerRef, choiceLabel: string | undefined): stri
     return choiceLabel ?? "Calendar timer";
 }
 
-/** Companion colours, by where a timer is. */
+/** Companion colors, by where a timer is. */
 const STATUS_COLORS: Readonly<Record<TimerStatus, number>> = {
     running: COLORS.ok,
     paused: COLORS.warn,
@@ -298,7 +298,7 @@ const STATUS_COLORS: Readonly<Record<TimerStatus, number>> = {
     unavailable: COLORS.off
 };
 
-/** How a button set to a timer looks: coloured by where it is, with its name
+/** How a button set to a timer looks: colored by where it is, with its name
  *  and the time left when the feedback is set to show them. */
 export function timerStyle(
     view: TimerView,

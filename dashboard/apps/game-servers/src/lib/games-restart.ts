@@ -13,7 +13,7 @@
  * it whenever that is. Nothing here restarts anything by itself that was not
  * asked for.
  *
- * Pure: the screen offers exactly what the sweep will honour.
+ * Pure: the screen offers exactly what the sweep will honor.
  */
 
 /** When a waiting restart should happen. */
@@ -62,7 +62,7 @@ export function readPendingRestart(config: Record<string, unknown>): PendingRest
 }
 
 /**
- * A restart request, or null when it is not one anybody could honour.
+ * A restart request, or null when it is not one anybody could honor.
  *
  * A time in the past is refused rather than run immediately: somebody who typed
  * yesterday's date meant tomorrow, and a server that restarted the instant they

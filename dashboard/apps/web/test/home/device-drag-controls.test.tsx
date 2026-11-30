@@ -2,7 +2,7 @@
 
 /**
  * The controls a device is dragged with: the big slider, the thermostat dial and
- * the colour wheel, and the arithmetic under them.
+ * the color wheel, and the arithmetic under them.
  *
  * A value shown while dragging is always one the device accepts - on its step,
  * inside its range - and only the one let go on is sent. Key presses are
@@ -313,8 +313,8 @@ describe("the thermostat dial", () => {
     });
 });
 
-describe("the colour wheel", () => {
-    it("sends the colour it is let go on, not every one it passes", () => {
+describe("the color wheel", () => {
+    it("sends the color it is let go on, not every one it passes", () => {
         const onCommit = vi.fn();
         render(
             <ColorWheel
@@ -337,7 +337,7 @@ describe("the colour wheel", () => {
     });
 });
 
-describe("the colour temperature track", () => {
+describe("the color temperature track", () => {
     it("runs from warm at the minimum to cold at the maximum", () => {
         const [warmRed, , warmBlue] = kelvinToRgb(2000);
         const [coldRed, , coldBlue] = kelvinToRgb(6500);

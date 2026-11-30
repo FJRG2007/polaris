@@ -95,7 +95,7 @@ describe("stored holds with the app kind", () => {
         });
     });
 
-    it("an app hold never holds back a catalogue event", () => {
+    it("an app hold never holds back a catalog event", () => {
         const holds = applyAppMute(EMPTY, "chat", "off", NOW);
         expect(core.holdMuted(holds, "chat.callMissed", NOW)).toBe(false);
         expect(core.appHoldMuted(holds, "chat", NOW)).toBe(true);

@@ -976,7 +976,7 @@ export const chatMarkChannelsReadSchema = z.object({
 
 export type ChatMarkChannelsReadInput = z.infer<typeof chatMarkChannelsReadSchema>;
 
-/** The most conversations one delivery acknowledgement may name. */
+/** The most conversations one delivery acknowledgment may name. */
 export const MAX_CHAT_DELIVERED = 100;
 
 /**
@@ -1426,7 +1426,7 @@ export const chatCategoryReorderSchema = z.object({
 
 export type ChatCategoryReorderInput = z.infer<typeof chatCategoryReorderSchema>;
 
-/** The gap left between neighbours, so a later insert has somewhere to go
+/** The gap left between neighbors, so a later insert has somewhere to go
  *  without every row being rewritten. */
 export const CHAT_ORDER_STEP = 1024;
 
@@ -1723,7 +1723,7 @@ export type ChatLocationMode = (typeof chatLocationModes)[number];
 export const geoPointSchema = z.object({
     latitude: z.number().finite().min(-90).max(90),
     longitude: z.number().finite().min(-180).max(180),
-    /** Metres. Dropped rather than refused when the device made no sense of it. */
+    /** Meters. Dropped rather than refused when the device made no sense of it. */
     accuracy: z
         .number()
         .finite()

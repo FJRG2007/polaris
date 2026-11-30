@@ -246,7 +246,7 @@ describe("rolling back", () => {
 });
 
 describe("reading a stored row", () => {
-    it("reads what it does not recognise as safe defaults", () => {
+    it("reads what it does not recognize as safe defaults", () => {
         expect(cutover.readList('["198.51.100.1"]')).toEqual(["198.51.100.1"]);
         expect(cutover.readList("not json")).toEqual([]);
         expect(cutover.readList('{"a":1}')).toEqual([]);

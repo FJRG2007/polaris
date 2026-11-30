@@ -183,7 +183,7 @@ export function createFakeGoogle(options: { pageSize?: number; calendarId?: stri
             const id = path.slice(listPath.length + 1);
             let current = events.get(id)?.event;
             if (!current && method === "PATCH") {
-                // An instance id of a recurring master: materialise the exception.
+                // An instance id of a recurring master: materialize the exception.
                 const cut = id.lastIndexOf("_");
                 const master = cut > 0 ? events.get(id.slice(0, cut))?.event : undefined;
                 const original = cut > 0 ? originalFromStamp(id.slice(cut + 1)) : undefined;
@@ -233,7 +233,7 @@ export function createFakeGoogle(options: { pageSize?: number; calendarId?: stri
         get(id: string): FakeGoogleEvent | undefined {
             return events.get(id)?.event;
         },
-        /** Deletes as Google does: the event stays, cancelled, for sync clients. */
+        /** Deletes as Google does: the event stays, canceled, for sync clients. */
         cancel(id: string) {
             const current = events.get(id)?.event;
             if (current) store({ ...current, status: "cancelled", etag: nextEtag() });

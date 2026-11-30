@@ -144,7 +144,7 @@ export function slotReplaced(reply: string): boolean {
  * Put a stack in a slot, or empty it. Answers what the game said to it.
  *
  * The command is chosen once per server and remembered: the modern one is tried,
- * and a server that does not have it says so in a sentence this recognises rather
+ * and a server that does not have it says so in a sentence this recognizes rather
  * than in an exit code.
  */
 export async function writeSlot(
@@ -471,7 +471,7 @@ export async function giveItem(
     });
 }
 
-/** Empty everything a player carries, armour and offhand included. */
+/** Empty everything a player carries, armor and offhand included. */
 export async function clearInventory(
     ownerId: string,
     installedAppId: string,
@@ -590,7 +590,7 @@ export async function transferInventory(
 }
 
 /** What has recently been handed out on this server, most recent first - the
- *  palette opens on it rather than on the whole catalogue. Read from the audit
+ *  palette opens on it rather than on the whole catalog. Read from the audit
  *  log; see `recent-items`, which ARK's picker shares. */
 export async function recentlyGivenItems(installedAppId: string, limit = 12): Promise<string[]> {
     return recentlyGiven("minecraft.give", installedAppId, normalizeItemId, limit);

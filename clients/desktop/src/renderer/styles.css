@@ -1065,7 +1065,7 @@ button.with-icon {
     gap: 4px;
 }
 
-/* A radio drawn in the app's colours instead of the system's. */
+/* A radio drawn in the app's colors instead of the system's. */
 .choice {
     appearance: none;
     flex: none;

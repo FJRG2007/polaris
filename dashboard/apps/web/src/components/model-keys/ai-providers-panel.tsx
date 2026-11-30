@@ -6,7 +6,7 @@
  * One component for both owners. An account sees its own under Polar's
  * settings (and in the Agents section of Connected accounts); an administrator
  * sees the deployment's defaults on Management, which every account falls back
- * to. The table, the catalogue and the dialogs are the same; what differs is
+ * to. The table, the catalog and the dialogs are the same; what differs is
  * whose actions they call, handed in by each page, and the parts only an
  * account has - the sign-ins kept on its own sessions' machine, and the line
  * saying which of the deployment's keys its runs fall back to.

@@ -2,7 +2,7 @@
  * What this person can do, and why: groups, policies, capabilities and the
  * things they were given access to.
  *
- * The only section that needs the group and policy catalogues, so they are read
+ * The only section that needs the group and policy catalogs, so they are read
  * here and nowhere else. The resolution itself loads after the paint.
  */
 

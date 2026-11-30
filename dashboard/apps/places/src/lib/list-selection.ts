@@ -11,7 +11,7 @@
  * to touch, so a shift-click after a shift-click grows and shrinks the same range
  * instead of leaving a trail behind it.
  *
- * Pure and free of React and the DOM: the maths is the part worth testing, and
+ * Pure and free of React and the DOM: the math is the part worth testing, and
  * every screen keeps its own state.
  */
 

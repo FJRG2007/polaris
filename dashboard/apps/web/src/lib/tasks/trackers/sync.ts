@@ -125,7 +125,7 @@ type IssueChange = "added" | "updated" | "unchanged";
  * Mirror one issue, creating the task or moving the one that already mirrors it.
  *
  * Everything a provider hands over is clamped to what a task can hold before it
- * is parsed: the schema is Polaris's rule about its own rows, not a judgement
+ * is parsed: the schema is Polaris's rule about its own rows, not a judgment
  * anybody can act on about somebody else's issue.
  */
 async function applyIssue(

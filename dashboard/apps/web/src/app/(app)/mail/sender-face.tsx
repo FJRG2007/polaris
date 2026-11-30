@@ -4,9 +4,9 @@
  * The face beside a conversation.
  *
  * A column of names is harder to scan than a column of faces, and almost every
- * message in a mailbox comes from an organisation with a mark. Where Polaris can
- * get one it draws it; where it cannot it draws initials on a colour derived
- * from the address, which is stable, so the same sender is the same colour on
+ * message in a mailbox comes from an organization with a mark. Where Polaris can
+ * get one it draws it; where it cannot it draws initials on a color derived
+ * from the address, which is stable, so the same sender is the same color on
  * every screen and two senders in a list are tellable apart before their names
  * are read.
  *
@@ -37,7 +37,7 @@ import { useEffect, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { coversWhole, markColor, plateFor } from "@/lib/mailbox/mark-plate";
 
-/** How big the mark is sampled at. A logo's colour does not need more, and this
+/** How big the mark is sampled at. A logo's color does not need more, and this
  *  is a canvas per sender rather than per message. */
 const SAMPLE = 16;
 

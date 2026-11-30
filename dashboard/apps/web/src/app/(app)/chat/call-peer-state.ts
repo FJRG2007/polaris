@@ -10,7 +10,7 @@
  * Muting looked like the easy one, because the server does know it: a publication
  * is muted or it is not. What it does not do is tell a browser that was not there
  * when it changed. Somebody who walks into a call muted publishes first and mutes
- * a moment after, and that mute rides on the signalling of a publication that
+ * a moment after, and that mute rides on the signaling of a publication that
  * already existed - so the people in the room hear about it and everybody who
  * arrives later is handed a track whose muted flag was settled at publish, which
  * said nothing of the kind. Join a call muted, have somebody join after you, and

@@ -133,7 +133,7 @@ describe("detectWafAnomalies", () => {
         expect(found.at(-1)?.severity).toBe("low");
     });
 
-    it("honours the thresholds it is given", () => {
+    it("honors the thresholds it is given", () => {
         const entries = [...crowd("/pricing"), ...hits("198.51.100.9", "/pricing", 60)];
         expect(detectWafAnomalies(entries, FROM, TO, { overBaseline: 100 })).toEqual([]);
         expect(

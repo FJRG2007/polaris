@@ -38,6 +38,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { InvitesSection, WebhooksSection } from "./channel-settings-links";
 import { NewcomerHistorySetting } from "./newcomer-history-setting";
 import { RoomMentionSetting } from "./room-mention-setting";
+import { SpaceModerationSetting } from "./space-moderation-setting";
 import type { ChatChannelView, ChatMemberView } from "@/lib/chat/chat-service";
 import {
     ArrowLeft,
@@ -485,7 +486,7 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
     );
 }
 
-/** A labelled field with a hint under it. */
+/** A labeled field with a hint under it. */
 function Field({
     label,
     hint,
@@ -543,7 +544,7 @@ function Overview({
                     // Said whenever what is typed is not what is kept, because a
                     // name is rewritten on the way in: a name with nothing left
                     // after that is refused here rather than by a Save that
-                    // silently stays grey, and one that comes out as the name the
+                    // silently stays gray, and one that comes out as the name the
                     // channel already has is said to be that, not to be saved.
                     !stored ? (
                         <span className="text-danger">{t("channelSettings.nameNeedsLetters")}</span>
@@ -603,6 +604,7 @@ function Overview({
             <NewcomerHistorySetting channel={channel} />
 
             <RoomMentionSetting channel={channel} />
+            <SpaceModerationSetting channel={channel} />
 
             {core.isForumKind(channel.kind) && <ForumSettings channelId={channel.id} />}
 

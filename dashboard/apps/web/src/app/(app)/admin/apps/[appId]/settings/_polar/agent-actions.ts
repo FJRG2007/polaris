@@ -134,11 +134,11 @@ export async function deleteUsageLimitAction(input: unknown): Promise<{ error?: 
 }
 
 /**
- * Fetch the model catalogue now.
+ * Fetch the model catalog now.
  *
  * It refreshes itself daily, so this is for the two cases where waiting is the
  * wrong answer: a deployment that has just come online and has an empty
- * catalogue, and a model released today that somebody wants to pick.
+ * catalog, and a model released today that somebody wants to pick.
  */
 export async function refreshModelCatalogAction(): Promise<{
     models?: number;

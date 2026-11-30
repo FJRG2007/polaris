@@ -6,7 +6,7 @@
  * Both are recorded on the administrator's OWN session rather than by signing in
  * as anybody. That is the whole design: the account being looked at gets no
  * session, so nothing appears on its devices list, nothing is there to be
- * revoked, and the pretence dies with the administrator's own sign-out. It also
+ * revoked, and the pretense dies with the administrator's own sign-out. It also
  * means a single request never has two identities to reconcile - the session is
  * the administrator's, and what it resolves to is decided in one place.
  *

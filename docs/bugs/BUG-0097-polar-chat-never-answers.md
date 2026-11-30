@@ -27,7 +27,7 @@ account never purchased credits".
   restored native transcript.)
 - An OpenRouter key on an account that never bought credit was only known to
   be one after a paid model refused it with a 402, and the free models it
-  could fall to were the one or two the catalogue listed - one shared `:free`
+  could fall to were the one or two the catalog listed - one shared `:free`
   model saturated upstream ended the turn
   (`dashboard/apps/web/src/lib/polar/models.ts`, `resolveAutomatic`).
 

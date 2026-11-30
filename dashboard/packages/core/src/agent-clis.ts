@@ -22,7 +22,7 @@
  *     tool allowlist, its context management - keeps working, because it is the
  *     vendor's binary doing the work rather than a re-implementation of it.
  *   - A tool Polaris has never heard of still runs, because running one is
- *     spawning a command. The catalogue below is what Polaris can be helpful
+ *     spawning a command. The catalog below is what Polaris can be helpful
  *     ABOUT, not the set of things it will consent to start.
  *
  * The entries are deliberately thin. A binary name, where the tool keeps its
@@ -122,7 +122,7 @@ export interface AgentCredential {
  * written into its own configuration before it can ask.
  *
  * These are not settings Polaris has an opinion about. They are the wizard a
- * tool walks somebody through on a fresh machine - pick a colour scheme, pick a
+ * tool walks somebody through on a fresh machine - pick a color scheme, pick a
  * login method - and on a machine nobody can see, that wizard is a session that
  * has stopped. It stopped in front of a menu that reads single keystrokes, so
  * the prompt Polaris then pasted was eaten by it rather than answered, and the
@@ -302,7 +302,7 @@ export const FIRST_RUN_WORKDIR = "{workdir}";
  * by the key, so both files need all of it - and answering a file once is one
  * read-modify-write and one line on the terminal naming the file it wrote.
  *
- * Asserted, and the difference is not a detail. A colour scheme is filled in
+ * Asserted, and the difference is not a detail. A color scheme is filled in
  * only where the file is silent, because choosing one is somebody's to do.
  * Neither of these is: they ARE the wizard, so the only thing that can have
  * answered them already is an agent that met the screen before Polaris knew to.
@@ -381,7 +381,7 @@ export interface AgentCli {
      * What to add to the command so the tool actually starts working.
      *
      * The one per-vendor thing this file carries, and it is here because leaving
-     * it out did not keep the catalogue clean - it produced a session that came
+     * it out did not keep the catalog clean - it produced a session that came
      * up, sat on its own "do you trust the files in this folder?" menu, and
      * reported nothing forever. From outside, that is indistinguishable from an
      * agent thinking hard, which is the worst failure this app can have.
@@ -449,14 +449,14 @@ export interface AgentCli {
     /**
      * The arguments that start the tool as an Agent Client Protocol server on
      * standard input and output, as Agent Orchestrator's chat driver for it
-     * starts it. Recorded so the catalogue says which tools speak ACP; a session
+     * starts it. Recorded so the catalog says which tools speak ACP; a session
      * still runs the terminal interface. Absent where the tool has no ACP mode
      * or its arguments depend on a configuration file Polaris does not write.
      */
     readonly acp?: readonly string[];
 }
 
-/** An API key read from the environment, which is most of the catalogue's
+/** An API key read from the environment, which is most of the catalog's
  *  sign-ins. */
 function apiKey(env: string, label: string, url: string): AgentCredential {
     return { env, label, url, howto: null, subscription: false };
@@ -623,7 +623,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         autonomyEnv: {},
         // Read off an installed Claude Code, not inferred: the flag is the one
         // its own onboarding writes when somebody finishes the wizard, and it is
-        // the one the startup path tests before showing it. The colour scheme is
+        // the one the startup path tests before showing it. The color scheme is
         // the other half of that wizard and lives in the settings file rather
         // than beside the flag, which is exactly the kind of thing that has to be
         // looked up rather than assumed.
@@ -1088,7 +1088,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
     // (github.com/OrchestratorInc/agent-orchestrator, Apache-2.0): the binary
     // each one resolves, the installer its install plan runs, the variables its
     // sign-in probe reads, and the flags its full-access permission mode passes.
-    // `docs/agent-catalogue.md` records the source of every field and what was
+    // `docs/agent-catalog.md` records the source of every field and what was
     // left out because it could not be verified.
     {
         id: "grok",
@@ -1559,7 +1559,7 @@ export const CUSTOM_AGENT_CLI = "custom";
 
 /** An entry for a tool Polaris was never told about, built from what the operator
  *  typed. It is observed from its output, because nothing is known about its
- *  configuration - and it runs exactly like a catalogued one otherwise. */
+ *  configuration - and it runs exactly like a cataloged one otherwise. */
 export function customAgentCli(command: string): AgentCli {
     const binary = command.trim().split(/\s+/)[0] ?? "";
     return {
@@ -1586,7 +1586,7 @@ export function customAgentCli(command: string): AgentCli {
 /**
  * Which of a tool's credentials is actually in place, or null.
  *
- * The first one that answers, in the catalogue's own order, which is why the
+ * The first one that answers, in the catalog's own order, which is why the
  * order there is not alphabetical: a subscription is listed before the metered
  * key of the same vendor so a person holding both is reported as running on the
  * plan they already pay for.
@@ -1614,7 +1614,7 @@ export function agentReadiness(cli: AgentCli, present: (env: string) => boolean)
     return credentialInPlace(cli, present) ? "ready" : "missing";
 }
 
-/** The catalogued tool with this id, or null. `custom` is deliberately not one:
+/** The cataloged tool with this id, or null. `custom` is deliberately not one:
  *  it has no fixed definition, and asking for it by id is a caller that forgot. */
 export function agentCliById(id: string): AgentCli | null {
     return AGENT_CLIS.find((cli) => cli.id === id) ?? null;
@@ -1643,7 +1643,7 @@ export interface AgentCliPresence {
 }
 
 /**
- * Which of the catalogued tools a machine has, given something that can look one
+ * Which of the cataloged tools a machine has, given something that can look one
  * up on it.
  *
  * The probe is passed in rather than done here so this stays pure and testable:

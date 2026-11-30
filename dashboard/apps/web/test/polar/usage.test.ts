@@ -1,5 +1,5 @@
 /**
- * Polar's spend: a cost only where the catalogue has both prices, and the
+ * Polar's spend: a cost only where the catalog has both prices, and the
  * administrator's token ceilings stop the shared key for the people they name.
  * An answer's tool calls are counted per tool, and the month sums them.
  */
@@ -139,7 +139,7 @@ describe("polarMonthUsage", () => {
 });
 
 describe("answerUsage", () => {
-    it("prices tokens per million from the catalogue", () => {
+    it("prices tokens per million from the catalog", () => {
         expect(
             answerUsage(
                 { inputTokens: 1_000_000, outputTokens: 500_000 },

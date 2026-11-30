@@ -32,7 +32,7 @@ export const ANNOTATORS = "annotators";
 /** The most seats one share lets draw at once. */
 export const MAX_ANNOTATORS = 32;
 
-/** The pens, by index on the wire, so a message cannot carry a colour of its
+/** The pens, by index on the wire, so a message cannot carry a color of its
  *  own choosing into a style. */
 export const STROKE_COLORS = [
     "#ef4444",

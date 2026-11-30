@@ -6,7 +6,7 @@
  * Three things are on screen and each is part of the decision: what the app calls
  * itself, where it asked from, and which of this deployment's addresses it asked
  * on. None of them is proof - a label is only ever a label - but a request from an
- * address nobody recognises is exactly what somebody should be able to refuse.
+ * address nobody recognizes is exactly what somebody should be able to refuse.
  *
  * The approval happens here rather than on the server because the server cannot do
  * it: the key is sealed to the app's public half with the vault key, and this

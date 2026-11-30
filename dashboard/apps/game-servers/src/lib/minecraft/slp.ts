@@ -188,7 +188,7 @@ function askStatus<T>(
  * nothing: a closed forward, a router that will not loop its own address back
  * inward, or a server that is down.
  *
- * `serverAddress` is the name the handshake carries, the host dialled when it is
+ * `serverAddress` is the name the handshake carries, the host dialed when it is
  * left out. A hostname router reads that field and nothing else, so asking it for
  * one server by name is how a route is proven to answer.
  */

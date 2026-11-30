@@ -34,7 +34,7 @@ export interface MailFolderView {
     readonly role: core.MailFolderRole;
     readonly unread: number;
     readonly total: number;
-    /** A colour its owner gave it, or "". Polaris' own: IMAP has none. */
+    /** A color its owner gave it, or "". Polaris' own: IMAP has none. */
     readonly color: string;
     /** How deep it sits under its parent, for the indent. */
     readonly depth: number;

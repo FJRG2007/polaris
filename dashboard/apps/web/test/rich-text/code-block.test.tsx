@@ -9,7 +9,7 @@
  * its source before adding spans of its own.
  *
  * Rendered on the server, where no grammar has loaded, which is also the state
- * of the first paint in a browser. Colour arrives afterwards and cannot change
+ * of the first paint in a browser. Color arrives afterwards and cannot change
  * what the text is.
  */
 

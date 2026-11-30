@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
- * A profile band keeps its colour when it is drawn again.
+ * A profile band keeps its color when it is drawn again.
  *
  * Opening the menu on a profile card drew the band again from nothing: the
  * appearance store had no answer for the new mount yet, so the band showed the
- * colour from the face and then the chosen one - a flash. A remount now starts
- * from the colour this page last drew, and a picture that failed is not asked
+ * color from the face and then the chosen one - a flash. A remount now starts
+ * from the color this page last drew, and a picture that failed is not asked
  * for again.
  */
 
@@ -35,7 +35,7 @@ describe("ProfileBanner memory", () => {
         stored = null;
     });
 
-    it("draws the chosen colour on a remount before the store answers again", () => {
+    it("draws the chosen color on a remount before the store answers again", () => {
         stored = { banner: PURPLE };
         const first = render(<ProfileBanner person={PERSON} />);
         const chosen = band(first.container).style.background;
@@ -47,7 +47,7 @@ describe("ProfileBanner memory", () => {
         expect(band(again.container).style.background).toBe(chosen);
     });
 
-    it("takes a plain answer over the kept colour", () => {
+    it("takes a plain answer over the kept color", () => {
         stored = { banner: PURPLE };
         render(<ProfileBanner person={PERSON} />).unmount();
 

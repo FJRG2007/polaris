@@ -26,7 +26,7 @@ describe("holding an arrangement", () => {
         expect(mergeOrder(["a", "b", "c"], ["a", "c"])).toEqual(["a", "c"]);
     });
 
-    it("puts a new task among the neighbours it sorts next to", () => {
+    it("puts a new task among the neighbors it sorts next to", () => {
         // "n" sorts between "a" and "b", and lands there rather than at an end.
         expect(mergeOrder(["a", "b", "c"], ["a", "n", "b", "c"])).toEqual(["a", "n", "b", "c"]);
     });

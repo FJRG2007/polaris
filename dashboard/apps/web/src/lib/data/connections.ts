@@ -36,7 +36,7 @@
  *
  * Three rules keep a stored secret where it was put:
  *
- * - **Every address typed here is judged before it is dialled** (`egress.ts`),
+ * - **Every address typed here is judged before it is dialed** (`egress.ts`),
  *   on save and again on every open, and the driver is pointed at the address
  *   that was judged. Somebody who does not run the instance cannot point
  *   Polaris at its own network.

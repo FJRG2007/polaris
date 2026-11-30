@@ -12,7 +12,7 @@
  * Most come from Simple Icons, which no longer carries Microsoft's: Microsoft
  * asked for its brands to be pulled, so that set may not redistribute them.
  * Taking Windows and Edge from SVG Logos instead does not answer that, and is
- * not offered as one - a CC0 licence waives the collection author's copyright,
+ * not offered as one - a CC0 license waives the collection author's copyright,
  * never Microsoft's trademark. The two are drawn on the narrower ground a
  * trademark leaves open: the vendor's own mark, unaltered and uncoloured by us,
  * at label size and beside that platform's name, saying which platform a session
@@ -125,7 +125,7 @@ export function VivaldiMark(props: SVGProps<SVGSVGElement>) {
 }
 
 /** The three shapes Edge's mark is built from. The crescent and the wave are
- *  each painted twice: once in colour, once in a transparent-to-black radial
+ *  each painted twice: once in color, once in a transparent-to-black radial
  *  that darkens where they tuck behind the shape in front. Dropping the second
  *  pass flattens the mark. */
 const EDGE_CRESCENT =
@@ -249,8 +249,8 @@ export function EdgeMark(props: SVGProps<SVGSVGElement>) {
 }
 
 /** Safari's official mark, left in its brand blue. The compass detail is lost at
- *  16px, which is true of the real icon at that size too - it is recognised by
- *  its colour and its circle, which both survive. */
+ *  16px, which is true of the real icon at that size too - it is recognized by
+ *  its color and its circle, which both survive. */
 export function SafariMark(props: SVGProps<SVGSVGElement>) {
     return (
         <svg
@@ -269,7 +269,7 @@ export function SafariMark(props: SVGProps<SVGSVGElement>) {
 
 /** Windows' official mark - the four panes, in the brand blue they are published
  *  in. It reads on a light and on a dark surface alike, so unlike Apple's and
- *  Tux's it keeps its colour. Its four squares are the whole logo, which is the
+ *  Tux's it keeps its color. Its four squares are the whole logo, which is the
  *  rare case of a mark that loses nothing at 16px. */
 export function WindowsMark(props: SVGProps<SVGSVGElement>) {
     return (
@@ -324,7 +324,7 @@ export function LinuxMark(props: SVGProps<SVGSVGElement>) {
 }
 
 /**
- * Google Play, from Simple Icons. Drawn in the text colour: the registry's
+ * Google Play, from Simple Icons. Drawn in the text color: the registry's
  * #414141 disappears on the dark theme, and the mark is single-colour there.
  */
 export function GooglePlayMark(props: SVGProps<SVGSVGElement>) {
@@ -409,7 +409,7 @@ export function SystemMark({ os, className }: { os: string; className?: string }
  *
  * What kind of thing it said it was, because that is the only thing left to
  * draw: a client chooses its own name, and one that is not a browser answers
- * `BrowserMark` with the neutral globe - the same glyph every unrecognised name
+ * `BrowserMark` with the neutral globe - the same glyph every unrecognized name
  * gets, so a phone, a desktop app and a command line all arrive looking alike.
  * These are plain glyphs rather than marks, and deliberately so: a kind is a
  * fact about the client rather than a vendor, and nothing here should read as

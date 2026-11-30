@@ -7,7 +7,7 @@
  * Ported from AI Elements (github.com/vercel/ai-elements,
  * packages/elements/src/reasoning.tsx at ca8be60), Apache-2.0 - see the
  * LICENSE beside this file. Changed: Tailwind 3 and Polaris tokens, a plain
- * button and region instead of the Radix collapsible, words from the catalogue.
+ * button and region instead of the Radix collapsible, words from the catalog.
  */
 
 import { cn } from "@polaris/ui";

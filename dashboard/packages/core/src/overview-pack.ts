@@ -13,7 +13,7 @@
  * widened card by card until it spans the whole width. What is never traded is
  * the order: the card that is third is third at every screen width. Nor is
  * legibility, with one exception - a card is never drawn below the narrowest size
- * its catalogue entry allows, and never above the widest either, except on a last
+ * its catalog entry allows, and never above the widest either, except on a last
  * row that has run out of cards to fill itself with.
  *
  * Shared with the Places wall panels (`fitPanel`), which size their cards the

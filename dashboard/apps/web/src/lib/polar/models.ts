@@ -4,7 +4,7 @@
  *
  * The keys are the ones the rest of Polaris already holds (`model-keys.ts`):
  * the person's own first, then the deployment's when an administrator shares
- * them. The models are the catalogue's (`model-catalog.ts`), so nothing here
+ * them. The models are the catalog's (`model-catalog.ts`), so nothing here
  * names a model id of its own; the gateway serves the one model its owner
  * configured.
  *
@@ -138,17 +138,17 @@ export interface PolarModelOption {
     reasoning: boolean;
     attachment: boolean;
     contextTokens: number;
-    /** The longest answer the catalogue says the model writes; 0 or absent
+    /** The longest answer the catalog says the model writes; 0 or absent
      *  when unknown. */
     outputTokens?: number;
     /** The window the provider's own API reports, when it reports one; it
-     *  wins over the catalogue's `contextTokens` (`provider-windows.ts`). */
+     *  wins over the catalog's `contextTokens` (`provider-windows.ts`). */
     providerContextTokens: number | null;
-    /** Price per million input tokens, when the catalogue knows it. */
+    /** Price per million input tokens, when the catalog knows it. */
     costInput: number | null;
-    /** Price per million output tokens, when the catalogue knows it. */
+    /** Price per million output tokens, when the catalog knows it. */
     costOutput: number | null;
-    /** What it reads, from the catalogue ("image", "pdf", ...); empty when unknown. */
+    /** What it reads, from the catalog ("image", "pdf", ...); empty when unknown. */
     inputs: string[];
     releaseDate: string | null;
 }
@@ -226,7 +226,7 @@ export async function withSubscription(
 
 /**
  * The subscription's model for an Anthropic one - `claude-sonnet-4-5` is
- * Sonnet - when the catalogue carries the subscription (`withSubscription`),
+ * Sonnet - when the catalog carries the subscription (`withSubscription`),
  * else null. Pure.
  */
 export function subscriptionModelFor(
@@ -261,7 +261,7 @@ const SUBSCRIPTION_CREDENTIAL: ChatCredential = {
 
 /**
  * The providers and models this person can use now: only providers with a
- * usable key, only models the catalogue carries for them. `waitForWindows`
+ * usable key, only models the catalog carries for them. `waitForWindows`
  * reads a provider's windows now when none are remembered yet (the picker);
  * otherwise the remembered ones are used and refreshed in the background.
  */
@@ -416,7 +416,7 @@ const FREE_BEHIND = 3;
  * provider is noted as without credit - Automatic then offers it only free
  * models, and never sends a paid one a call it would refuse with a 402 - and
  * its free models are OpenRouter's own live list of free models that call
- * tools rather than the few the catalogue lists. Anything OpenRouter cannot
+ * tools rather than the few the catalog lists. Anything OpenRouter cannot
  * answer leaves the options as they were.
  */
 async function withOpenRouterStanding(
@@ -458,9 +458,9 @@ async function withOpenRouterStanding(
 }
 
 /**
- * A Copilot login's models: the catalogue's entries its own `/models` lists,
- * then the ones it lists that the catalogue does not know yet, each with the
- * window Copilot reports. The catalogue alone when Copilot could not be asked
+ * A Copilot login's models: the catalog's entries its own `/models` lists,
+ * then the ones it lists that the catalog does not know yet, each with the
+ * window Copilot reports. The catalog alone when Copilot could not be asked
  * (`copilotModels`). Pure.
  */
 export function copilotOptions(
@@ -796,7 +796,7 @@ async function endOnZen(
 ): Promise<void> {
     const last = entries.at(-1)?.option.provider ?? null;
     try {
-        // The catalogue is this person's keys (`polarKeySources`), read once
+        // The catalog is this person's keys (`polarKeySources`), read once
         // already: a provider paid as "own" is a key of their own.
         const ownKey = catalogue.some((provider) => provider.payers.includes("own"));
         const step = await zenLastStep(access, last, { needsAttachment: signals.files > 0, ownKey });
@@ -904,7 +904,7 @@ async function fallbackEntries(
 
 /**
  * The AI SDK model for a credential. `free` is the model's no-cost variant on
- * OpenRouter, when the catalogue lists one: an account with no credit is
+ * OpenRouter, when the catalog lists one: an account with no credit is
  * answered by it rather than refused (`credit.ts`).
  */
 export function languageModel(
@@ -987,7 +987,7 @@ const ENDPOINT_MODELS_SHOWN = 100;
 /** How long a call to a stored endpoint may take, streamed answer included. */
 const ENDPOINT_TIMEOUT_MS = 10 * 60_000;
 
-/** Whether this provider is reached at an address the catalogue store holds
+/** Whether this provider is reached at an address the catalog store holds
  *  rather than one this file or the endpoint table names. */
 export function catalogAddressed(provider: string): boolean {
     if (provider in PROVIDER_ENDPOINTS || provider in OPENAI_COMPATIBLE_BASES) return false;

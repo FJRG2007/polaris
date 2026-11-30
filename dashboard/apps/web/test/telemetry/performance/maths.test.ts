@@ -1,5 +1,5 @@
 /**
- * The percentile maths, the reading of what the SDKs send, and the rule for
+ * The percentile math, the reading of what the SDKs send, and the rule for
  * "slower than it should be" - all pure, so asserted without a database.
  */
 

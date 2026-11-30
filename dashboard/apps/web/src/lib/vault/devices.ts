@@ -1,5 +1,5 @@
 /**
- * The apps signed in to a vault, as their owner can recognise them.
+ * The apps signed in to a vault, as their owner can recognize them.
  *
  * A client says who it is when it signs in - a name and a type number - and that
  * is stored so somebody can look at the list and account for every row. The vault
@@ -8,8 +8,8 @@
  * extension" actually gets asked.
  *
  * Both the name and the type are the CLIENT's claim about itself, never something
- * Polaris verified, and neither is a credential: what a row is for is recognising
- * something unexpected, and the thing to do about a row you do not recognise is
+ * Polaris verified, and neither is a credential: what a row is for is recognizing
+ * something unexpected, and the thing to do about a row you do not recognize is
  * change the master password, because a device cannot be locked out of a vault it
  * already holds the key for.
  */

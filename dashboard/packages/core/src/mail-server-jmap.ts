@@ -157,7 +157,7 @@ export function domainDestroyCall(domainId: string): JmapCall {
  * Where a domain's DMARC, TLS-RPT and CAA reports are sent. The engine writes
  * this address into the `rua` of the DMARC and TLS-RPT records it generates, so
  * it has to be an address at the same domain: a report address at another
- * domain is only honoured by receivers when that domain publishes an
+ * domain is only honored by receivers when that domain publishes an
  * authorization record for it (RFC 7489 section 7.1).
  */
 export function domainReportAddressCall(domainId: string, address: string): JmapCall {

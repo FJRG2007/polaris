@@ -1,7 +1,7 @@
 /**
  * The Enigma "/" commands one person is offered: none while Enigma is off for
  * them, Code's only when they can start a Code session, and Chat's only those
- * that need no shell or checkout. Read from the same stored catalogue as the
+ * that need no shell or checkout. Read from the same stored catalog as the
  * skills, so nothing here fetches more than once per version.
  */
 

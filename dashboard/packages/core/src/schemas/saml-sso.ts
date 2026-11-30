@@ -240,7 +240,7 @@ const PLACEHOLDER_ORIGIN = "http://polaris.invalid";
 /**
  * A same-origin path to return to, or null for anything else.
  *
- * Only a path is honoured - never a scheme, a host, a protocol-relative `//x`
+ * Only a path is honored - never a scheme, a host, a protocol-relative `//x`
  * or a backslash form a browser reads as one - so the address a sign-in returns
  * to can never take somebody off this deployment.
  */

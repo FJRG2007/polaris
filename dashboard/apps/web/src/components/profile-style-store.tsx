@@ -105,7 +105,7 @@ function readKept(): {
     const people = new Map<string, core.ProfileStyle>();
     if (kept && typeof kept.people === "object" && kept.people !== null) {
         // Through the same reader as a live answer: this ends up in a `style`
-        // attribute, and nothing reaches one without being recognised first.
+        // attribute, and nothing reaches one without being recognized first.
         for (const [id, style] of Object.entries(kept.people)) {
             if (typeof style === "object" && style !== null) {
                 people.set(id, core.readProfileStyle(style as Record<string, unknown>));
@@ -304,7 +304,7 @@ export function ProfileStyleProvider({ children }: { children: ReactNode }) {
                 const next = new Map(current);
                 // Checked here as well as on the server. This ends up in a
                 // `style` attribute, and the one rule that makes that safe is
-                // that nothing reaches it without having been recognised as
+                // that nothing reaches it without having been recognized as
                 // something Polaris shipped.
                 for (const [id, style] of answered) {
                     next.set(id, core.readProfileStyle(style as Record<string, unknown>));

@@ -1,7 +1,7 @@
 /**
  * Chat muted as a whole, from the app menu's right click.
  *
- * Chat's messages are not catalogue events, so this is a hold of its own
+ * Chat's messages are not catalog events, so this is a hold of its own
  * (`app:chat` in the account's notification holds) and every path that
  * interrupts somebody about a message asks it beside the conversation's own
  * mute: the message toast with its chime and desktop notice, the room mention

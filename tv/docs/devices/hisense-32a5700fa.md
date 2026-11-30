@@ -99,4 +99,4 @@ The checks:
 - One session only: there was no several-day use, antenna scan, HDMI picture or CEC test, and a full
   `tools/restore.sh` run was not tested.
 - At the end, network ADB was switched off. Wireless debugging was already off, with no `_adb-tls-connect`
-  service. The owner revoked the authorisations, and after a reboot `tools/adb-closed.py` reported 5555 closed.
+  service. The owner revoked the authorizations, and after a reboot `tools/adb-closed.py` reported 5555 closed.

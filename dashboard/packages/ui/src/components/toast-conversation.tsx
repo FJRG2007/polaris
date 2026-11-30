@@ -3,7 +3,7 @@
 /**
  * A note about a message, drawn the way a phone draws one.
  *
- * Modelled on Android's MessagingStyle and iOS's grouped message notifications:
+ * Modeled on Android's MessagingStyle and iOS's grouped message notifications:
  * the sender's face, who wrote and where, the last few lines of the conversation
  * rather than only the newest, a count when the note stands for more than one
  * message, and its actions as a row of icons under the words - each named for a

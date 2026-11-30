@@ -102,7 +102,7 @@ const PRINCIPAL_ICONS: Record<ProjectPrincipalKind, typeof Users> = {
  * Who an entry is for, drawn.
  *
  * A person is their face and an organization is its mark, the way they are
- * everywhere else here - a list of people that draws the same grey outline
+ * everywhere else here - a list of people that draws the same gray outline
  * against every name reads as a list of rows rather than of colleagues, and it
  * is the one screen where telling two of them apart at a glance matters.
  *

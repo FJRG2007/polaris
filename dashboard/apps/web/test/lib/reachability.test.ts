@@ -51,7 +51,7 @@ describe("what counts as a request that got no answer", () => {
         expect(isNetworkFailure(new Error("An unexpected response was received from the server."))).toBe(true);
     });
 
-    it("is not a refusal, and not a request this page cancelled", () => {
+    it("is not a refusal, and not a request this page canceled", () => {
         expect(isNetworkFailure(new Error("You do not have access to this."))).toBe(false);
         const aborted = new Error("The operation was aborted.");
         aborted.name = "AbortError";

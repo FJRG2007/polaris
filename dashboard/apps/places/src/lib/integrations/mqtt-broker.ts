@@ -64,7 +64,7 @@ export class BrokerError extends Error {
  */
 function refusal(error: Error & { code?: number | string }): BrokerError {
     const code = error.code;
-    // 4 is bad username or password, 5 is not authorised. Both mean the broker
+    // 4 is bad username or password, 5 is not authorized. Both mean the broker
     // heard us and said no.
     if (code === 4 || code === 5) {
         return new BrokerError("The broker refused those credentials.", "unauthorized");

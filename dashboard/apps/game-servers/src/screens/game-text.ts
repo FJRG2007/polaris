@@ -75,7 +75,7 @@ export function usePlayerWords(): PlayerWords {
     return playerWords(useGameText("games"));
 }
 
-/** A Minecraft colour code's name, in the reader's language - the code is the
+/** A Minecraft color code's name, in the reader's language - the code is the
  *  game's, the name is only a label for it. */
 export function colorName(t: GameText<"games">, code: string): string {
     return t(`motd.colors.${code}` as GameKey<"games">);

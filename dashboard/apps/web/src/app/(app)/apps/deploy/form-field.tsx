@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** One labelled control of a Deploy form, with its hint or what is wrong with it. */
+/** One labeled control of a Deploy form, with its hint or what is wrong with it. */
 export function Field({
     label,
     hint,

@@ -1,17 +1,17 @@
 /**
- * The published app catalogue: apps an existing install can discover, install
+ * The published app catalog: apps an existing install can discover, install
  * and update without a new dashboard image, the way a phone's store lists an
  * app published after the phone was bought.
  *
  * Each entry carries everything the host needs to show the app with no code of
  * its own for it: its names and descriptions in every locale, its logo, its nav
  * entry, the permissions it uses, the host API it needs, and the digest of its
- * bundle. The catalogue is signed (see `runtime-catalog.ts`); this module only
+ * bundle. The catalog is signed (see `runtime-catalog.ts`); this module only
  * reads it, so it is pure and client-safe.
  *
- * An entry this dashboard cannot read - a field from a newer catalogue, a
+ * An entry this dashboard cannot read - a field from a newer catalog, a
  * permission it does not know - is dropped on its own or offered as "needs a
- * newer Polaris"; it never takes the rest of the catalogue down with it.
+ * newer Polaris"; it never takes the rest of the catalog down with it.
  */
 
 import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField } from "@polaris/core";
@@ -21,16 +21,16 @@ import { Package } from "lucide-react";
 import type { AppCategory, AppManifest } from "./catalog";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 
-/** Where the signed catalogue is published: the same repository releases the device plugin catalog lives on. */
+/** Where the signed catalog is published: the same repository releases the device plugin catalog lives on. */
 export const APP_CATALOG_URL = "https://github.com/FJRG2007/polaris/releases/download/app-catalog/catalog.json";
 
-/** The largest catalogue read. */
+/** The largest catalog read. */
 export const APP_CATALOG_MAX_BYTES = 1024 * 1024;
 
 /** Where a runtime app's screens are served: one route in every image, so no new route is needed per app. */
 export const RUNTIME_APP_BASE = "/x";
 
-/** Logos and screenshots come from the catalogue's own release, never from an arbitrary host. */
+/** Logos and screenshots come from the catalog's own release, never from an arbitrary host. */
 const ASSET_PREFIX = "https://github.com/FJRG2007/polaris/releases/download/app-catalog/";
 
 const APP_ID = /^[a-z][a-z0-9-]{1,47}$/;
@@ -317,7 +317,7 @@ export const NEWER_POLARIS = "newer";
 const envelopeSchema = z.object({
     schema: z.literal(1),
     kind: z.literal("apps"),
-    /** When it was signed: a held catalogue is never traded for an older one. */
+    /** When it was signed: a held catalog is never traded for an older one. */
     issued: z.string().datetime(),
     apps: z.array(z.unknown()).max(500)
 });
@@ -327,7 +327,7 @@ export interface RuntimeAppCatalog {
     readonly apps: readonly RuntimeAppEntry[];
 }
 
-/** The catalogue in `value`, keeping every entry that reads and the first of any repeated id; null when the envelope does not read. */
+/** The catalog in `value`, keeping every entry that reads and the first of any repeated id; null when the envelope does not read. */
 export function readAppCatalog(value: unknown): RuntimeAppCatalog | null {
     const envelope = envelopeSchema.safeParse(value);
     if (!envelope.success) return null;
@@ -403,16 +403,16 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
 /** What the browser is handed to register: plain data, the icon added back on its side. */
 export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly nav?: RuntimeAppEntry["nav"];
-    /** Its own permissions, labelled in the reader's language, for a runnable entry. */
+    /** Its own permissions, labeled in the reader's language, for a runnable entry. */
     readonly permissionDefs?: readonly { key: string; label: string; implies: readonly string[]; writes: boolean }[];
-    /** Its automation trigger events, labelled in the reader's language. */
+    /** Its automation trigger events, labeled in the reader's language. */
     readonly events?: readonly {
         name: string;
         label: string;
         fields: Readonly<Record<string, "string" | "number" | "boolean" | "id">>;
         permission?: string;
     }[];
-    /** Its automation steps, labelled in the reader's language. */
+    /** Its automation steps, labeled in the reader's language. */
     readonly automationSteps?: readonly AppStepDefinition[];
     /** Its screens, worded in the reader's language; only its own pages. */
     readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean }[];
@@ -430,7 +430,7 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly mcpResources?: readonly AppMcpResourceDefinition[];
     /** Its MCP prompts, worded in the reader's language. */
     readonly mcpPrompts?: readonly AppMcpPromptDefinition[];
-    /** Its kinds of alert, labelled in the reader's language. */
+    /** Its kinds of alert, labeled in the reader's language. */
     readonly notificationKinds?: readonly {
         id: string;
         label: string;

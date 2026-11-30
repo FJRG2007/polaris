@@ -13,7 +13,7 @@
  *
  * The host key is the whole safety argument and the whole correctness argument at
  * once. It is presented during the handshake, before a username or a key is
- * offered, so the neighbour's NAS with 22 open is refused without being handed
+ * offered, so the neighbor's NAS with 22 open is refused without being handed
  * anything - and a machine that does present it is this server, wherever it has
  * ended up.
  */

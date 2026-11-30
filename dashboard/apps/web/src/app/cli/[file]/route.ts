@@ -4,7 +4,7 @@
  * install lines and CLIs that predate the GitHub releases (see
  * `lib/cli/distribution`).
  *
- * Unauthenticated on purpose: the same public artefact for every caller, no
+ * Unauthenticated on purpose: the same public artifact for every caller, no
  * secret in it, and the person fetching it has not signed in to anything yet -
  * the CLI they are installing is how they will. Integrity is what matters, so
  * every file carries its SHA-256, which `plr update --url` checks before it

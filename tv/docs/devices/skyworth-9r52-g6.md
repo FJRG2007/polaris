@@ -118,6 +118,6 @@ The power key on this set does not suspend it: the screen restarts from the logo
 
 ## Untested
 
-- Other 9R5x chassis (package set is likely the same; `coocaa_guard` behaviour may differ)
+- Other 9R5x chassis (package set is likely the same; `coocaa_guard` behavior may differ)
 - Android 4.4 variants of the same generation
 - `persist.sys.bootvideo.time` on 9R52

@@ -10,7 +10,7 @@
  * Follows pytapo's TPAP transport (`pytapo/transport/tpap/spake2p.py` and
  * `tpap.py`), itself ported from the reverse-engineered client at
  * https://github.com/freeKC/tapo-v4-protocol. The M and N points are RFC 9383's
- * for P-256. node:crypto has no elliptic point addition, so the curve maths is
+ * for P-256. node:crypto has no elliptic point addition, so the curve math is
  * done here with BigInt; nothing secret depends on its timing beyond the one
  * login it serves.
  *

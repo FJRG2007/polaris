@@ -4,7 +4,7 @@
  *
  * Called by the script Polaris writes beside a session's checkout
  * (`memorySyncScript`), never by a person: GET before the agent starts, POST
- * after each turn. Authorised by the session's own reporting token, which has
+ * after each turn. Authorized by the session's own reporting token, which has
  * to name the same session as the URL. Whose memory and which repository come
  * from the session itself, never from the request, so a session can only ever
  * read and write its own starter's memory of its own repository.

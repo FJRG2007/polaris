@@ -88,7 +88,7 @@ describe("signature", () => {
         const other = new Uint8Array(ciphertext);
         other[0] ^= 1;
         expect(await segment.verifySegmentSignature(raw, binding, nonce, other, signature)).toBe(false);
-        // A message signature never passes as a segment's: the payload is labelled.
+        // A message signature never passes as a segment's: the payload is labeled.
         expect(await segment.verifySegmentSignature(raw, binding, nonce, ciphertext, new Uint8Array(sign(null, Buffer.concat([CONTENT_SIGNATURE_LABEL, ciphertext]), privateKey)))).toBe(false);
     });
 });

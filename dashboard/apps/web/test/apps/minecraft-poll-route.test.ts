@@ -5,7 +5,7 @@
  * beside the one that asks it - the firewall, the history, what was remembered -
  * rather than queued behind it; only the roster, the levels and the timeout sweep
  * wait for the answer. And the roster Polaris remembered is only ever handed out
- * in place of a live one, never beside it, so a current roster is never labelled
+ * in place of a live one, never beside it, so a current roster is never labeled
  * as an old reading.
  */
 

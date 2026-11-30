@@ -249,6 +249,39 @@
             "unblockDescription": "Las apps de Polaris de {device} podrán volver a entrar en esta cuenta.",
             "unblockConfirm": "Permitir",
             "blockedAt": "Bloqueado <time></time>"
+        },
+        "compromised": {
+            "title": "Equipo perdido o comprometido",
+            "intro": "Si perdiste un dispositivo, te lo robaron o lo usó otra persona, córtale el acceso desde aquí.",
+            "none": "No hay otro dispositivo con sesión en esta cuenta.",
+            "open": "Proteger equipo",
+            "pick": "Elige el dispositivo en el que ya no confías.",
+            "pickFirst": "Elige un equipo",
+            "unnamed": "Equipo sin nombre",
+            "whatTitle": "Qué ocurre",
+            "what": {
+                "signOut": "Se cierra todo lo que tenga sesión en él y se bloquea cuando se identifica.",
+                "trusted": "Se olvidan todos los navegadores recordados, así que el próximo inicio de sesión vuelve a pedir el segundo paso.",
+                "sealed": "Tus otros dispositivos de chat cifrado salen de todas las conversaciones. {surface, select, app {Esta app se queda} other {Este navegador se queda}} y el resto vuelve al abrir un chat.",
+                "limit": "Lo que el dispositivo ya abrió sigue legible en él. Cambia tu contraseña para que quien lo tenga no pueda volver a entrar."
+            },
+            "passkeys": "Quitar también las llaves de acceso creadas en él",
+            "confirm": "Proteger mi cuenta",
+            "cancel": "Cancelar",
+            "failed": "No se pudo proteger el dispositivo. Inténtalo de nuevo.",
+            "doneTitle": "Acceso cortado",
+            "doneIntro": "Esto es lo que se hizo.",
+            "result": {
+                "signedOut": "{count, plural, =0 {No tenía nada con sesión} one {1 sesión cerrada} other {# sesiones cerradas}}",
+                "blocked": "El dispositivo no podrá volver a iniciar sesión",
+                "trusted": "{count, plural, =0 {Ningún navegador recordado que olvidar} one {1 navegador recordado olvidado} other {# navegadores recordados olvidados}}",
+                "passkeys": "{count, plural, =0 {No se quitó ninguna llave de acceso} one {1 llave de acceso quitada} other {# llaves de acceso quitadas}}",
+                "passkeysKept": "{count, plural, one {1 llave de acceso conservada, porque esta cuenta debe tener una} other {# llaves de acceso conservadas, porque esta cuenta debe tener una}}",
+                "sealed": "{count, plural, =0 {Ningún otro dispositivo de chat cifrado} one {1 dispositivo de chat cifrado quitado} other {# dispositivos de chat cifrado quitados}}"
+            },
+            "next": "Después, cambia tu contraseña y, si estaban guardadas en ese dispositivo, las contraseñas de tu caja fuerte.",
+            "changePassword": "Cambiar contraseña",
+            "close": "Cerrar"
         }
     },
     "stepUp": {

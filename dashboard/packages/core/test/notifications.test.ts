@@ -16,7 +16,7 @@ const {
     stringifyNotificationPreferences
 } = notifications;
 
-describe("event catalogue", () => {
+describe("event catalog", () => {
     it("declares every event with a unique id", () => {
         const ids = NOTIFICATION_EVENTS.map((event) => event.id);
         expect(new Set(ids).size).toBe(ids.length);
@@ -40,7 +40,7 @@ describe("event catalogue", () => {
 });
 
 describe("rule resolution", () => {
-    it("falls back to the catalogue default for an event never configured", () => {
+    it("falls back to the catalog default for an event never configured", () => {
         expect(resolveRule({}, "watch.alarm")).toEqual({
             inapp: true,
             email: true,
@@ -112,7 +112,7 @@ describe("stored preferences", () => {
 });
 
 describe("webhook targets", () => {
-    it("recognises the platforms whose body shape it knows", () => {
+    it("recognizes the platforms whose body shape it knows", () => {
         expect(detectWebhookFormat("https://discord.com/api/webhooks/1/abc")).toBe("discord");
         expect(detectWebhookFormat("https://canary.discord.com/api/webhooks/1/abc")).toBe(
             "discord"
@@ -122,7 +122,7 @@ describe("webhook targets", () => {
         expect(detectWebhookFormat("not a url")).toBe("generic");
     });
 
-    it("recognises Teams connectors and workflows, and Telegram's Bot API", () => {
+    it("recognizes Teams connectors and workflows, and Telegram's Bot API", () => {
         expect(
             detectWebhookFormat(
                 "https://contoso.webhook.office.com/webhookb2/a/IncomingWebhook/b/c"

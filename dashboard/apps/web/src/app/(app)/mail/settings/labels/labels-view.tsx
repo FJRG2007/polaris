@@ -33,7 +33,7 @@ import {
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createLabelAction, deleteLabelAction } from "@/app/(app)/mail/actions";
 
-/** What a new label is coloured until somebody changes it. */
+/** What a new label is colored until somebody changes it. */
 const DEFAULT_COLOR = "#6366f1";
 
 export function LabelsView({ labels }: { labels: MailLabelView[] }) {
@@ -120,7 +120,7 @@ export function LabelsView({ labels }: { labels: MailLabelView[] }) {
     );
 }
 
-/** The name and colour of a new label, in a dialog opened from the header. */
+/** The name and color of a new label, in a dialog opened from the header. */
 function AddLabelDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const router = useRouter();
     const toast = useToast();

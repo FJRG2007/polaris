@@ -132,7 +132,7 @@ function park(turnId: string, turn: Turn): void {
  * Run one turn and yield its events in order, ending after `finish` or
  * `error`, or after an `approval`, which parks the turn for its answer. A turn
  * the runner never answers ends in `error: failed` after `TURN_IDLE_MS`; an
- * aborted one is cancelled on the runner too.
+ * aborted one is canceled on the runner too.
  */
 export async function* runSubscriptionTurn(input: SubscriptionTurnInput): AsyncGenerator<core.RunnerChatEvent> {
     onRunnerLive(receiveLive);

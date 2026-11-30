@@ -9,7 +9,7 @@
  * Ported from thinking-orbs (github.com/Jakubantalik/Libraries.dev, MIT) - the
  * geometry and the tunings are the library's, verbatim, in `orb-engine/`.
  * Changed: the light or dark ink follows Polaris's theme tokens, the optional
- * tint is the `--primary` token, the label comes from the catalogue, and the
+ * tint is the `--primary` token, the label comes from the catalog, and the
  * loop is the one every Polar animation shares (`motion-runtime.ts`). Under
  * `prefers-reduced-motion` it draws one still frame.
  */
@@ -49,7 +49,7 @@ export function ThinkingOrb({
     speed?: number;
     /** Hold the current frame. */
     paused?: boolean;
-    /** Grey ink that follows the theme, or the theme's primary colour. */
+    /** Gray ink that follows the theme, or the theme's primary color. */
     tone?: "ink" | "primary";
     /** Accessible name; the state's own words when absent. */
     label?: string;

@@ -44,7 +44,7 @@ describe("adding a connector", () => {
         expect(screen.getByText("Connection type")).toBeTruthy();
     });
 
-    it("forgets what was typed once cancelled", () => {
+    it("forgets what was typed once canceled", () => {
         draw();
         fireEvent.click(screen.getByRole("button", { name: "Add connector" }));
         fireEvent.change(screen.getByPlaceholderText("e.g. Linear"), {

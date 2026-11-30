@@ -21,7 +21,7 @@
  * reader arrow-key movement across a roving focus, which fights with the close
  * button living inside each tab; a row of ordinary buttons that says which one
  * is current is honest, reachable with Tab, and does not promise a keyboard
- * behaviour it fails to deliver.
+ * behavior it fails to deliver.
  */
 
 import type { WorkbenchTab } from "./workbench-tabs";

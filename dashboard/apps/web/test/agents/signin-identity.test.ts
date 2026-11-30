@@ -30,7 +30,7 @@ describe("parseSigninIdentity", () => {
         expect(parseSigninIdentity('{"account":{"email":"c@d.com"}}').email).toBe("c@d.com");
     });
 
-    it("keeps the organisation when there is one", () => {
+    it("keeps the organization when there is one", () => {
         const identity = parseSigninIdentity('{"email":"a@b.com","organizationName":"Acme"}');
         expect(identity).toEqual({ email: "a@b.com", organization: "Acme" });
     });

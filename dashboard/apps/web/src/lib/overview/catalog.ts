@@ -281,7 +281,7 @@ export interface OverviewAccessInput {
 }
 
 /**
- * The cards this account may see, in catalogue order.
+ * The cards this account may see, in catalog order.
  *
  * Both tests have to pass and they answer different questions: the permission is
  * whether this account is allowed to know, the feature is whether there is

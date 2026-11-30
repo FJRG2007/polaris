@@ -850,7 +850,7 @@ export function CamerasView({
                     subject="place.camera"
                     subjectId={sharing.id}
                     name={sharing.name}
-                    // A camera lent to a neighbour for a fortnight, or to the
+                    // A camera lent to a neighbor for a fortnight, or to the
                     // security team for the hours they are on.
                     bounded
                 />

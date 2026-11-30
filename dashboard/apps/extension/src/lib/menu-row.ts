@@ -2,7 +2,7 @@
  * One row of the menu the content script drops down under a box.
  *
  * Every row leads with the same square - the initials of a login in its
- * colour, or a glyph for an identity, a new password or the unlock - so the
+ * color, or a glyph for an identity, a new password or the unlock - so the
  * text of every row starts on the same edge and each square sits in the
  * middle of its two lines. A row whose glyph was drawn at its own size and
  * hung from the top of the row read as indented and off-centre next to the
@@ -24,7 +24,7 @@ export type Glyph = "identity" | "key" | "lock";
 /** The side of the square, in pixels. */
 export const FACE_SIZE = 32;
 
-/** Outline paths on a 24-unit grid, stroked in the text colour. */
+/** Outline paths on a 24-unit grid, stroked in the text color. */
 const GLYPHS: Readonly<Record<Glyph, readonly string[]>> = {
     identity: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z", "M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6"],
     key: ["M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z", "M10.8 12.2 20 3", "M16 7l3 3"],

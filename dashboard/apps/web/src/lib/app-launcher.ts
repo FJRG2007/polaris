@@ -5,7 +5,7 @@
  * One grid, the way Google's launcher is one grid: no shelves, no headings. The
  * order is the reader's if they arranged it themselves; otherwise their
  * favorites lead, then the apps they use most, then everything else in the
- * catalogue's order. "Use most" is a decayed count of opens - an open today
+ * catalog's order. "Use most" is a decayed count of opens - an open today
  * weighs more than one a month ago - so the order follows what somebody does
  * now rather than what they did once. Typing narrows all of it to what matches
  * instead (see the switcher).
@@ -150,7 +150,7 @@ export function usageScore(entry: AppUsageEntry | undefined, now: number): numbe
 }
 
 /** The history with one more open of `id` at `now`. Only listed apps are kept,
- *  so it never holds more entries than the catalogue has apps. */
+ *  so it never holds more entries than the catalog has apps. */
 export function recordAppOpen(usage: AppUsage, id: string, now: number): AppUsage {
     if (!PINNABLE.has(id)) return usage;
     return { ...usage, [id]: { score: usageScore(usage[id], now) + 1, at: now } };

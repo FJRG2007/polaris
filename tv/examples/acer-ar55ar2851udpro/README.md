@@ -61,7 +61,7 @@ icon only), and hold OK on a tile for Move and App info (`tile_menu`).
 | YouTube | keycode 2030, taken by `com.realtek.keyinterceptserver` | Opens `com.google.android.youtube.tv` by package; `app_keys` never sees it. With YouTube disabled, each press crashes that service, which Android restarts at once |
 | ☰ Menu | `KEYCODE_MENU` (82) | For apps; the home screens ignore it |
 | Bookmark | `KEYCODE_BOOKMARK` (174) | Nothing on this set answers it |
-| TV | `KEYCODE_GUIDE` (172) | The programme guide inside Live TV only |
+| TV | `KEYCODE_GUIDE` (172) | The program guide inside Live TV only |
 
 ## Undo
 

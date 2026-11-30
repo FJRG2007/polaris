@@ -23,7 +23,7 @@ pub enum DisplayMode {
     Off,
 }
 
-/// A lit button's action: an id from the Polaris deck catalogue
+/// A lit button's action: an id from the Polaris deck catalog
 /// (`GET /api/deck/actions`, the one the Stream Deck plugin uses, such as
 /// `call.mic` or `call.deafen`), or nothing (empty).
 pub type ActionId = String;
@@ -296,7 +296,7 @@ pub enum Field {
     AudioTarget {
         key: &'static str,
     },
-    /// A picker over the deck action catalogue.
+    /// A picker over the deck action catalog.
     Action {
         key: &'static str,
     },

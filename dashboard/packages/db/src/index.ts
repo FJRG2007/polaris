@@ -104,7 +104,7 @@ export function hidingBinned(base: PrismaClient): PrismaClient {
 
 /**
  * The tables what somebody may reach is worked out from: roles, groups,
- * policies, direct permissions, grants, organisations and their teams, and the
+ * policies, direct permissions, grants, organizations and their teams, and the
  * apps installed. A write to any of them can add an app to somebody's switcher
  * or take one away.
  */
@@ -162,7 +162,7 @@ function accessWriteListeners(): Set<AccessWriteListener> {
 /**
  * Hear about every write that may have changed what somebody reaches, whichever
  * screen, job or service made it. The live access channel listens here, so a
- * permission granted by any path - an administrator's screen, an organisation
+ * permission granted by any path - an administrator's screen, an organization
  * role, an accepted invitation, an app installed - reaches the person's open
  * tabs without each of those paths having to remember to say so.
  */

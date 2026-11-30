@@ -14,7 +14,7 @@
  * dozen bytes for a paragraph however long the thing is - and the server folds
  * it into what it holds. Two updates applied in either order give the same
  * result, so a frame that never arrives is repaired by the next one and one that
- * arrives twice does nothing: no acknowledgement, no ordering, no replay.
+ * arrives twice does nothing: no acknowledgment, no ordering, no replay.
  *
  * One route both stores and broadcasts, so there is one way an update can enter
  * a document. A second entrance would be a second access check to keep in step.

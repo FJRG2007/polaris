@@ -7,7 +7,7 @@
  *
  * Deliberately separate from the action being confirmed. Every destructive act
  * asks the same two questions and the dialog that asks them is one component, so
- * a screen that adds a confirmation gets the same behaviour rather than its own
+ * a screen that adds a confirmation gets the same behavior rather than its own
  * near-copy of it - and the proof itself never travels through here. It goes
  * straight to the action it belongs to, which is the only place that knows what
  * it authorizes.

@@ -2,7 +2,7 @@
 
 /**
  * The deployment's own AI providers: any OpenAI- or Anthropic-compatible
- * endpoint an administrator adds, offered beside the catalogue's in every key
+ * endpoint an administrator adds, offered beside the catalog's in every key
  * picker.
  *
  * The form is checked on every keystroke against the schema the server parses

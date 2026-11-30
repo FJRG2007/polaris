@@ -16,7 +16,7 @@
  *   for them to have missed. Their telephone is deliberately silent, and a
  *   notification saying they missed a call would walk straight around that.
  *
- * The one judgement worth stating: a declined call and an unanswered one are the
+ * The one judgment worth stating: a declined call and an unanswered one are the
  * same thing here, exactly as they are on the card that rang. Polaris has no
  * business telling a caller which of the two happened.
  */

@@ -8,7 +8,7 @@
  *
  * Read from the source rather than rendered, the way the rest of this folder
  * pins the arrival path: what is being checked is that the reasons survive the
- * whole way from the judgement to the screen, and every one of those steps is a
+ * whole way from the judgment to the screen, and every one of those steps is a
  * place they have silently been dropped before.
  */
 

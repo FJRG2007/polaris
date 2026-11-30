@@ -40,7 +40,7 @@ import {
 
 type Words = NamespaceTranslator<"polar">;
 
-/** Every CLI id the catalogue knows. */
+/** Every CLI id the catalog knows. */
 export const KNOWN_ENGINES: readonly string[] = core.AGENT_CLIS.map((cli) => cli.id);
 
 /** An engine's name: Automatic, Polaris native, or the tool's own. */
@@ -88,7 +88,7 @@ export function SessionEngineSettings({
     initial,
     readOnly
 }: {
-    /** The coding tools this person can run, catalogue ids. */
+    /** The coding tools this person can run, catalog ids. */
     tools: readonly string[];
     /** The stored engine; null is Automatic. */
     initial: string | null;

@@ -1,6 +1,6 @@
 /**
  * Automation steps an app declares in its manifest: registered from the
- * published catalogue under the app, offered in the picker under the app's
+ * published catalog under the app, offered in the picker under the app's
  * name, their settings checked by the declared fields, run only for a run-as
  * account holding the step's permission, and their answer checked against the
  * declared output. A step outside the app's id or behind another app's

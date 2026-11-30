@@ -36,7 +36,7 @@ export type ToolchainArch = (typeof TOOLCHAIN_ARCHES)[number];
 
 /** The base tools every local session gets, in install order. */
 export const TOOLCHAIN_BASE = ["git", "node", "gh", "enigma"] as const;
-/** The agent CLIs Polaris can install for a person. The rest of the catalogue
+/** The agent CLIs Polaris can install for a person. The rest of the catalog
  *  in `agent-clis.ts` still has to be on the machine already. */
 export const TOOLCHAIN_AGENTS = ["claude", "codex", "opencode"] as const;
 export type ToolchainTool = (typeof TOOLCHAIN_BASE)[number] | (typeof TOOLCHAIN_AGENTS)[number];

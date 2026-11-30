@@ -172,7 +172,7 @@ describe("an air purifier's row", () => {
         expect(chip?.getAttribute("title")).toBe(
             "Keep it on, turn it up and keep the windows shut."
         );
-        // The word is the verdict; the colour only repeats it.
+        // The word is the verdict; the color only repeats it.
         expect(screen.getByText("Air quality:", { exact: false })).toBeTruthy();
     });
 

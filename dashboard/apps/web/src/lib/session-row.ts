@@ -3,7 +3,7 @@
  *
  * Two do, from opposite ends - the account's own device list and the firewall
  * asking who an address has been seen on - and a session has to say the same
- * thing on both. Each of these answers is a judgement rather than a column: an
+ * thing on both. Each of these answers is a judgment rather than a column: an
  * approval this build cannot place must not pass for one of the three it knows,
  * the browser a session was opened with lives in two columns and only one of
  * them is kept current, and a sign-in that predates the record must read as

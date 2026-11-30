@@ -19,7 +19,7 @@
  * path is no longer the one the document was served for). After that it stays
  * true for the life of the frame; later navigations are ordinary ones.
  *
- * The redirect is recognised by the `<meta id="__next-page-redirect">` Next
+ * The redirect is recognized by the `<meta id="__next-page-redirect">` Next
  * writes into the stream for browsers without JavaScript. If a future Next stops
  * writing it this degrades to "settled once the document has loaded", which is
  * what every caller did before.

@@ -8,7 +8,7 @@
  *
  * The one case that stays silent is the conversation open in front of a reader
  * who is attending to it: the line is already on their screen. The same
- * conversation left open in a background tab, a minimised window, or behind
+ * conversation left open in a background tab, a minimized window, or behind
  * another program is a message nobody has seen, and it is announced like any
  * other - it used to be skipped because the address matched, which is how a
  * message arrived with no sound and no notice at all.

@@ -103,7 +103,7 @@ export function KeepCommandDialog({
             )
         });
 
-    /** Swap a variable with its neighbour: the order is the order it is asked in. */
+    /** Swap a variable with its neighbor: the order is the order it is asked in. */
     const move = (index: number, by: -1 | 1) => {
         const to = index + by;
         if (to < 0 || to >= draft.variables.length) return;

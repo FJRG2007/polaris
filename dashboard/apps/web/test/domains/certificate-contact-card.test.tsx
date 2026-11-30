@@ -86,7 +86,7 @@ describe("the certificate contact card", () => {
         }
     });
 
-    it("says when a change waits for the machine to restart, with no button it cannot honour", () => {
+    it("says when a change waits for the machine to restart, with no button it cannot honor", () => {
         for (const [locale, words] of [
             ["en-US", "the next time the machine restarts"],
             ["es-ES", "la próxima vez que se reinicie la máquina"]

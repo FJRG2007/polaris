@@ -99,7 +99,7 @@ therefore still open.
 
 ## Fix (desktop 0.1.58, dashboard image)
 
-- **Desktop, `open-external.ts`.** The address is trimmed and normalised
+- **Desktop, `open-external.ts`.** The address is trimmed and normalized
   (`new URL().href`) before any route, and never shortened. When every route
   fails, a dialog says "Couldn't open the link", shows the address and offers
   Copy link, instead of nothing. Every failure is also written to
@@ -109,7 +109,7 @@ therefore still open.
   points at and only cancels the click when it opens it, scrolls to it, or
   refuses its scheme. SVG `<a>` (with `href` or `xlink:href`), image-map
   `<area>` and relative addresses (resolved against the frame's base) are now
-  read and opened; before, an SVG link was cancelled and dropped. The link menu
+  read and opened; before, an SVG link was canceled and dropped. The link menu
   reads links the same way.
 
 The status stays **open** until the owner confirms links open on 0.1.58. If
@@ -308,7 +308,7 @@ Two separate things.
   program's crash handler, `components/crash/core/app/crashpad_win.cc`) and
   `NODE_OPTIONS` are dropped, both for the direct start and for Explorer.
   This variable set was already absent on the owner's machine, so this is
-  defence, not the fix.
+  defense, not the fix.
 - `links.log` keeps one line per attempt, by scheme and host only. A click
   that the direct start refuses now reads "...failed: ...code 1" followed by
   "Opened ... through the Windows shell (Explorer) (not confirmed)".
@@ -321,7 +321,7 @@ machine's jobs are the next thing to read, elevated.
 ## Regression test
 
 - `clients/desktop/test/main/open-external.test.ts`: a several-thousand-character
-  tracking link reaches the system whole; an address with spaces is normalised
+  tracking link reaches the system whole; an address with spaces is normalized
   before both routes; `file:`, `javascript:`, custom schemes and UNC paths never
   reach a route.
 - `dashboard/apps/web/test/mail/frame-links.test.ts`: SVG, `xlink:href`,
@@ -335,7 +335,7 @@ machine's jobs are the next thing to read, elevated.
   `shell.openExternal`.
 - `clients/desktop/test/main/default-browser.test.ts`: Brave, Chrome (current and
   older), Edge, Firefox, Opera (unquoted path), Outlook command lines;
-  `%VAR%` expansion; localised `reg.exe` output; ProgId traversal and
+  `%VAR%` expansion; localized `reg.exe` output; ProgId traversal and
   shell programs refused.
 - `clients/desktop/test/electron/links/` (`npm run test:electron`): the harness above,
   now in the repo, with the registry reader, launcher, `shell.openExternal`,

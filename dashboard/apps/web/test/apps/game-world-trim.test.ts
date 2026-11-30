@@ -33,7 +33,7 @@ describe("the settings a server carries", () => {
     });
 
     it("keeps every chunk anybody has stood in, by default", () => {
-        // Nought ticks is the only threshold that needs no judgement about how
+        // Nought ticks is the only threshold that needs no judgment about how
         // long a visit is. Anything higher starts deciding that for people.
         expect(WORLD_TRIM_DEFAULTS.keepTicks).toBe(0);
     });

@@ -124,7 +124,7 @@ export interface LiveReading {
  * The obvious way - one `data get entity <player> Inventory` - is right until the
  * bag is worth looking at. RCON answers in packets of at most 4096 bytes and the
  * client in the server's own image does not reassemble the rest (itzg/rcon-cli#42),
- * so a player wearing enchanted armour and carrying a shulker gets an answer that
+ * so a player wearing enchanted armor and carrying a shulker gets an answer that
  * stops mid-compound. That parses to no stacks, which is indistinguishable from an
  * empty bag - the panel drew a full inventory as empty and said "Live" over it.
  *

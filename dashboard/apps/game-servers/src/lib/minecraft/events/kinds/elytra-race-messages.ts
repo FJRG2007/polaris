@@ -1,6 +1,6 @@
 /**
  * What the players read in an elytra race, in each reader's language. Written
- * with `&` colour codes, like the rest of the events' lines (`../messages.ts`).
+ * with `&` color codes, like the rest of the events' lines (`../messages.ts`).
  */
 
 import type { Language } from "../catalog";

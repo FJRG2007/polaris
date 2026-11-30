@@ -56,7 +56,7 @@ export function LiveBadge({ className }: { className?: string }) {
 export function VoiceStateIcons({ person, className }: { person: Seated; className?: string }) {
     const t = useTranslations("chat");
     // A moderator's mark outranks the person's own, and is drawn in the danger
-    // colour the way every voice client draws it: it is the one they cannot
+    // color the way every voice client draws it: it is the one they cannot
     // take off themselves.
     if (person.serverDeafened || person.serverMuted) {
         const Icon = person.serverDeafened ? HeadphoneOff : MicOff;

@@ -49,7 +49,7 @@ so `pm disable-user` is the mechanism that actually works.
 - The `com.nvidia.*` packages the list leaves alone are the ones behind the hardware — controller
   pairing, remote locator, audio, CEC. Leave them alone, and do not disable them by hand. It does disable
   17 `com.nvidia.*` packages in `debloat.txt`: telemetry and `diagtools`, product registration, the
-  factory tests, the welcome and beta programmes, `com.nvidia.tegrazone3` (the NVIDIA Games row) and the
+  factory tests, the welcome and beta programs, `com.nvidia.tegrazone3` (the NVIDIA Games row) and the
   network-share trio (`com.nvidia.shield.nas`, `...smbserver`, `...smbauth`), so "Transfer files over
   local network" goes with them; comment those three out if you use it. The firmware-update trio is
   commented out, so updates stay on.

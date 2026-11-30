@@ -76,7 +76,7 @@ export interface GridChange {
     readonly item: GridItem;
     readonly startDeltaMs: number;
     readonly endDeltaMs: number;
-    /** Put it back where it was: the change was refused or cancelled. */
+    /** Put it back where it was: the change was refused or canceled. */
     readonly revert: () => void;
 }
 
@@ -522,7 +522,7 @@ export default function GridView(props: GridViewProps) {
                     // On a chip the mark is drawn in the chip's ink with the tick
                     // in its fill; where there is no chip - a timed task in the
                     // month or the year is a line on the page, and so is every
-                    // row of the schedule - in the calendar's own colour.
+                    // row of the schedule - in the calendar's own color.
                     const type = arg.view.type;
                     const chip =
                         type.startsWith("timeGrid") ||
@@ -550,7 +550,7 @@ export default function GridView(props: GridViewProps) {
                                 </span>
                             ) : null}
                             {/* The grid's own title class, so a done task is struck
-                                through and a past one greyed like any event. */}
+                                through and a past one grayed like any event. */}
                             <span className="fc-event-title min-w-0 truncate">
                                 {arg.event.title}
                             </span>

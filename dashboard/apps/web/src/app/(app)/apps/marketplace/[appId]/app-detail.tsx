@@ -54,7 +54,7 @@ function useLocalizedApp(appId: string): AppManifest | null {
 /**
  * The games Game servers can run, each with its own logo - the first thing
  * somebody choosing it wants to know is whether their game is one of them.
- * Read from the same catalogue the app itself offers when a server is made.
+ * Read from the same catalog the app itself offers when a server is made.
  */
 function SupportedGames() {
     const t = useTranslations("marketplace");

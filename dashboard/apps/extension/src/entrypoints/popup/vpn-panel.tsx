@@ -573,7 +573,7 @@ function ServerRow({
     onConnect: () => void;
 }): React.JSX.Element {
     const t = useWords();
-    // The server in use is not greyed out: it is the one that is working.
+    // The server in use is not grayed out: it is the one that is working.
     const blocked = busy || reason !== null;
     return (
         <li className="vpn-server-row">

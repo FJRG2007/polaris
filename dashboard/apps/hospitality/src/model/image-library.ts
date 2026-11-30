@@ -3,7 +3,7 @@
  * 512 px WebP each, shipped in the app's own bundle (`assets/library`,
  * `polaris.assets` in package.json) and served by Polaris itself, so they
  * load on a venue's network with no internet. Who took each one and on what
- * licence is in `manifest.json` beside the files.
+ * license is in `manifest.json` beside the files.
  *
  * The picker filters this list in the browser - no request - so the photos
  * answer the first letter typed. Keywords carry the other language and the

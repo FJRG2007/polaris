@@ -30,7 +30,7 @@ const PROBE_TIMEOUT_MS = 10_000;
 /**
  * How old a cached reading may be and still be worth putting on screen while a
  * fresh one is fetched. Far longer than the TTL above, which decides when to probe
- * again: a reading from twenty minutes ago, labelled as such, is worth more on
+ * again: a reading from twenty minutes ago, labeled as such, is worth more on
  * arriving at a page than an empty panel that fills in two seconds later.
  */
 const PAINT_MAX_AGE_MS = 3_600_000;

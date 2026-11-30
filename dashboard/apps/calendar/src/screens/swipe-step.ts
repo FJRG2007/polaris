@@ -12,7 +12,7 @@
  * and the decision is taken once it lifts. A touch only counts when it went far
  * enough, clearly more sideways than up or down, and quickly - a slow drag is
  * somebody reading or selecting, not flicking a page. A second finger, a page
- * pinched in, a touch the system cancelled, a touch that started on something
+ * pinched in, a touch the system canceled, a touch that started on something
  * that scrolls sideways itself or inside a dialog, and a touch that leaves text
  * selected are never a swipe.
  *

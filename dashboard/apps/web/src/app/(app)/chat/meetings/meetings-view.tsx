@@ -11,7 +11,7 @@
  * It is a table like every other list in Polaris: searched and filtered in the
  * database, sorted by its headings, and each row's actions reached from the
  * three dots or a right-click. Closing a meeting is named by what it is right
- * now - ended, cancelled or deleted - and only the host is offered it, the same
+ * now - ended, canceled or deleted - and only the host is offered it, the same
  * check the server makes before it closes anything.
  */
 

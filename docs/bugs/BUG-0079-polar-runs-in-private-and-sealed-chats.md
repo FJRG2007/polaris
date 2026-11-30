@@ -55,7 +55,7 @@ different conversation from the one it was asked in.
 - The composer hides `/polar`, `/task` and `@Polar` there and refuses such a
   message with the reason, from the same rule.
 - Approve closes the offer with "Approved." (not an edit) and Polar's follow-up
-  is a new message. Rewrites by Polar are never edits. Fields are labelled
+  is a new message. Rewrites by Polar are never edits. Fields are labeled
   (Conversation, Message, In reply to), the conversation by name with "this
   conversation" or "another conversation".
 - The prompt names the current conversation. A `chat_send` from a mention to

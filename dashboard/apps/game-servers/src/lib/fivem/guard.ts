@@ -72,7 +72,7 @@ server_script "server.lua"
  * Written out here rather than kept as a file on disk beside the dashboard: it
  * has to reach the inside of a container on a machine that may not be this one,
  * and the transport that gets it there carries text. It is short enough to read
- * in one sitting, which is the only real defence a piece of code with this much
+ * in one sitting, which is the only real defense a piece of code with this much
  * authority has.
  */
 export const GUARD_SCRIPT = `-- Managed by Polaris. Edits here are replaced whenever the player list changes.

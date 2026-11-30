@@ -507,7 +507,7 @@ export function EmojiPicker({
     /**
      * Picking one, as one function rather than one per grid.
      *
-     * The grids are memoised, and a handler written inline in the JSX is a new
+     * The grids are memoized, and a handler written inline in the JSX is a new
      * function on every render - which is every keystroke in the search box, and
      * would rebuild every button underneath it for a letter typed above them.
      */
@@ -970,7 +970,7 @@ function Tile({
 /**
  * A grid of emoji.
  *
- * Memoised, because there are nine of these on screen at once and the state that
+ * Memoized, because there are nine of these on screen at once and the state that
  * changes most often - the search box, a tab, a GIF search coming back - belongs
  * to the panel above them and changes nothing about any button in them.
  */

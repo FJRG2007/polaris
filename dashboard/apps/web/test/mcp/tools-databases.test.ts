@@ -7,7 +7,7 @@
  * databases its person let it, and is told nothing about the others; a query
  * runs on an address forced read-only, so the engine's own read-only
  * transaction refuses a write, whatever the statement looks like; a write needs
- * its own scope and still honours the connection's read-only switch. No
+ * its own scope and still honors the connection's read-only switch. No
  * address, login or password ever reaches the model.
  */
 

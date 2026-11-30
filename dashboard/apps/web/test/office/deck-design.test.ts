@@ -29,7 +29,7 @@ describe("the theme", () => {
         expect(deck.themeIdOf(theme)).toBe("light");
     });
 
-    it("keeps nothing that is not a colour or an offered face", () => {
+    it("keeps nothing that is not a color or an offered face", () => {
         const theme = deck.readTheme(
             new Map<string, unknown>([
                 ["background", "url(javascript:alert(1))"],

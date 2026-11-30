@@ -341,7 +341,7 @@ async function inTurn<T extends z.ZodTypeAny>(url: URL, schema: T): Promise<z.in
     return ask;
 }
 
-/** Metres between two points, on a sphere. Pure; exported for tests. */
+/** Meters between two points, on a sphere. Pure; exported for tests. */
 export function metersBetween(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): number {
     const rad = Math.PI / 180;
     const dLat = (b.latitude - a.latitude) * rad;
@@ -374,7 +374,7 @@ export async function nearbyPlaces(
     input: z.infer<typeof core.nearbyPlacesSchema>,
     language: string
 ): Promise<NearbyPlace[] | null> {
-    // Rounded to about a hundred metres, so the kept answers are reused by
+    // Rounded to about a hundred meters, so the kept answers are reused by
     // somebody a few steps away and the exact point is never a cache key.
     const lat = Math.round(input.latitude * 1000) / 1000;
     const lon = Math.round(input.longitude * 1000) / 1000;
@@ -463,7 +463,7 @@ export function addressOfAnswer(answer: z.infer<typeof reverseSchema>): PlaceAdd
  * The address of a location message, for its full map. Addressed by the message
  * alone: the point is read from the row after the conversation check, so a
  * client can only ever name a spot it is allowed to see. Rounded to about ten
- * metres for the cache, so a live share standing still asks once. Undefined
+ * meters for the cache, so a live share standing still asks once. Undefined
  * when the message is not a readable location, null when nobody could say.
  */
 export async function addressOf(

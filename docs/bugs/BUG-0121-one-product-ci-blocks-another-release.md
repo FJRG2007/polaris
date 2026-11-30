@@ -7,7 +7,7 @@
 ## Seen
 
 No dashboard update was offered for hours at a time, and the terminal kept not
-releasing. "Publish dashboard image" runs on main showed as cancelled or failed
+releasing. "Publish dashboard image" runs on main showed as canceled or failed
 one after another.
 
 ## Cause
@@ -15,10 +15,10 @@ one after another.
 Measured over main from 2026-11-25 20:32 to 2026-11-29 20:09 UTC (110 publish
 runs from pushes):
 
-- 23 published, 37 failed, 48 cancelled, 2 still running.
-- Of the cancelled, 41 were waiting runs replaced by a newer push (the queue
+- 23 published, 37 failed, 48 canceled, 2 still running.
+- Of the canceled, 41 were waiting runs replaced by a newer push (the queue
   working as designed: the newest commit publishes next) and 7 were running
-  publishes stopped by hand with the owner's token. None was cancelled by a
+  publishes stopped by hand with the owner's token. None was canceled by a
   concurrency group while running.
 - Of the 37 failures, 8 were an image that failed to build. The rest were
   suites, and each one also blocked images it does not cover. `tag` was skipped whenever any part of `dashboard-ci` failed, so a red web test also held back the camera relay, vision, face and
@@ -46,7 +46,7 @@ runs from pushes):
   main and gates no image. Every check still runs.
 - `dashboard-publish.yml` calls the two dashboard scopes separately and calls
   `ci.yml` once per daemon, scoped to that daemon's crate. `tag` always runs
-  (unless cancelled) and names each image whose own gates passed; `held-back`
+  (unless canceled) and names each image whose own gates passed; `held-back`
   turns the run red when an image built but was not tagged.
 - `ci.yml` also runs on main for the whole workspace, in its own run.
 - Concurrency groups carry the workflow name and scope, so a called suite and a
@@ -54,4 +54,4 @@ runs from pushes):
 - `terminal.yml` compares main with its last green run; the auto-release tags
   the commit that passed instead of waiting for main to stop moving.
 - Companion, Stream Deck, device plugins, the dashboard cache, mobile, TV and
-  desktop: one queue per product and ref, main and tags never cancelled.
+  desktop: one queue per product and ref, main and tags never canceled.

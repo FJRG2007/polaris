@@ -69,7 +69,7 @@ function kindOf(argv: readonly string[]): string {
 
 /**
  * A server whose MongoDB members start with no users, gain one when it is
- * created, and are primary once initiated - enough of the engine's behaviour
+ * created, and are primary once initiated - enough of the engine's behavior
  * for the order of the steps to matter.
  */
 function mongoServer(options: { usersFrom?: readonly string[] } = {}) {

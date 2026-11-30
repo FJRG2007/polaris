@@ -4,7 +4,7 @@
  * Reading a conversation used to be silent on the wire, and two screens were
  * wrong because of it: the unread count on whatever else that person had open,
  * which stayed up until the page was reloaded, and the ticks under the other
- * person's messages, which stayed grey until something else reloaded them.
+ * person's messages, which stayed gray until something else reloaded them.
  *
  * The moments are the second half. The membership row is monotonic - it says how
  * far somebody has got now - so it can say whether a message has been read and

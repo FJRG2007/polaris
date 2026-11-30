@@ -82,7 +82,7 @@ export function DeployFailureNote({
     const t = useTranslations("deployService");
     const reason = deployFailureReason(status, error);
     if (!reason) return null;
-    // Stopped on purpose: said plainly, not in the colours of a failure.
+    // Stopped on purpose: said plainly, not in the colors of a failure.
     const calm = reason.kind === "canceled";
     return (
         <div

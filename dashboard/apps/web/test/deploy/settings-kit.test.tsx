@@ -94,7 +94,7 @@ describe("the Settings tab's shared section and card shape", () => {
         expect(save.getAttribute("aria-disabled")).toBe("true");
     });
 
-    it("blocks a dirty card's Save while a neighbour sharing its write is saving", () => {
+    it("blocks a dirty card's Save while a neighbor sharing its write is saving", () => {
         render(
             <SettingsLayout sections={[{ id: "networking", label: "Networking", icon: Network }]}>
                 <SettingsSection

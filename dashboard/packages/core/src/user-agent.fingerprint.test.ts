@@ -1,5 +1,5 @@
 /**
- * Recognising the same browser after it has updated itself.
+ * Recognizing the same browser after it has updated itself.
  *
  * The register that decides whether a device is new to an account keyed on the
  * raw user-agent, and a browser writes a new version into that string every few

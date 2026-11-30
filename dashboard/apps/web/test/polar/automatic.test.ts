@@ -233,7 +233,7 @@ describe("a turn that offers tools", () => {
 });
 
 describe("the Automatic choice", () => {
-    it("is a model choice the route accepts and recognises", () => {
+    it("is a model choice the route accepts and recognizes", () => {
         const choice = modelChoiceSchema.parse(automaticChoice("deep"));
         expect(isAutomatic(choice)).toBe(true);
         expect(choice.intelligence).toBe("deep");

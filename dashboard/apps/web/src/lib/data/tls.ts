@@ -3,7 +3,7 @@
  * against.
  *
  * The four modes are libpq's `sslmode`, which pgAdmin, DBeaver and every other
- * client name the same way, so somebody who has set one before recognises them:
+ * client name the same way, so somebody who has set one before recognizes them:
  *
  * - `disable`: plain TCP.
  * - `require`: encrypted, nothing checked. Anybody between Polaris and the
@@ -33,7 +33,7 @@ export interface DataTls {
     /** PEM: a client certificate and its key, for a server that asks for one. */
     readonly clientCert: string | null;
     readonly clientKey: string | null;
-    /** The name the certificate must be for. The driver may be dialling an
+    /** The name the certificate must be for. The driver may be dialing an
      *  address (resolved here, or a tunnel's loopback port) instead. */
     readonly name: string | null;
 }

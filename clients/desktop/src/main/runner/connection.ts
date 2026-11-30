@@ -4,7 +4,7 @@
  * It dials `RUNNER_SOCKET_PATH` with the paired credential as a Bearer token,
  * says `hello`, answers `welcome` with `capabilities`, sends a `heartbeat`
  * every `heartbeatMs`, and hands every other server frame to `onCommand`. A
- * dropped connection is dialled again on the same backoff the app uses to get
+ * dropped connection is dialed again on the same backoff the app uses to get
  * back to a restarting server (`reconnect.ts`); the close codes that say
  * "do not come back with this" stop it instead.
  *

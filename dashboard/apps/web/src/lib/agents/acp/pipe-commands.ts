@@ -204,7 +204,7 @@ export function acpStopCommand(stateDir: string, session = commands.TMUX_SESSION
 
 /**
  * Signal the protocol agent's processes - everything under its window's
- * launch script, parent before child - for a Stop the agent did not honour:
+ * launch script, parent before child - for a Stop the agent did not honor:
  * `INT` first, the way Ctrl+C stops it in a terminal, then `TERM`. The launch
  * script itself is left, so it records the exit and the pipe reports it.
  */

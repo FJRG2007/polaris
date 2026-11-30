@@ -114,7 +114,7 @@ export function hasRoom(waiting: number): boolean {
     return waiting < QUEUE_LIMIT;
 }
 
-/** Only a waiting command can be cancelled; one already out cannot be called back. */
+/** Only a waiting command can be canceled; one already out cannot be called back. */
 export function cancellable(status: string): boolean {
     return status === "queued";
 }

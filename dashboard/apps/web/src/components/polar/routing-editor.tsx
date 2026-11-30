@@ -15,7 +15,7 @@
  * number, since a person reorders them.
  *
  * Each fallback is a row that says what it is - provider, model, key, effort -
- * and is added or changed in a dialog whose every field is labelled, so no
+ * and is added or changed in a dialog whose every field is labeled, so no
  * bare select reads "No model" or "Inherit" with nothing saying what it is.
  *
  * Controlled: the caller holds the routing and saves it. Without `onChange`

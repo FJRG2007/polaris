@@ -36,7 +36,7 @@ in Polar's settings. Reported several times; BUG-0007 was the previous round.
    brought back the last chat, whatever the setting said. The setting was
    left with nothing to change inside a tab, which is why it seemed missing.
 4. The setting itself was the last of five switches in the "Chat display"
-   card, labelled "Reopen the last chat", under a nav entry named "Chat
+   card, labeled "Reopen the last chat", under a nav entry named "Chat
    display". Nothing in the name says it decides what opens.
 
 In the browser extension, a panel set to "one chat per tab" always reopened
@@ -80,9 +80,9 @@ products checked offers one.
   ([pasqualepillitteri.it](https://pasqualepillitteri.it/en/news/21970/gemini-chrome-reads-open-tab-by-default),
   [Digital Trends](https://x.com/DigitalTrends/status/2107208646652567595))
 - Sider: resuming the last chat when the sidebar reopens is a feature with
-  options, not the only behaviour
+  options, not the only behavior
   ([Sider V4.5](https://sider.ai/whats-new/browser-extension/Sider-V4_5)).
-- Monica, Merlin, MaxAI, HARPA: no public documentation of this behaviour or
+- Monica, Merlin, MaxAI, HARPA: no public documentation of this behavior or
   of a setting was found.
 
 ## Verified

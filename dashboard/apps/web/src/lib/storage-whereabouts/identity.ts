@@ -3,7 +3,7 @@
  *
  * A NAS reached by address is reached by an address its router lent it. When the
  * lease changes - a reboot, a router swap, a lease that simply ran out - the box
- * is still on the shelf, still answering, and Polaris keeps dialling a number
+ * is still on the shelf, still answering, and Polaris keeps dialing a number
  * nobody answers on. Worse, the router can lend that number to something else,
  * and then Polaris hands the stored password to whatever picked it up.
  *
@@ -19,9 +19,9 @@
 import { z } from "zod";
 import { isLocalAddress, macHex } from "@polaris/core";
 
-/** What a device said about itself, or what the host's neighbour table said
+/** What a device said about itself, or what the host's neighbor table said
  *  about it. Every field is optional because every source can be missing: the
- *  limited edition cannot read the neighbour table, and an SMB server can leave
+ *  limited edition cannot read the neighbor table, and an SMB server can leave
  *  any name out of its challenge. */
 export interface DeviceIdentity {
     /** The hardware address, as `aa:bb:cc:dd:ee:ff`. */
@@ -63,7 +63,7 @@ export function readRemembered(value: unknown): RememberedIdentity | null {
 }
 
 /** One normal spelling of a hardware address, or undefined for one that is not
- *  usable - including the all-zero address an incomplete neighbour entry shows. */
+ *  usable - including the all-zero address an incomplete neighbor entry shows. */
 export function normalizeMac(value: string | undefined | null): string | undefined {
     return macHex(value)?.match(/../g)!.join(":");
 }
@@ -194,7 +194,7 @@ export function compareIdentity(
 }
 
 /** Whether a hard fact that was remembered is missing from what answers now:
- *  the neighbour table could not be read, or the server sent no GUID. */
+ *  the neighbor table could not be read, or the server sent no GUID. */
 function unread(was: DeviceIdentity, now: DeviceIdentity): boolean {
     return (["mac", "serverGuid"] as const).some((key) => Boolean(was[key]) && !now[key]);
 }

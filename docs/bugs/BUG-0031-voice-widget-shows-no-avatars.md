@@ -18,7 +18,7 @@ fix_commit: "feat(desktop): the voice widget shows faces and looks like Discord'
 
 ## What was seen
 
-In a call, the desktop voice widget drew a coloured circle with initials for
+In a call, the desktop voice widget drew a colored circle with initials for
 everybody, even for people who have a profile picture that the call room
 itself shows.
 

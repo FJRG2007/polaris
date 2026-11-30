@@ -49,7 +49,7 @@ export interface DiagnoseContext {
  *  become the screen. */
 const EVIDENCE_LIMIT = 240;
 
-/** Remove terminal colour codes, which builds print and screens should not. */
+/** Remove terminal color codes, which builds print and screens should not. */
 function plain(log: string): string {
     // eslint-disable-next-line no-control-regex
     return log.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");

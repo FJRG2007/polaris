@@ -155,7 +155,7 @@ function openMailSecret(account: MailCredentialSource): string | null {
 /**
  * The scopes a mail token is minted under, by provider.
  *
- * Read from the shared catalogue rather than restated, because the account form
+ * Read from the shared catalog rather than restated, because the account form
  * compares what a link was granted against exactly this list before offering it,
  * and two copies of it would be a mailbox offered as ready that then cannot be
  * opened.

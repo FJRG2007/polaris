@@ -29,7 +29,7 @@ type Card = Parameters<typeof ConnectionsView>[0]["providers"][number];
 
 const linkedAt = new Date("2026-01-01T00:00:00Z");
 
-/** Every provider in the catalogue, with an account linked for `linked`. */
+/** Every provider in the catalog, with an account linked for `linked`. */
 function cards(linked: string[] = []): Card[] {
     return CONNECTION_PROVIDERS.map((provider) => ({
         slug: provider.slug,
@@ -62,7 +62,7 @@ function cards(linked: string[] = []): Card[] {
 }
 
 describe("arranging the list", () => {
-    it("puts the connected services first in each section, keeping catalogue order", () => {
+    it("puts the connected services first in each section, keeping catalog order", () => {
         const sections = arrangeProviders(cards(["spotify", "vercel"]));
         const general = sections.find((section) => section.id === "general")!;
         const developer = sections.find((section) => section.id === "developer")!;

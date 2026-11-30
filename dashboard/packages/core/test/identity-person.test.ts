@@ -18,7 +18,7 @@ describe("the parts of a person an identity carries", () => {
         expect(core.dateParts("28/02/1990")).toBeNull();
     });
 
-    it("normalises before storing", () => {
+    it("normalizes before storing", () => {
         expect(
             core.normalizePerson({
                 nationalId: " 12 345 678-z ",

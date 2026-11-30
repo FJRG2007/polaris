@@ -13,7 +13,7 @@
  * left after that is JSON-RPC 2.0 over one POST - a few hundred lines with no
  * dependency, a pure function, and a test suite that does not need a socket.
  *
- * Stateless on purpose. Every call carries its own credential and is authorised
+ * Stateless on purpose. Every call carries its own credential and is authorized
  * on its own, so there is no session to lose, nothing to clean up after an agent
  * that went away, and no way for a second request to inherit the first one's
  * authority. It costs the streaming half of the transport, which nothing here
@@ -184,9 +184,9 @@ export function toolCategory(tool: Pick<McpTool<never>, "scope" | "category">): 
 }
 
 /**
- * A tool, typed by what its schema parses to, as the catalogue holds it.
+ * A tool, typed by what its schema parses to, as the catalog holds it.
  *
- * The catalogue is one list of tools whose inputs all differ, so each is
+ * The catalog is one list of tools whose inputs all differ, so each is
  * stored with its input type erased; this is the one place that erasure
  * happens, after the compiler has checked the tool against its own schema.
  */
