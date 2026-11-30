@@ -109,7 +109,7 @@ describe("Composer engine override", () => {
         expect(onChange).toHaveBeenCalledWith(NATIVE_ENGINE);
     });
 
-    it("lists native disabled, with why, for a task on the person's computer", async () => {
+    it("lists native disabled, with why, for a task on a computer whose app predates it", async () => {
         const user = userEvent.setup();
         render(<CodeEnginePill source={apiKey} value={null} onChange={vi.fn()} disabled={false} place="computer" />, {
             wrapper: MessagesWrapper
@@ -117,7 +117,18 @@ describe("Composer engine override", () => {
         await user.click(screen.getByRole("button", { name: /Engine/ }));
         const native = await screen.findByRole("menuitem", { name: /Polaris native/ });
         expect(native.getAttribute("aria-disabled")).toBe("true");
-        expect(native.textContent).toContain("Not on your computer yet");
+        expect(native.textContent).toContain("Update the app on that computer");
+    });
+
+    it("offers native on a computer whose app announces it", async () => {
+        const user = userEvent.setup();
+        render(
+            <CodeEnginePill source={apiKey} value={null} onChange={vi.fn()} disabled={false} place="computer" computerNative />,
+            { wrapper: MessagesWrapper }
+        );
+        await user.click(screen.getByRole("button", { name: /Engine/ }));
+        const native = await screen.findByRole("menuitem", { name: /Polaris native/ });
+        expect(native.getAttribute("aria-disabled")).not.toBe("true");
     });
 
     it("names a subscription's other tools as unable to run it", async () => {
