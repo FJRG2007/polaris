@@ -57,6 +57,7 @@ import { inBatches } from "./bounded";
 import { concealedFrom, listedFor } from "./chat-lock";
 import { badgeClearedAt, laterMark } from "@/lib/badge-seen";
 import { applyDefaultTimer, chatPrivacyIn, type ChatPrivacyRules } from "./vanish";
+import { forgetSpaceModeration } from "./space-moderation";
 
 /** A space as the rail draws it. */
 export interface ChatSpaceView {
@@ -455,6 +456,8 @@ export async function deleteSpace(actor: ChatActor, spaceId: string): Promise<vo
     for (const channel of channels) await dropGrantsFor("chat.channel", channel.id);
     await dropGrantsFor("chat.space", spaceId);
     await prisma.chatSpace.delete({ where: { id: spaceId } });
+    // Its moderation rules sit in the settings table, keyed by the space.
+    await forgetSpaceModeration(spaceId);
 }
 
 /** How many people one page of a member list holds. */

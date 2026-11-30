@@ -142,6 +142,8 @@ import { prefetchMedia } from "./media-download";
 import { OutdatedAppGate } from "./outdated-app-gate";
 import { isChatChange, newClientKey, withChanges, withReaction, type ChatQueued, type OutboxEntry } from "@/lib/chat/offline/outbox";
 import { mayStartThread } from "@/lib/chat/thread-rules";
+import { SpaceModerationProvider, useSpaceModerationState } from "@/lib/chat/space-moderation-client";
+import { SpaceModerationBanner } from "./space-moderation-setting";
 
 /** Loaded only when a forum is opened: most channels never need it, and it
  *  brings the forum's server actions along. */
@@ -527,6 +529,8 @@ export function ChannelView({
     const lastMessageAt = useRef<string | null>(null);
     lastMessageAt.current = channel?.lastMessageAt ?? null;
     const spaceId = channel?.spaceId ?? null;
+    // The space's signed moderation rules, checked on this device (docs/chat-e2ee-moderation.md).
+    const moderationState = useSpaceModerationState(viewerId, spaceId, channelId);
     const emojiScope = useSpaceEmojiScope(
         spaceId,
         spaces.find((space) => space.id === spaceId)?.name ?? ""
@@ -2685,6 +2689,7 @@ export function ChannelView({
      * other with neither of them tall enough to read.
      */
     const conversation = (
+        <SpaceModerationProvider value={moderationState}>
         <HideMessage.Provider value={hideMessage}>
             <div
                 ref={scroller}
@@ -2991,6 +2996,7 @@ export function ChannelView({
                             ))}
                         </div>
                     )}
+                    <SpaceModerationBanner />
                     <Composer
                         channelId={channelId}
                         knownPeople={knownPeople}
@@ -3131,6 +3137,7 @@ export function ChannelView({
                 </OutdatedAppGate>
             )}
         </HideMessage.Provider>
+        </SpaceModerationProvider>
     );
 
     /**
