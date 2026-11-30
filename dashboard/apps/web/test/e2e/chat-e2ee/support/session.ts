@@ -1,0 +1,151 @@
+/**
+ * The pieces every sealed chat scenario shares: the seeded ids, the screen's
+ * own English strings, signing a browser in through the real form, and the
+ * few things a person does in a conversation - open it, write, send.
+ *
+ * Every locator is the label a person reads (the en-US message files), never
+ * a class name, so a restyle does not break the test and a renamed label does.
+ */
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { Browser, BrowserContext, Locator, Page } from "playwright";
+
+export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
+const PASSWORD = process.env.E2E_PASSWORD ?? "";
+
+export interface Seed {
+    readonly users: Record<"javier" | "demo" | "nova" | "iris", string>;
+    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup", string>;
+}
+
+export function readSeed(): Seed {
+    const file = process.env.E2E_SEED_FILE;
+    if (!file) throw new Error("E2E_SEED_FILE is not set: run seed.mjs first");
+    return JSON.parse(readFileSync(file, "utf8")) as Seed;
+}
+
+type Messages = Record<string, unknown>;
+const chatMessages = JSON.parse(
+    readFileSync(fileURLToPath(new URL("../../../../messages/en-US/chat.json", import.meta.url)), "utf8")
+) as Messages;
+
+/**
+ * One en-US chat string by its dotted key. `fallback` is for strings that only
+ * exist once a fix lands (fix-e2ee-auto-keys adds the waiting line and the
+ * encryption notice); it is the text that branch ships, so the assertion is
+ * the same before and after the merge.
+ */
+export function text(key: string, fallback?: string): string {
+    let node: unknown = chatMessages;
+    for (const part of key.split(".")) node = (node as Messages | undefined)?.[part];
+    if (typeof node === "string") return node;
+    if (fallback !== undefined) return fallback;
+    throw new Error(`chat.${key} is not in messages/en-US/chat.json`);
+}
+
+/** A template's text up to its first placeholder, for a label that names something. */
+export function prefix(key: string): string {
+    return text(key).split("{")[0]!;
+}
+
+export const STRINGS = {
+    send: text("sendButton.send"),
+    moreWaysToSend: text("sendButton.moreWaysToSend"),
+    sendOnce: text("sendButton.sendOnce"),
+    notSent: text("errors.notSent"),
+    waiting: text("messageList.sealedWaiting", "Waiting for this message. This may take a while."),
+    sealingOn: text("messageList.sealingOn", "Messages in this chat are now end-to-end encrypted"),
+    receiptRead: text("messageList.receipt.read"),
+    receiptDelivered: text("messageList.receipt.delivered"),
+    stateInfo: (label: string) => text("messageList.stateInfo").replace("{label}", label),
+    moreForConversation: text("channelHeader.moreForThisConversation"),
+    details: text("info.title"),
+    encrypt: text("sealedPilot.encrypt"),
+    encryptConfirm: text("sealedPilot.confirm")
+};
+
+/** A browser context of its own: its own cookies, storage and keys, as a second device would have. */
+export async function personContext(browser: Browser): Promise<BrowserContext> {
+    return browser.newContext({ baseURL: BASE_URL, locale: "en-US", viewport: { width: 1440, height: 900 } });
+}
+
+/**
+ * Sign in through the sign-in form, the way the owner did: a password sign-in
+ * is also when the browser makes or opens the account's chat key, which a
+ * sign-in through the API alone would skip.
+ */
+export async function signIn(context: BrowserContext, username: string): Promise<Page> {
+    if (!PASSWORD) throw new Error("E2E_PASSWORD is not set");
+    const page = await context.newPage();
+    await page.goto("/oauth/login");
+    await page.locator('input[autocomplete="username"]').fill(username);
+    await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
+    await page.locator('form button[type="submit"]').first().click();
+    await page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 });
+    if (new URL(page.url()).pathname.startsWith("/oauth/")) {
+        throw new Error(`${username} signed in but was sent to ${page.url()} instead of the dashboard`);
+    }
+    return page;
+}
+
+/** Open a conversation and wait until its composer can be written in. */
+export async function openChat(page: Page, channelId: string): Promise<void> {
+    await page.goto(`/chat/c/${channelId}`);
+    await composer(page).waitFor({ state: "visible", timeout: 60_000 });
+}
+
+export function composer(page: Page): Locator {
+    return page.locator('[contenteditable="true"]').first();
+}
+
+/** Write a message without sending it. */
+export async function write(page: Page, body: string): Promise<void> {
+    const editor = composer(page);
+    await editor.click();
+    await page.keyboard.type(body);
+}
+
+/** Write and send a message; answers the moment Send was pressed. */
+export async function send(page: Page, body: string): Promise<number> {
+    await write(page, body);
+    const button = page.getByRole("button", { name: STRINGS.send, exact: true }).first();
+    const pressed = Date.now();
+    await button.click();
+    return pressed;
+}
+
+/** The message rows of the open conversation (`id="message-<id>"` in message-list.tsx). */
+export function rows(page: Page): Locator {
+    return page.locator('li[id^="message-"]');
+}
+
+export function rowWith(page: Page, body: string): Locator {
+    return rows(page).filter({ hasText: body });
+}
+
+/** Wait until a message's words are on screen; answers when they were seen. */
+export async function seen(page: Page, body: string, timeout: number): Promise<number> {
+    await rowWith(page, body).first().waitFor({ state: "visible", timeout });
+    return Date.now();
+}
+
+/**
+ * Every message row's text. A row that shows none of the words that may be in
+ * it - its message, the waiting line, a notice - is an empty bubble.
+ */
+export async function emptyBubbles(page: Page, allowed: readonly string[]): Promise<string[]> {
+    const texts = await rows(page).allInnerTexts();
+    return texts.filter((row) => !allowed.some((words) => row.includes(words)));
+}
+
+/** A unique tag for one test's messages, so a row can only be the one it names. */
+export function tag(scenario: string): string {
+    return `${scenario}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function median(values: readonly number[]): number {
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+}
