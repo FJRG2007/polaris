@@ -46,7 +46,7 @@ scope, reason given). Brought up to date with the code on 2026-11-30.
 | Notes and modifiers per line | all | done (option picker with required groups and limits, kitchen note per line) |
 | Covers (number of guests) | To Ls Rv TB Fl | done (seats of the table by default, editable on the check) |
 | Takeaway and delivery orders | Sq To Ls Rv La Lo Od TB | done: numbered takeaways with the calling screen and a receipt page that tells the guest when it is ready (Web Push when allowed); own-driver delivery taken by phone (repeat customers found by phone), fee / free-from / minimum per venue, received -> kitchen -> ready -> on the way -> delivered, a Delivery board, a driver slip with the change to carry and a map QR, driver cash in the Z, channels in the X/Z and reports |
-| Self-order QR at the table / kiosk | Sq To Ls Rv La Od | M6 |
+| Self-order QR at the table / kiosk | Sq To Ls Rv La Od | done (a QR per table, off until the manager turns it on; basket with choices and notes, priced and checked again on the server; a waiter's OK by default or straight to the kitchen; call the waiter and ask for the bill; a counter kiosk for takeaway with its pickup number; paid at the till) |
 | Reservations and waiting list | Sq To Ls Rv TB | done (host stand: bookings and waitlist; no public booking page yet) |
 | Multi-terminal sync in real time | all | done (menu, sold-out, orders, kitchen and till live over the LAN) |
 
@@ -78,6 +78,7 @@ scope, reason given). Brought up to date with the code on 2026-11-30.
 | Blind count | Ls Rv Ag Gl | done (M3: expected shown only after the count) |
 | X and Z reports | Rv Ag Gl Ht uC Ch Fl | done (M3/M4: X live, Z numbered per venue; printing via the printer layer) |
 | Shift handover between staff | Rv Ag Gl Ht | done (M3: open orders carry to the next shift) |
+| Bizum and the venue's own tenders | Rv Ag Gl Ht | done (Bizum and custom tenders per venue, in the X/Z) |
 | Cash drawer kick | all | done (on a cash payment, change, cash refund and cash in/out sent at once; a No sale button with its reason in the log) |
 
 ## Fiscal (Spain)
@@ -146,10 +147,10 @@ and `offline-replay.test.ts`.
 | Promotions: 2x1, combos, % or fixed off, happy hour, promo codes, dates, stacking, roles | To Ls Rv Ag La | done |
 | Tips: per venue, suggested %, on ticket and payment, split among staff, in cash close | Sq To Ls TB Su | done (a pool per venue: not pooled by default, equal, by hours or by role points, split to the cent and kept with the close) |
 | Service charge, terrace surcharge, minimum spend, rounding, per-venue receipt texts | To Ls Rv Ag | done (minimum spend shown, not enforced) |
-| Kiosk / QR self-order, menu translations | Sq To Ls Rv La Od | planned (M6) |
+| Kiosk / QR self-order, menu translations | Sq To Ls Rv La Od | done |
 | Reservations, waiting list | Sq To Ls Rv TB | done |
 | Stock, recipes (escandallos), low-stock alerts, suppliers, purchase orders | Ls Rv Ag Lo Od Gl uC | done |
-| Clock-in, customer accounts, loyalty, delivery/takeaway, menu of the day | various | planned (M7/M8) |
+| Clock-in, customer accounts, loyalty, delivery/takeaway, menu of the day | various | done |
 
 ## Numier ecosystem (target customer's current system)
 
@@ -165,14 +166,14 @@ Numier describes them publicly; nothing of its code or wording is used.
 | PDA | An Android order taker with payment on it | done: installable, linked by QR or code, works through a server outage; card payment on the handheld depends on the terminal integration below |
 | COCINA | Kitchen monitor: touch, pass control, pending dishes | done: kitchen display (bump/recall per line, timers, color by age), station display on a linked TV, pass screen, pending dishes and prep times, station messages, new-ticket sound (P2) |
 | ONLINE | Managing every venue from anywhere | done: the venue's own Polaris reached through Polaris's remote access, relay and domains, with no router configuration by the owner; reports across venues |
-| KIOSCO | Self-service kiosk paying by card | planned (M6, with the QR/kiosk work); card payment needs the terminal integration |
+| KIOSCO | Self-service kiosk paying by card | partial: a counter kiosk takes the order and gives the number to pay with at the till; paying on the kiosk itself needs the terminal integration |
 | CARTA DIGITAL | QR menu for customers with live availability | done: `/hospitality-link/m/<link>`, off until a manager turns it on; pictures, prices, the 14 allergens with a filter, translations, sold out refreshed every 20 s; printable QR and a link that can be changed |
-| PEDIDOS | Order and pay at the table from the customer's phone; delivery and take away | planned (M6 order at table, M7 take away/delivery); online payment needs a payment provider |
+| PEDIDOS | Order and pay at the table from the customer's phone; delivery and take away | partial: ordering from the table's QR, delivery and takeaway are done; paying online needs a payment provider |
 | INVENTARIO | Phone as an inventory scanner: barcode by camera, counts | done: count sheets on a phone with the camera scanner where the browser has one, variance and its cost |
 | FACTURA QR | QR on the ticket so the customer issues their own full invoice | done: the receipt page asks for the customer's details and issues the invoice at once, until the end of the following month by default (per venue: 7, 15, 30, 90 days or off) |
 | CONTROL HORARIO | Staff time clock, NFC with a PIN fallback; Spain's registro de jornada | done: PIN everywhere, Web NFC on Android Chrome; kept four years by the database itself |
 | CASH | Cash machines (CashGuard, Cashlogy) | planned, needs hardware: their integration protocols to be researched before any claim |
-| API | Integrations with other systems | planned: Polaris's existing API keys and scopes (`hospitality.*`) |
+| API | Integrations with other systems | partial: API keys with the `hospitality.use` and `hospitality.manage` scopes reach the app's MCP tools, resources and search; REST endpoints and finer scopes planned |
 | Verifactu | Signed, chained invoice records sent to the tax agency; required to sell in Spain from 2027 | no, pending the owner's decision. Nothing here signs invoices or claims to |
 | Card terminals: Redsys, Dojo | Card payment sent to the terminal, result back on the order | planned, needs each provider's integration and a terminal to test against |
 | CoverManager | Reservations | reservations done; CoverManager sync planned |
