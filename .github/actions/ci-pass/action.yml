@@ -1,0 +1,79 @@
+name: CI pass
+description: Find a recorded pass of one CI job for exactly these inputs, or record one.
+
+# Test once, reuse the result. A job that passed is recorded as an artifact named
+# after the job and the fingerprint of everything it reads
+# (.github/scripts/ci-inputs.sh). The next run of the same job over the same
+# inputs - the main push after a fast-forward, the publish that calls the suites,
+# a re-run - finds that record and skips its work instead of repeating it.
+#
+# Why an artifact and not the Actions cache: a cache written on a branch can be
+# read by that branch alone, so the pass a branch earned would be invisible to
+# main, which is the one place it has to be found. Artifacts can be listed by
+# name across the repository.
+#
+# What keeps it honest:
+# - The record step runs last and only when every step before it succeeded
+#   (`mode: record` is placed after the work and inherits `success()`), so a
+#   failed, cancelled or partial run never records a pass.
+# - Only a run of this repository's own code counts. A pull request from a fork
+#   runs its own copy of the workflows and could upload anything under any name;
+#   its artifacts carry the fork as their head repository and are ignored.
+# - The fingerprint covers the workflow and its actions, so changing how a job
+#   tests invalidates every pass recorded the old way.
+# - Records expire with the artifact (14 days).
+
+inputs:
+  name:
+    description: "The job's stable name, unique within the workflow (a matrix job includes its matrix value)."
+    required: true
+  mode:
+    description: "check (default) or record."
+    required: false
+    default: check
+
+outputs:
+  hit:
+    description: "'true' when a pass for these inputs is already recorded; the job's work can be skipped."
+    value: ${{ steps.check.outputs.hit }}
+
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: echo "key=ci-pass-$NAME-$(bash .github/scripts/ci-inputs.sh)" >> "$GITHUB_OUTPUT"
+
+    - id: check
+      if: ${{ inputs.mode == 'check' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KEY: ${{ steps.key.outputs.key }}
+        NAME: ${{ inputs.name }}
+      run: |
+        # A failed lookup is a miss: the job then simply runs.
+        run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$KEY&per_page=30" \
+          --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | last | .workflow_run.id // empty' \
+          2>/dev/null || true)
+        if [ -n "$run" ]; then
+          echo "::notice title=$NAME already passed::the same inputs ($KEY) passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run - not run again"
+          echo "hit=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "No pass recorded for $KEY - running the job."
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - if: ${{ inputs.mode == 'record' }}
+      shell: bash
+      run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/ci-pass.txt"
+
+    - if: ${{ inputs.mode == 'record' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.key.outputs.key }}
+        path: ${{ runner.temp }}/ci-pass.txt
+        if-no-files-found: error
+        retention-days: 14
