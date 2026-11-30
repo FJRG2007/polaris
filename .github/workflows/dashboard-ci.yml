@@ -27,8 +27,8 @@ name: Dashboard CI
 # are what the dashboard image is gated on; dashboard-publish.yml calls each once.
 # `apps` is the apps that ship on their own - the browser extension, the companion,
 # the Stream Deck plugin and the site - none of which is in any image: before the
-# split, a red extension test held every image back. With no scope (a pull request
-# or a dispatch) all three run, exactly as before.
+# split, a red extension test held every image back. With no scope (a branch push,
+# a fork's pull request or a dispatch) all three run, exactly as before.
 #
 # On main the publish's calls are the run for `checks` and `web`, and a push to main
 # runs only `apps` here, as its own run that gates no image. The concurrency group
@@ -37,11 +37,17 @@ name: Dashboard CI
 # other. Sharing one group is what used to make the called suite wait out the
 # standalone one, or be replaced by it while pending.
 #
-# On a branch it runs for the pull request only. It used to run for the push as well,
-# and since the two have different refs the concurrency group never joined them: every
-# commit on an open pull request ran the whole suite twice, six jobs each, on the
-# same code. A branch with no pull request yet can still be checked by hand
-# (workflow_dispatch).
+# On a branch it runs for the push, every branch, whether or not it has a pull
+# request. Agents push branches and fast-forward main without opening one, so a
+# pull-request-only trigger meant the web shards, the typecheck and the version
+# guards first ran in the publish, two hours after the merge, and one red test
+# there cost a whole publish cycle (docs/ci-pipeline.md). A pull request from this
+# repository is skipped (its push already ran the same commit - one pipeline per
+# commit, never two); a pull request from a fork still runs, since a fork's push
+# runs nothing here. The push run tests the branch's own tree, which is exactly
+# the tree main gets on a fast-forward, so the pass each job records
+# (.github/actions/ci-pass) is found again on main and in the publish instead of
+# being earned twice.
 #
 # Caches. A branch can read its own caches and main's, never another branch's. So
 # the warm copies every branch starts from are saved on main, by dashboard-cache.yml,
@@ -63,7 +69,7 @@ on:
       - ".github/scripts/ci-workspaces.mjs"
   # Main only, and only the `apps` jobs (see the scopes above).
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "dashboard/**"
       - "!dashboard/docs/**"
@@ -154,7 +160,7 @@ env:
 jobs:
   checks:
     name: typecheck, lint, test
-    if: ${{ inputs.scope == 'checks' || (!inputs.scope && github.event_name != 'push') }}
+    if: ${{ inputs.scope == 'checks' || (!inputs.scope && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -268,7 +274,7 @@ jobs:
   # an image: typecheck, lint and tests, the same as `checks` runs for the rest.
   apps:
     name: standalone apps (extension, companion, Stream Deck, site)
-    if: ${{ inputs.scope == 'apps' || !inputs.scope }}
+    if: ${{ inputs.scope == 'apps' || (!inputs.scope && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -323,7 +329,7 @@ jobs:
 
   web-tests:
     name: web tests (${{ matrix.shard }}/8)
-    if: ${{ inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push') }}
+    if: ${{ inputs.scope == 'web' || (!inputs.scope && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -372,7 +378,7 @@ jobs:
   # (test/chat/e2ee/sealed-browser.test.ts), held to the same rule.
   web-mls-native:
     name: web MLS devices (Node binding)
-    if: ${{ inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push') }}
+    if: ${{ inputs.scope == 'web' || (!inputs.scope && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -442,7 +448,7 @@ jobs:
   # job would be skipped exactly where it is the only gate there is.
   app:
     name: build
-    if: ${{ !inputs.skip_app && (inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push')) }}
+    if: ${{ !inputs.skip_app && (inputs.scope == 'web' || (!inputs.scope && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -488,7 +494,12 @@ jobs:
       # otherwise. A pull request's first run restores main's copy, which
       # dashboard-cache.yml keeps warm; before that existed every branch started
       # cold, because nothing on main ever saved one.
-      - uses: actions/cache@v6
+      #
+      # Restored, never saved, here. The key carries the commit, so every run would
+      # save a new ~600 MB entry, and now that every branch push runs this, those
+      # entries - readable by that branch alone - would evict main's warm copies
+      # from the repository's 10 GB within the day. Main's copy is the one that pays.
+      - uses: actions/cache/restore@v6
         if: ${{ steps.pass.outputs.hit != 'true' }}
         with:
           path: dashboard/apps/web/.next/cache
