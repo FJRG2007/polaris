@@ -51,22 +51,21 @@ export const STRINGS = {
 };
 
 /**
- * The agent and model every session here runs on: OpenCode on the
- * deployment's gateway key, which points at the stub. A session on an API key
- * runs on OpenCode (`resolveCodeEngine`); Claude Code takes no endpoint from
- * Polaris, so it cannot be pointed at a stub.
+ * The agent every session here runs on: Claude Code, on the deployment's
+ * Anthropic key, in the session image this run builds - which points it at the
+ * stub (.github/workflows/polar-code-e2e.yml). The tool most sessions run on,
+ * and the one whose prompts go through the queue runner.
  */
-export const AGENT = "opencode";
-export const MODEL = "enigma/e2e-model";
+export const AGENT = "claude";
 
 /**
- * The browser flags. The dashboard is reached over plain HTTP on the Docker
- * bridge's address (the one the session container calls back on), which a
- * browser does not count as a secure context; the page needs one
- * (`crypto.randomUUID`), as it has behind the HTTPS every install serves.
+ * The browser flags. The browser reaches the dashboard on 127.0.0.1 (a secure
+ * context, as the HTTPS every install serves is; the page needs one for
+ * `crypto.randomUUID`), while the session container calls it back on the
+ * bridge address the deployment's app URL names.
  */
 export function browserArgs(): string[] {
-    return ["--mute-audio", `--unsafely-treat-insecure-origin-as-secure=${new URL(BASE_URL).origin}`];
+    return ["--mute-audio"];
 }
 
 export async function personContext(browser: Browser): Promise<BrowserContext> {
@@ -79,7 +78,7 @@ export async function startSession(prompt: string): Promise<string> {
     const response = await fetch(`${BASE_URL}/api/v1/sessions`, {
         method: "POST",
         headers: { authorization: `Bearer ${seed.cliToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ prompt, agent: AGENT, model: MODEL })
+        body: JSON.stringify({ prompt, agent: AGENT })
     });
     const body = (await response.json().catch(() => null)) as { session?: { id?: string }; queuedAt?: number | null } | null;
     if (response.status !== 201 || !body?.session?.id) {

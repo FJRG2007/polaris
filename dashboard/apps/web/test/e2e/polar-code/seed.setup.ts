@@ -5,8 +5,9 @@
  *   - one administrator, made the way setup makes one (`provisionUser`);
  *   - the second-factor requirement off, recorded the way the admin screen
  *     records it, so the account reaches Polar instead of the enrollment screen;
- *   - an instance model key whose endpoint is the stub model (stub/model-stub.mjs),
- *     shared with the instance, the way an administrator adds a gateway;
+ *   - an instance Anthropic key, shared with the instance, the way an
+ *     administrator adds one (the session image sends it to the stub model,
+ *     stub/model-stub.mjs);
  *   - an API key with agents.manage for `plr run`.
  *
  * Run as a test file (it needs the `@/` alias and the app's modules), before
@@ -19,16 +20,13 @@ import { prisma } from "@polaris/db";
 import { createApiKeySchema } from "@polaris/core";
 import { writeFileSync } from "node:fs";
 import * as modelKeys from "@/lib/agents/model-keys";
-import { GATEWAY_SLUG } from "@/lib/agents/agent-providers";
 import { assignRole, createApiKey, createAuth, provisionUser, seedDefaultRoles, setUserAdmin } from "@polaris/auth";
 
 it("seeds the Polar Code scenarios", { timeout: 120_000 }, async () => {
     const password = process.env.E2E_PASSWORD ?? "";
     const seedFile = process.env.E2E_SEED_FILE ?? "";
-    const stubUrl = process.env.E2E_STUB_URL ?? "";
     if (password.length < 10) throw new Error("E2E_PASSWORD must be set to at least 10 characters");
     if (!seedFile) throw new Error("E2E_SEED_FILE must be set");
-    if (!stubUrl) throw new Error("E2E_STUB_URL must be set");
 
     const auth = createAuth();
     await seedDefaultRoles();
@@ -56,14 +54,17 @@ it("seeds the Polar Code scenarios", { timeout: 120_000 }, async () => {
         await prisma.setting.upsert({ where: { key }, create: { key, value, scope: "global" }, update: { value } });
     }
 
-    // The deployment's own key, which an administrator may point at the local
-    // network (an account's own key may not: `endpointRefusal`).
+    // The deployment's Anthropic key, shared with the instance, the way an
+    // administrator adds one. Claude Code gets it as ANTHROPIC_API_KEY; the
+    // session image this run builds points it at the stub
+    // (.github/workflows/polar-code-e2e.yml), since Polaris hands Claude Code no
+    // endpoint of its own.
     await modelKeys.setInstanceKeysShared(true);
     const key = await modelKeys.createModelKey(modelKeys.INSTANCE, {
-        provider: GATEWAY_SLUG,
+        provider: "anthropic",
         name: "E2E stub model",
-        secret: "e2e-stub-key-not-a-secret",
-        config: { baseUrl: `${stubUrl}/v1`, model: "e2e-model" }
+        secret: "sk-ant-e2e-stub-key-not-a-secret",
+        config: {}
     });
 
     const cli = await createApiKey(

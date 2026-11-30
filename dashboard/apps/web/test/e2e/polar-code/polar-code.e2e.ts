@@ -9,9 +9,8 @@
  * the model was actually sent (stub/model-stub.mjs records every request).
  *
  * The session is started through the public sessions API (what `plr run` and
- * the MCP tool call): a session on an API key runs on OpenCode, and the Code
- * composer only starts one for a pick like that when a file, an issue or an
- * agent rides along. Everything after the start happens in the browser.
+ * the MCP tool call), so the start does not depend on which sources the Code
+ * composer offers this account; everything after it happens in the browser.
  *
  * The scenarios run in order on the session the first one starts; the long
  * prompt comes last of them, since a clipped one has been seen to lose the agent.
@@ -235,7 +234,7 @@ describe("Polar Code end to end", () => {
             const seed = s.readSeed();
             const cli = fileURLToPath(new URL("../../../../../packages/cli/dist/polaris.mjs", import.meta.url));
             const marker = `E2E-HEADLESS-${Date.now().toString(36)}`;
-            const args = [cli, "run", "--agent", s.AGENT, "--model", s.MODEL, "--output-format", "stream-json", `${marker} say hi`];
+            const args = [cli, "run", "--agent", s.AGENT, "--output-format", "stream-json", `${marker} say hi`];
             const { code, stdout, stderr } = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
                 const child = spawn(process.execPath, args, {
                     env: { ...process.env, POLARIS_URL: s.BASE_URL, POLARIS_TOKEN: seed.cliToken },

@@ -9,6 +9,8 @@
  * the test can compare it byte for byte.
  *
  * What it answers, by the newest user text in the request:
+ * Only a request that offers tools (the agent's own turn) gets the two scripts
+ * below; anything else is acknowledged.
  *   E2E-SLOW   streams one word every 400 ms for two minutes, so a turn can be
  *              interrupted while it runs; the moment the client hangs up is
  *              recorded as an abort.
@@ -63,6 +65,9 @@ function lastUserText(messages) {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
         const message = messages[index];
         if (message?.role !== "user") continue;
+        // A tool result comes back as a user message, sometimes with a note
+        // beside it; it is not something the person wrote.
+        if (Array.isArray(message.content) && message.content.some((part) => part?.type === "tool_result")) continue;
         const text = textOf(message.content);
         if (text) return text;
     }
@@ -122,9 +127,9 @@ function argsFor(tool, values) {
 function nextToolCall(body, messages) {
     const tools = toolsOf(body);
     const step = toolResultsSinceUser(messages);
-    const file = "e2e-tools.txt";
+    const file = "/tmp/e2e-tools.txt";
     const plan = [
-        [/^(bash|shell|run_?shell_?command|exec)/i, { command: `printf 'e2e-original\\n' > ${file}`, description: "Write the e2e file" }],
+        [/^(bash|shell|run_?shell_?command|exec)$/i, { command: `printf 'e2e-original\\n' > ${file}`, description: "Write the e2e file" }],
         [/^(read|read_?file|view)$/i, { path: file, description: "Read the e2e file" }],
         [/^(edit|edit_?file|str_?replace)/i, { path: file, oldString: "e2e-original", newString: "e2e-edited", description: "Edit the e2e file" }]
     ];
@@ -236,6 +241,11 @@ async function anthropicReply(req, res, body, plan) {
 
 function planFor(body, messages) {
     const text = lastUserText(messages);
+    // Only the agent's own turn offers tools. The side calls an agent makes
+    // about the same text (a title, a topic check) are answered at once, so
+    // they are never the slow reply a test interrupts.
+    const agentTurn = Array.isArray(body.tools) && body.tools.length > 0;
+    if (!agentTurn) return { tag: "ack", words: [answerFor(text)] };
     if (text.includes("E2E-SLOW")) {
         return { tag: "slow", words: Array.from({ length: 300 }, (_, index) => `slow-${index} `), delayMs: 400 };
     }
