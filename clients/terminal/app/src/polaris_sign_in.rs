@@ -78,7 +78,10 @@ struct Pending {
 }
 
 impl PolarisSignIn {
-    pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
+    pub fn new(ctx: &mut ModelContext<Self>) -> Self {
+        // An account kept from an earlier run is a signed-in terminal from the
+        // first frame, before anything else asks whether to offer sign-up.
+        polaris_account::mark_signed_in(polaris_account::stored(ctx).is_some(), ctx);
         Self {
             state: SignInState::Idle,
             attempt: 0,

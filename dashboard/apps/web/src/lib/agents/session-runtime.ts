@@ -81,6 +81,7 @@ import * as snapshots from "./session-snapshots";
 import * as computer from "@/lib/computers/computer-sessions";
 import { withCues } from "@/lib/agents/session-cues";
 import { polarPreferences } from "@/lib/polar/preferences";
+import { hookSourcesFor } from "@/lib/polar/user-hooks/store";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
     addSessionMessage,
@@ -410,6 +411,15 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     const sizing = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
     const maxAgents = sizing?.maxConcurrentAgents ?? null;
     const agent = agentCommandFor(session, enigma.enabled, maxAgents);
+    // The person's own hooks, handed to Claude Code in the settings file it
+    // already reads; unreadable is none, never a session that does not start.
+    const userHooks =
+        agent.cli.id === "claude" && session.ownerId
+            ? await hookSourcesFor(session.ownerId, { repository: session.repoFullName || null }).catch((error: unknown) => {
+                  console.error(`[agent-session] ${session.id}: hooks not read:`, error);
+                  return [];
+              })
+            : [];
     const credentials = await credentialEnvFor(session, agent.cli);
     const memoryDir = memoryDirFor(session);
     // Only the tools whose turn flags were checked against their own docs.
@@ -485,6 +495,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
                 headless: headless !== "",
                 memoryDir,
                 workflowSize: sizing?.workflowSize ?? null,
+                userHooks: userHooks.map((source) => source.config),
                 permissions:
                     agent.cli.id === "claude" ? claudePermissionSettings(await agentRulesFor(session.id)) : null
             })

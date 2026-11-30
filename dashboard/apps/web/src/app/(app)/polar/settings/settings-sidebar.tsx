@@ -29,7 +29,8 @@ import {
     SquareTerminal,
     Wrench,
     X,
-    Bot
+    Bot,
+    Webhook
 } from "lucide-react";
 import { SettingsBack } from "./settings-back";
 import { useWide } from "@/components/polar/use-wide";
@@ -44,6 +45,7 @@ const ICONS: Record<PolarSettingsSection, ComponentType<{ className?: string }>>
     connectors: Plug,
     skills: ScrollText,
     agents: Bot,
+    hooks: Webhook,
     permissions: ShieldCheck,
     browser: Globe,
     display: MessageSquare,
@@ -62,7 +64,7 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
     { id: "personal", sections: ["memory", "display", "extras", "writing"] },
     {
         id: "abilities",
-        sections: ["tools", "connectors", "skills", "agents", "browser", "coding-tools"]
+        sections: ["tools", "connectors", "skills", "agents", "hooks", "browser", "coding-tools"]
     },
     { id: "models", sections: ["providers", "routing", "usage"] },
     { id: "privacy", sections: ["permissions", "data"] }
@@ -83,6 +85,7 @@ function SettingsNav({
         connectors: t("settings.nav.connectors"),
         skills: t("settings.nav.skills"),
         agents: t("settings.nav.agents"),
+        hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),

@@ -93,6 +93,11 @@ vi.mock("@/lib/polar/custom-tools/runtime", () => ({
     polarCustomTools: async () => ({ tools: {}, approval: {}, described: {} })
 }));
 vi.mock("@/lib/polar/custom-tools/plugins", () => ({ dispatchPluginEvent: async () => 0 }));
+// Nobody here has hooks of their own (`user-hooks/chat.ts` has its own tests).
+vi.mock("@/lib/polar/user-hooks/chat", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/polar/user-hooks/chat")>()),
+    chatHooks: async () => null
+}));
 // Running commands on a server needs deploy.manage; nobody here has it, and the
 // tools behind it open SSH, so neither half is reached for real.
 vi.mock("@/lib/session", () => ({ sessionCan: async () => false }));

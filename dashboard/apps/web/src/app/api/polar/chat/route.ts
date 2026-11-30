@@ -21,6 +21,8 @@
 
 import { polarCustomTools } from "@/lib/polar/custom-tools/runtime";
 import { dispatchPluginEvent } from "@/lib/polar/custom-tools/plugins";
+import { chatHooks, withChatHooks } from "@/lib/polar/user-hooks/chat";
+import { NO_OUTCOME } from "@/lib/polar/user-hooks/outcome";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import {
@@ -598,12 +600,23 @@ export async function POST(request: Request): Promise<Response> {
             boundedLoad(found, used)
         ) as (keyof typeof tools & string)[];
     // A tool that throws is told apart from the provider failing (`tool-failure.ts`).
-    const turnTools = withTaggedToolErrors({
-        ...tools,
-        ...taskTools,
-        ...askTools,
-        ...(mayRunCommands ? withAgentRules(serverTools, agentRules) : {})
+    // The person's own hooks (`user-hooks/chat.ts`): the account's and the
+    // chat's project's. Unreadable is none; a hook never stops a turn by failing.
+    const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch((error: unknown) => {
+        console.error("polar: could not read the hooks", error);
+        return null;
     });
+    const turnTools = withTaggedToolErrors(
+        withChatHooks(
+            {
+                ...tools,
+                ...taskTools,
+                ...askTools,
+                ...(mayRunCommands ? withAgentRules(serverTools, agentRules) : {})
+            },
+            hooks
+        )
+    );
 
     const parentFor = (index: number, list: readonly UIMessage[]): string | null =>
         index === list.length - 1 && list[index]?.role === "user"
@@ -624,6 +637,15 @@ export async function POST(request: Request): Promise<Response> {
     if (resolved.credential.source === "instance") {
         const hit = await polarLimitReached(user.id);
         if (hit) return refusedTurn(messages, { code: "usage_limit", ...hit }, save);
+    }
+    // UserPromptSubmit: a hook may refuse the message, or add context to it.
+    const asked = messages.at(-1)?.role === "user" ? firstText(messages.at(-1)) : null;
+    const submitted =
+        hooks && asked !== null
+            ? await hooks.run("UserPromptSubmit", { prompt: asked }, request.signal).catch(() => NO_OUTCOME)
+            : NO_OUTCOME;
+    if (submitted.blocked !== null) {
+        return refusedTurn(messages, { code: "hook_blocked", reason: submitted.blocked.slice(0, 2_000) }, save);
     }
 
     // A file the model cannot read is sent as its text; one with no text to
@@ -713,7 +735,10 @@ export async function POST(request: Request): Promise<Response> {
             TASK_TOOL in taskTools ? budgetPromptLine(agentBudget.budget) : "",
             // Only on a turn asked again from an answer's row: that turn's
             // prefix is not cached, every other one is.
-            refineLine(body.data.refine)
+            refineLine(body.data.refine),
+            submitted.context.length > 0
+                ? `<user-prompt-submit-hook>\n${submitted.context.join("\n")}\n</user-prompt-submit-hook>`
+                : ""
         ]
             .filter(Boolean)
             .join("\n\n"),
