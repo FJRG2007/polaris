@@ -131,7 +131,15 @@ export const CAMERA_LADDER: QualityLadder = {
  * sixty frames a second, uncapped, with an allowance to match - a 4K monitor
  * full of small text, or a game, is the one thing in a call that can genuinely
  * use that much, and giving it less is how a shared terminal comes out
- * unreadable and a game comes out choppy. It is what auto opens at and stays at.
+ * unreadable and a game comes out choppy. It stays on the menu for whoever picks
+ * it.
+ *
+ * Auto opens at 1080p30 instead, as Discord does. Measured on the same machine
+ * (BUG-0156), three software VP8 copies of the source at 1440p60 cost the sharer
+ * 1.12 cores; hardware H.264 at 1080p30 cost 0.35, and a slow viewer's voices
+ * went from a sixth concealed (robotic) to 1.5% once the video left them room.
+ * Most screens are read, not raced, and the rung that never stutters is the
+ * better default.
  */
 export const SCREEN_LADDER: QualityLadder = {
     rungs: {
@@ -167,7 +175,7 @@ export const SCREEN_LADDER: QualityLadder = {
             detailKey: "callQuality.fullSize"
         }
     },
-    ceiling: "max",
+    ceiling: "high",
     floor: "low"
 };
 

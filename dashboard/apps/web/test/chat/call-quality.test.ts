@@ -212,7 +212,15 @@ describe("the ladders themselves", () => {
         // the best there is and listen for a complaint, rather than settling for
         // the middle and never finding out what the line could have carried.
         expect(CAMERA_LADDER.ceiling).toBe("max");
-        expect(SCREEN_LADDER.ceiling).toBe("max");
+    });
+
+    it("opens a shared screen at 1080p30, like Discord, with the source still on offer", () => {
+        // BUG-0156: the source at 1440p60 cost the sharer 1.12 cores in software
+        // VP8; 1080p30 in hardware H.264 cost 0.35.
+        expect(SCREEN_LADDER.ceiling).toBe("high");
+        expect(SCREEN_LADDER.rungs.high).toMatchObject({ width: 1920, height: 1080, frameRate: 30 });
+        expect(SCREEN_LADDER.rungs.max.frameRate).toBe(60);
+        expect(startAuto(SCREEN_LADDER).level).toBe("high");
     });
 });
 
@@ -248,7 +256,7 @@ describe("the automatic walk on a backup line (data saver)", () => {
                 true
             );
         }
-        expect(state.level).toBe("max");
+        expect(state.level).toBe("high");
     });
 
     it("comes down when the line starts to queue, and only then", () => {
@@ -260,21 +268,21 @@ describe("the automatic walk on a backup line (data saver)", () => {
                 state = driftAuto(state, queued, SCREEN_LADDER, saver);
             return state.level;
         };
-        expect(walk(true)).toBe("high");
+        expect(walk(true)).toBe("medium");
         // The same round trip without the saver is a far line, not a full one.
-        expect(walk(false)).toBe("max");
+        expect(walk(false)).toBe("high");
     });
 
     it("climbs back only once the estimate says the bigger rung fits", () => {
-        const low = { level: "high" as const, healthy: HEALTHY_TO_CLIMB - 1 };
-        const thin = { ...calm, available: SCREEN_LADDER.rungs.max.maxBitrate * 0.3 };
-        expect(driftAuto(low, thin, SCREEN_LADDER, true).level).toBe("high");
-        const wide = { ...calm, available: SCREEN_LADDER.rungs.max.maxBitrate };
-        expect(driftAuto(low, wide, SCREEN_LADDER, true).level).toBe("max");
+        const low = { level: "medium" as const, healthy: HEALTHY_TO_CLIMB - 1 };
+        const thin = { ...calm, available: SCREEN_LADDER.rungs.high.maxBitrate * 0.3 };
+        expect(driftAuto(low, thin, SCREEN_LADDER, true).level).toBe("medium");
+        const wide = { ...calm, available: SCREEN_LADDER.rungs.high.maxBitrate };
+        expect(driftAuto(low, wide, SCREEN_LADDER, true).level).toBe("high");
         // No estimate is no evidence, and no evidence is not a cap.
-        expect(driftAuto(low, calm, SCREEN_LADDER, true).level).toBe("max");
+        expect(driftAuto(low, calm, SCREEN_LADDER, true).level).toBe("high");
         // Without the saver the estimate is not consulted at all.
-        expect(driftAuto(low, thin, SCREEN_LADDER, false).level).toBe("max");
+        expect(driftAuto(low, thin, SCREEN_LADDER, false).level).toBe("high");
     });
 });
 
@@ -438,7 +446,7 @@ describe("the automatic walk", () => {
         expect(sustained(camera(), { connection: "lost" }).level).toBe("high");
     });
 
-    it("keeps a shared screen at the source while the line is still being measured", () => {
+    it("keeps a shared screen at its opening rung while the line is still being measured", () => {
         // The encoder says it is short of bandwidth for the first seconds of
         // every call. Read as trouble, it walked every shared screen down to
         // 720p at five frames a second before the line had been measured.
@@ -449,7 +457,7 @@ describe("the automatic walk", () => {
                 { connection: "excellent", limitation: "bandwidth" },
                 SCREEN_LADDER
             );
-        expect(state.level).toBe("max");
+        expect(state.level).toBe("high");
     });
 
     it("drops when the encoder says the machine cannot encode it", () => {
@@ -473,7 +481,7 @@ describe("the automatic walk", () => {
             { connection: "excellent", limitation: "none" },
             SCREEN_LADDER
         );
-        expect(after.level).toBe("max");
+        expect(after.level).toBe("high");
     });
 
     it("will not drop below the floor, however bad it gets", () => {
