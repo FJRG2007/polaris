@@ -243,6 +243,7 @@ const bridge: PolarisDesktop = {
     shareSources: (input) => ipcRenderer.invoke(CHANNELS.shareSources, input),
     chooseShare: (input) => ipcRenderer.invoke(CHANNELS.chooseShare, input),
     drawOnShare: (stroke) => ipcRenderer.invoke(CHANNELS.drawOnShare, stroke),
+    markOnShare: (mark) => ipcRenderer.invoke(CHANNELS.markOnShare, mark),
     canDrawOnShare: () => ipcRenderer.invoke(CHANNELS.canDrawOnShare),
     stopDrawing: () => ipcRenderer.invoke(CHANNELS.stopDrawing),
     updateReady: async () => readUpdateReady(await ipcRenderer.invoke(CHANNELS.updateCurrent)),
