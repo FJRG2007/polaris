@@ -68,3 +68,73 @@ Agents push branches without opening pull requests, so most changes reached
 main without the web shards, the typecheck or the version guards ever running.
 The tunnel daemon's version guard (`ci.yml` `tunnel-version`) ran on pull
 requests only, and the device plugins' version guard ran on main only.
+
+## How it works now
+
+### Test once, reuse the result
+
+Every Dashboard CI job (typecheck/lint/packages, standalone apps, the eight web
+shards, the MLS devices, the app build) starts by computing a fingerprint of
+everything it reads (`.github/scripts/ci-inputs.sh`: git's tree hashes of
+`dashboard/`, `crates/`, `vendor/`, the Cargo files, `.github/actions`,
+`.github/scripts`, `dashboard-ci.yml`, plus the runner image) and asking
+`.github/actions/ci-pass` whether that job already passed on exactly those
+inputs. A hit skips the job's work and names the run that passed; a miss runs the
+job and, only if every step succeeded, records a pass.
+
+- Records are artifacts named `ci-pass-<job>-<fingerprint>`, kept 14 days. The
+  Actions cache cannot carry them: a branch's cache is readable by that branch
+  alone, and the pass has to be found on main and in the publish.
+- Only runs of this repository count. A fork's pull request runs its own copy of
+  the workflow; its artifacts are ignored.
+- A failed, cancelled or partial job never records: the record step is the last
+  step and runs only on success.
+- The fingerprint is the tree, not the commit, so the branch push that passed and
+  the main commit it is fast-forwarded to share it, and so does the publish's call
+  of the same suites.
+
+### Fail on the branch, not on main
+
+| Check | Before | Now |
+| --- | --- | --- |
+| web shards, typecheck, lint, MLS, app build | pull requests only; on main inside Publish | every branch push (a same-repo pull request is skipped: its push ran the same commit) |
+| tunnel daemon version (`ci.yml` `tunnel-version`) | pull requests only | also every branch push, from the merge base with main, plus the registry's "already published from other sources" question the publish asks |
+| device plugin version guard | main only, inside its publish | also every branch push (`device-plugins.yml` `guard`) |
+
+### Each image ships on its own
+
+- `tag` names the dashboard (and its app bundles) as soon as the web image is
+  built and the two dashboard suites passed. It no longer waits for the vision
+  and face multi-arch builds or any other image.
+- `tag services` names the guard and every sidecar, each on its own result.
+- The dashboard's dependency on the tunnel daemon is explicit and minimal: the
+  `latest-service-tunnel-<version>` tag it names must be in the registry. A red
+  `tunnel-manifest` stays red in its own job and no longer holds the dashboard.
+- `changes` measures the web image from the commit `latest` was built from
+  (`POLARIS_BUILD_SHA` in the image) when that is newer than the run's base, so a
+  run that shipped the web image and failed elsewhere does not make the next push
+  rebuild it.
+- The app-bundles export reuses the image build's layers (same build arguments),
+  instead of building the app a second time.
+
+### What a fix costs now
+
+A red test is found on the branch push, in the shard that failed, about 10-30
+minutes after the push instead of two hours after the merge. The fix is another
+branch push. That push re-runs the branch's suites: the fingerprint covers the
+whole of `dashboard/`, so any source change counts as a new input for every
+shard (a per-test affected graph, as Nx or Bazel keep, is the next step and is not
+built). After that, main's run and the publish find every pass already recorded
+and go straight to the image build. A job lost to the infrastructure (a runner that
+went away) is re-run alone with "Re-run failed jobs"; a test that fails
+intermittently is a bug to fix, never a reason to re-run.
+
+### Prior art
+
+- Bazel remote caching keys an action's result by the digest of its inputs and replays it: https://bazel.build/remote/caching
+- Turborepo hashes a task's inputs and restores its logs and outputs instead of re-running it: https://turborepo.com/docs/core-concepts/remote-caching
+- Nx runs only what a change affects and caches computation by input hash: https://nx.dev/ci/features/affected
+- Chromium's commit queue reuses a recent successful try job for the same patch instead of re-running it: https://chromium.googlesource.com/chromium/src/+/main/docs/infra/cq.md
+- Kubernetes' Tide (Prow) merges only what was tested against the current base, and retests only what is stale: https://docs.prow.k8s.io/docs/components/core/tide/
+- GitHub merge queues test the exact merged tree once before it lands: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue
+- GitHub restricts a cache to its branch and the default branch, which is why passes are artifacts: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
