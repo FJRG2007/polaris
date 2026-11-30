@@ -7,8 +7,8 @@
  * own project, for a service whose deploys change over - and nothing that did not
  * change is recreated. It never starts a second set beside the first, which on a
  * busy service would be twice its containers at the moment it most needs room. New
- * copies are dialled once every one is serving, and copies going away stop being
- * dialled before they go. So a count moved by hand and one moved by the autoscaler
+ * copies are dialed once every one is serving, and copies going away stop being
+ * dialed before they go. So a count moved by hand and one moved by the autoscaler
  * take the same path, and both leave a row in the history saying the service was
  * scaled.
  */

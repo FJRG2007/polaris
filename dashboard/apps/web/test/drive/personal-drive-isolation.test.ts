@@ -58,7 +58,7 @@ describe("choosing where the instance puts files", () => {
         expect(target.automatic).toBe(true);
     });
 
-    it("still honours a choice that names a real storage", async () => {
+    it("still honors a choice that names a real storage", async () => {
         findUnique.mockResolvedValue({ id: "nas-1", name: "Attic", kind: "smb" } as never);
 
         const target = await resolveTargetChoice("nas-1");

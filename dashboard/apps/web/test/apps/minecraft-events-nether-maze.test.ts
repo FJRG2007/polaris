@@ -267,7 +267,7 @@ describe("a deadly nether maze", () => {
                                 /black_concrete|white_concrete/
                             );
                     }
-                // The middle is centred on the site.
+                // The middle is centered on the site.
                 expect(Math.abs((built.goal.x1 + built.goal.x2) / 2 - SITE.x)).toBeLessThanOrEqual(
                     2
                 );

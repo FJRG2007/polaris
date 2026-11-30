@@ -105,7 +105,7 @@ describe("model install", () => {
         expect(installer.jobs()).toEqual([{ kind: "pull", tag: "nope:1b", step: "failed", code: "not-found" }]);
     });
 
-    it("keeps a paused pull and forgets a cancelled one", async () => {
+    it("keeps a paused pull and forgets a canceled one", async () => {
         const { installer } = rig();
         installer.handle(frame({ kind: "stop", tag: "qwen3:8b", keep: true }));
         await settle();

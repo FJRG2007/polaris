@@ -46,7 +46,7 @@ describe("moveRecord", () => {
         delegate.findFirst.mockResolvedValue(null);
     });
 
-    it("keeps the place it was given between loaded neighbours", async () => {
+    it("keeps the place it was given between loaded neighbors", async () => {
         await moveRecord(actor, "opportunities", "o1", {
             key: "stage",
             value: "meeting",

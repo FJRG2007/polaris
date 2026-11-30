@@ -197,7 +197,7 @@ export interface ProjectSummary {
                  *  absent when it is public. */
                 privateAccess?: PrivateAccess | null;
                 /** Who answers it: "server" - the machine the service runs on - or
-                 *  "polaris" - this instance, dialling that machine. */
+                 *  "polaris" - this instance, dialing that machine. */
                 servedBy?: string;
                 /** Served through Cloudflare's proxy. Absent on a tunnel's name,
                  *  which has no domain row of its own to change. */
@@ -1398,7 +1398,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
     );
 }
 
-/** One labelled block of repository rows. Both sources render the same row, so a
+/** One labeled block of repository rows. Both sources render the same row, so a
  *  repository looks the same whether it came from the account or from a search. */
 /** Picking this means "start an instance of its own", the default. */
 const DEDICATED = "__dedicated__";

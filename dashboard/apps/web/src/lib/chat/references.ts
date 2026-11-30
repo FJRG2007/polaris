@@ -113,7 +113,7 @@ let remembered: { at: number; url: string | null } | null = null;
 /**
  * The address this deployment answers on, cheaply.
  *
- * Needed only to recognise a full `https://` address written into a body -
+ * Needed only to recognize a full `https://` address written into a body -
  * anything composed here was folded to a `polaris:` address when it was pasted.
  * Worth caching hard, because working it out reads settings and can reach for
  * DNS, and this sits on the path that draws every page of every conversation.

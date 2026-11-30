@@ -45,7 +45,7 @@ export function TemperatureTarget({
     onSet: (target: number) => void;
     /** `dial` is the panel's thermostat; `row` a slider that fits in a list. */
     variant?: "row" | "dial";
-    /** What the unit is doing, which colours the dial. */
+    /** What the unit is doing, which colors the dial. */
     tone?: DialTone;
     /** The room's temperature, shown under the target on the dial. */
     current?: number | null;

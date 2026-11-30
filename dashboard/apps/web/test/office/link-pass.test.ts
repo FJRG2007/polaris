@@ -71,7 +71,7 @@ describe("the pass a link hands a browser", () => {
         ).toBeNull();
     });
 
-    it("stops being honoured once it expires, whatever the cookie says", () => {
+    it("stops being honored once it expires, whatever the cookie says", () => {
         const issued = Date.now();
         const pass = links.signLinkPass(DOC, LINK, "editor", null, issued);
         const after = issued + (links.LINK_PASS_TTL_SECONDS + 1) * 1000;

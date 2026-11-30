@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Every row of the menu under a box leads with the same square, centred on its
+ * Every row of the menu under a box leads with the same square, centered on its
  * two lines, so an identity row lines up with the logins under it.
  */
 import { describe, expect, it } from "vitest";
@@ -30,7 +30,7 @@ describe("a menu row", () => {
         expect(FACE_SIZE).toBe(32);
     });
 
-    it("centres the square on the two lines, and its glyph inside it", () => {
+    it("centers the square on the two lines, and its glyph inside it", () => {
         for (const row of [login, identity]) {
             expect(row.style.display).toBe("flex");
             expect(row.style.alignItems).toBe("center");

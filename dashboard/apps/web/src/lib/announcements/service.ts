@@ -3,7 +3,7 @@
  *
  * Delivery goes through the one notification pipeline (`notify`), so every
  * reader's rules, quiet hours and channels apply - except to a critical one,
- * which is a catalogue event marked critical and so always reaches the bell.
+ * which is a catalog event marked critical and so always reaches the bell.
  * Each reader's notice is a condition keyed by the announcement, which is what
  * lets a later step (maintenance in progress, finished) or an edit rewrite the
  * same bell row instead of stacking three, and a retraction take it back.
@@ -407,7 +407,7 @@ export async function retractAnnouncement(id: string, now = new Date()): Promise
 
 /**
  * End it now. An announcement stops showing; maintenance under way is finished
- * now (and says so); maintenance that has not started is cancelled, which is a
+ * now (and says so); maintenance that has not started is canceled, which is a
  * retraction.
  */
 export async function endAnnouncement(

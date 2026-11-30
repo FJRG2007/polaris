@@ -5,7 +5,7 @@
  *
  * A dark stage over the messages: the faces of whoever is in the call, the
  * caller's ringing while it rings, a mute mark on anybody muted, and the ways
- * in centred under them - with the camera, by voice, and, while it rings,
+ * in centered under them - with the camera, by voice, and, while it rings,
  * decline. Joining turns it into the call itself, in the same place.
  */
 

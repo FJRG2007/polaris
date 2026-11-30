@@ -9,7 +9,7 @@
  * - **Values are bound, never spliced.** A row's values travel as parameters and
  *   the engine reads each against its column's type.
  * - **Names are checked, then quoted.** A column of an existing table has to be
- *   one the driver just read from the catalogue; a name for a new table or column
+ *   one the driver just read from the catalog; a name for a new table or column
  *   has to be a plain identifier, and is quoted anyway.
  * - **Rows are removed by their whole primary key and nothing else.** A WHERE made
  *   of whatever was on screen removes every row that looks the same.

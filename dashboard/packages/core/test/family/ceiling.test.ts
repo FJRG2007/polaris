@@ -232,7 +232,7 @@ describe("deny statements", () => {
 });
 
 describe("family.manage (D3)", () => {
-    it("is a catalogued permission members hold by default", () => {
+    it("is a cataloged permission members hold by default", () => {
         expect(PERMISSIONS).toContain("family.manage");
         expect(DEFAULT_ROLES.member).toContain("family.manage");
         expect(DEFAULT_ROLES.viewer).not.toContain("family.manage");

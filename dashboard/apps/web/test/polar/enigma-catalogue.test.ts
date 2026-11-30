@@ -1,5 +1,5 @@
 /**
- * Enigma's skills catalogue: read from a package tarball entry by entry, kept
+ * Enigma's skills catalog: read from a package tarball entry by entry, kept
  * once per version, and an empty, unavailable list when the registry cannot be
  * reached - never an error.
  */

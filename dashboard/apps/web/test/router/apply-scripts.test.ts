@@ -282,7 +282,7 @@ describe("a port on its own", { timeout: 180_000 }, () => {
     describe("a real process", () => {
         const SIGNALLED = "143";
         /** Runs a script beside a live child, prepared by `setup` with `$child` as its pid,
-         *  and answers how the child ended: 143 when signalled, 137 when it outlived it. */
+         *  and answers how the child ended: 143 when signaled, 137 when it outlived it. */
         const ending = (setup: string, script: string) =>
             run(`sleep 30 >/dev/null 2>&1 &
 child=$!

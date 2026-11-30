@@ -1,5 +1,5 @@
 /**
- * The Stream Deck's catalogue and runs.
+ * The Stream Deck's catalog and runs.
  *
  * What this pins: an action is offered only when the deck's key carries the
  * permission it needs, and the same check refuses a press of one it may not
@@ -424,7 +424,7 @@ describe("readDeckStates", () => {
 });
 
 describe("deploymentState", () => {
-    it("colours a deployment by how it went and names it in the reader's language", () => {
+    it("colors a deployment by how it went and names it in the reader's language", () => {
         expect(core.deploymentState("running", "en-US")).toEqual({ tone: "ok", detail: "Running" });
         expect(core.deploymentState("failed", "es-ES")).toEqual({ tone: "bad", detail: "Fallido" });
         expect(core.deploymentState("building", "en-US")).toEqual({
@@ -437,7 +437,7 @@ describe("deploymentState", () => {
         });
     });
 
-    it("shows only the colour for a status it has no word for", () => {
+    it("shows only the color for a status it has no word for", () => {
         expect(core.deploymentState("something-new", "en-US")).toEqual({ tone: "idle" });
     });
 });

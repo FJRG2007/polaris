@@ -17,7 +17,7 @@ To stop using it, run the **sign out** action, or disconnect it from **Downloads
 The **Timer** action and feedbacks keep a countdown on this machine, or, with **Kept** set to **In Polaris**, work one of your Calendar timers: one you already have, a new one (made, with the name you give it, on the first press) or the focus cycle.
 
 - A press starts or pauses, resets, adds a minute, or skips the focus cycle's phase.
-- **Timer: time left** colours the button (green running, amber paused, red done) and shows the name and time left. **Timer: is running**, **is paused** and **is done** light it on that state.
+- **Timer: time left** colors the button (green running, amber paused, red done) and shows the name and time left. **Timer: is running**, **is paused** and **is done** light it on that state.
 - A Polaris timer shows changes made in Calendar, or on another device, within a second.
 
 ## Variables

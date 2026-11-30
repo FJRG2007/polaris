@@ -1,12 +1,12 @@
 /**
- * The drawn badge: a faceted medal whose colour climbs with the level, and a
+ * The drawn badge: a faceted medal whose color climbs with the level, and a
  * glyph for what the badge is about. Original artwork, inline SVG, nothing
  * fetched. Locked levels draw the same shape in the neutral tone.
  */
 
 import { cn } from "@polaris/ui";
 
-/** Medal colours, lowest level first: copper, silver, gold, then the cool and bright tiers. */
+/** Medal colors, lowest level first: copper, silver, gold, then the cool and bright tiers. */
 const LEVEL_COLORS = [
     ["#b87333", "#8a4f1f"],
     ["#a7b1bc", "#6b7682"],
@@ -24,7 +24,7 @@ const STAFF_COLORS = ["#0ea5e9", "#0b4f8a"] as const;
 const CUSTOM_COLORS = ["#14b8a6", "#0f6b62"] as const;
 const LOCKED_COLORS = ["#9ca3af", "#6b7280"] as const;
 
-/** One path per glyph, drawn on a 24 by 24 grid centred on the medal. */
+/** One path per glyph, drawn on a 24 by 24 grid centered on the medal. */
 const GLYPHS: Record<string, string> = {
     // An hourglass: time on the instance.
     tenure: "M8 5h8M8 19h8M9 5c0 4 6 4 6 7s-6 3-6 7M15 5c0 4-6 4-6 7s6 3 6 7",

@@ -259,7 +259,7 @@ describe("what is arriving", () => {
 
 describe("a call that has never had a byte of sound", () => {
     it("names the screen that measures rather than guessing at the cause", () => {
-        // The fault the logs actually showed: signalling up, both names on
+        // The fault the logs actually showed: signaling up, both names on
         // screen, and not one packet of audio in either direction. Telling
         // somebody to leave and rejoin sends them round that loop for ever.
         //

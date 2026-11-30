@@ -65,7 +65,7 @@ describe("folding the lists", () => {
 describe("searching the table", () => {
     const row = foldArkPlayers([{ name: "Alice", steamId: ALICE }], [])[0]!;
 
-    it("matches a name however it was capitalised", () => {
+    it("matches a name however it was capitalized", () => {
         expect(matchesArkPlayer(row, "ali")).toBe(true);
         expect(matchesArkPlayer(row, "ALI")).toBe(true);
     });

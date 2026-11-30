@@ -6,7 +6,7 @@
  * A right-click submenu that has been opened once stays mounted and hidden while
  * it is shut (`ContextMenuSub`). Radix decides what a pointer leaving a submenu
  * trigger means by asking that submenu's content where it is, and a hidden one
- * still answers - with a zero-sized box. So passing over a shut neighbour on the
+ * still answers - with a zero-sized box. So passing over a shut neighbor on the
  * way into the open submenu replaced the open one's grace area with a useless
  * one, handed focus back to the menu, and closed the submenu under the pointer.
  * In use that is "point at Mute, head for an option, and the menu gives up".

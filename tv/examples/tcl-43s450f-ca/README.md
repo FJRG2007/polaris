@@ -38,7 +38,7 @@ TV_HOST=<tv ip> tools/tv.py "pm enable --user 0 com.cbs.ca"      # one app back
 
 - Alexa voice was kept on this set, so none of the Alexa helpers that return at every boot on other Fire OS 8
   sets (`vizzini` and friends) were in the list; nothing came back after the reboot.
-- The favourites bar on Home keeps tiles for apps that are now disabled (Max, Internet, Photos, Kids+) and
+- The favorites bar on Home keeps tiles for apps that are now disabled (Max, Internet, Photos, Kids+) and
   placeholders (DAZN, Twitch): highlight one, press the ☰ button and remove it.
 - Settings > Preferences > Privacy Settings (device and app usage data, interest-based ads) and Featured
   Content autoplay are account-synced toggles: turn them off in the menu, not with `settings put`.

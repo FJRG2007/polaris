@@ -3,8 +3,8 @@
  *
  * The panel's player count, moderation lists and whitelist switch are all read
  * out of text and files the server writes, and those differ between versions and
- * server flavours: vanilla and Paper word the `list` reply differently from
- * Bukkit, the console colours its own output, and the roster files do not exist
+ * server flavors: vanilla and Paper word the `list` reply differently from
+ * Bukkit, the console colors its own output, and the roster files do not exist
  * at all until someone is added to them. Each of those is a way for the panel to
  * show a confidently wrong answer - an empty server, an empty ban list, a
  * whitelist that reads as off - so they are pinned here against real output.
@@ -39,7 +39,7 @@ describe("parsePlayerList", () => {
         });
     });
 
-    it("sees through console colouring", () => {
+    it("sees through console coloring", () => {
         const coloured = "There are 1 of a max of 20 players online: §aAlice";
         expect(parse.parsePlayerList(coloured)?.players).toEqual(["Alice"]);
     });
@@ -221,7 +221,7 @@ describe("parsePlayerLevels", () => {
         });
     });
 
-    it("reads through the console's own colouring", () => {
+    it("reads through the console's own coloring", () => {
         expect(parse.parsePlayerLevels("\u001b[0;37mAda has the following entity data: 12").get("Ada")).toBe(12);
     });
 
@@ -259,11 +259,11 @@ describe("parseWhitelistRefusal", () => {
         ).not.toBeNull();
     });
 
-    it("reads through the console's own colouring", () => {
+    it("reads through the console's own coloring", () => {
         expect(parse.parseWhitelistRefusal("[0;31mThat player does not exist")).not.toBeNull();
     });
 
-    // Plugins reword these. An answer this does not recognise is a grant that
+    // Plugins reword these. An answer this does not recognize is a grant that
     // probably worked, and reporting it as a failure would have the operator add
     // a player who is already on the list.
     it("invents no refusal out of wording it does not know", () => {

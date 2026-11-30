@@ -1,7 +1,7 @@
 /**
  * The two things in Mail that were text and are now things.
  *
- * **A folder.** The rail drew one and offered a colour, so renaming or throwing
+ * **A folder.** The rail drew one and offered a color, so renaming or throwing
  * away a folder meant doing it in another client. Both reach the mail server -
  * a rename is renamed for everybody, and a delete takes the mail with it - so
  * both refuse the folders the app is built out of, and the delete asks in the

@@ -11,7 +11,7 @@
  * stores with. Characters are drawn with `crypto.getRandomValues` (the Web
  * Crypto CSPRNG, the same source as Node's `randomBytes`) by rejection
  * sampling, so every character of the alphabet is equally likely - a plain
- * `byte % size` would favour the first `256 % size` of them.
+ * `byte % size` would favor the first `256 % size` of them.
  */
 
 import { z } from "zod";

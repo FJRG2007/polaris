@@ -175,7 +175,7 @@ function Frame({ frame }: { frame: StackFrame }) {
                             className={cn(
                                 "flex gap-3 px-2",
                                 // The line that threw, marked rather than only
-                                // centred: a snippet scrolled sideways loses the
+                                // centered: a snippet scrolled sideways loses the
                                 // middle, and this is the row it was opened for.
                                 row.threw && "bg-danger-soft font-medium text-foreground"
                             )}

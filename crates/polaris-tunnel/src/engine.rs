@@ -67,7 +67,7 @@ pub struct Limits {
     pub event_queue: usize,
     /// How often an end that dials out tries again while it has no handshake.
     pub retry: Duration,
-    /// A handshake older than this on the dialling end is a link that stopped.
+    /// A handshake older than this on the dialing end is a link that stopped.
     pub stale_handshake: Duration,
     /// Datagrams half-joined from fragments, the bytes they hold, and how long
     /// one waits for its last fragment (the IP stack's own figure).
@@ -79,7 +79,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Limits {
-            // Every port of the dynamic range a connection can be dialled from.
+            // Every port of the dynamic range a connection can be dialed from.
             max_tcp: 16384,
             max_tcp_per_source: 1024,
             backlog: 64,
@@ -256,7 +256,7 @@ struct Flow {
 /// a stream that never pauses (a keepalive every 25 s) cannot keep a dead address.
 const RESOLVE_EVERY: Duration = Duration::from_secs(5);
 
-/// How often the dialling end looks its peer's name up again, so a peer
+/// How often the dialing end looks its peer's name up again, so a peer
 /// recreated on a new address is found in seconds.
 const RESOLVE_ENDPOINT_EVERY: Duration = Duration::from_secs(5);
 /// A handshake initiation with no answer for this long means the peer is not
@@ -914,7 +914,7 @@ impl Engine {
         self.init_sent.is_some_and(|t| t.elapsed() >= UNANSWERED)
     }
 
-    /// The dialling end's duty: keep a handshake alive whatever happened to the
+    /// The dialing end's duty: keep a handshake alive whatever happened to the
     /// link, and find the peer again if its name now points somewhere else.
     fn dial(&mut self) {
         let Some(host) = self.peer.endpoint.clone() else {

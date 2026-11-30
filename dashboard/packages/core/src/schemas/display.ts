@@ -521,7 +521,7 @@ export const PRESENCE_LABELS: Record<PresenceChoice, string> = {
     invisible: "Invisible"
 };
 
-/** What is actually drawn. Invisible is not one of these: there is no colour for
+/** What is actually drawn. Invisible is not one of these: there is no color for
  *  it, and a state that renders differently is a state that gives itself away. */
 export const PRESENCE_STATES = ["online", "idle", "busy", "offline"] as const;
 
@@ -541,7 +541,7 @@ export const PRESENCE_WORDS: Record<Presence, string> = {
  * put on for a meeting and still on two days later is worse than never having
  * set it: everybody around them stops expecting an answer, and they are not
  * told. So the same list every application that solved this settled on, and the
- * last entry is the old behaviour rather than an absence - somebody who means
+ * last entry is the old behavior rather than an absence - somebody who means
  * "until I say otherwise" should be able to say it.
  *
  * Minutes rather than a timestamp, because it is chosen relative to now and the

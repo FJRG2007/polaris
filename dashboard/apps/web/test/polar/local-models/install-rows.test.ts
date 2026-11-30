@@ -14,7 +14,7 @@ const smallest = [...catalogue.models].sort((a, b) => a.params - b.params)[0]!;
 const smallestTag = [...smallest.variants].sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!.tag;
 
 describe("installRows", () => {
-    it("lists every catalogue model once, fitting ones before ones that do not", () => {
+    it("lists every catalog model once, fitting ones before ones that do not", () => {
         const rows = installRows(catalogue, { hardware: laptop, jobs: [], installed: [] });
         expect(rows).toHaveLength(catalogue.models.length);
         const fits = rows.map((row) => row.estimate!.fit);
@@ -87,8 +87,8 @@ describe("localModelsOf install", () => {
     });
 });
 
-describe("model catalogue", () => {
-    it("uses a fetched catalogue only when it is not older than the bundled one", () => {
+describe("model catalog", () => {
+    it("uses a fetched catalog only when it is not older than the bundled one", () => {
         const older = { ...catalogue, updated: "2000-01-01" };
         const newer = { ...catalogue, updated: "2999-01-01" };
         expect(newerCatalogue(older, catalogue)).toBe(catalogue);

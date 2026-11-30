@@ -54,4 +54,4 @@ the update, with no setting.
 `sh` with no `ENIGMA_GATE` in the environment, hands a child process
 `ENIGMA_GATE=1`; no terminal or boot script mentions it. Web typecheck. A real
 session container was not run (no Docker on the development machine), so the
-hook's behaviour inside one is read from Enigma's source, not observed.
+hook's behavior inside one is read from Enigma's source, not observed.

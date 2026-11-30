@@ -33,7 +33,7 @@ interface PickerProps<T> {
     "aria-label"?: string;
 }
 
-/** One deploy server; this machine is labelled with `localLabel` when given. */
+/** One deploy server; this machine is labeled with `localLabel` when given. */
 export function DeployTargetPicker({
     scope,
     projectId,

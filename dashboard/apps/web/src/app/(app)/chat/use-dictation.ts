@@ -81,7 +81,7 @@ const QUICK_RESTARTS = 3;
 
 export interface Dictation {
     readonly active: boolean;
-    /** Words the browser is still guessing at, shown greyed until final. */
+    /** Words the browser is still guessing at, shown grayed until final. */
     readonly interim: string;
     /** 0 to 100 for the private engine; 0 or 60 for the browser one, which only
      *  says whether it hears sound. */

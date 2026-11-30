@@ -30,8 +30,8 @@
  *
  * - On this box the session joins a private network of its own
  *   (`sessionNetwork`), which the host daemon attaches Polaris's own
- *   containers to, and is dialled by name. No other session is on it.
- * - On a pool server it is dialled at its address on that server, through a
+ *   containers to, and is dialed by name. No other session is on it.
+ * - On a pool server it is dialed at its address on that server, through a
  *   pooled SSH connection (`direct-tcpip`), the way the mail server is.
  *
  * Whether a server serves at its root or under the path is not something this

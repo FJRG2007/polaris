@@ -7,7 +7,7 @@
  * A port only closes when the container is recreated, so each service is started
  * again from its live release's kept image through the ordinary deploy, planned
  * with the port closed. The setting itself is stored closed only when that release
- * is promoted (`promoteRelease`): until then the edge keeps dialling the release
+ * is promoted (`promoteRelease`): until then the edge keeps dialing the release
  * that is serving, on its port. A service whose deploy fails keeps running as it
  * was - still reachable on its port, and still shown so on its firewall scope.
  *

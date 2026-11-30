@@ -1097,7 +1097,7 @@ function ToolButton({
     );
 }
 
-/** The whole graph in miniature with the part on screen outlined; a click centres the board there. */
+/** The whole graph in miniature with the part on screen outlined; a click centers the board there. */
 function Overview({
     graph,
     view,

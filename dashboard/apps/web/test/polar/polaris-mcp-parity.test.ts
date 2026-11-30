@@ -6,7 +6,7 @@
  * tool ever runs. A tool the person switched off is neither listed, loaded
  * nor run.
  *
- * The list is the core catalogue as it stood when the switch was made. An
+ * The list is the core catalog as it stood when the switch was made. An
  * installed app's tools reach the chat through the same `mcpTools()` path.
  */
 

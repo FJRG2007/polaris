@@ -3,7 +3,7 @@
 /**
  * Installing models on one computer, or one of the deployment's servers,
  * from here: what it has (memory, GPU, disk), the Ollama runtime Polaris
- * keeps there (on a server, the model server container), and every catalogue model
+ * keeps there (on a server, the model server container), and every catalog model
  * with the size that suits it, whether it runs well, and Install / Pause /
  * Resume / Cancel / Remove. The runner does the work and answers through its
  * capabilities, which the list around this reads again (faster while
@@ -70,7 +70,7 @@ export function LocalModelsInstall({
     install: LocalInstallView;
     /** Send one step; an `error` is shown as it is. */
     onAction: (action: core.LocalInstallAction) => Promise<{ error?: string }>;
-    /** The newest model catalogue; the bundled one is shown until it answers. */
+    /** The newest model catalog; the bundled one is shown until it answers. */
     loadCatalogue: () => Promise<core.ModelCatalogue>;
     /** Read the machine again now; the caller polls faster while `busy` holds. */
     onChanged: () => void;

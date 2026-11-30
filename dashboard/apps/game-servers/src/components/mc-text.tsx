@@ -6,14 +6,14 @@
  * Deliberately styled like Minecraft rather than like the dashboard: the question
  * a preview answers is "what will this look like there". That includes the drop
  * shadow the game puts under all its text - one pixel down and right, the same
- * colour at a quarter of its brightness - which is also what keeps dark grey on a
+ * color at a quarter of its brightness - which is also what keeps dark gray on a
  * dark sky readable in the game and has to be in the preview for it to tell the
  * truth about contrast.
  */
 
 import type { MotdSpan } from "../lib/minecraft/motd";
 
-/** The game's shadow colour for a text colour: a quarter of each channel. */
+/** The game's shadow color for a text color: a quarter of each channel. */
 export function shadowOf(hex: string): string {
     const value = hex.replace(/^#/, "");
     if (!/^[0-9a-fA-F]{6}$/.test(value)) return "rgba(0,0,0,0.6)";

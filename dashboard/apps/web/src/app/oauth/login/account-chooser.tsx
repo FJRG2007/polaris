@@ -17,7 +17,7 @@ import { initials, initialsInk, tintFor } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { switchAccountAction, type DeviceAccountView } from "@/app/device-account-actions";
 
-/** An account's initials on its own colour, the face every row on this page
+/** An account's initials on its own color, the face every row on this page
  *  gives an account. */
 export function AccountInitials({ account }: { account: Pick<DeviceAccountView, "userId" | "name"> }) {
     const tint = tintFor(account.userId);

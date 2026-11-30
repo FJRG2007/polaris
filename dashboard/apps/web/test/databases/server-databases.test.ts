@@ -4,9 +4,9 @@
  * A Postgres connection is bound to one database, so the browser lists the
  * server's others (`pg_database`) and opens the one picked with the same login,
  * the same encryption and the same SSH route. What is pinned here is the part
- * that decides whether that is safe: a name from the browser is dialled only
+ * that decides whether that is safe: a name from the browser is dialed only
  * after the server listed it for this account, Polaris' own database lists only
- * itself, an account that may not read the catalogue falls back to the database
+ * itself, an account that may not read the catalog falls back to the database
  * it is in, and everything after the switch - rows, statements, edits - lands on
  * the database that was picked. A real engine is not available here, so the
  * engine is a fake that records which database each connection was opened on.
@@ -142,7 +142,7 @@ describe("listing the server's databases", () => {
         await driver.close();
     });
 
-    it("falls back to the database it is in when the catalogue is refused", async () => {
+    it("falls back to the database it is in when the catalog is refused", async () => {
         listed = null;
         const driver = new PostgresDriver(address());
         expect(await driver.databases()).toEqual(["app"]);
@@ -183,7 +183,7 @@ describe("switching to another database", () => {
         expect(result.databases).toEqual(["analytics", "app", "billing"]);
     });
 
-    it("refuses a name the server did not list, before dialling it", async () => {
+    it("refuses a name the server did not list, before dialing it", async () => {
         await expect(browser.browseAt(address(), null, "secret_db")).rejects.toThrow(
             NO_SUCH_DATABASE
         );
@@ -230,7 +230,7 @@ describe("switching to another database", () => {
 
         sent.length = 0;
         // The key column is not editable from the grid, so the cell rule refuses
-        // it - after reading the picked database's own catalogue to know that.
+        // it - after reading the picked database's own catalog to know that.
         await expect(
             browser.updateCellAt(
                 address(),

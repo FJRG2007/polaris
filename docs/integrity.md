@@ -44,7 +44,7 @@ They slow down the honest reader and stop no one who controls the machine.
 | A compromised build on GitHub Actions | Build, sign and publish changed code | No. The signature is genuine. The Rekor log makes it public and auditable after the fact |
 | Someone who controls the browser or the computer (malware, a hostile extension) | Anything | No. Nothing running inside a machine can prove that machine is honest |
 | A host that answers with a build stamp no manifest exists for | Downgrade the result to "cannot verify" | Shown as "cannot verify", never as "verified" |
-| A host that serves changed code under an older build's stamp | Have it judged against a manifest that does not list the change | Yes. Each file is held to the signed manifest of the build the page names, and a change, or a file that build never had, is "changed". A genuine older build is "earlier version": not a downgrade defence |
+| A host that serves changed code under an older build's stamp | Have it judged against a manifest that does not list the change | Yes. Each file is held to the signed manifest of the build the page names, and a change, or a file that build never had, is "changed". A genuine older build is "earlier version": not a downgrade defense |
 
 ## What is built and signed
 

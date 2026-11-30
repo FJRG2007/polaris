@@ -112,7 +112,7 @@ function saidBy(error: unknown, depth = 0): string {
  * What to put on the screen for a driver that would not answer.
  *
  * Falls back to the general sentence rather than to the driver's own words: an
- * unrecognised failure is exactly the one whose text is most likely to be a
+ * unrecognized failure is exactly the one whose text is most likely to be a
  * path, a share name or a stack, and the reader gets the retry either way.
  */
 export function storageFailure(error: unknown): StorageFailure {

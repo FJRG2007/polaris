@@ -818,17 +818,17 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on Claude models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your Anthropic account so agents can run on Claude. Polaris hands the key to a run over an authenticated call and never writes a copy into your repositories, so rotating it here takes effect everywhere at once. Usage is billed by Anthropic directly.",
         docsUrl: "https://docs.claude.com/en/api/overview",
         setupLinks: [
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             { label: "Create an API key", url: "https://console.anthropic.com/settings/keys" }
         ],
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "Starts with sk-ant-. Needs no particular scope.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Claude (Anthropic)", slug: "anthropic/claude-opus" }
     },
     {
@@ -837,15 +837,15 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on GPT models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your OpenAI account so agents can run on GPT models. The key is held here and handed to a run over an authenticated call, never copied into your repositories. Usage is billed by OpenAI directly.",
         docsUrl: "https://platform.openai.com/docs/api-reference",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://platform.openai.com/api-keys" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "A project key works. Give it access to the models you want agents to use.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "GPT (OpenAI)", slug: "openai/gpt-luna" }
     },
     {
@@ -854,15 +854,15 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on Gemini models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects Google AI Studio so agents can run on Gemini. The key is held here and handed to a run over an authenticated call, never copied into your repositories. Usage is billed by Google directly.",
         docsUrl: "https://ai.google.dev/gemini-api/docs",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://aistudio.google.com/apikey" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "From AI Studio, not a Google Cloud service account.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Gemini (Google)", slug: "google/gemini-3.1-flash-lite" },
         freeTier: {
             kind: "free",
@@ -875,14 +875,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on Grok models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your xAI account so agents can run on Grok. The key is held here and handed to a run over an authenticated call, never copied into your repositories. Usage is billed by xAI directly.",
         docsUrl: "https://docs.x.ai/",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://console.x.ai/" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Grok (xAI)", slug: "xai/grok" }
     },
     {
@@ -891,14 +891,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on DeepSeek models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your DeepSeek account so agents can run on its coding and reasoning models, which cost a fraction of the frontier ones. The key is held here and handed to a run over an authenticated call, never copied into your repositories.",
         docsUrl: "https://api-docs.deepseek.com/",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://platform.deepseek.com/api_keys" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "DeepSeek Pro", slug: "deepseek/deepseek-pro" },
         freeTier: { kind: "trial", note: "A block of tokens on signup, with no card." }
     },
@@ -908,16 +908,16 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents on Kimi models.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your Moonshot AI account so agents can run on Kimi. The key is held here and handed to a run over an authenticated call, never copied into your repositories. Usage is billed by Moonshot directly.",
         docsUrl: "https://platform.moonshot.ai/docs",
         setupLinks: [
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             { label: "Create an API key", url: "https://platform.moonshot.ai/console/api-keys" }
         ],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Kimi K3 (Moonshot AI)", slug: "moonshotai/kimi-k3" }
     },
     {
@@ -926,14 +926,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Open models, answered in a fraction of the time.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your Groq account so agents can run on the open models it serves (GPT OSS, Qwen, Llama) at speeds no other provider matches. Good for the runs where waiting costs more than the tokens do. Usage is billed by Groq directly.",
         docsUrl: "https://console.groq.com/docs/overview",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://console.groq.com/keys" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "GPT OSS 120B (Groq)", slug: "groq/openai/gpt-oss-120b" },
         freeTier: {
             kind: "free",
@@ -946,14 +946,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Open models on wafer-scale hardware.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Connects your Cerebras account so agents can run on the open models it serves (GLM, GPT OSS, Gemma). Like Groq, it trades the frontier models for speed. Usage is billed by Cerebras directly.",
         docsUrl: "https://inference-docs.cerebras.ai/",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://cloud.cerebras.ai/platform/" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "GLM 4.7 (Cerebras)", slug: "cerebras/zai-glm-4.7" },
         freeTier: { kind: "free", note: "A daily token allowance with no card." }
     },
@@ -963,15 +963,15 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "One key for models from many providers.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Routes agent runs through OpenRouter, which serves models from several providers behind one credential. Useful when you want a model Polaris has no direct integration for, or one key instead of several. Usage is billed by OpenRouter directly.",
         docsUrl: "https://openrouter.ai/docs",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         setupLinks: [{ label: "Create an API key", url: "https://openrouter.ai/settings/keys" }],
         requiresApiKey: true,
         apiKeyLabel: "API key",
         apiKeyHelp: "Starts with sk-or-. Set a spend limit on it if you want a ceiling.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "MiniMax M2.5 (OpenRouter)", slug: "openrouter/minimax-m2.5" },
         freeTier: {
             kind: "free",
@@ -984,14 +984,14 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         category: "Models",
         summary: "Run agents through an OpenAI-compatible gateway.",
         description:
-            // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+            // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
             "Points agent runs at an OpenAI-compatible endpoint instead of a provider key, so a run reuses whatever coding-agent subscription is already behind it rather than metering a second one. The endpoint has to be reachable from wherever runs happen: a loopback address works for runs on this box and not for runs on GitHub-hosted machines.",
         docsUrl: "https://github.com/FJRG2007/enigma",
         requiresApiKey: true,
         apiKeyLabel: "Token",
         apiKeyHelp:
             "Whatever the endpoint expects. Leave it blank if it accepts unauthenticated calls from this network.",
-        // i18n-ignore an AI provider's catalogue entry, said as it is (see model-providers)
+        // i18n-ignore an AI provider's catalog entry, said as it is (see model-providers)
         defaultModel: { label: "Your gateway's model", slug: "openai-compatible/byok" }
     },
 
@@ -1042,7 +1042,7 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
     },
 
     // The rest of the model providers are not here: they are rows in the stored
-    // catalogue (`provider-catalog.ts`), thousands of them, and this module ships
+    // catalog (`provider-catalog.ts`), thousands of them, and this module ships
     // to the browser. Screens page through them on the server.
 
     // Keys that only turn speech into text, for Polar's dictation.
@@ -1054,7 +1054,7 @@ export function findIntegration(slug: string): IntegrationCatalogEntry | undefin
     return INTEGRATIONS.find((entry) => entry.slug === slug);
 }
 
-/** The hand-written model providers. The rest of the catalogue is stored, and
+/** The hand-written model providers. The rest of the catalog is stored, and
  *  read on the server (`provider-catalog-snapshot.ts`). */
 export const MODEL_INTEGRATIONS = INTEGRATIONS.filter((entry) => entry.category === "Models");
 

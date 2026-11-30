@@ -30,7 +30,7 @@ Things that bit us or contributors, so they don't bite you. Commands use `tools/
   has a loopback relay for that case (#3336).
 - **No "wireless debugging" toggle** on some TVs, Xiaomi among them. USB debugging alone opens
   network ADB on port 5555.
-- **USB debugging is greyed out and there is no Wireless debugging entry either**, seen on a carrier
+- **USB debugging is grayed out and there is no Wireless debugging entry either**, seen on a carrier
   box (Airtel Xstream, Android 11). Some ISP
   firmware removes both switches, and then no shell can be reached: `tools/tv.py` fails,
   `adb connect <ip>:5555` times out, and so does a port check. That timeout is the firmware, not
@@ -135,7 +135,7 @@ Things that bit us or contributors, so they don't bite you. Commands use `tools/
   tools/tv.py --probe`: the ADB one answers, the others time out. A sandboxed shell can make `nmap`'s own
   ping-discovery probe fail outright ("Network is down", SO_ERROR 50) before it scans anything;
   `nmap -sT -Pn` (a plain TCP connect scan, no ping, no raw sockets) or the Python loop above still
-  works there. Every script here honours `TV_PORT`, and
+  works there. Every script here honors `TV_PORT`, and
   the closing check is `tools/adb-closed.py <tv ip> <port>`.
 - **Close port 5555 when you're done**: plaintext, and a shell for anyone on the LAN when `ro.adb.secure=0`, or when it is unset on a debug build or Android 4.4 (`tools/disable.sh` warns about both). Steps in the README FAQ.
 - **The TV sits on a separate VLAN or IoT network** and `tools/tv.py` times out although debugging
@@ -953,7 +953,7 @@ Things that bit us or contributors, so they don't bite you. Commands use `tools/
 - **Third-party launchers** often charge for basics like a custom wallpaper. That's why this repo
   has its own.
 - **Wrong time zone, clock off by 30 or 60 minutes**, seen on Xiaomi in Iran: the TV picked a
-  neighbouring zone, and older firmware ships time zone data from before Iran dropped daylight
+  neighboring zone, and older firmware ships time zone data from before Iran dropped daylight
   saving in 2022 (on Android 10 and newer, check with
   `tools/tv.py 'cat /apex/com.android.tzdata/etc/tz/tz_version'`). Set the zone yourself:
   `tools/tv.py 'settings put global auto_time_zone 0; cmd alarm set-timezone Asia/Tehran'`.
@@ -1728,7 +1728,7 @@ at the same time.
 A soundbar on the TV's ARC or eARC port can go to standby on its own after a stretch of silence while
 the TV stays on, and starting an app or a video does not bring it back until someone wakes it by hand.
 Seen on a Sony BRAVIA 4K VH2 (KD-55X80J, Google TV 12, `STT2.230505.001.S136`) with a Moto 160SB on
-HDMI 3 (eARC), with the TV's own settings already right (Speakers: Audio system, Audio system prioritisation on, BRAVIA Sync on).
+HDMI 3 (eARC), with the TV's own settings already right (Speakers: Audio system, Audio system prioritization on, BRAVIA Sync on).
 
 The TV reports the state over ADB. While the soundbar sleeps, both values are `false`:
 
@@ -1752,7 +1752,7 @@ an app opens or media starts while no `TYPE_HDMI_ARC`/`TYPE_HDMI_EARC` output is
 [Sony BRAVIA Launcher](https://github.com/udeshvirk/sony-bravia-launcher)
 does this (`SoundbarWaker.java`). It is a trade-off: Network debugging stays on and the port is open on
 the home network, which the README's closing step closes on purpose; on a set with `ro.adb.secure=0` an open port is a shell for anyone on the network, so only consider it where the TV asks to allow each new key. On Sony, an app can instead open the
-Home Theatre Control panel (`com.sony.dtv.HomeTheatreControl`) for about half a second, which also
+Home Theater Control panel (`com.sony.dtv.HomeTheatreControl`) for about half a second, which also
 wakes the soundbar and needs no ADB, at the cost of the panel flashing on screen.
 
 ## Moonlight: two controllers both drive player 1, or a DualSense button opens the exit prompt
@@ -1802,7 +1802,7 @@ A block can also leave playback alone and take out one feature. On a Chromecast 
 (`sabrina`, Google TV 14, `UTTC.250917.004`) with `dns.adguard-dns.com` in hostname mode, Pluto TV
 (`tv.pluto.android`) kept playing but stopped remembering where an on-demand episode was left, from the day
 the resolver was set. AdGuard DNS answers `0.0.0.0` for `sp.pluto.tv` while the app's other hosts (`boot`,
-`api`, the catalogue and the stitcher) resolve. To check a host an app uses, ask the resolver and an
+`api`, the catalog and the stitcher) resolve. To check a host an app uses, ask the resolver and an
 unfiltered one from a computer:
 
 ```sh
@@ -1934,7 +1934,7 @@ tools/tv.py 'logcat -d | grep gotoSleepStayAliveProcess'   # expect: ... feature
 ```
 
 It is a stock settings key, so it survives a reboot, and `settings delete global
-disable_back_home_whitelist` puts the behaviour back. The system then stops forcing the launcher to the
+disable_back_home_whitelist` puts the behavior back. The system then stops forcing the launcher to the
 front on screen-off too, which a third-party home screen wants anyway and a set still on its stock home
 screen would notice.
 

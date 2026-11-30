@@ -490,7 +490,7 @@ function holdPageStill(onStay: () => void): () => void {
 }
 
 /**
- * A floating stick, as on phone games: it centres where the thumb lands
+ * A floating stick, as on phone games: it centers where the thumb lands
  * anywhere in its area, follows it, and springs back on release. One finger
  * holds it; a second one elsewhere never takes it over. The knob moves through
  * refs, so dragging it re-renders nothing.

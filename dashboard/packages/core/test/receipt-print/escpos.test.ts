@@ -44,7 +44,7 @@ describe("encodeEscPos", () => {
         expect(encode([{ type: "text", text: "MESA 4", bold: true, size: "large", align: "center" }])).toEqual([
             ...RESET,
             0x1b, 0x45, 1, 0x1d, 0x21, 0x11,
-            // 32 columns at double width is 16; "MESA 4" centred in 16 has 5 spaces before it.
+            // 32 columns at double width is 16; "MESA 4" centered in 16 has 5 spaces before it.
             ...ascii("     MESA 4"), 0x0a,
             0x1d, 0x21, 0, 0x1b, 0x45, 0
         ]);

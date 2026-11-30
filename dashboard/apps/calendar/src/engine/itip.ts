@@ -4,7 +4,7 @@
  *
  * Alarms never travel: they are the sender's own reminders. The rest follows
  * RFC 5546 3.2: a REQUEST is the whole event; a CANCEL is the event marked
- * CANCELLED with SEQUENCE bumped, sent to the attendees it names; a REPLY
+ * CANCELED with SEQUENCE bumped, sent to the attendees it names; a REPLY
  * carries only what identifies the event plus the one attendee answering.
  */
 

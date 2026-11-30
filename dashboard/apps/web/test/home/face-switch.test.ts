@@ -5,7 +5,7 @@
  * The recognizer holds its models in memory for as long as it is up, whether or
  * not a camera ever asks it anything, so a house that does not want names on
  * events should not be paying for it. That makes two things worth pinning, and
- * the second is the one a switch usually gets wrong: that the flag is honoured
+ * the second is the one a switch usually gets wrong: that the flag is honored
  * everywhere the recognizer is reached for, and that a house which never said
  * anything counts as not wanting it.
  */

@@ -8,7 +8,7 @@
  * publishing and plumbing: every field here is a decision about what a colleague
  * sees, and every field there is a decision about how Polaris reaches you. They
  * were one form, which meant the consequence of a field changed halfway down it
- * with nothing but a line of grey text to say so.
+ * with nothing but a line of gray text to say so.
  *
  * This page keeps the address it always had, so the "your profile" links across
  * the product - the one on the public page, the one after confirming an email -

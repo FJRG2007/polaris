@@ -6,7 +6,7 @@
  * The same shape as the panel beside a direct message - a band, the face cut out
  * of its lower edge, everything reading down from there - because they are the
  * same person and a second, different-looking profile is how a product stops
- * feeling like one. The band and its colour come from `ProfileBanner`, which is
+ * feeling like one. The band and its color come from `ProfileBanner`, which is
  * where that shape already lives.
  *
  * Where somebody works reads as two different claims and is drawn as two. An
@@ -184,12 +184,12 @@ export function ProfileCard({
                 </div>
 
                 {/* The line they are showing, and only that. Where they are is
-                    already on their face: the dot says it, in the colour it says
+                    already on their face: the dot says it, in the color it says
                     it in everywhere else, and printing "Online" underneath is the
                     same fact twice - the second one taking a line of the page to
                     tell somebody what the first already told them. The word is
                     still on the dot's own label and tooltip, so a reader who
-                    cannot see a colour still gets it.
+                    cannot see a color still gets it.
 
                     The note is not the same fact. It is what this person chose to
                     say, and nothing else on screen carries it. It is only ever
@@ -288,7 +288,7 @@ export function ProfileCard({
                                 className="flex items-center gap-2 text-sm hover:underline"
                             >
                                 {/* Its own mark, the way an organization is drawn
-                                    everywhere else here - a row of identical grey
+                                    everywhere else here - a row of identical gray
                                     outlines is a row nobody scans. */}
                                 <OrgAvatar org={org} size={20} />
                                 {org.name}

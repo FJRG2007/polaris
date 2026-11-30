@@ -5,7 +5,7 @@
  * (`/api/agents/sessions/:id/events` and `/permission`); a session on
  * somebody's own computer can relay the same payload through its runner's
  * socket (`lib/runners/runner-inbound.ts`). Both land here, so a hook means the
- * same thing however it travelled. The routes that translate a tool's own
+ * same thing however it traveled. The routes that translate a tool's own
  * webhook into the same payload (`codewhale`) land here too, so they cannot
  * drift on what an event means. Callers have already authenticated the
  * session; nothing here checks who is asking.

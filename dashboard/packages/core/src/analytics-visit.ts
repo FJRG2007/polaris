@@ -5,7 +5,7 @@
  * Deliberately small and dependency-free. A user-agent library is a monthly update
  * treadmill for a result nobody checks, and the long tail it buys is a rounding error
  * next to Chrome, Safari, Firefox and Edge. What matters far more is that the common
- * cases are right and that bots are recognised, because a bot counted as a visitor is
+ * cases are right and that bots are recognized, because a bot counted as a visitor is
  * the thing that makes a whole dashboard untrustworthy.
  *
  * Pure: given the strings, produce the facts.

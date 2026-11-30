@@ -55,7 +55,7 @@ const minecraftServerSchema = z.object({
      *  created. Blank generates a world instead. */
     mapId: z.string().trim().max(64).refine(isWorldMap, gameMessage("games", "schema.notMap")).optional(),
     /** Java only: PAPER, FABRIC, ... The blueprint may pin it. Checked against the
-     *  software catalogue, because this is written into the image environment as
+     *  software catalog, because this is written into the image environment as
      *  it stands and the image exits on anything it does not know. */
     software: z
         .string()
@@ -135,7 +135,7 @@ const fivemServerSchema = z.object({
     /** Whether only the players on the allow list may join. Only offered once
      *  there is somebody to be on that list. */
     exclusiveJoin: z.boolean().default(false),
-    /** The state synchronisation everything above 32 slots needs. */
+    /** The state synchronization everything above 32 slots needs. */
     onesync: z.enum(["on", "legacy", "off"]).default("on")
 });
 

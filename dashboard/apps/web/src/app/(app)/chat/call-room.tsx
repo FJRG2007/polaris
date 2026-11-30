@@ -18,7 +18,7 @@
  * do cannot be read at a glance to find out what is currently on.
  *
  * They are icons without words, which is what every call client settled on and
- * for the same reason: five labelled buttons is a sentence to read every time
+ * for the same reason: five labeled buttons is a sentence to read every time
  * somebody wants to mute, and these five shapes are already known by everybody
  * who has ever been in a call. The words are still there for anybody who needs
  * them - as the title and the accessible name - and what is not reached for
@@ -346,7 +346,7 @@ export function CallRoom({
             onCombine: () => call.combineWith(personId),
             onAskCombine: () => call.askToCombine(personId),
             combineAsked: call.combineAsked === personId,
-            // Offered but greyed out with two people: the two devices would be
+            // Offered but grayed out with two people: the two devices would be
             // the whole call. Follows the roster live - see `combineOffered`.
             combineLocked: !call.combineOpen
         };
@@ -1240,18 +1240,18 @@ export function CallRoom({
                             // has the room, and an even grid when nothing does.
                             // Scrolling sideways rather than shrinking further: eight
                             // faces on a phone, each a twelfth of a strip, are eight
-                            // grey squares.
+                            // gray squares.
                             //
-                            // As wide as its faces and centred under the screen,
-                            // never wider than the panel. Centred with the box, not
-                            // with justify-content: a centred track list that
+                            // As wide as its faces and centered under the screen,
+                            // never wider than the panel. Centered with the box, not
+                            // with justify-content: a centered track list that
                             // overflows hangs off both ends, and the left one
                             // cannot be scrolled to.
                             staged
                                 ? "h-[6.25rem] w-max max-w-full shrink-0 self-center auto-cols-[9rem] grid-flow-col overflow-x-auto"
                                 : tiles.fit.width > 0
                                   ? // Wide tiles, as big as the panel allows, with a
-                                    // short last row centred under the others - the
+                                    // short last row centered under the others - the
                                     // shape every voice channel has. Until the panel
                                     // has been measured, the even grid stands in.
                                     "flex flex-1 flex-wrap content-center justify-center [&>*]:h-[var(--tile-h)] [&>*]:w-[var(--tile-w)] [&>*]:flex-none"
@@ -1822,7 +1822,7 @@ function Split({
      *  arrive is not yet what was asked for. */
     backgroundRunning?: CameraBackground | null;
     backgroundProblem?: CameraProblem | null;
-    /** Camera only: its light, colour and framing. */
+    /** Camera only: its light, color and framing. */
     look?: CameraLook;
     onLook?: (patch: Partial<CameraLook>) => void;
 }) {
@@ -2328,7 +2328,7 @@ const NARROW_BAR = 440;
 const TINTS: Record<"secondary" | "danger" | "success" | "primary", string | undefined> = {
     secondary: undefined,
     primary: undefined,
-    // No hover colour of their own: the icon answers the pointer instead - see
+    // No hover color of their own: the icon answers the pointer instead - see
     // `polaris-control-nudge` - so a red control does not read redder.
     danger: "border-danger-edge bg-danger-soft text-danger-ink hover:bg-danger-soft",
     success: "border-success-edge bg-success-soft text-success-ink hover:bg-success-soft"
@@ -3066,11 +3066,11 @@ function Tile({
             {hand && (
                 // A badge on the picture rather than a twelve-pixel icon in the
                 // name plate, which is where this was and where nobody saw it:
-                // beside up to five other icons of the same size and colour, at
+                // beside up to five other icons of the same size and color, at
                 // a ninth of a window, a raised hand read as another status
                 // light. It is the one thing on a tile that is a person asking
                 // for something, so it is the one thing drawn away from the rest
-                // - top left, in the colour nothing else here uses, carrying its
+                // - top left, in the color nothing else here uses, carrying its
                 // place in the queue when there is a queue to be in.
                 //
                 // `pointer-events-none` so it never eats the press that makes a
@@ -3612,7 +3612,7 @@ function MicVolumeItem() {
  * The record mark every recorder uses - a red dot inside a ring - so the button
  * reads as "record" before anybody hovers it. A bare ring, which is what this
  * was, is the shape of a radio button or an empty status, not of a recorder.
- * The ring takes the button's colour and the dot stays red: red marks what the
+ * The ring takes the button's color and the dot stays red: red marks what the
  * button does, not that it is already doing it.
  */
 function RecordGlyph() {

@@ -1,7 +1,7 @@
 /**
  * Code sessions a repository starts on its own, on a cron schedule.
  *
- * Modelled on scheduled jobs (`lib/deploy/service-cron.ts`): the instance's own
+ * Modeled on scheduled jobs (`lib/deploy/service-cron.ts`): the instance's own
  * scheduler ticks every minute, and each firing is claimed with a
  * compare-and-swap on the schedule's `nextRunAt` before anything is started, so
  * two dashboard processes reading the same row start it once between them. The

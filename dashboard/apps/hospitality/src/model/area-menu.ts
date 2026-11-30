@@ -1,11 +1,11 @@
 /**
  * What an area (outlet) of a venue sells and at what price, from three layers:
- * the catalogue, the venue's override, the area's override. And where a dish
+ * the catalog, the venue's override, the area's override. And where a dish
  * is made: the area's routing rule for its category, else the venue's, else
  * the category's own station.
  *
  * A venue with no areas has one implicit area (`null`) that inherits
- * everything, so a simple bar gets exactly the catalogue with its venue's
+ * everything, so a simple bar gets exactly the catalog with its venue's
  * prices and never meets this.
  *
  * Pure: the order screen, the QR menu and the server all read it the same way.

@@ -7,7 +7,7 @@
  *
  * One component for all of them so a rule is added, rejected and removed the same
  * way wherever it appears, and so a list that refuses entries reads differently
- * from one that permits them without either surface inventing its own colours.
+ * from one that permits them without either surface inventing its own colors.
  *
  * Controlled: the parent owns the list. Validation is the caller's, since what
  * makes a valid entry is the only thing that differs between them.
@@ -32,7 +32,7 @@ export function RuleListInput({
     /** One line under the field, for the lists whose syntax is not obvious. */
     hint?: string;
     values: string[];
-    /** Whether an entry here lets something in or keeps it out. Only the colour
+    /** Whether an entry here lets something in or keeps it out. Only the color
      *  changes; a deny list that looked like an allow list is a misread waiting
      *  to happen on a screen where both appear together. */
     tone?: "allow" | "deny";

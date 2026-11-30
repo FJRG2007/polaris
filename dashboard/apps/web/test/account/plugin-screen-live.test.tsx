@@ -63,7 +63,7 @@ describe("the device's screen on its page", () => {
         push("pedal", knobs(10));
         push("stream", { knobs: [{ label: "Calls", volume: 400, muted: false }] });
         expect(screen.getByText("65%")).toBeTruthy();
-        // A muted knob is drawn in the device's muted colour.
+        // A muted knob is drawn in the device's muted color.
         push("stream", knobs(65, true));
         expect((screen.getByText("65%") as HTMLElement).style.color).toBe("rgb(235, 80, 80)");
         view.unmount();

@@ -133,7 +133,7 @@ describe("host port ranges", () => {
         expect(firstFreeRun(2000, 20, ranges, () => false)).toBeNull();
     });
 
-    it("honours the preferred port and walks forward from it", () => {
+    it("honors the preferred port and walks forward from it", () => {
         const ranges = [{ start: 25565, end: 25664 }];
         expect(firstFreeRun(25565, 1, ranges, () => false)).toBe(25565);
         expect(firstFreeRun(25600, 1, ranges, (port) => port === 25600)).toBe(25601);

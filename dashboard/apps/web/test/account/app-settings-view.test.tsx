@@ -391,6 +391,28 @@ describe("the app's settings screen", () => {
         expect(installUpdate).toHaveBeenCalled();
     });
 
+    it("says the restart into the update was refused and keeps the button to try again", async () => {
+        const installUpdate = vi.fn(async () => ({ ok: false, error: "Polaris could not restart into the update." }));
+        install({
+            ...fakeBridge(),
+            version: "0.1.92",
+            installUpdate,
+            updateReady: vi.fn(async () => ({ version: "0.1.93" }))
+        });
+        render(
+            <MessagesWrapper>
+                <ThisDeviceApp />
+            </MessagesWrapper>
+        );
+        await act(async () => {
+            await Promise.resolve();
+        });
+        await act(async () => screen.getByRole("button", { name: "Restart now" }).click());
+        expect(screen.getAllByText("Polaris could not restart into 0.1.93. Try again.").length).toBeGreaterThan(0);
+        await act(async () => screen.getByRole("button", { name: "Restart now" }).click());
+        expect(installUpdate).toHaveBeenCalledTimes(2);
+    });
+
     it("heads General with the app's version and its check, once", async () => {
         install({ ...fakeBridge(), version: "0.1.109", checkForUpdates: vi.fn(async () => ({ kind: "current" })) });
         render(

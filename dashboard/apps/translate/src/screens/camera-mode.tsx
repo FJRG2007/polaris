@@ -32,14 +32,14 @@ const SERVER_EVERY_MS = 5000;
 /** The longest side a frame is sent at. */
 const FRAME_MAX = 1280;
 
-/** The side of the small grey thumbnail two frames are compared by. */
+/** The side of the small gray thumbnail two frames are compared by. */
 const PRINT_SIDE = 16;
 /** How far, out of 255, one spot of the thumbnail moves before it counts as changed. */
 const SPOT_CHANGE = 12;
 /** How many changed spots make a new frame: a little noise is not a new scene. */
 const SPOTS_CHANGED = 3;
 
-/** A tiny greyscale thumbnail of `video`, to tell whether the scene changed. */
+/** A tiny grayscale thumbnail of `video`, to tell whether the scene changed. */
 function printOf(video: HTMLVideoElement): Uint8Array | null {
     const canvas = document.createElement("canvas");
     canvas.width = PRINT_SIDE;

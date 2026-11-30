@@ -1,5 +1,5 @@
 /**
- * Ranks: the symbol, tag and colour a player's name carries in chat and in the
+ * Ranks: the symbol, tag and color a player's name carries in chat and in the
  * tab list - `⚔ [ADMIN] Steve`.
  *
  * Built on the game's own scoreboard teams rather than on a plugin, because a
@@ -31,7 +31,7 @@ export const TAG_MAX = 16;
 export const SYMBOL_MAX = 2;
 export const ID_MAX = 11;
 
-/** The sixteen colours a team can give a name, by the names every version reads,
+/** The sixteen colors a team can give a name, by the names every version reads,
  *  with the MOTD palette key that holds their hex and their words. */
 export const RANK_COLORS = {
     black: "0",
@@ -440,7 +440,7 @@ function asColor(value: string | null | undefined): RankColor | null {
 
 /**
  * A server team as a rank to edit: the symbol and tag read out of its prefix,
- * its colour from the prefix or the team, its players as they are. Polaris's own
+ * its color from the prefix or the team, its players as they are. Polaris's own
  * teams are skipped - they are the ranks already - and so is a team no name can
  * be made of.
  */

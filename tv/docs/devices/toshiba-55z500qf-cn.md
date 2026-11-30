@@ -138,7 +138,7 @@ reinstalling the APK would. Check `pm list packages -3` before removing
 anything that looks preinstalled: a few store-installed apps on this set
 look like vendor preloads.
 
-## Other firmware behaviour
+## Other firmware behavior
 
 - Per the owner's record, `settings get global favorite_black_list` holds a
   60-entry list of app packages the firmware treats as blocked (mostly IPTV
@@ -154,7 +154,7 @@ look like vendor preloads.
   package states and Home resolution on 2026-10-22 (read-only, transcript
   only).
 - Not checked: the reference launcher, `pm disable-user` on the 23 packages
-  above, voice and microphone, casting, OTA, CEC, standby/wake behaviour and
+  above, voice and microphone, casting, OTA, CEC, standby/wake behavior and
   restoring the stock state end to end.
 
 This report omits network addresses, serials, account details, installed-app

@@ -69,16 +69,16 @@ export function smoothMaskValue(previous: number, current: number): number {
 /**
  * The edge refinement: a joint bilateral filter over the mask, guided by the
  * picture. The model sees a 256-pixel square; the picture has hair in it. Each
- * output pixel takes the mask from its neighbours, weighted by how close they
- * are and how alike in colour, so the mask's edge moves to where the picture's
+ * output pixel takes the mask from its neighbors, weighted by how close they
+ * are and how alike in color, so the mask's edge moves to where the picture's
  * edge is.
  */
 export const REFINE = {
-    /** Taps either side of the centre, in mask texels. */
+    /** Taps either side of the center, in mask texels. */
     radius: 3,
     /** Spatial falloff, in taps. */
     sigmaSpace: 2,
-    /** Colour falloff, as a distance in 0-1 RGB. */
+    /** Color falloff, as a distance in 0-1 RGB. */
     sigmaColor: 0.1,
     /** The refined mask is computed at most this wide or tall, then sampled up. */
     maxSide: 640
@@ -136,7 +136,7 @@ export function blurSize(width: number, height: number): { width: number; height
 
 /**
  * Where to draw a picture so it covers a frame of another shape without being
- * stretched: scaled by the larger of the two ratios and centred, so the excess
+ * stretched: scaled by the larger of the two ratios and centered, so the excess
  * falls off the edges. A picture with no size yet is drawn over the frame.
  */
 export function coverRect(

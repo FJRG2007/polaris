@@ -1,4 +1,4 @@
-//! The MLS domain's protocol behaviour and the adversarial checklist in the
+//! The MLS domain's protocol behavior and the adversarial checklist in the
 //! ledger's E1 row (docs/rust-core-ledger.md): every known pitfall is one
 //! test here, on both accepted suites, natively and in WebAssembly.
 

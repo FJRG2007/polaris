@@ -11,7 +11,7 @@
  * dialect for the same idea, and half the people who type `from:` here will be
  * typing it out of habit.
  *
- * Everything unrecognised falls through to the free text, which is the rule that
+ * Everything unrecognized falls through to the free text, which is the rule that
  * keeps this from being a parser somebody has to fight: a colon in the middle of
  * a sentence is a sentence, not a syntax error.
  */

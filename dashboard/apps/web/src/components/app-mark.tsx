@@ -4,7 +4,7 @@
  * An app's own mark, wherever one is drawn.
  *
  * Every card in the marketplace wore a line-drawing from the icon set - a little
- * grey gamepad for Minecraft, a grey robot for an assistant - which
+ * gray gamepad for Minecraft, a gray robot for an assistant - which
  * is what a category looks like, not what an app looks like. A store where every
  * shelf is the same six glyphs is a store nobody can scan.
  *
@@ -22,7 +22,7 @@
  * somebody's brand.
  *
  * The tint is `tintFor`, the same function behind every face in Polaris, so an
- * app and a person drawn side by side are coloured by the same rule.
+ * app and a person drawn side by side are colored by the same rule.
  */
 
 import { AppLogo, cn, hasAppLogo } from "@polaris/ui";
@@ -108,7 +108,7 @@ export function AppMark({
     if (app.logo) {
         // Always on white, the way the README's tiles are drawn: several of these
         // marks are black (Umami, Langflow) or near it, and a full-colour logo on
-        // the dark surface would be a silhouette nobody recognises.
+        // the dark surface would be a silhouette nobody recognizes.
         return (
             <span
                 className={cn(
@@ -147,9 +147,9 @@ export function AppMark({
     return (
         <span
             className={cn("grid shrink-0 place-items-center rounded-md", className)}
-            // Its own colour rather than the same grey tile for all of them: two
+            // Its own color rather than the same gray tile for all of them: two
             // apps in a row have to be tellable apart before either name is read,
-            // and the id is stable so an app is the same colour on every screen.
+            // and the id is stable so an app is the same color on every screen.
             style={{
                 width: size,
                 height: size,

@@ -38,7 +38,7 @@ const BAR_TEXT = { pipe: "|", tilde: "~", slash: "/", dash: "-" } as const;
 const BAR_CONTROL = { ctrlC: "\u0003", ctrlD: "\u0004", ctrlL: "\u000c" } as const;
 
 /** What a bar key shows on its face; null for one drawn as an icon (the
- *  arrows) or labelled through the translations (Esc, Tab, Ctrl, Alt). */
+ *  arrows) or labeled through the translations (Esc, Tab, Ctrl, Alt). */
 export function barKeyFace(key: BarKey): string | null {
     if (key === "pipe" || key === "tilde" || key === "slash" || key === "dash") return BAR_TEXT[key];
     if (key === "ctrlC") return "^C";

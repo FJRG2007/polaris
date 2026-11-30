@@ -85,7 +85,7 @@ describe("createSnippetSchema", () => {
     });
 
     it("refuses a sealed snippet that claims a language", () => {
-        // The server holds ciphertext for a sealed snippet. Labelling it
+        // The server holds ciphertext for a sealed snippet. Labeling it
         // "typescript" would be a statement about bytes nobody there can read.
         const result = createSnippetSchema.safeParse({
             visibility: "link",

@@ -41,7 +41,7 @@ that make.
 | `esphome` | partial | Only through MQTT discovery when the node is configured for MQTT; the native API is not spoken. | P1 |
 | `tasmota` | partial | Only when the device publishes Home Assistant MQTT discovery; Tasmota's own discovery format is not read. | P2 |
 | `deconz` | via HA bridge | Phoscon/ConBee REST API. | P2 |
-| `knx` | missing | KNX/IP tunnelling. | P3 |
+| `knx` | missing | KNX/IP tunneling. | P3 |
 | `modbus` | missing | | P3 |
 | `homematicip_cloud` / `homematic` | via HA bridge | | P2 |
 | `bthome` / `xiaomi_ble` / `govee_ble` / `inkbird` | missing | No Bluetooth proxy or BLE advertisement listener (besides Hue BLE). | P2 |
@@ -118,9 +118,9 @@ that make.
 | HA integration | Places status | Notes | Priority |
 | --- | --- | --- | --- |
 | `onvif` / `generic` | supported | Places cameras (`lib/cameras.ts`): RTSP/ONVIF. | P1 |
-| `reolink` | supported | Camera catalogue. | P1 |
-| `hikvision` / Dahua / `amcrest` | supported | Camera catalogue. | P2 |
-| `tapo_control` (custom) | supported | Tapo and VIGI in the camera catalogue. | P1 |
+| `reolink` | supported | Camera catalog. | P1 |
+| `hikvision` / Dahua / `amcrest` | supported | Camera catalog. | P2 |
+| `tapo_control` (custom) | supported | Tapo and VIGI in the camera catalog. | P1 |
 | `unifiprotect` | missing | | P1 |
 | `ezviz` / `blink` | missing | Cloud-only cameras. | P2 |
 | `frigate` (custom) | missing | | P2 |

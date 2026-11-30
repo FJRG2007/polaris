@@ -3,7 +3,7 @@
 /**
  * Whether links this account sends are drawn as cards (ledger row 4). Off means
  * the server never looks the address up and nobody's screen loads the site.
- * Shown greyed out with the reason when the instance has previews off for all.
+ * Shown grayed out with the reason when the instance has previews off for all.
  */
 
 import { useState } from "react";

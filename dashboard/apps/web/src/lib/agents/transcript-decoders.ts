@@ -3,7 +3,7 @@
  *
  * A line is text from a program reading somebody's repository, so it is parsed
  * against a schema, everything kept from it is cut to a bound, and a line this
- * build does not recognise is skipped rather than guessed at. Thinking is never
+ * build does not recognize is skipped rather than guessed at. Thinking is never
  * kept: it is the agent's scratch work, not something it said.
  *
  * The Claude Code shape follows Orca's decoder (MIT, github.com/stablyai/orca,
@@ -136,7 +136,7 @@ function userText(text: string): string | null {
     return trimmed;
 }
 
-/** The part of a tool's input a person would recognise it by. */
+/** The part of a tool's input a person would recognize it by. */
 export function toolInputSummary(input: unknown): string {
     if (typeof input === "string") return clip(input, MAX_TOOL_INPUT_CHARS);
     if (!input || typeof input !== "object") return "";

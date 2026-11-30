@@ -38,7 +38,7 @@ export interface UiStrings {
     /** Beside a chart's headline: the window's mean and its highest reading. */
     readonly seriesAverage: string;
     readonly seriesPeak: string;
-    /** The hex field of a colour picker, alone and beside the caller's label. */
+    /** The hex field of a color picker, alone and beside the caller's label. */
     readonly hexColour: string;
     readonly hexOf: (label: string) => string;
     /** The unit picker beside a size. */

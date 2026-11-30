@@ -13,7 +13,7 @@
  * What a server install leaves behind, and what is looked for (any one is
  * enough; all of it is read, nothing is ever changed):
  *
- * - its management script, recognised by its own header line rather than by
+ * - its management script, recognized by its own header line rather than by
  *   name, so this CLI's launchers are never mistaken for it;
  * - its checkout with the compose file (`/opt/polaris`, or
  *   `%ProgramData%\Polaris` on Windows, or wherever `POLARIS_INSTALL_DIR` says);

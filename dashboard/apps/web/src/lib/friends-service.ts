@@ -336,7 +336,7 @@ async function announce(
  * was somebody to store it against.
  *
  * Exact, and case-insensitively so, since usernames are stored lowercase and
- * somebody typing one from a note may capitalise it.
+ * somebody typing one from a note may capitalize it.
  */
 export async function requestFriendByUsername(
     userId: string,

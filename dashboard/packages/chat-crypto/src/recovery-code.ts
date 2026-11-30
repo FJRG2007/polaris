@@ -2,7 +2,7 @@
  * The personal recovery code: the one way back into an account's key when every
  * device that held it is gone, with nothing from any administrator.
  *
- * Modelled on Signal's recovery key, Threema Safe, WhatsApp's 64-digit backup key
+ * Modeled on Signal's recovery key, Threema Safe, WhatsApp's 64-digit backup key
  * and 1Password's Emergency Kit: a random secret shown to the person once, kept
  * by them on paper or in a password manager, and never sent anywhere. The server
  * stores only the account key sealed under a key derived from it (an ordinary

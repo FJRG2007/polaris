@@ -63,7 +63,7 @@ describe("a kept picture", () => {
  * that would have finished them is one the cache never asks for. A failed request
  * is the same trap with a worse shape.
  */
-describe("the panel's copy of the modded catalogue", () => {
+describe("the panel's copy of the modded catalog", () => {
     const server = "8f1b6b2e-0000-4000-8000-000000000000";
     let asked: string[] = [];
 

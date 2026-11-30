@@ -149,7 +149,7 @@ export async function findLocalPath(hostId: string, ownerId: string): Promise<Lo
  * machine that presents this server's own host key wins.
  *
  * The host key is what makes this both safe and correct. It is presented during
- * the handshake, before any credential is offered, so the neighbour's NAS that
+ * the handshake, before any credential is offered, so the neighbor's NAS that
  * happens to have 22 open is refused without being handed a username - and a
  * machine that does present it is this server, wherever DHCP has put it.
  */

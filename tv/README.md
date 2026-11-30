@@ -65,20 +65,20 @@ A home screen that looks like an Apple TV and gets out of the way:
 
 | Part | What it looks like |
 |---|---|
-| **A pitch-black home** | A dock of your four favourite apps in a rounded band, where Apple TV puts it. |
-| **A top shelf** | Names the focused app in large type, with an ambient glow in a colour taken from its artwork. |
+| **A pitch-black home** | A dock of your four favorite apps in a rounded band, where Apple TV puts it. |
+| **A top shelf** | Names the focused app in large type, with an ambient glow in a color taken from its artwork. |
 | **The rest of your apps in a grid** | Slides up when you press Down. |
 | **One floating glass highlight** | Springs from tile to tile. The focused tile lifts and shows its name. |
 | **Three frosted buttons** | Inputs (HDMI ports under the names you gave them in the TV's settings, AV, Live TV), Wi-Fi or Ethernet with the network name, Settings. |
 | **A greeting, a thin clock and the date** | In [Outfit](https://fonts.google.com/specimen/Outfit), and a matching Clock screensaver. Set `show_stats` in config or a theme for one line under the clock: CPU, free memory and free storage. It stays off unless you turn it on, and it refreshes only while Home is on screen. |
-| **Themes and module cards** | Themes change colours, wallpaper, dock and columns without a rebuild, and module cards let other apps plug a tile in, only with your say-so. |
+| **Themes and module cards** | Themes change colors, wallpaper, dock and columns without a rebuild, and module cards let other apps plug a tile in, only with your say-so. |
 
 And a TV that stops working against you: no sponsored rows, no "Discover" nags, no analytics
 phoning home, no apps you never asked for.
 
 | | |
 |---|---|
-| ![The top shelf names the focused app over an ambient glow in its colour](docs/focus-2-up-netflix.png) | ![The Inputs popup: HDMI ports with what is connected, AV and Live TV](docs/inputs-menu.jpg) |
+| ![The top shelf names the focused app over an ambient glow in its color](docs/focus-2-up-netflix.png) | ![The Inputs popup: HDMI ports with what is connected, AV and Live TV](docs/inputs-menu.jpg) |
 | *Top shelf and ambient glow* | *Inputs: HDMI with connection state, AV, Live TV* |
 | ![The grid with the glass highlight on a tile and its name beneath](docs/focus-1-fancode.png) | ![The Clock screensaver: a thin clock drifting over the glow](docs/clock-screensaver.png) |
 | *The grid, one glass highlight, the tile's name* | *Clock screensaver, drifts so nothing burns in* |
@@ -183,7 +183,7 @@ tools/theme.sh themes/aurora                                 # push a theme; --r
 | [`tools/race_calendar.py`](tools/race_calendar.py) | Writes this season's F1 calendar into a theme for race-weekend mode, from the free Jolpica API. |
 | [`launcher/build-and-install.sh`](launcher/build-and-install.sh) | Builds a shrunk release (about 572 KB), installs it, switches Home, and rolls back if Home does not land on it. |
 
-The scripts never leave the TV without a Home app: they only disable a stock launcher they recognise,
+The scripts never leave the TV without a Home app: they only disable a stock launcher they recognize,
 and skip the Home app in a list until another launcher answers HOME. Your own lists can live outside
 the repository: list paths are relative to the directory you run from, and absolute paths work too.
 
@@ -212,7 +212,7 @@ sections above give in bash. On Google TV the undo takes the stock launcher as w
 <details>
 <summary><b>How the scripts protect Home</b></summary>
 
-The install scripts ask the TV which launcher owns Home and only disable one they recognise, the four
+The install scripts ask the TV which launcher owns Home and only disable one they recognize, the four
 in `KNOWN_STOCK_LAUNCHERS`: `com.google.android.tvlauncher`, `com.google.android.apps.tv.launcherx`,
 `com.google.android.leanbacklauncher` and Xiaomi's `com.mitv.tvhome` (PatchWall). Pass
 `STOCK_LAUNCHER=<package>` (`-StockLauncher`) to override, or `none` to leave it alone.
@@ -369,7 +369,7 @@ same as developing an Android app. Network ADB is plaintext on port 5555, and on
 device on the LAN gets a shell, so close it when you are done:
 
 1. On the TV: Developer options → turn **USB debugging**, **Network/ADB debugging** and
-   **Wireless debugging** off, whichever the TV has, and revoke the USB debugging authorisations.
+   **Wireless debugging** off, whichever the TV has, and revoke the USB debugging authorizations.
 2. Reboot the TV, then confirm the port is gone from your computer:
    `python3 tools/adb-closed.py <tv ip>` must say the port is closed.
 
@@ -442,9 +442,9 @@ the reasons a change most often comes back.
   software, firmware or APKs.
 - Nothing is uninstalled, and `tools/restore.sh` puts everything back. You run it on a TV you own, at your
   own risk, and changing a TV's software may affect its warranty or support.
-- Everything here is provided as is, without warranty of any kind, under the licence below.
+- Everything here is provided as is, without warranty of any kind, under the license below.
 
-## Licence
+## License
 
-Polaris TV is part of Polaris and is covered by its licence: [`LICENSE`](../LICENSE) and
+Polaris TV is part of Polaris and is covered by its license: [`LICENSE`](../LICENSE) and
 [`NOTICE.md`](../NOTICE.md). The Outfit typeface is under the SIL Open Font License.

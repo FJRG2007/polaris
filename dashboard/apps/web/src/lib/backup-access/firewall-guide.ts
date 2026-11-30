@@ -60,7 +60,7 @@ function purposeOf(protocol: "tcp" | "udp", port: number): FirewallPurpose {
 }
 
 /** Every rule the relay needs, the link first since nothing works without it.
- *  Neighbouring ports with the same purpose become one range. */
+ *  Neighboring ports with the same purpose become one range. */
 export function relayFirewallRules(
     listenPort: number,
     tcp: readonly number[],

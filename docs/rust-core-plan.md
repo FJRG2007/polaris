@@ -24,7 +24,7 @@ faster or lighter. Concretely:
    a style, a translation or a route. If a unit seems to need one, it stops and
    the change is proposed separately.
 2. **Same API.** Each Rust module sits behind a TypeScript facade with the
-   exact signature, types, errors and edge behaviour of the TypeScript code it
+   exact signature, types, errors and edge behavior of the TypeScript code it
    replaces. Callers do not change.
 3. **Same data.** Byte-identical output wherever output is stored or sent
    (ciphertexts excepted where randomness is part of the format, in which case
@@ -175,7 +175,7 @@ these exist and pass in CI:
   when it is exceeded. First paint is measured on the dashboard before and
   after: it may not move.
 
-### 4.8 Visual and behavioural non-regression
+### 4.8 Visual and behavioral non-regression
 - The dashboard's existing render/component tests and the headless UI harness
   run in `rust` mode; a screenshot set of the screens that use the domain is
   compared pixel by pixel between `ts` and `rust` modes.
@@ -218,7 +218,7 @@ server, and has official vectors.
 
 | Unit | Done when |
 |---|---|
-| P1 | Rust implementation matching `phone.ts` exactly, including `libphonenumber-js/min` metadata behaviour (which numbers are valid, as-you-type formatting) | 4.1-4.6 green against vectors generated from `phone.ts` |
+| P1 | Rust implementation matching `phone.ts` exactly, including `libphonenumber-js/min` metadata behavior (which numbers are valid, as-you-type formatting) | 4.1-4.6 green against vectors generated from `phone.ts` |
 | P2 | Facade `@polaris/core-rs/phone` with the same exports as `phone.ts`; all callers' tests pass in `rust` and `shadow` modes | 4.5, 4.8 green |
 | P3 | Shadow, then serving | gates 2-3 |
 
@@ -261,7 +261,7 @@ data", checked on vectors, plus memory and latency budgets per target.
 ### Phase 5 - Sync, cache and offline
 
 The stale-while-revalidate cache and live updates moved into one core with the
-same observable behaviour; starts only after Phases 0-4 are serving. Its units
+same observable behavior; starts only after Phases 0-4 are serving. Its units
 are written when Phase 4 is serving, from a fresh inventory of where caching
 lives in the dashboard today.
 

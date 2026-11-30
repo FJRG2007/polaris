@@ -4,7 +4,7 @@
  *
  * Pure by design: these return argument vectors, never run anything, so the
  * exact statements a given request produces can be read in a test instead of
- * inferred from a container's behaviour. Callers hand the vectors to the
+ * inferred from a container's behavior. Callers hand the vectors to the
  * runtime, which execs them with no shell in between.
  *
  * Identifiers reaching here have already passed `databaseCreateSchema`, which

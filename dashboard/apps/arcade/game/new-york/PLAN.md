@@ -3,7 +3,7 @@
 New York (based on mrdoob/slop-newyork, MIT) is an open city on three.js
 `WebGPURenderer` with TSL node materials, a WebGL 2 fallback, clustered lights,
 a Preetham sky with clouds baked to a PMREM environment, aerial fog, two
-cascaded sun shadows, half-res SSR, bloom and a colour grade. On top of it the
+cascaded sun shadows, half-res SSR, bloom and a color grade. On top of it the
 operator asked for a GTA-style shooter and a picture closer to a modern game.
 
 The techniques follow published work, cited where they are implemented. No code

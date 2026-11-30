@@ -526,7 +526,7 @@ export async function linkLocal(
  * Its devices go with it, and their history with them - the ones it still holds:
  * a device moved to another connection (`device-handover`) is that one's row now
  * and stays. That is the honest
- * behaviour rather than the convenient one: a row nothing can reach is a lock
+ * behavior rather than the convenient one: a row nothing can reach is a lock
  * somebody would still press, and keeping months of who-opened-what for an
  * account that has been disconnected is keeping a record of a building Polaris
  * has just been told it has no business with.

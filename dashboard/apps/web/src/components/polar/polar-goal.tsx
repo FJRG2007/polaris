@@ -4,10 +4,10 @@
  * The chat's /goal on screen (`lib/polar/goals.ts`): the bar over the composer
  * with its condition, where it stands and how much of its turns and time it
  * has used, with Continue for a paused goal and Clear; and the lines the
- * transcript shows for each judgement and each turn the goal sent itself.
+ * transcript shows for each judgment and each turn the goal sent itself.
  *
  * The goal is read from the server when a chat opens, so it survives a
- * reload, and then follows the judgements of the answers this screen watched.
+ * reload, and then follows the judgments of the answers this screen watched.
  */
 
 import { Button, cn } from "@polaris/ui";
@@ -19,7 +19,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 /** The open chat's goal: read when it opens, learned from watched answers. */
 export function usePolarGoal(threadId: string) {
     const [goal, setGoal] = useState<goals.PolarGoal | null>(null);
-    /** Goals cleared here, so a judgement still on its way cannot bring one back. */
+    /** Goals cleared here, so a judgment still on its way cannot bring one back. */
     const cleared = useRef(new Set<string>());
     useEffect(() => {
         setGoal(null);
@@ -36,11 +36,11 @@ export function usePolarGoal(threadId: string) {
     return {
         goal,
         isCleared: (id: string) => cleared.current.has(id),
-        /** A judgement an answer carried. */
+        /** A judgment an answer carried. */
         learn: (next: goals.PolarGoal) => {
             if (!cleared.current.has(next.id)) setGoal(next);
         },
-        /** Shown at once when `/goal` is sent; the first judgement replaces it. */
+        /** Shown at once when `/goal` is sent; the first judgment replaces it. */
         begin: (condition: string) =>
             setGoal(goals.newGoal(`pending-${Date.now()}`, condition, Date.now())),
         /** Clears it, at once on screen and put back if the server refuses.
@@ -176,7 +176,7 @@ export function PolarGoalBar({
     );
 }
 
-/** One judgement, as the transcript shows it under its answer. */
+/** One judgment, as the transcript shows it under its answer. */
 export function PolarGoalVerdict({ goal }: { goal: goals.PolarGoal }) {
     const t = useTranslations("polar");
     if (!goal.verdict) return null;

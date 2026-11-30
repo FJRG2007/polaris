@@ -459,10 +459,10 @@ export function PriorityPicker({
 // ---------------------------------------------------------------------------
 
 /**
- * The colour a tag gets when it is born in a picker rather than in the settings.
+ * The color a tag gets when it is born in a picker rather than in the settings.
  *
  * Derived from the name, so the same tag typed in two places comes out the same
- * colour, and a workspace does not end up with six tags in the same blue because
+ * color, and a workspace does not end up with six tags in the same blue because
  * they were all created first. Any of them can be recoloured afterwards.
  */
 const TAG_PALETTE = [

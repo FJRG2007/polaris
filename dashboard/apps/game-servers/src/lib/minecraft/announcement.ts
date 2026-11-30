@@ -1,6 +1,6 @@
 /**
  * An announcement: a title across the middle of every screen, a line under it,
- * one above the hotbar, and a message in the chat - written with the same colour
+ * one above the hotbar, and a message in the chat - written with the same color
  * and style codes as the server's description, and sent as the commands the game
  * draws them with.
  *
@@ -9,10 +9,10 @@
  * previewed is what is sent. Turning it into commands happens here, once, for the
  * screen that previews them and for the action that sends them.
  *
- * Java draws a text component: a list of runs, each with its colour and styles,
- * any of the sixteen colours by name or any other by hex. Bedrock takes the same
+ * Java draws a text component: a list of runs, each with its color and styles,
+ * any of the sixteen colors by name or any other by hex. Bedrock takes the same
  * verbs with a `rawtext` body, understands the section-sign codes inside it, and
- * has neither hex colours nor underline or strikethrough - so those are brought
+ * has neither hex colors nor underline or strikethrough - so those are brought
  * down to what it can draw rather than sent to be ignored.
  *
  * Pure, so every command can be asserted without a server.
@@ -127,7 +127,7 @@ export const ANNOUNCE_SOUNDS: readonly {
     { id: "minecraft:entity.ender_dragon.growl", label: "announce.sounds.dragon" }
 ];
 
-/** Java's names for the sixteen colours, by hex, so a named colour is sent by
+/** Java's names for the sixteen colors, by hex, so a named color is sent by
  *  name - every version reads a name, and only 1.16 and later read hex. */
 const JAVA_COLOR_NAMES: Readonly<Record<string, string>> = {
     "#000000": "black",
@@ -187,7 +187,7 @@ function javaStyle(span: MotdSpan): Record<string, unknown> {
  * A line of formatted text as a Java text component.
  *
  * Always a list starting with an empty run: in a component list the first entry
- * is the parent of the rest, and anything set on it - a colour, bold - would be
+ * is the parent of the rest, and anything set on it - a color, bold - would be
  * inherited by every run after it that did not say otherwise.
  *
  * A game variable left in the text (`{player}`, `{player.level}`) becomes the
@@ -212,7 +212,7 @@ export function javaComponent(text: string, prefix: boolean): string {
     return JSON.stringify(runs);
 }
 
-/** The nearest of the sixteen, for Bedrock, which draws no other colour. */
+/** The nearest of the sixteen, for Bedrock, which draws no other color. */
 function nearestCode(hex: string): string {
     const rgb = (value: string): [number, number, number] => [
         Number.parseInt(value.slice(1, 3), 16),

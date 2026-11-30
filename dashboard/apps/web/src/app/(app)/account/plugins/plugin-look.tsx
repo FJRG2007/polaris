@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The controls for a plugin's colour and picture settings, and the screen
+ * The controls for a plugin's color and picture settings, and the screen
  * drawn from them on the device's drawing, so a change is seen before the
  * device draws it. A picture is cut to the shape the device draws it at
  * (Stream Control asks for exact sizes the same way: 480 x 272 for the
@@ -29,13 +29,13 @@ function say(t: Words, key: string): string {
     return (t as unknown as (key: string) => string)(`plugins.look.${key}`);
 }
 
-/** What a colour setting draws with: the picked colour, else the plugin's own, else none. */
+/** What a color setting draws with: the picked color, else the plugin's own, else none. */
 export function lookColor(setting: ColorSetting | undefined, value: PluginSettingValue): string | null {
     if (typeof value === "string" && PLUGIN_COLOR.test(value)) return value;
     return setting?.fallback ?? null;
 }
 
-/** A colour setting: a swatch that opens the design system's picker, and a way back to the plugin's own. */
+/** A color setting: a swatch that opens the design system's picker, and a way back to the plugin's own. */
 export function ColorSettingControl({ setting, value, label, onChange, width }: { setting: ColorSetting; value: PluginSettingValue; label: string; onChange: (value: string) => void; width: string }) {
     const t = useTranslations("account");
     const shown = lookColor(setting, value) ?? "#000000";
@@ -102,7 +102,7 @@ export function ImageSettingControl({ setting, value, label, onChange, width }: 
     return (
         <div className={cn("flex min-w-0 items-center gap-2", width)}>
             {current ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a data: URL kept on this computer, not an optimisable asset
+                // eslint-disable-next-line @next/next/no-img-element -- a data: URL kept on this computer, not an optimizable asset
                 <img src={current} alt="" className={cn("h-9 shrink-0 rounded-sm border border-border object-cover", ratio > 1.2 ? "w-16" : "w-9")} />
             ) : null}
             <Button type="button" variant="outline" className="min-w-0 flex-1 gap-2" onClick={() => void chooseFiles({ accept: CROP_ACCEPTED, title: label, local: true, onFailed: (message) => toast.show({ title: message }) }).then((files) => files[0] && setFile(files[0]))}>
@@ -157,7 +157,7 @@ export function ImageSettingControl({ setting, value, label, onChange, width }: 
     );
 }
 
-/** The device's colour for a muted knob (its theme's `MUTED`). */
+/** The device's color for a muted knob (its theme's `MUTED`). */
 const MUTED = "#eb5050";
 
 /** The well-known keys a screen preview reads; a plugin that declares none of them keeps the plain screen. */
@@ -191,7 +191,7 @@ const SEGMENTS = 10;
 
 /**
  * One channel's level, filling its box from the bottom, in the chosen style.
- * Muted, it reads nothing, as Stream Control greys a muted meter.
+ * Muted, it reads nothing, as Stream Control grays a muted meter.
  */
 function LevelMeter({ level, muted, style, text }: { level: number | null; muted: boolean; style: MeterStyle; text: string }) {
     const value = muted ? 0 : (level ?? 0);
@@ -225,7 +225,7 @@ function LevelMeter({ level, muted, style, text }: { level: number | null; muted
 /** The choices drawn as small screens instead of a list, as Stream Control's own pickers are. */
 export const THUMBNAIL_CHOICES: ReadonlySet<string> = new Set(["meterStyle", "actionZoneStyle"]);
 
-/** The device's own default colours, which the thumbnails are drawn in. */
+/** The device's own default colors, which the thumbnails are drawn in. */
 const THUMB = { background: "#101216", text: "#f0f2f5", accent: "#4096ff", track: "#2d3038" } as const;
 
 /** A small drawing of one option of a thumbnail choice. */
@@ -303,9 +303,9 @@ export function declaresLook(manifest: Pick<PluginManifest, "settings">): boolea
 }
 
 /**
- * The device's screen as its look draws it: the background colour or picture,
+ * The device's screen as its look draws it: the background color or picture,
  * and under each knob its icon, its name and a volume bar in the accent
- * colour. The names are what each knob follows; the volumes are the
+ * color. The names are what each knob follows; the volumes are the
  * device's own, live, while it runs (a sample before it shows anything).
  */
 export function ScreenPreview({
@@ -353,7 +353,7 @@ export function ScreenPreview({
                     <img src={frame} alt="" className="absolute inset-0 size-full" data-frame />
                     {levels && meter !== "off"
                         ? names.slice(0, 4).map((_, index) => (
-                              // Beside each volume bar, where the device draws its own (480 x 272: bars 28 wide, centred in 120, from y 104).
+                              // Beside each volume bar, where the device draws its own (480 x 272: bars 28 wide, centered in 120, from y 104).
                               <span
                                   key={index}
                                   className="absolute"

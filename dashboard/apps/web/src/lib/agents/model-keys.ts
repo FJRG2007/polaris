@@ -61,7 +61,7 @@ export const INSTANCE: KeyOwner = null;
 /** Whether an account with no key of its own may run on the deployment's. */
 const SHARE_KEY = "agents.keys.shareInstance";
 
-/** Every slug somebody may store a key under: the catalogue's providers (read
+/** Every slug somebody may store a key under: the catalog's providers (read
  *  live, since an operator can add one while the process runs) and the gateway,
  *  which is how an account reuses a subscription it already pays for. Agent
  *  sign-ins live in this table too, under their own prefix. */
@@ -910,7 +910,7 @@ async function noteUsed(ids: string[]): Promise<void> {
  * front of whatever the owner already pays for, so it contributes a base URL and
  * two token limits as well as a key.
  *
- * The limits ride along because an endpoint publishes no catalogue. Without them
+ * The limits ride along because an endpoint publishes no catalog. Without them
  * the agent answers in 32000-token slices, which most models refuse outright,
  * and never compacts - the overflow check short-circuits on an undeclared window.
  */

@@ -116,7 +116,7 @@ import { BrowserVpn, type VpnApi, type VpnLogin, type VpnRoute } from "@/lib/vpn
  * - The **user key** and the private half of the pair: memory only, in this
  *   worker. Locking drops them; so does the worker being recycled, which under
  *   manifest v3 happens whenever the browser feels like it. That is a lock that
- *   happens on its own, and it is the correct behaviour rather than a bug to work
+ *   happens on its own, and it is the correct behavior rather than a bug to work
  *   around - the alternative is key material at rest. It is not something to
  *   RELY on, though, and this comment used to imply it was: a manifest v2
  *   background page is persistent, so on Firefox nothing recycles this and an
@@ -130,7 +130,7 @@ import { BrowserVpn, type VpnApi, type VpnLogin, type VpnRoute } from "@/lib/vpn
  *   that comes back needs the master password again to read them - and until then
  *   it can still say how many there are and when they came down.
  * - The **server address and the email**: `storage.local`, because they are not
- *   secrets and asking for them on every browser start would be theatre.
+ *   secrets and asking for them on every browser start would be theater.
  *
  * There is deliberately no "never lock" setting. It would mean keeping the key
  * where a restart cannot take it, which is the one thing this design is for - so
@@ -980,7 +980,7 @@ async function collect(): Promise<void> {
 
         await sleep(waiting.pollMs);
 
-        // Read again after the wait: the popup may have cancelled it, or asked for
+        // Read again after the wait: the popup may have canceled it, or asked for
         // another, and this must not answer for a code nothing is waiting on.
         const still = await WAITING.getValue();
         if (!still || still.state !== "pending" || still.deviceCode !== waiting.deviceCode) return;
@@ -1390,7 +1390,7 @@ async function requestVault(
         `${origin}/vault/authorize?code=${encodeURIComponent(opened.userCode)}`,
         reuse
     );
-    // Written back only onto the same request: somebody cancelling in the
+    // Written back only onto the same request: somebody canceling in the
     // meantime has already moved it on.
     const held = await WAITING.getValue();
     if (held?.deviceCode === opened.deviceCode) await WAITING.setValue({ ...held, tab });
@@ -1580,7 +1580,7 @@ async function logins(): Promise<Login[]> {
  * The logins saved for a page, best first.
  *
  * Matching is `@polaris/core`'s, the same function the Polaris screens use, so a
- * URI that matches in the dashboard matches here. `never` is honoured and the two
+ * URI that matches in the dashboard matches here. `never` is honored and the two
  * dangerous strategies are not offered by this client at all - a stored regular
  * expression that matches more than its author expected hands a password to a
  * site that only had to put the right word in its query string.
@@ -2100,7 +2100,7 @@ async function makeActive(account: accounts.ParkedAccount): Promise<void> {
         SYNCED_AT.setValue(null),
         REVISION.setValue(null),
         LOCK_AT.setValue(alive ? (held?.lockAt ?? null) : null),
-        // Whether Polaris could be reached is learnt again for this account.
+        // Whether Polaris could be reached is learned again for this account.
         UNREACHABLE.setValue(null),
         // And its connection, which is the credential that says whose extension
         // this is while that account is in front. Null where it has none, so the
@@ -2661,7 +2661,7 @@ function typeIntoPage(
         return length !== 1 && (short || digits);
     };
     const single = inputs.find(isCode) ?? null;
-    // A username box that says nothing a rule recognises is still the last plain
+    // A username box that says nothing a rule recognizes is still the last plain
     // text box before the password - the same fallback `readForm` settles on.
     const plain = (field: HTMLInputElement): boolean => {
         const token = tokenOf(field);
@@ -3587,7 +3587,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 // The connection comes first. A vault is something a connected
                 // extension is let into, so being let into one without a
                 // connection would be the old way round - and the server binds
-                // the two, so a token it does not recognise is refused there too.
+                // the two, so a token it does not recognize is refused there too.
                 const connection = await LINK_TOKEN.getValue();
                 if (!connection) {
                     return { ok: false, error: await say("errors.connectFirst") };
@@ -3640,7 +3640,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
             }
 
             case "authorizeCancel": {
-                // The key material goes with the request: somebody who cancelled is
+                // The key material goes with the request: somebody who canceled is
                 // not waiting on it, and the loop stops on its next look.
                 await abandonRequest();
                 return { ok: true };
@@ -4036,7 +4036,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
             case "dismissCapture": {
                 await Promise.all([CAPTURE.setValue(null), LOCKED_CAPTURE.setValue(null)]);
                 // "Never here" is the same instruction the popup's switch gives,
-                // so it is kept in the same place and honoured by everything that
+                // so it is kept in the same place and honored by everything that
                 // reads it - no suggestions, no badge, nothing to fill.
                 if (request.never && page) {
                     const host = hostOf(page.url);
@@ -5137,7 +5137,7 @@ export default defineBackground(() => {
     // this browser: there is nothing to push it here, so it has to ask.
     browser.alarms.create("link-check", { periodInMinutes: LINK_CHECK_MINUTES });
     // And Polar's poll, restarted if a recycle took it: half a minute is the
-    // shortest period Chrome honours. It does nothing while Polar is off.
+    // shortest period Chrome honors. It does nothing while Polar is off.
     browser.alarms.create(POLAR_BROWSER_ALARM, { periodInMinutes: 0.5 });
     void polarBrowser.loop();
     // And the season on the toolbar button: asked now, whenever the servers

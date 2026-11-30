@@ -13,7 +13,7 @@
  * 4096 MB comes back as 4 GB rather than as the number somebody had to work out
  * once already. Changing the unit converts what is in the box rather than
  * reinterpreting it - 4 GB picked from MB is 4 GB, not 4 MB relabelled - because
- * the other behaviour is a silent factor of 1024 either way.
+ * the other behavior is a silent factor of 1024 either way.
  */
 
 import { cn } from "../lib/cn";

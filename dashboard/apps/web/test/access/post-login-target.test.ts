@@ -22,7 +22,7 @@ describe("where a sign-in may send somebody", () => {
         expect(safeRedirect("/tasks?view=board")).toBe("/tasks?view=board");
     });
 
-    it("falls back to the dashboard root when there is nothing to honour", () => {
+    it("falls back to the dashboard root when there is nothing to honor", () => {
         expect(safeRedirect(null)).toBe("/");
         expect(safeRedirect(undefined)).toBe("/");
         expect(safeRedirect("")).toBe("/");

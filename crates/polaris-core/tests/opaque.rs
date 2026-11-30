@@ -1,5 +1,5 @@
 //! OPAQUE (RFC 9807): the RFC's own vectors replayed through the module's
-//! generic steps, then the production suite's behaviour - round trips, every
+//! generic steps, then the production suite's behavior - round trips, every
 //! refusal, enumeration resistance, tampering and malformed input.
 //! Native only: the vectors are read from disk and the properties use
 //! proptest, which does not build for wasm32.
@@ -126,7 +126,7 @@ fn rfc9807_real_vectors_replay() {
         };
         let context = hex(&f("Context"));
 
-        // ServerSetup serialises as oprf_seed || server private key || dummy public key.
+        // ServerSetup serializes as oprf_seed || server private key || dummy public key.
         let setup_bytes = [
             hex(&f("oprf_seed")),
             hex(&f("server_private_key")),

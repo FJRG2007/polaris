@@ -1,5 +1,5 @@
 /**
- * The menu as a workbook: exported and read back, it is the same catalogue CSV.
+ * The menu as a workbook: exported and read back, it is the same catalog CSV.
  */
 
 import * as xlsx from "xlsx";
@@ -10,7 +10,7 @@ import { csvToXlsx, xlsxToCsv } from "@polaris-app/hospitality/src/model/catalog
 const CSV = "category,name,price,tax,allergens,code\r\nBebidas,\"Caña, doble\",2.50,10,gluten,\r\nTapas,'=SUM(A1),3.00,10,,T1\r\n";
 
 describe("catalog xlsx", () => {
-    it("round-trips the catalogue through a workbook", async () => {
+    it("round-trips the catalog through a workbook", async () => {
         const bytes = await csvToXlsx(CSV, "Menu", xlsx);
         const back = await xlsxToCsv(bytes.slice().buffer, xlsx);
         expect(readCatalogCsv(back)).toEqual(readCatalogCsv(CSV.replace("'=SUM", "=SUM")));

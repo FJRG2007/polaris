@@ -117,7 +117,7 @@ export function ScalingSection({
     const [view, setView] = useState<ServiceScalingView | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
     // The settings as last stored: every save sends the whole set, so a card
-    // sends its own fields over these and never a neighbour's unsaved edit.
+    // sends its own fields over these and never a neighbor's unsaved edit.
     const [base, setBase] = useState<Draft | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [errors, setErrors] = useState<Partial<Record<ScalingCard, string | null>>>({});

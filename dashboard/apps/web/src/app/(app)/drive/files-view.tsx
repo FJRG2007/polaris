@@ -1265,7 +1265,7 @@ export function FilesView({
     const searchError = useMemo(() => parseSearch(query).error, [query]);
 
     // Items marked for a cut are shown dimmed until pasted, the way a file
-    // manager greys a cut selection so it is obvious what will move.
+    // manager grays a cut selection so it is obvious what will move.
     const cutPaths = useMemo(
         () =>
             clipboard?.mode === "cut"
@@ -1822,8 +1822,8 @@ export function FilesView({
      * landed on the one thing that had to be instant: opening one.
      *
      * A page at a time, grown as the end of it comes into view. Not the row
-     * virtualiser the list uses, because a tile's height depends on how its name
-     * wraps and a virtualiser that guesses that wrong leaves gaps - and this is
+     * virtualizer the list uses, because a tile's height depends on how its name
+     * wraps and a virtualizer that guesses that wrong leaves gaps - and this is
      * the whole of the problem either way: what is bounded is how much exists.
      */
     const GRID_PAGE = 60;

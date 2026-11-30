@@ -8,7 +8,7 @@
  * spelled three ways and which spelling it wants is the game's business, so each
  * setting carries its own.
  *
- * The catalogue is deliberately the settings a server owner actually reaches for.
+ * The catalog is deliberately the settings a server owner actually reaches for.
  * FXServer has hundreds of variables, most of which only mean something to a
  * resource that is not installed; a list of those would be a screen of switches
  * that change nothing, which is worse than not offering them.

@@ -42,7 +42,7 @@ let buildKnown = false;
  *
  * Called during the shell's render, above the page, so it is settled before a
  * screen asks for its kept reading. Until it is called nothing is refused - a
- * surface outside the app shell keeps the behaviour it always had rather than
+ * surface outside the app shell keeps the behavior it always had rather than
  * losing its cache to a question nobody answered.
  */
 export function rememberSnapshotBuild(stamp: string | null): void {

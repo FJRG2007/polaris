@@ -56,7 +56,7 @@ export const FAN = "fan";
 export const HUMIDITY = "humidity";
 /** A climate extra's switch is `option:<name>`, one per extra the unit has. */
 const OPTION_PREFIX = "option:";
-/** The colours a card offers, as hues: the full slider is the device panel's. */
+/** The colors a card offers, as hues: the full slider is the device panel's. */
 const CARD_HUES = {
     red: 0,
     orange: 30,

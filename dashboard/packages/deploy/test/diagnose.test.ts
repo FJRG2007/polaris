@@ -161,7 +161,7 @@ describe("what it leaves alone", () => {
         expect(diagnoseDeploy(log("error: something only this project knows about"))).toBeNull();
     });
 
-    it("reads through colour codes and keeps only the line that matters", () => {
+    it("reads through color codes and keeps only the line that matters", () => {
         const coloured = "\x1b[31mnpm error\x1b[39m Missing script: \"start\"";
         expect(diagnoseDeploy(coloured)?.evidence).toBe('npm error Missing script: "start"');
     });

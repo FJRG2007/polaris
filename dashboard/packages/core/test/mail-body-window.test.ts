@@ -1,7 +1,7 @@
 /**
  * What a stored mail body window means.
  *
- * The one behaviour worth pinning is that nothing here throws. This value is
+ * The one behavior worth pinning is that nothing here throws. This value is
  * read inside a sync pass, so a setting somebody typed badly - or a row written
  * by an older version, or by hand - must fall back rather than take the pass
  * down with it: mail failing to arrive is a far worse outcome than a window of
@@ -32,7 +32,7 @@ describe("the stored window", () => {
         expect(mailBodyKeep(String(MAIL_BODY_KEEP_MAX))).toBe(MAIL_BODY_KEEP_MAX);
     });
 
-    it("honours zero, which is the operator saying to hold nothing ahead of time", () => {
+    it("honors zero, which is the operator saying to hold nothing ahead of time", () => {
         // Not falsy-coerced back to the default: zero is an answer, and it is the
         // answer for a deployment whose mail server is on the same LAN.
         expect(mailBodyKeep("0")).toBe(0);

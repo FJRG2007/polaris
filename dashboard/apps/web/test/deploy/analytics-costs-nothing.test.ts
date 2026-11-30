@@ -3,7 +3,7 @@
  *
  * The tracker is pasted into somebody else's site, and a site owner who finds
  * that Polaris made their first paint worse removes it and never comes back -
- * so the properties below are not an optimisation, they are the terms on which
+ * so the properties below are not an optimization, they are the terms on which
  * the script is allowed to exist at all.
  *
  * Asserted against the source rather than by running it: it has no build step

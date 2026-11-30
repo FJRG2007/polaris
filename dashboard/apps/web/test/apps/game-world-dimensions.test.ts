@@ -125,7 +125,7 @@ describe("the crash it answers", () => {
     const line =
         "java.lang.IllegalStateException: Unable to read or access the world gen settings file for dimension minecraft:the_nether. ./world-20261107-203624/dimensions/minecraft/the_nether/data/minecraft/world_gen_settings.dat";
 
-    it("is recognised from the line Paper prints", () => {
+    it("is recognized from the line Paper prints", () => {
         expect(isWorldGenSettingsCrash(line)).toBe(true);
         expect(isWorldGenSettingsCrash("java.lang.OutOfMemoryError: Java heap space")).toBe(false);
         expect(isWorldGenSettingsCrash(null)).toBe(false);

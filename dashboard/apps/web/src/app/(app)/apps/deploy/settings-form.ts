@@ -28,7 +28,7 @@ export function sameSettings(a: unknown, b: unknown): boolean {
 }
 
 /** Copy only the named fields of `from` over `onto`: what one card saves when its
- *  neighbours share the same server write but have edits of their own pending. */
+ *  neighbors share the same server write but have edits of their own pending. */
 export function withFields<T extends object, K extends keyof T>(
     onto: T,
     from: T,

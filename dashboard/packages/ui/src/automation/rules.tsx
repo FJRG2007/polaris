@@ -28,7 +28,7 @@ const TONES: Readonly<Record<RuleTone, string>> = {
     muted: "border-border bg-muted text-muted-foreground"
 };
 
-/** A tone as a chip's colours. */
+/** A tone as a chip's colors. */
 export function ruleToneClass(tone: RuleTone): string {
     return TONES[tone];
 }

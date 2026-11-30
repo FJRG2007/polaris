@@ -63,7 +63,7 @@ export interface PartEncoding {
     readonly charset?: string;
 }
 
-/** Undo the transfer encoding. Anything unrecognised is already bytes. */
+/** Undo the transfer encoding. Anything unrecognized is already bytes. */
 function unwrap(bytes: Buffer, encoding: string | undefined): Buffer {
     switch ((encoding ?? "").trim().toLowerCase()) {
         case "quoted-printable":

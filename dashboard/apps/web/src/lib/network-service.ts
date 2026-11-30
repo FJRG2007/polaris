@@ -246,7 +246,7 @@ export async function probePublicIp(first = 0): Promise<string | null> {
 
 /**
  * The addresses this box answered on before, newest first. Written whenever a
- * detection finds a new address, so the DNS follower can still recognise a record
+ * detection finds a new address, so the DNS follower can still recognize a record
  * as one of ours after something else has refreshed the remembered address.
  */
 export async function publicIpHistory(): Promise<string[]> {
@@ -532,7 +532,7 @@ export async function resolveAutoDomain(
     if (status.subdomainIp) {
         // LAN-only but universally resolvable: a sslip.io name that public DNS maps to
         // the private IP, so it works on any LAN device with no mDNS or per-name setup
-        // (unlike a *.plr.local name). Served by the internal CA and labelled. A NATed
+        // (unlike a *.plr.local name). Served by the internal CA and labeled. A NATed
         // box's public reachability is handled separately (an auto Cloudflare quick tunnel).
         return {
             hostname: magicDomain(name, status.subdomainIp, DEFAULT_SUBDOMAIN_BASE),

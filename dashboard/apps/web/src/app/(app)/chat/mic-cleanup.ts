@@ -6,10 +6,10 @@
  * Four settings, and they are a ladder rather than a set of switches:
  *
  *   off      - exactly what the microphone hears. For somebody playing an
- *              instrument, where a canceller is the thing ruining the recording.
- *   standard - the browser's own echo canceller, noise suppressor and gain
+ *              instrument, where a canceler is the thing ruining the recording.
+ *   standard - the browser's own echo canceler, noise suppressor and gain
  *              control. Free, already compiled into the browser, already using
- *              the hardware canceller where the machine has one, and enough for
+ *              the hardware canceler where the machine has one, and enough for
  *              a fan or a hiss.
  *   enhanced - a model, on top of that: see `mic-filter`. This is what removes a
  *              keyboard, a dog, and the conversation at the next desk, which no
@@ -46,7 +46,7 @@ export const CLEANUP_DEFAULT: MicFilter = "enhanced";
  * the better of the two runs a whole 16 ms frame inside one 2.7 ms render
  * quantum: on a phone that overruns, and what the other end hears is a voice cut
  * into pieces - in a call and in a voice message alike. The phone's own
- * canceller and suppressor are built for its microphone and cost the audio
+ * canceler and suppressor are built for its microphone and cost the audio
  * thread nothing. Choosing the model on a phone still works; see `mic-filter`.
  */
 export function cleanupDefault(): MicFilter {
@@ -148,7 +148,7 @@ export function micConstraints(deviceId?: string): MediaTrackConstraints {
         channelCount: { ideal: 1 },
         // Its own answer on top, because it is the one of the three people turn
         // off on its own: a level pumped up and down between sentences is what
-        // gain control sounds like when it is wrong, and the echo canceller is
+        // gain control sounds like when it is wrong, and the echo canceler is
         // still wanted.
         autoGainControl: on && voice.autoGainControl
     };

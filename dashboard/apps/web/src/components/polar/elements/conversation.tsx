@@ -6,7 +6,7 @@
  * Ported from AI Elements (github.com/vercel/ai-elements,
  * packages/elements/src/conversation.tsx at ca8be60), Apache-2.0 - see the
  * LICENSE beside this file. Changed: Tailwind 3 and Polaris tokens, and the
- * stick-to-bottom behaviour written here (a scroll listener and a
+ * stick-to-bottom behavior written here (a scroll listener and a
  * ResizeObserver) rather than taken from `use-stick-to-bottom`, so the panel
  * adds no dependency for one effect. As there, only the person's own scroll up
  * (a wheel, touch, key or press) leaves the end.

@@ -561,7 +561,7 @@ export const WALKER_TAG = "pe_gb_walk";
 export const NO_PUSH_TEAM = "pe_glass";
 
 /** The team made, and each of `names` on it - only if they are on none of the
- *  server's own, whose colour and prefix are theirs to keep. */
+ *  server's own, whose color and prefix are theirs to keep. */
 export function noPushLines(names: readonly string[]): string[] {
     return [
         `team remove ${NO_PUSH_TEAM}`,

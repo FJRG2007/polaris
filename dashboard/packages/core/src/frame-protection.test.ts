@@ -151,7 +151,7 @@ describe("the wire format", () => {
         expect(decodeGuardRule(encodeGuardRule(base)).frameAncestors).toBeUndefined();
     });
 
-    it("drops an origin that does not normalise rather than echoing it", () => {
+    it("drops an origin that does not normalize rather than echoing it", () => {
         const header = Buffer.from(
             JSON.stringify({ d: [], l: false, r: [], f: ["https://ok.example", "x; script-src *"] })
         ).toString("base64");

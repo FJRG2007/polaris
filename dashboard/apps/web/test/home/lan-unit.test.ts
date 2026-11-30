@@ -1,5 +1,5 @@
 /**
- * Which network a unit on the LAN is on, and the neighbours looked through
+ * Which network a unit on the LAN is on, and the neighbors looked through
  * when one that was on another network than Polaris moves.
  */
 
@@ -19,7 +19,7 @@ describe("the network an address is on", () => {
     });
 });
 
-describe("the neighbours of a unit on another network", () => {
+describe("the neighbors of a unit on another network", () => {
     it("are every other address of its private /24", () => {
         const around = subnetAround("192.168.50.20");
         expect(around).toHaveLength(253);

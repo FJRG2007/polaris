@@ -15,7 +15,7 @@ export const PASSKEY_NAME_MAX = 60;
 
 /**
  * The form two passkey names are compared in, so the same device typed twice is
- * caught however it was capitalised or spaced. Used by the field as it is typed
+ * caught however it was capitalized or spaced. Used by the field as it is typed
  * and by the ceremony that accepts the credential, so the two never disagree
  * about what counts as a duplicate.
  */

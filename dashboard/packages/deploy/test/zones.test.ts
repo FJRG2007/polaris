@@ -44,7 +44,7 @@ describe("isZoneLabel", () => {
 });
 
 describe("zoneHost", () => {
-    it("puts a labelled zone under the base domain", () => {
+    it("puts a labeled zone under the base domain", () => {
         expect(domainZones.zoneHost({ label: "plr" }, "example.com")).toBe("plr.example.com");
     });
 
@@ -125,7 +125,7 @@ describe("pickZone", () => {
         expect(domainZones.pickZone(zones, "deploy")?.label).toBe("plr");
     });
 
-    it("honours an explicit label, including the base-domain zone", () => {
+    it("honors an explicit label, including the base-domain zone", () => {
         expect(domainZones.pickZone(zones, "deploy", "apps")?.label).toBe("apps");
         expect(domainZones.pickZone(zones, "deploy", "nope")).toBeNull();
     });

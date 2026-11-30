@@ -16,7 +16,7 @@ import type { PlacesTranslator } from "../../lib/i18n";
 import type { DeviceAction, DeviceView } from "../../lib/device-kinds";
 
 /** Why a device's controls cannot be used now, or an empty string when they can.
- *  Said rather than only greyed out: a control that is merely unavailable reads
+ *  Said rather than only grayed out: a control that is merely unavailable reads
  *  as broken. */
 export function controlReason(
     device: DeviceView,

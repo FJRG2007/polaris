@@ -20,7 +20,7 @@ function Broken(): never {
 }
 
 describe("a card that fails", () => {
-    it("is replaced by a note naming it, and its neighbours still draw", () => {
+    it("is replaced by a note naming it, and its neighbors still draw", () => {
         const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
         render(
             <div>

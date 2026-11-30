@@ -515,7 +515,7 @@ export function MemberMenu({
                             disabled={working}
                             // Red for the half that shuts somebody out, and not
                             // for the half that lets them back in. Through the
-                            // menu's own variant rather than a colour painted on
+                            // menu's own variant rather than a color painted on
                             // the icon and the label: the row highlights with it,
                             // which is what makes it read as heavy while the
                             // pointer is on it.

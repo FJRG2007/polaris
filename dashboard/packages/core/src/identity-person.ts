@@ -61,7 +61,7 @@ export function dateParts(value: string): { year: number; month: number; day: nu
     return { year, month, day };
 }
 
-/** Normalise each part to the one shape it is stored in: trimmed, a document
+/** Normalize each part to the one shape it is stored in: trimmed, a document
  *  number without spaces and in capitals, a country code in capitals, a date
  *  that is not a real day dropped. */
 export function normalizePerson(values: Partial<PersonValues>): PersonValues {

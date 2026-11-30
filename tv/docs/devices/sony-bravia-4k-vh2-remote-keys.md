@@ -71,7 +71,7 @@ java.lang.NullPointerException: Attempt to invoke virtual method 'void android.v
 ```
 
 `com.sony.dtv.tvx` has one overlay, `com.sony.dtv.tvx.overlay.sortui`, and it is enabled. Re-enabling the two
-disabled packages whose `dumpsys` mentions TVX and that change TV behaviour, `b2b.hotelmode` and
+disabled packages whose `dumpsys` mentions TVX and that change TV behavior, `b2b.hotelmode` and
 `b2b.rs232csupport`, did not stop the crash. The rest of the list was not restored to test it, so this does
 not prove a stock set crashes the same way. No workaround was tried.
 

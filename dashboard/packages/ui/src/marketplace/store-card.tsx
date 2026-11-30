@@ -9,7 +9,7 @@
  *
  * The preview is the app's first real capture. An app nobody has captured yet
  * gets a placeholder drawn from what it already is - its mark, name and summary
- * on its own colour - and never a mocked-up screen.
+ * on its own color - and never a mocked-up screen.
  */
 
 import { cn } from "../lib/cn";
@@ -66,7 +66,7 @@ export function StorePreview({
     summary: string;
     /** The app's mark at 44px, for the placeholder. */
     mark: ReactNode;
-    /** The placeholder's colour and the text colour that reads on it. */
+    /** The placeholder's color and the text color that reads on it. */
     tint: string;
     ink: string;
     shot: StoreShot | null;
@@ -136,7 +136,7 @@ export function StorePreview({
     );
 }
 
-/** Running, stopped, failed or installing, in the colour the rest of Polaris uses. */
+/** Running, stopped, failed or installing, in the color the rest of Polaris uses. */
 export function StatusBadge({ status, label }: { status: string; label: string }) {
     return (
         <Badge

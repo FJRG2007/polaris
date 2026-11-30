@@ -280,7 +280,7 @@ function eventHref(eventId: string): string {
  * answering", which is the alert fatigue an alert exists to avoid.
  *
  * Held by the caller rather than in here because only the caller knows where one
- * batch stops. A caller that passes nothing gets the old behaviour, which is
+ * batch stops. A caller that passes nothing gets the old behavior, which is
  * right for a detection: two people at the door are two arrivals.
  */
 export type Said = Set<string>;

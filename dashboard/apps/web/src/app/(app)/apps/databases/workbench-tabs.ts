@@ -108,7 +108,7 @@ export function focusTab(state: TabState, id: string): TabState {
  * Close one.
  *
  * Where the focus lands afterwards is the whole of this function. It goes to the
- * neighbour on the right, and to the left only when there is no right - which is
+ * neighbor on the right, and to the left only when there is no right - which is
  * what every browser and every editor does, and therefore what the hand already
  * expects. Closing a tab that was not in front changes nothing about what is.
  */

@@ -13,7 +13,7 @@
  * desktop's sessions (checked by the session guard on every request, so a block
  * ends one already open), and device sign-ins (refused when they are claimed,
  * and checked on every key use). A client that hides or forges its id is not
- * recognised - the id is a claim - which is why the screen calls this a block on
+ * recognized - the id is a claim - which is why the screen calls this a block on
  * the device as it identifies itself, and why ending sessions, revoking trust
  * and changing the password remain the controls that do not depend on it.
  *

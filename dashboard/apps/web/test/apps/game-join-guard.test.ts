@@ -101,7 +101,7 @@ describe("which guard a server can take", () => {
         expect(joinGuardEntry("NEOFORGE")).toMatch(/\?$/);
     });
 
-    it("names every slug it may seed, so one can be recognised anywhere", () => {
+    it("names every slug it may seed, so one can be recognized anywhere", () => {
         expect(JOIN_GUARD_SLUGS).toContain(joinGuardFor("PAPER")?.slug);
         expect(JOIN_GUARD_SLUGS).toContain(joinGuardFor("NEOFORGE")?.slug);
     });
@@ -619,10 +619,10 @@ describe("a template made from a server running Polaris login", () => {
 });
 
 /**
- * A login Polaris does not manage: recognised, and never joined by a second one.
+ * A login Polaris does not manage: recognized, and never joined by a second one.
  */
 describe("a server with a login Polaris does not manage", () => {
-    it("is recognised by its slug", () => {
+    it("is recognized by its slug", () => {
         for (const slug of ["easyauth", "basic-login", "simple-auth"]) {
             expect(foreignLogin(`create?,${slug}:1.0`)).toBe(slug);
         }

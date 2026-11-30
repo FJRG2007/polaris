@@ -54,14 +54,14 @@ const NO_LOCK: ChatLockState = {
     codeLength: null
 };
 
-/** Each code length by its catalogue key. */
+/** Each code length by its catalog key. */
 const DIGIT_LABELS = {
     4: "lock.digits4",
     6: "lock.digits6",
     8: "lock.digits8"
 } as const satisfies Record<(typeof timing.LOCK_CODE_LENGTHS)[number], string>;
 
-/** Each duration choice by its catalogue key. */
+/** Each duration choice by its catalog key. */
 const UNLOCK_LABELS = {
     [timing.UNLOCK_IMMEDIATELY]: "lock.unlockImmediately",
     1: "lock.unlock1",

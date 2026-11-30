@@ -183,13 +183,13 @@ export async function setFolderRole(
 }
 
 /**
- * Give a folder a colour, or take one off.
+ * Give a folder a color, or take one off.
  *
  * Polaris' own and nothing to do with the mail server: IMAP has no notion of a
- * folder's colour, so this is a column here and a resync leaves it alone.
+ * folder's color, so this is a column here and a resync leaves it alone.
  *
  * Worth having because folders are how people actually file mail, and a rail of
- * twenty identical grey rows is one nobody scans - the two or three that matter
+ * twenty identical gray rows is one nobody scans - the two or three that matter
  * are the ones worth being able to find without reading.
  */
 export async function setFolderColor(
@@ -211,7 +211,7 @@ export async function setFolderColor(
  *
  * The only path that writes a folder into somebody else's mailbox, and it is
  * reached from a button that says so. The English name is used because that is
- * what the SPECIAL-USE flag attaches to, so every other client will recognise it.
+ * what the SPECIAL-USE flag attaches to, so every other client will recognize it.
  */
 export async function createFolderForRole(
     userId: string,
@@ -291,7 +291,7 @@ export interface MailActionOptions {
      * screen that lists conversations - a row in the list, the header of the
      * pane - and the action is meant for everything in them.
      *
-     * Honoured for Read and Unread alone, and deliberately not for a move: a
+     * Honored for Read and Unread alone, and deliberately not for a move: a
      * conversation lives in several folders at once, and archiving "the
      * conversation" would be a promise about mail the screen is not showing.
      * Read is the opposite - a conversation with one message left unread is a
@@ -813,7 +813,7 @@ export async function moveMessages(
  * Kept entirely here rather than on the server, because IMAP has no notion of
  * it: the message stays exactly where it is and this app stops listing it in the
  * inbox until the hour comes round. That means a snoozed message is still in the
- * inbox on somebody's phone, which is the honest behaviour - the alternative is
+ * inbox on somebody's phone, which is the honest behavior - the alternative is
  * moving their mail into a folder they never asked for.
  */
 export async function snoozeMessages(
@@ -848,7 +848,7 @@ export interface MailBody {
  *
  * `\Seen` is not set here. Whether opening something marks it read is a decision
  * the screen makes - a preview pane that marks everything read as you arrow
- * through it is the most complained-about behaviour in any mail client - so the
+ * through it is the most complained-about behavior in any mail client - so the
  * fetch peeks and the marking is a separate action the browser asks for.
  */
 export async function loadBody(userId: string, messageId: string): Promise<MailBody> {

@@ -146,7 +146,7 @@ export async function beginAgentSignoutAction(
     }
 }
 
-/** The home logins a status may be asked for: the catalogue's, and no more of
+/** The home logins a status may be asked for: the catalog's, and no more of
  *  them than it holds. Built on call, as this file may only export actions. */
 function signinStatusRequestSchema() {
     return z

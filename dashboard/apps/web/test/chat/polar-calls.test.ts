@@ -250,7 +250,7 @@ describe("approving a change", () => {
     });
 });
 
-describe("cancelling a change", () => {
+describe("canceling a change", () => {
     it("runs nothing and says so on the message", async () => {
         const { press, updates } = pressed("u1");
         await calls.cancelCall(press as never);
@@ -317,7 +317,7 @@ describe("a change offered in a sealed conversation", () => {
         expect(ran).toHaveLength(0);
     });
 
-    it("is cancelled sealed, never with a clear body", async () => {
+    it("is canceled sealed, never with a clear body", async () => {
         await hold();
         row = { ...row, ...created[0], createdAt: new Date() };
         const { press, updates } = pressed("u1");

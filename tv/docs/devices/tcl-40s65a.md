@@ -15,7 +15,7 @@ the first pass.
 
 After a while inside an app, pressing BACK sometimes lands on HDMI 2 - which shows "No signal",
 an onn. streaming stick in standby being plugged there - instead of the launcher. Exiting an app
-right after opening it does not show the behaviour. HOME returns to the launcher immediately and
+right after opening it does not show the behavior. HOME returns to the launcher immediately and
 reliably, which is why the reporter left everything as it is and is monitoring it. The report does
 not diagnose the cause; the handover itself is not what is failing.
 

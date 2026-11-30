@@ -14,9 +14,9 @@
  * is above the top of adult hearing and below what a laptop's speakers and
  * microphone stop reproducing, and they are played quietly and in bursts of a
  * fraction of a second. What that buys is exactly the property wanted: sound at
- * that frequency barely survives a wall, a closed door or a few metres of open
+ * that frequency barely survives a wall, a closed door or a few meters of open
  * office, so hearing somebody's tone is very close to "they are within a few
- * metres of you". A dog and a teenager may notice; the call will not.
+ * meters of you". A dog and a teenager may notice; the call will not.
  *
  * Three things make this honest rather than clever:
  *
@@ -53,7 +53,7 @@ export const NEARBY_SLOTS = 8;
  *  hardware still reproduces - the roll-off starts in earnest past 20 kHz. */
 const BASE_HZ = 18_400;
 /** How far apart they sit. Far enough that the leakage either side of one tone
- *  cannot be mistaken for its neighbour. */
+ *  cannot be mistaken for its neighbor. */
 const STEP_HZ = 180;
 
 /** Under this, the top slot would be above the highest frequency the browser can
@@ -63,7 +63,7 @@ const STEP_HZ = 180;
 const MIN_SAMPLE_RATE = 44_000;
 
 /** How finely the spectrum is cut. At 48 kHz this is a bin every 5.9 Hz, so a
- *  slot is thirty bins from its neighbour and a couple of bins of drift cost
+ *  slot is thirty bins from its neighbor and a couple of bins of drift cost
  *  nothing. */
 const FFT_SIZE = 8192;
 

@@ -47,7 +47,7 @@ export type ServerEnvironment = (typeof SERVER_ENVIRONMENTS)[number];
 export const serverEnvironmentSchema = z.enum(SERVER_ENVIRONMENTS);
 
 /** Coarse grouping of the environments, for copy and defaults that only care
- *  whether a server sits on a home line or in a data centre. */
+ *  whether a server sits on a home line or in a data center. */
 export type ServerEnvironmentGroup = "home" | "datacenter" | "unknown";
 
 export function serverEnvironmentGroup(environment: ServerEnvironment): ServerEnvironmentGroup {

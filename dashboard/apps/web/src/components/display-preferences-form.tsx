@@ -164,7 +164,7 @@ function buildFields(t: Translate, locale: Locale, partial: string): FieldSpec[]
             label: t("display.weekStart.label"),
             hint: t("display.weekStart.hint"),
             options: (["sun", "mon", "sat"] as const).map((day) => {
-                // Standing alone in a list, so capitalised as a label is.
+                // Standing alone in a list, so capitalized as a label is.
                 const first = days[weekdayOrder(day)[0] as number] as string;
                 const name = first.charAt(0).toLocaleUpperCase(locale) + first.slice(1);
                 return { value: day, label: name, short: name };

@@ -4,7 +4,7 @@
  * The landing screen is deliberately the merged one rather than a mailbox
  * picker. Somebody with three mailboxes wants to know what has arrived, not
  * which of three places to look first, and each row says which mailbox it came
- * from by the colour down its left.
+ * from by the color down its left.
  */
 
 import { MAIL_VIEWS } from "./views";

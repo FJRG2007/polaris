@@ -4,7 +4,7 @@
  * What is pinned: a provider is asked only when the caller holds its scope;
  * they run together, and one that throws or hangs is left out and named rather
  * than failing the search; a next step the caller could not take is not
- * offered; and the catalogue keeps an app's provider out when it breaks the
+ * offered; and the catalog keeps an app's provider out when it breaks the
  * rules a tool is held to. `polaris_tools` groups every tool by category, says
  * which the caller cannot call, and narrows to an intent in any language.
  */
@@ -189,7 +189,7 @@ describe("searchEverywhere", () => {
     });
 });
 
-describe("the catalogue's providers", () => {
+describe("the catalog's providers", () => {
     it("offers core's, each with a scope from the table", async () => {
         const { isMcpScope } = await import("@/lib/mcp/scope-table");
         const { toolScopes } = await import("@/lib/mcp/protocol");

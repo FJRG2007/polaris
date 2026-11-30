@@ -5,7 +5,7 @@
  * Two cases carry the weight. Asking somebody who has already asked you accepts
  * theirs rather than storing a second row - otherwise two people reaching for
  * each other at the same moment both end up waiting for the other, which is a
- * deadlock nobody would recognise as one. And only the person asked may accept,
+ * deadlock nobody would recognize as one. And only the person asked may accept,
  * because an implementation that lets either side flip the status is one where
  * asking makes it so.
  */

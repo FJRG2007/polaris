@@ -2,7 +2,7 @@
  * Core's refusals, translated where they are shown.
  *
  * English is held to core's own words - the table is keyed by them, so a
- * message core rewords stops being recognised and this fails rather than the
+ * message core rewords stops being recognized and this fails rather than the
  * screen quietly falling back to English in Spanish.
  */
 

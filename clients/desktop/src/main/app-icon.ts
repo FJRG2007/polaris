@@ -309,7 +309,7 @@ function shipped(): NativeImage {
 
 /**
  * The square mark inside Apple's icon grid (an 824 body on a 1024 canvas), so
- * it is the size of its neighbours in the Dock - as `build/icons.cjs` draws the
+ * it is the size of its neighbors in the Dock - as `build/icons.cjs` draws the
  * shipped one.
  */
 function onAppleGrid(image: NativeImage): NativeImage {

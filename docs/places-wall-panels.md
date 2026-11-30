@@ -37,7 +37,7 @@ panel follows, and where they come from.
   turned when the tablet is held the other way). Users scaling a whole dashboard
   up for a wall tablet is a long-standing request
   (https://community.home-assistant.io/t/can-i-scale-the-whole-dashboard-up-when-i-view-it-on-a-tablet/563293).
-- **Kiosk behaviour.** Nothing around the cards, a screen that stays on, a
+- **Kiosk behavior.** Nothing around the cards, a screen that stays on, a
   screensaver, dark at night. Source: Fully Kiosk Browser setups with Home
   Assistant kiosk mode (https://www.home-assistant.io/dashboards/views/).
 - **Touch targets.** Every control on a card is at least 56px; the primary

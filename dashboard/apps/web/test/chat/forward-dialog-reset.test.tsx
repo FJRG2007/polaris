@@ -6,7 +6,7 @@
  * The dialog is never unmounted when it closes - `message` is what opens it,
  * and the component stays there holding whatever was typed or chosen. Two bugs
  * shipped from that: what somebody wrote about one message was still in the box
- * when the dialog reopened on another, and a forward cancelled with
+ * when the dialog reopened on another, and a forward canceled with
  * conversations chosen offered to send the next message to those same ones.
  *
  * The second is the one worth keeping a test on forever. A stale note is
@@ -130,7 +130,7 @@ describe("the forward dialog reopened on a different message", () => {
             (screen.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled
         ).toBe(false);
 
-        // Cancelled, then reopened on a different message entirely.
+        // Canceled, then reopened on a different message entirely.
         rerender(
             <ForwardDialog message={null} onOpenChange={() => undefined} onSent={() => undefined} />
         );

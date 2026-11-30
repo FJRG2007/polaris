@@ -90,7 +90,7 @@ describe("the machine", () => {
         expect(swipe.phase).toBe("idle");
     });
 
-    it("comes back when let go short, slowly, or cancelled", () => {
+    it("comes back when let go short, slowly, or canceled", () => {
         const { finish, swipe } = machine();
         swipe.start(at(100, 0));
         swipe.move(at(112, 10), true);

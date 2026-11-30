@@ -1,5 +1,5 @@
 /**
- * The embedded editors, wearing Polaris' colours.
+ * The embedded editors, wearing Polaris' colors.
  *
  * Two of the five kinds of document are drawn by an engine that brought its own
  * interface with it - the spreadsheet's grid and chrome, the diagram's canvas
@@ -14,8 +14,8 @@
  * menus, the right-click menu on a cell - from a palette of its own, and two
  * things move all of it at once. Both are handed to it at startup:
  *
- * - **The palette**, below. Univer asks for ten steps of each colour and uses
- *   them everywhere, so replacing two of those ramps - the accent and the greys -
+ * - **The palette**, below. Univer asks for ten steps of each color and uses
+ *   them everywhere, so replacing two of those ramps - the accent and the grays -
  *   moves everything it draws at once. The numbers are Polaris' own tokens, the
  *   same violet and the same neutrals the rest of the dashboard is built from,
  *   written as hex because a canvas engine cannot read a CSS variable.
@@ -26,7 +26,7 @@
  *   the screen goes dark.
  *
  * What this cannot do is make Univer's menus into Polaris' menus. They are its
- * own components; what is available is their colour, and that is what is taken.
+ * own components; what is available is their color, and that is what is taken.
  */
 
 /** Polaris' accent, as the ten steps an engine wants. Hue 258, the violet in

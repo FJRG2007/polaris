@@ -61,6 +61,7 @@ const message = (n: number, ms: number) => ({
     role: "agent",
     kind: "text",
     subject: "",
+    ref: `call-${n}`,
     body: `m${n}`,
     createdAt: at(ms)
 });
@@ -77,6 +78,8 @@ describe("streamAfter", () => {
         const page = await api.streamAfter("s", { event: null, message: null });
         expect(page.more).toBe(false);
         expect(page.items.map(({ item }) => item.data.id)).toEqual([id(1), id(2), id(3), id(4)]);
+        // A tool call and its result carry the call they belong to.
+        expect(page.items[1]!.item.data).toMatchObject({ ref: "call-2" });
         expect(page.items.at(-1)!.cursor).toEqual({
             event: { at: 3000, id: id(3) },
             message: { at: 3000, id: id(4) }

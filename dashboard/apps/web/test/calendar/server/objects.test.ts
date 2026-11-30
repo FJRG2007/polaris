@@ -1,7 +1,7 @@
 /**
  * The one write path for events: creating one derives its columns from the
  * text, editing a series touches this occurrence, the following ones or all of
- * them, a stale version is refused, moving keeps the event, deleting honours the
+ * them, a stale version is refused, moving keeps the event, deleting honors the
  * scope and ends in the trash, a copy is a new event nobody was invited to, and
  * an answer sets only the reader's own PARTSTAT.
  */
@@ -387,7 +387,7 @@ describe("calendar objects", () => {
         expect(await keysOf(id)).toHaveLength(4);
     });
 
-    it("colours a whole event and gives it back the calendar's colour", async () => {
+    it("colors a whole event and gives it back the calendar's color", async () => {
         const id = await createSeries();
         const keys = await keysOf(id);
         // One occurrence moved on its own, so the series has an override.
@@ -410,7 +410,7 @@ describe("calendar objects", () => {
         expect(world.eventIn(db.byId("calendarObject", id)).color).toBeNull();
     });
 
-    it("refuses colouring an event on a calendar shared read-only", async () => {
+    it("refuses coloring an event on a calendar shared read-only", async () => {
         const id = await createSeries();
         world.addShare(calendar, { userId: bob.id }, "read");
         await expect(

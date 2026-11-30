@@ -76,7 +76,7 @@ describe("closing a run from workflow_run", () => {
         );
     });
 
-    it("recognises the workflow file with or without a ref", () => {
+    it("recognizes the workflow file with or without a ref", () => {
         expect(
             isAgentWorkflowRun({ path: ".github/workflows/polaris-agent.yml@refs/heads/main" })
         ).toBe(true);

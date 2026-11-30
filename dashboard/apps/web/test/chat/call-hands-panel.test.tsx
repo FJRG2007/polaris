@@ -9,7 +9,7 @@
  *
  * The last of those is the one worth a test rather than a look. A hand rides in
  * an attribute only its owner may write, so lowering somebody else's is a
- * request their browser honours - and the check that it came from the chair is
+ * request their browser honors - and the check that it came from the chair is
  * on the receiving side, where it belongs. This is the other half: the button is
  * never put in front of somebody whose request would be dropped.
  */

@@ -34,7 +34,7 @@ with the panel coming up:
 - The page refetched its search index once it was older than a minute, with a
   spinner, and redrew the list when it arrived; the host's own rows were
   cleared on close and arrived again after the panel had appeared, so the
-  centred panel changed height mid-animation.
+  centered panel changed height mid-animation.
 - The launcher window was throttled while hidden, so its page drew its first
   frames late after hours in the background.
 - The backdrop was the dashboard dialog's shade (`bg-black/50` with a blur)

@@ -13,14 +13,14 @@
  * So each pass is a row that can be ended on its own. The device labels come
  * from the user-agent the browser sent, exactly as in the session table above -
  * a hint, never a fact - which is why the address, the domain and the dates are
- * shown beside them: those are what somebody can actually recognise a device by.
+ * shown beside them: those are what somebody can actually recognize a device by.
  *
  * A pass granted before Polaris recorded any of that still appears, unnamed. A
  * device nobody can put a name to is the first one worth ending, not the one to
  * leave off the list.
  *
  * Opening a row is the other half of it. Ending a pass is not the only thing
- * somebody wants to do about a device they have recognised, and what else it can
+ * somebody wants to do about a device they have recognized, and what else it can
  * reach - what it has signed in, what it holds a passkey for - is not something
  * a row has room for. The name opens that; the row keeps the one-click way to
  * end the pass, since that is the case this list exists for.

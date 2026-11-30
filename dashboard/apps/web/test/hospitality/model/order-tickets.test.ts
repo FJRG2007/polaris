@@ -113,7 +113,7 @@ describe("takeaway number", () => {
     const takeaway = { place: "#12", pickupNo: 12, covers: 0, waiterName: "" };
     const words = { ...WORDS, pickup: "Order", takeaway: "TAKEAWAY" };
 
-    it("prints the number large on the receipt, labelled as the order and not a table", () => {
+    it("prints the number large on the receipt, labeled as the order and not a table", () => {
         const doc = receiptTicket({ venue: VENUE, order: order(takeaway), locale: "en-US", at: AT, words, kickDrawer: false });
         expect(doc.header).toContainEqual({ text: "#12", bold: true, large: true, align: "center" });
         expect(doc.meta).toContainEqual({ label: "Order", value: "#12" });

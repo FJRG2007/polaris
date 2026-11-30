@@ -123,7 +123,7 @@ function PetkitMark({ className }: { className?: string }) {
  *
  * A map rather than a run of comparisons: the ones that were missing from that run
  * - Microsoft and Dropbox among them - drew the generic block instead, on cards
- * whose whole job is to be recognised at a glance.
+ * whose whole job is to be recognized at a glance.
  */
 const SERVICE_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     github: brand.GitHubMark,
@@ -199,7 +199,7 @@ const SERVICE_IMAGES: Record<string, string> = {
     // one they look for in the list: Gree's corporate emblem is a different
     // shape. Taken from the app's Google Play listing (com.gree.greeplus,
     // published by Gree Electric Appliances, Inc. of Zhuhai), resized to 256 px
-    // and re-encoded as WebP, colours untouched. Gree's trademark, shown only to
+    // and re-encoded as WebP, colors untouched. Gree's trademark, shown only to
     // name the make. A full-colour tile on its own blue, so it reads on both
     // surfaces as it is.
     gree: "/logos/gree.webp",
@@ -221,9 +221,9 @@ const SERVICE_IMAGES: Record<string, string> = {
  *
  * The fallback for a provider or agent whose official mark could not be sourced
  * from the vendor or a vector registry, and for anything custom. A shape drawn
- * to look like the vendor's logo would be a trademark nobody recognises, which
+ * to look like the vendor's logo would be a trademark nobody recognizes, which
  * is worse than an honest set of letters. The tile is tinted from the slug by
- * the same function that colours a face with no photo, so two of them in a list
+ * the same function that colors a face with no photo, so two of them in a list
  * are tellable apart before the letters are read.
  *
  * The first letters of the first two words, or the first two letters when there
@@ -265,11 +265,11 @@ function ProviderMonogram({
     );
 }
 
-/** Whether this slug has a logo of its own, which is what the catalogue test
+/** Whether this slug has a logo of its own, which is what the catalog test
  *  asks so a new integration cannot ship drawing the generic block. A model
- *  provider from the catalogue is drawn as its own monogram from its name,
+ *  provider from the catalog is drawn as its own monogram from its name,
  *  which the caller passes (`IntegrationLogo`'s `name`), so the browser is never
- *  shipped the catalogue to look it up. */
+ *  shipped the catalog to look it up. */
 export function hasIntegrationLogo(slug: string, name?: string): boolean {
     return (
         Boolean(name) ||
@@ -282,7 +282,7 @@ export function hasIntegrationLogo(slug: string, name?: string): boolean {
 }
 
 /** The logo for a marketplace integration slug: its own mark, a monogram from
- *  `name` for a catalogue provider without one, a neutral block otherwise. */
+ *  `name` for a catalog provider without one, a neutral block otherwise. */
 export function IntegrationLogo({
     slug,
     name,
@@ -294,7 +294,7 @@ export function IntegrationLogo({
 }) {
     if (slug === "virustotal") return <VirusTotalLogo className={className} brand />;
     // An agent sign-in listed in the keys table. Drawn as the tool it signs in,
-    // which is the thing anybody scanning the column recognises - the credential's
+    // which is the thing anybody scanning the column recognizes - the credential's
     // own name is a variable nobody has a picture of.
     const agent = AGENT_SIGNIN_MARKS[slug];
     if (agent) return <AgentLogo id={agent.id} label={agent.label} className={className} />;
@@ -305,7 +305,7 @@ export function IntegrationLogo({
         return <img src={image} alt="" className={cn("shrink-0 object-contain", className)} />;
     const Mark = SERVICE_MARKS[slug] ?? MODEL_MARKS[slug];
     if (Mark) return <Mark className={className} />;
-    // A coding agent named by its catalogue id: a login it keeps on the
+    // A coding agent named by its catalog id: a login it keeps on the
     // sessions' machine has no credential of its own to be looked up by.
     const tool = AGENT_CLI_LABELS[slug];
     if (tool) return <AgentLogo id={slug} label={tool} className={className} />;
@@ -316,7 +316,7 @@ export function IntegrationLogo({
 }
 
 /**
- * The coding agents, by catalogue id: each one's official mark where it could be
+ * The coding agents, by catalog id: each one's official mark where it could be
  * sourced (the vendor's own file or a vector registry), the monogram otherwise.
  * Never a shape drawn to resemble one - an agent missing here has no mark that
  * was found to take, and the monogram is tinted from the id so two of them in a
@@ -338,7 +338,7 @@ const AGENT_MARKS: Record<string, ComponentType<{ className?: string }>> = {
 
 /** Coding agents drawn from an image file: Amp's and Factory's own favicons,
  *  and the marks Agent Orchestrator (Apache-2.0) ships for the agents it runs,
- *  under `/logos/agents` - see docs/agent-catalogue.md for each one's source. */
+ *  under `/logos/agents` - see docs/agent-catalog.md for each one's source. */
 const AGENT_IMAGES: Record<string, string> = {
     amp: "/logos/amp.svg",
     droid: "/logos/factory-droid.svg",
@@ -375,7 +375,7 @@ const AGENT_THEMED_IMAGES: readonly string[] = [
     "command-code"
 ];
 
-/** The logo for a coding agent, by its catalogue id. `custom` is a tool Polaris
+/** The logo for a coding agent, by its catalog id. `custom` is a tool Polaris
  *  knows nothing about, including what it looks like, so it draws the same
  *  neutral block an unknown integration does. */
 export function AgentLogo({
@@ -414,11 +414,11 @@ export function AgentLogo({
 /**
  * The sign-in slugs the keys table lists, and which agent each one is drawn as.
  *
- * Built from the catalogue rather than written out, so a credential added there
+ * Built from the catalog rather than written out, so a credential added there
  * is drawn here without anybody remembering to. Keyed by the stored slug, which
  * is what the table has.
  */
-/** Each coding agent's name, by catalogue id. */
+/** Each coding agent's name, by catalog id. */
 const AGENT_CLI_LABELS: Record<string, string> = Object.fromEntries(AGENT_CLIS.map((cli) => [cli.id, cli.label]));
 
 const AGENT_SIGNIN_MARKS: Record<string, { id: string; label: string }> = Object.fromEntries(

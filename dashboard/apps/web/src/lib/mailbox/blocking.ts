@@ -16,7 +16,7 @@
  *
  * Built on the rules that already exist rather than on a table of its own,
  * because a block IS a rule - and one somebody can then open, read, loosen or
- * turn off like any other. A block is recognised by its shape rather than by a
+ * turn off like any other. A block is recognized by its shape rather than by a
  * name or a flag: one condition, on the sender, matching exactly, and one
  * action that takes the message out of the inbox. Somebody who builds that rule
  * by hand has blocked a sender, and the screen should say so.

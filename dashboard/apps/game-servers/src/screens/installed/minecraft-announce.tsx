@@ -2,7 +2,7 @@
 
 /**
  * Announce: a title across the middle of every screen, a line under it, one
- * above the hotbar and a message in the chat - written with colours and styles,
+ * above the hotbar and a message in the chat - written with colors and styles,
  * previewed as the game will draw it, and kept as templates to send again.
  *
  * Before this the way to do it was typing `title @a title [{"text":...}]` into

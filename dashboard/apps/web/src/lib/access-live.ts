@@ -52,7 +52,7 @@ function registry(): Registry {
         holder[REGISTRY] = { listeners: new Set() };
         // Every write to a table access is worked out from raises a change, so a
         // path that grants or removes something without calling
-        // `publishAccessChange` - an organisation role, an accepted invitation,
+        // `publishAccessChange` - an organization role, an accepted invitation,
         // a service written tomorrow - still reaches the open tabs. Subscribed
         // once, with the registry, for the life of the process.
         onAccessWrite((write) => publishAccessChange({ userIds: write.userIds }));

@@ -123,7 +123,7 @@ describe("shared originals", () => {
         expect(plan.placementsOverlap(nas("media"), nas("media/films"))).toBe(true);
     });
 
-    it("does not confuse neighbours, other shares or other kinds", () => {
+    it("does not confuse neighbors, other shares or other kinds", () => {
         expect(
             plan.placementsOverlap(
                 bind("polaris/deploy/games/data"),

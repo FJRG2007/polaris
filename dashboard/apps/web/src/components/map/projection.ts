@@ -92,7 +92,7 @@ export function panBy(view: View, dx: number, dy: number, size: Size): View {
     return clamp({ zoom: view.zoom, x: view.x + dx, y: view.y + dy }, size);
 }
 
-/** The view that shows a box of the outlines whole and centred, with `pad` around it. */
+/** The view that shows a box of the outlines whole and centered, with `pad` around it. */
 export function fit(box: Box, size: Size, pad: number, maxZoom = MAX_ZOOM): View {
     const [left, top, right, bottom] = box;
     const zoom = Math.max(
@@ -179,7 +179,7 @@ export function openCluster(
     return { kind: "zoom", view: fit(box, size, Math.max(span * 0.25, radius / MAX_ZOOM)) };
 }
 
-/** `count` spots around a centre, `radius` from it, the first at the top. */
+/** `count` spots around a center, `radius` from it, the first at the top. */
 export function fan(center: Point, count: number, radius: number): Point[] {
     return Array.from({ length: count }, (_, index) => {
         const angle = -Math.PI / 2 + (2 * Math.PI * index) / count;

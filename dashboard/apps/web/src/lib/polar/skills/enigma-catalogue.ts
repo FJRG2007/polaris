@@ -7,7 +7,7 @@
  * from memory, else from the setting store - and a newer pinned version simply
  * reads its own key and forgets the old one. Nothing here runs a CLI or npm.
  *
- * A registry that cannot be reached is an empty catalogue for a while, never an
+ * A registry that cannot be reached is an empty catalog for a while, never an
  * error: the screen says the list is unavailable and a chat lists none.
  */
 
@@ -221,7 +221,7 @@ interface Remembered {
     readonly skills: readonly EnigmaSkill[];
     readonly commands: readonly EnigmaCommand[];
     readonly available: boolean;
-    /** False until both lists are read: an unavailable catalogue, or skills
+    /** False until both lists are read: an unavailable catalog, or skills
      *  from a stored copy whose commands could not be read yet. Asked again. */
     readonly complete: boolean;
     readonly at: number;
@@ -266,7 +266,7 @@ async function load(version: string, fetcher: TarballFetcher): Promise<Remembere
         setSetting(key, JSON.stringify(read.skills)),
         setSetting(commandsKey, JSON.stringify(read.commands))
     ]).catch((error: unknown) => {
-        console.error("enigma: could not store the skills catalogue", error);
+        console.error("enigma: could not store the skills catalog", error);
     });
     // One version is ever in use; an older one's copy is nothing anybody reads.
     await Promise.all(
@@ -299,7 +299,7 @@ function refresh(version: string, fetcher: TarballFetcher): Promise<Remembered> 
  * The skills and commands of one Enigma version, the pinned one by default.
  *
  * Read once per version and process. A failed read answers an empty,
- * unavailable catalogue; once it is old, the next read still answers it at once
+ * unavailable catalog; once it is old, the next read still answers it at once
  * and asks the registry again behind it.
  */
 export async function enigmaCatalogue(

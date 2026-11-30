@@ -9,7 +9,7 @@
  * Pure on purpose. The value is read out of extension storage, which is an input
  * like any other - it outlives updates, it can hold what an older build wrote, and
  * a profile can be edited by hand - so everything that reads it goes through
- * `readGeneratorOptions`, and a stored value this build does not recognise becomes
+ * `readGeneratorOptions`, and a stored value this build does not recognize becomes
  * the defaults rather than a generator that makes nothing.
  */
 

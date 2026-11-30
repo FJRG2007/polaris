@@ -100,7 +100,7 @@ describe("resolveAutoDomain on the Polaris host", () => {
         expect(plan?.hostname).not.toContain("plr.example.com");
     });
 
-    it("does not honour an unproven zone even when the mode was set by hand", async () => {
+    it("does not honor an unproven zone even when the mode was set by hand", async () => {
         store.set("network.mode", "wildcard");
         const plan = await resolveAutoDomain("invoices");
         expect(plan).toMatchObject({ cert: "le", kind: "auto" });

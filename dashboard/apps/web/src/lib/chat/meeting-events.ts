@@ -43,7 +43,7 @@ export interface MeetingEvent {
      * replaced.
      *
      * This is what says so. It is a value a browser made up for itself, and it
-     * is compared rather than trusted: a browser that does not recognise it is a
+     * is compared rather than trusted: a browser that does not recognize it is a
      * browser that is no longer the one on the call.
      */
     readonly deviceId?: string;
@@ -52,7 +52,7 @@ export interface MeetingEvent {
      *
      * Without it a claim is a sentence with no subject, and every browser in the
      * call read it as being about itself: one person joining announced a device
-     * nobody else recognised, so everybody else hung up. Two people could not be
+     * nobody else recognized, so everybody else hung up. Two people could not be
      * on a call at all - whoever arrived second knocked the first one out, and
      * then the first one's rejoin knocked out the second.
      *

@@ -358,7 +358,7 @@ describe("polarCodeOverview", () => {
         expect(state.listed).toBe(0);
     });
 
-    it("lists the sessions, labelled, for somebody who can read them", async () => {
+    it("lists the sessions, labeled, for somebody who can read them", async () => {
         state.held.add("agents.read");
         const overview = await polarCodeOverview(USER);
         expect(overview.access).toBe("read");
@@ -450,7 +450,7 @@ describe("polarCodeThread", () => {
             parts: { input: 1000, cacheRead: 40_000, cacheWrite: 5000, output: 4000 }
         });
         expect(thread?.model).toBe("claude-sonnet-4-5-20250929");
-        // A model the catalogue does not know has no window to measure against.
+        // A model the catalog does not know has no window to measure against.
         contextRow.value = { contextTokens: 50_000, contextModel: "made-up" };
         expect((await polarCodeThread(USER, SESSION))?.context).toBeNull();
         contextRow.value = null;

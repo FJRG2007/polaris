@@ -31,7 +31,7 @@ export const ALERT_LIMITS = {
     teams: 50
 } as const;
 
-/** The catalogue event an alert of this severity is raised as. */
+/** The catalog event an alert of this severity is raised as. */
 export function alertEventId(priority: AlertPriority): `alerts.${AlertPriorityName}` {
     return `alerts.${ALERT_PRIORITY_NAMES[priority - 1] as AlertPriorityName}`;
 }

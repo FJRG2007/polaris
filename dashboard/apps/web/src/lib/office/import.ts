@@ -9,11 +9,11 @@
  * copy - it is a read of somebody else's format into the shape the editor binds
  * to, and the shape is the one `export.ts` writes back out. Both halves are
  * pinned by the same field names in `content.ts` for that reason: a document
- * imported and then exported has to come back recognisable.
+ * imported and then exported has to come back recognizable.
  *
  * Deliberately not everything:
  *
- * - **Formatting is not carried.** Bold, colours, column widths, themes. What is
+ * - **Formatting is not carried.** Bold, colors, column widths, themes. What is
  *   read is the structure - headings, lists, quotes, code, cells and their
  *   values - because that is what somebody wants to keep working on, and a
  *   half-carried style is worse than none: it looks like the document is broken
@@ -84,7 +84,7 @@ const MAX_COLUMNS = 1_024;
  * to understate what it becomes is only caught once the bytes are inflated and
  * the count comes out wrong, which is after the allocation this exists to stop.
  * The ceiling bounds an ordinary oversized file, which is the one somebody
- * actually uploads; it is not a defence against a package written to defeat it.
+ * actually uploads; it is not a defense against a package written to defeat it.
  */
 const MAX_INFLATED_BYTES = 64 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 4_096;

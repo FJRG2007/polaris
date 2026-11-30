@@ -357,7 +357,7 @@ describe("a conversation's pages either side of a millisecond", () => {
         expect(seen).toEqual(rows.map((row) => row.id));
     });
 
-    it("centres on a message whose millisecond it shares, leaving none out and none twice", () => {
+    it("centers on a message whose millisecond it shares, leaving none out and none twice", () => {
         const target = rows.find((row) => row.id === id(8));
         if (!target) throw new Error("fixture");
         const above = rows.filter((row) => matches(row, olderThan(target)));

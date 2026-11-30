@@ -21,8 +21,8 @@
  * the moment it is looked at again.
  *
  * Absent from the map means "not asked yet", which is what makes the first paint
- * quiet: a face draws with no dot rather than with a grey one that turns green,
- * because a dot that changes colour on arrival reads as somebody's status
+ * quiet: a face draws with no dot rather than with a gray one that turns green,
+ * because a dot that changes color on arrival reads as somebody's status
  * changing.
  */
 

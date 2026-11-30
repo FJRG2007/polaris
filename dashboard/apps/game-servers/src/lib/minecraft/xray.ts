@@ -44,7 +44,7 @@ export const TRAP_KINDS: Readonly<
             readonly ore: string;
             /** The block the ore replaces: natural rock at that depth. */
             readonly rock: string;
-            /** What every neighbour must be, so the ore touches no air at all. */
+            /** What every neighbor must be, so the ore touches no air at all. */
             readonly neighbours: string;
             readonly minY: number;
             readonly maxY: number;
@@ -287,7 +287,7 @@ export function stillThereCommand(trap: Honeypot): string {
 }
 
 /**
- * Put a honeypot at a point, only if the point and all six of its neighbours
+ * Put a honeypot at a point, only if the point and all six of its neighbors
  * are natural rock - so it touches no air, no water, no build and no cave. One
  * command: the game checks every condition and only then places it.
  */

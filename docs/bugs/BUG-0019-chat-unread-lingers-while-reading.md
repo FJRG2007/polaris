@@ -89,7 +89,7 @@ Tasks keeps no unread count. Neither needed this change.
   from the code path above.
 - A conversation whose newest activity is a thread reply has a `lastMessageAt`
   past the mark, so a stale count for it after leaving falls back to the
-  server's number until the read lands (the old behaviour, briefly).
+  server's number until the read lands (the old behavior, briefly).
 
 ## If it happens again
 

@@ -28,7 +28,7 @@ describe("expandProjectCapabilities", () => {
         ]);
     });
 
-    it("answers in catalogue order however the set was picked", () => {
+    it("answers in catalog order however the set was picked", () => {
         expect(expandProjectCapabilities(["files.write", "deploy.run"])).toEqual(
             expandProjectCapabilities(["deploy.run", "files.write"])
         );
@@ -48,7 +48,7 @@ describe("the roles", () => {
         expect(PROJECT_ROLE_CAPABILITIES.admin).toContain("members.manage");
     });
 
-    it("are recognised back from the set they produce", () => {
+    it("are recognized back from the set they produce", () => {
         expect(projectRoleFor(expandProjectCapabilities(PROJECT_ROLE_CAPABILITIES.viewer))).toBe(
             "viewer"
         );
@@ -105,7 +105,7 @@ describe("reading stored values", () => {
     });
 });
 
-describe("the catalogue", () => {
+describe("the catalog", () => {
     it("puts every capability in an area the editor renders", () => {
         for (const capability of PROJECT_CAPABILITIES) {
             expect(PROJECT_CAPABILITY_AREAS).toContain(PROJECT_CAPABILITY_META[capability].area);

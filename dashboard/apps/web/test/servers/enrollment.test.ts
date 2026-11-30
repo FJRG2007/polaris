@@ -682,7 +682,7 @@ describe("enrollmentScript", () => {
     });
 
     // Which port the unanswered question reports is still a choice, and it was being
-    // made in favour of the guess already known to be wrong: with a config naming
+    // made in favor of the guess already known to be wrong: with a config naming
     // 2222 first and an unattributable listener only on 22, the claim went out for
     // 2222 - a port this very sweep had just found nothing on - while 22 was seen
     // answering. Both are guesses; the reported one is now the observed one, which

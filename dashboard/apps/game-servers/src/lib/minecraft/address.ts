@@ -531,7 +531,7 @@ export async function forwardAnswers(
     return answered;
 }
 
-/** Where a machine's router is dialled from here: this one's by its service name, a
+/** Where a machine's router is dialed from here: this one's by its service name, a
  *  connected server's at that server's own address on the shared port - the route a
  *  player takes, short of DNS. */
 async function routerFor(shard: string): Promise<{ host: string | null; port: number }> {

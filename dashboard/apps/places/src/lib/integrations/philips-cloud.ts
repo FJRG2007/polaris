@@ -32,7 +32,7 @@
  * The client that worked is stored, because a refresh token can only be renewed
  * by the client it was issued to.
  *
- * Regions. The sign-in has none: Philips' Gigya key lives in one data centre,
+ * Regions. The sign-in has none: Philips' Gigya key lives in one data center,
  * EU1 (`cdc.accounts.home.id` is its custom name), and Gigya's US1 and AU1 hosts
  * answer that key with `301001 Invalid data center` pointing back there. The
  * HomeID backend is one host for every country too: each of its 79 countries
@@ -639,7 +639,7 @@ export function philipsHomeIdAppliance(raw: unknown): PhilipsCloudDevice | null 
  * What a model is, by its code, on the rules of the HomeID integration
  * (`get_device_type`): an AC is an air purifier; an HD9, an NX and an EP or SM
  * are kitchen appliances an account can hold beside it. Anything else - a
- * humidifier, a code nobody recognises, no code at all - is drawn as an air
+ * humidifier, a code nobody recognizes, no code at all - is drawn as an air
  * device rather than hidden: the screen can say what it is not, a missing row
  * cannot.
  */

@@ -23,7 +23,7 @@
  *
  * Rows select the way rows select everywhere else in Polaris - a click, a
  * Ctrl-click, a Shift-range - and the right-click menu is the same component the
- * file browser uses, so what somebody has learnt in Drive works here.
+ * file browser uses, so what somebody has learned in Drive works here.
  */
 
 import { TabStrip } from "./tab-strip";
@@ -230,7 +230,7 @@ function Bench({
      * - so for one render the state on screen belongs to the connection before
      * this one, and writing it back then would file one database's tabs under
      * another's name. Carrying the id in the state is what makes that render
-     * recognisable instead of merely unlikely.
+     * recognizable instead of merely unlikely.
      */
     const [bench, setBench] = useState<{ id: string; state: openTabs.TabState }>({
         id: "",
@@ -331,7 +331,7 @@ function Bench({
     // Over what is already here: a schema is a few hundred names at most, and the
     // one somebody is looking for is usually half-remembered - "user_sess" has to
     // find `user_sessions`, and a transposition has to find it too. Ranked, so the
-    // closest is at the top rather than wherever the catalogue put it.
+    // closest is at the top rather than wherever the catalog put it.
     const shown = useMemo(() => {
         const needle = find.trim();
         // A search is already ranked by how well each name matched; re-ordering
@@ -1446,13 +1446,13 @@ function QueryPanel({
             {/* Painted while it is typed, through the same surface the code
                 viewer and the snippet editor use - a transparent textarea over
                 the highlighted text, so the caret lands where the character is.
-                A statement box with no colour is the one part of a database
+                A statement box with no color is the one part of a database
                 client where an unclosed quote is invisible until the engine
                 refuses the whole thing.
 
                 Only SQL is painted. A key-value store's commands are not SQL and
-                highlighting them as if they were would colour the wrong words,
-                which is worse than colouring none. */}
+                highlighting them as if they were would color the wrong words,
+                which is worse than coloring none. */}
             <div
                 className="h-32 shrink-0 overflow-hidden rounded-lg border border-border bg-surface focus-within:border-border-strong"
                 onKeyDown={(event) => {

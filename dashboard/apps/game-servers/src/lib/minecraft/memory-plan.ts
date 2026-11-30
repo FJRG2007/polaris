@@ -96,7 +96,7 @@ const LOADERS_WITH_PLUGINS = new Set(["paper", "spigot", "purpur", "bukkit", "fo
 
 /** What this server costs before anything is installed on it: the software's own
  *  answer where there is one, the loader's otherwise - a server stored before the
- *  catalogue existed still has a loader to go on. */
+ *  catalog existed still has a loader to go on. */
 function costClass(input: MemoryPlanInput): "mods" | "plugins" | "vanilla" {
     const known = findSoftware(input.software);
     if (known) return known.weight;

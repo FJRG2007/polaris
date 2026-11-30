@@ -32,7 +32,7 @@ type WafRuleSignal = rules.WafRuleSignal;
  *  written out, and bounded because it is parsed on the server for every save. */
 export const WAF_EXPRESSION_MAX = 4000;
 
-/** The field as an expression names it. Modelled on the names a Cloudflare user
+/** The field as an expression names it. Modeled on the names a Cloudflare user
  *  already knows, so an expression reads as a rule rather than as our column names in
  *  a different font. */
 export const WAF_FIELD_TOKENS: Readonly<Record<WafRuleField, string>> = {

@@ -2,7 +2,7 @@
  * What the meetings list can ask for, and what each row is right now.
  *
  * Pure, so the server that filters and the screen that draws read the same
- * rules: a meeting nobody has walked into yet is cancelled or deleted, never
+ * rules: a meeting nobody has walked into yet is canceled or deleted, never
  * "ended", and only the host is offered any of the three - the same check
  * `requireHost` makes before it closes anything.
  */
@@ -58,7 +58,7 @@ export function mayManageMeeting(hostId: string, actorId: string): boolean {
 
 /**
  * How closing a meeting is named. A running one is ended for the people in it;
- * one in the diary is cancelled; a room with no time, or one whose time has
+ * one in the diary is canceled; a room with no time, or one whose time has
  * passed with nobody in it, is deleted.
  */
 export type MeetingRemoval = "end" | "cancel" | "delete";

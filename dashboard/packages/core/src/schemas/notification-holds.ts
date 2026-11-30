@@ -17,7 +17,7 @@ import { EVERY_DAY, MINUTES_IN_DAY, weeklyWindow } from "./presence-schedule.js"
 import { NOTIFICATION_GROUPS, notificationEvent } from "./notifications.js";
 
 /**
- * Apps whose alerts are not catalogue events, so a mute on the whole app is a
+ * Apps whose alerts are not catalog events, so a mute on the whole app is a
  * hold of its own: Chat's messages, sounds and mentions have their own delivery
  * and read `appHoldMuted` there.
  */
@@ -205,7 +205,7 @@ function holdKeys(eventId: string): { own: string; group: string } | null {
 }
 
 /** Whether a mute on a whole app (see `APP_HOLD_IDS`) holds it back at `now`.
- *  A critical event is never one of these: they go through the catalogue. */
+ *  A critical event is never one of these: they go through the catalog. */
 export function appHoldMuted(holds: NotificationHolds, appId: AppHoldId, now: Date): boolean {
     return muteActive(holds.mutes[holdKey({ kind: "app", id: appId })], now);
 }

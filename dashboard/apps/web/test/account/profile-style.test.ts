@@ -44,7 +44,7 @@ describe("reading one", () => {
         expect(await getProfileStyle(ALICE)).toEqual(PLAIN);
     });
 
-    it("drops a choice that is no longer in the catalogue", async () => {
+    it("drops a choice that is no longer in the catalog", async () => {
         findUnique.mockResolvedValue({
             banner: "solid:#1b6ac9",
             decoration: "withdrawn-last-year",

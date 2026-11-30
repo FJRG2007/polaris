@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => {
     };
 });
 
-// The catalogue reaches the auth module, which reads configuration as it is imported.
+// The catalog reaches the auth module, which reads configuration as it is imported.
 vi.stubEnv("POLARIS_DATABASE_URL", "postgresql://polaris:polaris@localhost:5432/polaris");
 vi.stubEnv("POLARIS_AUTH_SECRET", "a-long-enough-string-for-the-schema");
 vi.stubEnv("POLARIS_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
@@ -117,7 +117,7 @@ beforeEach(() => {
 });
 
 describe("automations tools", () => {
-    it("are on the catalogue under automations.use, and every one that writes waits for approval", () => {
+    it("are on the catalog under automations.use, and every one that writes waits for approval", () => {
         const names = AUTOMATION_TOOLS.map((tool) => tool.name);
         for (const name of names) expect(MCP_TOOLS.map((tool) => tool.name)).toContain(name);
         const writes = AUTOMATION_TOOLS.filter((tool) => needsApproval(tool)).map(

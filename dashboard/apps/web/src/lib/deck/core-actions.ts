@@ -145,8 +145,8 @@ function isNamedStatus(status: string): status is (typeof NAMED_STATUSES)[number
 }
 
 /** A deployment's status as a key draws it: the status in its reader's
- *  language, under a colour for how it went. One nobody here names shows the
- *  colour alone. */
+ *  language, under a color for how it went. One nobody here names shows the
+ *  color alone. */
 export function deploymentState(status: string, locale: Locale): DeckState {
     const tone =
         status === "running"

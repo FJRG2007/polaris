@@ -1,7 +1,7 @@
 /**
  * The ports a call's media arrives on.
  *
- * Signalling goes through the edge on 443 with everything else, so nothing about
+ * Signaling goes through the edge on 443 with everything else, so nothing about
  * setting a call up needs a port. The audio does not: it is not HTTP, no proxy
  * can carry it, and it arrives on the ports the media server listens on.
  *

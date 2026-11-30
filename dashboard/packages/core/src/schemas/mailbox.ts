@@ -136,8 +136,8 @@ export const mailAccountSetupSchema = z
         username: z.string().trim().max(320).default(""),
         imap: serverSettings,
         smtp: serverSettings,
-        /** The provider slug this was recognised as, for the settings that
-         *  differ per service. Empty for a server nobody recognised. */
+        /** The provider slug this was recognized as, for the settings that
+         *  differ per service. Empty for a server nobody recognized. */
         provider: z.string().trim().max(40).default("")
     })
     .superRefine((value, context) => {

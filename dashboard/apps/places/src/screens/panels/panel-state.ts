@@ -75,7 +75,7 @@ export function wallTheme(theme: PanelTheme, nightDark: boolean, date: Date): Pa
     return nightDark && isNight(date) ? "dark" : theme;
 }
 
-/** Each accent's colour, as the theme's tokens write one (hue saturation
+/** Each accent's color, as the theme's tokens write one (hue saturation
  *  lightness). "default" keeps the theme's own. */
 export const ACCENT_HSL: Readonly<Record<Exclude<PanelAccent, "default">, string>> = {
     blue: "217 91% 60%",

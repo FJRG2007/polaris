@@ -89,7 +89,7 @@ export interface AgentDefaultsCardProps {
     inheritedFrom: string;
     pools: Array<{ id: string; name: string }>;
     providers: string[];
-    /** The catalogue, read through this screen's own permission - the same
+    /** The catalog, read through this screen's own permission - the same
      *  reason `save` is a prop. */
     loadModels: () => Promise<PickerModel[]>;
     /** Stores it. Different screens store to different places, and this is the

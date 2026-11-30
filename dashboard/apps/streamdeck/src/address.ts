@@ -21,7 +21,7 @@ export function normalizeAddress(typed: string): string | null {
 }
 
 /** A path from Polaris joined to the address, refusing anything that would
- *  leave it: the catalogue's paths are trusted to be paths and nothing more. */
+ *  leave it: the catalog's paths are trusted to be paths and nothing more. */
 export function joinPath(address: string, path: string): string | null {
     if (!/^\/(?!\/)[^\s\\]*$/.test(path)) return null;
     const url = new URL(path, `${address}/`);

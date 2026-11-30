@@ -2,7 +2,7 @@
 
 /**
  * A face in a list while its owner is writing: the presence dot stretches into a
- * pill of three dots in the same colour, the way Discord's lists show it.
+ * pill of three dots in the same color, the way Discord's lists show it.
  */
 
 import { Avatar } from "@/components/avatar";
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe("the typing pill", () => {
-    it("takes the dot's place, in the dot's colour", () => {
+    it("takes the dot's place, in the dot's color", () => {
         render(<Avatar person={PERSON} size={40} typing />, { wrapper: MessagesWrapper });
         const pill = screen.getByRole("img", { name: "Typing" });
         expect(pill.className).toContain("bg-warning");

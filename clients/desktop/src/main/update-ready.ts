@@ -72,7 +72,7 @@ export class UpdateReadyState {
 
     /** Restart into the waiting update, once however often it is asked while
      *  that restart can still end this process. One that returned and left the
-     *  app running, a quit somebody cancelled, can be asked for again. */
+     *  app running, a quit somebody canceled, can be asked for again. */
     install(): Outcome {
         if (!this.ready) return { ok: false, error: "There is no update waiting to be installed." };
         if (Date.now() < this.restartingUntil) return { ok: true };
@@ -83,7 +83,7 @@ export class UpdateReadyState {
         } catch (caught) {
             this.restartingUntil = 0;
             console.error("[update]", caught);
-            return { ok: false, error: "The update could not be installed. Polaris installs it the next time it starts." };
+            return { ok: false, error: "Polaris could not restart into the update. Try again, or quit and open Polaris to start it." };
         }
     }
 }

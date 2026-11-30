@@ -99,7 +99,7 @@ function matchLine(line: string): { ip: string; user: string | null } | null {
     return null;
 }
 
-/** An address may arrive as "1.2.3.4" or "::ffff:1.2.3.4"; normalise the mapped form
+/** An address may arrive as "1.2.3.4" or "::ffff:1.2.3.4"; normalize the mapped form
  *  so it matches what the rest of the firewall stores. */
 function stripPort(value: string): string {
     return value.startsWith("::ffff:") ? value.slice(7) : value;

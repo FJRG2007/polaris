@@ -6,7 +6,7 @@
  * what keeps a rollback target alive. The only thing that ever removed one was
  * the per-service tidy-up after a promotion, and it removed only what the
  * database said was kept. Everything it did not know about stayed forever: the
- * image of a deploy that failed after it was pinned, of one that was cancelled,
+ * image of a deploy that failed after it was pinned, of one that was canceled,
  * of a service that was deleted or renamed, and of a removal that failed once.
  * One production host filled to 99% that way - one service held eight versions
  * of a 1.25 GB image - and the database on it crash-looped for want of a byte.

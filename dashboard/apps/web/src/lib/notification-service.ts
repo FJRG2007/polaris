@@ -106,7 +106,7 @@ export interface NotificationView {
      * The person the alert is about, when it is about one.
      *
      * A notification that somebody added you is drawn with their face rather
-     * than with the grey circle every other alert wears - it is news about a
+     * than with the gray circle every other alert wears - it is news about a
      * person, and a column of identical outlines is a column nobody scans. The
      * id is already recorded in the alert's own metadata (see the friends
      * service); the name is resolved when the list is read rather than copied

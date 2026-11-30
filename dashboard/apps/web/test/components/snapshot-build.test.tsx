@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 async function store() {
     // Fresh module per test: the build is remembered once per document, which is
-    // the behaviour being exercised.
+    // the behavior being exercised.
     vi.resetModules();
     return import("@/lib/snapshot-cache");
 }

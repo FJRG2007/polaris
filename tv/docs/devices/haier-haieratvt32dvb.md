@@ -92,7 +92,7 @@ What this note does **not** claim:
 - The `installed=false, enabled=3` state for `com.cvte.tv.hkcfac` and `mediatek.factorymenu.ui`
   on user 0 may be the factory default on this build or the result of a prior `pm disable-user`
   by the owner; this note cannot distinguish between the two.
-- No reboot campaign was run. The `com.at.factory.factorymanager` boot-time re-enable behaviour
+- No reboot campaign was run. The `com.at.factory.factorymanager` boot-time re-enable behavior
   reported for the Durabrand note was not reproduced here, because the relevant packages were
   already in their current state when the probe started.
 - Metadata was read on 2026-10-21 over ADB on the LAN; no activity was launched.

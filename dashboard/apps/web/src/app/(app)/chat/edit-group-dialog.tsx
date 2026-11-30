@@ -165,7 +165,7 @@ export function EditGroupDialog({
                 <div className="flex flex-col items-center gap-2">
                     {/* The picture and its pencil are one button, so pressing either
                         opens the same picker. The badge is opaque and ringed in the
-                        dialog's own colour, so it reads over any picture. */}
+                        dialog's own color, so it reads over any picture. */}
                     <button
                         type="button"
                         aria-label={t("editGroup.changeIcon")}

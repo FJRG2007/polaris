@@ -89,7 +89,7 @@ describe("a goal as stored", () => {
         expect(goals.goalTurnOf({ ...user({ goal: "set" }), role: "assistant" })).toBeNull();
     });
 
-    it("reads the newest judgement an answer carries", () => {
+    it("reads the newest judgment an answer carries", () => {
         const first = { ...goals.newGoal("g1", "x", NOW), turns: 1, verdict: "not_met" as const };
         const second = { ...first, turns: 2 };
         const answer = {

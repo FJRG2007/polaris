@@ -1,7 +1,7 @@
 /**
  * GET /api/tv/update/apk?version=<versionName>[&edition=home-key] - the verified
  * APK of that edition, streamed from
- * this instance. Honours a single `Range: bytes=` so an interrupted download on a
+ * this instance. Honors a single `Range: bytes=` so an interrupted download on a
  * TV resumes. 409 when the version asked for is no longer the newest (ask
  * /api/tv/update again).
  */

@@ -33,7 +33,7 @@ import {
 /** Days of suggestions asked for at once, from the day on screen. */
 const SUGGEST_DAYS = 7;
 
-/** Hours labelled along the top of the grid. */
+/** Hours labeled along the top of the grid. */
 const HOUR_MARKS = [0, 3, 6, 9, 12, 15, 18, 21];
 
 function percent(instant: number, from: number, span: number): number {

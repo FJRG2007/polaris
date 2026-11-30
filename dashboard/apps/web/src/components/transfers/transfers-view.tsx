@@ -6,7 +6,7 @@
  * One card in the corner for the whole instance rather than a bar inside each
  * screen, because a transfer outlives the screen it was started from: somebody who
  * drops a two-gigabyte recording into a conversation and then goes to read their
- * mail has not cancelled anything, and a bar that lived in the composer would have
+ * mail has not canceled anything, and a bar that lived in the composer would have
  * vanished with it.
  *
  * It is only there while something is happening. A finished transfer stays for a

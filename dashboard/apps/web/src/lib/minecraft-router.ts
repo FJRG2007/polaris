@@ -2,7 +2,7 @@
  * The hostname router, run by Polaris rather than by whoever edited a file.
  *
  * One port serves every Minecraft: Java server here, because a Java client names
- * the address it dialled in the handshake before it logs in - so `survival.example
+ * the address it dialed in the handshake before it logs in - so `survival.example
  * .com` and `creative.example.com` both arrive on 25565 and are told apart by the
  * name (`game-servers/lib/minecraft/router-service.ts` writes the table). It is
  * also what makes a sleeping server startable: a stopped container has no port

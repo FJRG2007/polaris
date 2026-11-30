@@ -5,7 +5,7 @@
  * window, not in series. The sync engine stores one object per series, so every
  * series the delta touches is read back whole - the master with its
  * `exceptionOccurrences` and `cancelledOccurrences` - and becomes one object:
- * the master with an RRULE, its exceptions as overrides, its cancelled
+ * the master with an RRULE, its exceptions as overrides, its canceled
  * occurrences as EXDATEs. Outlook's `patternedRecurrence` and RRULE are mapped
  * both ways; a rule Outlook cannot hold is refused on write rather than bent.
  *
@@ -638,7 +638,7 @@ function etagOf(event: z.infer<typeof GraphEventBase>): string {
 }
 
 /**
- * A series master (with its exceptions and cancelled occurrences) as one
+ * A series master (with its exceptions and canceled occurrences) as one
  * object, or a single event as itself.
  */
 export function seriesToObject(master: GraphEventJson): RemoteObject | null {
@@ -827,7 +827,7 @@ export function createGraphProvider(input: {
         "exceptionOccurrences"
     ].join(",");
 
-    /** A series master with its exceptions and cancelled occurrences, or null when it is gone. */
+    /** A series master with its exceptions and canceled occurrences, or null when it is gone. */
     const readSeries = async (id: string): Promise<GraphEventJson | null> => {
         const response = await call(
             "GET",

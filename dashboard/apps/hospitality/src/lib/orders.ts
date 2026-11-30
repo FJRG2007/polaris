@@ -413,7 +413,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         }),
         prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { taxRates: true, timeZone: true, country: true } })
     ]);
-    // Catalogue -> venue -> area, in one query per layer (lib/pricing).
+    // Catalog -> venue -> area, in one query per layer (lib/pricing).
     const items = await itemsInArea(prisma, order.venueId, area, products);
     const clock = clockAt(Date.now(), venueZone(venue ?? {}));
     const channel = order.tableId ? "dineIn" : "takeaway";

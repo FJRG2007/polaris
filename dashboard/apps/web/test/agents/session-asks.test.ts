@@ -23,7 +23,7 @@ describe("todo lists from hook payloads", () => {
         ]);
     });
 
-    it("reads Codex's update_plan and Gemini CLI's write_todos, dropping cancelled steps", () => {
+    it("reads Codex's update_plan and Gemini CLI's write_todos, dropping canceled steps", () => {
         expect(asks.readTodos(pre("update_plan", { plan: [{ step: "Read", status: "completed" }] }))).toEqual([
             { text: "Read", status: "completed" }
         ]);

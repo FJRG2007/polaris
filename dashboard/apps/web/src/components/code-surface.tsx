@@ -15,7 +15,7 @@
  * A find paints a third layer UNDER both, never into the painted code: what
  * highlight.js hands back is HTML, and wrapping a match inside it means cutting
  * up tags it wrote. The layer below carries the same text with the hits boxed
- * and everything else invisible, so the colours above it are the ones the
+ * and everything else invisible, so the colors above it are the ones the
  * grammar chose and the boxes line up because all three layers share one set of
  * metrics.
  */

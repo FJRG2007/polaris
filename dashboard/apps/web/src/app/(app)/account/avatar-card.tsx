@@ -7,7 +7,7 @@
  * edited in two boxes, each with its own little preview, is two decisions about
  * a picture nobody has seen: the only question worth answering is whether the
  * two look right together - whether the face sits over a part of the band that
- * is not already busy, whether the colours fight. So the card shows exactly what
+ * is not already busy, whether the colors fight. So the card shows exactly what
  * everybody else will see.
  *
  * And the controls sit on the pictures rather than under them. A row of buttons
@@ -340,7 +340,7 @@ function actionsFor(
  *
  * Which is why the handle is two things rather than one. The sheet that dims the
  * picture belongs to hovering it - it is the thing that says the whole picture
- * is pressable, and it costs the picture its colours while it is up. The chip in
+ * is pressable, and it costs the picture its colors while it is up. The chip in
  * the middle is the handle itself, and wherever the sheet would be a permanent
  * tax the chip is simply always there: a phone, and an empty profile, get the
  * button they can press without anything being dimmed for the rest of its life.

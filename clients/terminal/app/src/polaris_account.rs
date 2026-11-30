@@ -3,8 +3,10 @@
 //! "Auth and sign-in"). Both live in the OS keychain through secure storage,
 //! never in settings or on disk in the clear.
 
-use ptermui::AppContext;
+use ptermui::{AppContext, SingletonEntity as _};
 use ptermui_extras::secure_storage::AppContextExt as _;
+
+use crate::auth::AuthStateProvider;
 
 /// Secure-storage key of the instance's origin, e.g. `https://polaris.example.com`.
 const INSTANCE_KEY: &str = "PolarisInstanceOrigin";
@@ -67,16 +69,29 @@ pub fn store(account: &PolarisAccount, ctx: &AppContext) -> anyhow::Result<()> {
             let _ = storage.remove_value(RECORD_KEY);
         }
     }
+    mark_signed_in(true, ctx);
     Ok(())
 }
 
 /// Forgets the account after a sign-out.
 pub fn clear(ctx: &AppContext) {
+    mark_signed_in(false, ctx);
     let storage = ctx.secure_storage();
     for key in [TERMINAL_KEY, INSTANCE_KEY, RECORD_KEY] {
         if let Err(error) = storage.remove_value(key) {
             log::debug!("Could not remove {key} from secure storage: {error}");
         }
+    }
+}
+
+/// Tells the auth state whether this terminal holds a Polaris account, which
+/// is what every sign-up surface checks ([`pterm_server_auth::auth_state::AuthState::should_offer_sign_up`]).
+/// Absent only where the app was started without it (tests, headless modes).
+pub fn mark_signed_in(signed_in: bool, ctx: &AppContext) {
+    if ctx.has_singleton_model::<AuthStateProvider>() {
+        AuthStateProvider::as_ref(ctx)
+            .get()
+            .set_signed_in_to_polaris(signed_in);
     }
 }
 

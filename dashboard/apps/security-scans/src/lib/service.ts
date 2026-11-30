@@ -1881,7 +1881,7 @@ const SWEEP_EVERY_MS = 60 * 60_000;
  */
 async function sweepExports(now: Date): Promise<void> {
     // Only a server an image or package scan ran on can hold an export. Every
-    // Polaris has this job, so a server nobody scanned is never dialled for one.
+    // Polaris has this job, so a server nobody scanned is never dialed for one.
     const scanned = await prisma.securityScan.groupBy({
         by: ["targetId"],
         where: { kind: { in: ["image", "packages"] } },

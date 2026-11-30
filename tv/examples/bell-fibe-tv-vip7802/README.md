@@ -78,7 +78,7 @@ check `logcat` for `com.arris.remoteservice` crash traces to confirm before and 
 Earlier drafts of this README said the content apps and the Google TV services "checked once, not
 over sustained use" and left it there. Two actual reboot cycles (enable the 13 packages this list
 held at the time, including `com.arris.oemdata`, reboot, measure; disable them, reboot, measure
-again) turned up real, specific behaviour worth recording instead of a general caveat. `oemdata` has
+again) turned up real, specific behavior worth recording instead of a general caveat. `oemdata` has
 since been removed from this list entirely (see above); the measurements below predate that fix and
 are reported as taken, not adjusted, since the six processes that follow do not include `oemdata`
 itself:
@@ -134,7 +134,7 @@ remove it - prose alone, with no line to uncomment, isn't a real option:
 None of these auto-launches a player or a UI at boot on their own. Six of the seven register
 `androidx.work.impl.background.systemalarm.RescheduleReceiver`, the AndroidX WorkManager library's
 own boilerplate for rescheduling background jobs after a reboot - standard for any app that uses the
-library, not evidence of app-specific behaviour. Two (`tv.toutv.androidtv`,
+library, not evidence of app-specific behavior. Two (`tv.toutv.androidtv`,
 `com.clearchannel.iheartradio.tv`) also register a recommendations-refresh receiver of their own,
 which could populate a row on a launcher that reads it; this launcher doesn't. None of the ten showed
 up in `ps -A` across the two reboot cycles described in "What a reboot actually showed" above, where

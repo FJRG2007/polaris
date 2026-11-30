@@ -11,7 +11,7 @@ repo that shows the key at work also counts) and add a row below:
 - From a real TV, with the key set, as a JPEG or PNG, 16:9 and no wider than 1920 px (1280×720 is
   plenty), under 300 KB.
 - Show where the key changes something you can see. For a key that maps a remote button, show the
-  screen the button opens; for one that changes behaviour only, show the setting's effect, such as
+  screen the button opens; for one that changes behavior only, show the setting's effect, such as
   the panel, the menu or the app that comes up.
 - Blur anything personal: Wi-Fi names, people, addresses.
 

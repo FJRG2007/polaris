@@ -93,7 +93,7 @@ off. Keep `screen_off_timeout` at 2147483647 (never); any finite value makes the
 ## Firmware `OS3.0.119.0.USTAATV`: the periodic cleaner and boot broadcasts
 
 Same set, after an OTA from `.106` to `OS3.0.119.0.USTAATV`. Everything above still holds.
-Two further behaviours are worth documenting.
+Two further behaviors are worth documenting.
 
 ### `PeriodicCleaner` re-enables disabled packages and kills background apps
 

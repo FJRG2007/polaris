@@ -12,7 +12,7 @@
  * the server is asked for each one and answers for the ones it knows, so what is
  * drawn is what that particular server can be told.
  *
- * Pure: the catalogue, the reply format and the validation, with no transport, so
+ * Pure: the catalog, the reply format and the validation, with no transport, so
  * the screen and the action check a value against the same rules.
  */
 

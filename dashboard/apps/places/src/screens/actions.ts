@@ -1061,7 +1061,7 @@ export async function addFaceAction(
     id: string,
     image: Uint8Array,
     /** What the browser said the file is. Checked against the formats the
-     *  recognizer reads rather than trusted, and anything unrecognised is sent
+     *  recognizer reads rather than trusted, and anything unrecognized is sent
      *  as a JPEG - which is what every photograph came in as before this. */
     contentType?: string
 ): Promise<{ error?: string }> {

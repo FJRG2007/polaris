@@ -123,7 +123,7 @@ describe("compaction marker", () => {
     });
 });
 
-describe("what a compaction summarises", () => {
+describe("what a compaction summarizes", () => {
     it("keeps the person's newest exchange on an automatic one only", () => {
         const path = [
             say("u1", "user", "a"),
@@ -161,7 +161,7 @@ describe("what a compaction summarises", () => {
 });
 
 describe("context size", () => {
-    it("takes the provider's window over the catalogue's, and never guesses", () => {
+    it("takes the provider's window over the catalog's, and never guesses", () => {
         expect(compaction.contextWindowOf({ provider: 1_000_000, catalogue: 200_000 })).toBe(
             1_000_000
         );

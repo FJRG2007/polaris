@@ -62,7 +62,7 @@ const OWNER_CAPABILITY: Record<DriveAction, Permission> = {
  * two hundred files would otherwise be six hundred.
  *
  * `skipLock` throughout, deliberately. A locked folder is a folder somebody has
- * not unlocked yet, and greying out its buttons would tell them their account
+ * not unlocked yet, and graying out its buttons would tell them their account
  * cannot do this when the answer is that the folder is closed - the unlock screen
  * says that far better.
  */
@@ -492,7 +492,7 @@ export async function canManageDriveConnection(
  * starred, what they were given - where a path they may not open is not an error
  * to raise but a row to leave out. The same resolution as every read, so a deny
  * written on one folder of a company shelf holds on those screens too rather
- * than being a rule only the browser honours.
+ * than being a rule only the browser honors.
  *
  * The lock gate is deliberately skipped: a locked folder is one whose password
  * is asked for on the way in, not one whose existence is a secret from the

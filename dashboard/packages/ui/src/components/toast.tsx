@@ -19,7 +19,7 @@
  * - **Hover holds it.** A note that vanished while it was being read would have
  *   to be gone looking for, which is the opposite of the point.
  * - **Its time runs only while somebody can see it.** A note raised while the
- *   tab is hidden - another tab in front, the window minimised or covered -
+ *   tab is hidden - another tab in front, the window minimized or covered -
  *   waits for them to come back. It used to spend its six seconds unseen: a
  *   chime, somebody turning round to look, and nothing on the screen and nothing
  *   in the bell. A window that is on screen but not the one being typed in is

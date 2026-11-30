@@ -31,7 +31,7 @@ export interface ClientDevice {
      *
      * What a row draws hangs off this. A name that is not a browser at all - a
      * phone, a desktop app, a command line - is handed back whole, and drawing a
-     * browser mark for it produces the one neutral glyph every unrecognised name
+     * browser mark for it produces the one neutral glyph every unrecognized name
      * shares. The row says what kind of client it is instead, which is the only
      * cue left that tells those apart at a glance.
      */
@@ -68,7 +68,7 @@ function knownSystem(text: string): string | null {
 /**
  * Read a client's name as a browser and a system.
  *
- * Never throws and never comes back empty: whatever cannot be recognised is
+ * Never throws and never comes back empty: whatever cannot be recognized is
  * handed back as the browser, because a row showing an unfamiliar name is still
  * a row somebody can account for, and a blank one is not.
  */

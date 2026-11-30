@@ -71,7 +71,7 @@ const CLEAR_AFTER_MS = CLIPBOARD_CLEAR_MS;
 
 /**
  * Which copy was just acknowledged, for the check mark that replaces the copy
- * mark - the same acknowledgement Polaris gives. Set only once the clipboard
+ * mark - the same acknowledgment Polaris gives. Set only once the clipboard
  * write has actually happened, so a check never stands for a copy that failed.
  */
 function useCopied(): [string | null, (key: string) => void] {
@@ -1452,7 +1452,7 @@ function Generator({ onUse }: { onUse?: (value: string) => void }): React.JSX.El
  * looking at six digits wants to know whether there is time to type them, and
  * that is a shape rather than an arithmetic. Redrawn here rather than imported -
  * the dashboard's is a Tailwind component and this popup ships no Tailwind - so
- * the numbers are copied and the colours come from the tokens in `style.css`.
+ * the numbers are copied and the colors come from the tokens in `style.css`.
  */
 function CountdownRing({ left, of }: { left: number; of: number }): React.JSX.Element {
     const t = useWords();
@@ -1558,7 +1558,7 @@ function TotpCell({
  * One value on a login, as a line that copies itself when pressed.
  *
  * The whole line is the button rather than an icon at the end of it: at 360
- * pixels a row of four labelled buttons is most of the width, and the thing
+ * pixels a row of four labeled buttons is most of the width, and the thing
  * somebody wants is almost always "give me that value". A password is shown as
  * dots here - reading it off the screen is `PasswordField`'s eye - and a login
  * with no username says so rather than drawing an empty line that looks

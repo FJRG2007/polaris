@@ -237,7 +237,7 @@ export function settlingFor(everHeard: boolean, farEnd: boolean): number {
 /**
  * What the call says once the client has given up on the call server.
  *
- * Kept here, beside the verdicts, because the call screen has to recognise it:
+ * Kept here, beside the verdicts, because the call screen has to recognize it:
  * every other line about the microphone or the far end is a consequence of it.
  */
 export const SERVER_LOST =

@@ -289,7 +289,7 @@ export function vaultUnlockTimeoutValid(minutes: number): boolean {
 
 /**
  * How many vaults of their own one account may keep, beside the vault it starts
- * with. Not a licence tier: each one is a key somebody has to remember they hold,
+ * with. Not a license tier: each one is a key somebody has to remember they hold,
  * and an account with hundreds of them is a mistake or a script, not a filing
  * system.
  */

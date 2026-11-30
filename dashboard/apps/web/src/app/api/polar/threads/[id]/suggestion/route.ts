@@ -2,7 +2,7 @@
  * GET /api/polar/threads/:id/suggestion?after=<answer id> - the suggested next
  * message for that answer, once the helper model has written it (or given
  * up). The screen asks once, after the answer has finished, and shows it
- * greyed in the empty composer. `{ suggestion: null }` is the ordinary "none":
+ * grayed in the empty composer. `{ suggestion: null }` is the ordinary "none":
  * switched off, an older answer, another person's thread, or a failure.
  */
 

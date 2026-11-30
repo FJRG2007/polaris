@@ -1,17 +1,17 @@
 /**
  * A decoration, once it is marks on a screen.
  *
- * The catalogue is checked in @polaris/core, where the geometry lives. What is
+ * The catalog is checked in @polaris/core, where the geometry lives. What is
  * checked here is the drawing, and specifically the three ways it can be wrong
  * without looking wrong to whoever wrote it.
  *
  * A gradient is referenced by an id, and ids are document-wide: two faces on one
- * screen sharing one meant the second was painted in the first one's colours,
+ * screen sharing one meant the second was painted in the first one's colors,
  * which nobody notices until two people pick different rings and see the same
  * one. React's own ids also carry colons, and a colon in a fragment reference is
  * something some browsers decline to resolve - a ring that simply does not paint.
  *
- * And movement has to be CSS. `prefers-reduced-motion` is honoured across the
+ * And movement has to be CSS. `prefers-reduced-motion` is honored across the
  * product by one rule over every animation; an `<animateTransform>` would be the
  * single ornament in Polaris that kept turning for somebody who asked their
  * machine to stop everything.
@@ -56,7 +56,7 @@ describe("a decoration on a face", () => {
         expect(html).not.toContain("<animate");
     });
 
-    it("turns the other way when the catalogue says so", () => {
+    it("turns the other way when the catalog says so", () => {
         // Two rings turning the same way read as one drawn twice.
         expect(drawn("circuit")).toContain("animation-direction:reverse");
     });
@@ -69,7 +69,7 @@ describe("a decoration on a face", () => {
         expect(html).not.toContain("animation-duration");
     });
 
-    it("gives each face its own gradient, so one is not painted in another's colours", () => {
+    it("gives each face its own gradient, so one is not painted in another's colors", () => {
         const two = renderToStaticMarkup(
             <>
                 <AvatarDecorationArt decoration={decorationOf("aurora")!} />

@@ -6,7 +6,7 @@
  *
  * There are dozens of permissions and there will be a hundred: every app
  * Polaris grows adds two or three, and a flat checklist of a hundred boxes is a
- * form nobody reads - people tick the broadest thing they recognise and move on,
+ * form nobody reads - people tick the broadest thing they recognize and move on,
  * which is exactly how credentials end up carrying half an account.
  *
  * So the list behaves like a list rather than like a form. It opens closed, one

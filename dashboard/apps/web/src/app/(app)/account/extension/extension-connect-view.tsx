@@ -6,7 +6,7 @@
  * What is on screen is what the decision rests on: which browser and system the
  * request came from, the address it came from, and which of this deployment's
  * names it arrived on. None of it is proof - a label is only ever a label - but a
- * request from a browser or an address nobody recognises is exactly what somebody
+ * request from a browser or an address nobody recognizes is exactly what somebody
  * should be able to turn away.
  *
  * Saying yes hands the extension a credential for this account and nothing else:

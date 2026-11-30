@@ -5,8 +5,8 @@
  * schedule, and the month with the tapped day's events under it.
  *
  * The schedule is Google Calendar's phone Schedule: a column of days, the date
- * on the left (today in a filled circle), each event a coloured row in its
- * calendar's colour, and a heading where a new month starts. The month is the
+ * on the left (today in a filled circle), each event a colored row in its
+ * calendar's color, and a heading where a new month starts. The month is the
  * one Apple, Proton and Fantastical draw on a phone: a dot per event instead of
  * chips a phone has no room for, and the day picked opened in a list below -
  * pressing the picked day again opens it in the day view.

@@ -41,8 +41,8 @@ export const AUDIO_FORMATS: readonly { format: AudioFormat; label: NamespaceKey<
  *
  * A file rather than an import, and deliberately so. It is the only MP3 encoder
  * there is - every one of them descends from LAME - and it carries LAME's
- * licence, which asks that somebody be able to replace it with their own build.
- * Bundled into the application that would not be true, and Polaris' own licence
+ * license, which asks that somebody be able to replace it with their own build.
+ * Bundled into the application that would not be true, and Polaris' own license
  * is not that one. Served as its own file it is: it is fetched by URL, it is
  * replaceable on disk, and it stays out of the bundle of a page that will never
  * encode anything. The noise-suppression models next door are staged the same

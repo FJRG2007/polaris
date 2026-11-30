@@ -1,7 +1,7 @@
 /**
  * Every cron route names a job that exists.
  *
- * The routes no longer carry the work - they authorise and hand a name to the
+ * The routes no longer carry the work - they authorize and hand a name to the
  * scheduler - so a typo in that name is not a compile error, it is a 500 the first
  * time somebody's external scheduler calls it, months after the change that caused
  * it. Read as source rather than imported, because importing a route pulls in the
@@ -51,7 +51,7 @@ describe("what the cron routes trigger", () => {
 
     it.each(routes)("$route authorises before it runs anything", ({ source }) => {
         // The order matters and is easy to get wrong when copying one of these:
-        // an unauthorised caller must not be able to start a backup and only then
+        // an unauthorized caller must not be able to start a backup and only then
         // be told no.
         const guard = source.indexOf("authorizeCron(request)");
         const work = source.indexOf("runScheduledJob(");

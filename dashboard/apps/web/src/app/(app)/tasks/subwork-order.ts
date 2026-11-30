@@ -5,7 +5,7 @@
  * way a task is: the drop names the two rows it landed between, the server works
  * out the key, and the screen shows the new order on the release rather than on
  * the round trip. These are the pure halves of that - where a row lands, and the
- * neighbours a one-place move by keyboard names - so they can be asserted.
+ * neighbors a one-place move by keyboard names - so they can be asserted.
  */
 
 import * as core from "@polaris/core";
@@ -14,7 +14,7 @@ import type { ChecklistView, DependencyView } from "@/lib/tasks/task-service";
 
 export type DropPosition = { beforeId: string | null; afterId: string | null };
 
-/** `rows` in the order a drop between `position`'s neighbours leaves them. */
+/** `rows` in the order a drop between `position`'s neighbors leaves them. */
 export function placeRow<Row extends { readonly id: string }>(
     rows: readonly Row[],
     movedId: string,
@@ -41,7 +41,7 @@ export function samePlace(
 }
 
 /**
- * The neighbours a move of one place up (-1) or down (1) names, for the reader
+ * The neighbors a move of one place up (-1) or down (1) names, for the reader
  * using the buttons instead of a drag. Null at either end of the list, where
  * there is nowhere to go.
  */

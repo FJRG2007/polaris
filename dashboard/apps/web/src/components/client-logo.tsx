@@ -1,5 +1,5 @@
 /**
- * A connected app's mark: the brand's own logo when `clientBrand` recognised
+ * A connected app's mark: the brand's own logo when `clientBrand` recognized
  * it, and otherwise the first letter of whatever it calls itself, so a list of
  * unknown clients still reads as a list of different things.
  *

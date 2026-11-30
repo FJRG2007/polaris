@@ -320,7 +320,7 @@ describe("an app emitting its own declared events (host API 1.3)", () => {
         expect(emitted).toHaveLength(0);
     });
 
-    it("stops once the app is withdrawn from the catalogue", async () => {
+    it("stops once the app is withdrawn from the catalog", async () => {
         armed("a1");
         runners.set("u-a1", { id: "u-a1", isAdmin: false });
         core.retainAppEvents([]);

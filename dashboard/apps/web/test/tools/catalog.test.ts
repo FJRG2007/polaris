@@ -10,7 +10,7 @@ import { TOOL_GROUPS } from "@/lib/tools/catalog";
  * marked `soon` has to have a screen behind it - otherwise the app advertises a
  * tool and answers a 404, which is worse than saying it is coming.
  */
-describe("the tools catalogue", () => {
+describe("the tools catalog", () => {
     const routeOf = (href: string): string =>
         fileURLToPath(new URL(`../../src/app/(app)${href}/page.tsx`, import.meta.url));
 

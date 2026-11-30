@@ -19,7 +19,7 @@
  * for a terminal session's AskUserQuestion hook (`session-asks.ts`), so one
  * card answers both, and the card's answer is turned back into the form's
  * fields. Any other form (an MCP server's own) is not one Polaris can draw,
- * and is cancelled. Pure.
+ * and is canceled. Pure.
  */
 
 import { z } from "zod";

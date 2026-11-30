@@ -22,7 +22,7 @@ fix_commit: null
 A login saved for http://10.0.1.1 matched any host ending in .1.1, so the extension filled the router's credentials into another device's page.
 
 ## Root cause / data flow
-baseDomain kept the last two labels without recognising IP addresses.
+baseDomain kept the last two labels without recognizing IP addresses.
 
 ## Evidence
 White-box source trace; not exercised against a running instance.

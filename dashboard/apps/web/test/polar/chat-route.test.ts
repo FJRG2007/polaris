@@ -93,6 +93,11 @@ vi.mock("@/lib/polar/custom-tools/runtime", () => ({
     polarCustomTools: async () => ({ tools: {}, approval: {}, described: {} })
 }));
 vi.mock("@/lib/polar/custom-tools/plugins", () => ({ dispatchPluginEvent: async () => 0 }));
+// Nobody here has hooks of their own (`user-hooks/chat.ts` has its own tests).
+vi.mock("@/lib/polar/user-hooks/chat", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/polar/user-hooks/chat")>()),
+    chatHooks: async () => null
+}));
 // Running commands on a server needs deploy.manage; nobody here has it, and the
 // tools behind it open SSH, so neither half is reached for real.
 vi.mock("@/lib/session", () => ({ sessionCan: async () => false }));
@@ -807,7 +812,7 @@ describe("connector tools", () => {
     it("sends a connector's tools once discovery loads them, and names the service in the prompt", async () => {
         state.connectors = [STRIPE];
         const [first] = await offeredBy(body());
-        // Discovery, not the catalogue: a person with hundreds of connector
+        // Discovery, not the catalog: a person with hundreds of connector
         // tools is not sent every schema on every request.
         expect(first).toContain("find_tools");
         expect(first).not.toContain(NAME);
@@ -985,7 +990,7 @@ describe("Polar on the web", () => {
         expect(names).toContain("delete_task");
     });
 
-    it("sends Polaris's discovery, not its catalogue, until a tool is loaded", async () => {
+    it("sends Polaris's discovery, not its catalog, until a tool is loaded", async () => {
         const names = await offered(body());
         expect(names).toContain("find_tools");
         expect(names).not.toContain("read_tasks");

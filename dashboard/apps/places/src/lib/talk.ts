@@ -58,7 +58,7 @@ const PLAY_RETRY_MS = 700;
 const AHEAD_SECONDS = 2;
 
 /** A quarter of a second of A-law silence, sent behind the header so the relay
- *  has samples to recognise the push by before anybody has said a word. */
+ *  has samples to recognize the push by before anybody has said a word. */
 const PRIMER = new Uint8Array(TALK_RATE / 4).fill(0xd5);
 
 export const TALKING_ELSEWHERE = "Somebody else is talking through this camera";

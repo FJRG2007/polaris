@@ -16,7 +16,7 @@
  * Adding by link needs nothing configured - Steam answers for a Workshop id without
  * a key. Searching does need one, so the search box says that rather than pretending
  * there are no results, and a shelf of the mods most private servers end up running
- * is offered underneath it: an empty search box is not a catalogue, and an instance
+ * is offered underneath it: an empty search box is not a catalog, and an instance
  * with no key would otherwise have nothing to browse at all.
  */
 

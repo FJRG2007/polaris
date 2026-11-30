@@ -4,7 +4,7 @@
  * The printed report: the window's headline numbers, its trend and every
  * ranking the overview shows, black on white whatever the reader's theme is.
  * The print dialog opens on its own once the page has drawn; the button stays
- * for anybody who cancelled it and wants it back.
+ * for anybody who canceled it and wants it back.
  */
 
 import * as core from "@polaris/core";

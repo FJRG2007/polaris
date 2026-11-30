@@ -8,7 +8,7 @@
  * be there, a task is a record that existed when the query ran and carries its
  * own handle and state. Somebody scanning the list should be able to tell which
  * half of the panel they are looking at without reading it, which is why the
- * ones that came from the database wear a face - a status colour, an avatar, a
+ * ones that came from the database wear a face - a status color, an avatar, a
  * reference - and the ones that came from the app registry or parsed from the
  * query itself, like a clock command, wear an icon.
  */

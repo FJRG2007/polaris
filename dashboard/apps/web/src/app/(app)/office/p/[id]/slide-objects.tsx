@@ -44,7 +44,7 @@ const JUSTIFY: Readonly<Record<deck.Box["valign"], CSSProperties["justifyContent
 };
 
 /** What a cell's words look like: the table's face, size, emphasis and
- *  alignment, in the colour `color`. */
+ *  alignment, in the color `color`. */
 function cellStyle(
     box: deck.Box,
     look: deck.SlideLook,
@@ -296,9 +296,9 @@ function Label({ text, fill }: { text: charts.ChartText; fill: string }) {
 
 /**
  * A chart, drawn from its numbers. Recessive grid and axis, thin marks, a 2-unit
- * gap of the slide's own colour between neighbouring bars and round the slices,
+ * gap of the slide's own color between neighboring bars and round the slices,
  * the key below when there is more than one thing to tell apart. Words are in
- * the slide's text colour, never a series colour.
+ * the slide's text color, never a series color.
  */
 export function ChartArt({ box, look }: { box: deck.Box; look: deck.SlideLook }) {
     const chart = box.chart;
@@ -405,7 +405,7 @@ export function ChartArt({ box, look }: { box: deck.Box; look: deck.SlideLook })
             ))}
             {layout.valueLabels.map((label, at) => {
                 // A pie's labels sit on their slices, in whichever of black and
-                // white reads on that slice's colour.
+                // white reads on that slice's color.
                 const slice = chart.kind === "pie" ? layout.slices[at] : undefined;
                 const on = slice ? color(slice.category) : "";
                 return (

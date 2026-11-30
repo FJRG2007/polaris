@@ -1,5 +1,5 @@
 /**
- * Searching a game's catalogue of things.
+ * Searching a game's catalog of things.
  *
  * Every game panel that hands somebody an item ends up with the same problem: a
  * grid of a thousand pictures nobody scrolls, a search box, and an operator who
@@ -9,7 +9,7 @@
  * offered by the dashboard's server host because it runs in the browser, on
  * every keystroke of an item picker, where that host does not exist.
  *
- * The entries are whatever a catalogue holds, as long as it can say what a thing
+ * The entries are whatever a catalog holds, as long as it can say what a thing
  * is called and what words find it.
  */
 
@@ -22,17 +22,17 @@ export interface SearchableItem {
     /** Lowercase words, so "diamond sword" and "diamond_sword" both match. */
     readonly search: string;
     /**
-     * How far down to put it among equally good matches. Zero unless a catalogue
+     * How far down to put it among equally good matches. Zero unless a catalog
      * says otherwise.
      *
      * What it is actually for: an entry nobody has a picture of draws as an empty
      * box, and a grid whose first rows are empty boxes looks broken even when
-     * every one of them is a real thing. So a catalogue can push those behind the
+     * every one of them is a real thing. So a catalog can push those behind the
      * ones that draw, without either of them being a better answer to the query.
      */
     readonly rank?: number;
     /**
-     * Where the entry came from, when the catalogue is more than one source.
+     * Where the entry came from, when the catalog is more than one source.
      *
      * Minecraft's is vanilla plus whatever the server's mods add, and a tile is
      * 40 pixels of texture: two mods' versions of the same thing are otherwise
@@ -43,7 +43,7 @@ export interface SearchableItem {
 }
 
 /**
- * Where a catalogue entry is read: what it is called first, then its search
+ * Where a catalog entry is read: what it is called first, then its search
  * words, then its id. The label is the title, so it is the one a typo such as
  * "dimaond" is forgiven in.
  */

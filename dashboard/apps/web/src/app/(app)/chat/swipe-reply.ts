@@ -25,13 +25,13 @@
  *   browser is already scrolling (its moves can no longer be claimed) never
  *   becomes a swipe.
  * - **The long press.** A press that does not move is the context menu's. The
- *   menu's own timer is cancelled by the first move, and a menu that tries to
+ *   menu's own timer is canceled by the first move, and a menu that tries to
  *   open during a swipe is refused.
  * - **Selecting text, and scrolling sideways inside a message.** A press that
  *   lands while text is selected, or inside a code block or table wider than the
  *   message, is left alone.
  *
- * Every way a touch can end - lifted, cancelled by the system, a second finger,
+ * Every way a touch can end - lifted, canceled by the system, a second finger,
  * the list scrolling, the tab hidden, the row unmounted - goes back to idle and
  * springs the line back, so one interrupted swipe can never leave the next one
  * stuck. The rules live in `createSwipe`, a plain state machine with no DOM in
@@ -66,7 +66,7 @@ const SETTLE_MS = 220;
 /** A spring with a touch of overshoot, for the line going home. */
 const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 
-/** Where the line sits for a finger that has travelled `dx`: one to one up to
+/** Where the line sits for a finger that has traveled `dx`: one to one up to
  *  the threshold, then damped towards `MAX_PULL`, and never to the left. */
 export function pullFor(dx: number): number {
     if (dx <= 0) return 0;

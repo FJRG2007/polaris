@@ -47,7 +47,7 @@ export const WAKING_REFRESH_SECONDS = 5;
 /**
  * Response header the page carries, so the control plane can tell a guard that serves
  * it from one too old to know the path. An older guard answers there with its generic
- * `Bad gateway`, which is a 502 with no way to recognise it - and pointing the edge at
+ * `Bad gateway`, which is a 502 with no way to recognize it - and pointing the edge at
  * a page that does not exist is how a stopped app turns into a worse error than the one
  * it had. See the sidecar drift the email proxy hit for why this is checked rather than
  * assumed.

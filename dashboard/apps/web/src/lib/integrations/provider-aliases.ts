@@ -1,4 +1,4 @@
-/** Search words for the AI providers, kept apart so the catalogue store can
+/** Search words for the AI providers, kept apart so the catalog store can
  *  index them without importing the screens' modules. */
 
 /**

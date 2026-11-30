@@ -43,7 +43,7 @@ only the first 24. The jar reader itself (`mod-items.ts`) is not at fault.
 The service now reads the jars actually in the server's mods folder
 (`/data/mods`, the folder Forge, NeoForge, Fabric, Quilt and the hybrids all
 load from) before the Modrinth list, for every server whose software loads mods,
-a modpack, a custom jar or a `TYPE` the catalogue does not know. Vanilla, plugin
+a modpack, a custom jar or a `TYPE` the catalog does not know. Vanilla, plugin
 servers and an unset `TYPE` do no extra work.
 
 - One streamed `find` lists the folder (new optional `readCommand` port: the

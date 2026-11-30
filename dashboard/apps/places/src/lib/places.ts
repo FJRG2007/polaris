@@ -184,7 +184,7 @@ function locationOf(row: { latitude: number | null; longitude: number | null }):
         : null;
 }
 
-/** The columns a coordinate is written to, rounded to about a kilometre. */
+/** The columns a coordinate is written to, rounded to about a kilometer. */
 function locationData(location: Coordinate | null | undefined) {
     if (location === undefined) return {};
     if (location === null) return { latitude: null, longitude: null };
@@ -257,7 +257,7 @@ export async function updatePlace(
     };
 }
 
-/** Set or clear where a place is, rounded to about a kilometre. */
+/** Set or clear where a place is, rounded to about a kilometer. */
 export async function setPlaceLocation(
     installedAppId: string,
     id: string,

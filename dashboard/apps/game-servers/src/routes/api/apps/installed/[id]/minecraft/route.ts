@@ -63,7 +63,7 @@ export async function GET(
             // what needs the server to be answering waits for it.
             //
             // Named rather than destructured by position: this list has grown
-            // more than once, and a name that silently slid onto its neighbour's
+            // more than once, and a name that silently slid onto its neighbor's
             // result is what shipped the enforcement report to the screen as if
             // it were the session history.
             const first = await Promise.all([

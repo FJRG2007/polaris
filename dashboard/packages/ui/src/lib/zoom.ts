@@ -12,7 +12,7 @@
  *     the frame is clamped at the edge, so there is no way to end up looking at
  *     a black margin and wondering whether the camera moved.
  *   - Zooming happens towards a point. Pushing in with the pointer over the gate
- *     keeps the gate under the pointer, rather than diving at the centre of the
+ *     keeps the gate under the pointer, rather than diving at the center of the
  *     picture and leaving the reader to find the gate again.
  *
  * Pure, and separate from the viewer that draws it, because the clamping is the
@@ -111,14 +111,14 @@ export function clampOffset(zoom: Zoom, cover: Cover = FILLS): Zoom {
 /**
  * Zoom by a factor, towards a point in the frame.
  *
- * `at` is where the pointer is, in fractions of the frame from its centre: -0.5
+ * `at` is where the pointer is, in fractions of the frame from its center: -0.5
  * is the left or top edge, 0.5 the right or bottom, and { x: 0, y: 0 } the
  * middle - which is what the buttons and the keyboard pass, since they have no
  * pointer to zoom towards.
  *
  * The arithmetic is the same either way: whatever is under that point has to
  * still be under it afterwards, so the shift moves by the point's distance from
- * the centre times the change in scale.
+ * the center times the change in scale.
  */
 export function zoomBy(
     zoom: Zoom,
@@ -140,7 +140,7 @@ export function zoomBy(
  *
  * Added as it comes, not divided by the scale. The offset IS the shift on
  * screen, so what the pointer moved is what the picture moves - the picture
- * stays under the finger, which is the only behaviour a drag can have without
+ * stays under the finger, which is the only behavior a drag can have without
  * feeling broken. That it covers less of the picture when zoomed in follows by
  * itself, because there is more picture per pixel of frame.
  */
@@ -156,7 +156,7 @@ export function panBy(zoom: Zoom, dx: number, dy: number, cover: Cover = FILLS):
     );
 }
 
-/** A point in the frame, in fractions from its centre - the unit `zoomBy` aims at. */
+/** A point in the frame, in fractions from its center - the unit `zoomBy` aims at. */
 export interface FramePoint {
     readonly x: number;
     readonly y: number;
@@ -212,7 +212,7 @@ export function wheelFactor(event: {
 
 /**
  * The transform for a zoom in pixels of a frame that size, for an element
- * centred in it.
+ * centered in it.
  *
  * `translate3d` rather than `translate`: it is what keeps the element on its own
  * compositor layer in every engine, so moving it is a matter of the GPU placing

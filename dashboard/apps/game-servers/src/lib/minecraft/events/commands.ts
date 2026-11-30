@@ -115,7 +115,7 @@ const HOSTILE: readonly (readonly [string, number])[] = [
     ["warden", 50]
 ];
 
-/** Every way of getting about that is travelling rather than standing, in cm. */
+/** Every way of getting about that is traveling rather than standing, in cm. */
 const TRAVEL = [
     "walk_one_cm",
     "sprint_one_cm",
@@ -1724,7 +1724,7 @@ export function bossNameCommand(name: string, modernText: boolean): string {
     return `data merge entity @e[tag=${BOSS_TAG},limit=1] {CustomName:${customNameValue(name, modernText)}}`;
 }
 
-/** A name's colours: the boss's red and bold, a villager's gold. */
+/** A name's colors: the boss's red and bold, a villager's gold. */
 const NAME_STYLES = {
     boss: { code: "&c&l", color: "red", bold: true },
     villager: { code: "&6", color: "gold", bold: false }

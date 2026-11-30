@@ -3,9 +3,9 @@
 /**
  * Each Polaris app's own logo - the one place they are drawn.
  *
- * The launcher used to show the same purple tile with a grey line glyph for
+ * The launcher used to show the same purple tile with a gray line glyph for
  * every app, so a grid of sixteen read as sixteen copies of one thing. Each app
- * here has a glyph of its own in a colour of its own, drawn to one standard so
+ * here has a glyph of its own in a color of its own, drawn to one standard so
  * the set still looks like one family:
  *
  * - one 32-unit canvas with the glyph kept inside 4..28, so every logo has the
@@ -20,7 +20,7 @@
  *   dark one alike.
  *
  * Hues are spread so that apps next to each other in the default launcher
- * order never share a colour family. A logo is decorative - the app's name is
+ * order never share a color family. A logo is decorative - the app's name is
  * always written beside it - so it is hidden from assistive technology.
  */
 

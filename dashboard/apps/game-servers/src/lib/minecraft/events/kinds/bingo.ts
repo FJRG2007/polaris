@@ -370,7 +370,7 @@ type Part = Readonly<Record<string, unknown>>;
 const MARKED = "✔";
 const OPEN = "□";
 
-/** One cell: marked in green with a tick, or grey with an empty box. */
+/** One cell: marked in green with a tick, or gray with an empty box. */
 function cellParts(id: string, marked: boolean): Part[] {
     return marked
         ? [

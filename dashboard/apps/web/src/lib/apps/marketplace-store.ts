@@ -218,7 +218,7 @@ export function storeScope(app: AppManifest): StoreScope {
 /**
  * The store's own order: what most deployments install first, first. The
  * catalog's array order is where an app's manifest happens to live, not a
- * judgement of it. Anything not named here keeps the catalog's order after
+ * judgment of it. Anything not named here keeps the catalog's order after
  * these, and `SUNSET` goes last.
  */
 export const STORE_RANK: readonly string[] = [
@@ -311,7 +311,7 @@ export function builtInHref(id: string): string {
 
 /** A built-in screen that does a Deploy template's job, and what opens it. */
 export interface BuiltInAlternative {
-    /** The catalogue label, translated where it is drawn (`useNavLabel`). */
+    /** The catalog label, translated where it is drawn (`useNavLabel`). */
     label: string;
     href: string;
     /** What the reader needs to open it; none for a screen open to anyone. */

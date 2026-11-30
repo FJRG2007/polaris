@@ -1,7 +1,7 @@
 /**
  * The rules of the code boxes, apart from how they are drawn: what a keystroke,
  * a paste or a click does to the code and to the caret. Free of React so the
- * desktop app's plain pages draw the same boxes with the same behaviour
+ * desktop app's plain pages draw the same boxes with the same behavior
  * (`desktop/src/renderer/code-boxes.ts`).
  */
 

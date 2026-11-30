@@ -30,7 +30,7 @@ function templateStatements(name: string): PolicyStatement[] | null {
 /** The kinds of principal a policy can attach to. */
 export type PrincipalType = "user" | "group" | "role";
 
-/** A policy row summarised for admin listings. */
+/** A policy row summarized for admin listings. */
 export interface PolicySummary {
     id: string;
     name: string;

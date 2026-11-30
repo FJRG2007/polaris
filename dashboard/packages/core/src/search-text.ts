@@ -146,7 +146,7 @@ interface Normalized {
     readonly fields: readonly (readonly string[])[];
     /**
      * What a misspelt word is compared with: every word of the title, and every
-     * two neighbouring ones run together, so "useragent" still finds
+     * two neighboring ones run together, so "useragent" still finds
      * "user agent".
      */
     readonly titleWords: readonly string[];
@@ -265,7 +265,7 @@ export function allowedEdits(word: string): number {
 
 /**
  * How many mistakes turn `typed` into `word` - a letter added, dropped, changed,
- * or two neighbours swapped, each counting one - or `limit + 1` once it is
+ * or two neighbors swapped, each counting one - or `limit + 1` once it is
  * plainly more than `limit`.
  */
 export function editDistance(typed: string, word: string, limit: number): number {

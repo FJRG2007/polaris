@@ -16,7 +16,7 @@ export interface PluginShortcut {
     readonly places: readonly PluginPlace[];
 }
 
-/** One group or setting on a plugin's page, labelled in English like the rest of the app. */
+/** One group or setting on a plugin's page, labeled in English like the rest of the app. */
 export interface PluginPlace {
     readonly label: string;
     /** The page with the place's anchor, so the host scrolls to it. */

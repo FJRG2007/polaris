@@ -1,4 +1,4 @@
-# A NAS that changed address kept being dialled at the old one
+# A NAS that changed address kept being dialed at the old one
 
 **Found:** October 2026. **Fixed in:**
 `dashboard/apps/web/src/lib/storage-whereabouts/follow.ts`,
@@ -36,7 +36,7 @@ A storage connection on the local network is a fixed address in
 `StorageConnection.config` (`{"host": "10.0.1.30", ...}`), and nothing ever
 revisited it. The box itself had not gone anywhere: it was still on the shelf,
 still answering SMB, just on a different address its router had handed it.
-Polaris kept dialling the old one, which nothing answered, so every upload fell
+Polaris kept dialing the old one, which nothing answered, so every upload fell
 back to the disk the dashboard itself runs on. The operator has no terminal and
 no way to open `.env` or a config file, so there was no screen to go and type
 the new address into even if they had known it - and nothing told them the
@@ -51,7 +51,7 @@ nothing checked that it still belonged to the box the credentials were for.
 
 A storage connection now remembers **who** answered, not just where
 (`lib/storage-whereabouts/identity.ts`): the hardware address the host's own
-neighbour table saw it under, and what its SMB server volunteers about itself
+neighbor table saw it under, and what its SMB server volunteers about itself
 before anyone signs in - its server GUID and its NetBIOS/DNS names, read from
 an unauthenticated SMB2 NEGOTIATE and NTLM NEGOTIATE/CHALLENGE
 (`lib/storage-whereabouts/smb-probe.ts`). The exchange stops before the
@@ -70,7 +70,7 @@ Three points this is enforced:
   saved onto the connection, so a connection made before this existed starts
   being followed the first time it signs in successfully.
 - **When it stops answering or a stranger answers in its place**
-  (`searchFor`), Polaris reads the host's neighbour table for the device's
+  (`searchFor`), Polaris reads the host's neighbor table for the device's
   hardware address (`lib/storage-whereabouts/neighbours.ts`, exec'd inside the
   `mdns` container - the one part of Polaris already on the host's network,
   see that module's own header for why), then sweeps the /24 on port 445 if
@@ -79,7 +79,7 @@ Three points this is enforced:
   driver/mount state is dropped (`forgetConnectionState`), and the
   administrators are told with the device's hardware address to reserve in
   their router, so the lease does not move again. The sweep is bounded (a
-  one-minute deadline, cancelled early the moment a match is found) and shared
+  one-minute deadline, canceled early the moment a match is found) and shared
   across concurrent callers, so a NAS that is simply off does not cost a fresh
   60-second search for every upload that arrives while it is down.
 

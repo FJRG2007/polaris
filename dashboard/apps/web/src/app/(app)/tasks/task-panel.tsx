@@ -479,7 +479,7 @@ export function TaskPanel({
                                 {task.reference}
                             </span>
                             {/* The same copy control the rest of Polaris uses,
-                                acknowledgement included - a reference people
+                                acknowledgment included - a reference people
                                 quote in chat is a reference they copy. */}
                             <CopyButton value={task.reference} label={t("panel.referenceLabel")} />
                             {view?.parent && (

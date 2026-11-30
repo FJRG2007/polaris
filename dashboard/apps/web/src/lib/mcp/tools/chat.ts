@@ -2,7 +2,7 @@
  * Chat, as tools an agent can call.
  *
  * An assistant that can read what was said in a conversation and answer in it
- * is the difference between "summarise what I missed" working and not. Every
+ * is the difference between "summarize what I missed" working and not. Every
  * one of these goes through the chat's own layer - `lib/chat/chat-service` for
  * the list of conversations, `lib/chat/messages` for reading and sending - so
  * the account reaches exactly the conversations it is in, a block it set still
@@ -22,7 +22,7 @@ import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { defineMcpSearch, preferMatches } from "../search";
 
 /**
- * The chat services, loaded when a tool runs rather than when the catalogue
+ * The chat services, loaded when a tool runs rather than when the catalog
  * does: listing the tools should not start the messaging stack.
  */
 async function services() {

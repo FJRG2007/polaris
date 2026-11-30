@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { WordsProvider } from "../popup/words";
 import { ACCOUNT_LOCALE, currentLocale } from "@/lib/locale-store";
 
-// The same language and colours as the popup: the panel is the popup's frame
+// The same language and colors as the popup: the panel is the popup's frame
 // around Polaris's own Polar.
 const root = document.getElementById("root");
 if (root) {

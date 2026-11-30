@@ -181,7 +181,7 @@ const digitaloceanSchema = z.discriminatedUnion("method", [
     })
 ]);
 
-/** What somebody types into a cloud account's form, normalised and checked. */
+/** What somebody types into a cloud account's form, normalized and checked. */
 export const cloudCredentialSchema = z.union([
     bedrockSchema,
     azureSchema,

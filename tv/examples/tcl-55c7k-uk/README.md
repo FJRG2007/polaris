@@ -91,7 +91,7 @@ Notes from this unit:
 
 - **Network ADB without Wireless debugging**: with the TV on Ethernet, the Wireless debugging toggle flipped
   straight back off, and switching on USB debugging alone opened port 5555. `ro.adb.secure` is 1, so the
-  authorisation prompt still appears.
+  authorization prompt still appears.
 - **setupwraith owned no network** here (no Wi-Fi was ever saved), so `disable.sh` had nothing to skip. With
   launcherx off, Home resolved to setupwraith's `RecoveryActivity` until setupwraith went too.
 - **Remote buttons without the helper**: with launcherx off, Settings, Input, the GloboPlay button and the mic kept
@@ -340,7 +340,7 @@ Remote behavior on this unit:
   owner accepted that tradeoff to retain the remapped buttons. This agrees with the other AU02
   reports above; it is not a claim that volume repeat was fixed.
 
-YouTube for Android TV 5.30.340 later opened to a flat grey screen, including when launched directly.
+YouTube for Android TV 5.30.340 later opened to a flat gray screen, including when launched directly.
 Stopping and reopening only YouTube restored its existing profile chooser and signed-in home screen
 without clearing app data, changing packages or changing DNS. The owner subsequently confirmed normal
 operation. The cause was not established; this is not evidence of long-term YouTube stability.

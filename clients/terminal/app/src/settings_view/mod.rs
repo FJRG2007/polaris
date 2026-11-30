@@ -347,6 +347,10 @@ pub(crate) const SERVER_ONLY_SECTIONS: &[SettingsSection] = &[
     SettingsSection::Referrals,
     SettingsSection::CloudEnvironments,
     SettingsSection::PtermCloudAgentAPIKeys,
+    // Teams and Drive are the vendor's cloud: each asked for an account and a
+    // plan this build has no server for, even after a Polaris sign-in.
+    SettingsSection::Teams,
+    SettingsSection::PtermDrive,
 ];
 
 use crate::util::bindings::custom_tag_to_keystroke;
@@ -1449,13 +1453,11 @@ impl SettingsView {
                     SettingsSection::EditorAndCodeReview,
                 ],
             )),
-            SettingsNavItem::Page(SettingsSection::Teams),
             SettingsNavItem::Page(SettingsSection::Appearance),
             SettingsNavItem::Page(SettingsSection::Features),
             SettingsNavItem::Page(SettingsSection::Keybindings),
             SettingsNavItem::Page(SettingsSection::Ptermify),
             SettingsNavItem::Page(SettingsSection::SharedBlocks),
-            SettingsNavItem::Page(SettingsSection::PtermDrive),
             SettingsNavItem::Page(SettingsSection::Privacy),
             SettingsNavItem::Page(SettingsSection::About),
         ];

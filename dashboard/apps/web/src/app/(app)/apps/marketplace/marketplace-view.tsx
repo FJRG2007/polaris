@@ -931,7 +931,7 @@ export function InstallWizard({ app, onClose }: { app: AppManifest; onClose: () 
     const [pending, startTransition] = useTransition();
     const template = app.template;
     const volumes = template?.volumes ?? [];
-    // Only what an operator answers: the generated credentials and the licence the
+    // Only what an operator answers: the generated credentials and the license the
     // install itself accepts are not fields.
     const envFields = promptedEnvVars(app);
 

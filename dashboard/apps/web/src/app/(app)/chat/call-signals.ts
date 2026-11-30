@@ -91,7 +91,7 @@ export const callSignalSchema = z.discriminatedUnion("kind", [
      * the writing.
      *
      * Which makes who is asking the whole of the safety, and it is checked on
-     * arrival: honoured from the seat the meeting says is its host and dropped
+     * arrival: honored from the seat the meeting says is its host and dropped
      * from everybody else. Sharing a call with somebody is not permission to
      * reach into their controls, and without that check a call of twenty is
      * twenty people who can each silence a raised hand.
@@ -195,7 +195,7 @@ export interface HandInQueue {
     readonly name: string;
     /** Whether this is the reader's own hand, which is said as "yours" rather
      *  than by name - nobody reads their own name in a list of three and
-     *  recognises it faster than the word. */
+     *  recognizes it faster than the word. */
     readonly own: boolean;
 }
 

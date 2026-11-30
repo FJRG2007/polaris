@@ -1,7 +1,7 @@
 /**
  * Letting something drawn on the body scroll while a modal dialog is open.
  *
- * A modal dialog locks scrolling for everything outside itself by cancelling
+ * A modal dialog locks scrolling for everything outside itself by canceling
  * every wheel and touch move that reaches the document. A list or panel drawn on
  * the body - to escape the dialog's clipping - is outside it, so over a list
  * longer than its box the mouse wheel did nothing: the "/" menu in a task

@@ -8,7 +8,7 @@
  * description and a few words people actually type ("nas", "aws", "ssh"). The
  * marks are the vendors' own (Simple Icons, the vendor's brand kit, or the
  * Microsoft file on Wikimedia Commons for OneDrive), drawn on a white tile so a
- * dark navy or a pale grey mark reads in either theme. Protocols with no brand
+ * dark navy or a pale gray mark reads in either theme. Protocols with no brand
  * get a plain icon.
  */
 

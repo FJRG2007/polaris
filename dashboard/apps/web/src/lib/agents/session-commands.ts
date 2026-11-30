@@ -223,7 +223,7 @@ export const AGENT_HOME_ENV: readonly string[] = [
     "  export HOME NPM_CONFIG_PREFIX PATH",
     "fi",
     // Where the vendors' own install scripts put their binary (Cursor, Kiro,
-    // fx and most of the curl installers in the catalogue), so a tool installed
+    // fx and most of the curl installers in the catalog), so a tool installed
     // that way is found by the check that follows rather than reported missing.
     'PATH="$HOME/.local/bin:$PATH"',
     "export PATH"
@@ -613,7 +613,7 @@ export const AGENT_READY_FLAG = "$(printenv TMPDIR || echo /tmp)/polaris-agent-s
  * and the wrong one for an operator's own command, which may be a script that
  * reads a line at a time and is perfectly ready. So the flag being a minute old
  * is accepted as an answer too: a full-screen tool has taken the terminal long
- * before that, and anything that has not is something the test cannot recognise
+ * before that, and anything that has not is something the test cannot recognize
  * rather than something still starting.
  */
 const AGENT_SETTLED_MINUTES = 1;
@@ -1713,7 +1713,7 @@ const START_AGENT = [
     // left in the window after the agent exits is the one that runs it then.
     // A build that refuses the arguments loading the activity hook exits the
     // moment it is handed them (Prime Agent 0.10 and `--extension`), so where
-    // the catalogue names a flag to look for, its help is read first and a
+    // the catalog names a flag to look for, its help is read first and a
     // build that does not list it starts without them. Ported from
     // `acceptsExtension` in Agent Orchestrator's primeagent adapter: an
     // unreadable help keeps them. Bounded: ten seconds, 256 KiB.
@@ -1796,7 +1796,7 @@ export const SESSION_SETUP = [
  * end of file. A tool whose entire interface is a full-screen terminal cannot
  * come up like that: it drew nothing, no session-start ever reached Polaris, and
  * the first prompt was echoed onto the screen as plain text by a line discipline
- * with nobody behind it. That echoed prompt is the symptom to recognise - it
+ * with nobody behind it. That echoed prompt is the symptom to recognize - it
  * means the terminal reached a shell instead of an agent.
  *
  * The sign-in container never had this, and the difference is the whole
@@ -1961,9 +1961,9 @@ export const SESSION_BOOT_FOR_HOST = [
  * Enter key - the difference between sending a paragraph and sending its first
  * line three times.
  *
- * The prompt is sanitised before it gets here and quoted on the way out. Both are
+ * The prompt is sanitized before it gets here and quoted on the way out. Both are
  * needed and neither is enough alone: quoting stops the shell interpreting it,
- * and sanitising stops the TERMINAL interpreting it, which is the one that
+ * and sanitizing stops the TERMINAL interpreting it, which is the one that
  * matters when the text came from an issue somebody else wrote.
  */
 export function pastePromptCommand(text: string, session = TMUX_SESSION): string {

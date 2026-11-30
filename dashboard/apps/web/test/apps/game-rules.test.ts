@@ -80,7 +80,7 @@ describe("normalizeRuleValue", () => {
     });
 });
 
-describe("the rule catalogue", () => {
+describe("the rule catalog", () => {
     it("names every rule the way the command spells it, and only once", () => {
         // A name with anything else in it would reach a shell as part of the read
         // script, and a duplicate would draw two switches for one setting.

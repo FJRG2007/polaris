@@ -62,7 +62,7 @@ export async function gateSnippetRequest(token: string, action: string): Promise
         return { ok: false, status, reason };
     };
 
-    // A private snippet has no link to honour at all: whatever token was
+    // A private snippet has no link to honor at all: whatever token was
     // presented, it is not something to serve.
     if (snippet.visibility === "private") return deny(410, "revoked");
 

@@ -6,7 +6,7 @@
 
 import { PLAN_MIN, chairsOf, planScale, snap, type TableBox } from "./floor";
 
-/** How far a chair circle reaches past its centre (radius plus half its stroke). */
+/** How far a chair circle reaches past its center (radius plus half its stroke). */
 const CHAIR_REACH = 0.31;
 /** How far the selection ring reaches past the table edge. */
 const RING_REACH = 0.23;
@@ -86,7 +86,7 @@ export function spreadTables<T extends TableBox>(tables: readonly T[], aspect?: 
     if (tables.length < 2) return tables.slice();
     const boxes = tables.map(footprint);
     const centers = tables.map((t) => ({ x: t.x + t.width / 2, y: t.y + t.height / 2 }));
-    // How far each footprint reaches from its table's centre, per side.
+    // How far each footprint reaches from its table's center, per side.
     const reach = boxes.map((b, i) => ({ l: centers[i]!.x - b.x, r: b.x + b.width - centers[i]!.x, t: centers[i]!.y - b.y, b: b.y + b.height - centers[i]!.y }));
     let spread = 1;
     for (let i = 0; i < tables.length && spread <= MAX_SPREAD; i++) {
@@ -105,7 +105,7 @@ export function spreadTables<T extends TableBox>(tables: readonly T[], aspect?: 
     return aspect && aspect > 0 ? stretch(placed, aspect) : placed;
 }
 
-/** Tables in reading order (top to bottom, left to right), each centred in a cell the largest footprint fits. */
+/** Tables in reading order (top to bottom, left to right), each centered in a cell the largest footprint fits. */
 function onGrid<T extends TableBox>(tables: readonly T[], boxes: readonly Rect[], aspect = 1.5): T[] {
     const order = tables.map((_, i) => i).sort((a, b) => tables[a]!.y - tables[b]!.y || tables[a]!.x - tables[b]!.x || a - b);
     const cellW = Math.max(...boxes.map((b) => b.width)) + FOOTPRINT_GAP;
@@ -122,7 +122,7 @@ function onGrid<T extends TableBox>(tables: readonly T[], boxes: readonly Rect[]
     return out;
 }
 
-/** Centres spread further along one axis so the plan's shape nears the screen's. Only ever moves tables apart. */
+/** Centers spread further along one axis so the plan's shape nears the screen's. Only ever moves tables apart. */
 function stretch<T extends TableBox>(tables: readonly T[], aspect: number): T[] {
     const box = unionOf(tables.map(footprint));
     const ratio = box.width / box.height;
@@ -190,7 +190,7 @@ export interface FittedRow {
     readonly bold: boolean;
     /** The baseline. */
     readonly y: number;
-    /** Left edge of the icon + text run, which is centred on the table. */
+    /** Left edge of the icon + text run, which is centered on the table. */
     readonly left: number;
     readonly width: number;
     readonly iconSize: number;
@@ -268,7 +268,7 @@ export function fitLabel(table: TableBox, rows: readonly LabelRow[]): FittedRow[
                   ? row.short
                   : clip(row.text, Math.max(1, Math.floor(room / perChar)));
             const width = iconRun + textWidth(text, row.size, bold);
-            // Centred in the band the row was given at its asked size.
+            // Centered in the band the row was given at its asked size.
             const baseline = top + (asked.size * LINE_EM - size * LINE_EM) / 2 + size * BASELINE_EM;
             out.push({ key: row.key, text, size, bold, y: baseline, left: table.x + table.width / 2 - width / 2, width, iconSize });
             top = bottom;

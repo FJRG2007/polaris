@@ -29,7 +29,7 @@ function wheelOver(target: HTMLElement): WheelEvent {
 }
 
 describe("suggestion popup over a dialog", () => {
-    it("is not cancelled by the dialog's scroll lock", () => {
+    it("is not canceled by the dialog's scroll lock", () => {
         render(
             <RemoveScroll>
                 <div>dialog</div>

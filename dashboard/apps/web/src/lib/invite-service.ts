@@ -136,7 +136,7 @@ export interface InviteOrg {
     readonly name: string;
     /** The role they join at, re-checked when they accept. */
     readonly role: string;
-    /** Who sent it, as the recipient will recognise them. */
+    /** Who sent it, as the recipient will recognize them. */
     readonly inviter: string;
 }
 

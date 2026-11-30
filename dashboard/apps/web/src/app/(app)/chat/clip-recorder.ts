@@ -450,7 +450,7 @@ function compose(
     const face = videoOf(camera);
 
     /** How big the face is, as a share of the picture's width. A fifth is what
-     *  every client that does this settled on: recognisable, and not in the way
+     *  every client that does this settled on: recognizable, and not in the way
      *  of what is being shown. */
     const faceSize = Math.round(width * 0.2);
     const margin = Math.round(width * 0.02);

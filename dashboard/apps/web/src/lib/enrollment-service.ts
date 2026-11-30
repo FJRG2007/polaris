@@ -169,7 +169,7 @@ export interface OpenedEnrollment {
 /**
  * Open an enrollment and build the command for it. The base URL comes from
  * `appBaseUrl()`, so the command names the address Polaris is actually reachable
- * at - a command built on the LAN-only name is useless on a box in a data centre.
+ * at - a command built on the LAN-only name is useless on a box in a data center.
  */
 export async function openEnrollment(
     userId: string,

@@ -1,5 +1,5 @@
 /**
- * Talking to Polaris: connecting a deck, the catalogue, runs and the state
+ * Talking to Polaris: connecting a deck, the catalog, runs and the state
  * stream.
  *
  * Every request carries the deck's key and a user-agent Polaris reads the
@@ -23,7 +23,7 @@ import { SseReader } from "./sse";
 import { pinnedFetch } from "../../../packages/core/src/pinned-fetch";
 import { deviceIdentity } from "../../../packages/core/src/device-identity-node";
 
-/** One entry of the catalogue, as `GET /api/deck/actions` hands it out. */
+/** One entry of the catalog, as `GET /api/deck/actions` hands it out. */
 export interface DeckAction {
     readonly id: string;
     readonly kind: "run" | "toggle" | "state" | "dial" | "open";
@@ -358,7 +358,7 @@ export class PolarisClient {
         return (await this.listing(credentials)).actions;
     }
 
-    /** The catalogue, and the newest releases Polaris knows of. */
+    /** The catalog, and the newest releases Polaris knows of. */
     async listing(credentials: Credentials): Promise<DeckListing> {
         const response = await this.#send(credentials, `/api/deck/actions`, {
             headers: this.#headers(credentials.token)

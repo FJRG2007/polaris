@@ -134,7 +134,7 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      *
      * Read once, on the way in, and removed as it is read. Written by the update
      * banner, and by the page itself as it is left mid-call - which `call-resume`
-     * only honours when the page was reloaded, so walking away and back is still
+     * only honors when the page was reloaded, so walking away and back is still
      * leaving.
      *
      * Whether the room is still there is not asked: entering it answers that,

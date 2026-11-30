@@ -2,7 +2,7 @@
 
 /**
  * Where a context menu opens. Beside the pointer by default, which is what a
- * mouse wants; under the finger and centred on it when asked, which is how a
+ * mouse wants; under the finger and centered on it when asked, which is how a
  * held row's peek on a phone gets the screen's width instead of only the room
  * to one side of the finger.
  */
@@ -40,7 +40,7 @@ describe("a context menu's placement", () => {
         expect(menu.getAttribute("data-align")).toBe("start");
     });
 
-    it("opens under the finger and centred on it, at the width asked for, when told to", () => {
+    it("opens under the finger and centered on it, at the width asked for, when told to", () => {
         const menu = open({ side: "bottom", align: "center" });
         expect(menu.getAttribute("data-side")).toBe("bottom");
         expect(menu.getAttribute("data-align")).toBe("center");

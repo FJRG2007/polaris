@@ -1,6 +1,6 @@
 # Hisense 85E7Q: ADB, and the Home handover on an MT9655 set
 
-The [debloat.txt](debloat.txt) beside this file is the tested list; the firmware behaviour behind it
+The [debloat.txt](debloat.txt) beside this file is the tested list; the firmware behavior behind it
 is in [`docs/devices/hisense-85e7q.md`](../../docs/devices/hisense-85e7q.md). What is here is only
 what you have to do before and after applying it.
 

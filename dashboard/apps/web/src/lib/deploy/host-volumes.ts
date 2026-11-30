@@ -25,7 +25,7 @@
  *     month.
  *   - A volume younger than a day is never offered, because a deploy in progress
  *     has volumes nothing has attached yet.
- *   - What is left is shown with its size, its age and whatever it was labelled
+ *   - What is left is shown with its size, its age and whatever it was labeled
  *     with, and goes one at a time, from a button, into the audit trail.
  *
  * Server-only.
@@ -237,7 +237,7 @@ function containerName(entry: DockerContainer): string {
  * tell "this machine holds no volumes" from "this machine would not say".
  *
  * Sizes come from `/system/df`, which is the only call that measures them;
- * `/volumes` is what knows when each one was created and what it was labelled
+ * `/volumes` is what knows when each one was created and what it was labeled
  * with. A volume missing from either is still listed, with what is known.
  */
 export async function hostVolumes(

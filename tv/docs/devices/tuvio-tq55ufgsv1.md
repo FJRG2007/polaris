@@ -70,7 +70,7 @@ search.
 - There is no Play Store and no Play Services on this set, so in-app purchases and leaderboards do not work in
   games, while the games themselves start.
 - `screencap` prints a short `Init wrapper...` line before the PNG; cut everything before the `\x89PNG` signature, or
-  the file is not recognised.
+  the file is not recognized.
 - The IR remote works with the stock Home; none of the key helpers was enabled.
 
 ## Not established

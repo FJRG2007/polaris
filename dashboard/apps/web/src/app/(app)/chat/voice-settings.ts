@@ -161,7 +161,7 @@ export function voiceSettings(): VoiceSettings {
             ),
             advancedActivity: held.advancedActivity === true,
             // The two that default to on are read as "not false", so a record
-            // written before either existed keeps the behaviour it had.
+            // written before either existed keeps the behavior it had.
             autoGainControl: held.autoGainControl !== false,
             bypassProcessing: held.bypassProcessing === true,
             noAudioWarning: held.noAudioWarning !== false,

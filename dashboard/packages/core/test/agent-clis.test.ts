@@ -1,7 +1,7 @@
 /**
- * The catalogue of command-line agents, and finding them on a machine.
+ * The catalog of command-line agents, and finding them on a machine.
  *
- * The catalogue itself is data, so what is tested is the shape of it: every entry
+ * The catalog itself is data, so what is tested is the shape of it: every entry
  * has to be probeable, or it becomes an entry that reads as "not installed" on a
  * machine that has the tool. The detection is tested against a probe that fails
  * the way a real one does - a machine that cannot answer about one tool must
@@ -20,7 +20,7 @@ import {
     type AgentCliPresence
 } from "../src/agent-clis.js";
 
-describe("the catalogue", () => {
+describe("the catalog", () => {
     it("gives every entry something to probe for", () => {
         for (const cli of AGENT_CLIS) {
             expect(cli.binaries.length, cli.id).toBeGreaterThan(0);
@@ -105,7 +105,7 @@ describe("parseAgentCliVersion", () => {
     });
 });
 
-describe("every catalogue entry", () => {
+describe("every catalog entry", () => {
     /** Characters a session would carry into a command line or an environment
      *  value; the host daemon refuses a control character outright. */
     const CONTROL = /[\u0000-\u001f\u007f]/;

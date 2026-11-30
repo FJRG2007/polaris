@@ -162,7 +162,7 @@ function origin(event: Event): EventTarget | null {
 /** The mark's size, and the room it needs at the right edge of a field. */
 const MARK = 18;
 
-/** Polaris's own violet, which is what makes the mark recognisable as ours on a
+/** Polaris's own violet, which is what makes the mark recognizable as ours on a
  *  page that knows nothing about it. */
 const BRAND = "hsl(258 82% 62%)";
 
@@ -1265,7 +1265,7 @@ const PERSON_BOX_TYPES = new Set(["text", "date", "tel", "number", "search", "em
 
 /**
  * The words of the group a box or dropdown sits in: its fieldset's legend, a
- * labelled group around it, and the text of the nearest container that is
+ * labeled group around it, and the text of the nearest container that is
  * still small enough to be about it. "Día" says nothing on its own; the group
  * around it says "Fecha de nacimiento".
  */
@@ -1535,7 +1535,7 @@ function list(field: HTMLInputElement, items: readonly Choice[], empty: string):
 
 /**
  * What the popup's generator was last told to make, so a password made on the
- * page honours the same choices - a site that refuses symbols is told once.
+ * page honors the same choices - a site that refuses symbols is told once.
  *
  * Read straight from extension storage, which a script inside a page can do
  * without asking the worker for anything: these are choices, not a secret, and a

@@ -56,7 +56,7 @@ beforeEach(() => {
     forgetModrinthAnswers();
     // Each scenario below uses a blueprint of its own, because what a project
     // supports is looked up once and remembered for the rest of the day - which is
-    // the behaviour in production and would otherwise make these order-dependent.
+    // the behavior in production and would otherwise make these order-dependent.
     supported = new Map([
         ["bedwars1058", ["1.21.4", "1.21.3"]],
         ["dynamicworldborder", ["1.21.6", "1.21.5"]],
@@ -265,7 +265,7 @@ describe("the release a blueprint is built on", () => {
         expect(entryReleaseType("bedwars1058:beta")).toBe("beta");
         expect(entryReleaseType("grimac?:alpha")).toBe("alpha");
         // A colon can introduce a version rather than a type, and a version is not
-        // a licence to install an unfinished build.
+        // a license to install an unfinished build.
         expect(entryReleaseType("bedwars1058:25.3-SNAPSHOT")).toBe("release");
     });
 

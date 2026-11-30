@@ -1,11 +1,11 @@
 /**
  * What one person calls another.
  *
- * Theirs alone. Somebody whose display name is a handle nobody recognises is
+ * Theirs alone. Somebody whose display name is a handle nobody recognizes is
  * "Dad" in one reader's Polaris and unchanged in everybody else's - which is the
  * whole point, and the reason this is a table rather than a field on the account.
  *
- * Where it applies is a judgement rather than a sweep: it replaces the name
+ * Where it applies is a judgment rather than a sweep: it replaces the name
  * where Polaris is showing a reader their own list of people - a conversation,
  * the message somebody wrote in it, a roster they are looking at. It must not
  * replace it where the name is a claim about who somebody is: an audit entry, a

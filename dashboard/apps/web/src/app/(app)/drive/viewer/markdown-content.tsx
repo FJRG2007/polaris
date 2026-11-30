@@ -20,7 +20,7 @@ import { createPortal } from "react-dom";
 import { CopyButton } from "@/components/copy-button";
 import { trustedHtml } from "@/lib/integrity/trusted-html";
 
-/** Where a "Copied" acknowledgement is showing, in container coordinates. */
+/** Where a "Copied" acknowledgment is showing, in container coordinates. */
 interface Acknowledgement {
     top: number;
     left: number;
@@ -58,7 +58,7 @@ export function MarkdownContent({ html, className }: { html: string; className?:
     }, [html]);
 
     /**
-     * Inline code copies on click. The acknowledgement waits for the write, for
+     * Inline code copies on click. The acknowledgment waits for the write, for
      * the same reason the button's check mark does: a "Copied" over a copy that
      * never happened sends someone off to paste the wrong thing.
      */

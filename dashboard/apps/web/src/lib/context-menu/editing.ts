@@ -124,8 +124,8 @@ function pasteEvent(transfer: DataTransfer): ClipboardEvent | null {
  * attachment, a terminal) does exactly what it does for Ctrl+V. When nothing
  * took it, the text is typed in, as the browser would.
  *
- * "Took it" is a handler cancelling the event, or stopping it on its way up: a
- * terminal sends the text on and stops the event without cancelling it, and
+ * "Took it" is a handler canceling the event, or stopping it on its way up: a
+ * terminal sends the text on and stops the event without canceling it, and
  * typing the text in as well would send it twice. `html` only travels inside
  * the event, for an editor that parses it through its own rules. `typeText`
  * replaces the typing for an editor that reads typed-in text its own way.

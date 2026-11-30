@@ -11,7 +11,7 @@
  * its place the moment there is more to scroll than to see.
  *
  * Each game is shown by its own logo. A name in a list is read; a logo is
- * recognised, and the person creating a Minecraft server knows exactly what the
+ * recognized, and the person creating a Minecraft server knows exactly what the
  * grass block means before they have read anything.
  *
  * Deliberately not a native select or a Radix menu: both have their own

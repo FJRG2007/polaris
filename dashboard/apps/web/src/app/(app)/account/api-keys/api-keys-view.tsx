@@ -20,7 +20,7 @@
  * - **Environment** is a label its owner sorts by, and says so plainly rather
  *   than implying a separate Polaris behind it.
  * - **App** is where a key came from - a token minted in an app's settings is
- *   listed and revoked there, and this is so it can be recognised here.
+ *   listed and revoked there, and this is so it can be recognized here.
  * - **Calls today** is the difference between a key that answered one request in
  *   April and one answering a thousand an hour. Both used to read "last used".
  * - **Compromised** is not implemented, and says so, because a column that
@@ -532,7 +532,7 @@ function KeyRow({
             </td>
             {/* The same tone as the two date columns beside it. A date that is
                 merely a date has nothing to say, and reading brighter than
-                "Created" made it look like it did; the colour is kept for the
+                "Created" made it look like it did; the color is kept for the
                 two cases that do - it has run out, or it is about to. */}
             <td
                 className={cn(

@@ -23,7 +23,7 @@
  * A Yjs update is also safe to lose and safe to repeat: it is a set of changes
  * rather than a version, so a frame that never arrives is repaired by the next
  * one, and one that arrives twice does nothing the second time. That is why this
- * needs no acknowledgement, no ordering and no replay.
+ * needs no acknowledgment, no ordering and no replay.
  */
 
 /** One document moved. */

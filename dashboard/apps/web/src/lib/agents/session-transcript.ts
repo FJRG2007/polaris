@@ -10,7 +10,7 @@
  * split across two chunks still decodes. The offset only ever moves past a
  * complete line - a line the agent is still writing is read again next time.
  *
- * Modelled on Orca's incremental transcript reader (MIT,
+ * Modeled on Orca's incremental transcript reader (MIT,
  * github.com/stablyai/orca, src/main/native-chat/transcript-incremental-reader.ts).
  */
 

@@ -2,8 +2,8 @@
  * Connected accounts lists the accounts most people link first, and the ones for
  * building and shipping under a "Developers" heading below them.
  *
- * Which section a service belongs to is data on the provider catalogue rather
- * than a list in the screen, so these check the catalogue says it, that the split
+ * Which section a service belongs to is data on the provider catalog rather
+ * than a list in the screen, so these check the catalog says it, that the split
  * keeps both the section order and each provider's place, and that the screen
  * draws what the split returns.
  */
@@ -29,7 +29,7 @@ const { ConnectionsView } = await import(
 
 type Card = Parameters<typeof ConnectionsView>[0]["providers"][number];
 
-/** The screen's card for every provider in the catalogue, nothing linked. */
+/** The screen's card for every provider in the catalog, nothing linked. */
 function cards(): Card[] {
     return CONNECTION_PROVIDERS.map((provider) => ({
         slug: provider.slug,

@@ -1,6 +1,6 @@
 /**
  * The context window each model has, in the provider's own words, for the
- * providers whose API says so. Anything else falls back to the catalogue's
+ * providers whose API says so. Anything else falls back to the catalog's
  * figure (models.dev `limit.context`), and a model neither knows gets no bar.
  *
  * - Anthropic: GET https://api.anthropic.com/v1/models lists every model with

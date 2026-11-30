@@ -4,7 +4,7 @@
  * The full Markdown editor, over a file in Drive.
  *
  * The editor itself is GenOffice's (`@polaris/genoffice-markdown`, Apache-2.0,
- * github.com/genspark-ai/genoffice) - slash commands, tables, maths, a table of
+ * github.com/genspark-ai/genoffice) - slash commands, tables, math, a table of
  * contents, the things a plain textarea does not have. It was written for
  * Electron and reads and writes through `window.markdownApi`, an object a
  * preload script injects; this is that object, implemented for a browser and

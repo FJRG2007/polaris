@@ -188,7 +188,7 @@ describe("the machine", () => {
         expect(output.reply).not.toHaveBeenCalled();
     });
 
-    it("never replies when cancelled, armed or not", () => {
+    it("never replies when canceled, armed or not", () => {
         const { swipe, output, draws } = machine();
         swipe.start(at(20, 100));
         swipe.move(at(60, 100), true);

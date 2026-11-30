@@ -3459,6 +3459,45 @@
             "eval": "Code built from text",
             "lastSeen": "Last seen",
             "more": "and {count} more"
+        },
+        "breach": {
+            "title": "Respond to a breach",
+            "intro": "If this server, its database or a backup may be in someone else's hands, cut off what they could use and tell everyone.",
+            "open": "Respond to a breach",
+            "dialogIntro": "Choose what to do. Everything runs at once and is recorded in the audit log.",
+            "options": {
+                "sessions": {
+                    "label": "Sign everyone out",
+                    "hint": "Every browser session and extension connection ends, except your own session. App sign-ins and API keys keep working; the database holds only their hashes."
+                },
+                "trusted": {
+                    "label": "Forget every remembered browser",
+                    "hint": "The next sign-in on any account asks for its second step again."
+                },
+                "notify": {
+                    "label": "Tell every account",
+                    "hint": "Each account gets a security notice in Polaris asking them to review their sign-ins and change their password."
+                }
+            },
+            "messageLabel": "Your message to everyone",
+            "messagePlaceholder": "Optional. Say what happened and what people should do. Leave it empty to send the standard notice.",
+            "messageCount": "{count} of {limit} characters",
+            "limit": "This does not change the server's own sign-in secret or master key, and messages already copied cannot be taken back. See the incident response plan for the rest.",
+            "pickOne": "Choose at least one step",
+            "confirm": "Run now",
+            "running": "Running",
+            "cancel": "Cancel",
+            "failed": "It could not be completed. Nothing was undone; run it again to finish the rest.",
+            "doneTitle": "Done",
+            "doneIntro": "Here is what was done.",
+            "result": {
+                "sessions": "{count, plural, =0 {No other sessions to end} one {1 session ended} other {# sessions ended}}",
+                "connections": "{count, plural, =0 {No extension connections to end} one {1 extension connection ended} other {# extension connections ended}}",
+                "trusted": "{count, plural, =0 {No remembered browsers to forget} one {1 remembered browser forgotten} other {# remembered browsers forgotten}}",
+                "notified": "{count, plural, =0 {Nobody was notified} one {1 account notified} other {# accounts notified}}"
+            },
+            "next": "Next, review the audit log for what happened before this, and rotate any webhook, deploy hook or connection secret the server held.",
+            "close": "Close"
         }
     },
     "uploads": {

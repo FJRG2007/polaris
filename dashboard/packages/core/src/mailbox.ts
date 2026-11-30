@@ -375,7 +375,7 @@ function readsAsText(value: string): boolean {
  *
  * `width=50cm` is a sentence, not an escape, and decoding it would put a `P` in
  * somebody's mail. So this asks for proof, and the proof is any of three things:
- * a soft line break, which is only ever an encoding artefact; an escape standing
+ * a soft line break, which is only ever an encoding artifact; an escape standing
  * for a byte no keyboard types; or simply more than one escape, because prose
  * with two `=` followed by hex digits in it is vanishingly rare and mail encoded
  * this way is full of them.
@@ -390,7 +390,7 @@ function undoQuotedPrintable(text: string): string {
     const soft = /=\r?\n/.test(text);
     const telling = escapes.some((escape) => {
         // `=3D` is the escape for an equals sign, and it is the one that can
-        // only ever be an artefact: were it literal text, the `=` in front of it
+        // only ever be an artifact: were it literal text, the `=` in front of it
         // would itself have been encoded. One of them is proof on its own.
         if (escape.toUpperCase() === "=3D") return true;
         const byte = Number.parseInt(escape.slice(1), 16);
@@ -617,7 +617,7 @@ export function replyRecipients(
     const answered = ownMessage ? envelope.to.filter(notMe) : primary.filter(notMe);
     if (!all) return { to: dedupeAddresses(answered), cc: [] };
     // Somebody on a list who asked for answers to go to the list alone, not to
-    // them as well, said so in Mail-Followup-To - Mutt and Thunderbird honour
+    // them as well, said so in Mail-Followup-To - Mutt and Thunderbird honor
     // it on a reply to all, and the whole of it replaces To and Cc.
     const followup = (envelope.followupTo ?? []).filter(notMe);
     if (followup.length > 0) return { to: dedupeAddresses(followup), cc: [] };
@@ -659,7 +659,7 @@ export function dedupeAddresses(entries: readonly MailAddress[]): readonly MailA
  * What a folder is for, as the screens name it.
  *
  * IMAP servers announce most of these themselves through SPECIAL-USE, and the
- * ones that do not are recognised by name below. It matters because every action
+ * ones that do not are recognized by name below. It matters because every action
  * in the app is expressed against a role rather than a path: archiving is "put
  * it in whatever this server calls Archive", and a mailbox whose Sent folder is
  * called `Gesendete Objekte` has to work the same as one whose is not.
@@ -680,7 +680,7 @@ export type MailFolderRole =
  * Not every role: an inbox is not a choice anybody makes, and an all-mail view
  * is the server's own idea rather than a folder somebody files into. These four
  * are the ones an action needs and a mailbox can plausibly have under a name
- * nobody recognised.
+ * nobody recognized.
  */
 export const MAIL_FOLDER_ROLES = [
     "trash",
@@ -717,7 +717,7 @@ const ROLE_BY_FLAG: Readonly<Record<string, MailFolderRole>> = {
  *
  * Longer than it looks like it needs to be, and every entry earns its place: a
  * server that flags nothing and answers in its own language is the ordinary case
- * outside English, and the cost of not recognising one is severe. Archiving would
+ * outside English, and the cost of not recognizing one is severe. Archiving would
  * find no Archive folder, and a client that then CREATES one has written a folder
  * into somebody else's mailbox that they will see in every other client they own.
  * Polaris does not do that any more - it asks - but the ask is a worse experience
@@ -1320,7 +1320,7 @@ export function mailSubjectShape(subject: string): string {
         .toLowerCase()
         .replace(/\s+/g, " ")
         .trim();
-    // Neighbouring placeholders are one variable part however it was spelled,
+    // Neighboring placeholders are one variable part however it was spelled,
     // and a placeholder sits tight inside the brackets it replaced the inside of.
     const shape = masked
         .replace(/\*(?:\s*\*)+/g, "*")
@@ -1675,7 +1675,7 @@ export interface RemoteResource {
 
 export interface TrackerFinding {
     readonly url: string;
-    /** The company, where the host says which. Empty when it is unrecognised
+    /** The company, where the host says which. Empty when it is unrecognized
      *  and was judged by its size instead. */
     readonly vendor: string;
     readonly host: string;

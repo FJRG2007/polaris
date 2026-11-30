@@ -2200,7 +2200,7 @@ export async function mergePullRequest(
 // something it depends on.
 
 /** The states GitHub accepts for a deployment. `error` is the one a cancel lands
- *  on: there is no cancelled state, and leaving it in progress is worse. */
+ *  on: there is no canceled state, and leaving it in progress is worse. */
 export type DeploymentState =
     "queued" | "in_progress" | "success" | "failure" | "error" | "inactive";
 

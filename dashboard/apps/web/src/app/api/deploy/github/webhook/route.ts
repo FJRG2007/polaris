@@ -212,7 +212,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     // Everything an agent can be started by, plus the workflow_run that closes a
-    // run out when its job was cancelled or killed and reported nothing itself.
+    // run out when its job was canceled or killed and reported nothing itself.
     if (event && AGENT_EVENTS.has(event)) {
         let payload: unknown;
         try {

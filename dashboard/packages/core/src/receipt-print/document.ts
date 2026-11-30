@@ -19,7 +19,7 @@ const style = {
     invert: z.boolean().optional(),
     /** "wide" and "large" halve the columns a line has. */
     size: z.enum(["normal", "tall", "wide", "large"]).optional(),
-    /** Second ribbon colour on a two-colour impact printer (TM-U220): usually red. */
+    /** Second ribbon color on a two-colour impact printer (TM-U220): usually red. */
     red: z.boolean().optional()
 };
 

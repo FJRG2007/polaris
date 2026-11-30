@@ -123,7 +123,7 @@ export interface PublicProfile {
      * store above it to ask, and a signed-out reader is exactly who a public
      * profile is for.
      *
-     * Not a privacy decision: it is five choices out of a catalogue Polaris
+     * Not a privacy decision: it is five choices out of a catalog Polaris
      * shipped, and a decoration nobody can see is a setting with no effect.
      */
     readonly style: core.ProfileStyle;

@@ -1,10 +1,10 @@
 /**
- * The tool catalogue, checked the way a client would read it.
+ * The tool catalog, checked the way a client would read it.
  *
  * A tool whose schema cannot be produced is a tool a model sees with no arguments
  * and calls wrongly forever, and nothing at runtime would say so - the converter
  * throws inside a `tools/list` that a client then reports as a transport error.
- * So the whole catalogue is converted here, where it fails in front of whoever
+ * So the whole catalog is converted here, where it fails in front of whoever
  * added the tool.
  */
 
@@ -20,7 +20,7 @@ vi.mock("@/lib/deploy/api/surface", () => ({}));
 const { MCP_TOOLS } = await import("@/lib/mcp/tools");
 const { describeTool } = await import("@/lib/mcp/protocol");
 
-describe("the catalogue", () => {
+describe("the catalog", () => {
     it("describes every tool without the converter refusing one", () => {
         for (const tool of MCP_TOOLS) {
             const described = describeTool(tool) as { inputSchema: { type: string } };

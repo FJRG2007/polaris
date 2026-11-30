@@ -109,7 +109,7 @@ export interface ConnectionIdentity {
  * shown a consent screen asking for another. Providers that grant scopes
  * cumulatively end up holding all of them without any authorization being
  * repeated; the ones that do not are re-authorized per reason, which is the
- * honest behaviour either way.
+ * honest behavior either way.
  */
 export type ConnectionFlow = "link" | "signin" | "storage" | "mail" | "calendar" | "office";
 

@@ -233,7 +233,7 @@ function PageCard({ preview }: { preview: NonNullable<ChatMessageView["preview"]
         return playable && (!playable.needsParent || secure) ? playable : null;
     }, [address, secure]);
 
-    // The edge takes the site's own colour when it has published a usable one,
+    // The edge takes the site's own color when it has published a usable one,
     // so a video reads as YouTube at a glance. Everything else keeps Polaris'
     // accent.
     const accent = usableAccent(preview.accent);

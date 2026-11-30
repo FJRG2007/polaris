@@ -110,7 +110,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/translate/[[...path]]", kind: null },
     { route: "/wall/[id]", kind: "wall panel", id: "id" },
     { route: "/watch/[kind]/[id]", kind: "watched resource", id: "id" },
-    // An app the published catalogue delivered: its screens are its own, named by the app.
+    // An app the published catalog delivered: its screens are its own, named by the app.
     { route: "/x/[appId]/[[...path]]", kind: null }
 ];
 

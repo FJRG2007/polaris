@@ -5,7 +5,7 @@
  *
  * The notices of a call are one line now, and the one about the microphone can
  * be behind a count. So the microphone button carries it as well: a dot in the
- * notice's colour, and its words in the button's description and title, where a
+ * notice's color, and its words in the button's description and title, where a
  * screen reader and a pointer find them.
  */
 
@@ -106,7 +106,7 @@ function room() {
     );
 }
 
-/** The microphone button, found by the name it has while the microphone is on (the test reads the catalogue keys). */
+/** The microphone button, found by the name it has while the microphone is on (the test reads the catalog keys). */
 const micButton = () => screen.getByRole("button", { name: /callRoom\.mute$/ });
 
 describe("the microphone badge", () => {
@@ -117,7 +117,7 @@ describe("the microphone badge", () => {
         expect(button.parentElement?.querySelector(".bg-danger, .bg-warning")).toBeNull();
     });
 
-    it("marks an error in the danger colour and says it", () => {
+    it("marks an error in the danger color and says it", () => {
         notices.mic = { short: "Your mic is not being sent", severity: "error" };
         room();
         const button = micButton();
@@ -127,7 +127,7 @@ describe("the microphone badge", () => {
         expect(button.parentElement?.querySelector(".bg-danger")).not.toBeNull();
     });
 
-    it("marks a warning in the warning colour", () => {
+    it("marks a warning in the warning color", () => {
         notices.mic = { short: "Your mic hears nothing", severity: "warning" };
         room();
         const dot = micButton().parentElement?.querySelector(".bg-warning");

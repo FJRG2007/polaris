@@ -20,7 +20,7 @@
  *   held where it was through every pause.
  * - **The estimate is slow, the gain follows it.** What is chased is the level of
  *   the voice over the last second or two, never one syllable - a gain that
- *   chases syllables is the pumping everybody recognises as a bad call.
+ *   chases syllables is the pumping everybody recognizes as a bad call.
  * - **Bounded both ways.** Never below the fixed makeup it replaced (making
  *   somebody quieter is the volume setting's job, not this one's) and never more
  *   than `MAX_GAIN_DB` above what the model left, because past that a voice is
@@ -56,7 +56,7 @@ export const START_GAIN_DB = 4;
  * takes them), a voice going in at -14 to -18 dBFS active level went out 4 dB
  * below what it had before, and one at -22 dBFS 2 dB below - which is what the
  * rest of a call heard as everybody being quieter. Held at the old makeup, the
- * leveller can only add to what a voice used to get.
+ * leveler can only add to what a voice used to get.
  */
 export const MIN_GAIN_DB = START_GAIN_DB;
 export const MAX_GAIN_DB = 15;

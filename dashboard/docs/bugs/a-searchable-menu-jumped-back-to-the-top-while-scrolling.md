@@ -13,7 +13,7 @@ list long enough to scroll.
 
 ## What it actually was
 
-Two pieces of correct behaviour met each other:
+Two pieces of correct behavior met each other:
 
 - The menu library focuses the menu surface whenever the pointer leaves an
   option. When the wheel scrolls the list, the options slide out from under a

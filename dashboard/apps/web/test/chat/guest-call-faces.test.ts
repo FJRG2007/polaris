@@ -4,7 +4,7 @@
  * The avatar route is signed in only, for good reasons: an open one confirms
  * which accounts exist and hands over a photo to whoever asks. A guest on a call
  * link has no session at all, so every face in the room came back 401 and drew
- * initials - one call, photographs for the people with accounts and grey circles
+ * initials - one call, photographs for the people with accounts and gray circles
  * for the person who followed the link, which is the opposite of "a guest is in
  * the same room, not a lesser copy of it".
  *

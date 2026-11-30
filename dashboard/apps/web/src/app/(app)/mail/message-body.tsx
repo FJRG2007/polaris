@@ -58,7 +58,7 @@ export function MessageBody({
     /** The words a search found in this message, folded, to mark in it. */
     highlight?: readonly string[];
     /** Whether this mailbox draws pictures at all. They are served through
-     *  Polaris either way, so this is a preference rather than a defence. */
+     *  Polaris either way, so this is a preference rather than a defense. */
     remoteAllowed: boolean;
     trackerVendors: readonly string[];
 }) {

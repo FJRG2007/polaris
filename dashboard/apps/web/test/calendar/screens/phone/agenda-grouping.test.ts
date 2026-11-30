@@ -8,7 +8,7 @@
  *   last; an all-day end and a timed end at midnight are exclusive;
  * - only the window's days are listed, and the grid's background shading is
  *   never an event;
- * - a month day's dots are its events' colours, capped.
+ * - a month day's dots are its events' colors, capped.
  */
 
 import { describe, expect, it } from "vitest";
@@ -118,7 +118,7 @@ describe("agendaDays", () => {
 });
 
 describe("dayDots", () => {
-    it("gives one colour per event, capped", () => {
+    it("gives one color per event, capped", () => {
         const [day] = agendaDays(
             ["a1", "b2", "c3", "d4"].map((id, index) =>
                 event(id, `2026-11-05T0${index}:00:00`, `2026-11-05T0${index}:30:00`)

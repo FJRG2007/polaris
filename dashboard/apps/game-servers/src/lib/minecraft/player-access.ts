@@ -641,7 +641,7 @@ export async function addThroughGame(server: ServerContainer, name: string): Pro
 }
 
 /**
- * Put names on the game's own whitelist, in a way it will still honour after a
+ * Put names on the game's own whitelist, in a way it will still honor after a
  * restart.
  *
  * On a server with authentication off this does not ask the game to add anybody.

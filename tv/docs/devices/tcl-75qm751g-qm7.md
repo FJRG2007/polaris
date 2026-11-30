@@ -160,7 +160,7 @@ looked into. This build has no Private DNS entry under Settings > Network & Inte
 again takes ADB: `settings put global private_dns_mode opportunistic`.
 
 **Closing ADB.** Wireless debugging off closed its port (`tools/adb-closed.py` refused). The owner
-then revoked the authorisations, switched USB debugging off and restarted the TV, and 5555 still
+then revoked the authorizations, switched USB debugging off and restarted the TV, and 5555 still
 answered: USB debugging was on again in Developer options. Switched off a second time, it stayed off
 through a restart, and `tools/adb-closed.py` reported 5555 closed. Whether the first switch did not
 take or the restart put it back was not told apart.

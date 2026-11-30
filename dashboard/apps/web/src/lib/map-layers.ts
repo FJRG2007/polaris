@@ -57,7 +57,7 @@ export const TILE_SOURCES: Readonly<Record<TileSource, TileSourceInfo>> = {
         template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
         env: "POLARIS_MAP_TILE_URL",
         nativeMaxZoom: 19,
-        // i18n-ignore: licence credit, the same in every language
+        // i18n-ignore: license credit, the same in every language
         credit: { text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" }
     },
     imagery: {
@@ -65,7 +65,7 @@ export const TILE_SOURCES: Readonly<Record<TileSource, TileSourceInfo>> = {
         env: "POLARIS_MAP_IMAGERY_URL",
         nativeMaxZoom: 18,
         credit: {
-            // i18n-ignore: licence credit, the same in every language
+            // i18n-ignore: license credit, the same in every language
             text: "Sentinel-2 cloudless 2016 by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0",
             href: "https://s2maps.eu"
         }
@@ -74,7 +74,7 @@ export const TILE_SOURCES: Readonly<Record<TileSource, TileSourceInfo>> = {
         template: "https://tiles.maps.eox.at/wmts/1.0.0/overlay_bright_3857/default/g/{z}/{y}/{x}.png",
         env: "POLARIS_MAP_LABELS_URL",
         nativeMaxZoom: 14,
-        // i18n-ignore: licence credit, the same in every language
+        // i18n-ignore: license credit, the same in every language
         credit: { text: "Overlay © EOX::Maps, data © OpenStreetMap contributors", href: "https://maps.eox.at" }
     }
 };
@@ -152,9 +152,9 @@ export const IMAGERY: Readonly<Record<ImageryProvider, ImageryProviderInfo>> = {
         name: "MapTiler",
         nativeMaxZoom: 22,
         credits: [
-            // i18n-ignore: licence credit, the same in every language
+            // i18n-ignore: license credit, the same in every language
             { text: "© MapTiler", href: "https://www.maptiler.com/copyright/" },
-            // i18n-ignore: licence credit, the same in every language
+            // i18n-ignore: license credit, the same in every language
             { text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" }
         ]
     },
@@ -162,10 +162,10 @@ export const IMAGERY: Readonly<Record<ImageryProvider, ImageryProviderInfo>> = {
         name: "Esri World Imagery",
         nativeMaxZoom: 19,
         credits: [
-            // i18n-ignore: licence credit, the same in every language
+            // i18n-ignore: license credit, the same in every language
             { text: "Powered by Esri", href: "https://www.esri.com" },
             {
-                // i18n-ignore: licence credit, the same in every language
+                // i18n-ignore: license credit, the same in every language
                 text: "Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community",
                 href: "https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9"
             }

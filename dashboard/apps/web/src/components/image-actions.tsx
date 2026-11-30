@@ -5,7 +5,7 @@
  *
  * One set rather than one per surface. A picture opened in the viewer and the
  * same picture still sitting in the conversation are the same picture, and
- * somebody who has learnt that a right-click copies it should not have to open
+ * somebody who has learned that a right-click copies it should not have to open
  * it first to get that back. The viewer draws these as its own menu and as its
  * three dots; the message menu draws them under whatever was right-clicked.
  *

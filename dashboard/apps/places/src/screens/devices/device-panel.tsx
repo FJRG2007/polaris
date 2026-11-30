@@ -149,23 +149,23 @@ export function DeviceIcon({ kind, className }: { kind: string; className?: stri
     return <Icon className={className} />;
 }
 
-/** A tone as a chip's colours, for anything else that reads in the same tones -
- *  an automation's last run. The colours themselves live with the rule pieces,
+/** A tone as a chip's colors, for anything else that reads in the same tones -
+ *  an automation's last run. The colors themselves live with the rule pieces,
  *  so a device state and a run outcome never disagree about what jammed looks
  *  like. */
 export function toneClass(tone: kinds.DeviceTone): string {
     return ruleToneClass(tone);
 }
 
-/** A device nobody can reach has no state worth colouring: whatever it was doing
+/** A device nobody can reach has no state worth coloring: whatever it was doing
  *  when it last answered is not what it is doing now. */
 export function stateClass(device: DeviceView): string {
     if (!device.online) return toneClass("muted");
     return toneClass(kinds.DEVICE_STATE_TONES[device.state]);
 }
 
-/** How the state reads on the badge. Deliberately not a colour on its own: a
- *  colour is the glance and the word is the answer. */
+/** How the state reads on the badge. Deliberately not a color on its own: a
+ *  color is the glance and the word is the answer. */
 function StatePill({ device }: { device: DeviceView }) {
     const t = usePlacesT();
     return (
@@ -202,7 +202,7 @@ export function DeviceControls({
     const canControl = resident || lent.includes("operate");
     if (kinds.deviceKind(device.kind) === "light" && device.light) {
         // The switch as any light has it, with what this one also dims, warms
-        // and colours beneath it.
+        // and colors beneath it.
         return (
             <div className={cn("flex min-w-0 flex-col gap-3", className)}>
                 <DeviceControls

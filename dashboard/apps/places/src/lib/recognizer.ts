@@ -13,7 +13,7 @@
  * keeps working.
  *
  * Where it answers is resolved every time rather than written down. A recognizer
- * on a machine Polaris reaches over SSH is dialled through a tunnel that only
+ * on a machine Polaris reaches over SSH is dialed through a tunnel that only
  * exists inside this process, and a stored address for that is an address that is
  * wrong after a restart.
  *
@@ -163,7 +163,7 @@ export async function installRecognizer(
  * that rung fall back to reporting a person and stop asking who.
  *
  * The address is only kept if it parses as an http(s) URL with a host. It is
- * dialled by this server and by every vision worker, so a malformed one is a
+ * dialed by this server and by every vision worker, so a malformed one is a
  * failure repeated on several machines with no obvious cause.
  */
 export async function setFaceRecognition(
@@ -284,7 +284,7 @@ export async function faceRecognitionSettings(installedAppId: string): Promise<R
  * Turn recognition on or off, and make the container agree.
  *
  * The flag alone would stop every camera asking who somebody is, which is the
- * behaviour; it would not give back the memory the container holds its models
+ * behavior; it would not give back the memory the container holds its models
  * in, which is the reason anybody switches this off. So the container is started
  * or stopped with it.
  *

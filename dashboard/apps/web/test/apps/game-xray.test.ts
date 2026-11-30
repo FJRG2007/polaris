@@ -115,7 +115,7 @@ const evidence = (hits: number, over: Partial<PlayerEvidence> = {}): PlayerEvide
 });
 
 describe("reading the game's answers", () => {
-    it("reads every player's position out of one answer, colour codes and all", () => {
+    it("reads every player's position out of one answer, color codes and all", () => {
         const answer =
             "Steve has the following entity data: [-5278.04d, -58.0d, -2522.27d]\u001b[0m\nAlex has the following entity data: [1.5d, 64.0d, 2.5d]";
         expect(readPositions(answer)).toEqual([
@@ -172,7 +172,7 @@ describe("reading the game's answers", () => {
 });
 
 describe("placing a honeypot", () => {
-    it("only where the ore and all six neighbours are natural rock", () => {
+    it("only where the ore and all six neighbors are natural rock", () => {
         const command = placeCommand("minecraft:overworld", 10, -50, 20);
         expect(command).toBe(
             [

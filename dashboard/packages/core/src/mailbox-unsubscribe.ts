@@ -332,7 +332,7 @@ function fromAnchors(html: string): UnsubscribeOffer | null {
         );
         if (saysUnsubscribe(decodeEntities(around))) {
             // Held rather than returned, because an anchor that says so itself
-            // is a better answer than one whose neighbourhood does.
+            // is a better answer than one whose neighborhood does.
             fallback ??= { url, kind, source: "body" };
         }
     }

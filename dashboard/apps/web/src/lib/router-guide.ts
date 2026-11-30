@@ -1010,7 +1010,7 @@ export const ROUTER_BRANDS: readonly RouterBrandGuide[] = [
         // i18n-ignore a brand's name
         label: "eero",
         // App only. Forwarding and reservations, one page: support.eero.com/hc/en-us/articles/207908443.
-        // DNS: support.eero.com/hc/articles/360059988432 - greyed out while eero Plus
+        // DNS: support.eero.com/hc/articles/360059988432 - grayed out while eero Plus
         // filters are on, and saving restarts the network. Relay: eero answers devices
         // itself (Local DNS caching, support.eero.com/hc/en-us/articles/207613326).
         topics: ["forward", "dns"],

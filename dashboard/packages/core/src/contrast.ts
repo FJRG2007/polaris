@@ -1,19 +1,19 @@
 /**
- * Whether text can actually be read on the colour behind it.
+ * Whether text can actually be read on the color behind it.
  *
  * Somebody choosing how their name looks is choosing it against a preview, on
  * one screen, in one theme, at one moment. It is then drawn on a plate they did
- * not choose, under a status line whose colour is the product's rather than
+ * not choose, under a status line whose color is the product's rather than
  * theirs, in a light theme and a dark one - and the failure is not subtle: a
  * mid-grey status on a mid-grey gradient is a line nobody can read at all.
  *
- * So the readable colour is worked out rather than declared. This is the
+ * So the readable color is worked out rather than declared. This is the
  * WCAG 2 relative-luminance formula, which is the same one every browser's
  * accessibility panel reports: the numbers here are the numbers a reader would
  * see there, which matters because it is the only way an argument about "is that
  * legible" ever ends.
  *
- * Pure and free of the DOM, so the picker that offers a colour and the component
+ * Pure and free of the DOM, so the picker that offers a color and the component
  * that paints it reach the same answer instead of two.
  */
 
@@ -32,7 +32,7 @@ export const READABLE_CONTRAST_LARGE = 3;
 const HSL =
     /^hsla?\(\s*(-?[\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/i;
 
-/** An `hsl()` colour as red, green and blue fractions, by the CSS conversion. */
+/** An `hsl()` color as red, green and blue fractions, by the CSS conversion. */
 function hslChannels(hue: number, saturation: number, lightness: number): [number, number, number] {
     const h = ((hue % 360) + 360) % 360;
     const s = Math.min(100, saturation) / 100;
@@ -43,7 +43,7 @@ function hslChannels(hue: number, saturation: number, lightness: number): [numbe
     return [f(0), f(8), f(4)];
 }
 
-/** One colour, as the fractions the formula wants. Accepts `#rgb`, `#rrggbb`
+/** One color, as the fractions the formula wants. Accepts `#rgb`, `#rrggbb`
  *  and `hsl()`; anything else is treated as black, which is the safe direction:
  *  an unreadable answer is better than a confident wrong one. */
 function channelsOf(color: string): [number, number, number] {
@@ -71,14 +71,14 @@ function linear(value: number): number {
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
-/** How much light comes off a colour, from 0 for black to 1 for white. */
+/** How much light comes off a color, from 0 for black to 1 for white. */
 export function luminanceOf(color: string): number {
     const [red, green, blue] = channelsOf(color);
     return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
 }
 
 /**
- * The contrast between two colours, from 1 (identical) to 21 (black on white).
+ * The contrast between two colors, from 1 (identical) to 21 (black on white).
  *
  * Symmetric, because legibility is: dark text on a light plate and light text on
  * a dark one are the same problem read from opposite ends.
@@ -91,7 +91,7 @@ export function contrastRatio(one: string, other: string): number {
     return (lighter + 0.05) / (darker + 0.05);
 }
 
-/** Whether text of this colour can be read on that background. */
+/** Whether text of this color can be read on that background. */
 export function isReadableOn(
     text: string,
     background: string,
@@ -100,7 +100,7 @@ export function isReadableOn(
     return contrastRatio(text, background) >= floor;
 }
 
-/** Near-black and near-white, which is what text on a coloured surface is drawn
+/** Near-black and near-white, which is what text on a colored surface is drawn
  *  in everywhere in this product. Not pure black: a plate is a soft thing and
  *  ink at #000 on it reads as a hole. */
 export const INK_DARK = "#1c1917";
@@ -110,7 +110,7 @@ export const INK_LIGHT = "#ffffff";
  * The ink to write on a surface with.
  *
  * Whichever of the two has more contrast against the WORST of the backgrounds
- * given - a gradient is two colours and the letters land on both, so a choice
+ * given - a gradient is two colors and the letters land on both, so a choice
  * made against one stop is a choice that fails at the other end of the plate.
  */
 export function inkFor(...backgrounds: readonly string[]): string {
@@ -125,7 +125,7 @@ export function inkFor(...backgrounds: readonly string[]): string {
  * How legible the best available ink is on a surface, as the ratio itself.
  *
  * For the picker, which has to say more than yes or no: somebody who has just
- * chosen a colour is owed the number and the reason, not a silent refusal.
+ * chosen a color is owed the number and the reason, not a silent refusal.
  */
 export function bestContrastOn(...backgrounds: readonly string[]): number {
     const ink = inkFor(...backgrounds);

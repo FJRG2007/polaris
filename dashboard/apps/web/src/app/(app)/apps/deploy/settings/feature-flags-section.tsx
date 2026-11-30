@@ -4,7 +4,7 @@
  * Feature flags: how this project behaves.
  *
  * Every flag here changes what Polaris actually does - there are no display-only
- * toggles - so the catalogue in @polaris/core doubles as the documentation, and
+ * toggles - so the catalog in @polaris/core doubles as the documentation, and
  * this screen is just the switches for it.
  */
 

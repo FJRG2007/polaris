@@ -448,11 +448,11 @@ export async function stopSound(seat: MeetingSeat): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Favourites
+// Favorites
 // ---------------------------------------------------------------------------
 
 /** Star a sound, or take the star off. Kept on the account, so it follows the
- *  person to every device - Discord's favourites do. */
+ *  person to every device - Discord's favorites do. */
 export async function setFavorite(
     actor: ChatActor,
     sound: string,

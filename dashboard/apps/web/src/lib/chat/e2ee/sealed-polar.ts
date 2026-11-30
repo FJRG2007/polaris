@@ -9,7 +9,7 @@
  * device is opened: a question is never handed to it, and "Approve" and "Try
  * again" under an earlier sealed answer are refused (`apps-off.ts` holds the
  * rule). Only "Cancel" under a change it offered before still works, because
- * it reads nothing: Polar's device seals the cancelled sentence over its own
+ * it reads nothing: Polar's device seals the canceled sentence over its own
  * offer.
  *
  * Server-only.
@@ -33,7 +33,7 @@ export async function cancelSealedPolar(channelId: string, answerId: string, tex
         await withServiceDevice("polar", channelId, async (device) => {
             await device.ensureGroup(channelId);
             await device.editSealed(channelId, answerId, encodeSealedContent({ body: text }));
-        }).catch((error: unknown) => console.error("chat: Polar could not seal a cancelled change:", error));
+        }).catch((error: unknown) => console.error("chat: Polar could not seal a canceled change:", error));
     }
     await updateAgentMessage({ messageId: answerId, channelId, agent: polar.POLAR_AGENT, components: [], edited: false });
 }

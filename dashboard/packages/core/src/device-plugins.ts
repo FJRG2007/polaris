@@ -74,7 +74,7 @@ export const pluginClaimSchema = z.object({
 
 export type PluginClaim = z.infer<typeof pluginClaimSchema>;
 
-/** A colour setting's value: `#rrggbb`. */
+/** A color setting's value: `#rrggbb`. */
 export const PLUGIN_COLOR = /^#[0-9a-fA-F]{6}$/;
 /** The longest picture a setting holds, as `data:` URL text: a screen-sized photo is far under it. */
 export const PLUGIN_IMAGE_MAX_TEXT = 2 * 1024 * 1024;
@@ -131,8 +131,8 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
     /** A Polaris action picked from the client's own list (mute, deafen, ...), or none. */
     z.object({ kind: z.literal("action"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.string().max(64).nullable() }),
     /**
-     * A colour, `#rrggbb`, or "" for the plugin's own; `fallback` is that own
-     * colour, so the page can show it while nothing is picked.
+     * A color, `#rrggbb`, or "" for the plugin's own; `fallback` is that own
+     * color, so the page can show it while nothing is picked.
      */
     z.object({
         kind: z.literal("color"),

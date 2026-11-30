@@ -2,7 +2,7 @@
  * The numbers a time-series chart puts in its header.
  *
  * Kept apart from the chart because deciding what to show is the only part with
- * any judgement in it: a single current reading says nothing about whether it is
+ * any judgment in it: a single current reading says nothing about whether it is
  * normal, so the window's mean and peak sit beside it - but whichever of the two
  * the headline already is must not be printed twice.
  */

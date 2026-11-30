@@ -12,7 +12,7 @@
  * to follow it somewhere you did not want to go, or to clear the ones you had not
  * read with it.
  *
- * On a phone the bell opens the notification centre itself: the full page,
+ * On a phone the bell opens the notification center itself: the full page,
  * with rows a finger can hit.
  */
 
@@ -86,7 +86,7 @@ export function NotificationBell() {
     const router = useRouter();
     const phone = usePhone();
 
-    // On a phone the bell IS the way into the notification centre, as it is in
+    // On a phone the bell IS the way into the notification center, as it is in
     // WhatsApp or Discord: one tap opens the page. A preview sheet over the
     // screen asked for a second tap that a phone has no gesture for - a double
     // tap on a modal lands on its overlay, so it never reached the bell.

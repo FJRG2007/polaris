@@ -37,7 +37,7 @@ export interface NodeIo {
     readonly actor: RunActor;
     readonly runId: string;
     readonly automationId: string;
-    /** Sent to receivers that can recognise a repeat: `<runId>:<nodeId>:<iteration>`. */
+    /** Sent to receivers that can recognize a repeat: `<runId>:<nodeId>:<iteration>`. */
     readonly idempotencyKey: string;
     /** How many automations in a chain led to this run (0 for a direct start). */
     readonly depth: number;

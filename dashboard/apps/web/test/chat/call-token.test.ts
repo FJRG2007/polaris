@@ -221,7 +221,7 @@ describe("where calls run", () => {
         };
 
         expect(await calls.callServer()).toEqual({
-            // Dialled as a WebSocket, whichever half of the pair was written.
+            // Dialed as a WebSocket, whichever half of the pair was written.
             url: "wss://calls.example.com",
             apiKey: "polaris",
             apiSecret: "from-the-environment",

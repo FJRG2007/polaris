@@ -27,7 +27,7 @@ const TOKEN = "token-from-tuya";
  * Fresh keys for every test.
  *
  * A token is held for as long as it lasts, keyed by the account it was fetched
- * for - which is the behaviour one of these tests exists to check, and which
+ * for - which is the behavior one of these tests exists to check, and which
  * would otherwise leak between all of them: the second test in the file would
  * never see a token call, and would be reading the wrong request.
  */
@@ -111,12 +111,12 @@ describe("what Tuya is sent", () => {
         expect(list.headers.sign).toBe(expectedSign(list, keys.accessId, TOKEN));
     });
 
-    it("goes to the data centre the project was made in", async () => {
+    it("goes to the data center the project was made in", async () => {
         await tuyaCloudDriver.list(credentials("us"));
         expect(sent[0]?.url.startsWith("https://openapi.tuyaus.com")).toBe(true);
     });
 
-    it("falls back to one data centre rather than to no host at all", async () => {
+    it("falls back to one data center rather than to no host at all", async () => {
         await tuyaCloudDriver.list(credentials("nowhere"));
         expect(sent[0]?.url.startsWith("https://openapi.tuyaeu.com")).toBe(true);
     });

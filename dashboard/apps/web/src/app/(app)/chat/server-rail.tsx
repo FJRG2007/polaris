@@ -13,17 +13,17 @@
  * they behave like - a place you go, holding conversations - even though they
  * belong to no space at all.
  *
- * A space is drawn as its initials in its own colour rather than an icon nobody
- * chose. Two spaces with the same initials are told apart by the colour, and
+ * A space is drawn as its initials in its own color rather than an icon nobody
+ * chose. Two spaces with the same initials are told apart by the color, and
  * neither needs anybody to have uploaded anything.
  *
- * The colour is a tint rather than a fill: the tile keeps the border and the
- * card surface every other panel in Polaris has, and the space's colour is spent
+ * The color is a tint rather than a fill: the tile keeps the border and the
+ * card surface every other panel in Polaris has, and the space's color is spent
  * on the letters and the edge. A column of six saturated squares is the one
  * thing on the screen shouting, and it is furniture - the same reason the token
  * file keeps the violet for the few places that earn it. It also means a space
- * whose colour somebody set to a pale yellow is still readable, which a block of
- * that colour with white letters on it is not.
+ * whose color somebody set to a pale yellow is still readable, which a block of
+ * that color with white letters on it is not.
  */
 
 import { useChat } from "./chat-context";
@@ -331,7 +331,7 @@ const Pill = forwardRef<
         label: string;
         active: boolean;
         unread: number;
-        /** The space's own colour as `#rrggbb`, already checked. Direct messages
+        /** The space's own color as `#rrggbb`, already checked. Direct messages
          *  have none: they are not a space and borrow no identity. */
         color?: string | null;
         onClick: () => void;
@@ -355,9 +355,9 @@ const Pill = forwardRef<
                 title={label}
                 style={
                     color
-                        ? // Two alphas of the space's own colour, over the card
+                        ? // Two alphas of the space's own color, over the card
                           // it would otherwise be. Hex rather than a token, so
-                          // it stays the colour somebody chose in both themes.
+                          // it stays the color somebody chose in both themes.
                           { backgroundColor: `${color}1f`, borderColor: `${color}66`, color }
                         : undefined
                 }

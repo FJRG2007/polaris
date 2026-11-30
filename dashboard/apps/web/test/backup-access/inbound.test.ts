@@ -193,7 +193,7 @@ describe("mayPublish", () => {
         );
     });
 
-    it("does not carry a verdict about the Starlink address over to the fibre one", () => {
+    it("does not carry a verdict about the Starlink address over to the fiber one", () => {
         expect(
             inbound.mayPublish({ ip: FIBRE, reach: reach(), backupServing: false }).publish
         ).toBe(true);
@@ -228,7 +228,7 @@ describe("two-WAN failover", () => {
             state = next.state;
         }
         expect(moves).toEqual([null, null, "to-backup"]);
-        // The fibre comes back: a new address, about which the Starlink verdict says nothing.
+        // The fiber comes back: a new address, about which the Starlink verdict says nothing.
         const back: (string | null)[] = [];
         for (let minute = 3; minute < 10; minute += 1) {
             const next = pass(state, FIBRE, reach(), minute);

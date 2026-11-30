@@ -3,7 +3,7 @@
  *
  * A login of that kind lives in the tool's own files in the person's home, so
  * nothing about it was stored here, and the connections table had to ask every
- * agent in the catalogue whether it was signed in - a container per check - and
+ * agent in the catalog whether it was signed in - a container per check - and
  * drew a row for each one, signed in or not. This is the list of the ones the
  * person actually connected: written when a sign-in finishes and when a
  * sign-out does, and when a check finds a login signed in from elsewhere.
@@ -16,7 +16,7 @@ import { z } from "zod";
 import { getSetting, setSetting } from "@/lib/setting-store";
 
 const keyOf = (userId: string) => `agents.home-signins.${userId}`;
-/** Every agent in the catalogue at most; anything longer was not written here. */
+/** Every agent in the catalog at most; anything longer was not written here. */
 const STORED = z.array(z.string().max(64)).max(200);
 
 export async function homeSigninsOf(userId: string): Promise<Set<string> | null> {

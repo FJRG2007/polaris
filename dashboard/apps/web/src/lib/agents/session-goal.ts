@@ -5,7 +5,7 @@
  * and, while not met, sent back to the agent as its next prompt through the
  * same path a typed one takes.
  *
- * A judgement is saved only over the goal and turn it judged, so a goal
+ * A judgment is saved only over the goal and turn it judged, so a goal
  * cleared or replaced while it was judged is never brought back, and a turn
  * reported twice is judged into the goal once.
  *
@@ -105,7 +105,7 @@ const PORTS: SessionGoalPorts = {
 
 /**
  * After a turn ends: judge the goal against what the session shows, save the
- * judgement, and send the next turn while it is not met. Returns the goal as
+ * judgment, and send the next turn while it is not met. Returns the goal as
  * saved, or null when nothing was judged. Best effort: never throws.
  */
 export async function judgeSessionGoal(

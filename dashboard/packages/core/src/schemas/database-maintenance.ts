@@ -5,7 +5,7 @@
  *
  * Pure for the same reason as `database-statements`: these return argument
  * vectors and never run anything, so the exact commands a request produces are
- * read in a test instead of inferred from a container's behaviour. Everything
+ * read in a test instead of inferred from a container's behavior. Everything
  * reaching a shell script here does so as a positional argument (`"$1"`), never
  * interpolated into the script, so a path or a name cannot become a command.
  */
@@ -523,7 +523,7 @@ export function restoreCommands(target: RestoreTarget): MaintenanceCommand[] {
  *
  * - `default` - what every instance created before this ran: Redis' own
  *   snapshot schedule, no append-only file. Kept so an existing instance's
- *   behaviour does not change because the setting now exists.
+ *   behavior does not change because the setting now exists.
  * - `cache` - nothing written to disk, a memory ceiling, and the least recently
  *   used keys evicted to stay under it. What a cache is.
  * - `persistent` - every write appended to a log fsynced each second, plus
@@ -602,12 +602,12 @@ export function redisServerCommand(password: string, mode: RedisMode, maxMemoryM
  * Redis only reads an RDB file at startup, and restarting an append-only
  * instance loads the append-only file instead - so the snapshot is served by a
  * second, private `redis-server` inside the same container on a loopback port,
- * the instance is made its replica for one full synchronisation (which replaces
+ * the instance is made its replica for one full synchronization (which replaces
  * its dataset, and rewrites its append-only file when it keeps one), and then
  * promoted back. The instance keeps answering throughout.
  *
  * The waiting in between is the caller's: `redisSyncDone` reads the replica's
- * INFO until the synchronisation has finished.
+ * INFO until the synchronization has finished.
  */
 export const REDIS_RESTORE_PORT = 6399;
 
@@ -661,7 +661,7 @@ export function redisReplicationInfo(password: string): MaintenanceCommand {
     };
 }
 
-/** True once a replica's first full synchronisation has finished. */
+/** True once a replica's first full synchronization has finished. */
 export function redisSyncDone(info: string): boolean {
     const field = (name: string): string | undefined =>
         info
@@ -708,7 +708,7 @@ const MONGO_KEYFILE = "/data/db/.polaris-keyfile";
  * not create one, so the command creates it on first start (owned by the
  * `mongodb` user with mode 400, as mongod requires) and then hands over to the
  * entrypoint unchanged; the entrypoint drops `--replSet` and `--keyFile` for
- * its own first-boot initialisation and keeps them for the real server.
+ * its own first-boot initialization and keeps them for the real server.
  *
  * One line: a container's command reaches compose through the host daemon,
  * which refuses any argument holding a control character, and through a YAML
@@ -817,7 +817,7 @@ export function pitrPrepareCommand(): MaintenanceCommand {
 }
 
 /**
- * Take a base backup into the archive, labelled with when it started.
+ * Take a base backup into the archive, labeled with when it started.
  *
  * `-X none` because the archive already has every segment; `-c fast` so the
  * backup starts now rather than after the next scheduled checkpoint. Over the

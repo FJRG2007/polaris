@@ -65,7 +65,7 @@ export interface FirewallPlan {
     readonly closing: readonly ClosingPort[];
     /** Why no change can be applied here, when one cannot. */
     readonly blocked: "router" | null;
-    /** The firewall an apply turns off in favour of Polaris's own. */
+    /** The firewall an apply turns off in favor of Polaris's own. */
     readonly replaces: OtherFirewall | null;
     /** Something would open that the running firewall does not allow yet. */
     readonly opens: boolean;
@@ -87,7 +87,7 @@ const SSH_PROCESSES = new Set(["sshd", "ssh.socket", "sshd.socket"]);
 
 /** Always open on a managed server: the web edge, HTTP/3 included. */
 const WEB: readonly string[] = ["tcp:80", "tcp:443", "udp:443"];
-/** Open on the Polaris machine itself: calls (signalling, TCP and UDP media). */
+/** Open on the Polaris machine itself: calls (signaling, TCP and UDP media). */
 const CALLS: readonly string[] = ["tcp:7880", "tcp:7881", "udp:7882"];
 /** Open on the Polaris machine itself: devices finding it on the network. */
 const DISCOVERY: readonly string[] = ["udp:5353"];

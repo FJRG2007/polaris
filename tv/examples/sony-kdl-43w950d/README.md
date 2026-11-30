@@ -39,7 +39,7 @@ list's own last section).
 ## Launcher configuration
 
 Only `config.json` in this folder was changed; no launcher Java code was
-changed. Dock: Google Play Store, TV (`com.sony.dtv.tvx`), Programme Guide,
+changed. Dock: Google Play Store, TV (`com.sony.dtv.tvx`), Program Guide,
 Timer — 4 columns, the owner's choice, since no streaming apps were kept
 installed to dock instead.
 

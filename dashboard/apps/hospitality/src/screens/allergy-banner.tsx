@@ -2,7 +2,7 @@
 /**
  * The allergies a check's guests declared, as one red band wherever the check
  * is drawn (the order panel, the kitchen ticket), and the warning on a dish
- * that contains one of them. Colour and an icon, never colour alone.
+ * that contains one of them. Color and an icon, never color alone.
  */
 import { TOUCH } from "./touch";
 import { useState } from "react";

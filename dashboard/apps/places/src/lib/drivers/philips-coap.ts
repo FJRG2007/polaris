@@ -100,7 +100,7 @@ const SENSORS: readonly {
     { key: "iaql", measure: "allergen" },
     { key: "D03-32", measure: "allergen" },
     { key: "D03120", measure: "allergen" },
-    // `NEW2_GAS`: the gas (VOC and odour) level, 1 to 4, of the units with a
+    // `NEW2_GAS`: the gas (VOC and odor) level, 1 to 4, of the units with a
     // gas sensor - the 4200 series reports it (kongo09/philips-airpurifier-coap
     // `const.py` line 470 and 643, issue #380).
     { key: "D03122", measure: "gas" },
@@ -112,7 +112,7 @@ const SENSORS: readonly {
 ];
 
 /** `FILTER_TYPES`: where each filter's hours left are, and its total. The
- *  NanoProtect pre-filter is labelled a pre-filter there too. */
+ *  NanoProtect pre-filter is labeled a pre-filter there too. */
 const FILTERS: readonly { key: string; total: string; kind: kinds.AirFilter }[] = [
     { key: "fltsts0", total: "flttotal0", kind: "pre" },
     { key: "fltsts1", total: "flttotal1", kind: "hepa" },
@@ -664,7 +664,7 @@ export const philipsCoapDriver: DeviceDriver = {
     connection: PHILIPS_COAP,
 
     /** The units on the network, as a scan finds them, for the dialog to offer.
-     *  Their MACs are the host's neighbour table's: the scan put them there. */
+     *  Their MACs are the host's neighbor table's: the scan put them there. */
     async discover() {
         const found = (await philips.scanPhilips(await subnetTargets())).filter(
             (unit) => !forbiddenAddress(unit.address)

@@ -45,7 +45,7 @@ const busy = new Set<string>();
 
 const LOG = "[minecraft-seasonal]";
 
-/** The batch key a build is pasted and cancelled under: the same across restarts. */
+/** The batch key a build is pasted and canceled under: the same across restarts. */
 function batchKeyFor(installedAppId: string, id: string): string {
     return `pw${createHash("sha256").update(`${installedAppId}:${id}`).digest("hex").slice(0, 24)}`;
 }

@@ -314,7 +314,7 @@ export function MinecraftMods({
     // Browse as it is typed, but not on every keystroke. With nothing typed this
     // is the popular list for the chosen shelf, which is what a marketplace opens
     // on rather than an empty page asking to be searched. A search that has been
-    // overtaken, or whose screen was left, is cancelled rather than left running.
+    // overtaken, or whose screen was left, is canceled rather than left running.
     useEffect(() => {
         const abort = new AbortController();
         // The last answer to this same browse is shown at once, and the shelf a
@@ -576,7 +576,7 @@ export function MinecraftMods({
 
             {/* Stuck to the bottom of the view rather than sitting at the end of
                 the page. What is between the list and this button is the whole of
-                Modrinth, so somebody who added a mod scrolled a catalogue past the
+                Modrinth, so somebody who added a mod scrolled a catalog past the
                 only control that applies it - and the change sat there unsaved,
                 looking installed. A fixed position further up would have the same
                 problem at a different scroll depth; being always on screen is the

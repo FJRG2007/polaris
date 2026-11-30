@@ -200,7 +200,7 @@ impl Link for LibUsbLink {
         packet[length..padded].fill(0);
         let mut done: c_int = 0;
         // SAFETY: `count` isochronous packets from the boxed buffer. The transfer
-        // is always waited for - cancelled first when it outlives `wait` -
+        // is always waited for - canceled first when it outlives `wait` -
         // before it is freed, so libusb never touches the buffer, the flag or
         // the transfer after this function returns.
         unsafe {

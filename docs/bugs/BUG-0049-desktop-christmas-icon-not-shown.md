@@ -35,7 +35,7 @@ dressed mark. What stayed plain:
   window from the Start menu shortcut carrying that id - and every Polaris
   shortcut (Start menu, its company folder, the desktop) pointed at the
   executable's own, plain icon. The window class icon is plain too.
-- **A host whose page never reports.** The app learnt the season only from a
+- **A host whose page never reports.** The app learned the season only from a
   page of the dashboard, so a host from before pages reported, or a window left
   on a page outside the app frame, kept the plain mark.
 

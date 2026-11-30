@@ -18,7 +18,7 @@
  *
  * Polaris runs /goal itself for every CLI, the way Polar's chat does
  * (`lib/agents/session-goal.ts`), at the start too, plus /memory (the
- * repository's agent memory), /copy and /exit. /btw is listed so it says why
+ * repository's agent memory), /hooks (the person's hooks, in Polar's settings), /copy and /exit. /btw is listed so it says why
  * it cannot run here: the agent's own CLI holds the conversation, and a side
  * question to it would be a turn of its own (Polar chat answers /btw itself). The full inventory
  * and why each other command is or is not here is in
@@ -51,6 +51,7 @@ export const CODE_COMMANDS = [
     "copy",
     "btw",
     "config",
+    "hooks",
     "exit"
 ] as const;
 export type CodeCommand = (typeof CODE_COMMANDS)[number];
@@ -89,6 +90,7 @@ const LOCAL: Record<Exclude<CodeCommand, Forwarded>, readonly CodeCommandPlace[]
     copy: ["thread"],
     btw: ["thread"],
     config: ["start", "thread"],
+    hooks: ["start", "thread"],
     exit: ["thread"]
 };
 

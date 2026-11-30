@@ -32,7 +32,7 @@ other sign-in to that NAS were refused. Nothing else in Polaris said anything.
 
 The UNAS Pro at 192.168.1.221 renamed itself from `UNAS-PRO` back to its
 factory name `UNAS-63F86E5350`. Same address, same hardware address
-(`6c:63:f8:6e:53:50`, confirmed in the host's neighbour table), and the CIFS
+(`6c:63:f8:6e:53:50`, confirmed in the host's neighbor table), and the CIFS
 mount itself stayed healthy.
 
 The identity check was meant to rely on the hardware address. But the UNAS

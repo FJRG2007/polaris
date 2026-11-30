@@ -51,7 +51,7 @@ On other TVs these rows don't appear.
 
 ## How it works
 
-This is software dimming. A full-screen window of one colour sits over everything (`TYPE_APPLICATION_OVERLAY`),
+This is software dimming. A full-screen window of one color sits over everything (`TYPE_APPLICATION_OVERLAY`),
 black at the missing brightness with the amber folded in for warmth. It never takes focus or keys, so the remote
 keeps controlling whatever is on screen. A foreground service holds the window and switches night
 mode at the scheduled times, and it stops itself when there is nothing to draw and no schedule to follow.
@@ -101,7 +101,7 @@ with your own key if you hand them out; the launcher pins its Show answer to the
 - **Menus drawn by the TV itself** are not Android windows on some sets (picture menus on several TCL and Sony
   models), so they show at full brightness.
 - **Video planes vary.** On most TVs video, HDMI inputs and the tuner sit under Android's graphics and are
-  dimmed with the rest. Some chips put protected, HDR or tunnelled video on their own plane, which may show
+  dimmed with the rest. Some chips put protected, HDR or tunneled video on their own plane, which may show
   undimmed or lose the tint. Check on your TV with each source you use.
 - **The setting may be hidden.** Some firmware (TCL, some Fire TV builds) has no screen to allow display over
   other apps; `install.sh` allows it over ADB, or the app shows the ADB command.
@@ -123,7 +123,7 @@ picture (backlight 100, contrast 50, brightness 50) put back by itself at 07:00 
 the card prompt, the card first in the grid and opening the app (on a home app that implements the module-card
 spec; not yet on this repo's launcher), and the layer back by itself after the app was updated. Memory: about 22 MB with the layer up.
 
-The JVM tests cover the levels, the colour arithmetic, the schedule (past midnight, edges, empty windows), the
+The JVM tests cover the levels, the color arithmetic, the schedule (past midnight, edges, empty windows), the
 1 % floor, the fine steps and the clamping of stored values.
 
 Still to check on a TV running this repo's launcher (the test TV's home app has no module cards):

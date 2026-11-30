@@ -5,14 +5,14 @@
  * owner's name wherever their name appears, which is the entire point of it -
  * a decoration nobody but you can see is a setting with no effect - so anybody
  * who can see the person can see the style. Nothing in it is a fact about them:
- * it is five choices out of a catalogue Polaris shipped.
+ * it is five choices out of a catalog Polaris shipped.
  *
  * Writing one is always your own, from the session, so there is no id in the
  * request to tamper with.
  *
  * A style is checked on the way out as well as on the way in. The schema is what
- * refuses a bad colour when it is saved; `readProfileStyle` is what makes a row
- * written by an older Polaris, or naming a catalogue entry since withdrawn, come
+ * refuses a bad color when it is saved; `readProfileStyle` is what makes a row
+ * written by an older Polaris, or naming a catalog entry since withdrawn, come
  * back as nothing rather than as something the renderer has to guess about.
  */
 

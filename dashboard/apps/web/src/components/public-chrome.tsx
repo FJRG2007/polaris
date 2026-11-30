@@ -3,7 +3,7 @@
  *
  * A public profile is the one screen in Polaris built to be opened by somebody
  * who is not in it - pasted into a message, a signature, a CV - and it used to be
- * drawn as a bare centred card on an empty page. That reads as having left
+ * drawn as a bare centered card on an empty page. That reads as having left
  * Polaris rather than as having arrived at part of it, which is exactly wrong for
  * the page whose whole job is to be a first impression of this deployment.
  *

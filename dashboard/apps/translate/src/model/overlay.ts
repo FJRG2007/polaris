@@ -1,8 +1,8 @@
 /**
  * How a translated picture is painted, kept free of the canvas so it can be
- * tested: the colour that covers each original line (taken from the pixels
+ * tested: the color that covers each original line (taken from the pixels
  * around it, so a sign on a red wall stays red), the ink that reads on that
- * colour, and the largest font size at which the translation fits the box.
+ * color, and the largest font size at which the translation fits the box.
  */
 
 export type Rgb = readonly [number, number, number];
@@ -29,7 +29,7 @@ function median(values: number[]): number {
 /**
  * The background around `box`: the median of the pixels in a thin ring just
  * outside it (inside it is the text being covered). The median, not the mean,
- * so a stray dark edge or the tail of a neighbouring letter does not muddy it.
+ * so a stray dark edge or the tail of a neighboring letter does not muddy it.
  */
 export function sampleBackground(pixels: Pixels, box: PixelBox): Rgb {
     const [left, top, width, height] = box;
