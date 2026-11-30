@@ -3448,6 +3448,45 @@
                 "badSecret": "El proveedor ha rechazado estas claves. Revisa la clave secreta y el proyecto y vuelve a probar.",
                 "unreachable": "No se ha podido contactar con el proveedor desde este servidor. No se ha guardado nada; prueba en un momento."
             }
+        },
+        "breach": {
+            "title": "Responder a una brecha",
+            "intro": "Si este servidor, su base de datos o una copia pueden estar en manos de otra persona, corta lo que podría usar y avisa a todos.",
+            "open": "Responder a una brecha",
+            "dialogIntro": "Elige qué hacer. Todo se ejecuta a la vez y queda en el registro de auditoría.",
+            "options": {
+                "sessions": {
+                    "label": "Cerrar sesión a todos",
+                    "hint": "Terminan todas las sesiones de navegador y conexiones de extensión, salvo tu propia sesión. Las apps y claves de API siguen funcionando; la base de datos solo guarda sus hashes."
+                },
+                "trusted": {
+                    "label": "Olvidar navegadores",
+                    "hint": "El próximo inicio de sesión de cualquier cuenta vuelve a pedir su segundo paso."
+                },
+                "notify": {
+                    "label": "Avisar a todos",
+                    "hint": "Cada cuenta recibe un aviso de seguridad en Polaris que le pide revisar sus sesiones y cambiar su contraseña."
+                }
+            },
+            "messageLabel": "Tu mensaje para todos",
+            "messagePlaceholder": "Opcional. Cuenta qué pasó y qué debe hacer cada persona. Déjalo vacío para enviar el aviso estándar.",
+            "messageCount": "{count} de {limit} caracteres",
+            "limit": "Esto no cambia el secreto de inicio de sesión ni la clave maestra del servidor, y lo ya copiado no se puede recuperar. Consulta el plan de respuesta a incidentes para el resto.",
+            "pickOne": "Elige al menos un paso",
+            "confirm": "Ejecutar",
+            "running": "Ejecutando",
+            "cancel": "Cancelar",
+            "failed": "No se pudo completar. No se deshizo nada; vuelve a ejecutarlo para terminar el resto.",
+            "doneTitle": "Hecho",
+            "doneIntro": "Esto es lo que se hizo.",
+            "result": {
+                "sessions": "{count, plural, =0 {No había otras sesiones} one {1 sesión terminada} other {# sesiones terminadas}}",
+                "connections": "{count, plural, =0 {No había conexiones de extensión} one {1 conexión de extensión terminada} other {# conexiones de extensión terminadas}}",
+                "trusted": "{count, plural, =0 {Ningún navegador recordado que olvidar} one {1 navegador recordado olvidado} other {# navegadores recordados olvidados}}",
+                "notified": "{count, plural, =0 {No se avisó a nadie} one {1 cuenta avisada} other {# cuentas avisadas}}"
+            },
+            "next": "Después, revisa en el registro de auditoría lo que pasó antes y rota los secretos de webhooks, hooks de despliegue y conexiones que guardaba el servidor.",
+            "close": "Cerrar"
         }
     },
     "uploads": {
