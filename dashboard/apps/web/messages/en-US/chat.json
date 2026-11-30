@@ -2471,12 +2471,15 @@
         "stopDrawing": "Put the pen down",
         "color": "Pen {number}",
         "wantsToDraw": "{name} wants to draw on your screen.",
-        "onlyOthersSee": "Everyone else sees it. To see it on your own screen, use the desktop app.",
-        "onlyOthersSeeShare": "Everyone else sees it. It won't show on your own screen for this share.",
+        "onlyOthersSee": "Everyone else sees it. To see the marks on your own screen, share from the Polaris desktop app.",
+        "onlyOthersSeeShare": "Everyone else sees it. Marks show on your own screen when you share a whole screen, or a window on Windows.",
         "allow": "Allow",
         "decline": "Decline",
         "canDraw": "Can draw on your screen: {names}",
-        "stopAll": "Stop drawing"
+        "stopAll": "Stop drawing",
+        "turnOff": "Turn off drawing",
+        "off": "Drawing on your screen is off for this share.",
+        "turnOn": "Turn on"
     },
     "translation": {
         "translate": "Translate",
