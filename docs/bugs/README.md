@@ -128,3 +128,5 @@ Security findings are not kept here; they live in
 | BUG-0122 | Pay sat disabled next to Send with no reason given | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0123 | On a phone the menu was a 144 px strip and jumped when an item was added | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0124 | Every hospitality screen scrolled the whole page, tabs included | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/frame.tsx | 2026-11-29 |
+| BUG-0132 | A device profile's "in a meeting" rule was on all day (background services hold the microphone) | Desktop | Fixed, watching | clients/desktop/src/main/game-detect.ts | 2026-11-30 |
+| BUG-0133 | What a device plugin said was lost when the app closed | Desktop | Fixed, watching | clients/desktop/src/main/plugins/electron.ts | 2026-11-30 |
