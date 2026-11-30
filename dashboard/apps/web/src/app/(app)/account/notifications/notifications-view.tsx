@@ -27,7 +27,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { loadNotificationHistoryAction } from "./actions";
 import type { NotificationView } from "@/lib/notification-service";
 import { notificationEvents } from "@polaris/core";
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { NotificationFace } from "@/components/notifications/notification-face";
 import { describeAudience } from "@/components/notifications/notification-visuals";
 import { NotificationGroupMark } from "@/components/notification-group-mark";
@@ -43,7 +43,9 @@ import {
     cn,
     settingType
 } from "@polaris/ui";
-import { Bell, Check, CheckCheck, ChevronDown, Loader2, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, Bell, Check, CheckCheck, ChevronDown, Copy, ExternalLink, Loader2, Search, Trash2, X } from "lucide-react";
+import { copyText } from "@/lib/context-menu/editing";
+import { NoticeDetail, noticeText, useNoticeTarget } from "@/components/notifications/notice-detail";
 
 /**
  * The unfiltered choice. Radix forbids an empty-string item value, and event ids
@@ -80,6 +82,7 @@ export function NotificationsView() {
     const { items, unread, markRead, markAllRead, remove, clearAll, markManyRead, removeMany } =
         useNotificationFeed();
     const t = useTranslations("accountNotifications");
+    const words = useTranslations("components");
     const [older, setOlder] = useState<NotificationView[]>([]);
     const [ended, setEnded] = useState(false);
     const [loading, startLoading] = useTransition();
@@ -88,6 +91,25 @@ export function NotificationsView() {
     const [order, setOrder] = useState<Order>("newest");
     const [query, setQuery] = useState("");
     const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+    // The one notice opened in place. `?notice=<id>` opens it on arrival, so a
+    // link to one notice (a desktop notice, a phone's bell) lands on it.
+    const [openId, setOpenId] = useState<string | null>(null);
+    const [linked, setLinked] = useState<string | null>(null);
+
+    useEffect(() => {
+        const wanted = new URLSearchParams(window.location.search).get("notice");
+        if (wanted) {
+            setLinked(wanted);
+            setOpenId(wanted);
+        }
+    }, []);
+
+    function toggleOpen(row: NotificationView) {
+        const opening = openId !== row.id;
+        setOpenId(opening ? row.id : null);
+        // Reading it is what marks it read.
+        if (opening && !row.read) markRead(row.id);
+    }
 
     // The live feed owns the recent end of the list, so anything paged in that
     // it also holds is dropped rather than shown twice - and a row deleted from
@@ -271,6 +293,12 @@ export function NotificationsView() {
                 </div>
             ) : null}
 
+            {linked && !merged.some((row) => row.id === linked) ? (
+                <p role="status" className={cn(settingType.hint, "rounded-md border border-border px-3 py-2")}>
+                    {words("notice.missing")}
+                </p>
+            ) : null}
+
             {rows.length === 0 ? (
                 <Card>
                     <CardBody className={cn(settingType.body, "flex flex-col items-center gap-2 p-10 text-center text-muted-foreground")}>
@@ -306,6 +334,9 @@ export function NotificationsView() {
                                 row={row}
                                 picked={picked.has(row.id)}
                                 onPick={() => toggle(row.id)}
+                                expanded={openId === row.id}
+                                onToggle={() => toggleOpen(row)}
+                                scrollTo={linked === row.id}
                                 onRead={() => markRead(row.id)}
                                 onRemove={() => remove(row.id)}
                             />
@@ -337,25 +368,43 @@ function NotificationRow({
     picked,
     onPick,
     onRead,
-    onRemove
+    onRemove,
+    expanded,
+    onToggle,
+    scrollTo
 }: {
     row: NotificationView;
     picked: boolean;
     onPick: () => void;
     onRead: () => void;
     onRemove: () => void;
+    /** Opened in place: the whole message, its details and where it goes. */
+    expanded: boolean;
+    onToggle: () => void;
+    /** Brought into view on arrival: the row a `?notice=` link named. */
+    scrollTo: boolean;
 }) {
     const t = useTranslations("accountNotifications");
     const words = useTranslations("components");
     const audience = describeAudience(row.audience, row.audienceLabel, words);
     const label = eventLabel(t, row.type);
+    const target = useNoticeTarget(row);
+    const [copied, setCopied] = useState<"done" | "failed" | null>(null);
+    const element = useRef<HTMLLIElement>(null);
+    const detailId = `notice-${row.id}`;
+
+    useEffect(() => {
+        if (scrollTo) element.current?.scrollIntoView?.({ block: "center" });
+    }, [scrollTo]);
 
     return (
         <li
+            ref={element}
             className={cn(
-                "flex items-start gap-2.5 px-3 py-2.5",
+                "flex flex-wrap items-start gap-x-2.5 px-3 py-2.5",
                 !row.read && "bg-primary/5",
-                picked && "bg-primary/10"
+                picked && "bg-primary/10",
+                expanded && "bg-muted/40"
             )}
         >
             <Checkbox
@@ -366,22 +415,41 @@ function NotificationRow({
             />
             <NotificationFace row={row} className="mt-0.5" />
             <div className="min-w-0 flex-1">
-                <p className={cn(settingType.body, "flex items-center gap-1.5 font-medium leading-5")}>
-                    {!row.read ? (
-                        <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-                    ) : null}
-                    {row.href ? (
-                        <NotificationLink href={row.href} onOpen={onRead}>
-                            {row.title}
-                        </NotificationLink>
-                    ) : (
-                        <span className="truncate">{row.title}</span>
+                {/* The title opens the notice here rather than leaving for its
+                    page: what happened is read first, and "Open ..." below goes
+                    to the record once that is what is wanted. */}
+                <button
+                    type="button"
+                    onClick={onToggle}
+                    aria-expanded={expanded}
+                    aria-controls={expanded ? detailId : undefined}
+                    title={expanded ? words("notice.hideDetails") : words("notice.showDetails")}
+                    className={cn(
+                        settingType.body,
+                        "flex w-full min-w-0 items-center gap-1.5 rounded text-start font-medium leading-5 hover:underline"
                     )}
-                </p>
-                {row.body ? (
+                >
+                    {!row.read ? <span className="size-1.5 shrink-0 rounded-full bg-primary" /> : null}
+                    <span className={cn("min-w-0", expanded ? "break-words [overflow-wrap:anywhere]" : "truncate")}>
+                        {row.title}
+                    </span>
+                    <ChevronDown
+                        aria-hidden="true"
+                        className={cn(
+                            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                            expanded && "rotate-180"
+                        )}
+                    />
+                </button>
+                {!expanded && row.body ? (
                     <p className={cn(settingType.hint, "mt-0.5 line-clamp-2")}>{row.body}</p>
                 ) : null}
-                <p className={cn(settingType.small, "mt-1 flex flex-wrap items-center gap-1.5 text-muted-foreground/70")}>
+                <p
+                    className={cn(
+                        settingType.small,
+                        "mt-1 flex flex-wrap items-center gap-1.5 text-muted-foreground/70"
+                    )}
+                >
                     <RelativeTime iso={row.createdAt} />
                     <NotificationRepeats row={row} />
                     <span aria-hidden="true">-</span>
@@ -401,54 +469,57 @@ function NotificationRow({
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
                 {!row.read ? (
-                    <RowAction
-                        label={t("history.markAsRead")}
-                        onClick={onRead}
-                        className="hover:text-success"
-                    >
+                    <RowAction label={t("history.markAsRead")} onClick={onRead} className="hover:text-success">
                         <Check className="size-3.5" />
                     </RowAction>
                 ) : null}
-                <RowAction
-                    label={t("history.delete")}
-                    onClick={onRemove}
-                    className="hover:text-danger"
-                >
+                <RowAction label={t("history.delete")} onClick={onRemove} className="hover:text-danger">
                     <X className="size-3.5" />
                 </RowAction>
             </div>
+            {/* Under the whole row rather than in the title's column, so on a
+                phone the message gets the width of the screen. */}
+            {expanded ? (
+                <div className="mt-2 flex basis-full flex-col gap-2 sm:ps-[3.25rem]">
+                    <NoticeDetail row={row} id={detailId} />
+                    <div className="flex flex-wrap items-center gap-1">
+                        {target ? (
+                            <Button size="sm" variant="secondary" asChild>
+                                {target.external ? (
+                                    <a href={target.href} target="_blank" rel="noreferrer noopener">
+                                        <ExternalLink className="size-4 shrink-0" />
+                                        {target.label}
+                                    </a>
+                                ) : (
+                                    <Link href={target.href}>
+                                        <ArrowRight className="size-4 shrink-0" />
+                                        {target.label}
+                                    </Link>
+                                )}
+                            </Button>
+                        ) : null}
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                                void copyText(
+                                    noticeText(row, (key) => words(`notice.fields.${key}` as const))
+                                ).then((done) => setCopied(done ? "done" : "failed"))
+                            }
+                        >
+                            <Copy className="size-4 shrink-0" />
+                            <span aria-live="polite">
+                                {copied === "done"
+                                    ? words("notice.copied")
+                                    : copied === "failed"
+                                      ? words("notice.copyFailed")
+                                      : words("notice.copy")}
+                            </span>
+                        </Button>
+                    </div>
+                </div>
+            ) : null}
         </li>
-    );
-}
-
-/** The title as a link, internal or external, that marks the row read on open. */
-function NotificationLink({
-    href,
-    onOpen,
-    children
-}: {
-    href: string;
-    onOpen: () => void;
-    children: string;
-}) {
-    const className = "truncate hover:underline";
-    if (href.startsWith("/")) {
-        return (
-            <Link href={href} onClick={onOpen} className={className}>
-                {children}
-            </Link>
-        );
-    }
-    return (
-        <a
-            href={href}
-            target="_blank"
-            rel="noreferrer noopener"
-            onClick={onOpen}
-            className={className}
-        >
-            {children}
-        </a>
     );
 }
 
