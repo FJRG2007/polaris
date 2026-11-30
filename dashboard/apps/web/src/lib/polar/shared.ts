@@ -628,6 +628,7 @@ export const POLAR_CONTROL_COMMANDS = [
     "btw",
     "recap",
     "config",
+    "hooks",
     "help"
 ] as const;
 export type ControlCommand = (typeof POLAR_CONTROL_COMMANDS)[number];

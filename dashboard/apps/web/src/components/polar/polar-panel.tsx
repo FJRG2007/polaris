@@ -94,7 +94,8 @@ import {
     Sparkles,
     RotateCw,
     SlidersHorizontal,
-    X
+    X,
+    Webhook
 } from "lucide-react";
 import * as polarGoal from "@/components/polar/polar-goal";
 import * as polarBtw from "@/components/polar/polar-btw";
@@ -754,6 +755,7 @@ const CONTROL_ICONS: Record<Control, SuggestionListItem["icon"]> = {
     btw: MessageCircleQuestion,
     recap: ScrollText,
     config: SlidersHorizontal,
+    hooks: Webhook,
     help: CircleHelp
 };
 /** Control commands that take words after them, so picking one from the list
@@ -2125,6 +2127,7 @@ export function PolarChat({
         }
         if (command === "memory")
             return settingsPath.openFromChat((href) => router.push(href), "memory");
+        if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
         if (command === "context") return setShowContext(true);
         if (command === "config") {
             return void runConfigCommand(rest, t as never).then((done) =>

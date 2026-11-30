@@ -14,6 +14,7 @@ export const POLAR_SETTINGS_SECTIONS = [
     "connectors",
     "skills",
     "agents",
+    "hooks",
     "browser",
     "coding-tools",
     "providers",

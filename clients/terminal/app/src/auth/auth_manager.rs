@@ -721,17 +721,39 @@ impl AuthManager {
         auth_view_variant: AuthViewVariant,
         ctx: &mut ModelContext<Self>,
     ) {
-        if self.auth_state.is_anonymous_or_logged_out() {
+        if self.auth_state.should_offer_sign_up() {
             send_telemetry_from_ctx!(
                 TelemetryEvent::AnonymousUserAttemptLoginGatedFeature { feature },
                 ctx
             );
             ctx.emit(AuthManagerEvent::AttemptedLoginGatedFeature { auth_view_variant });
+        } else if self.auth_state.is_anonymous_or_logged_out() {
+            // Signed in to Polaris: these features live on the vendor's cloud,
+            // which this build has no account on. Say so instead of offering
+            // an account the person already has.
+            Self::show_unavailable_feature(feature, ctx);
+        }
+    }
+
+    /// Tells the person, on the window they are using, that `feature` is not
+    /// part of this build.
+    fn show_unavailable_feature(feature: LoginGatedFeature, ctx: &mut ModelContext<Self>) {
+        let Some(window_id) = ctx.windows().active_window() else {
+            return;
         };
+        crate::workspace::ToastStack::handle(ctx).update(ctx, |stack, ctx| {
+            stack.add_ephemeral_toast(
+                crate::view_components::DismissibleToast::default(format!(
+                    "{feature} is not available in Polaris Terminal."
+                )),
+                window_id,
+                ctx,
+            );
+        });
     }
 
     pub fn anonymous_user_hit_drive_object_limit(&self, ctx: &mut ModelContext<Self>) {
-        if self.auth_state.is_anonymous_or_logged_out() {
+        if self.auth_state.should_offer_sign_up() {
             send_telemetry_from_ctx!(TelemetryEvent::AnonymousUserHitCloudObjectLimit, ctx);
             ctx.emit(AuthManagerEvent::AttemptedLoginGatedFeature {
                 auth_view_variant: AuthViewVariant::HitDriveObjectLimitCloseable,

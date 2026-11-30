@@ -349,7 +349,7 @@ impl AuthViewBody {
                 )
                 .with_child(
                     ui_builder
-                        .paragraph("You can sign up later, but some features, such as AI,")
+                        .paragraph("You can sign in later, but some features, such as AI,")
                         .build()
                         .finish(),
                 )
@@ -402,14 +402,12 @@ impl AuthViewBody {
 
         let text = match self.variant {
             AuthViewVariant::RequireLoginCloseable => {
-                "In order to use Polaris Terminal’s AI features or collaborate with others, please create an account."
+                "To use Polaris Terminal's AI features or collaborate with others, sign in to your Polaris."
             }
             AuthViewVariant::HitDriveObjectLimitCloseable => {
-                "In order to create more objects in Polaris Terminal Drive, please create an account."
+                "To create more objects in Polaris Terminal Drive, sign in to your Polaris."
             }
-            AuthViewVariant::ShareRequirementCloseable => {
-                "In order to share, please create an account."
-            }
+            AuthViewVariant::ShareRequirementCloseable => "To share, sign in to your Polaris.",
             _ => "",
         };
 

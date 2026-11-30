@@ -19,6 +19,7 @@
  * slow one is felt as the agent being slow.
  */
 
+import type { HooksConfig } from "@/lib/polar/user-hooks/schema";
 import { TOOLS_SERVER_NAME } from "@/lib/agents/session-tools-mcp";
 import { BROWSER_SERVER_NAME } from "@/lib/agents/session-browser-protocol";
 import {
@@ -91,7 +92,8 @@ export function claudeHookSettings(
         headless = false,
         memoryDir = "",
         permissions = null,
-        workflowSize = null
+        workflowSize = null,
+        userHooks = []
     }: {
         headless?: boolean;
         memoryDir?: string;
@@ -99,6 +101,10 @@ export function claudeHookSettings(
         workflowSize?: string | null;
         /** A Polar agent's rules as Claude Code's `permissions` lists. */
         permissions?: { allow: string[]; ask: string[]; deny: string[] } | null;
+        /** The person's own hooks from Polar's settings (`lib/polar/user-hooks`),
+         *  account first: Claude Code merges hooks across settings files, so
+         *  they run beside Polaris's own and the repository's. */
+        userHooks?: readonly HooksConfig[];
     } = {}
 ): Record<string, unknown> {
     const hooks: Record<string, unknown[]> = {};
@@ -114,6 +120,12 @@ export function claudeHookSettings(
                 ? PERMISSION_HOOK_TIMEOUT_SECONDS
                 : HOOK_TIMEOUT_SECONDS;
         hooks[event] = [hookGroup(scriptPath, timeout, { matcher })];
+    }
+    for (const config of userHooks) {
+        for (const [event, groups] of Object.entries(config)) {
+            if (!groups || groups.length === 0) continue;
+            hooks[event] = [...(hooks[event] ?? []), ...groups];
+        }
     }
     // The bypass-permissions warning opens on "No, exit", and the first prompt's
     // Enter chose it: the agent quit before reading the message. Claude Code now

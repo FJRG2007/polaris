@@ -166,9 +166,7 @@ impl SettingsWidget for PtermDriveHeaderWidget {
 
     fn should_render(&self, app: &AppContext) -> bool {
         FeatureFlag::SkipFirebaseAnonymousUser.is_enabled()
-            && AuthStateProvider::as_ref(app)
-                .get()
-                .is_anonymous_or_logged_out()
+            && AuthStateProvider::as_ref(app).get().should_offer_sign_up()
     }
 
     fn render(
@@ -181,7 +179,7 @@ impl SettingsWidget for PtermDriveHeaderWidget {
 
         let message = Container::new(
             Text::new_inline(
-                "To use Polaris Terminal Drive, please create an account.".to_string(),
+                "To use Polaris Terminal Drive, sign in to your Polaris.".to_string(),
                 appearance.ui_font_family(),
                 14.,
             )
@@ -213,7 +211,7 @@ impl SettingsWidget for PtermDriveHeaderWidget {
                     }),
                     ..Default::default()
                 })
-                .with_text_label("Sign up".to_owned())
+                .with_text_label("Sign in".to_owned())
                 .build()
                 .on_click(move |ctx, _, _| {
                     ctx.dispatch_typed_action(PtermDriveSettingsPageAction::SignUp);
