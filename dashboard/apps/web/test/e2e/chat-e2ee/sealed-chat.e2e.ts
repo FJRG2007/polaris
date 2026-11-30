@@ -423,10 +423,13 @@ describe("sealed chat between two browsers", () => {
                 const editing = javier.getByText(session.text("composer.editingAMessage"), { exact: false }).first();
                 await editing.waitFor({ state: "visible", timeout: 10_000 });
                 // The composer takes the cursor once the menu has let go of it; a person types after that.
+                // A person reads the box before correcting it: the message's own words are in it first.
                 const editor = session.composer(javier);
+                await expect.poll(() => editor.innerText(), { timeout: 10_000 }).toContain(before);
                 await expect.poll(() => editor.evaluate((node) => node.contains(document.activeElement)), { timeout: 10_000 }).toBe(true);
                 await javier.keyboard.press("ControlOrMeta+A");
                 await javier.keyboard.type(after);
+                await expect.poll(() => editor.innerText(), { timeout: 10_000 }).toContain(after);
                 await javier.keyboard.press("Enter");
                 await editing.waitFor({ state: "hidden", timeout: 15_000 });
                 await session.seen(demo, after, 30_000);
@@ -483,18 +486,25 @@ describe("sealed chat between two browsers", () => {
             // View once, the whole round trip: sent, received closed, opened once on the
             // web, gone for the reader afterwards, and "Opened" on the sender.
             const openOnce = session.text("viewOnce.open");
-            const openers = (page: Page) => page.getByRole("button", { name: openOnce });
+            const openers = (scope: Page | Locator) => scope.getByRole("button", { name: openOnce });
             const openedOnSender = () => javier.locator('li[id^="message-"]').filter({ hasText: kind === "dm" ? session.text("viewOnce.opened") : /Opened by 1 person/ });
+            // The rows still waiting to be opened, by id: an earlier case can leave one unopened
+            // (test 6 sends one here), and the new one is not always the last in the list.
+            const waitingRows = (page: Page) =>
+                page.locator('li[id^="message-"]').filter({ has: openers(page) }).evaluateAll((rows) => rows.map((row) => row.id));
             const roundTrip = async (send: () => Promise<void>, expectInside: (viewer: Locator) => Promise<void>) => {
                 const waiting = await openers(demo).count();
+                const before = new Set(await waitingRows(demo));
                 const seenOpened = await openedOnSender().count();
                 await send();
                 await expect.poll(() => openers(demo).count(), { timeout: 30_000 }).toBeGreaterThan(waiting);
+                let fresh = "";
+                await expect.poll(async () => (fresh = (await waitingRows(demo)).find((id) => !before.has(id)) ?? ""), { timeout: 30_000 }).not.toBe("");
                 expect(await javier.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on the sender`).toBe(0);
                 // The sender cannot open their own.
                 expect(await openers(javier).count(), "the sender is offered to open their own").toBe(0);
                 await demo.bringToFront();
-                await openers(demo).last().click();
+                await openers(demo.locator(`li[id="${fresh}"]`)).first().click();
                 const viewer = demo.locator("[data-view-once-viewer]");
                 await viewer.waitFor({ state: "visible", timeout: 30_000 });
                 await expectInside(viewer);

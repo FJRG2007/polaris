@@ -208,8 +208,35 @@ export async function expectFiles(page: Page, tag: string, files: readonly Fixtu
 export async function messageMenu(page: Page, tag: string, item: string): Promise<void> {
     const row = rowWith(page, tag).last();
     await row.hover();
-    await row.getByRole("button", { name: text("messageList.moreForThisMessage"), exact: true }).click();
-    await page.getByRole("menuitem", { name: item, exact: true }).first().click();
+    const trigger = row.getByRole("button", { name: text("messageList.moreForThisMessage"), exact: true });
+    await trigger.click();
+    const option = page.getByRole("menuitem", { name: item, exact: true }).first();
+    try {
+        await option.click({ timeout: 15_000 });
+    } catch (error) {
+        // An item that never holds still: say what was moving, the menu or what it hangs from.
+        throw new Error(`${(error as Error).message.split("
+")[0]} / moving: ${await movement(option, trigger)}`);
+    }
+}
+
+/** Where the item, its trigger and the conversation's scroll sat over ten frames. */
+async function movement(option: Locator, trigger: Locator): Promise<string> {
+    const anchor = await trigger.elementHandle({ timeout: 1_000 }).catch(() => null);
+    return option
+        .evaluate(async (node, opener) => {
+            const frames: string[] = [];
+            const scroller = (opener as HTMLElement | null)?.closest("[data-radix-scroll-area-viewport], .overflow-y-auto");
+            for (let i = 0; i < 10; i++) {
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+                const a = node.getBoundingClientRect();
+                const b = (opener as HTMLElement | null)?.getBoundingClientRect();
+                frames.push(`${Math.round(a.top)},${Math.round(a.left)}|${b ? `${Math.round(b.top)},${Math.round(b.left)}` : "-"}|${scroller ? Math.round(scroller.scrollTop) : "-"}`);
+            }
+            return frames.join(" ");
+        }, anchor)
+        .catch((reason: Error) => `unmeasured (${reason.message.split("
+")[0]})`);
 }
 
 /** Open the message's full menu (a right click on it, `message-menu.tsx`) and pick `item`. */
