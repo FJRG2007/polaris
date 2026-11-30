@@ -175,7 +175,7 @@ vi.mock("@/lib/agents/agent-defaults-service", () => ({
     scopeOf: vi.fn()
 }));
 vi.mock("@/lib/agents/agent-gate", () => ({ parseGateSteps: () => [] }));
-// The model title a finished turn asks for (BUG-0136); asserted as asked, not run.
+// The model title a finished turn asks for (BUG-0138); asserted as asked, not run.
 const naming = vi.hoisted(() => ({ titleSessionAfterTurn: vi.fn(async (_id: string) => null) }));
 vi.mock("@/lib/agents/session-title", () => naming);
 

@@ -1,4 +1,4 @@
-# BUG-0135: Stop and Escape did not stop the agent in Polar Code
+# BUG-0137: Stop and Escape did not stop the agent in Polar Code
 
 - Area: Polar
 - Status: Fixed, watching

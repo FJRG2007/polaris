@@ -3,7 +3,7 @@
  * command the dashboard sends (`interruptTurnCommand`), run for real against a
  * process tree shaped like the runner's, with `tmux` and `ps` stood in for.
  *
- * The bug this guards (BUG-0135): the turn ran under `su -c`, a session of
+ * The bug this guards (BUG-0137): the turn ran under `su -c`, a session of
  * its own, so a Ctrl-C typed into the runner's window never reached the agent
  * and Stop did nothing. The stop now signals the turn's processes directly.
  */

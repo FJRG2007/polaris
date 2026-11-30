@@ -1,5 +1,5 @@
 /**
- * BUG-0136: a Code session's sidebar title was its prompt's first line as it
+ * BUG-0138: a Code session's sidebar title was its prompt's first line as it
  * stood - for a pasted table, a row of box-drawing characters. The session
  * now carries the prompt's first line that reads as words, and is named by
  * the owner's helper model once a turn ends, as a chat thread is.

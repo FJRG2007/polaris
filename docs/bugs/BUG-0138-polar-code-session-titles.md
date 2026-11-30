@@ -1,4 +1,4 @@
-# BUG-0136: Polar Code session titles were the prompt's first line, tables included
+# BUG-0138: Polar Code session titles were the prompt's first line, tables included
 
 - Area: Polar
 - Status: Fixed, watching

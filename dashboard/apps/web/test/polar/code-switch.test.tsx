@@ -667,7 +667,7 @@ describe("the voice call on a Code session", () => {
 });
 
 /**
- * BUG-0135: Escape and Stop on a Code session the agent is working in. Escape
+ * BUG-0137: Escape and Stop on a Code session the agent is working in. Escape
  * stops the turn on one press, from the reply box or after a click in the
  * transcript, as Claude Code's "esc to interrupt" does; Stop leaves the
  * running state and the next message goes.
