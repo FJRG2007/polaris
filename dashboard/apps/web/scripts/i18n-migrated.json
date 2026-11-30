@@ -2598,6 +2598,22 @@
         "web/src/components/notification-bell.tsx",
         "web/src/components/polar/polar-code-asks.tsx",
         "web/src/components/polar/code-board/session-board.tsx",
-        "web/src/lib/agents/agent-notices.ts"
+        "web/src/lib/agents/agent-notices.ts",
+        "hospitality/src/model/invoices.ts",
+        "hospitality/src/model/invoice-schemas.ts",
+        "hospitality/src/lib/invoices.ts",
+        "hospitality/src/actions/invoices.ts",
+        "hospitality/src/routes/api/hospitality/invoice/route.ts",
+        "hospitality/src/screens/invoice-fields.tsx",
+        "hospitality/src/screens/invoice-dialog.tsx",
+        "hospitality/src/screens/invoice-page.tsx",
+        "hospitality/src/screens/invoice-request.tsx",
+        "hospitality/src/screens/invoice-settings.tsx",
+        "hospitality/src/screens/invoice-book.tsx",
+        "hospitality/src/screens/invoice-words.ts",
+        "hospitality/src/screens/paid-checks.tsx",
+        "hospitality/src/screens/receipt-page.tsx",
+        "hospitality/src/screens/venue-settings.tsx",
+        "hospitality/src/screens/reports-screen.tsx"
     ]
 }
