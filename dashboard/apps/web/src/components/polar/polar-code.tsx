@@ -43,7 +43,7 @@ import {
     type CodeSource
 } from "@/lib/polar/agents/code-sources";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
-import { neighbourSession, useCodeKeys, useStopTwice } from "@/components/polar/polar-code-keys";
+import { neighbourSession, useCodeKeys } from "@/components/polar/polar-code-keys";
 import { runConfigCommand, useCodeSteps, useCodeTheme, useWorkflowSettings } from "@/components/polar/polar-display";
 import { StepsOffer, StepsToggle } from "@/components/polar/code-steps-view";
 import { CodeActions } from "@/components/polar/actions/code-actions";
@@ -200,6 +200,7 @@ import * as answerActions from "@/components/polar/polar-answer-actions";
 import type { PolarMark } from "@/lib/polar/answer-feedback";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
 import { PickedChips } from "@/components/preview/picked-chips";
+import { promptTitle } from "@/lib/agents/session-title-text";
 import dynamic from "next/dynamic";
 
 /** `/memory`'s panel: loaded when it is opened, with the server actions it calls. */
@@ -265,8 +266,6 @@ const REPO_KEY = "polar.code.repo";
 const LIST_MS = 10_000;
 /** How often a live session's thread is asked again. */
 const THREAD_MS = 3000;
-/** A session title is at most this long (the start schema's own bound). */
-const TITLE_MAX = 80;
 /** The most a prompt may say; the start schema has the final word. */
 const PROMPT_MAX = 20_000;
 
@@ -282,6 +281,10 @@ async function postCode<T>(path: string, body: unknown): Promise<T> {
     const answer = (await response.json()) as { value?: unknown };
     return fromWire(answer.value) as T;
 }
+
+/** How long "Stopping..." waits for the session to leave working once the
+ *  stop answered, before Stop is offered again. */
+const STOP_SETTLE_MS = 5_000;
 
 /** How often an open Code asks again for its spare, well inside the spare's
  *  shortest expiry so it never lapses while somebody is still typing. */
@@ -310,11 +313,9 @@ function useSpareWarmup(enabled: boolean): void {
     }, [enabled]);
 }
 
-/** A title for a session started from a prompt: its first line, cut to fit. */
-export function titleFromPrompt(prompt: string): string {
-    const line = prompt.trim().split(/\r?\n/, 1)[0]?.trim() ?? "";
-    return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 3).trimEnd()}...` : line;
-}
+/** A title for a session started from a prompt, until its model title
+ *  arrives: the first line that reads as words, cut to fit (`promptTitle`). */
+export const titleFromPrompt = promptTitle;
 
 /** Call `onChange` whenever the session changes on the server, and `onDraft`
  *  with each frame of the agent's message while it is written, until the
@@ -1616,7 +1617,6 @@ function CodeThread({
     const workflowSettings = useWorkflowSettings();
     const inputId = useId();
     const [modelOpen, setModelOpen] = useState(false);
-    const stopKey = useStopTwice();
     // Undefined while the first answer is on its way; null when it is not there.
     const [thread, setThread] = useState<PolarCodeThread | null | undefined>(undefined);
     // The files, the changes and the terminal, beside the thread.
@@ -1877,6 +1877,9 @@ function CodeThread({
                     setStopping(false);
                 }
                 read();
+                // The stop answers once the turn ended. Still working a little
+                // after that, Stop is offered again rather than left spinning.
+                window.setTimeout(() => setStopping(false), STOP_SETTLE_MS);
             });
         });
     };
@@ -1937,9 +1940,11 @@ function CodeThread({
     // Stopping is steering the session, not starting one: whoever manages it may.
     const canStop = live && (thread?.canManage ?? false);
     useCodeKeys(keysRoot, fullPage, {
+        // One press, as Claude Code's "esc to interrupt"; idle, Escape is left alone.
         "code.interrupt": () => {
-            if (!canStop) return false;
-            if (stopKey.press()) stopTurn();
+            // A stop already on its way is not asked for again.
+            if (!canStop || stopping || thread?.session.state !== "working") return false;
+            stopTurn();
         },
         "code.focusComposer": () => focusInput(inputId),
         "code.commands": () => {
@@ -1951,11 +1956,6 @@ function CodeThread({
             setWorkspace((open) => !open);
         }
     });
-    // A turn that ended on its own needs no second Escape.
-    const { disarm } = stopKey;
-    useEffect(() => {
-        if (!canStop) disarm();
-    }, [canStop, disarm]);
 
     // The mode the agent is in, changeable while it runs: only for a tool that
     // takes one, on a session that picked one (otherwise the place and Enigma
@@ -2440,8 +2440,6 @@ function CodeThread({
             />
             {error ? (
                 <Notice error>{error}</Notice>
-            ) : stopKey.armed ? (
-                <Notice>{t("code.keys.stopAgain")}</Notice>
             ) : info ? (
                 <Notice>{info}</Notice>
             ) : null}

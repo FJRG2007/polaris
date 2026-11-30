@@ -1807,10 +1807,12 @@ export async function interruptSession(sessionId: string): Promise<void> {
     // the runner after a fallback, and a turn a restarted dashboard started is
     // held by no driver in this process.
     let stopped = false;
+    let chatFailed = false;
     if (placement && acpProviders.usesAcp(placement))
         stopped = await acpCall(() => acpDrivers.acpDriver(sessionId, placement.cli).cancel()).catch(
             (error: unknown) => {
                 console.error(`[agent-session] ${sessionId}: Chat did not take the stop`, error);
+                chatFailed = true;
                 return false;
             }
         );
@@ -1818,6 +1820,10 @@ export async function interruptSession(sessionId: string): Promise<void> {
         ? await runInSession(sessionId, commands.interruptTurnCommand(stateDirFor(placement))).catch(() => null)
         : null;
     if (runner?.code === 0) return;
+    // No turn anywhere: the runner has told the session its turn ended, so a
+    // stale "Working" settles and Stop has nothing left to do. Not when Chat
+    // could not be asked, since its turn may be the one still running.
+    if (runner?.code === commands.NOT_INTERRUPTED.noTurn && !chatFailed) return;
     // No runner (or none that answered): the agent runs typed in its
     // terminal, where Ctrl+C stops it.
     if (!runner || runner.code === commands.NOT_QUEUED.interactive) {

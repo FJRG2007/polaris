@@ -171,6 +171,11 @@ describe("titleFromPrompt", () => {
         expect(long.length).toBeLessThanOrEqual(80);
         expect(long.endsWith("...")).toBe(true);
     });
+
+    it("names a prompt that opens with a pasted table by its words, not its border", () => {
+        const prompt = "┌──────┬──────┐\n│ Name │ Fix  │\n└──────┴──────┘\nFix the overflow in this table";
+        expect(titleFromPrompt(prompt)).toBe("Fix the overflow in this table");
+    });
 });
 
 describe("the Chat / Code switch", () => {
@@ -661,5 +666,135 @@ describe("the voice call on a Code session", () => {
         expect(screen.queryByRole("button", { name: "End call" })).toBeNull();
         // A reader has no composer, so nothing to call from.
         expect(screen.queryByRole("button", { name: "Voice mode" })).toBeNull();
+    });
+});
+
+/**
+ * BUG-0137: Escape and Stop on a Code session the agent is working in. Escape
+ * stops the turn on one press, from the reply box or after a click in the
+ * transcript, as Claude Code's "esc to interrupt" does; Stop leaves the
+ * running state and the next message goes.
+ */
+describe("stopping a working Code session", () => {
+    const WORKING = {
+        id: "33333333-3333-4333-8333-333333333333",
+        title: "Fix the login form",
+        repo: "acme/web",
+        branch: "",
+        state: "working",
+        stateLabel: "Working",
+        live: true,
+        createdAt: "2026-01-01T00:00:00.000Z"
+    };
+    const VIEW = {
+        id: WORKING.id,
+        cli: "claude",
+        state: "working",
+        repoFullName: "acme/web",
+        permissionMode: null,
+        useMachineLogin: true,
+        runnerId: null,
+        hostId: null
+    };
+    let state = "working";
+    const posted: string[] = [];
+
+    function serve() {
+        posted.length = 0;
+        vi.mocked(fetch).mockImplementation(async (url) => {
+            const path = String(url);
+            const session = { ...WORKING, state, stateLabel: state === "working" ? "Working" : "Waiting for you" };
+            if (path.startsWith("/api/polar/code/thread"))
+                return answer({
+                    session,
+                    entries: [{ at: "1", type: "message", role: "user", text: "Fix it", detail: "" }],
+                    error: null,
+                    view: { ...VIEW, state },
+                    canManage: true,
+                    permission: null
+                });
+            if (path.startsWith("/api/polar/code/choices")) return answer(CHOICES);
+            if (path.startsWith("/api/polar/code?") || path === "/api/polar/code")
+                return answer({ access, sessions: [session], next: null });
+            if (path.startsWith("/api/polar/code/")) {
+                posted.push(path);
+                // The turn ends once it is stopped, as the runner reports it.
+                if (path === "/api/polar/code/interrupt") state = "idle";
+            }
+            return answer({});
+        });
+    }
+
+    async function openSession() {
+        access = "manage";
+        serve();
+        window.localStorage.setItem("polar.mode", "code");
+        render(<Harness />, { wrapper: MessagesWrapper });
+        fireEvent.click(await screen.findByRole("button", { name: /Fix the login form/ }));
+        // Working: the composer's button is Stop.
+        await screen.findByRole("button", { name: "Stop the agent" });
+    }
+
+    const interrupts = () => posted.filter((path) => path === "/api/polar/code/interrupt").length;
+
+    beforeEach(() => {
+        state = "working";
+    });
+
+    it("stops the turn on one Escape in the reply box", async () => {
+        await openSession();
+        const box = await screen.findByRole("textbox", { name: "Reply to the agent" });
+        box.focus();
+        fireEvent.keyDown(box, { key: "Escape", code: "Escape" });
+        await waitFor(() => expect(interrupts()).toBe(1));
+    });
+
+    it("stops the turn on one Escape after a click in the transcript", async () => {
+        await openSession();
+        const said = await screen.findByText("Fix it");
+        fireEvent.pointerDown(said);
+        // A click on text focuses nothing: the press lands on the page itself.
+        fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
+        await waitFor(() => expect(interrupts()).toBe(1));
+    });
+
+    it("asks once when Escape is pressed again while the stop is on its way", async () => {
+        await openSession();
+        const box = await screen.findByRole("textbox", { name: "Reply to the agent" });
+        box.focus();
+        fireEvent.keyDown(box, { key: "Escape", code: "Escape" });
+        fireEvent.keyDown(box, { key: "Escape", code: "Escape" });
+        await waitFor(() => expect(interrupts()).toBe(1));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(interrupts()).toBe(1);
+    });
+
+    it("leaves Escape alone once the agent is waiting", async () => {
+        state = "idle";
+        access = "manage";
+        serve();
+        window.localStorage.setItem("polar.mode", "code");
+        render(<Harness />, { wrapper: MessagesWrapper });
+        fireEvent.click(await screen.findByRole("button", { name: /Fix the login form/ }));
+        const box = await screen.findByRole("textbox", { name: "Reply to the agent" });
+        fireEvent.keyDown(box, { key: "Escape", code: "Escape" });
+        fireEvent.keyDown(box, { key: "Escape", code: "Escape" });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(interrupts()).toBe(0);
+    });
+
+    it("leaves the running state on Stop, and the next message goes", async () => {
+        await openSession();
+        fireEvent.click(screen.getByRole("button", { name: "Stop the agent" }));
+        await waitFor(() => expect(interrupts()).toBe(1));
+        // Not left on "Stopping..." or Stop: the composer sends again.
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Stop the agent" })).toBeNull());
+        expect(screen.queryByRole("button", { name: "Stopping..." })).toBeNull();
+        const box = screen.getByRole("textbox", { name: "Reply to the agent" });
+        fireEvent.change(box, { target: { value: "Now add the tests" } });
+        const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+        await waitFor(() => expect(send.disabled).toBe(false));
+        fireEvent.click(send);
+        await waitFor(() => expect(posted).toContain("/api/polar/code/prompt"));
     });
 });

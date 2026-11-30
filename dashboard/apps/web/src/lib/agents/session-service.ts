@@ -791,6 +791,12 @@ export async function recordSessionEvents(
             void import("./session-schedule-notices")
                 .then((notices) => notices.noteScheduledTurnsFinished(sessionId, next.state, events))
                 .catch(() => undefined);
+        // Named by a model once a turn ends, whichever way the turn ran (hook,
+        // Chat, Codex). Behind the reply: nothing here waits for it.
+        if (events.some((event) => event.kind === "turn.end"))
+            void import("./session-title")
+                .then((titles) => titles.titleSessionAfterTurn(sessionId))
+                .catch(() => undefined);
         return next.state;
     }
     console.error(`[agent-session] ${sessionId}: gave up recording events after repeated races`);

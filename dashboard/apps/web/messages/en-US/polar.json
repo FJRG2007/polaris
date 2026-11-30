@@ -2209,8 +2209,7 @@
             "tooLong": "The message and the picked elements are too long together. Remove an element or shorten the message."
         },
         "keys": {
-            "shortcuts": "Keyboard shortcuts",
-            "stopAgain": "Press Esc again to stop the agent."
+            "shortcuts": "Keyboard shortcuts"
         },
         "artifacts": {
             "hint": "Files the agent delivers in .polaris/deliverables",

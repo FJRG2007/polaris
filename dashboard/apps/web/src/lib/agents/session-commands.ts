@@ -1516,14 +1516,60 @@ export function nativeModeCommand(stateDir: string, mode: string): string {
     ].join("\n");
 }
 
-/** Stop the turn the runner is on, leaving the runner and the session up.
- *  Exits `NOT_QUEUED.interactive` for a session with no runner. */
-export function interruptTurnCommand(stateDir: string): string {
+/** How long a stopped turn gets to end on the interrupt, then on `TERM`, before
+ *  the next signal, in tenths of a second. Claude Code and the native engine
+ *  end a headless turn on `SIGINT` well inside the first. */
+export const INTERRUPT_GRACE_TENTHS = { int: 30, term: 20 } as const;
+
+/**
+ * Stop the turn the runner is on, leaving the runner and the session up.
+ * Exits `NOT_QUEUED.interactive` for a session with no runner and
+ * `NOT_INTERRUPTED.noTurn` when there was no turn to stop.
+ *
+ * The signal goes to the turn's processes themselves, not through the
+ * terminal: the launch drops to the agent's account with `su -c`, which starts
+ * a session of its own (util-linux `su` calls `setsid()` unless asked for
+ * `--session-command`), so a Ctrl-C typed into the runner's window never
+ * reached the agent, and what `su` passed on instead stopped only the shell in
+ * between. Everything under the turn's `launch.sh --turn` gets `INT`, the way
+ * Ctrl-C stops it in a terminal; a turn still running after the grace gets
+ * `TERM`, then `KILL`, so Stop always ends it. The runner itself is never
+ * signaled. Without `/proc` (a server that is not Linux) the window's Ctrl-C
+ * is all there is.
+ *
+ * With the agent's interface open, its own Escape stops the turn there. With
+ * no turn at all and nothing queued, the session is told the turn ended, the
+ * way the runner tells it: a turn whose end was lost would otherwise read as
+ * "Working" with nothing left to stop.
+ */
+export function interruptTurnCommand(stateDir: string, session = TMUX_SESSION): string {
+    const runner = shellQuote(`${session}:${RUNNER_WINDOW}`);
+    const wait = (tenths: number) =>
+        `i=0; while [ -f "${stateDir}/turn.txt" ] && [ "$i" -lt ${tenths} ]; do sleep 0.1; i=$((i + 1)); done`;
     return [
         `${runnerIn(stateDir)} || exit ${NOT_QUEUED.interactive}`,
-        `[ -f "${stateDir}/turn.txt" ] || exit ${NOT_INTERRUPTED.noTurn}`,
+        `if ${interfaceOpen(session)}; then tmux send-keys -t ${shellQuote(`${session}:${INTERFACE_WINDOW}`)} Escape; exit 0; fi`,
+        `if [ ! -f "${stateDir}/turn.txt" ]; then`,
+        `  if [ -z "$(ls "${stateDir}/prompts" 2>/dev/null | grep -v '^\\.')" ]; then printf '{"hook_event_name":"Stop"}' | sh "${stateDir}/hook.sh" >/dev/null 2>&1 || true; fi`,
+        `  exit ${NOT_INTERRUPTED.noTurn}`,
+        "fi",
         `: > "${stateDir}/interrupted"`,
-        `tmux send-keys -t ${shellQuote(`${TMUX_SESSION}:${RUNNER_WINDOW}`)} C-c`
+        // Parent before child, so a child is never re-parented out of reach.
+        'under() { for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do echo "$c"; under "$c"; done; }',
+        `pane="$(tmux list-panes -t ${runner} -F '#{pane_pid}' 2>/dev/null | head -n 1)"`,
+        // The turn: the runner's `launch.sh --turn` and everything under it.
+        "turn() {",
+        '  case "$pane" in ""|*[!0-9]*) return 0 ;; esac',
+        '  for c in $(under "$pane"); do',
+        '    case "$(tr \'\\000\' \' \' < "/proc/$c/cmdline" 2>/dev/null)" in *"launch.sh --turn"*) echo "$c"; under "$c" ;; esac',
+        "  done",
+        "}",
+        'signal() { pids="$(turn)"; [ -n "$pids" ] || return 1; kill -"$1" $pids 2>/dev/null; return 0; }',
+        `signal INT || tmux send-keys -t ${runner} C-c`,
+        wait(INTERRUPT_GRACE_TENTHS.int),
+        `if [ -f "${stateDir}/turn.txt" ]; then signal TERM; ${wait(INTERRUPT_GRACE_TENTHS.term)}; fi`,
+        `if [ -f "${stateDir}/turn.txt" ]; then signal KILL; fi`,
+        "exit 0"
     ].join("\n");
 }
 
