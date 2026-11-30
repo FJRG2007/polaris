@@ -64,6 +64,9 @@ env:
 
 jobs:
   rust:
+    # A same-repo branch is already tested by its push run, whose checks show on the
+    # pull request too; the pull_request run would only queue the same jobs again.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -112,7 +115,7 @@ jobs:
   # does - is this version already published from other sources - so that refusal
   # cannot surface for the first time on main either.
   tunnel-version:
-    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
