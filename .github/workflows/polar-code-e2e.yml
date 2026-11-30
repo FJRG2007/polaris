@@ -189,8 +189,11 @@ jobs:
             echo "POLARIS_MASTER_KEY=$master"
             echo "E2E_PASSWORD=$password"
             echo "POLARIS_DATA_DIR=$RUNNER_TEMP/polaris-data"
+            echo "E2E_GATEWAY=$gateway"
             echo "POLARIS_APP_URL=http://$gateway:3000"
-            echo "E2E_BASE_URL=http://$gateway:3000"
+            # The browser is on 127.0.0.1 (port 80, redirected to 3000 below):
+            # a loopback origin is a secure context and a trusted origin.
+            echo "E2E_BASE_URL=http://127.0.0.1"
             echo "E2E_STUB_URL=http://$gateway:4010"
             echo "E2E_STUB_LOG=$RUNNER_TEMP/polar-code-artifacts/stub-requests.jsonl"
             echo "E2E_SEED_FILE=$RUNNER_TEMP/polar-code-seed.json"
@@ -249,14 +252,31 @@ jobs:
           tail -20 "$RUNNER_TEMP/session-image.log"
           docker image inspect "$SESSION_IMAGE" > /dev/null
 
+      # Claude Code in the session reads the stub's address from its managed
+      # settings (/etc/claude-code/managed-settings.json on Linux,
+      # https://code.claude.com/docs/en/managed-settings), layered over the
+      # image under the same tag so hostd starts the session on it.
+      - name: Point Claude Code in the session at the stub model
+        working-directory: .
+        run: |
+          dir="$RUNNER_TEMP/session-overlay"
+          mkdir -p "$dir"
+          printf '{"env":{"ANTHROPIC_BASE_URL":"http://%s:4010","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1","DISABLE_AUTOUPDATER":"1"}}\n' \
+            "$E2E_GATEWAY" > "$dir/managed-settings.json"
+          printf 'FROM %s\nCOPY managed-settings.json /etc/claude-code/managed-settings.json\n' "$SESSION_IMAGE" > "$dir/Dockerfile"
+          cat "$dir/managed-settings.json"
+          docker build -t "$SESSION_IMAGE" "$dir"
+
       - name: Start the dashboard
         working-directory: dashboard/apps/web
         env:
           NODE_ENV: production
         run: |
+          # The browser's 127.0.0.1:80 reaches the dashboard on 3000.
+          sudo iptables -t nat -I OUTPUT -o lo -p tcp -d 127.0.0.1 --dport 80 -j REDIRECT --to-ports 3000
           nohup npx next start -H 0.0.0.0 -p 3000 > "$E2E_ARTIFACTS_DIR/server.log" 2>&1 &
           for attempt in $(seq 1 90); do
-            if curl -fsS -o /dev/null "$E2E_BASE_URL/oauth/login"; then
+            if curl -fsS -o /dev/null "$E2E_BASE_URL/oauth/login" && curl -fsS -o /dev/null "$POLARIS_APP_URL/oauth/login"; then
               echo "The dashboard answered after ${attempt} tries."
               exit 0
             fi
@@ -282,6 +302,10 @@ jobs:
             docker exec "$name" sh -c 'tmux capture-pane -p -S -2000 2>/dev/null' > "$out/$name.tmux.txt" 2>&1 || true
           done
           sudo cat "$E2E_ARTIFACTS_DIR/hostd.log" > "$out/hostd.log" 2>/dev/null || true
+          for table in AgentSession AgentSessionEvent AgentSessionMessage; do
+            PGPASSWORD=polaris psql -h localhost -U polaris -d polaris -At \
+              -c "SELECT row_to_json(t) FROM \"$table\" t LIMIT 500" > "$out/$table.jsonl" 2>&1 || true
+          done
           cat "$out/ps.txt"
 
       - name: Keep the traces, screenshots and logs
