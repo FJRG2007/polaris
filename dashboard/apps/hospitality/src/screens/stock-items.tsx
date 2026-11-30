@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Checkbox, EmptyState, Input, Select, Skeleton, Switch, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { LoadFailed } from "./states";
+import { hostUi } from "@polaris/app-host/client";
 import { Field, FormDialog } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -335,7 +336,11 @@ export function MovementDialog(props: { item: StockItemView | PickedItem; venueI
     );
 }
 
+const { useChooseFiles } = hostUi.filePicker;
+const STOCK_ACCEPT = ".csv,.xlsx,.xls,text/csv";
+
 function StockImportDialog(props: { venueId: string; onClose: () => void; onSaved: () => void }) {
+    const [choose, picker] = useChooseFiles();
     const t = useHospitalityT();
     const [read, setRead] = useState<StockImportRead | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
@@ -360,7 +365,15 @@ function StockImportDialog(props: { venueId: string; onClose: () => void; onSave
             submit={() => unwrap(() => importStockAction({ venueId: props.venueId, rows: read?.rows ?? [] }), t("errors.saveFailed")).then(props.onSaved)}
         >
             <p className="text-sm text-muted-foreground">{t("stock.import.hint")}</p>
-            <Input type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pickFile(f); }} aria-label={t("stock.import.file")} />
+            <Button
+                type="button"
+                variant="outline"
+                className="self-start"
+                onClick={() => void choose({ accept: STOCK_ACCEPT, title: t("stock.import.title") }).then(([picked]) => (picked ? pickFile(picked) : undefined))}
+            >
+                <Upload aria-hidden /> {t("stock.import.file")}
+            </Button>
+            {picker}
             <Button type="button" variant="ghost" className="self-start" onClick={sample}>{t("stock.import.sample")}</Button>
             {failed ? <p role="alert" className="text-sm text-destructive">{failed}</p> : null}
             {read && read.named ? (
