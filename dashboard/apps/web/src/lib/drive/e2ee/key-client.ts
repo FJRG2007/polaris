@@ -16,10 +16,10 @@ import * as account from "@polaris/chat-crypto/account-key";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import * as driveKeys from "@polaris/chat-crypto/drive-keys";
 import * as deviceLock from "@polaris/chat-crypto/device-lock";
-import { deviceStore, keyState, publishedKeyVerifier } from "@/lib/chat/e2ee/account-key-client";
+import { deviceStore, keyState, publishedKeyVerifier, servedGenerations } from "@/lib/chat/e2ee/account-key-client";
 
 const ROUTE = "/api/drive/e2ee";
-/** The first Drive key version of an account. Rotation is a later phase. */
+/** The first Drive key version of an account; it moves on with the account key (`nextDriveGeneration`). */
 const FIRST_VERSION = 1;
 /** The root folder's node id in key bindings. */
 export const ROOT_NODE_ID = "root";
@@ -154,6 +154,100 @@ export async function openDriveKeys(state?: DriveState | null): Promise<OpenDriv
     } finally {
         held.accountKey.fill(0);
     }
+}
+
+/** A Drive key generation as the rotation proposes it (`/api/e2ee/keys` `rotate-start`). */
+export interface DriveGenerationProposal {
+    readonly dkVersion: number;
+    readonly signPublicKey: string;
+    readonly hpkePublicKey: string;
+    readonly envelope: string;
+    readonly rootEnvelope: string;
+    readonly sealedUnderNext: string;
+}
+
+/** The binding of a Drive key wrapped under the generation after it. */
+const previousBinding = (userId: string, dkVersion: number) => [userId, "previous", dkVersion, dkVersion + 1];
+
+/**
+ * The Drive key's next generation for an account key rotation (VULN-0058):
+ * a new DK sealed under the new account key, the root folder key sealed to
+ * it, and the current DK wrapped under the new one so every record signed and
+ * every key sealed before the rotation still opens. Null when this browser
+ * cannot open the current DK, which refuses the rotation rather than leaving
+ * Drive sealed under a generation the account no longer uses.
+ *
+ * The root folder key itself is carried over, not replaced: re-keying the
+ * folder tree for content written after a rotation belongs to the tree layer
+ * (`tree-client.ts`), see docs/drive-e2ee-proposal.md.
+ */
+export async function nextDriveGeneration(
+    current: OpenDriveKeys,
+    dkVersion: number,
+    nextAccountKey: Uint8Array,
+    nextAkVersion: number
+): Promise<DriveGenerationProposal> {
+    const nextVersion = dkVersion + 1;
+    const driveKey = driveKeys.generateDriveKey();
+    try {
+        const published = await driveKeys.drivePublicKeys(driveKey);
+        const [envelope, rootEnvelope, sealedUnderNext] = await Promise.all([
+            driveKeys.sealDriveKey(nextAccountKey, driveKey, { userId: current.userId, dkVersion: nextVersion, akVersion: nextAkVersion }),
+            driveKeys.sealFolderKeyTo(published.hpkePublicKey, current.rootKey, "root", { nodeId: ROOT_NODE_ID, recipientId: current.userId, keyVersion: nextVersion }),
+            driveKeys.wrapKey(driveKey, current.driveKey, "drive-key", previousBinding(current.userId, dkVersion))
+        ]);
+        return {
+            dkVersion: nextVersion,
+            signPublicKey: toText(published.signPublicKey),
+            hpkePublicKey: toText(published.hpkePublicKey),
+            envelope: toText(envelope),
+            rootEnvelope: toText(rootEnvelope),
+            sealedUnderNext: toText(sealedUnderNext)
+        };
+    } finally {
+        driveKey.fill(0);
+    }
+}
+
+/** A replaced Drive key generation, opened: what records signed or sealed under it need. */
+export interface PreviousDriveKey {
+    readonly dkVersion: number;
+    readonly driveKey: Uint8Array;
+    readonly rootKey: Uint8Array;
+    readonly signPublicKey: Uint8Array;
+}
+
+/**
+ * Every Drive key generation before the current one, newest first, each
+ * opened from the one after it and checked against the public halves the
+ * server lists for it. The walk stops at the first that does not prove out.
+ * The caller zeroes `driveKey` and `rootKey` of each.
+ */
+export async function previousDriveKeys(current: OpenDriveKeys, dkVersion: number): Promise<PreviousDriveKey[]> {
+    if (dkVersion <= FIRST_VERSION) return [];
+    const rows = (await servedGenerations())?.drive ?? [];
+    const found: PreviousDriveKey[] = [];
+    let next = current.driveKey;
+    for (let version = dkVersion - 1; version >= FIRST_VERSION; version--) {
+        const row = rows.find((entry) => entry.dkVersion === version);
+        if (!row) break;
+        try {
+            const driveKey = await driveKeys.unwrapKey(next, fromText(row.sealedUnderNext), "drive-key", previousBinding(current.userId, version));
+            const derived = await driveKeys.drivePublicKeys(driveKey);
+            const listed = { signPublicKey: fromText(row.signPublicKey), hpkePublicKey: fromText(row.hpkePublicKey) };
+            if (driveKey.length !== driveKeys.DRIVE_KEY_BYTES || !account.samePublicKeys(derived, listed)) {
+                driveKey.fill(0);
+                break;
+            }
+            const { privateKey } = await driveKeys.driveHpkeKeyPair(driveKey);
+            const rootKey = await driveKeys.openFolderKeyFrom(privateKey, fromText(row.rootEnvelope), "root", { nodeId: ROOT_NODE_ID, recipientId: current.userId, keyVersion: version });
+            found.push({ dkVersion: version, driveKey, rootKey, signPublicKey: listed.signPublicKey });
+            next = driveKey;
+        } catch {
+            break;
+        }
+    }
+    return found;
 }
 
 export type SwitchResult = "ok" | "unavailable" | "held" | "no-drive-key" | "no-recovery-kit" | "already-on" | "not-on" | "purged" | "failed";

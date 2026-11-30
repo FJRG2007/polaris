@@ -286,7 +286,8 @@
         "calling": "Pickup",
         "reservations": "Bookings",
         "display": "Customer screen",
-        "reports": "Reports"
+        "reports": "Reports",
+        "pass": "Pass"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -434,7 +435,21 @@
         "minutes": "{count} min",
         "allReady": "All ready",
         "count": "{count, plural, one {# ticket} other {# tickets}}",
-        "emptyHint": "New orders show up here as they are sent."
+        "emptyHint": "New orders show up here as they are sent.",
+        "paceOpen": "Prep times",
+        "paceLive": "{count} min last hour",
+        "paceTimes": "Prep times",
+        "soundOn": "Sound on",
+        "soundOff": "Sound off",
+        "behind": "Behind",
+        "behindHint": "Its dishes usually take {count} min",
+        "totals": "In progress",
+        "totalHint": "{count, plural, one {On # ticket} other {On # tickets}}",
+        "totalsMore": "+{count} more",
+        "paceTitle": "Prep times",
+        "paceSummary": "{bumps, plural, one {# dish} other {# dishes}} ready in the last hour, usually in {count} min.",
+        "paceQuiet": "Nothing was bumped in the last hour.",
+        "paceCount": "{count, plural, one {# made} other {# made}}"
     },
     "till": {
         "openTitle": "Open the register",
@@ -1080,7 +1095,8 @@
         "qrHint": "The customer scans this to keep the receipt.",
         "copy": "Copy",
         "copied": "Link copied",
-        "linkFailed": "The receipt link could not be made."
+        "linkFailed": "The receipt link could not be made.",
+        "scanPickup": "Scan to see when your order is ready"
     },
     "display": {
         "screen": "Screen {no}",
@@ -1491,6 +1507,70 @@
         "percentsHint": "Up to 4, separated by commas.",
         "badPercents": "Whole numbers from 1 to 50, up to 4."
     },
+    "pass": {
+        "count": "{count, plural, one {# check} other {# checks}}, {ready} ready",
+        "undo": "Undo served",
+        "empty": "Nothing at the pass",
+        "emptyHint": "Checks with dishes at the stations show up here, ready ones first.",
+        "allReady": "All ready",
+        "readyOf": "{ready} of {count} ready",
+        "lineReady": "Ready at the pass",
+        "lineCooking": "Still cooking",
+        "nothingReady": "Nothing ready yet",
+        "serveAll": "Served",
+        "serveReady": "Serve {count} ready"
+    },
+    "messages": {
+        "incoming": "Messages",
+        "fromLine": "{name}, {time}",
+        "ack": "Got it",
+        "more": "+{count} more",
+        "send": "Message",
+        "title": "Send a message",
+        "to": "Send to",
+        "own": "Your message",
+        "ownHint": "Type a short message",
+        "sendShort": "Send",
+        "tooLong": "Keep it under {count} characters.",
+        "lastSent": "Sent from here",
+        "seenBy": "Seen by {name} at {time}",
+        "notSeen": "Not seen yet",
+        "sent": "Sent to {place}",
+        "samePlace": "Pick another place to send it to.",
+        "gone": "That message is no longer there.",
+        "places": {
+            "kitchen": "Kitchen",
+            "bar": "Bar",
+            "floor": "Floor"
+        },
+        "presets": {
+            "fire": "Fire the next course",
+            "hurry": "Hurry, the table is waiting",
+            "allergy": "Allergy: check before plating",
+            "cancel": "Hold it, the table is not ready",
+            "pickup": "Dishes waiting at the pass",
+            "outOf": "Running out: ask before selling",
+            "waitAMoment": "Busy here: 10 more minutes",
+            "needHands": "Need a hand here"
+        }
+    },
+    "guestPickup": {
+        "pushTitle": "Order {no} is ready",
+        "pushBody": "Collect it at the counter of {venue}.",
+        "number": "Your order number",
+        "preparing": "Being prepared",
+        "preparingHint": "This page updates on its own and rings when it is ready.",
+        "ready": "Ready to collect",
+        "readyHint": "Show this number at the counter.",
+        "collected": "Collected. Enjoy!",
+        "notify": "Tell me when it is ready",
+        "notifyOn": "You will get an alert on this phone when it is ready.",
+        "notifyOff": "Turn off the alert",
+        "keepOpen": "Keep this page open: it rings when your order is ready.",
+        "blocked": "Notifications are blocked for this page. Keep it open: it rings when your order is ready.",
+        "failed": "The alert could not be turned on. Keep this page open: it rings when your order is ready.",
+        "readyTitle": "{no} is ready"
+    },
     "view": {
         "button": "View",
         "title": "This screen",
@@ -1511,6 +1591,7 @@
     "hint": {
         "service": "Tap a table to take its order",
         "kitchen": "Tap a dish when it is ready",
+        "pass": "Send out the dishes that are ready",
         "calling": "Call out the numbers that are ready",
         "reservations": "Add bookings and seat whoever arrives",
         "display": "What the customer sees at the till",

@@ -1758,3 +1758,73 @@ wrong, malformed, replaced and stale codes, the code never sent) and
 `test/chat/e2ee/opaque-password-flows.test.ts` ("the personal recovery kit ops",
 and the password fallbacks). Not run: the card and the restore form in a
 browser, the migration against PostgreSQL.
+
+## Account key rotation (built 2026-11-30, VULN-0058)
+
+`AK` has generations. A browser that holds the current one makes the next and
+moves the account onto it from Account > Security, **Rotate my keys**; a
+"Lost or compromised device" report marks the rotation as recommended there
+(`ChatAccountKey.rotateRequestedAt`) and links to it.
+
+- **Chain, Keybase per-user-key model.** Every new generation carries the
+  previous one sealed inside it (lock kind `generation`, lock id
+  `next:<n+1>`, `chat-crypto/generations.ts`), kept in
+  `ChatAccountKeyGeneration` for good. Whoever holds generation n opens n-1
+  down to 1; an old generation opens nothing newer. Past history keys stay
+  sealed to the generation they were made for and the MLS device opens them
+  with every older generation's HPKE key (`deviceAccountHpke`
+  `previousPrivateKeys`). Prior art: Keybase per-user keys
+  (book.keybase.io/docs/teams/puk), which seal each new PUK generation for the
+  user's remaining devices and keep the previous seeds reachable.
+- **Signed both ways.** The current generation signs the new public keys
+  (`rotationStatement`); only a holder of the current key can propose. The new
+  generation signs the same statement once the browser has kept it; the
+  server commits only then. The start also needs this session's "confirm it is you
+  first" proof (step-up purpose `device-security`, checked in `handleKeys`),
+  so a stolen device that holds the key cannot rotate it to one only it keeps
+  and leave its owner's other devices behind. Same shape as an MLS credential update (RFC 9420,
+  12.1.2: a member proves the old credential and installs the new one in a
+  commit) and a Keybase sigchain link.
+- **Key log and contacts.** The commit appends the new generation to the key
+  log. Contacts see the change the way Signal shows a safety number change
+  (signal.org/blog/safety-number-updates): their key memory (`peer-keys.ts`)
+  records a new fingerprint and the conversation says so; the log entry is
+  what makes the change verifiable. The account's own browsers left on an
+  older generation tell a rotation from a substitute: `ownKeyAlarm` follows
+  the hand-over signatures from the key they hold and raises only entries no
+  signature leads to.
+- **Locks.** Device: the new key is kept in a separate device-lock slot
+  (`<userId>/next`) before anything is sent and swapped in after the commit.
+  Password: sealed for the new key through the OPAQUE unlock and held beside
+  the rotation (`ChatAccountKeyRotation.passwordEnvelope`) until the commit,
+  which refuses an account with a password lock that has none. Passkey PRF:
+  re-sealed by the next passkey sign-in on a browser holding the new key
+  (`settleAfterPasskey`, stale version). QR: seals whatever the approving
+  browser holds, so the new key from then on. Recovery kit: the old kit opens
+  only the old generation; the rotation screen hands over to the kit card to
+  make a new one. Old-generation locks are left in place: they open only a
+  generation the new one carries anyway.
+- **Drive.** A Drive key moves with it: `DK` n+1 sealed under the new `AK`,
+  the root folder key re-sealed to it, the old `DK` wrapped under the new one
+  (`DriveE2eeKeyGeneration`). A rotation that would leave `DK` behind is
+  refused (`drive-stale`).
+- **Crash safety.** Start and commit are separate, idempotent steps. A start
+  replaces an uncommitted proposal, keeping its password lock only when the
+  keys are the same; a commit repeated after it went through answers
+  "committed"; a browser that committed but did not swap its lock promotes the
+  kept key the next time it reaches for it (`fromDevice`). Nothing the account
+  uses changes before the commit, and the commit is one transaction.
+
+Limits: messages in a conversation's current epoch stay under that epoch's
+history key, which was sealed to the old generation, until the conversation's
+next commit; "Lost or compromised device" retires the lost device's leaves, so
+each conversation commits at its next send. Other browsers of the account hold
+only the old generation after a rotation and are unlocked again with the
+password, a passkey sealed from a browser with the new key, the QR hand-over
+or the new kit.
+
+Tests: `packages/chat-crypto/test/generations.test.ts`,
+`test/chat/e2ee/key-rotation.test.ts` (both halves against an in-memory
+database: chain, password lock, Drive key, refused proposals and commits,
+interruption between start and commit and after a lost commit answer). Not
+run: the screen in a browser, the migration against PostgreSQL.

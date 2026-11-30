@@ -27,6 +27,7 @@ import {
     useResetOnOpen
 } from "@polaris/ui";
 import { respondToBreachAction } from "./breach-actions";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 
 const MESSAGE_LIMIT = 1000;
 
@@ -40,6 +41,7 @@ export function BreachResponseCard() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [outcome, setOutcome] = useState<BreachOutcome | null>(null);
+    const gate = useStepUpGate("breach-response");
 
     useResetOnOpen(open, () => {
         setEndSessions(true);
@@ -51,8 +53,10 @@ export function BreachResponseCard() {
     });
 
     function show(next: boolean) {
-        if (busy) return;
+        // Busy while a proof is asked for too, and closing then is backing out of it.
+        if (busy && !gate.pending) return;
         setOpen(next);
+        if (!next) gate.cancel();
     }
 
     const nothing = !endSessions && !forgetTrusted && !notifyUsers;
@@ -61,13 +65,18 @@ export function BreachResponseCard() {
     async function run() {
         setBusy(true);
         setError(null);
-        const result = await respondToBreachAction({
-            endSessions,
-            forgetTrusted,
-            notifyUsers,
-            message: notifyUsers ? message : null
-        }).catch(() => ({ error: "failed" as const, outcome: undefined }));
+        const result = await gate
+            .run(() =>
+                respondToBreachAction({
+                    endSessions,
+                    forgetTrusted,
+                    notifyUsers,
+                    message: notifyUsers ? message : null
+                })
+            )
+            .catch(() => ({ error: "failed", outcome: undefined }));
         setBusy(false);
+        if (!result) return;
         if (!result.outcome) {
             setError(t("security.breach.failed"));
             return;
@@ -122,6 +131,9 @@ export function BreachResponseCard() {
                                 </Button>
                             </div>
                         </div>
+                    ) : gate.pending ? (
+                        // Asked in place, so the proof never opens a second dialog over this one.
+                        gate.panel
                     ) : (
                         <div className="flex flex-col gap-4">
                             {option(endSessions, setEndSessions, "sessions")}

@@ -54,7 +54,7 @@ export async function accountKeyState(userId: string): Promise<AccountKeyState |
 }
 
 /** Publish an account's first key. Refused when it already has one: replacing
- *  it is a rotation, which needs every lock re-sealed and is a later phase. */
+ *  it is a rotation (`account-key-rotation.ts`). */
 export async function createAccountKey(
     userId: string,
     input: { akVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }
