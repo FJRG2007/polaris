@@ -161,7 +161,7 @@ no blocker), **gap** (not planned for the first switch, with the reason).
 | Repository memory carried between boxes | hook script runs `memory-sync.sh` on `Stop` | same | the boot restores it as for every CLI; the agent starts the same `memory-sync.sh` after each turn's `Stop` is posted (`native/memory-sync.ts`, `withTurnEndSync`), one upload at a time, detached | exists |
 | Runs on the Polaris server, in the session container | yes | yes | same boot: `INSTALL_NATIVE` fetches the bundle and checks its digest, `nativeLaunchEnv` sets the launch variables, the runner runs each prompt as `polaris-agent -p` in tmux (see "How a native session starts") | exists (built and tested against the scripts; not yet exercised in a real container from this machine) |
 | Runs on an enrolled server | yes | yes | the same boot over SSH; needs Node.js on that server, and says so in the terminal when it is missing | exists (same caveat) |
-| Runs on the person's PC through the runner | yes | yes | a desktop app that announces the runner feature `native-agent` (desktop 0.1.153) gets `session.start.native`: the bundle's path on this Polaris and its SHA-256 over the authenticated socket, and the launch variables; it fetches the bundle from the address it dials, refuses a copy whose digest differs, keeps it by digest, writes `mcp.json`, and runs `node <bundle>` (the toolchain's Node) in a PTY like any CLI, the token only in the environment (`clients/desktop/src/main/runner/native-agent.ts`). An older app is listed disabled with "Update the app on that computer", and a start that names it is refused with the same advice (`computer-sessions.ts`) | exists (tested with fakes on both ends; reaches people with the `desktop-v0.1.153` release) |
+| Runs on the person's PC through the runner | yes | yes | a desktop app that announces the runner feature `native-agent` (desktop 0.1.154) gets `session.start.native`: the bundle's path on this Polaris and its SHA-256 over the authenticated socket, and the launch variables; it fetches the bundle from the address it dials, refuses a copy whose digest differs, keeps it by digest, writes `mcp.json`, and runs `node <bundle>` (the toolchain's Node) in a PTY like any CLI, the token only in the environment (`clients/desktop/src/main/runner/native-agent.ts`). An older app is listed disabled with "Update the app on that computer", and a start that names it is refused with the same advice (`computer-sessions.ts`) | exists (tested with fakes on both ends; reaches people with the `desktop-v0.1.154` release) |
 
 Count (re-read against the code on 2026-11-30, after the runner, memory
 upload and `SendMessage` rows): 39 exists, 0 to build, 4 gaps. None of the
@@ -339,7 +339,7 @@ an install that never ran the migration's reader still behaves as before.
       `test/polar/native/session-token-scope.test.ts`)
 - [x] Runner launch on a person's computer: runner feature `native-agent`,
       `session.start.native` (bundle path, digest, launch variables), the desktop
-      runner's download, digest check and PTY launch (desktop 0.1.153;
+      runner's download, digest check and PTY launch (desktop 0.1.154;
       `clients/desktop/test/main/runner/native-agent.test.ts`,
       `test/polar/native/runner-launch.test.ts`)
 - [x] Repository memory uploaded after each native turn (`native/memory-sync.ts`;
