@@ -755,6 +755,17 @@ describe("stopping a working Code session", () => {
         await waitFor(() => expect(interrupts()).toBe(1));
     });
 
+    it("asks once when Escape is pressed again while the stop is on its way", async () => {
+        await openSession();
+        const box = await screen.findByRole("textbox", { name: "Reply to the agent" });
+        box.focus();
+        fireEvent.keyDown(box, { key: "Escape", code: "Escape" });
+        fireEvent.keyDown(box, { key: "Escape", code: "Escape" });
+        await waitFor(() => expect(interrupts()).toBe(1));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(interrupts()).toBe(1);
+    });
+
     it("leaves Escape alone once the agent is waiting", async () => {
         state = "idle";
         access = "manage";

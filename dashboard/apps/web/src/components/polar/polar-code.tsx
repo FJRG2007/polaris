@@ -1916,7 +1916,8 @@ function CodeThread({
     useCodeKeys(keysRoot, fullPage, {
         // One press, as Claude Code's "esc to interrupt"; idle, Escape is left alone.
         "code.interrupt": () => {
-            if (!canStop || thread?.session.state !== "working") return false;
+            // A stop already on its way is not asked for again.
+            if (!canStop || stopping || thread?.session.state !== "working") return false;
             stopTurn();
         },
         "code.focusComposer": () => focusInput(inputId),

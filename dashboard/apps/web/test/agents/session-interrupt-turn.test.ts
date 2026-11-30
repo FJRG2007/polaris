@@ -68,14 +68,14 @@ function session({ interfaceOpen = false } = {}) {
  * turn when it ends, and stays up, as the runner does. `agent` is what the
  * turn runs.
  */
-async function runTurn(where: ReturnType<typeof session>, agent: string): Promise<void> {
+async function runTurn(where: ReturnType<typeof session>, agent: string, beside = ""): Promise<void> {
     writeFileSync(`${where.state}/launch.sh`, `${agent}\n`);
     writeFileSync(`${where.state}/turn.txt`, "Fix the form");
     const pane = spawn(
         "sh",
         [
             "-c",
-            `echo $$ > "${where.root}/pane.pid"; trap 'echo stopped' INT; sh "${where.state}/launch.sh" --turn "${where.state}/turn.txt"; rm -f "${where.state}/turn.txt"; echo up > "${where.root}/runner"; sleep 60`
+            `echo $$ > "${where.root}/pane.pid"; trap 'echo stopped' INT; ${beside} sh "${where.state}/launch.sh" --turn "${where.state}/turn.txt"; rm -f "${where.state}/turn.txt"; echo up > "${where.root}/runner"; sleep 60`
         ],
         { windowsHide: true, stdio: "ignore" }
     );
@@ -120,6 +120,20 @@ describe("Stop on a runner's turn", () => {
         const { code } = stop(where);
         expect(code).toBe(0);
         expect(existsSync(`${where.state}/turn.txt`)).toBe(false);
+    }, 90_000);
+
+    it("signals only the turn: a process beside it in the runner's pane keeps running", async () => {
+        const where = session();
+        // Started by the pane itself, not by the turn: whatever else the container runs.
+        const beside = `sh -c 'trap "" INT; echo $$ > "${where.root}/beside.pid"; while :; do sleep 0.1; done' &`;
+        await runTurn(where, `sh -c 'trap "" INT; : > "${where.root}/agent.up"; while :; do sleep 0.1; done'`, beside);
+        const { code } = stop(where);
+        expect(code).toBe(0);
+        expect(existsSync(`${where.state}/turn.txt`)).toBe(false);
+        const pid = readFileSync(`${where.root}/beside.pid`, "utf8").trim();
+        const alive = spawnSync("sh", ["-c", `kill -0 ${pid}`], { windowsHide: true });
+        expect(alive.status).toBe(0);
+        spawnSync("sh", ["-c", `kill -9 ${pid}`], { windowsHide: true });
     }, 90_000);
 
     it("settles a session that shows a turn with none running", () => {
