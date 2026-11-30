@@ -2,6 +2,10 @@
  * `/hospitality-link/r/<token>`: the receipt a customer opens from the QR on
  * the paper. No sign-in: the token is the only key, and it opens one paid
  * check's receipt and nothing else. Limited per address, since anybody can ask.
+ *
+ * A takeaway's receipt leads with its number and whether it is ready
+ * (`pickup-status`), which is how the guest hears it is ready: the QR on the
+ * paper they were handed when they paid.
  */
 
 import { cn } from "@polaris/ui";
@@ -9,6 +13,8 @@ import { host } from "@polaris/app-host";
 import { hospitalityT } from "../lib/i18n";
 import { PrintPageButton } from "./print-page-button";
 import { readReceiptLayout, type ReceiptBlock } from "../lib/printing";
+import { pickupStatus } from "../lib/pickup-push";
+import { PickupStatus, type PickupWords } from "./pickup-status";
 
 /** Receipt pages one address may open per minute: a phone opens one, maybe twice. */
 const PER_MINUTE = 30;
@@ -23,10 +29,32 @@ export async function ReceiptPage({ token }: { token: string }) {
     if (!(await allowed())) return <Gone title={t("receipt.slowTitle")} body={t("receipt.slow")} />;
     const blocks = await readReceiptLayout(token);
     if (!blocks) return <Gone title={t("receipt.goneTitle")} body={t("receipt.gone")} />;
+    const pickup = await pickupStatus(token);
+    // The key is only needed while there is something left to be told. A dashboard
+    // older than host API 1.4 has no webPush: the page then offers keep-open only.
+    const vapidKey = pickup && pickup.state !== "collected" ? await (host.webPush?.vapidPublicKey() ?? Promise.resolve(null)).catch(() => null) : null;
+    const words: PickupWords | null = pickup
+        ? {
+              number: t("guestPickup.number"),
+              preparing: t("guestPickup.preparing"),
+              preparingHint: t("guestPickup.preparingHint"),
+              ready: t("guestPickup.ready"),
+              readyHint: t("guestPickup.readyHint"),
+              collected: t("guestPickup.collected"),
+              notify: t("guestPickup.notify"),
+              notifyOn: t("guestPickup.notifyOn"),
+              notifyOff: t("guestPickup.notifyOff"),
+              keepOpen: t("guestPickup.keepOpen"),
+              blocked: t("guestPickup.blocked"),
+              failed: t("guestPickup.failed"),
+              readyTitle: t("guestPickup.readyTitle", { no: `#${pickup.no}` })
+          }
+        : null;
     return (
         <main className="flex min-h-dvh justify-center bg-muted/40 px-4 py-6 print:bg-background print:p-0">
             <div className="flex w-full max-w-sm min-w-0 flex-col gap-4">
                 <h1 className="sr-only">{t("receipt.title")}</h1>
+                {pickup && words ? <PickupStatus token={token} initial={pickup} vapidKey={vapidKey} words={words} /> : null}
                 <article className="min-w-0 rounded-lg border bg-background p-4 font-mono text-sm shadow-sm print:border-0 print:shadow-none">
                     {blocks.map((block, index) => <Block key={index} block={block} />)}
                 </article>

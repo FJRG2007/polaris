@@ -50,8 +50,8 @@ export function callingBoard(rows: readonly PickupRow[], now: number): CallingBo
     return { preparing, ready };
 }
 
-/** Whether every line the kitchen got is ready, so the number can be called. */
+/** Whether every line the kitchen got is ready (or already taken from the pass), so the number can be called. */
 export function allFiredReady(statuses: readonly string[]): boolean {
     const live = statuses.filter((s) => s !== "void");
-    return live.length > 0 && live.every((s) => s === "ready");
+    return live.length > 0 && live.every((s) => s === "ready" || s === "served");
 }

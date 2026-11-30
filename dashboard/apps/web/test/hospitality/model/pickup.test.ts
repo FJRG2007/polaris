@@ -39,6 +39,11 @@ describe("allFiredReady", () => {
         expect(allFiredReady(["void"])).toBe(false);
         expect(allFiredReady([])).toBe(false);
     });
+
+    it("counts a line already taken from the pass as done", () => {
+        expect(allFiredReady(["served", "ready"])).toBe(true);
+        expect(allFiredReady(["served", "sent"])).toBe(false);
+    });
 });
 
 describe("pickup numbers", () => {

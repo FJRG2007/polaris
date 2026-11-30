@@ -26,6 +26,8 @@ vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
 vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({ useHospitalityLive: () => undefined, useHospitalityMode: () => ["standard", () => undefined] }));
 vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({ useOfflineQueue: () => ({ waiting: 0, submit: async () => ({ refused: [], left: 0 }) }) }));
 vi.mock("@polaris-app/hospitality/src/actions/till", () => ({ readKitchenScreenAction: vi.fn(async () => state.answer) }));
+vi.mock("@polaris-app/hospitality/src/actions/kitchen", () => ({ ackMessageAction: vi.fn(), sendMessageAction: vi.fn(), readMessagesAction: vi.fn() }));
+vi.mock("@polaris-app/hospitality/src/screens/format", () => ({ useHospitalityFormat: () => ({ time: (iso: string) => iso.slice(11, 16) }) }));
 
 const { KitchenScreen } = await import("@polaris-app/hospitality/src/screens/kitchen-screen");
 const { ToastProvider } = await import("@polaris/ui");
@@ -87,6 +89,38 @@ describe.each(["light", "dark"])("hospitality kitchen screen (%s)", (theme) => {
         const band = within(mixed).getByRole("alert");
         expect(band.innerHTML).not.toContain("truncate");
         expect(within(mixed).getByText("Dish 1").className).toContain("break-words");
+    });
+
+    it("sums what is on the go, marks a ticket behind its usual time, and shows what the floor said", async () => {
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [
+                { orderId: "a", table: "Table 1", allergies: [], lines: [{ ...line("1", ago(30)), name: "Croquetas" }] },
+                { orderId: "b", table: "Table 2", allergies: [], lines: [{ ...line("2", ago(2)), name: "Croquetas" }, { ...line("3", ago(2)), name: "Salmorejo", quantity: 1 }] }
+            ],
+            pace: { liveMinutes: 8, liveCount: 12, dishes: [{ name: "Croquetas", minutes: 10, count: 9 }] },
+            messages: [
+                { id: "m1", to: "kitchen", from: "floor", body: "Marcha la 5", fromName: "Ana", at: "2026-11-29T20:10:00.000Z", ackAt: null, ackByName: "" },
+                { id: "m2", to: "kitchen", from: "floor", body: "Already read", fromName: "Ana", at: "2026-11-29T20:00:00.000Z", ackAt: "2026-11-29T20:01:00.000Z", ackByName: "Paco" },
+                { id: "m3", to: "floor", from: "kitchen", body: "For the floor", fromName: "Paco", at: "2026-11-29T20:00:00.000Z", ackAt: null, ackByName: "" }
+            ]
+        } as never;
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        const totals = await screen.findByRole("region", { name: "kitchen.totals" });
+        expect(totals.textContent).toContain("4Croquetas");
+        expect(totals.textContent).toContain("1Salmorejo");
+        // Thirty minutes on a dish that usually takes ten is behind; two minutes is not.
+        expect(screen.getByRole("article", { name: "Table 1" }).querySelector("[data-behind]")).not.toBeNull();
+        expect(screen.getByRole("article", { name: "Table 2" }).querySelector("[data-behind]")).toBeNull();
+        expect(screen.getByRole("button", { name: "kitchen.paceOpen" }).textContent).toContain("kitchen.paceLive:8");
+        // Only what was sent here and not yet taken stands above the tickets.
+        const strip = screen.getByRole("list", { name: "messages.incoming" });
+        expect(strip.textContent).toContain("Marcha la 5");
+        expect(strip.textContent).not.toContain("Already read");
+        expect(strip.textContent).not.toContain("For the floor");
+        expect(within(strip).getByRole("button", { name: /messages.ack/ })).toBeTruthy();
+        expect(screen.getByRole("button", { name: /messages.send/ })).toBeTruthy();
     });
 
     it("says what will appear when nothing is waiting", async () => {

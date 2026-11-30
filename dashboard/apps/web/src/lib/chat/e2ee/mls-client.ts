@@ -326,7 +326,7 @@ export interface MlsDeviceOptions {
      * Without it the device still reads and distributes history keys in the
      * group, and writes no envelope for its own account.
      */
-    account?: { hpkePublicKey: Uint8Array; hpkePrivateKey: CryptoKey };
+    account?: { hpkePublicKey: Uint8Array; hpkePrivateKey: CryptoKey; previousPrivateKeys?: CryptoKey[] };
     /**
      * Where the history keys this device reads or makes are kept across
      * restarts, sealed (`IndexedDbHistoryKeyStore`). Without it they last one
@@ -1271,7 +1271,14 @@ export class MlsDevice {
         const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find((k) => k.epoch === epoch.toString());
         if (!found) return null;
         const binding = { recipient: this.options.userId, conversationId: channelId, epoch };
-        const key = await content.openHistoryKey(account.hpkePrivateKey, fromText(found.envelope), binding);
+        const envelope = fromText(found.envelope);
+        let key: Uint8Array | null = null;
+        // Sealed before a rotation of the account key (VULN-0058): the generation it was sealed to opens it.
+        for (const privateKey of [account.hpkePrivateKey, ...(account.previousPrivateKeys ?? [])]) {
+            key = await content.openHistoryKey(privateKey, envelope, binding).catch(() => null);
+            if (key) break;
+        }
+        if (!key) throw new Error("a history key sealed to this account opened with none of its key generations");
         await this.keepHistoryKey(channelId, epoch, key);
         return key;
     }

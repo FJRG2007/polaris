@@ -20,6 +20,7 @@
 
 import { auth } from "@/lib/auth";
 import * as keys from "./account-keys";
+import * as rotation from "./account-key-rotation";
 import { passwordLockEnabled, sealedChatServed } from "./flag";
 import { NextResponse } from "next/server";
 import * as opaque from "./opaque-service";
@@ -84,6 +85,8 @@ async function storePasswordLock(
     lock: { akVersion: number; envelope: string } | undefined
 ): Promise<void> {
     if (!lock) return;
+    // The password lock of a rotation in progress waits beside it until the commit.
+    if (await rotation.putPendingPasswordLock(userId, lock.akVersion, bytes(lock.envelope))) return;
     await keys.putLock(userId, {
         kind: "password",
         lockId: keys.PASSWORD_LOCK_ID,
@@ -257,7 +260,16 @@ async function handleGatedProof(request: Request, switchedOn: boolean): Promise<
  * lock's own.
  */
 async function opEnabled(op: KeysBody["op"], onOpaque: boolean): Promise<boolean> {
-    if (op === "put-passkey-lock" || op === "delete-passkey-lock" || op === "put-recovery-code" || op === "recovery-code-envelope")
+    if (
+        op === "put-passkey-lock" ||
+        op === "delete-passkey-lock" ||
+        op === "put-recovery-code" ||
+        op === "recovery-code-envelope" ||
+        op === "rotate-start" ||
+        op === "rotate-commit" ||
+        op === "rotation-state" ||
+        op === "generations"
+    )
         return await sealedChatServed();
     return passwordLockEnabled() || (await sealedChatServed()) || onOpaque;
 }
@@ -327,6 +339,62 @@ export async function handleKeys(request: Request): Promise<Response> {
             case "recovery-code-envelope": {
                 const lock = await keys.recoveryCodeEnvelope(user.id);
                 return json({ lock: lock && { akVersion: lock.akVersion, envelope: text(lock.envelope) } });
+            }
+            case "rotate-start": {
+                const refusal = await limited([[`e2ee-rotate:${user.id}`, PER_ACCOUNT]]);
+                if (refusal) return refusal;
+                const result = await rotation.startRotation(user.id, {
+                    fromVersion: body.fromVersion,
+                    toVersion: body.toVersion,
+                    signPublicKey: bytes(body.signPublicKey),
+                    hpkePublicKey: bytes(body.hpkePublicKey),
+                    sealedUnderNext: bytes(body.sealedUnderNext),
+                    handoverSignature: bytes(body.handoverSignature),
+                    drive: body.drive && {
+                        dkVersion: body.drive.dkVersion,
+                        signPublicKey: bytes(body.drive.signPublicKey),
+                        hpkePublicKey: bytes(body.drive.hpkePublicKey),
+                        envelope: bytes(body.drive.envelope),
+                        rootEnvelope: bytes(body.drive.rootEnvelope),
+                        sealedUnderNext: bytes(body.drive.sealedUnderNext)
+                    }
+                });
+                return result === "started" ? json({ started: true }) : json({ error: result }, 409);
+            }
+            case "rotate-commit": {
+                const result = await rotation.commitRotation(user.id, { toVersion: body.toVersion, confirmation: bytes(body.confirmation) });
+                return result === "committed" ? json({ committed: true }) : json({ error: result }, 409);
+            }
+            case "rotation-state": {
+                const [pending, requested] = await Promise.all([rotation.pendingRotation(user.id), rotation.rotationRequested(user.id)]);
+                return json({
+                    requested,
+                    pending: pending && {
+                        toVersion: pending.toVersion,
+                        signPublicKey: text(pending.signPublicKey),
+                        hpkePublicKey: text(pending.hpkePublicKey),
+                        hasPasswordLock: pending.hasPasswordLock
+                    }
+                });
+            }
+            case "generations": {
+                const found = await rotation.generations(user.id);
+                return json({
+                    account: found.account.map((g) => ({
+                        akVersion: g.akVersion,
+                        signPublicKey: text(g.signPublicKey),
+                        hpkePublicKey: text(g.hpkePublicKey),
+                        sealedUnderNext: text(g.sealedUnderNext),
+                        handoverSignature: text(g.handoverSignature)
+                    })),
+                    drive: found.drive.map((g) => ({
+                        dkVersion: g.dkVersion,
+                        signPublicKey: text(g.signPublicKey),
+                        hpkePublicKey: text(g.hpkePublicKey),
+                        rootEnvelope: text(g.rootEnvelope),
+                        sealedUnderNext: text(g.sealedUnderNext)
+                    }))
+                });
             }
             case "delete-passkey-lock": {
                 await keys.deletePasskeyLock(user.id, body.lockId);

@@ -9,6 +9,7 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { audit, ownVenue, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
+import { forgetPickupAlerts, tellGuestsReady } from "./pickup-push";
 import { allFiredReady, callingBoard, CALLED_FOR_MS, type CallingBoard } from "../model/pickup";
 
 /** Orders still waiting to be collected, newest number of the last twelve hours first. */
@@ -23,7 +24,7 @@ export async function readCalling(venueId: string, now = Date.now()): Promise<Ca
             OR: [{ readyAt: null }, { readyAt: { gte: new Date(now - CALLED_FOR_MS) } }]
         },
         orderBy: { openedAt: "desc" },
-        select: { id: true, pickupNo: true, readyAt: true, _count: { select: { lines: { where: { status: { in: ["sent", "ready"] } } } } } },
+        select: { id: true, pickupNo: true, readyAt: true, _count: { select: { lines: { where: { status: { in: ["sent", "ready", "served"] } } } } } },
         take: 200
     });
     return callingBoard(rows.map((r) => ({ id: r.id, pickupNo: r.pickupNo ?? 0, readyAt: r.readyAt, fired: r._count.lines })), now);
@@ -50,6 +51,8 @@ export async function callOrder(orderId: string, ready: boolean, actor: Actor): 
         return done.count > 0;
     });
     if (changed) publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    // Not awaited: the push service may take seconds, and the call is already made.
+    if (changed && ready) void tellGuestsReady([orderId]);
 }
 
 /** Handed to the customer: off the calling screen. `collected: false` puts it back (undo). */
@@ -64,6 +67,7 @@ export async function collectOrder(orderId: string, collected: boolean, actor: A
         return done.count > 0;
     });
     if (changed) publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    if (changed && collected) await forgetPickupAlerts(orderId);
 }
 
 /**
