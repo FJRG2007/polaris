@@ -293,7 +293,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     // Polar Code. OpenCode's keybinds (`session_new`, `session_list`,
     // `sidebar_toggle`, `model_list`, `command_list`, `session_interrupt`) sit
     // behind a Ctrl+X leader in a terminal; a browser keeps Ctrl+N/W/T/P, so
-    // these take Alt instead, and Escape stops a turn only when pressed twice.
+    // these take Alt instead. Escape stops a turn on one press, as in Claude Code.
     ...app("code", [
         ["newSession", "codeSessions", "polar.code", ["Alt+n"]],
         ["nextSession", "codeSessions", "polar.code", ["Alt+ArrowDown"]],

@@ -1,4 +1,4 @@
-# BUG-0137: The dashboard crashed on any plain-http address other than localhost
+# BUG-0139: The dashboard crashed on any plain-http address other than localhost
 
 - Area: Dashboard (every app)
 - Status: Fixed, watching

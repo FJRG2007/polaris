@@ -106,10 +106,10 @@ describe("interruptSession", () => {
         expect(typedEscape()).toBe(true);
     });
 
-    it("says so when nothing had a turn to stop", async () => {
+    it("settles quietly when nothing had a turn to stop, the runner having marked the turn ended", async () => {
         mocks.surface = "chat";
         mocks.runnerCode = commands.NOT_INTERRUPTED.noTurn;
-        await expect(interruptSession("s-5")).rejects.toBeInstanceOf(SessionRefusal);
+        await expect(interruptSession("s-5")).resolves.toBeUndefined();
         expect(typedEscape()).toBe(false);
     });
 

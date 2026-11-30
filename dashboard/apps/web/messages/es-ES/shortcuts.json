@@ -228,7 +228,7 @@
             "newSession": "Nueva tarea",
             "nextSession": "Ir a la sesión siguiente",
             "previousSession": "Ir a la sesión anterior",
-            "interrupt": "Parar al agente (pulsa dos veces)",
+            "interrupt": "Parar al agente",
             "focusComposer": "Responder",
             "commands": "Abrir los comandos",
             "modelPicker": "Elegir el modelo",
