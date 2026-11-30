@@ -1405,14 +1405,60 @@ export function effortCommand(stateDir: string, command: string, level: string):
     ].join("\n");
 }
 
-/** Stop the turn the runner is on, leaving the runner and the session up.
- *  Exits `NOT_QUEUED.interactive` for a session with no runner. */
-export function interruptTurnCommand(stateDir: string): string {
+/** How long a stopped turn gets to end on the interrupt, then on `TERM`, before
+ *  the next signal, in tenths of a second. Claude Code and the native engine
+ *  end a headless turn on `SIGINT` well inside the first. */
+export const INTERRUPT_GRACE_TENTHS = { int: 30, term: 20 } as const;
+
+/**
+ * Stop the turn the runner is on, leaving the runner and the session up.
+ * Exits `NOT_QUEUED.interactive` for a session with no runner and
+ * `NOT_INTERRUPTED.noTurn` when there was no turn to stop.
+ *
+ * The signal goes to the turn's processes themselves, not through the
+ * terminal: the launch drops to the agent's account with `su -c`, which starts
+ * a session of its own (util-linux `su` calls `setsid()` unless asked for
+ * `--session-command`), so a Ctrl-C typed into the runner's window never
+ * reached the agent, and what `su` passed on instead stopped only the shell in
+ * between. Everything under the turn's `launch.sh --turn` gets `INT`, the way
+ * Ctrl-C stops it in a terminal; a turn still running after the grace gets
+ * `TERM`, then `KILL`, so Stop always ends it. The runner itself is never
+ * signaled. Without `/proc` (a server that is not Linux) the window's Ctrl-C
+ * is all there is.
+ *
+ * With the agent's interface open, its own Escape stops the turn there. With
+ * no turn at all and nothing queued, the session is told the turn ended, the
+ * way the runner tells it: a turn whose end was lost would otherwise read as
+ * "Working" with nothing left to stop.
+ */
+export function interruptTurnCommand(stateDir: string, session = TMUX_SESSION): string {
+    const runner = shellQuote(`${session}:${RUNNER_WINDOW}`);
+    const wait = (tenths: number) =>
+        `i=0; while [ -f "${stateDir}/turn.txt" ] && [ "$i" -lt ${tenths} ]; do sleep 0.1; i=$((i + 1)); done`;
     return [
         `${runnerIn(stateDir)} || exit ${NOT_QUEUED.interactive}`,
-        `[ -f "${stateDir}/turn.txt" ] || exit ${NOT_INTERRUPTED.noTurn}`,
+        `if ${interfaceOpen(session)}; then tmux send-keys -t ${shellQuote(`${session}:${INTERFACE_WINDOW}`)} Escape; exit 0; fi`,
+        `if [ ! -f "${stateDir}/turn.txt" ]; then`,
+        `  if [ -z "$(ls "${stateDir}/prompts" 2>/dev/null | grep -v '^\\.')" ]; then printf '{"hook_event_name":"Stop"}' | sh "${stateDir}/hook.sh" >/dev/null 2>&1 || true; fi`,
+        `  exit ${NOT_INTERRUPTED.noTurn}`,
+        "fi",
         `: > "${stateDir}/interrupted"`,
-        `tmux send-keys -t ${shellQuote(`${TMUX_SESSION}:${RUNNER_WINDOW}`)} C-c`
+        // Parent before child, so a child is never re-parented out of reach.
+        'under() { for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do echo "$c"; under "$c"; done; }',
+        `pane="$(tmux list-panes -t ${runner} -F '#{pane_pid}' 2>/dev/null | head -n 1)"`,
+        // The turn: the runner's `launch.sh --turn` and everything under it.
+        "turn() {",
+        '  case "$pane" in ""|*[!0-9]*) return 0 ;; esac',
+        '  for c in $(under "$pane"); do',
+        '    case "$(tr \'\\000\' \' \' < "/proc/$c/cmdline" 2>/dev/null)" in *"launch.sh --turn"*) echo "$c"; under "$c" ;; esac',
+        "  done",
+        "}",
+        'signal() { pids="$(turn)"; [ -n "$pids" ] || return 1; kill -"$1" $pids 2>/dev/null; return 0; }',
+        `signal INT || tmux send-keys -t ${runner} C-c`,
+        wait(INTERRUPT_GRACE_TENTHS.int),
+        `if [ -f "${stateDir}/turn.txt" ]; then signal TERM; ${wait(INTERRUPT_GRACE_TENTHS.term)}; fi`,
+        `if [ -f "${stateDir}/turn.txt" ]; then signal KILL; fi`,
+        "exit 0"
     ].join("\n");
 }
 
@@ -1969,8 +2015,13 @@ export const SESSION_BOOT_FOR_HOST = [
 export function pastePromptCommand(text: string, session = TMUX_SESSION): string {
     const safe = sanitizeAgentPrompt(text);
     const buffer = "polaris-prompt";
+    // Loaded from standard input rather than given to `set-buffer`: tmux sends a
+    // command's arguments to its server in one message of at most 16 KiB and
+    // answers "command too long" past it, so a long prompt never reached the
+    // terminal (BUG-0136). Base64 has nothing the shell reads.
+    const encoded = Buffer.from(safe, "utf8").toString("base64");
     return [
-        `tmux set-buffer -b ${buffer} -- ${shellQuote(safe)}`,
+        `printf %s ${encoded} | base64 -d | tmux load-buffer -b ${buffer} -`,
         `tmux paste-buffer -p -d -b ${buffer} -t ${shellQuote(session)}`
     ].join(" && ");
 }
@@ -2051,6 +2102,60 @@ export function attachArgv(session = TMUX_SESSION): string[] {
 /** The argv that runs one of the commands above through a shell on the machine. */
 export function shellArgv(command: string): string[] {
     return ["sh", "-c", command];
+}
+
+/**
+ * The longest argument the host daemon's one-shot exec accepts, in bytes:
+ * `deploy_exec_run` (`crates/polaris-hostd/src/handlers.rs`) answers 400 to any
+ * argv element over 16384, and a command travels as one (`sh -c <command>`).
+ * Every hostd in the field has this cap, so the dashboard has to live with it.
+ */
+export const EXEC_ARG_MAX_BYTES = 16_384;
+
+/** Base64 characters per staging step: a multiple of four, so every piece
+ *  decodes on its own, with room for the line that appends it. */
+const STAGE_PIECE_CHARS = 15_360;
+
+/**
+ * A command as the steps that run it through the daemon's exec (BUG-0136).
+ *
+ * One that fits is itself. One that does not - a long prompt typed into the
+ * runner's queue or the terminal, a conversation file - is written into a
+ * temporary file a piece at a time, each piece small enough to be one
+ * argument, and the last step decodes and runs it, answering with the
+ * command's own exit code and output. Before this a prompt over about 12 KB
+ * was refused by the daemon before it ran, and the turn failed in 20 ms.
+ *
+ * `token` names the file, so two commands staged at once never share one. Pure.
+ */
+export function stagedCommands(command: string, token: string): string[] {
+    if (Buffer.byteLength(command, "utf8") <= EXEC_ARG_MAX_BYTES) return [command];
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(token)) throw new Error("A staged command needs a plain token.");
+    const encoded = Buffer.from(command, "utf8").toString("base64");
+    const file = `"\${TMPDIR:-/tmp}/polaris-cmd-${token}"`;
+    const steps: string[] = [];
+    for (let at = 0; at < encoded.length; at += STAGE_PIECE_CHARS) {
+        const piece = encoded.slice(at, at + STAGE_PIECE_CHARS);
+        steps.push(at === 0 ? `umask 077; printf %s ${piece} > ${file}` : `printf %s ${piece} >> ${file}`);
+    }
+    steps.push(
+        [
+            `f=${file}`,
+            'base64 -d "$f" > "$f.sh" || { rm -f "$f" "$f.sh"; exit 125; }',
+            'rm -f "$f"',
+            'sh "$f.sh"',
+            "rc=$?",
+            'rm -f "$f.sh"',
+            "exit $rc"
+        ].join("\n")
+    );
+    return steps;
+}
+
+/** What removes a staged command's files when it was not run to the end. */
+export function stagedCleanupCommand(token: string): string {
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(token)) throw new Error("A staged command needs a plain token.");
+    return `rm -f "\${TMPDIR:-/tmp}/polaris-cmd-${token}" "\${TMPDIR:-/tmp}/polaris-cmd-${token}.sh"`;
 }
 
 /**

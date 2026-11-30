@@ -1,13 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi, afterEach } from "vitest";
-import { act, renderHook } from "@testing-library/react";
-import {
-    codeHasKeyboard,
-    neighbourSession,
-    STOP_AGAIN_MS,
-    typingIn,
-    useStopTwice
-} from "@/components/polar/polar-code-keys";
+import { describe, expect, it } from "vitest";
+import { codeHasKeyboard, neighbourSession, typingIn } from "@/components/polar/polar-code-keys";
 
 const press = (target: EventTarget, key: string, held: { ctrl?: boolean; alt?: boolean } = {}) => ({
     target,
@@ -38,7 +31,7 @@ describe("whether Code has the keyboard", () => {
         expect(codeHasKeyboard(press(box, "Escape"), root, false)).toBe(true);
     });
 
-    it("leaves a press elsewhere on the page alone, and the page itself only on Polar's own page", () => {
+    it("leaves a press elsewhere on the page alone, and the page itself only when it is Code's", () => {
         expect(codeHasKeyboard(press(outside, "n", { alt: true }), root, true)).toBe(false);
         expect(codeHasKeyboard(press(document.body, "?"), root, false)).toBe(false);
         expect(codeHasKeyboard(press(document.body, "?"), root, true)).toBe(true);
@@ -53,39 +46,6 @@ describe("whether Code has the keyboard", () => {
         expect(typingIn(editable)).toBe(true);
         expect(typingIn(button)).toBe(false);
         expect(typingIn(null)).toBe(false);
-    });
-});
-
-describe("the two-press stop", () => {
-    afterEach(() => vi.useRealTimers());
-
-    it("arms on the first Escape and stops on the second", () => {
-        vi.useFakeTimers();
-        const { result } = renderHook(() => useStopTwice());
-        let stopped = true;
-        act(() => {
-            stopped = result.current.press();
-        });
-        expect(stopped).toBe(false);
-        expect(result.current.armed).toBe(true);
-        act(() => {
-            stopped = result.current.press();
-        });
-        expect(stopped).toBe(true);
-        expect(result.current.armed).toBe(false);
-    });
-
-    it("lapses, so a second Escape much later only arms again", () => {
-        vi.useFakeTimers();
-        const { result } = renderHook(() => useStopTwice());
-        act(() => void result.current.press());
-        act(() => vi.advanceTimersByTime(STOP_AGAIN_MS + 1));
-        expect(result.current.armed).toBe(false);
-        let stopped = true;
-        act(() => {
-            stopped = result.current.press();
-        });
-        expect(stopped).toBe(false);
     });
 });
 

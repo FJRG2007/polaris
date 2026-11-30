@@ -32,10 +32,13 @@ export const ACP_READ_BYTES = 11_000;
 
 /**
  * The most raw bytes one write carries. A container's command travels as a
- * single argument, and Linux holds one argument to 128 KiB; base64 of this is
- * 64 KiB, with room for the rest of the command.
+ * single argument, and the host daemon refuses one over 16384 bytes
+ * (`commands.EXEC_ARG_MAX_BYTES`); base64 of this is 15020, with room for the
+ * rest of the command. At 48 KiB every frame over about 12 KB - a long
+ * prompt - was refused before it reached the agent, and the turn read as the
+ * agent's process ending (BUG-0136).
  */
-export const ACP_WRITE_BYTES = 48 * 1024;
+export const ACP_WRITE_BYTES = 11 * 1024;
 
 /** What the read and write commands exit with when there is no agent, or a
  *  different one from the generation the caller holds. */
@@ -229,7 +232,8 @@ export function acpSignalCommand(signal: "INT" | "TERM", session = commands.TMUX
 export function terminalAgentStopCommand(stateDir: string, session = commands.TMUX_SESSION): string {
     return [
         `if [ -f "${stateDir}/${commands.RUNNER_READY_FILE}" ]; then`,
-        `  if [ -f "${stateDir}/turn.txt" ]; then : > "${stateDir}/interrupted"; tmux send-keys -t ${shellQuote(`${session}:${commands.RUNNER_WINDOW}`)} C-c; fi`,
+        // In a subshell: the stop exits when it is done, and the window still has to close.
+        `  if [ -f "${stateDir}/turn.txt" ]; then (\n${commands.interruptTurnCommand(stateDir, session)}\n); fi`,
         `  tmux kill-window -t ${shellQuote(`${session}:${commands.INTERFACE_WINDOW}`)} 2>/dev/null || true`,
         "  exit 0",
         "fi",
