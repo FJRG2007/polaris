@@ -520,6 +520,8 @@
         "web/src/app/(app)/admin/apps/[appId]/settings/_chat/chat-rules-view.tsx",
         "web/src/app/(app)/admin/apps/[appId]/settings/_chat/drive-share-view.tsx",
         "web/src/app/(app)/admin/apps/[appId]/settings/_chat/link-safety-view.tsx",
+        "web/src/app/(app)/admin/apps/[appId]/settings/_chat/e2ee-pilot-card.tsx",
+        "web/src/app/(app)/admin/apps/[appId]/settings/_chat/e2ee-pilot-actions.ts",
         "web/src/app/(app)/admin/apps/[appId]/settings/_chat/org-chat-view.tsx",
         "web/src/app/(app)/admin/apps/[appId]/settings/_chat/chat-settings.tsx",
         "web/src/app/(app)/admin/consumption/consumption-view.tsx",

@@ -1168,7 +1168,9 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "calls",
                     "call server",
                     "video calls",
-                    "meetings"
+                    "meetings",
+                    "encryption",
+                    "end-to-end"
                 ]
             },
             {
@@ -3631,7 +3633,7 @@ const ADMIN_APP_SCREENS: Readonly<Record<string, readonly AppSection[]>> = {
             href: "",
             adminOnly: true,
             icon: Scale,
-            keywords: ["messages", "limits", "edit history", "delete", "attachments", "rate limit"]
+            keywords: ["messages", "limits", "edit history", "delete", "attachments", "rate limit", "encryption", "end-to-end"]
         },
         {
             label: "Files from Drive", // i18n-ignore

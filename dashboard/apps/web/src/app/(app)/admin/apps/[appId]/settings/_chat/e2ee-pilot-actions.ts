@@ -13,9 +13,9 @@ type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
 /** A refusal in the reader's words; anything else is logged and answered generically. */
 function refusalText(t: Translate, caught: unknown, what: string): string {
-    if (caught instanceof pilot.SealedPilotRefusal) return t(`security.chatE2ee.errors.${caught.reason}`);
+    if (caught instanceof pilot.SealedPilotRefusal) return t(`chat.e2ee.errors.${caught.reason}`);
     console.error(`polaris: the sealed chat pilot could not ${what}:`, caught);
-    return t("security.chatE2ee.errors.failed");
+    return t("chat.e2ee.errors.failed");
 }
 
 /** Off, or test end-to-end encrypted chat in chosen chats. */
@@ -23,7 +23,7 @@ export async function setChatE2eeModeAction(input: unknown): Promise<{ state: pi
     const user = await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = modeSchema.safeParse(input);
-    if (!parsed.success) return { error: t("security.chatE2ee.errors.failed") };
+    if (!parsed.success) return { error: t("chat.e2ee.errors.failed") };
     try {
         const state = await pilot.setSealedPilot(parsed.data);
         await recordAudit({ actorId: user.id, action: "chat.e2ee.rollout", targetType: "setting", targetId: "chat.e2ee.rollout", metadata: { mode: parsed.data, state } });
@@ -38,7 +38,7 @@ export async function removePilotChatAction(input: unknown): Promise<{ ok: true 
     const user = await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = channelId.safeParse(input);
-    if (!parsed.success) return { error: t("security.chatE2ee.errors.notFound") };
+    if (!parsed.success) return { error: t("chat.e2ee.errors.notFound") };
     try {
         await pilot.removePilotChat(parsed.data);
         await recordAudit({ actorId: user.id, action: "chat.e2ee.pilot.remove", targetType: "chatChannel", targetId: parsed.data });
