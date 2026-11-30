@@ -384,7 +384,8 @@ export function ForwardDialog({
             // not, and saying "failed" would send it twice to everybody else.
             // So the ones that went are dropped from the choice and only the
             // ones that did not are left selected, ready to try again.
-            setError(t("forward.sentExceptTo", { names: named.join(", ") }));
+            const lost = noteLost.length > 0 ? ` ${t("forward.noteNotSentTo", { names: noteLost.map(nameOf).join(", ") })}` : "";
+            setError(`${t("forward.sentExceptTo", { names: named.join(", ") })}${lost}`);
             setChosen(refused);
             return;
         }
