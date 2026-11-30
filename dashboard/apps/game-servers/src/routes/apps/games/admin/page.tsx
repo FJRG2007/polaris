@@ -13,9 +13,15 @@ import { PlayerAddressesCard } from "../../../../screens/admin/player-addresses-
 
 export const dynamic = "force-dynamic";
 
-export default async function GameServersAdminPage() {
+/** Only an instance administrator sees this page; anybody else finds nothing here. */
+async function requireInstanceAdmin() {
     const user = await host.session.requireUser();
     if (!user.isAdmin) notFound();
+    return user;
+}
+
+export default async function GameServersAdminPage() {
+    await requireInstanceAdmin();
     return (
         <div className="flex min-w-0 max-w-2xl flex-col gap-4">
             <PlayerAddressesCard shared={await playerAddressesShared()} />
