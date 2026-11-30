@@ -21863,13 +21863,7 @@ impl Workspace {
         };
 
         let avatar_content = if let Some(chrome) = &polaris {
-            match &chrome.avatar {
-                Some(url) => AvatarContent::Image {
-                    url: url.clone(),
-                    display_name: display_name.clone(),
-                },
-                None => AvatarContent::DisplayName(display_name.clone()),
-            }
+            AvatarContent::photo_or_initial(chrome.avatar.clone(), display_name.clone())
         } else if self.auth_state.is_anonymous_or_logged_out() {
             AvatarContent::Icon(icons::Icon::Gear)
         } else {

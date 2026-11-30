@@ -26,6 +26,36 @@ pub enum AvatarContent {
     },
 }
 
+impl AvatarContent {
+    /// The photo when there is one the avatar can draw, else the first
+    /// initial of `display_name`. A `data:` URI that does not decode, or an
+    /// empty address, falls back to the initial instead of a broken image.
+    pub fn photo_or_initial(photo: Option<String>, display_name: String) -> Self {
+        match photo {
+            Some(url)
+                if !url.trim().is_empty()
+                    && (!url.starts_with("data:")
+                        || asset_cache::data_uri_source(&url).is_some()) =>
+            {
+                Self::Image { url, display_name }
+            }
+            _ => Self::DisplayName(display_name),
+        }
+    }
+}
+
+/// The letter an avatar without a photo shows: the first letter of the name,
+/// capitalized, or nothing when the name is blank.
+pub fn initial(display_name: &str) -> String {
+    display_name
+        .trim()
+        .chars()
+        .next()
+        .and_then(|char| char.to_uppercase().next())
+        .map(String::from)
+        .unwrap_or_default()
+}
+
 #[derive(Clone)]
 pub enum StatusElementTypes {
     Circle,
@@ -209,14 +239,7 @@ impl Avatar {
     /// In that case we take the first character (just S).
     fn first_initial(display_name: &str, styles: UiComponentStyles) -> Box<dyn Element> {
         Text::new_inline(
-            display_name
-                .chars()
-                .next()
-                .unwrap_or_default()
-                .to_uppercase()
-                .next()
-                .unwrap_or_default()
-                .to_string(),
+            initial(display_name),
             styles.font_family_id.expect("text must have font family"),
             styles.font_size.unwrap_or_default(),
         )
@@ -256,3 +279,7 @@ impl Avatar {
         stack.finish()
     }
 }
+
+#[cfg(test)]
+#[path = "avatar_tests.rs"]
+mod tests;

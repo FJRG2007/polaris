@@ -116,13 +116,6 @@ impl PolarisSignIn {
             .unwrap_or(HostStatus::Checking)
     }
 
-    /// The active host and what it last said, for the avatar and its menu.
-    pub fn active_host(&self, ctx: &AppContext) -> Option<(Host, HostStatus)> {
-        let host = Self::hosts(ctx).active_host()?.clone();
-        let status = self.status(&host.id);
-        Some((host, status))
-    }
-
     /// Asks every host whether it answers and who its key belongs to, and the
     /// active one for its photo too. Cheap enough to run whenever the account
     /// menu opens.
