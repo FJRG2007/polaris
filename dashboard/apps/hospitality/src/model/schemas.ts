@@ -37,6 +37,9 @@ export const venueInput = z.object({
     currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default("EUR"),
     footer: z.string().trim().max(240).default(""),
     ticketPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/).default("T"),
+    // Left out by an older screen: the venue keeps its full-invoice series and request window.
+    invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,3}$/).optional(),
+    invoiceRequestDays: z.number().int().min(0).max(366).nullable().optional(),
     // Left out by an older screen: the venue keeps what it has.
     country: z.string().trim().toUpperCase().regex(COUNTRY).optional(),
     taxRates: z.record(z.enum(TAX_CLASSES), z.number().int().min(0).max(10_000)).optional(),

@@ -2641,6 +2641,20 @@
         "hospitality/src/screens/devices-screen.tsx",
         "hospitality/src/screens/drawer-button.tsx",
         "hospitality/src/screens/reason-picker.tsx",
-        "hospitality/src/screens/device-offline.ts"
+        "hospitality/src/screens/device-offline.ts",
+        "hospitality/src/model/invoices.ts",
+        "hospitality/src/model/invoice-schemas.ts",
+        "hospitality/src/lib/invoices.ts",
+        "hospitality/src/actions/invoices.ts",
+        "hospitality/src/routes/api/hospitality/invoice/route.ts",
+        "hospitality/src/screens/invoice-fields.tsx",
+        "hospitality/src/screens/invoice-dialog.tsx",
+        "hospitality/src/screens/invoice-page.tsx",
+        "hospitality/src/screens/invoice-request.tsx",
+        "hospitality/src/screens/invoice-settings.tsx",
+        "hospitality/src/screens/invoice-book.tsx",
+        "hospitality/src/screens/invoice-words.ts",
+        "hospitality/src/screens/paid-checks.tsx",
+        "hospitality/src/screens/receipt-page.tsx"
     ]
 }

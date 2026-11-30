@@ -4,7 +4,8 @@
  * The owner's sales reports, made for a phone: today live, or any range of
  * days, by hour, day, product, category, waiter, table, area and payment
  * method, with comps, discounts, voids and refunds, covers and the average
- * check, each against the period before, and the lot to Excel or CSV.
+ * check, each against the period before, and the lot to Excel or CSV. Under
+ * it, the full invoices issued in the period, with their own export.
  *
  * The frame (the period chips, the headings) is on screen at once; the last
  * report seen for the same period is drawn from the cache straight away and
@@ -19,6 +20,7 @@
 
 import { TOUCH } from "./touch";
 import { LoadFailed, NoVenue } from "./states";
+import { InvoiceBookPanel } from "./invoice-book";
 import { useHospitalityFormat } from "./format";
 import { methodKey } from "../model/till-schemas";
 import { useHospitalityLive } from "./live-client";
@@ -341,6 +343,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                                 rows={(report?.refunds ?? []).map((r) => [`${t(r.kind === "reopen" ? "reports.kinds.reopen" : "reports.kinds.refund")} - ${t(`pay.methods.${methodKey(r.method)}`)}`, r.reason || t("reports.none.reason"), money(r.amount)])} />
                         </div>
                     )}
+                    {report ? <InvoiceBookPanel venueId={report.venue.id} preset={query.preset} from={query.from} to={query.to} zone={readerZone()} /> : null}
                     {updatedAt ? (
                         <p className={cn(settingType.small, "text-muted-foreground")} role="status">
                             {t("reports.updated", { time: format.time(updatedAt) })}

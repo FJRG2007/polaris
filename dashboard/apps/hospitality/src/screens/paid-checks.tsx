@@ -22,6 +22,7 @@ import { Button, Input, Select, Skeleton, Switch, cn, settingType, useToast } fr
 import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
 import { ReceiptQrButton } from "./receipt-qr";
+import { InvoiceButton } from "./invoice-dialog";
 import { methodLabel, type Tender } from "../model/tenders";
 
 export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void; queue: OfflineQueue; tenders?: readonly Tender[] }) {
@@ -95,6 +96,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                 </div>
                                 {c.status === "walkout" ? <Badge>{t("refund.walkoutBadge")}</Badge> : null}
                                 {c.reopenedTo ? <Badge>{t("refund.reopenedBadge")}</Badge> : null}
+                                {c.invoiceNo ? <Badge>{t("invoice.badge")}</Badge> : null}
                                 {unconfirmed.has(c.id) && props.queue.waiting > 0 ? <Badge>{t("offline.pendingBadge")}</Badge> : null}
                                 <span className="shrink-0 font-semibold tabular-nums">{props.money(c.total)}</span>
                                 </div>
@@ -121,6 +123,8 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                     <Printer aria-hidden />
                                 </Button>
                                 <ReceiptQrButton orderId={c.id} ticketNo={c.ticketNo} disabled={c.status !== "paid"} />
+                                {/* A check with money given back is invoiced on the check it was charged on again; one already invoiced always shows its invoice. */}
+                                <InvoiceButton orderId={c.id} ticketNo={c.ticketNo} disabled={c.status !== "paid" || (!c.invoiceNo && (c.refunded > 0 || Boolean(c.reopenedTo)))} />
                                 </div>
                             </li>
                         );
