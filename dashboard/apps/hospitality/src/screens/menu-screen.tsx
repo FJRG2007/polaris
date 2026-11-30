@@ -64,6 +64,7 @@ import type { Schedule } from "../model/availability";
 import { TOUCH } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { ModifierEditor } from "./modifier-editor";
+import { RecipeField } from "./stock-recipes";
 import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
 
 const TAX_RATES = [0, 400, 1000, 2100];
@@ -611,6 +612,7 @@ function ProductDialog(props: {
             <TranslationsField value={translations} onChange={setTranslations} description />
             <ScheduleField value={schedule} onChange={setSchedule} />
             <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
+            <RecipeField productId={p?.id ?? null} price={cents} taxRateBp={taxRateBp} />
             <fieldset className="flex flex-col gap-2">
                 <legend className="text-sm font-medium">{t("product.allergens")}</legend>
                 <div className="flex flex-wrap gap-1.5">

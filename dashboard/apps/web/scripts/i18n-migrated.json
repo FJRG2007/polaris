@@ -2686,6 +2686,24 @@
         "hospitality/src/screens/menu-screen.tsx",
         "hospitality/src/model/catalog-csv.ts",
         "hospitality/src/model/catalog-import.ts",
-        "hospitality/src/routes/hospitality-link/[[...path]]/page.tsx"
+        "hospitality/src/routes/hospitality-link/[[...path]]/page.tsx",
+        "hospitality/src/model/stock.ts",
+        "hospitality/src/model/stock-units.ts",
+        "hospitality/src/model/stock-schemas.ts",
+        "hospitality/src/model/stock-import.ts",
+        "hospitality/src/model/stock-report.ts",
+        "hospitality/src/lib/stock.ts",
+        "hospitality/src/lib/purchasing.ts",
+        "hospitality/src/lib/stock-reports.ts",
+        "hospitality/src/actions/stock.ts",
+        "hospitality/src/screens/stock-screen.tsx",
+        "hospitality/src/screens/stock-shared.tsx",
+        "hospitality/src/screens/stock-items.tsx",
+        "hospitality/src/screens/stock-recipes.tsx",
+        "hospitality/src/screens/stock-counts.tsx",
+        "hospitality/src/screens/stock-purchasing.tsx",
+        "hospitality/src/screens/stock-ledger.tsx",
+        "hospitality/src/lib/manager-alerts.ts",
+        "hospitality/src/lib/refunds.ts"
     ]
 }

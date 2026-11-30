@@ -29,6 +29,7 @@ import { briefsOf, kitchenMoves, type DeliveryBrief } from "./delivery";
 import { channelOf } from "../model/availability";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
+import { takeStock } from "./stock";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { kicksDrawerNow, shiftReport, type ShiftReport, type TipSplit } from "../model/cash";
 import { readTipPool, type PoolMember, type TipPool } from "../model/tip-pool";
@@ -328,6 +329,8 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
         publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
         const { paymentIds, ...answer } = result;
         events.billPaid(input.orderId, head.venueId, answer.due, answer.closed, paymentIds);
+        // A closed check takes the stock of anything never sent (lib/stock).
+        if (answer.closed) await takeStock(head.venueId, { orderId: input.orderId }, actor);
         return answer;
     }
     // Nothing new: answer the order as it stands.
