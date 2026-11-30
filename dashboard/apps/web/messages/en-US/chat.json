@@ -318,7 +318,10 @@
         "pollAnonymous": "The votes on that poll are anonymous",
         "pollVotersHidden": "Who picked what shows once the poll closes",
         "sealedGroupFull": "This private conversation is full. An end-to-end encrypted one holds {cap} people, so someone has to leave first.",
-        "roomMentionAdminsOnly": "Only the admins of this space can use @everyone and @here"
+        "roomMentionAdminsOnly": "Only the admins of this space can use @everyone and @here",
+        "moderationRulesRefused": "Those rules could not be saved. Check each rule and try again.",
+        "moderationRulesUnsigned": "Those rules are not signed with your current encryption key. Reload this page and save again.",
+        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again."
     },
     "media": {
         "refused": {
@@ -3236,5 +3239,59 @@
         "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
         "action": "Save it now",
         "later": "Not now"
+    },
+    "spaceModeration": {
+        "title": "Moderation rules",
+        "hintMember": "Checked on your device before you send and when a message opens. Nobody reads your messages to apply them.",
+        "hintAdmin": "Signed with your key and checked on each member's device. The server never reads encrypted messages to apply them.",
+        "none": "This space has no moderation rules.",
+        "active": "{count, plural, one {# rule is} other {# rules are}} on in this space.",
+        "off": "Rules are saved but turned off.",
+        "unverified": "This space has rules this device could not check, so none are applied.",
+        "signedBy": "Signed by {name}",
+        "edit": "Edit rules",
+        "view": "View rules",
+        "banner": "This space has moderation rules, checked on your device.",
+        "dialogDescription": "Members see each rule's name and what it does, not its list. A modified app can skip these checks; reports and bans still apply.",
+        "enabled": "Rules on",
+        "addRule": "Add rule",
+        "removeRule": "Remove rule",
+        "ruleName": "Name",
+        "kind": "Checks",
+        "kinds": {
+            "words": "Words",
+            "regex": "Pattern",
+            "links": "Links",
+            "files": "File types"
+        },
+        "values": {
+            "words": "Words or phrases, one per line. Put * at either end to match more letters.",
+            "regex": "A pattern, matched without case.",
+            "links": "Domains, one per line. Leave empty to match any link.",
+            "files": "Extensions, one per line, like exe."
+        },
+        "action": "Action",
+        "actions": {
+            "block": "Block the message",
+            "warn": "Warn before sending",
+            "blur": "Hide until opened",
+            "report": "Hide and offer a report"
+        },
+        "save": "Sign and save",
+        "saving": "Signing...",
+        "cancel": "Cancel",
+        "close": "Close",
+        "unsigned": "This browser has no copy of your encryption key, so it cannot sign the rules. Unlock end-to-end encryption here first.",
+        "unsafePattern": "That pattern could run slowly on long messages. Avoid repeated groups like (a+)+.",
+        "invalidRule": "Each rule needs a name and at least one value.",
+        "noRules": "No rules yet.",
+        "blocked": "Not sent: this breaks the space rule \"{rule}\".",
+        "warn": "This matches the space rule \"{rule}\". Send it anyway?",
+        "reportWarn": "This matches the space rule \"{rule}\". Whoever reads it is offered to report it to the moderators.",
+        "sendAnyway": "Send anyway",
+        "keepEditing": "Keep editing",
+        "hidden": "Hidden by the space rule \"{rule}\".",
+        "show": "Show",
+        "report": "Report"
     }
 }
