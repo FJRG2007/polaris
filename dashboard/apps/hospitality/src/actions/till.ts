@@ -23,7 +23,7 @@ import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
 import { backupPrinterInput, printerInput, printerOnly, printRefundInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
+import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
@@ -107,10 +107,17 @@ export async function openShiftAction(raw: unknown): Promise<Outcome<{ id: strin
     return outcome("hospitality.manage", async (user) => ({ id: await till.startShift(input.data.venueId, input.data.float, user) }));
 }
 
-export async function moveCashAction(raw: unknown): Promise<Outcome<object>> {
+export async function moveCashAction(raw: unknown): Promise<Outcome<{ drawer: printing.PrintOutcome | null }>> {
     const input = cashMoveInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await till.moveCash(input.data, user), {}));
+    return outcome("hospitality.manage", (user) => till.moveCash(input.data, user));
+}
+
+/** The drawer opened with nothing sold, with its reason in the audit log. */
+export async function openDrawerAction(raw: unknown): Promise<Outcome<{ drawer: printing.PrintOutcome }>> {
+    const input = noSaleInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => till.openDrawerNoSale(input.data, user));
 }
 
 export async function closeShiftAction(

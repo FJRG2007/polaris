@@ -674,7 +674,9 @@
         "retry": "Reintentar",
         "moving": "Pasando a la dirección local",
         "movingHint": "Este dispositivo sigue vinculado y desde aquí funciona sin internet.",
-        "expires": "El código cambia cada 10 minutos hasta que se usa."
+        "expires": "El código cambia cada 10 minutos hasta que se usa.",
+        "qr": "QR para vincular el equipo",
+        "qrHint": "O escanéalo con el móvil de un encargado para vincularlo desde allí."
     },
     "degraded": {
         "offline": "Sin conexión: {count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",
@@ -837,6 +839,12 @@
             "dropped": "Se cayó",
             "wrong": "Mal hecho",
             "cold": "Llegó frío"
+        },
+        "drawer": {
+            "change": "Cambio a un cliente",
+            "checkNote": "Revisar billete",
+            "correction": "Corregir un cambio",
+            "count": "Contar el efectivo"
         }
     },
     "limits": {
@@ -1310,7 +1318,13 @@
         "placeholder": "Buscar por nombre o código",
         "clear": "Borrar búsqueda",
         "none": "Ningún producto coincide con \"{query}\"",
-        "count": "{count, plural, one {# producto} other {# productos}}"
+        "count": "{count, plural, one {# producto} other {# productos}}",
+        "scan": "Escanear código",
+        "scanTitle": "Escanear código",
+        "scanHint": "Acerca el código de barras del producto a la cámara.",
+        "noCamera": "No se pudo encender la cámara. Permítela en este sitio y vuelve a intentarlo.",
+        "soldOut": "{name} está agotado.",
+        "notNow": "{name} no se vende ahora."
     },
     "modifiers": {
         "title": "Tamaños y extras",
@@ -1809,5 +1823,15 @@
         "workedOf": "Trabajado {time}",
         "overtimeOf": "Horas extra {time}",
         "ofExpected": "{worked} de {expected}"
+    },
+    "drawer": {
+        "button": "Sin venta",
+        "title": "Abrir el cajón",
+        "hint": "Sin venta. Indica el motivo: queda en el registro con tu nombre.",
+        "reason": "Motivo",
+        "confirm": "Abrir cajón",
+        "opened": "Cajón abierto. Queda en el registro.",
+        "noPrinter": "Queda en el registro. No hay impresora de caja que abra el cajón: elige una en los ajustes del local o ábrelo con su llave.",
+        "failed": "El cajón no se abrió: la impresora de caja no responde. Vuelve a intentarlo en un momento."
     }
 }

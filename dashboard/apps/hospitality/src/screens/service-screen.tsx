@@ -26,9 +26,9 @@ import { useReasons } from "./reason-picker";
 import { chooseModifiers } from "../model/modifiers";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { offeredTips } from "../model/tenders";
-import { searchProducts } from "../model/product-search";
+import { exactCodeMatch, searchProducts } from "../model/product-search";
 import { ORDER_SENT_EVENT } from "../model/staff-mode";
-import { Highlight, NoMatch, ProductSearch } from "./product-search";
+import { CameraScanButton, Highlight, NoMatch, ProductSearch, useBarcodeScanner } from "./product-search";
 import { COURSE_KEYS, courseKey, firesNow, nextCourse } from "../model/courses";
 import { minutesSince } from "../model/floor";
 import { useDeviceCan } from "./device-grants";
@@ -444,6 +444,26 @@ function OrderPanel(props: {
         });
     };
 
+    /**
+     * A code typed or scanned: the one product with exactly that code goes on
+     * the order, as a tap on its tile would. True when it was taken; false
+     * when no product, or more than one, has it, and the screen filters instead.
+     */
+    const takeCode = (code: string) => {
+        const product = exactCodeMatch(props.menu.products, code);
+        if (!product) return false;
+        if (!product.available) toast.show({ title: t("search.soldOut", { name: product.name }) });
+        else if (!onSale(product)) toast.show({ title: t("search.notNow", { name: product.name }) });
+        else add(product);
+        return true;
+    };
+    /** A scan that is not one product's code is searched for, so the screen says what it found. */
+    const scanned = (code: string) => {
+        if (takeCode(code)) setQuery("");
+        else setQuery(code);
+    };
+    useBarcodeScanner(scanned);
+
     const kitchenNotice = useKitchenPrintNotice();
     // A send's answer carries what the station printers did, also when it went out later from the queue.
     const queue = useOfflineQueue(
@@ -692,7 +712,9 @@ function OrderPanel(props: {
             ) : null}
             </div>
             <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")}>
-            <ProductSearch value={query} onChange={setQuery} large={props.basic} />
+            <ProductSearch value={query} onChange={setQuery} onSubmit={takeCode} large={props.basic}>
+                <CameraScanButton onCode={scanned} large={props.basic} />
+            </ProductSearch>
             <div className="flex min-w-0 gap-2 overflow-x-auto" role="group" aria-label={t("menu.categories")}>
                 {props.menu.categories.map((c) => {
                     // The current category is ink, not the violet of Send: one filled color per screen.

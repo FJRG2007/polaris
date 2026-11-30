@@ -29,7 +29,6 @@ const NOT_TOKEN_PATHS = new Map<string, string>([
     ["api", "the API: answers JSON and files, each route checks its own caller"],
     ["cli", "the CLI's own downloads, the same file for everybody"],
     ["edge", "the edge's sign-in check, called by Traefik rather than a browser"],
-    ["hospitality-link", "a till or handheld linking itself: shows a short code to approve, no token in the address"],
     ["o", "an organization's public page, by its public slug"],
     ["oauth", "sign-in screens"],
     ["season-icon", "the tab and app icon for the current season, the same file for everybody"],
@@ -128,6 +127,18 @@ describe("links out of a public page", () => {
         expect((await headersFor("/home"))["Referrer-Policy"]).toBe(
             "strict-origin-when-cross-origin"
         );
+    });
+
+    it("never carry a receipt's token to another site", async () => {
+        // The guest's receipt is opened from its QR and holds a token in its address;
+        // the device page it sits beside has none, but sends no Referer either.
+        for (const path of ["/hospitality-link/r/sample-token", "/hospitality-link"]) {
+            expect((await headersFor(path))["Referrer-Policy"], path).toBe("no-referrer");
+        }
+    });
+
+    it("a folder is either a token path or says why not, never both", () => {
+        expect(TOKEN_PATH_PREFIXES.filter((prefix) => NOT_TOKEN_PATHS.has(prefix))).toEqual([]);
     });
 
     it("leave the referrer to the header, which a page's meta referrer would override", () => {

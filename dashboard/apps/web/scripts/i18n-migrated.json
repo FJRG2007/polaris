@@ -2632,6 +2632,15 @@
         "hospitality/src/screens/nfc.ts",
         "hospitality/src/screens/offline.ts",
         "hospitality/src/screens/pin-pad.tsx",
-        "hospitality/src/screens/staff-gate.tsx"
+        "hospitality/src/screens/staff-gate.tsx",
+        "hospitality/src/model/product-search.ts",
+        "hospitality/src/model/scanner.ts",
+        "hospitality/src/screens/product-search.tsx",
+        "hospitality/src/screens/service-screen.tsx",
+        "hospitality/src/model/device-link.ts",
+        "hospitality/src/screens/devices-screen.tsx",
+        "hospitality/src/screens/drawer-button.tsx",
+        "hospitality/src/screens/reason-picker.tsx",
+        "hospitality/src/screens/device-offline.ts"
     ]
 }

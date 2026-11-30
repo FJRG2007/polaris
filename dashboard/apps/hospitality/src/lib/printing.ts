@@ -530,6 +530,20 @@ export async function quietly<T>(what: string, print: () => Promise<T>): Promise
     }
 }
 
+/**
+ * Opens the cash drawer wired to the till printer, printing nothing. One kick
+ * per key: a retried request (the same no sale, the same cash move) never
+ * opens it twice. "noPrinter" when the venue has no till printer, which is
+ * also a venue with no drawer to open.
+ */
+export async function kickDrawer(venueId: string, key: string): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const result = await host.receiptPrinters.openDrawer(till, key);
+    return result.ok ? "printed" : refusedAs(result);
+}
+
 /** A test page on one printer, naming it, so the one on the counter is sure to be the one chosen. */
 export async function printTestPage(printerId: string): Promise<PrintOutcome> {
     const printer = (await host.receiptPrinters.listPrinters()).find((p) => p.id === printerId);

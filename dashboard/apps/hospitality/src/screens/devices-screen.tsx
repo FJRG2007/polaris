@@ -15,7 +15,9 @@ import { readMenuAction } from "../actions/catalog";
 import { useHospitalityLive } from "./live-client";
 import { LanAddressPanel } from "./lan-address";
 import { LoadFailed, NoVenue } from "./states";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
 import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, Unlink } from "lucide-react";
@@ -49,8 +51,16 @@ export function DevicesScreen() {
     const format = useHospitalityFormat();
     const [venueId, setVenueId] = useState<string | null | undefined>(undefined);
     const [devices, setDevices] = useState<DeviceView[] | undefined>(undefined);
-    const [code, setCode] = useState("");
+    // Arrived from the QR a device shows: its code is already in the field, and the caret waits on the name.
+    const scanned = codeFromLink(useSearchParams()?.get("code"));
+    const [code, setCode] = useState(scanned);
     const [name, setName] = useState("");
+    const nameField = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!scanned) return;
+        setCode(scanned);
+        nameField.current?.focus();
+    }, [scanned]);
     const [role, setRole] = useState<DeviceRole>(DEFAULT_DEVICE_ROLE);
     const [linking, setLinking] = useState(false);
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -112,11 +122,11 @@ export function DevicesScreen() {
                 <div className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-end">
                     <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={cn(settingType.title)}>{t("devices.code")}</span>
-                        <Input className="font-mono uppercase" value={code} maxLength={20} autoComplete="off" placeholder="ABCD-EFGH" onChange={(e) => setCode(e.target.value.toUpperCase())} />
+                        <Input className="font-mono uppercase" value={code} maxLength={20} autoComplete="off" placeholder={USER_CODE_EXAMPLE} onChange={(e) => setCode(e.target.value.toUpperCase())} />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={cn(settingType.title)}>{t("devices.name")}</span>
-                        <Input value={name} maxLength={60} placeholder={t("devices.namePlaceholder")} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && link()} />
+                        <Input ref={nameField} value={name} maxLength={60} placeholder={t("devices.namePlaceholder")} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && link()} />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={cn(settingType.title)}>{t("devices.role")}</span>

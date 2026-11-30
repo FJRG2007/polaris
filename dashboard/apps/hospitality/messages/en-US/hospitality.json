@@ -674,7 +674,9 @@
         "retry": "Try again",
         "moving": "Moving to the local address",
         "movingHint": "This device keeps its link and works without internet from here.",
-        "expires": "The code changes every 10 minutes until it is used."
+        "expires": "The code changes every 10 minutes until it is used.",
+        "qr": "QR code to link this device",
+        "qrHint": "Or scan it with a manager's phone to link it there."
     },
     "degraded": {
         "offline": "No connection to the server: {count, plural, =0 {nothing waiting} one {# waiting} other {# waiting}}",
@@ -837,6 +839,12 @@
             "dropped": "Dropped",
             "wrong": "Made wrong",
             "cold": "Served cold"
+        },
+        "drawer": {
+            "change": "Change for a customer",
+            "checkNote": "Check a note",
+            "correction": "Fix wrong change",
+            "count": "Count the cash"
         }
     },
     "limits": {
@@ -1310,7 +1318,13 @@
         "placeholder": "Search by name or code",
         "clear": "Clear search",
         "none": "No product matches \"{query}\"",
-        "count": "{count, plural, one {# product} other {# products}}"
+        "count": "{count, plural, one {# product} other {# products}}",
+        "scan": "Scan a barcode",
+        "scanTitle": "Scan a barcode",
+        "scanHint": "Hold the product's barcode up to the camera.",
+        "noCamera": "The camera could not start. Allow it for this site and try again.",
+        "soldOut": "{name} is sold out.",
+        "notNow": "{name} is not on sale right now."
     },
     "modifiers": {
         "title": "Sizes and extras",
@@ -1809,5 +1823,15 @@
         "workedOf": "Worked {time}",
         "overtimeOf": "Overtime {time}",
         "ofExpected": "{worked} of {expected}"
+    },
+    "drawer": {
+        "button": "No sale",
+        "title": "Open the drawer",
+        "hint": "Nothing is sold. Say why: it is kept in the log with your name.",
+        "reason": "Why",
+        "confirm": "Open drawer",
+        "opened": "Drawer opened. Kept in the log.",
+        "noPrinter": "Kept in the log. No till printer opens the drawer: choose one in the venue settings or open it with its key.",
+        "failed": "The drawer did not open: the till printer is not answering. Try again in a moment."
     }
 }
