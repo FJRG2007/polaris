@@ -187,6 +187,14 @@ export function sessionContainerName(sessionId: string): string {
     return `polaris-session-${sessionId}`;
 }
 
+/** The egress proxy beside a session whose environment restricts its network
+ *  (`environments/egress-proxy.ts`): its service in the session's own compose
+ *  project, and the name the session dials it by. 59 characters, inside both
+ *  the daemon's 64 and a DNS label's 63. */
+export function egressServiceName(sessionId: string): string {
+    return `${sessionContainerName(sessionId)}-egress`;
+}
+
 // ---------------------------------------------------------------------------
 // Bringing a session up
 // ---------------------------------------------------------------------------
@@ -576,6 +584,49 @@ const INSTALL_AGENT = [
     '  as_agent "$POLARIS_AGENT_INSTALL" || echo "polaris: the install did not finish"',
     'elif [ -n "$POLARIS_AGENT_INSTALL" ]; then',
     '  echo "polaris: $POLARIS_AGENT_BINARY is already installed here"',
+    "fi"
+];
+
+/**
+ * Polaris's own agent (`polaris-agent`), fetched from this Polaris on every
+ * boot rather than installed once: the engine a session runs is always the
+ * one the dashboard was built with, and its digest header
+ * (`/api/agents/native/bundle`) is checked before it replaces anything. It
+ * lives in the session's state folder with a launcher in `bin`, which the
+ * launch script already puts first on the PATH; a fetch that fails keeps the
+ * copy an earlier boot of this session left. Inert for every other tool,
+ * whose `POLARIS_NATIVE_BUNDLE` is unset (the setup runs without `-u`).
+ * Exported for the shell test.
+ */
+export const INSTALL_NATIVE = [
+    'if [ -n "$POLARIS_NATIVE_BUNDLE" ]; then',
+    '  nb="$POLARIS_STATE_DIR/polaris-agent.mjs"',
+    '  mkdir -p "$POLARIS_STATE_DIR/bin"',
+    '  if ! command -v node >/dev/null 2>&1; then',
+    '    echo "polaris: the Polaris agent runs on Node.js, which this machine does not have"',
+    '  elif curl -fsS -m 120 -D "$nb.headers" -o "$nb.part" "$POLARIS_NATIVE_BUNDLE" >/dev/null 2>&1; then',
+    `    want="$(grep -i '^x-content-sha256:' "$nb.headers" | tail -n 1 | cut -d: -f2 | tr -d ' \\r')"`,
+    '    got="$(sha256sum "$nb.part" 2>/dev/null | cut -d " " -f 1)"',
+    '    if [ -n "$want" ] && [ "$want" = "$got" ]; then',
+    '      mv "$nb.part" "$nb"',
+    '      echo "polaris: the Polaris agent is ready"',
+    "    else",
+    '      rm -f "$nb.part"',
+    '      echo "polaris: the Polaris agent did not arrive whole"',
+    "    fi",
+    "  else",
+    '    rm -f "$nb.part"',
+    '    echo "polaris: could not fetch the Polaris agent from this Polaris"',
+    "  fi",
+    '  rm -f "$nb.headers"',
+    '  if [ -f "$nb" ]; then',
+    `    printf '#!/bin/sh\\nexec node "%s" "$@"\\n' "$nb" > "$POLARIS_STATE_DIR/bin/polaris-agent"`,
+    '    chmod 0755 "$POLARIS_STATE_DIR/bin/polaris-agent"',
+    '    chmod 0644 "$nb"',
+    '    [ "$POLARIS_AS_ROOT" != "yes" ] || chown -R "$POLARIS_RUNAS" "$POLARIS_STATE_DIR/bin" "$nb" 2>/dev/null || true',
+    "  fi",
+    '  PATH="$POLARIS_STATE_DIR/bin:$PATH"',
+    "  export PATH",
     "fi"
 ];
 
@@ -1138,7 +1189,7 @@ export const LAUNCH_SCRIPT = [
     // A mode changed mid-session (see permissionModeCommand): the next start
     // takes it. Last on the line, so it outranks the one the boot gave.
     '  m="$(head -c 40 "$POLARIS_STATE_DIR/permission-mode" 2>/dev/null || true)"',
-    '  case "$m" in default|acceptEdits|plan|bypassPermissions) line="$line --permission-mode $m" ;; esac',
+    '  case "$m" in default|acceptEdits|plan|bypassPermissions|auto) line="$line --permission-mode $m" ;; esac',
     // A model changed mid-session (see modelCommand), last for the same reason.
     // The flag outranks ANTHROPIC_MODEL, which is how the boot named one.
     '  m="$(head -c 200 "$POLARIS_STATE_DIR/model" 2>/dev/null || true)"',
@@ -1151,6 +1202,24 @@ export const LAUNCH_SCRIPT = [
     '  line="$line --settings \\"$POLARIS_STATE_DIR/settings.json\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\""',
     // One argument for everything Polaris tells the agent: the machine it is
     // on, where it is the session image, and the preview, where there is one.
+    '  ap=""',
+    `  if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
+    `  if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
+    `  if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
+    `  if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`,
+    '  if [ -n "$ap" ]; then line="$line --append-system-prompt \\"$ap\\""; fi',
+    "fi",
+    // Polaris's own agent takes Claude Code's flags for what changed
+    // mid-session, read the same way, and the same words about the machine
+    // as instructions of the session's (`--append-system-prompt`). Its MCP
+    // registration it reads from the state directory itself.
+    'if [ "$POLARIS_AGENT_CONFIG" = "native" ]; then',
+    '  m="$(head -c 40 "$POLARIS_STATE_DIR/permission-mode" 2>/dev/null || true)"',
+    '  case "$m" in default|acceptEdits|plan|bypassPermissions|auto) line="$line --permission-mode $m" ;; esac',
+    '  m="$(head -c 200 "$POLARIS_STATE_DIR/model" 2>/dev/null || true)"',
+    `  if printf %s "$m" | grep -Eq '^[A-Za-z0-9][][A-Za-z0-9._:/@-]{0,199}$'; then line="$line --model '$m'"; fi`,
+    '  m="$(head -c 10 "$POLARIS_STATE_DIR/effort" 2>/dev/null || true)"',
+    '  case "$m" in low|medium|high|xhigh|max) line="$line --effort $m" ;; esac',
     '  ap=""',
     `  if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
     `  if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
@@ -1246,9 +1315,28 @@ export const RUNNER_SCRIPT = [
 
 const RUNNER_SCRIPT_BASE64 = Buffer.from(RUNNER_SCRIPT, "utf8").toString("base64");
 
+/**
+ * The environment's values that could not travel as themselves - a line break
+ * or a tab, which the daemon refuses in any variable - exported back from
+ * `POLARIS_ENV_FILES` (`NAME=<base64>` pairs; see `environments/apply.ts`).
+ * The names were checked when the environment was saved, so each is a plain
+ * identifier. `printf` is the shell's own, so no value is ever on a command
+ * line another process could list.
+ */
+export const ENVIRONMENT_EXPORT: readonly string[] = [
+    'for polaris_pair in $POLARIS_ENV_FILES; do',
+    '  polaris_name="$(printf %s "$polaris_pair" | cut -d= -f1)"',
+    '  case "$polaris_name" in ""|*[!A-Za-z0-9_]*|[0-9]*) continue ;; esac',
+    '  polaris_value="$(printf %s "$polaris_pair" | cut -d= -f2- | base64 -d)"',
+    '  export "$polaris_name=$polaris_value"',
+    "done",
+    "unset polaris_pair polaris_name polaris_value"
+];
+
 /** What the setup cleared before the agent started, cleared again by anything
  *  that starts it later from tmux's own environment, which is the boot's. */
 const CLEAR_BOOT_ENV: readonly string[] = [
+    ...ENVIRONMENT_EXPORT,
     "unset GIT_AUTH_HEADER POLARIS_HOOK_SCRIPT POLARIS_HOOK_SETTINGS POLARIS_MCP_CONFIG POLARIS_MCP_TOOLS_CONFIG POLARIS_TOOLS_MCP POLARIS_BROWSER_MCP POLARIS_MEMORY_SYNC POLARIS_SKILLS_SYNC POLARIS_GIT_CREDENTIAL POLARIS_ENIGMA_SETUP POLARIS_ENIGMA_CONFIGURE POLARIS_FIRST_RUN POLARIS_REPO_SETUP POLARIS_REPO_AGENTS POLARIS_AGENT_HOOK_FILE POLARIS_AGENT_POLICY",
     'for pair in $POLARIS_CREDENTIAL_FILES; do unset "$(printf %s "$pair" | cut -d= -f1)"; done'
 ];
@@ -1335,9 +1423,14 @@ export function queuePromptCommand(stateDir: string, text: string): string {
  */
 export const CLAUDE_MODE_CYCLE = ["ask", "edits", "plan", "full"] as const;
 
+/** The cycle once `auto` is in it: last, after bypass. Only counted on when
+ *  one end of the move is auto, since a session that never had auto enabled
+ *  cycles over the four above. */
+const CLAUDE_AUTO_CYCLE = [...CLAUDE_MODE_CYCLE, "auto"] as const;
+
 /** How many Shift+Tab presses move the agent from one mode to another. */
 export function modePresses(from: string | null, to: string): number {
-    const cycle: readonly string[] = CLAUDE_MODE_CYCLE;
+    const cycle: readonly string[] = from === "auto" || to === "auto" ? CLAUDE_AUTO_CYCLE : CLAUDE_MODE_CYCLE;
     const start = cycle.indexOf(from ?? "");
     const end = cycle.indexOf(to);
     if (start < 0 || end < 0) return 0;
@@ -1402,6 +1495,24 @@ export function effortCommand(stateDir: string, command: string, level: string):
         `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
         `tmux send-keys -t "$t" -l ${shellQuote(`${command} ${level}`)}`,
         'tmux send-keys -t "$t" Enter'
+    ].join("\n");
+}
+
+/**
+ * Change a running native session's permission mode: written beside the
+ * checkout for the launch script, as for Claude Code, and switched at once in
+ * an open interface with the agent's own `/config mode=<mode>` (it has no
+ * Shift+Tab cycle). Only when it is idle at its prompt, which the caller
+ * checks.
+ */
+export function nativeModeCommand(stateDir: string, mode: string): string {
+    if (!/^[A-Za-z]+$/.test(mode)) throw new Error("not a permission mode");
+    const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    return [
+        `printf %s ${mode} > "${stateDir}/permission-mode"`,
+        `${interfaceOpen()} || exit 0`,
+        `tmux send-keys -t ${shellQuote(target)} -l ${shellQuote(`/config mode=${mode}`)}`,
+        `tmux send-keys -t ${shellQuote(target)} Enter`
     ].join("\n");
 }
 
@@ -1561,6 +1672,42 @@ export const REPO_AGENTS = [
     `  printf %s ${Buffer.from(REPO_AGENTS_PROGRAM, "utf8").toString("base64")} | base64 -d > "$POLARIS_STATE_DIR/repo-agents.js"`,
     '  (cd "$POLARIS_WORKDIR" && as_agent "node \\"$POLARIS_STATE_DIR/repo-agents.js\\" \\"$POLARIS_STATE_DIR/repo-agents.json\\"") || echo "polaris: the agents in .polaris/agents could not be handed to the agent"',
     "fi"
+];
+
+/**
+ * The environment's setup script, before the repository's: the environment
+ * prepares the machine (as root where Polaris owns it, as Claude Code on the
+ * web runs its own), the repository then prepares its checkout. Once per
+ * checkout and script - a marker holds the script's digest, so an edited
+ * script runs again on the next start and an unchanged one does not.
+ *
+ * A failure stops the session: whatever the agent would have needed was not
+ * installed, and starting it anyway is a session that fails later for a
+ * reason nobody is shown. It is said in the terminal and reported to Polaris
+ * as the session's failure, where the person reads it.
+ */
+export const ENVIRONMENT_SETUP: readonly string[] = [
+    'if [ -n "$POLARIS_ENV_SETUP" ]; then',
+    '  polaris_digest="$(printf %s "$POLARIS_ENV_SETUP" | sha256sum 2>/dev/null | cut -c1-64)"',
+    '  if [ "$(cat "$POLARIS_STATE_DIR/env-setup-done" 2>/dev/null)" != "$polaris_digest" ]; then',
+    '    echo "polaris: running the setup script of the environment $POLARIS_ENV_NAME"',
+    '    printf %s "$POLARIS_ENV_SETUP" | base64 -d > "$POLARIS_STATE_DIR/env-setup.sh"',
+    '    chmod 0700 "$POLARIS_STATE_DIR/env-setup.sh"',
+    '    if (unset GIT_AUTH_HEADER POLARIS_GIT_CREDENTIAL POLARIS_ENIGMA_SETUP POLARIS_ENIGMA_CONFIGURE POLARIS_REPO_SETUP POLARIS_ENV_SETUP POLARIS_HOOK_SCRIPT POLARIS_MCP_CONFIG POLARIS_MCP_TOOLS_CONFIG; cd "$POLARIS_WORKDIR" 2>/dev/null || cd "$POLARIS_STATE_DIR"; if command -v bash >/dev/null 2>&1; then bash "$POLARIS_STATE_DIR/env-setup.sh"; else sh "$POLARIS_STATE_DIR/env-setup.sh"; fi); then',
+    '      printf %s "$polaris_digest" > "$POLARIS_STATE_DIR/env-setup-done"',
+    '      echo "polaris: the environment setup script finished"',
+    "    else",
+    '      polaris_rc=$?',
+    '      echo "polaris: the environment setup script failed with status $polaris_rc. The agent was not started. This terminal is yours."',
+    '      if [ -f "$POLARIS_STATE_DIR/hook.sh" ]; then',
+    `        printf '{"hook_event_name":"StopFailure","error":"%s"}' "The setup script of the environment failed with status $polaris_rc, so the agent was not started. Its terminal shows what the script printed." | sh "$POLARIS_STATE_DIR/hook.sh" >/dev/null 2>&1 || true`,
+    "      fi",
+    "      exec sh",
+    "    fi",
+    "  fi",
+    "  unset polaris_digest",
+    "fi",
+    "unset POLARIS_ENV_SETUP"
 ];
 
 /**
@@ -1770,14 +1917,17 @@ const START_AGENT = [
 export const SESSION_SETUP = [
     "set -e",
     ...AGENT_ACCOUNT,
+    ...ENVIRONMENT_EXPORT,
     ...PREPARE_WORKTREE,
     ...SET_GIT_IDENTITY,
     ...AWAIT_PREINSTALL,
     ...INSTALL_ENIGMA,
+    ...INSTALL_NATIVE,
     ...INSTALL_AGENT,
     ...REQUIRE_AGENT,
     ...INSTALL_GH,
     ...REPO_AGENTS,
+    ...ENVIRONMENT_SETUP,
     ...REPO_SETUP,
     ...START_AGENT
 ].join("\n");

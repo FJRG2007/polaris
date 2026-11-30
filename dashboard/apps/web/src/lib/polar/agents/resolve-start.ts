@@ -9,7 +9,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { SessionUser } from "@/lib/session";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { agentOptionsFor } from "@/lib/agents/agent-readiness";
-import { engineFor, NATIVE_ENGINE, sessionEngineSchema } from "@/lib/polar/native/engine-choice";
+import { engineFor, NATIVE_ENGINE, sessionEngineSchema, type EnginePlace } from "@/lib/polar/native/engine-choice";
 import {
     codePickSchema,
     codeSourcesFor,
@@ -21,7 +21,8 @@ import {
     accountSourceKey,
     machineSourceKey,
     polarSourceKey,
-    type CodePick
+    type CodePick,
+    type CodeSource
 } from "@/lib/polar/agents/code-sources";
 
 /** A start sent before Code was model-first named the tool and account; it is
@@ -40,6 +41,26 @@ function legacyPick(body: Record<string, unknown>): CodePick | null {
                 ? polarSourceKey(model.provider)
                 : `tool:${cli}`;
     return { source, provider: model?.provider ?? "", model: model?.model ?? null };
+}
+
+/** The placement a start names, or null for none (the start's own default). */
+function placeOf(raw: unknown): EnginePlace | null {
+    return raw === "local" || raw === "host" || raw === "computer" ? raw : null;
+}
+
+/**
+ * The model a native session calls through Polaris's compatible API: the
+ * picked model under the Polar provider that serves it (a Polar source names
+ * its provider, any other source the pick's), paid as the source pays. Null
+ * is the source's default, which the launch sends as Polar's Automatic.
+ */
+export function nativeModelChoice(
+    source: Pick<CodeSource, "polarProvider" | "payer">,
+    pick: Pick<CodePick, "provider" | "model">
+): core.SessionModelChoice | null {
+    const provider = source.polarProvider ?? pick.provider;
+    if (!pick.model || !provider) return null;
+    return { provider, model: pick.model, payer: source.payer ?? null };
 }
 
 /** Every CLI id the catalog knows, for the engine choice. */
@@ -115,11 +136,25 @@ export async function resolvedStart(
         setting: await engineSetting(user.id),
         override: override.success ? override.data : null,
         known: KNOWN_ENGINES,
-        installed: null
+        installed: null,
+        place: placeOf(rest.place)
     });
+    if (engine === NATIVE_ENGINE) {
+        return {
+            input: {
+                ...rest,
+                cli: NATIVE_ENGINE,
+                // Nothing signs the native agent in: its model calls go through
+                // Polaris with the session's token, on the person's own keys.
+                accountId: null,
+                useMachineLogin: false,
+                modelChoice: nativeModelChoice(source, pick)
+            }
+        };
+    }
     // Another CLI that serves the source resolves its own model and sign-in.
     const chosen =
-        engine === resolved.cli || engine === NATIVE_ENGINE
+        engine === resolved.cli
             ? resolved
             : (resolveCodeEngine(
                   { ...source, engines: [engine, ...source.engines.filter((entry) => entry !== engine)] },
@@ -129,7 +164,7 @@ export async function resolvedStart(
     return {
         input: {
             ...rest,
-            cli: engine === NATIVE_ENGINE ? NATIVE_ENGINE : chosen.cli,
+            cli: chosen.cli,
             accountId: chosen.accountId,
             useMachineLogin: chosen.useMachineLogin,
             modelChoice: chosen.modelChoice

@@ -30,6 +30,10 @@ const ROOTS = [join(APPS, "web", "src"), join(APPS, "..", "packages", "ui", "src
 /** Sites that are not inline add forms, by path under `apps/`, with the exact count. */
 const KNOWN: Record<string, { count: number; why: string }> = {
     "web/src/app/(app)/admin/domains/setup-wizard.tsx": { count: 1, why: "a setup wizard step, not a list screen" },
+    "web/src/app/(app)/polar/settings/polar-environments.tsx": {
+        count: 1,
+        why: "the secrets of the one environment being edited, a multi-value field of that record; environments themselves are added from the header button"
+    },
     "web/src/app/(app)/analytics/sites/new/add-site-flow.tsx": { count: 1, why: "a creation page of its own" },
     "web/src/app/(app)/apps/deploy/deploy-view.tsx": { count: 1, why: "the database form of the New service dialog, drawn in a component of its own" },
     "web/src/app/(app)/apps/deploy/variable-groups.tsx": { count: 1, why: "inside the variable groups dialog: New group swaps the form in for the list, one modal at a time" },

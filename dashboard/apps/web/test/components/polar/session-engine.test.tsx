@@ -3,8 +3,9 @@
 /**
  * The session engine: the setting on Polar's settings, saved at once and put
  * back when the server refuses it, and the composer's override for one task.
- * Polaris native is listed but disabled, with the reason, until its runtime is
- * ready; tools that cannot take the model say so.
+ * Polaris native is selectable now that its runtime is ready, and disabled
+ * with the reason on a person's computer, where it does not run yet; tools
+ * that cannot take the model say so.
  */
 
 import { MessagesWrapper } from "../../setup/i18n";
@@ -35,14 +36,14 @@ afterEach(() => {
 });
 
 describe("settingOptions", () => {
-    it("lists Automatic, native disabled until ready, then the person's tools", () => {
+    it("lists Automatic, native (disabled only while not ready), then the person's tools", () => {
         expect(settingOptions(["claude", "opencode"], null)).toEqual([
             { id: AUTO_ENGINE, disabled: null },
-            { id: NATIVE_ENGINE, disabled: "notReady" },
+            { id: NATIVE_ENGINE, disabled: null },
             { id: "claude", disabled: null },
             { id: "opencode", disabled: null }
         ]);
-        expect(settingOptions([], null, true)[1]).toEqual({ id: NATIVE_ENGINE, disabled: null });
+        expect(settingOptions([], null, false)[1]).toEqual({ id: NATIVE_ENGINE, disabled: "notReady" });
     });
 
     it("keeps a stored tool that is no longer set up, marked as such", () => {
@@ -61,8 +62,7 @@ describe("Session engine setting", () => {
         expect(trigger.textContent).toContain("Automatic");
         await user.click(trigger);
         const native = await screen.findByRole("menuitem", { name: /Polaris native/ });
-        expect(native.getAttribute("aria-disabled")).toBe("true");
-        expect(native.textContent).toContain("Not available yet");
+        expect(native.getAttribute("aria-disabled")).not.toBe("true");
         await user.click(screen.getByRole("menuitem", { name: /OpenCode/ }));
         await waitFor(() => expect(patches).toEqual([{ sessionEngine: "opencode" }]));
         expect(screen.getByRole("button", { name: "Engine" }).textContent).toContain("OpenCode");
@@ -94,7 +94,7 @@ describe("Session engine setting", () => {
 describe("Composer engine override", () => {
     const apiKey = { key: "account:a1", kind: "apiKey" as const, engines: ["claude", "opencode"] };
 
-    it("follows the setting by default, and lists native and unfit tools disabled with why", async () => {
+    it("follows the setting by default, and offers native for an API key", async () => {
         const user = userEvent.setup();
         const onChange = vi.fn();
         render(<CodeEnginePill source={apiKey} value={null} onChange={onChange} disabled={false} />, {
@@ -104,10 +104,20 @@ describe("Composer engine override", () => {
         expect(trigger.textContent).toContain("Your setting");
         await user.click(trigger);
         const native = await screen.findByRole("menuitem", { name: /Polaris native/ });
+        expect(native.getAttribute("aria-disabled")).not.toBe("true");
+        await user.click(native);
+        expect(onChange).toHaveBeenCalledWith(NATIVE_ENGINE);
+    });
+
+    it("lists native disabled, with why, for a task on the person's computer", async () => {
+        const user = userEvent.setup();
+        render(<CodeEnginePill source={apiKey} value={null} onChange={vi.fn()} disabled={false} place="computer" />, {
+            wrapper: MessagesWrapper
+        });
+        await user.click(screen.getByRole("button", { name: /Engine/ }));
+        const native = await screen.findByRole("menuitem", { name: /Polaris native/ });
         expect(native.getAttribute("aria-disabled")).toBe("true");
-        expect(native.textContent).toContain("Not available yet");
-        await user.click(screen.getByRole("menuitem", { name: /OpenCode/ }));
-        expect(onChange).toHaveBeenCalledWith("opencode");
+        expect(native.textContent).toContain("Not on your computer yet");
     });
 
     it("names a subscription's other tools as unable to run it", async () => {

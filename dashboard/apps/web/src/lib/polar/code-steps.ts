@@ -145,7 +145,21 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     toolsearch: "meta",
     // Polar's own way of finding a tool to load (`tool-relevance.ts`).
     find_tools: "meta",
-    listmcpresourcestool: "meta"
+    listmcpresourcestool: "meta",
+    readmcpresourcetool: "read",
+    // Polaris' own agent (`native/tools.ts`): code intelligence reads, the
+    // task list and the session's scheduled prompts are its plan, and a
+    // worktree move runs git.
+    lsp: "grep",
+    taskcreate: "todo",
+    taskget: "todo",
+    tasklist: "todo",
+    taskupdate: "todo",
+    croncreate: "todo",
+    crondelete: "todo",
+    cronlist: "todo",
+    enterworktree: "command",
+    exitworktree: "command"
 };
 
 const VERB_KINDS: Readonly<Record<CodeStepVerb, CodeStepKind>> = {

@@ -71,7 +71,7 @@ export function startFrame(
         command: session.command,
         model: session.modelChoice?.model ?? null,
         effort: session.effort,
-        permissionMode: session.permissionMode,
+        permissionMode: session.permissionMode ? core.runnerPermissionMode(session.permissionMode) : null,
         // A folder the person chose on that computer wins: the runner checks
         // it against its own list before it works there.
         repository: session.localFolder
@@ -139,5 +139,11 @@ export function settingsOnComputer(
         effort?: core.AgentEffortLevel;
     }
 ): Promise<void> {
-    return command(sessionId, { type: "session.settings", sessionId, ...settings });
+    const { permissionMode, ...rest } = settings;
+    return command(sessionId, {
+        type: "session.settings",
+        sessionId,
+        ...rest,
+        ...(permissionMode ? { permissionMode: core.runnerPermissionMode(permissionMode) } : {})
+    });
 }

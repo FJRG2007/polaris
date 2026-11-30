@@ -35,7 +35,8 @@ import {
     NATIVE_RUNTIME_READY,
     engineOptions,
     type EngineDisabledReason,
-    type EngineOption
+    type EngineOption,
+    type EnginePlace
 } from "@/lib/polar/native/engine-choice";
 
 type Words = NamespaceTranslator<"polar">;
@@ -52,6 +53,7 @@ export function engineName(id: string, t: Words): string {
 
 /** Why an engine is disabled, in the reader's words. */
 export function engineReason(reason: EngineDisabledReason, t: Words): string {
+    if (reason === "notOnComputer") return t("nativeLaunch.notOnComputer");
     return t(`settings.engine.${reason}`);
 }
 
@@ -156,8 +158,8 @@ function Mark({ on }: { on: boolean }) {
 
 // Tools that cannot take this model are left out, except the ones people
 // reach for by name, so their reason is still read here.
-function pillOptions(source: Pick<CodeSource, "key" | "kind" | "engines">) {
-    return engineOptions(source, KNOWN_ENGINES, null).filter(
+function pillOptions(source: Pick<CodeSource, "key" | "kind" | "engines">, place: EnginePlace | null) {
+    return engineOptions(source, KNOWN_ENGINES, null, undefined, place).filter(
         (option) => option.disabled !== "cannotServe" || option.id === NATIVE_ENGINE || NAMED_ENGINES.has(option.id)
     );
 }
@@ -171,16 +173,19 @@ export function CodeEnginePill({
     source,
     value,
     onChange,
-    disabled
+    disabled,
+    place = null
 }: {
     source: Pick<CodeSource, "key" | "kind" | "engines">;
+    /** Where the task would run: the native engine does not run on a computer yet. */
+    place?: EnginePlace | null;
     /** Null follows the person's setting. */
     value: string | null;
     onChange: (engine: string | null) => void;
     disabled: boolean;
 }) {
     const t = useTranslations("polar");
-    const options = pillOptions(source);
+    const options = pillOptions(source, place);
     const picked = value ? (options.find((option) => option.id === value && option.disabled === null) ?? null) : null;
     const label = picked ? engineName(picked.id, t) : t("settings.engine.yourSetting");
     return (
@@ -201,7 +206,7 @@ export function CodeEnginePill({
                 className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain"
             >
                 <SheetMenuLabel>{t("settings.engine.label")}</SheetMenuLabel>
-                <EngineItems source={source} value={value} onChange={onChange} />
+                <EngineItems source={source} value={value} onChange={onChange} place={place} />
             </SheetMenuContent>
         </SheetMenu>
     );
@@ -212,14 +217,17 @@ export function CodeEnginePill({
 export function EngineItems({
     source,
     value,
-    onChange
+    onChange,
+    place = null
 }: {
     source: Pick<CodeSource, "key" | "kind" | "engines">;
     value: string | null;
     onChange: (engine: string | null) => void;
+    /** Where the task would run; null for this Polaris. */
+    place?: EnginePlace | null;
 }) {
     const t = useTranslations("polar");
-    const options = pillOptions(source);
+    const options = pillOptions(source, place);
     const picked = value ? (options.find((option) => option.id === value && option.disabled === null) ?? null) : null;
     return (
         <>

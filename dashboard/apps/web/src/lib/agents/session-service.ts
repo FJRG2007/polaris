@@ -149,6 +149,14 @@ export interface SessionView {
     readonly issueNumber: number | null;
     /** The session it was forked from, or null. */
     readonly parentId: string | null;
+    /** The session whose agent started this one, or null. */
+    readonly spawnedById?: string | null;
+    /** The starter's own tags (`session-tags.ts`). */
+    readonly tags?: readonly string[];
+    /** The latest turn ended in an error and nothing has run since. */
+    readonly turnFailed?: boolean;
+    /** Taken out of the starter's Polar history (archived). */
+    readonly archived?: boolean;
     /** What its transcript says it spent. Zero for an agent whose transcript
      *  reports nothing; `costUsd` null while no counted turn had a priced model. */
     readonly usage: SessionUsage;
@@ -239,6 +247,10 @@ const VIEW_SELECT = {
     prUrl: true,
     issueNumber: true,
     parentId: true,
+    spawnedById: true,
+    tags: true,
+    turnFailedAt: true,
+    polarHiddenAt: true,
     tokensIn: true,
     tokensOut: true,
     costUsd: true,
@@ -287,6 +299,10 @@ type SessionRecord = {
     prUrl: string | null;
     issueNumber: number | null;
     parentId: string | null;
+    spawnedById?: string | null;
+    tags?: string[];
+    turnFailedAt?: Date | null;
+    polarHiddenAt?: Date | null;
     tokensIn: number;
     tokensOut: number;
     costUsd: number | null;
@@ -352,6 +368,10 @@ function toView(record: SessionRecord): SessionView {
                 : null,
         issueNumber: record.issueNumber ?? null,
         parentId: record.parentId ?? null,
+        spawnedById: record.spawnedById ?? null,
+        tags: record.tags ?? [],
+        turnFailed: Boolean(record.turnFailedAt),
+        archived: Boolean(record.polarHiddenAt),
         usage: {
             tokensIn: record.tokensIn ?? 0,
             tokensOut: record.tokensOut ?? 0,
@@ -496,9 +516,14 @@ export interface SessionCreateInput {
     readonly issueNumber?: number | null;
     /** The session it is a fork of. */
     readonly parentId?: string | null;
+    /** The session whose agent asked for this one (agent_session_start). */
+    readonly spawnedById?: string | null;
     /** The id to create it under: a spare container's, which already carries
      *  the name the session's container is found by. See `session-spares`. */
     readonly id?: string;
+    /** The Code environment it runs in (`environments/store.ts`), already
+     *  checked as one its starter may use; absent or null for none. */
+    readonly environmentId?: string | null;
 }
 
 /**
@@ -545,6 +570,8 @@ export async function createSession(
                 : {}),
             issueNumber: input.issueNumber ?? null,
             parentId: input.parentId ?? null,
+            environmentId: input.place === "local" ? (input.environmentId ?? null) : null,
+            spawnedById: input.spawnedById ?? null,
             tokenHash: hashToken(token),
             state: input.queued ? "queued" : "starting"
         },
@@ -731,6 +758,7 @@ export async function recordSessionEvents(
                     lastEventSeq: next.seq,
                     lastEventAt: new Date(),
                     ...(spoken ? { detail: spoken.detail } : {}),
+                    ...turnFailureMark(events, next.stale),
                     ...(core.isSessionOver(next.state) && !core.isSessionOver(before)
                         ? // Its token goes with it, as `finishSession` clears it.
                           { finishedAt: new Date(), tokenHash: null }
@@ -757,10 +785,37 @@ export async function recordSessionEvents(
             await expirePermissions(sessionId).catch(() => undefined);
         touchSession(sessionId);
         if (!next.stale) await tellOwner(sessionId, before, next.state);
+        // A scheduled task waiting on this turn hears how it went. Imported
+        // here because the schedules start sessions through this module.
+        if (!next.stale && events.some((event) => TURN_SETTLING.has(event.kind)))
+            void import("./session-schedule-notices")
+                .then((notices) => notices.noteScheduledTurnsFinished(sessionId, next.state, events))
+                .catch(() => undefined);
         return next.state;
     }
     console.error(`[agent-session] ${sessionId}: gave up recording events after repeated races`);
     return null;
+}
+
+/** The events that end a turn one way or the other, or the whole session. */
+const TURN_SETTLING: ReadonlySet<string> = new Set(["turn.end", "turn.failed", "session.end"]);
+
+/**
+ * Whether these events leave the latest turn failed: a `turn.failed` marks it,
+ * a new prompt or a clean turn end clears it, the last of them winning. Nothing
+ * for events that say neither, or for a stale post. Pure.
+ */
+export function turnFailureMark(
+    events: readonly { kind: string }[],
+    stale: boolean
+): { turnFailedAt?: Date | null } {
+    if (stale) return {};
+    for (let at = events.length - 1; at >= 0; at--) {
+        const kind = events[at]!.kind;
+        if (kind === "turn.failed") return { turnFailedAt: new Date() };
+        if (kind === "turn.end" || kind === "prompt") return { turnFailedAt: null };
+    }
+    return {};
 }
 
 /** Keep the agent's todo list as its last todo call wrote it. */

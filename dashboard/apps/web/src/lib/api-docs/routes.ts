@@ -18,6 +18,11 @@ import { clientConnectSchema } from "@/lib/vpn/wireguard";
 import * as schemas from "@/lib/deploy/api/schemas";
 import { nativeAlertSchema } from "@/lib/alerts/parse";
 import * as sdk from "@polaris/sdk";
+import * as lifecycle from "@/lib/agents/session-lifecycle-shared";
+import * as gateway from "@/lib/polar/compat/gateway-schemas";
+import { geminiRequestSchema } from "@/lib/polar/compat/gemini-request";
+import * as ollama from "@/lib/polar/compat/ollama-wire";
+import { environmentInputSchema } from "@/lib/agents/environments/schema";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -150,6 +155,168 @@ const variableRoutes = (
         body: schemas.importVariablesSchema,
         responses: { 200: ok(z.object({ count: z.number().int(), redeployed })) }
     }
+];
+
+/** Polar's gateway (`lib/polar/compat`, `lib/polar/gateway`): the OpenAI
+ *  routes beside the chat ones, the same routes again behind a URL token, the
+ *  Gemini wire and the Ollama emulation. */
+const tokenParam = { token: z.string().describe("A Polar URL token, made in Polar settings > API") };
+const geminiModelParam = {
+    model: z.string().describe("A model id, `~` for `/`; for POST, followed by :generateContent, :streamGenerateContent or :countTokens")
+};
+const usageReport = z
+    .object({
+        month: z.string(),
+        resetsAt: z.string(),
+        requests: z.number().int(),
+        tokens: z.object({ input: z.number().int(), output: z.number().int(), total: z.number().int() }),
+        byProvider: z.array(z.record(z.unknown())),
+        byKey: z.array(z.record(z.unknown()))
+    })
+    .passthrough();
+
+interface GatewayRoute {
+    method: HttpMethod;
+    /** Under /api/v1. */
+    path: string;
+    summary: string;
+    changes: boolean;
+    body?: ZodTypeAny;
+    answer: ZodTypeAny;
+}
+
+const OPENAI_GATEWAY: readonly GatewayRoute[] = [
+    { method: "POST", path: "embeddings", summary: "Embeddings, from one embedding family", changes: true, body: gateway.embeddingRequestSchema, answer: compatAnswer("A list of embeddings") },
+    { method: "POST", path: "images/generations", summary: "Generate images on Polar's keys", changes: true, body: gateway.imageRequestSchema, answer: compatAnswer("The pictures, as base64 or data URLs") },
+    { method: "POST", path: "audio/speech", summary: "Text to speech on Polar's keys", changes: true, body: gateway.speechRequestSchema, answer: compatAnswer("The audio") },
+    { method: "POST", path: "audio/transcriptions", summary: "Transcribe an audio file on Polar's keys", changes: true, answer: compatAnswer("The text, in the format asked") },
+    { method: "POST", path: "completions", summary: "Legacy text completions, answered by Polar", changes: true, body: gateway.completionRequestSchema, answer: compatAnswer("A text completion, or its event stream") },
+    { method: "GET", path: "usage", summary: "This month's gateway usage", changes: false, answer: usageReport }
+];
+
+/** Every route a URL token reaches: the gateway's and the chat wires'. */
+const TOKEN_GATEWAY: readonly GatewayRoute[] = [
+    { method: "POST", path: "chat/completions", summary: "Chat Completions with a URL token", changes: true, body: compatBody, answer: compatAnswer("A chat completion, or its event stream") },
+    { method: "POST", path: "messages", summary: "Anthropic Messages with a URL token", changes: true, body: compatBody, answer: compatAnswer("An Anthropic message, or its event stream") },
+    { method: "POST", path: "messages/count_tokens", summary: "Count tokens with a URL token", changes: false, body: compatBody, answer: z.object({ input_tokens: z.number().int() }) },
+    { method: "POST", path: "responses", summary: "Responses API with a URL token", changes: true, body: compatBody, answer: compatAnswer("A response, or its event stream") },
+    { method: "GET", path: "models", summary: "The models a URL token can address", changes: false, answer: compatAnswer("The model list") },
+    { method: "POST", path: "embeddings", summary: "Embeddings with a URL token", changes: true, body: gateway.embeddingRequestSchema, answer: compatAnswer("A list of embeddings") },
+    { method: "POST", path: "images/generations", summary: "Generate images with a URL token", changes: true, body: gateway.imageRequestSchema, answer: compatAnswer("The pictures, as base64 or data URLs") },
+    { method: "POST", path: "audio/speech", summary: "Text to speech with a URL token", changes: true, body: gateway.speechRequestSchema, answer: compatAnswer("The audio") },
+    { method: "POST", path: "audio/transcriptions", summary: "Transcribe audio with a URL token", changes: true, answer: compatAnswer("The text, in the format asked") },
+    { method: "POST", path: "completions", summary: "Text completions with a URL token", changes: true, body: gateway.completionRequestSchema, answer: compatAnswer("A text completion, or its event stream") },
+    { method: "GET", path: "usage", summary: "This month's usage, with a URL token", changes: false, answer: usageReport }
+];
+
+const OLLAMA_ROUTES: readonly { method: HttpMethod; name: string; summary: string; body?: ZodTypeAny }[] = [
+    { method: "GET", name: "tags", summary: "Ollama: the models" },
+    { method: "POST", name: "chat", summary: "Ollama: chat", body: ollama.ollamaChatSchema },
+    { method: "POST", name: "generate", summary: "Ollama: generate", body: ollama.ollamaGenerateSchema },
+    { method: "POST", name: "show", summary: "Ollama: one model", body: ollama.ollamaShowSchema },
+    { method: "GET", name: "version", summary: "Ollama: version" },
+    { method: "POST", name: "embed", summary: "Ollama: embeddings", body: ollama.ollamaEmbedSchema },
+    { method: "POST", name: "embeddings", summary: "Ollama: one embedding (legacy)", body: ollama.ollamaEmbeddingsSchema }
+];
+
+const GATEWAY_ROUTES: readonly DocumentedRoute[] = [
+    ...OPENAI_GATEWAY.map(
+        (route): DocumentedRoute => ({
+            method: route.method,
+            path: `/api/v1/${route.path}`,
+            file: `api/v1/${route.path}/route.ts`,
+            tag: "Polar",
+            summary: route.summary,
+            changes: route.changes,
+            ...(route.body ? { body: route.body } : {}),
+            responses: { 200: ok(route.answer, false) }
+        })
+    ),
+    ...TOKEN_GATEWAY.map(
+        (route): DocumentedRoute => ({
+            method: route.method,
+            path: `/api/v1/t/{token}/${route.path}`,
+            file: `api/v1/t/[token]/${route.path}/route.ts`,
+            tag: "Polar",
+            summary: route.summary,
+            changes: route.changes,
+            params: tokenParam,
+            ...(route.body ? { body: route.body } : {}),
+            responses: { 200: ok(route.answer, false) }
+        })
+    ),
+    {
+        method: "GET",
+        path: "/api/v1beta/models",
+        file: "api/v1beta/models/route.ts",
+        tag: "Polar",
+        summary: "Gemini API: the models",
+        changes: false,
+        responses: { 200: ok(z.object({ models: z.array(z.record(z.unknown())) }).passthrough(), false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1beta/models/{model}",
+        file: "api/v1beta/models/[model]/route.ts",
+        tag: "Polar",
+        summary: "Gemini API: one model",
+        changes: false,
+        params: geminiModelParam,
+        responses: { 200: ok(z.record(z.unknown()), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1beta/models/{model}",
+        file: "api/v1beta/models/[model]/route.ts",
+        tag: "Polar",
+        summary: "Gemini API: generate or count tokens",
+        changes: true,
+        params: geminiModelParam,
+        body: geminiRequestSchema,
+        responses: { 200: ok(compatAnswer("A GenerateContentResponse, its stream, or a token count"), false) }
+    },
+    {
+        method: "GET",
+        path: "/api/ollama",
+        file: "api/ollama/route.ts",
+        tag: "Polar",
+        summary: "Ollama: is it running",
+        changes: false,
+        responses: { 200: { description: "OK", text: true } }
+    },
+    {
+        method: "GET",
+        path: "/api/ollama/t/{token}",
+        file: "api/ollama/t/[token]/route.ts",
+        tag: "Polar",
+        summary: "Ollama with a URL token: is it running",
+        changes: false,
+        params: tokenParam,
+        responses: { 200: { description: "OK", text: true } }
+    },
+    ...OLLAMA_ROUTES.flatMap((route): DocumentedRoute[] => [
+        {
+            method: route.method,
+            path: `/api/ollama/api/${route.name}`,
+            file: `api/ollama/api/${route.name}/route.ts`,
+            tag: "Polar",
+            summary: route.summary,
+            changes: route.method === "POST",
+            ...(route.body ? { body: route.body } : {}),
+            responses: { 200: ok(compatAnswer("Ollama's answer; NDJSON while streaming"), false) }
+        },
+        {
+            method: route.method,
+            path: `/api/ollama/t/{token}/api/${route.name}`,
+            file: `api/ollama/t/[token]/api/${route.name}/route.ts`,
+            tag: "Polar",
+            summary: `${route.summary}, with a URL token`,
+            changes: route.method === "POST",
+            params: tokenParam,
+            ...(route.body ? { body: route.body } : {}),
+            responses: { 200: ok(compatAnswer("Ollama's answer; NDJSON while streaming"), false) }
+        }
+    ])
 ];
 
 export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
@@ -690,6 +857,63 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
     },
     {
         method: "GET",
+        path: "/api/v1/environments",
+        file: "api/v1/environments/route.ts",
+        tag: "Polar",
+        summary: "List Code environments",
+        description:
+            "The key owner's own and the organization's. Secrets are listed by name only; their values are never returned. Needs agents.read.",
+        changes: false,
+        responses: { 200: ok(z.object({ environments: z.array(entity("A Code environment")) }), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/environments",
+        file: "api/v1/environments/route.ts",
+        tag: "Polar",
+        summary: "Create a Code environment",
+        description:
+            "networkAccess none, limited or unrestricted; allowedHosts exact host names; variables as .env text; secrets.set by name. An organization one needs agents.environments. Needs agents.manage.",
+        changes: true,
+        body: environmentInputSchema,
+        responses: { 201: { description: "Created", schema: z.object({ environment: entity("A Code environment") }) } }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/environments/{id}",
+        file: "api/v1/environments/[id]/route.ts",
+        tag: "Polar",
+        summary: "Read a Code environment",
+        changes: false,
+        params: { id: z.string().uuid().describe("An environment id") },
+        responses: { 200: ok(z.object({ environment: entity("A Code environment") }), false) }
+    },
+    {
+        method: "PUT",
+        path: "/api/v1/environments/{id}",
+        file: "api/v1/environments/[id]/route.ts",
+        tag: "Polar",
+        summary: "Change a Code environment",
+        description:
+            "Every field, as on create; secrets as changes (secrets.set, secrets.remove). Sessions take the change the next time they start.",
+        changes: true,
+        params: { id: z.string().uuid().describe("An environment id") },
+        body: environmentInputSchema,
+        responses: { 200: ok(z.object({ environment: entity("A Code environment") }), false) }
+    },
+    {
+        method: "DELETE",
+        path: "/api/v1/environments/{id}",
+        file: "api/v1/environments/[id]/route.ts",
+        tag: "Polar",
+        summary: "Delete a Code environment",
+        description: "Refused while a session that has not ended runs in it.",
+        changes: true,
+        params: { id: z.string().uuid().describe("An environment id") },
+        responses: { 200: ok(z.object({ deleted: z.literal(true) }), false) }
+    },
+    {
+        method: "GET",
         path: "/api/v1/sessions/{id}/events",
         file: "api/v1/sessions/[id]/events/route.ts",
         tag: "Polar",
@@ -700,6 +924,43 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         params: sessionParam,
         query: sdk.sessionEventsQuery,
         responses: { 200: { description: "OK", text: true } }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/tags",
+        file: "api/v1/sessions/[id]/tags/route.ts",
+        tag: "Polar",
+        summary: "Tag an agent session",
+        description: "Adds and removes your own tags on a session you started; at most ten. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: lifecycle.sessionTagsBody,
+        responses: { 200: ok(z.object({ tags: z.array(z.string()) }), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/archive",
+        file: "api/v1/sessions/[id]/archive/route.ts",
+        tag: "Polar",
+        summary: "Archive or unarchive an agent session",
+        description: "Only a finished session can be archived. archived: false brings it back. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: lifecycle.sessionArchiveBody,
+        responses: { 200: ok(z.object({ archived: z.boolean() }), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/message",
+        file: "api/v1/sessions/[id]/message/route.ts",
+        tag: "Polar",
+        summary: "Send a message into an agent session",
+        description:
+            "Waits behind a running turn instead of typing into it, and starts a finished session again. from names another of your sessions as the sender. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: lifecycle.sessionMessageBody,
+        responses: { 200: ok(z.object({ delivery: z.enum(["sent", "queued", "reopened"]) }), false) }
     },
     {
         method: "POST",
@@ -742,7 +1003,8 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
             }
         },
         responses: { 200: ok(alertAnswer, false) }
-    }
+    },
+    ...GATEWAY_ROUTES
 ];
 
 /** One compiled matcher per documented path, most specific first: a literal

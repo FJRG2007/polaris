@@ -24,11 +24,26 @@ import type { CodeSource } from "@/lib/polar/agents/code-sources";
 export const NATIVE_SESSIONS_ENABLED = false;
 
 /**
- * Whether the native engine can be started on a placement yet: its bundle,
- * catalog row and launch are wired. While false, "Polaris native" is listed
- * but disabled with that reason.
+ * Whether the native engine can be started yet: its bundle, catalog row and
+ * launch are wired (`lib/agents/native-launch.ts`, the boot's
+ * `INSTALL_NATIVE`). While false, "Polaris native" is listed but disabled
+ * with that reason.
  */
-export const NATIVE_RUNTIME_READY = false;
+export const NATIVE_RUNTIME_READY = true;
+
+/** Where a session runs, as the start names it. */
+export type EnginePlace = "local" | "host" | "computer";
+
+/**
+ * Whether the native engine starts on this placement. Not on a person's
+ * computer yet: the desktop runner starts a CLI it finds on that machine's
+ * PATH with no Polaris address or model token, so running `polaris-agent`
+ * there needs a desktop release that fetches the bundle and hands it its
+ * launch variables. Containers and enrolled servers boot it themselves.
+ */
+export function nativeRunsOn(place: EnginePlace | null | undefined): boolean {
+    return place !== "computer";
+}
 
 /** The native engine's id, beside the catalog's CLI ids. */
 export const NATIVE_ENGINE = "polaris-native";
@@ -43,7 +58,7 @@ export const sessionEngineSchema = z
     .max(40)
     .regex(/^[a-z0-9][a-z0-9-]*$/);
 
-export type EngineDisabledReason = "notReady" | "cannotServe" | "notInstalled";
+export type EngineDisabledReason = "notReady" | "cannotServe" | "notInstalled" | "notOnComputer";
 
 export interface EngineOption {
     readonly id: string;
@@ -76,14 +91,22 @@ export function engineOptions(
     source: SourceFacts,
     known: readonly string[],
     installed: ReadonlySet<string> | null,
-    nativeReady: boolean = NATIVE_RUNTIME_READY
+    nativeReady: boolean = NATIVE_RUNTIME_READY,
+    /** Where the session would run; null when not chosen yet. */
+    place: EnginePlace | null = null
 ): EngineOption[] {
     const serving = new Set(cliEngines(source));
     const native: EngineOption = {
         id: NATIVE_ENGINE,
-        disabled: !nativeCanServe(source) ? "cannotServe" : !nativeReady ? "notReady" : null
+        disabled: !nativeCanServe(source)
+            ? "cannotServe"
+            : !nativeReady
+              ? "notReady"
+              : !nativeRunsOn(place)
+                ? "notOnComputer"
+                : null
     };
-    const clis = [...new Set([...cliEngines(source), ...known])].map(
+    const clis = [...new Set([...cliEngines(source), ...known])].filter((id) => id !== NATIVE_ENGINE).map(
         (id): EngineOption => ({
             id,
             disabled: !serving.has(id) ? "cannotServe" : installed && !installed.has(id) ? "notInstalled" : null
@@ -100,9 +123,10 @@ export function automaticEngine(
     source: SourceFacts,
     fallback: string,
     enabled: boolean = NATIVE_SESSIONS_ENABLED,
-    nativeReady: boolean = NATIVE_RUNTIME_READY
+    nativeReady: boolean = NATIVE_RUNTIME_READY,
+    place: EnginePlace | null = null
 ): string {
-    return enabled && nativeReady && nativeCanServe(source) ? NATIVE_ENGINE : fallback;
+    return enabled && nativeReady && nativeRunsOn(place) && nativeCanServe(source) ? NATIVE_ENGINE : fallback;
 }
 
 /**
@@ -119,14 +143,17 @@ export function engineFor(input: {
     readonly installed: ReadonlySet<string> | null;
     readonly enabled?: boolean;
     readonly nativeReady?: boolean;
+    /** Where the session runs; null when the start names none. */
+    readonly place?: EnginePlace | null;
 }): string {
     const nativeReady = input.nativeReady ?? NATIVE_RUNTIME_READY;
-    const options = engineOptions(input.source, input.known, input.installed, nativeReady);
+    const place = input.place ?? null;
+    const options = engineOptions(input.source, input.known, input.installed, nativeReady, place);
     const usable = (id: string | null) =>
         id && id !== AUTO_ENGINE && options.some((option) => option.id === id && option.disabled === null) ? id : null;
     return (
         usable(input.override) ??
         usable(input.setting) ??
-        automaticEngine(input.source, input.fallback, input.enabled ?? NATIVE_SESSIONS_ENABLED, nativeReady)
+        automaticEngine(input.source, input.fallback, input.enabled ?? NATIVE_SESSIONS_ENABLED, nativeReady, place)
     );
 }

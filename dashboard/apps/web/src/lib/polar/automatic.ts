@@ -318,12 +318,14 @@ export const GARBLED_MS = 6 * 60 * 60_000;
 /**
  * Whether an answer holds a tool call written out as text rather than made:
  * the markup a model's own chat template uses (`<invoke name=`, `<tool_call>`,
- * `<|tool_call...|>`, `<function_calls>`) leaking into what the reader sees.
- * Such a model cannot drive tools through this API, whatever its catalog
- * says. Pure.
+ * `<|tool_call...|>`, `<function_calls>`, `<function=name`) leaking into what
+ * the reader sees. Such a model cannot drive tools through this API, whatever
+ * its catalog says. Only markup nothing could rescue counts: a call the
+ * rescue middleware read back into a real one (`quality/rescue-middleware.ts`)
+ * is gone from the text by the time this reads it. Pure.
  */
 export function toolMarkupIn(text: string): boolean {
-    return /<invoke\s+name=|<\/?tool_call\b|<\|tool_calls?[_a-z]*\|>|<\/?function_calls>/i.test(text);
+    return /<invoke\s+name=|<\/?tool_call\b|<\|tool_calls?[_a-z]*\|>|<\/?function_calls>|<function=[\w.-]/i.test(text);
 }
 
 const failures = providerMemo(FAILURE_MS, "failing");

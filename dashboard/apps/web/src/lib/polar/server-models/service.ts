@@ -253,7 +253,14 @@ async function turnOff(engine: EngineRow, models: boolean): Promise<void> {
     for (const entry of state.pulls.get(engine.id)?.values() ?? []) entry.controller.abort();
     state.pulls.delete(engine.id);
     forgetTags(engine.id);
+    // Its llama.cpp runners mount its models volume: they go first, or the
+    // volume could not be removed and they would outlive the server.
+    await (await import("@/lib/polar/local-models/llama")).stopAllRunners(engine).catch(() => undefined);
     await uninstallApp(engine.ownerId, engine.id, { deleteData: models });
+    // Its downloads and its models' settings name this install, which a
+    // server turned on again does not reuse: they go with it.
+    await (await import("@/lib/polar/local-models/downloads")).forgetDownloads(engine.id);
+    await prisma.polarServerModelSetting.deleteMany({ where: { engineId: engine.id } }).catch(() => undefined);
 }
 
 /** Read one pull's stream into its entry until it ends. */
@@ -317,7 +324,10 @@ function stopPull(engineId: string, tag: string, keep: boolean): void {
     if (!keep) pulls!.delete(tag);
 }
 
-async function removeModel(engineId: string, tag: string): Promise<boolean> {
+async function removeModel(engine: EngineRow, tag: string): Promise<boolean> {
+    const engineId = engine.id;
+    // Nothing reads a file while it is deleted: a llama-server on it is taken down first.
+    await (await import("@/lib/polar/local-models/llama")).stopRunnersReading(engine, tag).catch(() => undefined);
     const response = await engineFetch(engineId)("http://engine/api/delete", {
         method: "DELETE",
         headers: { "content-type": "application/json" },
@@ -325,7 +335,10 @@ async function removeModel(engineId: string, tag: string): Promise<boolean> {
         signal: AbortSignal.timeout(TAGS_TIMEOUT_MS)
     }).catch(() => null);
     forgetTags(engineId);
-    return response !== null && (response.ok || response.status === 404);
+    const removed = response !== null && (response.ok || response.status === 404);
+    // Its settings and the profile made from them would otherwise keep its weights on disk.
+    if (removed) await (await import("@/lib/polar/local-models/runtime")).forgetModelSettings(engineId, tag).catch(() => undefined);
+    return removed;
 }
 
 /** One step on a server's models, for an administrator. The runtime steps
@@ -353,7 +366,7 @@ export async function serverModelAction(
             stopPull(engine.id, action.tag, action.keep);
             return null;
         case "remove":
-            return (await removeModel(engine.id, action.tag)) ? null : "unreachable";
+            return (await removeModel(engine, action.tag)) ? null : "unreachable";
     }
 }
 

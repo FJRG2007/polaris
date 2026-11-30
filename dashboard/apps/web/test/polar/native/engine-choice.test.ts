@@ -1,4 +1,5 @@
 // @vitest-environment node
+import * as core from "@polaris/core";
 import { describe, expect, it } from "vitest";
 import {
     AUTO_ENGINE,
@@ -9,6 +10,7 @@ import {
     engineFor,
     engineOptions,
     nativeCanServe,
+    nativeRunsOn,
     sessionEngineSchema
 } from "@/lib/polar/native/engine-choice";
 
@@ -23,9 +25,14 @@ const server = { key: "server:claude", kind: "server", engines: ["claude"] } as 
 const optionOf = (options: ReturnType<typeof engineOptions>, id: string) => options.find((option) => option.id === id);
 
 describe("engine choice switches", () => {
-    it("ships with both switches off", () => {
+    it("ships with native selectable and Automatic unchanged", () => {
+        expect(NATIVE_RUNTIME_READY).toBe(true);
         expect(NATIVE_SESSIONS_ENABLED).toBe(false);
-        expect(NATIVE_RUNTIME_READY).toBe(false);
+    });
+
+    it("names the engine as the session catalog does", () => {
+        expect(NATIVE_ENGINE).toBe(core.NATIVE_AGENT_CLI);
+        expect(core.agentCliById(NATIVE_ENGINE)?.binaries).toEqual(["polaris-agent"]);
     });
 });
 
@@ -40,10 +47,22 @@ describe("nativeCanServe", () => {
 });
 
 describe("engineOptions", () => {
-    it("lists native first, disabled until the runtime is ready", () => {
-        const options = engineOptions(apiKey, KNOWN, null);
-        expect(options[0]).toEqual({ id: NATIVE_ENGINE, disabled: "notReady" });
-        expect(engineOptions(apiKey, KNOWN, null, true)[0]).toEqual({ id: NATIVE_ENGINE, disabled: null });
+    it("lists native first, enabled now that the runtime is ready", () => {
+        expect(engineOptions(apiKey, KNOWN, null, false)[0]).toEqual({ id: NATIVE_ENGINE, disabled: "notReady" });
+        expect(engineOptions(apiKey, KNOWN, null)[0]).toEqual({ id: NATIVE_ENGINE, disabled: null });
+    });
+
+    it("disables native on a person's computer, with that reason, and nowhere else", () => {
+        expect(engineOptions(apiKey, KNOWN, null, true, "computer")[0]).toEqual({ id: NATIVE_ENGINE, disabled: "notOnComputer" });
+        expect(engineOptions(apiKey, KNOWN, null, true, "local")[0]?.disabled).toBeNull();
+        expect(engineOptions(apiKey, KNOWN, null, true, "host")[0]?.disabled).toBeNull();
+        expect(nativeRunsOn("computer")).toBe(false);
+        expect(nativeRunsOn(null)).toBe(true);
+    });
+
+    it("never lists native twice when the catalog names it too", () => {
+        const ids = engineOptions(apiKey, [...KNOWN, NATIVE_ENGINE], null).map((option) => option.id);
+        expect(ids.filter((id) => id === NATIVE_ENGINE)).toHaveLength(1);
     });
 
     it("says native cannot serve a subscription, even when ready", () => {
@@ -104,12 +123,19 @@ describe("engineFor", () => {
     });
 
     it("ignores an explicit native pick while the runtime is not ready", () => {
-        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null })).toBe("claude");
-        expect(engineFor({ ...base, setting: null, override: NATIVE_ENGINE })).toBe("claude");
+        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, nativeReady: false })).toBe("claude");
+        expect(engineFor({ ...base, setting: null, override: NATIVE_ENGINE, nativeReady: false })).toBe("claude");
     });
 
-    it("honors an explicit native pick once the runtime is ready", () => {
-        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, nativeReady: true })).toBe(NATIVE_ENGINE);
+    it("honors an explicit native pick now that the runtime is ready", () => {
+        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null })).toBe(NATIVE_ENGINE);
+        expect(engineFor({ ...base, setting: null, override: NATIVE_ENGINE })).toBe(NATIVE_ENGINE);
+    });
+
+    it("keeps a computer on its CLI, whether native was asked for or Automatic would pick it", () => {
+        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, place: "computer" })).toBe("claude");
+        expect(engineFor({ ...base, setting: null, override: null, enabled: true, place: "computer" })).toBe("claude");
+        expect(engineFor({ ...base, setting: null, override: null, enabled: true, place: "local" })).toBe(NATIVE_ENGINE);
     });
 
     it("takes the override over the setting, and the setting over Automatic", () => {

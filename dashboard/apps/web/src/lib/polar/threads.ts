@@ -311,10 +311,10 @@ export async function ensurePolarThread(
     code: PolarCodeTask | null = null,
     /** The custom agent a new chat starts with, already read as this person's. */
     agentId: string | null = null
-): Promise<{ temporary: boolean } | null> {
+): Promise<{ temporary: boolean; projectId: string | null } | null> {
     const existing = await prisma.polarThread.findUnique({
         where: { id },
-        select: { userId: true, temporary: true }
+        select: { userId: true, temporary: true, projectId: true }
     });
     if (existing) {
         if (existing.userId !== userId) return null;
@@ -329,25 +329,25 @@ export async function ensurePolarThread(
                 }
             });
         }
-        return { temporary: existing.temporary };
+        // The project a chat is in decides which memory notes it sees.
+        return { temporary: existing.temporary, projectId: existing.projectId ?? null };
     }
+    const inProject =
+        !temporary && projectId && (await ownsProject(userId, projectId)) ? projectId : null;
     await prisma.polarThread.create({
         data: {
             id,
             userId,
             title: titleFrom(firstText),
             titleSource: "placeholder",
-            projectId:
-                !temporary && projectId && (await ownsProject(userId, projectId))
-                    ? projectId
-                    : null,
+            projectId: inProject,
             ...(choice ? { choice: choice as unknown as Prisma.InputJsonValue } : {}),
             ...(code ? { code: code as unknown as Prisma.InputJsonValue } : {}),
             agentId,
             temporary
         }
     });
-    return { temporary };
+    return { temporary, projectId: inProject };
 }
 
 /**

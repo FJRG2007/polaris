@@ -407,7 +407,7 @@ describe("codeBlocks", () => {
 });
 
 describe("the Code thread", () => {
-    it("draws the session as a chat: bubbles, and its steps folded", async () => {
+    it("draws the session as a chat: bubbles, and its steps between them", async () => {
         access = "manage";
         const row = {
             id: "33333333-3333-4333-8333-333333333333",
@@ -439,7 +439,10 @@ describe("the Code thread", () => {
         expect(await screen.findByText("Fix it")).toBeTruthy();
         // The agent's words are Markdown, as an answer in Chat is.
         expect((await screen.findByText("Done")).tagName).toBe("STRONG");
-        expect(screen.getByRole("button", { name: "1 step" })).toBeTruthy();
+        // Its work sits between the messages as lines, the Claude Code way,
+        // with no fold around the turn.
+        expect(screen.getByText("Tool")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "1 step" })).toBeNull();
         expect(screen.getByRole("textbox", { name: "Reply to the agent" })).toBeTruthy();
     });
 });

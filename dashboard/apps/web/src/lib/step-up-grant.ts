@@ -47,7 +47,8 @@ export const STEP_UP_PURPOSES = [
     "vault-passkeys",
     "chat-lock-reset",
     "admin-credentials",
-    "automation-hook-secret"
+    "automation-hook-secret",
+    "model-key-export"
 ] as const;
 
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];

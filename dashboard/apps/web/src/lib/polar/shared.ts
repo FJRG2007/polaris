@@ -52,7 +52,12 @@ export type ModelChoice = z.infer<typeof modelChoiceSchema>;
 export const AUTOMATIC = { provider: "auto", model: "auto" } as const;
 
 export function isAutomatic(choice: Pick<ModelChoice, "provider" | "model"> | null | undefined) {
-    return choice?.provider === AUTOMATIC.provider && choice.model === AUTOMATIC.model;
+    // `auto:<strategy>` and `auto:<profile>` are Automatic too, routed by the
+    // routing profile they name (`routing.ts`).
+    return (
+        choice?.provider === AUTOMATIC.provider &&
+        (choice.model === AUTOMATIC.model || choice.model.toLowerCase().startsWith(`${AUTOMATIC.model}:`))
+    );
 }
 
 /** The Automatic choice, at the default intelligence. */

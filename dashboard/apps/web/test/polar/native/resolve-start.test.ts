@@ -65,12 +65,37 @@ describe("resolvedStart engine choice", () => {
         expect("input" in result && result.input.cli).toBe("claude");
     });
 
-    it("keeps today's engine for an explicit native pick while the runtime is not ready", async () => {
+    it("starts native for an explicit pick, signed in with nothing, on the picked model", async () => {
         preferences.sessionEngine = NATIVE_ENGINE;
-        const fromSetting = await resolvedStart(USER, { pick });
+        const fromSetting = await resolvedStart(USER, { pick: { ...pick, model: "claude-sonnet-5-5" }, title: "t" });
+        expect(fromSetting).toEqual({
+            input: {
+                title: "t",
+                cli: NATIVE_ENGINE,
+                accountId: null,
+                useMachineLogin: false,
+                modelChoice: { provider: "anthropic", model: "claude-sonnet-5-5", payer: null }
+            }
+        });
+        preferences.sessionEngine = null;
         const fromOverride = await resolvedStart(USER, { pick, engine: NATIVE_ENGINE });
-        expect("input" in fromSetting && fromSetting.input.cli).toBe("claude");
-        expect("input" in fromOverride && fromOverride.input.cli).toBe("claude");
+        expect("input" in fromOverride && fromOverride.input.cli).toBe(NATIVE_ENGINE);
+        // The source's default model: the launch sends Polar's Automatic.
+        expect("input" in fromOverride && fromOverride.input.modelChoice).toBeNull();
+    });
+
+    it("keeps a task on the person's computer on its CLI even when native was asked for", async () => {
+        preferences.sessionEngine = NATIVE_ENGINE;
+        const onComputer = await resolvedStart(USER, { pick, place: "computer", engine: NATIVE_ENGINE });
+        expect("input" in onComputer && onComputer.input.cli).toBe("claude");
+        const onServer = await resolvedStart(USER, { pick, place: "host" });
+        expect("input" in onServer && onServer.input.cli).toBe(NATIVE_ENGINE);
+    });
+
+    it("never starts native for a subscription", async () => {
+        options.rows = [{ ...anthropicKey("claude"), apiKey: false, env: "CLAUDE_CODE_OAUTH_TOKEN" }];
+        const result = await resolvedStart(USER, { pick, engine: NATIVE_ENGINE });
+        expect("input" in result && result.input.cli).toBe("claude");
     });
 
     it("ignores an engine that cannot serve the pick, or is not an engine id", async () => {

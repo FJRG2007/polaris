@@ -73,6 +73,11 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // network of their own, and runs the forwarder that answers port 80 for
         // it. A dashboard newer than this daemon leaves both out until it updates.
         "privateNames": config.docker_socket.exists(),
+        // Creates `polaris-net-i...` networks `--internal` and attaches only the
+        // dashboard to them, so a Code session whose environment limits its
+        // network can be sealed behind its egress proxy. A dashboard refuses to
+        // start such a session beside a daemon that does not say this.
+        "sealedNetworks": config.docker_socket.exists(),
         // Takes `on-failure:N` (1-100) as a restart policy, so a service stops
         // being retried after N failures. A dashboard newer than this daemon
         // sends plain `on-failure`, retried without a count, until it updates.
@@ -2431,6 +2436,7 @@ mod tests {
         assert!(caps["docker"].is_boolean());
         assert!(caps["systemd"].is_boolean());
         assert!(caps["privateNetworks"].is_boolean());
+        assert!(caps["sealedNetworks"].is_boolean());
         assert!(caps["privateNames"].is_boolean());
         assert_eq!(caps["countedRestart"], true);
         assert_eq!(caps["buildOptions"], true);

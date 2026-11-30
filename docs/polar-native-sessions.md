@@ -130,7 +130,7 @@ no blocker), **gap** (not planned for the first switch, with the reason).
 | Ask the user with choices | `AskUserQuestion` | `question` | `AskUserQuestion` through the permission route | exists |
 | Plan mode, plan approval | `EnterPlanMode`, `ExitPlanMode` | plan agent | `EnterPlanMode`, `ExitPlanMode`; write tools withheld while planning | exists |
 | Subagents with their own context, parallel, typed | `Agent` / `Task` | `subagent` | `Task`: a child loop, read-only `explore` or `general` | exists |
-| Background subagents, resume, message a running one | `Agent`, `SendMessage` | `subagent` (always background) | - | to build |
+| Background subagents, resume, message a running one | `Agent`, `SendMessage` | `subagent` (always background) | `Agent` `run_in_background` (report arrives as a notification, `TaskStop` ends it) and `resume` by agent id (`native/agent-tool.ts`); no `SendMessage` into a running one | exists (background and resume; messaging a running subagent is a gap, which OpenCode does not have either) |
 | Web fetch | `WebFetch` | `webfetch` | `WebFetch` through the session's `web` route (guarded fetch); the session's model answers the prompt from the fenced page, as Claude Code's separate call does | exists |
 | Web search | `WebSearch` | `websearch` | `WebSearch` through the `web` route and Polaris's keyless search (`searchWeb`, Wikipedia); `allowed_domains`/`blocked_domains`, 200 a session | exists (encyclopedia results only: Polaris has no keyless general web index) |
 | Skills | `Skill` | `skill` | `Skill` (`native/skills.ts`) over the skills the boot wrote under the home and the repository's `.claude/skills` | exists |
@@ -158,13 +158,52 @@ no blocker), **gap** (not planned for the first switch, with the reason).
 | Fork | transcript copy | - | transcript copy (same shape as Claude) | exists |
 | Hooks the repository defines | `.claude/settings.json` hooks | plugins | - | gap (Polaris's own hooks are emitted; repo hooks later) |
 | Memory files (`CLAUDE.md`, `AGENTS.md`) | read at start | `AGENTS.md` | read both into the prompt | exists |
-| Runs on the Polaris server, in the session container | yes | yes | same boot, `polaris-agent` binary | to build |
-| Runs on the person's PC through the runner | yes | yes | runner starts `polaris-agent` like any CLI | to build |
+| Runs on the Polaris server, in the session container | yes | yes | same boot: `INSTALL_NATIVE` fetches the bundle and checks its digest, `nativeLaunchEnv` sets the launch variables, the runner runs each prompt as `polaris-agent -p` in tmux (see "How a native session starts") | exists (built and tested against the scripts; not yet exercised in a real container from this machine) |
+| Runs on an enrolled server | yes | yes | the same boot over SSH; needs Node.js on that server, and says so in the terminal when it is missing | exists (same caveat) |
+| Runs on the person's PC through the runner | yes | yes | the desktop runner only starts a CLI it finds on that PC's PATH, with no Polaris address or model token: it needs a desktop release that fetches the bundle and passes the launch variables | to build (shown disabled there: "Not on your computer yet"; a start that names it is refused) |
 
-Count: 24 exists, 12 to build, 7 gaps. None of the gaps blocks the rollout
-switch for OpenCode's sessions (each is either absent from OpenCode too or a
-Claude-product feature). Claude Code with a key stays on Claude Code until the
-to-build rows are done.
+Count (re-read against the code on 2026-11-30): 37 exists, 1 to build, 4
+gaps. None of the gaps blocks the rollout switch for OpenCode's sessions (each
+is either absent from OpenCode too or a Claude-product feature). The one row
+left to build is the runner on a person's computer, which needs a desktop
+release; until then Automatic keeps a task on a computer on its CLI whatever
+the switch says (`nativeRunsOn`).
+
+### How a native session starts
+
+1. The pick resolves to `polaris-native` (`resolvedStart`): the setting or the
+   composer's override names it, the source is an API key or a Polar provider,
+   and the placement is not a computer. The session is stored with
+   `cli: "polaris-native"`, no account, and the picked model as a Polar
+   `modelChoice` (`nativeModelChoice`), whose key the start checks like
+   OpenCode's (`MODEL_CHOICE_AGENT_CLIS`).
+2. The catalog knows the engine as `core.NATIVE_AGENT` (`agentCliById`,
+   `isKnownAgentCli`), outside `AGENT_CLIS`, so the agent screens never list
+   it: binary `polaris-agent`, headless `-p`, `--resume` (flag style),
+   Claude Code's `--permission-mode` and `--effort`, no credentials.
+3. The boot (`bootstrapFor`, `bootEnv`) adds `nativeLaunchEnv`
+   (`lib/agents/native-launch.ts`): `POLARIS_URL`, `POLARIS_SESSION_ID`,
+   `POLARIS_SESSION_TOKEN` (the session's reporting token, stored hashed,
+   cleared when the session ends, accepted by the compatible API only for a
+   live native session), `POLARIS_MODEL` (`provider/model`, or `auto` for
+   Automatic), `POLARIS_PLACE`, `POLARIS_REPOSITORY`, `POLARIS_EFFORT` and
+   `POLARIS_NATIVE_BUNDLE`. `POLARIS_WORKDIR`, `POLARIS_STATE_DIR`,
+   `POLARIS_BRANCH`, `POLARIS_WORKFLOW_SIZE` and `POLARIS_MAX_AGENTS` are the
+   boot's own. `POLARIS_TRANSCRIPT` is left unset so each conversation is its
+   own file under `~/.polaris-agent/sessions`, the shape the history readers
+   accept.
+4. The setup's `INSTALL_NATIVE` fetches the bundle from this Polaris on every
+   boot, checks `x-content-sha256`, and writes a `polaris-agent` launcher into
+   the state folder's `bin`, first on the PATH. The runner then runs each
+   prompt as `polaris-agent -p --resume <id>`; the launch script adds the
+   mode, model and effort changed mid-session from the state folder, and the
+   machine/preview notes as `--append-system-prompt`.
+5. The agent posts Claude-shaped hooks and permission requests itself, with
+   wall-clock sequence numbers like the hook script's, and writes the
+   conversation id to `<state>/agent-session-id`, where the runner's next turn
+   and a restarted machine read it. Interrupt is the runner's Ctrl-C; a mode
+   change in an open interface is `/config mode=<mode>`, a model or effort
+   change `/model` and `/effort`.
 
 ### The system prompt
 
@@ -262,8 +301,12 @@ an install that never ran the migration's reader still behaves as before.
 1. The CLI path stays the default. `NATIVE_SESSIONS_ENABLED` in
    `lib/polar/native/engine-choice.ts` is `false`; Automatic resolves exactly
    as `resolveCodeEngine()` does today.
-2. "Polaris native" is offered only where it can run: while the bundle and its
-   placement are not wired, it is shown disabled with that reason.
+2. "Polaris native" is offered only where it can run. `NATIVE_RUNTIME_READY`
+   is `true` since the start path above exists: it can be chosen in the
+   setting and the composer for API keys and Polar providers, on Polaris's
+   containers and enrolled servers. On a person's computer it is shown
+   disabled ("Not on your computer yet") until the desktop runner can start
+   it.
 3. Parity tests: one test per tool (`test/polar/native/tools.test.ts`), the
    engine end to end with a scripted model (`test/polar/native/engine.test.ts`),
    the engine choice (`test/polar/native/engine-choice.test.ts`), the
@@ -285,9 +328,19 @@ an install that never ran the migration's reader still behaves as before.
 - [x] Tests per tool and end to end with a scripted model (`test/polar/native/`)
 - [x] Session-scoped model token accepted by the compatible API (native sessions only)
 - [x] `polaris-agent` program and bundle served by the instance (`/api/agents/native/bundle`)
-- [ ] Start path, boot script and runner launch for `polaris-native`
-- [ ] MCP client over the session's `mcpConfig` (Polaris first, then the session's own servers)
-- [ ] WebFetch, WebSearch, Skill, images/PDF in Read
+- [x] Start path and boot script for `polaris-native` on containers and enrolled
+      servers (`lib/agents/native-launch.ts`, `INSTALL_NATIVE`, the launch
+      script's native branch; `test/agents/session-native-launch.test.ts`,
+      `test/polar/native/session-token-scope.test.ts`)
+- [ ] Runner launch on a person's computer (needs a desktop release that
+      fetches the bundle and passes the launch variables; disabled there until then)
+- [ ] One real session per placement (container, enrolled server) started end to
+      end; the scripts are tested, a container is not run on the development machine
+- [x] MCP client over the session's `mcpConfig` (`native/mcp-client.ts`; Polaris's
+      server and the tools/browser servers the boot registers)
+- [x] WebFetch, WebSearch, Skill, images/PDF in Read
 - [x] Resume and fork (replay of its own transcript)
-- [ ] Background subagents
+- [x] Background subagents (`run_in_background`, `resume`; no `SendMessage`)
 - [ ] Side-by-side runs against OpenCode on the same tasks, then flip the switch
+      (`NATIVE_SESSIONS_ENABLED` stays `false`: the runner row is not built and
+      no real session has run yet)

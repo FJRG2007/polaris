@@ -43,9 +43,21 @@ export interface HttpHookTarget {
 export const DECISION_TIMEOUT_MS = 130_000;
 const EVENT_TIMEOUT_MS = 4_000;
 
+/**
+ * The next `X-Polaris-Seq`: wall-clock nanoseconds, as a CLI's hook script
+ * sends `date +%s%N`, and never below the last one sent. A counter from one
+ * would read as 1970 to the server (`parseHookSequence`), so after a session's
+ * first turn every event of the next process - each runner turn is one - was
+ * older than what it had already applied and was dropped as stale.
+ */
+export function nextHookSeq(last: bigint, now: number = Date.now()): bigint {
+    const wall = BigInt(Math.floor(now)) * 1_000_000n;
+    return wall > last ? wall : last + 1n;
+}
+
 export function httpHookSink(target: HttpHookTarget): HookSink {
     const send = target.fetchImpl ?? fetch;
-    let seq = 0;
+    let seq = 0n;
     const post = (url: string, payload: HookPayload, signal: AbortSignal, extra: Record<string, string> = {}) =>
         send(url, {
             method: "POST",
@@ -56,7 +68,7 @@ export function httpHookSink(target: HttpHookTarget): HookSink {
     const event = async (payload: HookPayload) => {
         try {
             await post(target.eventsUrl, payload, AbortSignal.timeout(EVENT_TIMEOUT_MS), {
-                "x-polaris-seq": String(++seq)
+                "x-polaris-seq": String((seq = nextHookSeq(seq)))
             });
         } catch {
             // An event that does not arrive costs a status update, never the turn.

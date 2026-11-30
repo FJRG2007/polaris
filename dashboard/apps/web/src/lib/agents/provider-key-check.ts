@@ -23,6 +23,7 @@ import {
 } from "@/lib/agents/agent-providers";
 import { catalogProvider } from "@/lib/integrations/provider-catalog-snapshot";
 import { configuredRequest, readAtMost, RefusedAddressError } from "@/lib/safe-fetch";
+import { cloudflareKey } from "@/lib/polar/provider-endpoints";
 
 /** Why a key was not accepted, in the terms a caller can branch on. `workspace`
  *  is an Anthropic key that needs a workspace ID, or was given a wrong one. */
@@ -63,6 +64,9 @@ interface Probe {
     guarded?: boolean;
     /** Anything else the vendor requires for the call to be understood. */
     extraHeaders?: Record<string, string>;
+    /** The part of a stored key that is sent, for a key that carries more
+     *  than a credential; null when the key does not read as that shape. */
+    credential?: (secret: string) => string | null;
 }
 
 /**
@@ -133,7 +137,15 @@ const PROBES: Record<string, Probe> = {
         header: "Authorization",
         prefix: "Bearer "
     },
-
+    // Stored as "account_id:token"; only the token is Cloudflare's credential,
+    // and its verify endpoint answers for any token without running a model.
+    "cloudflare-workers-ai": {
+        endpoint: "https://api.cloudflare.com/client/v4/user/tokens/verify",
+        method: "GET",
+        header: "Authorization",
+        prefix: "Bearer ",
+        credential: (secret) => cloudflareKey(secret)?.token ?? null
+    }
 };
 
 /**
@@ -197,10 +209,34 @@ async function inReadersWords(check: KeyCheck): Promise<KeyCheck> {
     return { ...check, reason: t(`refusals.aiKeys.check.${check.words.key}`, check.words.values) };
 }
 
+/**
+ * Ask the provider about a stored key, for the periodic health probe: the
+ * same read-only request a pasted key gets, with the body of a successful
+ * answer handed back (parsed as JSON, at most `ERROR_BODY_BYTES`) so a
+ * provider that describes the key there can say what is left on it. The
+ * reasons stay untranslated: nobody reads them but the probe.
+ */
+export async function probeProviderKey(
+    provider: string,
+    secret: string,
+    options: { workspaceId?: string | null } = {}
+): Promise<{ check: KeyCheck; body: unknown }> {
+    let body: unknown = null;
+    const check = await probeKey(provider, secret, options, (text) => {
+        try {
+            body = JSON.parse(text);
+        } catch {
+            body = null;
+        }
+    });
+    return { check, body };
+}
+
 async function probeKey(
     provider: string,
     secret: string,
-    options: { workspaceId?: string | null }
+    options: { workspaceId?: string | null },
+    onBody?: (text: string) => void
 ): Promise<KeyCheck> {
     if (provider === GATEWAY_SLUG) {
         return {
@@ -220,7 +256,16 @@ async function probeKey(
         };
     }
 
-    const credential = probe.prefix ? `${probe.prefix}${secret.trim()}` : secret.trim();
+    const sent = probe.credential ? probe.credential(secret.trim()) : secret.trim();
+    if (sent === null) {
+        return {
+            state: "rejected",
+            code: "invalid",
+            reason: "The provider did not accept that key.",
+            words: { key: "invalid" }
+        };
+    }
+    const credential = probe.prefix ? `${probe.prefix}${sent}` : sent;
     // Only Anthropic knows what a workspace is; anywhere else the header would be
     // a stray value sent to somebody who never asked for it.
     const workspace =
@@ -264,7 +309,10 @@ async function probeKey(
         };
     }
 
-    if (response.ok) return classify(response.status);
+    if (response.ok) {
+        if (onBody) onBody(await errorBody(response));
+        return classify(response.status);
+    }
     const body = await errorBody(response);
     return classify(response.status, providerMessage(body, secret), provider);
 }

@@ -7,6 +7,7 @@
 
 import * as core from "@polaris/core";
 import type { GpuReading } from "@/lib/gpu/nvidia";
+import { isHfRef } from "@/lib/polar/local-models/hf";
 import type { PolarProviderOption } from "@/lib/polar/models";
 
 /** The picker's provider for the models on the deployment's servers. */
@@ -18,8 +19,22 @@ export const ENGINE_APP = "polar-models-engine";
 export interface ServerModelRef {
     /** The model server's install. */
     readonly engineId: string;
-    /** The Ollama tag, `name:tag`. */
+    /** The Ollama tag, `name:tag`, or a Hub model's `hf.co/<repo>:<quant>`. */
     readonly tag: string;
+}
+
+/** The namespace of the profiles Polaris creates for a model's load settings
+ *  (`local-models/profile.ts`): Polaris's own, never listed as a model. */
+export const PROFILE_NAMESPACE = "polaris/";
+
+/** Whether `tag` names a model Ollama can hold: a registry tag or a Hub model. Pure. */
+export function isModelTag(tag: unknown): tag is string {
+    return core.ollamaTagSchema.safeParse(tag).success || isHfRef(tag);
+}
+
+/** Whether `tag` is one of Polaris's profiles rather than a model. Pure. */
+export function isProfileTag(tag: string): boolean {
+    return tag.startsWith(PROFILE_NAMESPACE);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,7 +50,7 @@ export function readServerModelId(id: string): ServerModelRef | null {
     if (split < 0) return null;
     const engineId = id.slice(0, split);
     const tag = id.slice(split + 1);
-    if (!UUID.test(engineId) || !core.ollamaTagSchema.safeParse(tag).success) return null;
+    if (!UUID.test(engineId) || !isModelTag(tag) || isProfileTag(tag)) return null;
     return { engineId, tag };
 }
 
@@ -122,14 +137,28 @@ export function pullJob(tag: string, state: PullState, paused = false): core.Loc
     return { kind: "pull", tag, step: paused ? "paused" : "pull", ...sizes };
 }
 
-/** The tags `GET /api/tags` lists, or none when the body is not that. Pure. */
+/** The models `GET /api/tags` lists, or none when the body is not that.
+ *  Polaris's own profiles are left out: they are a model's settings, not a model. Pure. */
 export function readTags(body: unknown): string[] {
     const models = (body as { models?: unknown } | null)?.models;
     if (!Array.isArray(models)) return [];
     return models.flatMap((entry: unknown) => {
         const name = (entry as { name?: unknown } | null)?.name;
-        return typeof name === "string" && core.ollamaTagSchema.safeParse(name).success ? [name] : [];
+        return typeof name === "string" && isModelTag(name) && !isProfileTag(name) ? [name] : [];
     });
+}
+
+/** What the picker knows of one model beyond its tag (`/api/show`, its settings). */
+export interface TagInfo {
+    readonly contextTokens?: number;
+    readonly vision?: boolean;
+    readonly thinking?: boolean;
+    /** An embedding model answers no chat: it is never offered to one. */
+    readonly embedding?: boolean;
+    /** Offered only while loaded (load on demand off), or hidden by an administrator. */
+    readonly hidden?: boolean;
+    /** Run by llama.cpp rather than the server's Ollama. */
+    readonly engine?: "llamacpp";
 }
 
 /** The context window assumed for a server model, which no listing reports;
@@ -139,24 +168,34 @@ const SERVER_CONTEXT_TOKENS = 32_000;
 /** The picker's provider for these model servers' tags, or null when none
  *  lists a model. `name` is the reader's word for it. Pure. */
 export function serverModelsProvider(
-    entries: readonly { engine: { id: string; serverName: string }; tags: readonly string[] }[],
+    entries: readonly {
+        engine: { id: string; serverName: string };
+        tags: readonly string[];
+        info?: Readonly<Record<string, TagInfo>>;
+    }[],
     name: string
 ): PolarProviderOption | null {
-    const models: PolarProviderOption["models"] = entries.flatMap(({ engine, tags }) =>
-        tags.map((tag) => ({
-            provider: SERVER_MODELS_PROVIDER,
-            providerName: `Ollama - ${engine.serverName}`,
-            model: serverModelId({ engineId: engine.id, tag }),
-            name: `${tag} - ${engine.serverName}`,
-            reasoning: false,
-            attachment: false,
-            contextTokens: SERVER_CONTEXT_TOKENS,
-            providerContextTokens: null,
-            costInput: null,
-            costOutput: null,
-            inputs: [],
-            releaseDate: null
-        }))
+    const models: PolarProviderOption["models"] = entries.flatMap(({ engine, tags, info }) =>
+        tags.flatMap((tag) => {
+            const known = info?.[tag];
+            if (known?.embedding || known?.hidden) return [];
+            return [
+                {
+                    provider: SERVER_MODELS_PROVIDER,
+                    providerName: `${known?.engine === "llamacpp" ? "llama.cpp" : "Ollama"} - ${engine.serverName}`,
+                    model: serverModelId({ engineId: engine.id, tag }),
+                    name: `${tag} - ${engine.serverName}`,
+                    reasoning: known?.thinking ?? false,
+                    attachment: known?.vision ?? false,
+                    contextTokens: known?.contextTokens ?? SERVER_CONTEXT_TOKENS,
+                    providerContextTokens: null,
+                    costInput: null,
+                    costOutput: null,
+                    inputs: known?.vision ? ["image"] : [],
+                    releaseDate: null
+                }
+            ];
+        })
     );
     return models.length > 0 ? { provider: SERVER_MODELS_PROVIDER, name, payers: ["own"], models } : null;
 }

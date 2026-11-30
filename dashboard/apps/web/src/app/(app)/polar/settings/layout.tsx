@@ -31,7 +31,7 @@ export default async function PolarSettingsLayout({ children }: { children: Reac
     if (!access.use) redirect(await homePathForUser(user));
     const connectorsListed = access.connectors && !user.viewingAs;
     const sections = POLAR_SETTINGS_SECTIONS.filter(
-        (id) => connectorsListed || id !== "connectors"
+        (id) => (connectorsListed || id !== "connectors") && (access.servers || id !== "local-models")
     );
     return (
         <div className={cn(PAGE_BLEED, "flex")}>
