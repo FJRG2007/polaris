@@ -81,6 +81,12 @@ vi.mock("@/app/(app)/chat/message-reads", async () => {
     };
 });
 
+// Leaving sends its read mark as a request (`chat-signals`), not an action.
+vi.mock("@/app/(app)/chat/chat-signals", () => ({
+    sendTyping: () => undefined,
+    markChannelsRead: (input: unknown) => markChannelsRead(input)
+}));
+
 vi.mock("@/lib/chat/read-marks", async (original) => ({
     ...(await original<typeof import("@/lib/chat/read-marks")>()),
     markRead: (channelId: string, messageId: string) => markRead({ channelId, messageId })
@@ -109,7 +115,6 @@ vi.mock("@/app/(app)/chat/actions", () => ({
                 resolve({ page: { messages: opened, olderThan: null, newerThan: null } });
         }),
     readSinceAction: async () => ({ page: { messages: [] } }),
-    markChannelsReadAction: (input: unknown) => markChannelsRead(input),
     receiptsAction: async () => ({ receipts: {} }),
     readThreadAction: async () => ({ messages: [] }),
     profileAction: async () => ({}),

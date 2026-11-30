@@ -136,6 +136,7 @@ import { usePolarContext } from "@/components/polar/polar-panel";
 import * as polls from "./chat-reads";
 import * as chatCache from "@/lib/chat/offline/chat-cache";
 import * as reads from "./message-reads";
+import * as signals from "./chat-signals";
 import * as outbox from "./outbox";
 import { reactedByMe } from "./sealed-reactions";
 import * as readMarks from "@/lib/chat/read-marks";
@@ -1381,7 +1382,7 @@ export function ChannelView({
             .slice(-core.MAX_CHAT_RECEIPTS);
         if (waiting.length === 0) return;
 
-        const { receipts } = await actions.receiptsAction({ channelId, messageIds: waiting });
+        const { receipts } = await polls.receipts({ channelId, messageIds: waiting });
         if (Object.keys(receipts).length === 0) return;
         setMessages(
             (current) =>
@@ -1449,7 +1450,7 @@ export function ChannelView({
             if (asked.length === 0) return;
             const results = await Promise.all(
                 inBatches(asked, MAX_REREAD).map((messageIds) =>
-                    actions.rereadAction({
+                    polls.reread({
                         channelId,
                         messageIds,
                         proof: unlockProofFor(channelId)
@@ -1494,7 +1495,7 @@ export function ChannelView({
             (frame) => {
                 if (frame.kind === "posted" && frame.channels.includes(channelId)) {
                     const named = frame.changed?.[channelId];
-                    if (named) void freshenChanged(named).finally(() => void catchUp());
+                    if (named) void freshenChanged(named).catch(() => undefined).finally(() => void catchUp());
                     else void catchUp();
                     checkCall();
                 }
@@ -1939,8 +1940,8 @@ export function ChannelView({
             const undo = readMarks.readThrough([
                 { id: channelId, lastMessageAt: lastMessageAt.current }
             ]);
-            void actions
-                .markChannelsReadAction({ channelIds: [channelId] })
+            void signals
+                .markChannelsRead({ channelIds: [channelId] })
                 .then((result) => {
                     if (result.error) undo();
                 })
@@ -3023,7 +3024,7 @@ export function ChannelView({
                         outgoingInConversation
                         // The chat's own announcement, handed in: the box is also
                         // the one under a task, where there is nobody to tell.
-                        onTyping={(kind) => void actions.typingAction(channelId, kind)}
+                        onTyping={(kind) => signals.sendTyping(channelId, kind)}
                         // Kept for next time. A conversation is still here
                         // tomorrow, whether it is a channel, a group or one
                         // person - see `drafts`.
