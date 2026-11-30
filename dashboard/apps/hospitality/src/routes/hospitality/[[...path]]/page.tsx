@@ -4,7 +4,7 @@
  * `/hospitality/reservations` the host stand (bookings and waitlist), `/hospitality/display` the screen the
  * customer faces at the till, `/hospitality/till` the till and
  * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices, `/hospitality/reports` the
- * owner's sales reports. The server hands over the frame and nothing
+ * owner's sales reports, `/hospitality/clock` the staff time clock (and, for a manager, its month). The server hands over the frame and nothing
  * else; the screens read their data in the browser, so the tabs are on screen
  * before any request has left.
  */
@@ -22,6 +22,7 @@ import { CustomerDisplay } from "../../../screens/customer-display";
 import { TillScreen } from "../../../screens/till-screen";
 import { DevicesScreen } from "../../../screens/devices-screen";
 import { ReportsScreen } from "../../../screens/reports-screen";
+import { ClockScreen } from "../../../screens/clock-screen";
 import { TabFrame } from "../../../screens/frame";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,7 @@ const TABS = [
     { path: "display", key: "tabs.display", hint: "hint.display" },
     { path: "till", key: "tabs.till", hint: "hint.till" },
     { path: "reports", key: "tabs.reports", hint: "hint.reports" },
+    { path: "clock", key: "tabs.clock", hint: "hint.clock" },
     { path: "menu", key: "tabs.menu", hint: "hint.menu" },
     { path: "devices", key: "tabs.devices", hint: "hint.devices" }
 ] as const;
@@ -79,6 +81,8 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
                 <ReportsScreen manager={manager} />
             ) : tab === "devices" ? (
                 <DevicesScreen />
+            ) : tab === "clock" ? (
+                <ClockScreen manager={manager} />
             ) : (
                 <ServiceScreen manager={manager} />
             )}

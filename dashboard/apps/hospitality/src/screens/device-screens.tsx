@@ -19,6 +19,7 @@ import { ExpoScreen } from "./expo-screen";
 import { CallingScreen } from "./calling-screen";
 import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
+import { ClockTerminal } from "./clock-screen";
 import { useEffect, useRef, useState } from "react";
 import { Button, Skeleton, ToastProvider } from "@polaris/ui";
 import { displayUserCode } from "../model/device-link";
@@ -178,6 +179,8 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                         <ReservationsScreen />
                     ) : work === "display" ? (
                         <CustomerDisplay />
+                    ) : work === "clock" ? (
+                        <ClockTerminal />
                     ) : (
                         <StaffGate>
                             <ServiceScreen manager={false} />

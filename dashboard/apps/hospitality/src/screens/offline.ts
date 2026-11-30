@@ -14,6 +14,7 @@
 
 import { markLinesAction, moveCashAction, payAction, refundAction, reopenOrderAction } from "../actions/till";
 import { serveLinesAction } from "../actions/kitchen";
+import { clockAction, clockTagAction } from "../actions/clock";
 import { reportReach, reportWaiting } from "./connection";
 import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -134,7 +135,10 @@ const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer
     cash: (p) => moveCashAction(p) as Promise<{ ok: boolean; error?: string }>,
     // Taken offline with a manager's PIN: the PIN rides along only if this tab still holds it.
     refund: (p, op) => refundAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
-    reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>
+    reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
+    // A clocking: stored once by the id the device made, at the time it was pressed (`offlineAt`).
+    clock: (p, op) => clockAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
+    clockTag: (p) => clockTagAction(p) as Promise<Answer>
 };
 
 async function deliver(op: QueuedOp, answered?: Answered): Promise<Delivery> {
@@ -216,7 +220,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
 }
 
 /**
- * A step a manager signs (a refund, a reopen) that must not wait for the
+ * A step a manager signs (a refund, a reopen), or a clocking, that must not wait for the
  * network: sent now, and if no answer comes back it is queued with its own id
  * (the refund's, the check's) so a replay applies it once, marked with when it
  * was taken. "queued" means the screen applies it at once as pending a
@@ -224,7 +228,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
  */
 export async function sendOrQueue(
     queue: OfflineQueue,
-    op: { id: string; kind: "refund" | "reopen"; payload: Record<string, unknown> },
+    op: { id: string; kind: "refund" | "reopen" | "clock" | "clockTag"; payload: Record<string, unknown> },
     pin: string | undefined,
     send: (payload: Record<string, unknown>) => Promise<Answer>
 ): Promise<"done" | "queued"> {
