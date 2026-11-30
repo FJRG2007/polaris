@@ -304,9 +304,13 @@ export function FivemPanel({
 
             {error && <p className="text-sm text-danger">{error}</p>}
 
+            {/* The server's screens for a phone, where the rail is a drawer away.
+                From md up the rail beside the page lists the same screens and
+                switches them in place too, so a second row of them here was the
+                same navigation drawn twice. */}
             <ScrollRow
                 as="nav"
-                className="no-scrollbar flex items-center gap-1 border-b border-border/60 text-sm"
+                className="no-scrollbar flex items-center gap-1 border-b border-border/60 text-sm md:hidden"
             >
                 {tabs.map((entry) => (
                     <a
