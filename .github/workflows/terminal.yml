@@ -18,13 +18,14 @@ name: terminal
 # `changes` job still skips the work and `terminal` still always reports.
 
 on:
-  # Branches only. A tag names a commit its branch push already tested, and
-  # with no `before` to compare against every tag push (desktop-v*, extension-v*
-  # and the rest, several a day) rebuilt the whole workspace from cold. A
-  # Dependabot branch always has its pull request, which runs the full matrix,
-  # so its push would only repeat the Linux leg of it.
+  # Main only. A tag names a commit main already tested, and with no `before` to
+  # compare against every tag push (desktop-v*, extension-v* and the rest,
+  # several a day) rebuilt the whole workspace from cold. Any other branch is
+  # tested by its pull request, which runs the full matrix; its push only
+  # repeated the Linux leg of it on the same commit (BUG-0153). A branch with no
+  # pull request yet can be tested by hand.
   push:
-    branches: ["**", "!dependabot/**"]
+    branches: [main]
     paths:
       - "clients/terminal/**"
       - ".github/workflows/terminal.yml"
@@ -123,7 +124,17 @@ jobs:
                 done) || from=""
             echo "Compared with main's last green ${from:-nothing} (push base was ${BEFORE:-none})"
           fi
-          # A first push, a dispatch, the schedule, or a base missing from the
+          # The nightly run is there for the macOS and Windows legs a push to main
+          # does not run. It is compared with the last nightly that passed: with
+          # nothing under clients/terminal/ changed since, those legs would test the
+          # same code again, so it skips them as a push would (BUG-0153).
+          if [ "$EVENT" = "schedule" ]; then
+            from=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/terminal.yml/runs"               -f branch=main -f event=schedule -f status=success -f per_page=20               --jq '.workflow_runs[] | .head_sha' 2>/dev/null               | while read -r sha; do
+                  if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
+                done) || from=""
+            echo "Compared with the last green nightly ${from:-nothing}"
+          fi
+          # A first push, a dispatch, a first nightly, or a base missing from the
           # history has nothing safe to compare against, so it builds.
           if [ -z "$from" ] || [ "$from" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
             terminal=true

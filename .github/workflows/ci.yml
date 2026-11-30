@@ -13,28 +13,44 @@ on:
   # On main too. The publish calls this once per daemon, scoped to that daemon's
   # crate (`crate` below), so a test failure in a device plugin's crate no longer
   # holds the dashboard image back - on 2026-11-27 a `polaris-stream100` manifest
-  # test did exactly that. The whole workspace is still checked on main, here, as
-  # its own run that gates no image. The concurrency group carries the workflow
+  # test did exactly that. The rest of the workspace is checked on main, here, as
+  # its own run that gates no image (see `push` below for what it leaves out). The concurrency group carries the workflow
   # name and the crate, so this run and the publish's calls never queue behind or
   # replace one another.
+  # Main only. A branch is checked by its pull request: a push to a branch with a
+  # pull request ran every job twice, once per event, on the same commit
+  # (BUG-0153). A branch with no pull request yet can be checked by hand.
+  #
+  # On main the two daemons and the Rust core are left out here, because they are
+  # checked elsewhere on the same commit: the publish calls this workflow once per
+  # daemon (`crate` below) whenever that daemon's image is rebuilt, and rust-core.yml
+  # checks the polaris-core crates with more features and targets than this does.
+  # What is left is the rest of the workspace: the native host and the device
+  # plugins' crates.
   push:
+    branches: [main]
     paths:
       - "crates/**"
-      - "vendor/**"
+      - "!crates/polaris-hostd/**"
+      - "!crates/polaris-tunnel/**"
+      - "!crates/polaris-core*/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
-      - ".github/scripts/tunnel-inputs.py"
       - ".github/workflows/ci.yml"
+  # The polaris-core crates are rust-core.yml's (see above); the daemons are
+  # checked here, since no publish runs for a pull request.
   pull_request:
     paths:
       - "crates/**"
+      - "!crates/polaris-core*/**"
       - "vendor/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/scripts/tunnel-inputs.py"
       - ".github/workflows/ci.yml"
+  workflow_dispatch:
   workflow_call:
     inputs:
       crate:
@@ -84,10 +100,18 @@ jobs:
         id: scope
         env:
           CRATE: ${{ inputs.crate }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           if [ -z "$CRATE" ]; then
-            { echo "fmt=--all"; echo "clippy="; echo "test=--all"; } >> "$GITHUB_OUTPUT"
+            # The whole workspace but what is checked elsewhere on the same commit
+            # (see `on:`). Formatting stays workspace-wide: it takes seconds.
+            skip="--exclude polaris-core --exclude polaris-core-vectors --exclude polaris-core-node --exclude polaris-core-usb --exclude polaris-core-wasm --exclude polaris-core-opaque-wasm"
+            if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+              skip="$skip --exclude polaris-hostd --exclude polaris-tunnel"
+            fi
+            { echo "fmt=--all"; echo "clippy=--workspace $skip"; echo "test=--workspace $skip"; } >> "$GITHUB_OUTPUT"
           elif [[ "$CRATE" =~ ^[a-z0-9_-]+$ ]]; then
             { echo "fmt=-p $CRATE"; echo "clippy=-p $CRATE"; echo "test=-p $CRATE"; } >> "$GITHUB_OUTPUT"
           else
