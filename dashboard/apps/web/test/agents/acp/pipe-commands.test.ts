@@ -18,7 +18,7 @@ import {
     terminalAgentStopCommand
 } from "@/lib/agents/acp/pipe-commands";
 import * as commands from "@/lib/agents/session-commands";
-import { CAPTURE_BYTES, INTERFACE_WINDOW, RUNNER_READY_FILE, RUNNER_WINDOW } from "@/lib/agents/session-commands";
+import { CAPTURE_BYTES, INTERFACE_WINDOW, RUNNER_READY_FILE, RUNNER_WINDOW, interruptTurnCommand } from "@/lib/agents/session-commands";
 
 const STATE = "/session/polaris";
 
@@ -167,17 +167,16 @@ describe("terminalAgentStopCommand", () => {
 
     it("stops a runner's turn the way Stop does, then closes the interface window", () => {
         const runner = command.indexOf(`[ -f "${STATE}/${RUNNER_READY_FILE}" ]`);
-        const interrupted = command.indexOf(`: > "${STATE}/interrupted"`);
-        const ctrlC = command.indexOf(`:${RUNNER_WINDOW}' C-c`);
+        const stop = command.indexOf(`(\n${interruptTurnCommand(STATE)}\n)`);
         const closed = command.indexOf(`kill-window -t 'polaris-agent:${INTERFACE_WINDOW}'`);
+        const done = command.indexOf("  exit 0\nfi");
         expect(runner).toBeGreaterThanOrEqual(0);
-        expect(runner).toBeLessThan(interrupted);
-        // The marker before the keystroke, so the runner reports a stop, not a failure.
-        expect(interrupted).toBeLessThan(ctrlC);
-        expect(ctrlC).toBeLessThan(closed);
+        // The same stop as Stop's, in a subshell so its own exit skips nothing after it.
+        expect(runner).toBeLessThan(stop);
+        expect(stop).toBeLessThan(closed);
         // A runner session never reaches the process sweep.
-        expect(closed).toBeLessThan(command.indexOf("exit 0"));
-        expect(command.indexOf("exit 0")).toBeLessThan(command.indexOf("kill -TERM"));
+        expect(closed).toBeLessThan(done);
+        expect(done).toBeLessThan(command.indexOf("kill -TERM"));
     });
 
     it("ends the processes under the main window, never the protocol agent's", () => {

@@ -228,7 +228,7 @@
             "newSession": "Start a new task",
             "nextSession": "Go to the next session",
             "previousSession": "Go to the previous session",
-            "interrupt": "Stop the agent (press twice)",
+            "interrupt": "Stop the agent",
             "focusComposer": "Write a reply",
             "commands": "Open the commands",
             "modelPicker": "Choose the model",
