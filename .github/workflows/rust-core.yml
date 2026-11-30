@@ -24,11 +24,13 @@ name: rust-core
 # again by the next push that touches the core.
 
 on:
-  # Branches only: a release tag names a commit its branch push already
-  # checked, and path filters are not evaluated for tag pushes, so every
-  # desktop-v*, extension-v* and other tag started a run.
+  # Main only. Not tags: a tag names a commit main already checked, and path
+  # filters are not evaluated for tag pushes, so every desktop-v*, extension-v*
+  # and other tag started a run. Not other branches: a branch is checked by its
+  # pull request, and its push ran the same jobs a second time on the same commit
+  # (BUG-0153). A branch with no pull request yet can be checked by hand.
   push:
-    branches: ["**"]
+    branches: [main]
     paths:
       - "crates/polaris-core*/**"
       - "dashboard/packages/core-rs/**"
