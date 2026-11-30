@@ -263,7 +263,8 @@ jobs:
           mkdir -p "$dir"
           printf '{"env":{"ANTHROPIC_BASE_URL":"http://%s:4010","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1","DISABLE_AUTOUPDATER":"1"}}\n' \
             "$E2E_GATEWAY" > "$dir/managed-settings.json"
-          printf 'FROM %s\nCOPY managed-settings.json /etc/claude-code/managed-settings.json\n' "$SESSION_IMAGE" > "$dir/Dockerfile"
+          printf 'FROM %s\nCOPY managed-settings.json /etc/claude-code/managed-settings.json\nENV ANTHROPIC_BASE_URL=http://%s:4010\n' \
+            "$SESSION_IMAGE" "$E2E_GATEWAY" > "$dir/Dockerfile"
           cat "$dir/managed-settings.json"
           docker build -t "$SESSION_IMAGE" "$dir"
 
@@ -300,6 +301,10 @@ jobs:
           for name in $(docker ps -a --filter label=polaris.agent-session --format '{{.Names}}'); do
             docker logs "$name" > "$out/$name.log" 2>&1 || true
             docker exec "$name" sh -c 'tmux capture-pane -p -S -2000 2>/dev/null' > "$out/$name.tmux.txt" 2>&1 || true
+            # Names only for keys and tokens; the base URL in full.
+            docker exec "$name" sh -c 'claude --version; cat /etc/claude-code/managed-settings.json;
+              env | grep -E "^(ANTHROPIC|CLAUDE)" | sed -E "s/^([A-Z_]*(KEY|TOKEN)[A-Z_]*)=.*/\1=<set>/";
+              ls -la "$HOME/.claude" "$HOME/.claude/debug" 2>&1 | head -60' > "$out/$name.env.txt" 2>&1 || true
           done
           sudo cat "$E2E_ARTIFACTS_DIR/hostd.log" > "$out/hostd.log" 2>/dev/null || true
           for table in AgentSession AgentSessionEvent AgentSessionMessage; do

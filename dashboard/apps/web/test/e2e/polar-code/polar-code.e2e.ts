@@ -155,11 +155,12 @@ describe("Polar Code end to end", () => {
             expect(tools.length, `tool events among ${JSON.stringify(events.map((event) => event.kind))}`).toBeGreaterThan(0);
         }));
 
-    it("Esc twice interrupts a running turn, and the next message works", () =>
+    // One Escape, as in Claude Code and as the owner presses it. Two of them
+    // interrupted on main in run 46412148043; the report was about one.
+    it("Esc interrupts a running turn, and the next message works", () =>
         step("esc", async () => {
             const took = await interruptWith("esc", async () => {
                 await s.replyBox(page).focus();
-                await page.keyboard.press("Escape");
                 await page.keyboard.press("Escape");
             });
             expect(took, "ms from Esc to the model call ending").toBeLessThanOrEqual(INTERRUPT_BUDGET_MS);
