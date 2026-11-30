@@ -19,6 +19,7 @@ import { Button, cn, settingType, useToast } from "@polaris/ui";
 import { readInstance, verifyAlternate } from "@polaris/core/instance-fallback";
 import { Check, Copy, Download, Globe, TriangleAlert, Wifi } from "lucide-react";
 import { internetOrigin, isLanOrigin, lanOrigins, linkAddress } from "../model/lan-address";
+import { copyTextOrThrow } from "@polaris/ui/clipboard";
 
 type Reach = "checking" | "ok" | "failed";
 
@@ -103,7 +104,7 @@ function AddressRow(props: { icon: "internet" | "lan"; label: string; address: s
     const t = useHospitalityT();
     const toast = useToast();
     const copy = () =>
-        navigator.clipboard.writeText(props.address).then(
+        copyTextOrThrow(props.address).then(
             () => toast.show({ title: t("lan.copied") }),
             () => toast.show({ title: t("errors.saveFailed") })
         );

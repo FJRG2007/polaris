@@ -17,6 +17,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useLiveResource } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Copy, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** Re-read gently: the backlog shrinks over minutes, not seconds. */
 const POLL_MS = 60_000;
@@ -102,9 +103,8 @@ export function AuditIntegrity() {
                     aria-label={t("activity.integrity.copyLabel")}
                     title={t("activity.integrity.copyTitle")}
                     onClick={() => {
-                        void navigator.clipboard
-                            .writeText(`${data.head?.seq} ${data.head?.hash}`)
-                            .then(() => toast.show({ title: t("activity.integrity.copied") }));
+                        void copyTextOrSay(`${data.head?.seq} ${data.head?.hash}`)
+                            .then((done) => done && toast.show({ title: t("activity.integrity.copied") }));
                     }}
                 >
                     <Copy className="size-4" aria-hidden />

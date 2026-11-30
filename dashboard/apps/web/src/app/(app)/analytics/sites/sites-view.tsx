@@ -38,6 +38,7 @@ import { ShareDialog } from "@/components/access/share-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { bareHost, externalSiteSchema, trackerSnippet } from "../site-input";
 import { deleteExternalSiteAction, updateExternalSiteAction } from "../actions";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 /** Last first page per search, drawn at once on the way back and refreshed behind. */
 const firstPages = new Map<string, { rows: SiteTableRow[]; next: string | null }>();
@@ -134,7 +135,7 @@ export function SitesView({ canAdd }: { canAdd: boolean }) {
 
     function copyTag(site: SiteTableRow) {
         if (!site.publicKey) return;
-        void navigator.clipboard.writeText(trackerSnippet("html", baseUrl, site.publicKey)).catch(() => {
+        void copyTextOrThrow(trackerSnippet("html", baseUrl, site.publicKey)).catch(() => {
             setFailure(t("sites.copyFailed"));
         });
     }

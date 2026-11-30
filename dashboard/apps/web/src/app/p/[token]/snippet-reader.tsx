@@ -21,6 +21,7 @@ import {
     openBurnSnippetAction,
     type PublicSnippetFile
 } from "@/app/(app)/drive/snippets/snippet-actions";
+import { copyText } from "@/lib/context-menu/editing";
 
 export function SnippetReader({
     token,
@@ -46,6 +47,7 @@ export function SnippetReader({
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState<string | null>(null);
+    const [copyRefused, setCopyRefused] = useState(false);
     const [opening, setOpening] = useState(!oneTime && sealed);
 
     // A sealed snippet arrives as ciphertext. The key is in the fragment, so the
@@ -109,7 +111,9 @@ export function SnippetReader({
     }
 
     async function onCopy(file: PublicSnippetFile) {
-        await navigator.clipboard.writeText(file.body);
+        const done = await copyText(file.body);
+        setCopyRefused(!done);
+        if (!done) return;
         setCopied(file.name);
         window.setTimeout(() => setCopied(null), 2000);
     }
@@ -187,7 +191,12 @@ export function SnippetReader({
                                     {file.name}
                                 </Button>
                             ))}
-                            <div className="ms-auto flex items-center gap-1">
+                            <div className="ms-auto flex min-w-0 items-center gap-1">
+                                {copyRefused ? (
+                                    <span role="alert" className="min-w-0 truncate text-xs text-danger" title={t("copyRefused")}>
+                                        {t("copyRefused")}
+                                    </span>
+                                ) : null}
                                 <Button
                                     size="sm"
                                     variant="ghost"

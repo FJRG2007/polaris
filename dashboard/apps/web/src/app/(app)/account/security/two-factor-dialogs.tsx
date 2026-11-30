@@ -43,6 +43,7 @@ import {
     settingType,
     useResetOnOpen
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** The `secret` query parameter of an otpauth:// URI, for manual entry. */
 function secretFromUri(uri: string): string {
@@ -234,7 +235,7 @@ export function EnableTwoFactorDialog({
                                     variant="ghost"
                                     size="icon"
                                     aria-label={t("authenticator.copyKey")}
-                                    onClick={() => void navigator.clipboard.writeText(secret)}
+                                    onClick={() => void copyTextOrSay(secret)}
                                 >
                                     <Copy className="size-4" />
                                 </Button>

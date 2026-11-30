@@ -41,6 +41,7 @@ import {
     settingType,
     useResetOnOpen
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 const LIFETIME_LABELS = {
     "30d": "tokens.lifetimes.days30",
@@ -334,7 +335,8 @@ function IssuedTokenDialog({ secret, onClose }: { secret: string | null; onClose
 
     function copy() {
         if (!secret) return;
-        void navigator.clipboard?.writeText(secret).then(() => {
+        void copyTextOrSay(secret).then((done) => {
+            if (!done) return;
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1500);
         });

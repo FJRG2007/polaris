@@ -12,6 +12,7 @@
  */
 
 import { saveFile } from "@/components/transfers/move-file";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** The conversation itself: a channel, a group chat or a direct message. */
 export function channelLink(baseUrl: string, channelId: string): string {
@@ -43,19 +44,12 @@ export function threadRootFor<T extends { readonly id: string; readonly parentId
 }
 
 /**
- * Put something on the clipboard, or do nothing.
- *
- * There is no clipboard on an insecure origin and none in a document that is not
- * focused, and neither is a state worth interrupting somebody about - they will
- * see that nothing was copied and press it again.
+ * Put something on the clipboard, saying so on the shell's toasts when the
+ * browser refused (a plain-http address with no fallback, a document that is
+ * not focused), so nobody pastes whatever was there before.
  */
-export async function copyText(value: string): Promise<void> {
-    if (!navigator.clipboard) return;
-    try {
-        await navigator.clipboard.writeText(value);
-    } catch {
-        // Refused. Nothing useful to say about it.
-    }
+export async function copyText(value: string): Promise<boolean> {
+    return copyTextOrSay(value);
 }
 
 /**

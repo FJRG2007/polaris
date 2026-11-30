@@ -412,6 +412,7 @@
         "fields": "Fields",
         "copyLink": "Copy link",
         "linkCopied": "Link copied",
+        "linkNotCopied": "Copying was blocked. Copy the link from the address bar.",
         "inTrash": "This record is in the trash and cannot be changed.",
         "noRelated": "None yet",
         "moreRelated": "{count, plural, one {# more} other {# more}}",

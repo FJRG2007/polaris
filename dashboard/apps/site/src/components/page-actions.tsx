@@ -21,6 +21,7 @@ import {
 import { withReaderOrigin } from "@/lib/example-origin";
 import { useReaderOrigin } from "@/components/example-host";
 import { ClaudeMark, OpenAiMark } from "@polaris/ui/account-downloads/model-marks";
+import { copyTextOrThrow } from "@polaris/ui/clipboard";
 
 export interface PageActionsWords {
     readonly copyPage: string;
@@ -80,7 +81,7 @@ function Actions({
         try {
             const response = await fetch(markdown);
             if (!response.ok) throw new Error(`${response.status}`);
-            await navigator.clipboard.writeText(withReaderOrigin(await response.text(), origin));
+            await copyTextOrThrow(withReaderOrigin(await response.text(), origin));
             setCopied(true);
             window.setTimeout(() => setCopied(false), 2000);
             toast.show({ key: "copy-page", title: words.copied, life: 3000 });

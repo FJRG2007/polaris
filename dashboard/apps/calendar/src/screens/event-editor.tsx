@@ -73,6 +73,7 @@ import {
     DateInput,
     Checkbox
 } from "@polaris/ui";
+import { copyTextOrThrow } from "@polaris/ui/clipboard";
 
 export type EditorTarget =
     | { readonly kind: "open"; readonly objectId: string; readonly recurrenceKey: string | null }
@@ -489,7 +490,7 @@ function CopyLink({ objectId, label }: { objectId: string; label: string }) {
     const t = useCalendarT();
     const copy = async () => {
         try {
-            await navigator.clipboard.writeText(`${window.location.origin}${eventPath(objectId)}`);
+            await copyTextOrThrow(`${window.location.origin}${eventPath(objectId)}`);
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
         } catch {

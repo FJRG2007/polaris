@@ -44,6 +44,7 @@ import {
     Textarea,
     Checkbox
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 export interface CollectedRow {
     id: string;
@@ -157,7 +158,7 @@ export function TextDropPointDetail({
             return;
         }
         setLink(result.url);
-        await navigator.clipboard.writeText(result.url);
+        if (!(await copyTextOrSay(result.url))) return;
         setCopied(true);
         window.setTimeout(() => setCopied(false), 2000);
     }

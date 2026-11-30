@@ -37,6 +37,7 @@ import {
     Checkbox,
     useResetOnOpen
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** Split a comma or space separated field into its entries. */
 function entries(value: string): string[] {
@@ -150,7 +151,7 @@ export function NewTextDropPointButton() {
                                     title={t("newText.copyTheLink")}
                                     aria-label={t("newText.copyTheLink")}
                                     onClick={async () => {
-                                        await navigator.clipboard.writeText(url);
+                                        if (!(await copyTextOrSay(url))) return;
                                         setCopied(true);
                                     }}
                                 >

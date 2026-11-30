@@ -34,6 +34,7 @@ import {
     Select,
     Checkbox
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** What the dialog needs to know about the snippet it is opened on. */
 export interface SnippetSharing {
@@ -153,7 +154,7 @@ export function ShareSnippetDialog({
                                 title={t("snippetShare.copyTheLink")}
                                 aria-label={t("snippetShare.copyTheLink")}
                                 onClick={async () => {
-                                    await navigator.clipboard.writeText(url);
+                                    if (!(await copyTextOrSay(url))) return;
                                     setCopied(true);
                                 }}
                             >

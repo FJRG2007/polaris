@@ -23,6 +23,7 @@ import { ChevronLeft, Navigation, Share } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TileMap, type MapPoint } from "@/components/map/tile-map";
 import { directionsUrl, mapsPlatform, placeUrl } from "@/lib/maps-links";
+import { copyText } from "@/lib/context-menu/editing";
 import { Dialog, DialogClose, DialogContent, DialogTitle, useToast } from "@polaris/ui";
 
 const STYLE_LABEL = { map: "location.styleMap", hybrid: "location.styleHybrid", satellite: "location.styleSatellite" } as const;
@@ -103,10 +104,7 @@ export function useSharePlace(): (point: MapPoint, title: string) => void {
             void navigator.share({ title, url }).catch(() => undefined);
             return;
         }
-        void navigator.clipboard
-            ?.writeText(url)
-            .then(() => toast.show({ title: t("location.linkCopied") }))
-            .catch(() => openLink(url));
+        void copyText(url).then((done) => (done ? toast.show({ title: t("location.linkCopied") }) : openLink(url)));
     };
 }
 

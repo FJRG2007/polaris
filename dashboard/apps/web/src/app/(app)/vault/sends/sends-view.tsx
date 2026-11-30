@@ -51,6 +51,7 @@ import {
     linkHoursIncomplete,
     type LinkAdvancedValue
 } from "@/components/link-advanced-fields";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 /** How long a Send lasts unless somebody says otherwise. */
 const EXPIRY_OPTIONS = [
@@ -279,7 +280,7 @@ export function SendsView() {
                                 title={t("sends.copyLink")}
                                 aria-label={t("sends.copyLink")}
                                 onClick={async () => {
-                                    await navigator.clipboard.writeText(link);
+                                    await copyTextOrThrow(link);
                                     setCopied(true);
                                 }}
                             >

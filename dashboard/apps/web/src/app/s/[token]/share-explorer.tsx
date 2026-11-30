@@ -103,6 +103,7 @@ import {
     DateInput,
     useResetOnOpen
 } from "@polaris/ui";
+import { copyText } from "@/lib/context-menu/editing";
 
 type SortKey = "name" | "created" | "modified" | "size";
 type SortDir = "asc" | "desc";
@@ -909,7 +910,11 @@ export function ShareExplorer({
                     <ShortcutHint id="general.rename" />
                 </ContextMenuItem>
             ) : null}
-            <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(entry.name)}>
+            <ContextMenuItem onSelect={() =>
+                            void copyText(entry.name).then((done) => {
+                                if (!done) setOpError(t("copyRefused"));
+                            })
+                        }>
                 <ClipboardCopy className="size-4" />
                 {t("share.copyName")}
             </ContextMenuItem>

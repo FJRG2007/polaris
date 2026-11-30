@@ -56,6 +56,7 @@ import {
     Skeleton,
     cn
 } from "@polaris/ui";
+import { copyTextOrThrow } from "@polaris/ui/clipboard";
 
 const { useConfirm } = hostUi.confirmDialog;
 const { writeSnapshot } = hostUi.snapshotCache;
@@ -358,7 +359,7 @@ export function MinecraftSounds({
 
     async function copyId(entry: SoundEntry): Promise<void> {
         try {
-            await navigator.clipboard.writeText(soundId(entry.key));
+            await copyTextOrThrow(soundId(entry.key));
             said(t("sounds.library.copied", { id: soundId(entry.key) }));
         } catch {
             failed(t("sounds.library.copyFailed"));

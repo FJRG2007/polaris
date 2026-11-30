@@ -41,6 +41,7 @@ import {
     DialogHeader,
     DialogTitle
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** A used code is marked in the value itself rather than in a second field: one
  *  string is what gets encrypted, stored and read back by every other client,
@@ -125,7 +126,7 @@ export function RecoveryCodes({
         if (!line) return;
         // Copied whether or not it is on screen: taking a code away is the point,
         // and reading it first is not a step anybody needs.
-        await navigator.clipboard.writeText(codeText(line));
+        if (!(await copyTextOrSay(codeText(line)))) return;
         setCopied(index);
         window.setTimeout(() => setCopied(null), 2000);
         // Struck off as it is taken. The only moment anybody could record this

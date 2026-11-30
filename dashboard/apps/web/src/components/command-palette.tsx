@@ -112,6 +112,7 @@ import { keepUnlockProofs } from "@/app/(app)/chat/lock-session";
 import { openLockedChatsAction, searchLockAction } from "@/app/(app)/chat/lock-actions";
 import { maybeLockCode, revealLockedChats } from "@/app/(app)/chat/lock-reveal";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 /** How long a fetched resource index is reused before it is asked for again. */
 const INDEX_TTL_MS = 60_000;
@@ -1111,8 +1112,7 @@ export function CommandPalette({
                 href: null
             });
         }
-        void navigator.clipboard
-            .writeText(text)
+        void copyTextOrThrow(text)
             .then(() =>
                 toast.show({
                     key: "search-calculation",

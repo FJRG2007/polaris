@@ -251,6 +251,7 @@ import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
 import { randomUuid } from "@polaris/core";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 // ---------------------------------------------------------------------------
 // Page context
@@ -2153,8 +2154,7 @@ export function PolarChat({
             const last = [...chat.messages].reverse().find((message) => message.role === "assistant");
             const text = last ? textOf(last) : "";
             if (!text) return void toast.show({ title: t("control.nothingToCopy") });
-            return void navigator.clipboard
-                .writeText(text)
+            return void copyTextOrThrow(text)
                 .then(() => toast.show({ title: t("control.copied") }))
                 .catch(() => toast.show({ title: t("control.copyFailed") }));
         }

@@ -19,6 +19,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Loader2, Lock, LogIn } from "lucide-react";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input } from "@polaris/ui";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 /** The 16 bytes in the fragment, or null. */
 function keyFromFragment(): Uint8Array | null {
@@ -242,7 +243,7 @@ export function SendReader({ accessId }: { accessId: string }) {
                                 type="button"
                                 variant="secondary"
                                 onClick={async () => {
-                                    await navigator.clipboard.writeText(state.text);
+                                    await copyTextOrThrow(state.text);
                                     setCopied(true);
                                 }}
                             >

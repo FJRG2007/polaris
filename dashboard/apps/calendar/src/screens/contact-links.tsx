@@ -32,6 +32,7 @@ import {
     useToast
 } from "@polaris/ui";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { copyText } from "@polaris/ui/clipboard";
 
 export interface ContactLinks {
     /** The reader can write from Polaris Mail. */
@@ -82,15 +83,6 @@ export function emailHref(addresses: readonly string[], compose: boolean): strin
     return compose ? `/mail/compose?url=${encodeURIComponent(mailto)}` : mailto;
 }
 
-/** Hand a value to the clipboard; false when the browser refused. */
-async function copyText(value: string): Promise<boolean> {
-    try {
-        await navigator.clipboard.writeText(value);
-        return true;
-    } catch {
-        return false;
-    }
-}
 
 const LINK_CLASS =
     "break-words text-foreground underline underline-offset-2 hover:text-muted-foreground";

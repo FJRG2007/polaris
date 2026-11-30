@@ -156,6 +156,7 @@ import {
     X,
     type LucideIcon
 } from "lucide-react";
+import { copyText, copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** How many folders deep a path is; 0 for the root. Used to hide the crumbs
  *  above a folder that was shared, which lead somewhere the viewer is refused. */
@@ -715,13 +716,11 @@ export function FilesView({
     function holdInClipboard(items: DriveEntry[], mode: "copy" | "cut") {
         setClipboard({ entries: items, mode });
         explorerIsNewest.current = true;
-        if (!navigator.clipboard) return;
-        navigator.clipboard.writeText(items.map((item) => item.name).join("\n")).then(
-            () => {
-                explorerIsNewest.current = false;
-            },
-            () => undefined
-        );
+        // The names on the system clipboard are a courtesy; the copy itself is
+        // held by Polaris, so a refusal here is not worth a message.
+        void copyText(items.map((item) => item.name).join("\n")).then((done) => {
+            if (done) explorerIsNewest.current = false;
+        });
     }
 
     /**
@@ -1605,7 +1604,7 @@ export function FilesView({
                 ) : null}
                 <ContextMenuItem
                     onSelect={() =>
-                        void navigator.clipboard.writeText(
+                        void copyTextOrSay(
                             targets.map((item) => item.path).join("\n")
                         )
                     }
@@ -3802,7 +3801,7 @@ export function FilesView({
                             variant="ghost"
                             onClick={() =>
                                 selectedEntries[0] &&
-                                void navigator.clipboard.writeText(selectedEntries[0].path)
+                                void copyTextOrSay(selectedEntries[0].path)
                             }
                         >
                             <ClipboardCopy className="size-4" />

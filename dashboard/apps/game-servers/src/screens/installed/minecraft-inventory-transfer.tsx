@@ -31,6 +31,7 @@ import { hostUi } from "@polaris/app-host/client";
 import { Download, FileUp, Loader2, Upload } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import type { RowMenuEntry } from "../../components/row-menu";
+import { copyTextOrThrow } from "@polaris/ui/clipboard";
 
 const { useChooseFiles } = hostUi.filePicker;
 
@@ -98,7 +99,7 @@ export function useInventoryExport(
             });
             if (how === "copy") {
                 try {
-                    await navigator.clipboard.writeText(transfer.toJson(file));
+                    await copyTextOrThrow(transfer.toJson(file));
                     onMessage({ note: t("inventoryTransfer.copied") });
                 } catch {
                     onMessage({ error: t("inventoryTransfer.copyFailed") });

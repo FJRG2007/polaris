@@ -53,6 +53,7 @@ import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { CodeInput, isWholeCode } from "@/components/code-input";
 import { useCodeSending } from "@/components/use-code-sending";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { copyText } from "@/lib/context-menu/editing";
 
 /** One way in, as the server decided this deployment can offer it. */
 export interface EnrollmentChoice {
@@ -511,6 +512,7 @@ function BackupCodes({
 }) {
     const t = useTranslations("auth");
     const [kept, setKept] = useState(false);
+    const [copyRefused, setCopyRefused] = useState(false);
     const text = codes.join("\n");
 
     return (
@@ -535,7 +537,7 @@ function BackupCodes({
                     <div className="flex flex-wrap gap-2">
                         <Button
                             variant="outline"
-                            onClick={() => void navigator.clipboard.writeText(text)}
+                            onClick={() => void copyText(text).then((done) => setCopyRefused(!done))}
                         >
                             {t("enroll.backup.copy")}
                         </Button>
@@ -554,6 +556,11 @@ function BackupCodes({
                             {t("enroll.backup.download")}
                         </Button>
                     </div>
+                    {copyRefused ? (
+                        <p role="alert" className="text-sm text-danger">
+                            {t("enroll.backup.copyRefused")}
+                        </p>
+                    ) : null}
                 </CardBody>
             </Card>
 

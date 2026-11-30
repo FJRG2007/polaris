@@ -73,6 +73,7 @@ import {
     rowClickIntent,
     TagList
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** How often reachability is re-checked. A server going down is worth noticing
  *  while the page is open, and each pass is one short-lived socket per server. */
@@ -595,7 +596,7 @@ export function ServersView({
                                         </ContextMenuItem>
                                         <ContextMenuItem
                                             onSelect={() =>
-                                                void navigator.clipboard?.writeText(address)
+                                                void copyTextOrSay(address)
                                             }
                                         >
                                             <Copy className="size-4" /> {t("list.copyAddress")}

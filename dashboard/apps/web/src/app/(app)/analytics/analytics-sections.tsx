@@ -42,6 +42,7 @@ import { BREAKDOWN_FILTER, Empty, Failure, Rows, useFilterPick, type PanelProps 
 import { grouped } from "./analytics-format";
 import { VitalsCard } from "./vitals-card";
 import { LabCard } from "./lab-card";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 type Breakdown = Extract<AnalyticsReportAnswer, { kind: "breakdown" }>;
 type Realtime = Extract<AnalyticsReportAnswer, { kind: "realtime" }>;
@@ -185,7 +186,8 @@ export function RankList({
     const top = rows[0]?.visitors ?? 0;
 
     const copy = (value: string) => {
-        void navigator.clipboard.writeText(value).then(() => {
+        void copyTextOrSay(value).then((done) => {
+            if (!done) return;
             setCopied(value);
             setTimeout(() => setCopied(null), 1500);
         });

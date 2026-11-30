@@ -290,7 +290,7 @@ export function MeetingRoom({ meetingId, viewerId }: { meetingId: string; viewer
                                 variant="secondary"
                                 title={t("meetingRoom.copyTheLinkToSend")}
                                 onClick={async () => {
-                                    await copyText(`${baseUrl}/m/${about.guestToken}`);
+                                    if (!(await copyText(`${baseUrl}/m/${about.guestToken}`))) return;
                                     setCopied(true);
                                     window.setTimeout(() => setCopied(false), 2000);
                                 }}

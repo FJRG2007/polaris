@@ -96,6 +96,7 @@ import {
     useResetOnOpen,
     useToast
 } from "@polaris/ui";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 /** The capabilities this dialog has words for, as `share.capabilities.<id>`. */
 const CAPABILITIES = new Set([
@@ -573,7 +574,7 @@ export function ShareDialog({
 
     const copy = async (text: string): Promise<void> => {
         try {
-            await navigator.clipboard.writeText(text);
+            await copyTextOrThrow(text);
             toast.show({ title: t("share.copied") });
         } catch {
             // A browser that refuses the clipboard still shows the link.

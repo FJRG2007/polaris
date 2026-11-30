@@ -32,6 +32,7 @@ const { ShareDialog } = hostUi.accessShareDialog;
 import { useFavorite } from "./use-favorite";
 import { ArrowLeft, Link2, Maximize2, RotateCcw, Share2, ShieldOff, Star } from "lucide-react";
 import { Badge, Button, cn, DialogTitle, EmptyState, useToast } from "@polaris/ui";
+import { copyText } from "@polaris/ui/clipboard";
 import {
     fieldsOf,
     recordName,
@@ -135,10 +136,9 @@ export function RecordScreen({ object, id, panel = false, onSaved }: RecordScree
     );
 
     const copyLink = () => {
-        void navigator.clipboard
-            ?.writeText(new URL(recordHref(object, id), window.location.origin).toString())
-            .then(() => toast.show({ title: t("record.linkCopied") }))
-            .catch(() => undefined);
+        void copyText(new URL(recordHref(object, id), window.location.origin).toString()).then((done) =>
+            toast.show({ title: t(done ? "record.linkCopied" : "record.linkNotCopied") })
+        );
     };
 
     const name = record ? recordName(object, record) || t("record.untitled") : null;

@@ -16,6 +16,7 @@ import { NEW_KIT_EVENT } from "./key-rotation-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
@@ -135,7 +136,7 @@ export function ChatRecoveryCard() {
     const copy = async () => {
         if (!shown) return;
         try {
-            await navigator.clipboard.writeText(shown);
+            await copyTextOrThrow(shown);
             setCopied(true);
         } catch {
             setCopied(false);

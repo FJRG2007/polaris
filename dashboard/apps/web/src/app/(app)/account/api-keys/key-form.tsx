@@ -56,6 +56,7 @@ import {
     type Permission,
     type UserAgentRules
 } from "@polaris/core";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** The Select value that swaps the fixed spans for a date of the user's choosing. */
 const CUSTOM_EXPIRY = "custom";
@@ -230,7 +231,8 @@ export function KeyForm({
                             <Button
                                 variant="outline"
                                 onClick={() => {
-                                    void navigator.clipboard.writeText(issued).then(() => {
+                                    void copyTextOrSay(issued).then((done) => {
+                                        if (!done) return;
                                         setCopied(true);
                                         setTimeout(() => setCopied(false), 2000);
                                     });

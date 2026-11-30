@@ -192,6 +192,7 @@ import { useAttending } from "@/components/use-attention";
 import { sharePress } from "./call-share-menu";
 import { useLayerRequest } from "./call-layer";
 import { MeetingLinkLimits } from "./meeting-link-limits";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /**
  * The room.
@@ -3406,7 +3407,7 @@ function InviteToCallDialog({
         }
         setOpening(false);
         if (!address) return;
-        await navigator.clipboard.writeText(address).catch(() => undefined);
+        if (!(await copyTextOrSay(address))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };
