@@ -99,6 +99,13 @@ export function DriveEncryption() {
                 ) : state.state === "reverting" ? (
                     <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.encryption.reverting")}</p>
                 ) : null}
+                {state.key && on ? (
+                    <div className="flex justify-end">
+                        <Button asChild size="sm" variant="secondary">
+                            <Link href="/drive/encrypted">{t("settings.encryption.openFiles")}</Link>
+                        </Button>
+                    </div>
+                ) : null}
                 {state.served === "held" ? <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.encryption.held")}</p> : null}
                 {message ? (
                     <p role="alert" className={settingType.error}>

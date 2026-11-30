@@ -43,14 +43,6 @@ export function BreachResponseCard() {
     const [outcome, setOutcome] = useState<BreachOutcome | null>(null);
     const gate = useStepUpGate("breach-response");
 
-    function show(next: boolean) {
-        // Busy while a proof is asked for too, and closing then is backing out of it.
-        if (busy && !gate.pending) return;
-        setOpen(next);
-        if (!next) gate.cancel();
-    }
-
-    // Every open starts from the safe defaults, never from last time's message.
     useResetOnOpen(open, () => {
         setEndSessions(true);
         setForgetTrusted(true);
@@ -59,6 +51,13 @@ export function BreachResponseCard() {
         setError(null);
         setOutcome(null);
     });
+
+    function show(next: boolean) {
+        // Busy while a proof is asked for too, and closing then is backing out of it.
+        if (busy && !gate.pending) return;
+        setOpen(next);
+        if (!next) gate.cancel();
+    }
 
     const nothing = !endSessions && !forgetTrusted && !notifyUsers;
     const tooLong = message.trim().length > MESSAGE_LIMIT;

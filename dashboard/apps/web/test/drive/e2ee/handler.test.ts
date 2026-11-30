@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => ({
     approvals: [] as Array<{ userId: string; deviceId: string }>
 }));
 
+vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/session", () => ({ backgroundUser: async () => fake.user }));
 vi.mock("@/lib/drive/e2ee/service", () => ({
     driveE2eeServed: async () => fake.served,
