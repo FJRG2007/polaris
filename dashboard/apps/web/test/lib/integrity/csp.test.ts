@@ -110,4 +110,28 @@ describe("policy reports", () => {
         expect(kept.map((row) => `${row.directive} ${row.blocked} ${row.page}`).sort()).toEqual(["script-src eval /b", "script-src-elem inline /a"]);
         warn.mockRestore();
     });
+
+    it("drops a body past the cap, even one with no length, and caps each sender", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const report = { "csp-report": { "document-uri": "https://p.example/c", "effective-directive": "script-src", "blocked-uri": "eval", "script-sample": "x".repeat(2_000) } };
+        const huge = JSON.stringify(Array.from({ length: 20 }, () => report));
+        const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode(huge));
+                controller.close();
+            }
+        });
+        const chunked = new Request("http://x/api/csp-report", { method: "POST", body: stream, duplex: "half" } as RequestInit);
+        expect((await POST(chunked)).status).toBe(204);
+        expect(warn).not.toHaveBeenCalled();
+        for (let i = 0; i < 30; i++) {
+            await POST(new Request("http://x/api/csp-report", { method: "POST", body: JSON.stringify(report) }));
+        }
+        // 20 per address each minute; the oversized body above spent one.
+        expect(warn).toHaveBeenCalledTimes(19);
+        warn.mockRestore();
+        vi.useRealTimers();
+    });
 });

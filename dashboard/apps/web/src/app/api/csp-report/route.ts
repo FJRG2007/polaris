@@ -12,6 +12,7 @@
 
 import { z } from "zod";
 import { clientIp } from "@/lib/request-context";
+import { readCappedBody } from "@/lib/request-body";
 import * as reports from "@/lib/integrity/csp-reports";
 
 export const runtime = "nodejs";
@@ -107,8 +108,12 @@ export async function POST(request: Request): Promise<Response> {
     const done = new Response(null, { status: 204 });
     const declared = Number(request.headers.get("content-length") ?? "0");
     if (declared > MAX_BODY) return done;
-    const text = await request.text().catch(() => "");
-    if (text.length === 0 || text.length > MAX_BODY || !(await admitted())) return done;
+    if (!(await admitted())) return done;
+    // Read no further than the cap: `content-length` is the sender's claim, and
+    // a chunked body carries none.
+    const body = await readCappedBody(request, MAX_BODY).catch(() => null);
+    if (!body || body.byteLength === 0) return done;
+    const text = new TextDecoder().decode(body);
     let raw: unknown;
     try {
         raw = JSON.parse(text);
