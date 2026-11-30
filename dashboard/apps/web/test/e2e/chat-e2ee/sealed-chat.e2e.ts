@@ -263,6 +263,8 @@ describe("sealed chat between two browsers", () => {
                 for (const [who, page] of [["javier", javier], ["demo", demo]] as const) {
                     await page.screenshot({ path: join(ARTIFACTS, `case-${kind}-${file}-${who}.png`) }).catch(() => {});
                     await page.keyboard.press("Escape").catch(() => {});
+                    // Escape with nothing open leaves the conversation; every later case needs it open again.
+                    if (!(await session.composer(page).isVisible().catch(() => false))) await session.openChat(page, channel).catch(() => {});
                 }
             });
             const t = (name: string) => session.tag(`t7-${kind}-${name}`);
@@ -497,8 +499,11 @@ describe("sealed chat between two browsers", () => {
             });
 
             // The sender, after a reload: everything it sent is still readable and opens.
-            await javier.reload();
-            await session.composer(javier).waitFor({ state: "visible", timeout: 60_000 });
+            // A case of its own, so a sender that does not come back still leaves the table below.
+            await cases.run("sender: the conversation opens again after a reload", async () => {
+                await javier.reload();
+                await session.composer(javier).waitFor({ state: "visible", timeout: 60_000 });
+            });
             for (const item of texts) await cases.run(`${item.name}: sender after reload`, () => session.seen(javier, item.tag, RELOAD_BUDGET_MS).then(() => undefined));
             for (const item of filed) await cases.run(`${item.name}: sender after reload`, () => content.expectFiles(javier, item.tag, item.files));
             if (voiceHash)
