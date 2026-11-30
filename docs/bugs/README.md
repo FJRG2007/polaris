@@ -150,3 +150,4 @@ Security findings are not kept here; they live in
 | BUG-0156 | The soundboard in a call opened upward, over the call | Chat calls | Fixed | dashboard/apps/web/src/app/(app)/chat/soundboard-picker.tsx | 2026-11-30 |
 | BUG-0157 | The microphone's menu in a call listed the output device | Chat calls | Fixed | dashboard/apps/web/src/app/(app)/chat/call-room.tsx, dashboard/apps/web/src/app/(app)/chat/call-audio.tsx | 2026-11-30 |
 | BUG-0160 | The desktop voice widget showed up in the Windows taskbar as "Voice - Polaris" | Desktop app | Fixed | clients/desktop/src/main/voice-widget.ts | 2026-11-30 |
+| BUG-0161 | A new Polar environment said "Name - Required." before anything was typed | Polar settings | Fixed | dashboard/apps/web/src/app/(app)/polar/settings/polar-environments.tsx, dashboard/apps/web/src/components/variables/variables-editor.tsx | 2026-11-30 |

@@ -8,7 +8,10 @@
  * is for. The person's own, and the organization's for those who keep them.
  *
  * Every field is checked as it is typed with the same reader the server saves
- * with (`environments/schema.ts`). A secret's value is typed once and never
+ * with (`environments/schema.ts`); a field still empty is unfinished rather
+ * than wrong, so "Required" waits until it was typed in and left, or a save was
+ * tried. The variables are Deploy's own editor (`components/variables`), with
+ * its raw .env editor, search, show and copy. A secret's value is typed once and never
  * shown again: the screen only ever holds the names the server sends - and
  * for a network secret, the host and header it is bound to.
  */
@@ -31,6 +34,8 @@ import {
     useToast
 } from "@polaris/ui";
 import { CodeEditor } from "@/components/json-view";
+import { VariablesEditor, type VariablesChange } from "@/components/variables/variables-editor";
+import { localVariableSource } from "@/components/variables/local-variable-source";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import * as schema from "@/lib/agents/environments/schema";
@@ -360,6 +365,31 @@ function EnvironmentEditor({
     const [error, setError] = useState<string | null>(null);
     const [serverIssues, setServerIssues] = useState<schema.EnvironmentIssue[]>([]);
     const [pending, startTransition] = useTransition();
+    // Fields typed in and then left, and whether a save was tried: until then
+    // an empty field is only unfinished, never "Required".
+    const [left, setLeft] = useState<ReadonlySet<schema.EnvironmentIssue["field"]>>(new Set());
+    const [tried, setTried] = useState(false);
+    const [typedIn] = useState(() => new Set<schema.EnvironmentIssue["field"]>());
+    const leave = (field: schema.EnvironmentIssue["field"]) => {
+        if (typedIn.has(field)) setLeft((before) => new Set(before).add(field));
+    };
+    // The variables as they were saved, listed once: the editor keeps its own
+    // changes against them and hands back the whole set.
+    const [variableSource] = useState(() =>
+        localVariableSource(
+            Object.entries(schema.parseEnvText(initial.variables).variables).map(([key, value]) => ({ key, value }))
+        )
+    );
+    const [variablesBlocked, setVariablesBlocked] = useState(false);
+    const changeVariables = ({ entries, changed, blocked }: VariablesChange) => {
+        setVariablesBlocked(blocked);
+        change({
+            // Nothing changed keeps the text exactly as it was, comments and all.
+            variables: changed
+                ? schema.formatEnvText(Object.fromEntries(entries.map((entry) => [entry.key, entry.value])))
+                : initial.variables
+        });
+    };
 
     const change = (next: Partial<Draft>) => {
         setError(null);
@@ -371,8 +401,10 @@ function EnvironmentEditor({
     // The whole set, as the server checks it once merged: a host the network
     // no longer reaches is said here, beside the secret, before saving.
     const networkIssues = useMemo(() => schema.networkSecretsIssues(networkList, draft), [networkList, draft]);
-    const valid = checked.ok && networkIssues.length === 0;
-    const issues = [...(checked.ok ? [] : checked.issues), ...networkIssues, ...serverIssues];
+    const valid = checked.ok && networkIssues.length === 0 && !variablesBlocked;
+    const issues = [...(checked.ok ? [] : checked.issues), ...networkIssues, ...serverIssues].filter(
+        (issue) => issue.problem !== "required" || tried || left.has(issue.field)
+    );
     const of = (field: schema.EnvironmentIssue["field"]) => issues.filter((issue) => issue.field === field);
 
     const secretNames = [
@@ -403,7 +435,8 @@ function EnvironmentEditor({
     };
 
     const save = () => {
-        if (pending || !valid) return;
+        if (pending) return;
+        if (!valid) return setTried(true);
         startTransition(async () => {
             const result = await actions.saveEnvironment(draft.id, inputOf(draft));
             if (!result.ok) {
@@ -445,13 +478,21 @@ function EnvironmentEditor({
                 <div className={cn(settingType.body, "flex min-w-0 flex-col gap-1.5")}>
                     <label htmlFor="environment-name" className="font-medium">
                         {t("environments.fields.name")}
+                        <span aria-hidden className="text-danger-ink">
+                            {" *"}
+                        </span>
                     </label>
                     <Input
                         id="environment-name"
                         value={draft.name}
                         maxLength={schema.NAME_MAX}
+                        aria-required
                         aria-invalid={of("name").length > 0}
-                        onChange={(event) => change({ name: event.target.value })}
+                        onChange={(event) => {
+                            typedIn.add("name");
+                            change({ name: event.target.value });
+                        }}
+                        onBlur={() => leave("name")}
                     />
                     {renderIssues("name")}
                 </div>
@@ -546,21 +587,9 @@ function EnvironmentEditor({
             </div>
 
             <div className="flex min-w-0 flex-col gap-1.5">
-                <label htmlFor="environment-variables" className={cn(settingType.body, "font-medium")}>
-                    {t("environments.fields.variables")}
-                </label>
+                <span className={cn(settingType.body, "font-medium")}>{t("environments.fields.variables")}</span>
                 <p className={settingType.hint}>{t("environments.fields.variablesHint")}</p>
-                <CodeEditor
-                    id="environment-variables"
-                    language={null}
-                    value={draft.variables}
-                    onChange={(next) => change({ variables: next })}
-                    invalid={of("variables").length > 0}
-                    maxLength={schema.VARIABLES_BYTES_MOST}
-                    // i18n-ignore: an example .env, the same in every language
-                    placeholder={"NODE_ENV=development\nLOG_LEVEL=debug"}
-                    className="max-h-72 min-h-24"
-                />
+                <VariablesEditor source={variableSource} canWrite onChange={changeVariables} />
                 {renderIssues("variables")}
             </div>
 

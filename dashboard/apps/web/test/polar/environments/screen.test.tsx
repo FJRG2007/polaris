@@ -9,7 +9,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "@polaris/ui";
 import type { ReactNode } from "react";
 import { withMessages } from "../../setup/i18n";
@@ -53,6 +54,9 @@ const VIEW: EnvironmentView = {
 const { PolarEnvironments } = await import("@/app/(app)/polar/settings/polar-environments");
 const { automaticEnvironment, environmentField } = await import("@/components/polar/code-environment");
 
+/** The environment's own name box: "Name" is also every new variable's. */
+const nameBox = () => document.getElementById("environment-name") as HTMLInputElement;
+
 function wrap(node: ReactNode, locale: "en-US" | "es-ES" = "en-US") {
     return withMessages(<ToastProvider>{node}</ToastProvider>, locale);
 }
@@ -88,7 +92,7 @@ describe("the Environments screen", () => {
         fireEvent.click(screen.getByText("New environment"));
         // A person who may not keep the organization's is not offered it.
         expect(screen.queryByText("Organization")).toBeNull();
-        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Web" } });
+        fireEvent.change(nameBox(), { target: { value: "Web" } });
         const hosts = screen.getByLabelText("Allowed hosts");
         fireEvent.change(hosts, { target: { value: "*.evil.com" } });
         fireEvent.keyDown(hosts, { key: "Enter" });
@@ -203,6 +207,160 @@ describe("network secrets on the Environments screen", () => {
     });
 });
 
+describe("the editor's required fields", () => {
+    it("opens a new environment with nothing called wrong, the name marked required and Save held", async () => {
+        render(wrap(<PolarEnvironments initial={[]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByText("New environment"));
+        expect(document.body.textContent).not.toContain("Required.");
+        expect(screen.queryByRole("alert")).toBeNull();
+        const name = nameBox();
+        expect(name.getAttribute("aria-invalid")).toBe("false");
+        expect(name.getAttribute("aria-required")).toBe("true");
+        expect(document.querySelector("label[for='environment-name']")?.textContent).toBe("Name *");
+        const save = screen.getByText("Save").closest("button")!;
+        expect(save.getAttribute("aria-disabled")).toBe("true");
+        // Trying to save is what says why it cannot.
+        await act(async () => {
+            fireEvent.click(save);
+        });
+        expect(sent).toEqual([]);
+        expect(document.body.textContent).toContain("Required.");
+    });
+
+    it("says Required once the name was typed in, emptied and left - not while it is being typed", () => {
+        render(wrap(<PolarEnvironments initial={[]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByText("New environment"));
+        const name = nameBox();
+        fireEvent.change(name, { target: { value: "W" } });
+        fireEvent.change(name, { target: { value: "" } });
+        expect(document.body.textContent).not.toContain("Required.");
+        fireEvent.blur(name);
+        expect(document.body.textContent).toContain("Required.");
+        expect(name.getAttribute("aria-invalid")).toBe("true");
+        fireEvent.change(name, { target: { value: "Web" } });
+        expect(document.body.textContent).not.toContain("Required.");
+    });
+
+    it("leaves a field that was only passed through alone", () => {
+        render(wrap(<PolarEnvironments initial={[]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByText("New environment"));
+        fireEvent.focus(nameBox());
+        fireEvent.blur(nameBox());
+        expect(document.body.textContent).not.toContain("Required.");
+    });
+
+    it("opens without an error in Spanish too", () => {
+        render(wrap(<PolarEnvironments initial={[]} manageOrganization={false} readOnly={false} />, "es-ES"));
+        fireEvent.click(screen.getByText("Nuevo entorno"));
+        expect(document.body.textContent).not.toContain("Obligatorio.");
+        expect(document.querySelector("label[for='environment-name']")?.textContent).toBe("Nombre *");
+    });
+});
+
+describe("variables on the Environments screen, in Deploy's editor", () => {
+    const user = () => userEvent.setup();
+
+    it("lists each one masked, shows and copies it on request", async () => {
+        render(wrap(<PolarEnvironments initial={[VIEW]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByLabelText("Edit"));
+        const row = (await screen.findByText("NODE_ENV")).closest("li")!;
+        expect(row.textContent).not.toContain("development");
+        await user().click(within(row).getByRole("button", { name: "Show the value of NODE_ENV" }));
+        expect(row.textContent).toContain("development");
+        expect(screen.getByRole("button", { name: /Raw editor/ })).toBeTruthy();
+        // No secrets switch: an environment's secrets are their own list.
+        expect(within(row).queryByRole("switch")).toBeNull();
+    });
+
+    it("adds one and saves the whole set as a .env, with the environment", async () => {
+        render(wrap(<PolarEnvironments initial={[VIEW]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByLabelText("Edit"));
+        await screen.findByText("NODE_ENV");
+        const u = user();
+        await u.click(screen.getByRole("button", { name: /New variable/ }));
+        // A row just added has no name yet: that is unfinished, not wrong.
+        expect(document.body.textContent).not.toContain("Give it a name");
+        await u.type(screen.getByPlaceholderText("KEY"), "LOG_LEVEL");
+        await u.type(screen.getByRole("textbox", { name: "Value of LOG_LEVEL" }), "debug level");
+        expect(screen.queryByText(/unsaved change/)).toBeNull();
+        await act(async () => {
+            fireEvent.click(screen.getByText("Save"));
+        });
+        expect(sent).toHaveLength(1);
+        expect((sent[0]!.input as { variables: string }).variables).toBe('NODE_ENV=development\nLOG_LEVEL="debug level"');
+    });
+
+    it("holds the save while a new one has no name, and says so once a save is tried", async () => {
+        render(wrap(<PolarEnvironments initial={[VIEW]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByLabelText("Edit"));
+        await screen.findByText("NODE_ENV");
+        const u = user();
+        await u.click(screen.getByRole("button", { name: /New variable/ }));
+        await u.type(screen.getByRole("textbox", { name: "Value of the new variable" }), "orphan");
+        expect(screen.getByText("Save").closest("button")!.getAttribute("aria-disabled")).toBe("true");
+        await act(async () => {
+            fireEvent.click(screen.getByText("Save"));
+        });
+        expect(sent).toEqual([]);
+    });
+
+    it("refuses a duplicate and a reserved name in the row and under the list", async () => {
+        render(wrap(<PolarEnvironments initial={[VIEW]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByLabelText("Edit"));
+        await screen.findByText("NODE_ENV");
+        const u = user();
+        await u.click(screen.getByRole("button", { name: /New variable/ }));
+        await u.type(screen.getByPlaceholderText("KEY"), "NODE_ENV");
+        expect(document.body.textContent).toContain("NODE_ENV is already set - change it in its row");
+        await u.clear(screen.getByPlaceholderText("KEY"));
+        await u.type(screen.getByPlaceholderText("KEY"), "PATH");
+        expect(document.body.textContent).toContain("PATH:");
+        await act(async () => {
+            fireEvent.click(screen.getByText("Save"));
+        });
+        expect(sent).toEqual([]);
+    });
+
+    it("takes a pasted .env from the raw editor as the whole new set", async () => {
+        render(wrap(<PolarEnvironments initial={[VIEW]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByLabelText("Edit"));
+        await screen.findByText("NODE_ENV");
+        const u = user();
+        await u.click(screen.getByRole("button", { name: /Raw editor/ }));
+        const text = await screen.findByRole("textbox", { name: "Variables as text" });
+        await waitFor(() => expect((text as HTMLTextAreaElement).value).toContain("NODE_ENV"));
+        fireEvent.change(text, { target: { value: "API_URL=https://api.example.com\nexport WORKERS='4'\n" } });
+        // A new one cannot be made secret here: secrets are their own list.
+        expect(screen.queryByRole("checkbox")).toBeNull();
+        await u.click(screen.getByRole("button", { name: "Update variables" }));
+        expect(screen.getByDisplayValue("API_URL")).toBeTruthy();
+        expect(screen.getByDisplayValue("WORKERS")).toBeTruthy();
+        await act(async () => {
+            fireEvent.click(screen.getByText("Save"));
+        });
+        expect((sent[0]!.input as { variables: string }).variables).toBe("API_URL=https://api.example.com\nWORKERS=4");
+    });
+
+    it("keeps the saved text as it was, comments and all, when the variables were not touched", async () => {
+        const commented = { ...VIEW, variables: "# the stage\nNODE_ENV=development" };
+        render(wrap(<PolarEnvironments initial={[commented]} manageOrganization={false} readOnly={false} />));
+        fireEvent.click(screen.getByLabelText("Edit"));
+        await screen.findByText("NODE_ENV");
+        fireEvent.change(nameBox(), { target: { value: "Backend 2" } });
+        await act(async () => {
+            fireEvent.click(screen.getByText("Save"));
+        });
+        expect((sent[0]!.input as { variables: string }).variables).toBe("# the stage\nNODE_ENV=development");
+    });
+
+    it("reads in Spanish too", async () => {
+        render(wrap(<PolarEnvironments initial={[VIEW]} manageOrganization={false} readOnly={false} />, "es-ES"));
+        fireEvent.click(screen.getByLabelText("Editar"));
+        await screen.findByText("NODE_ENV");
+        expect(screen.getByRole("button", { name: /Nueva variable/ })).toBeTruthy();
+        expect(screen.getByRole("button", { name: /Editor de texto/ })).toBeTruthy();
+    });
+});
 describe("the Code start picker", () => {
     const choice = (over: Partial<{ id: string; name: string; scope: "personal" | "organization"; repositories: string[]; isDefault: boolean }>) => ({
         id: "x",
