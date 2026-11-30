@@ -24,6 +24,7 @@ import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
 import { InvoiceSettingsFields, invoiceSettingsReady, typedPrefix, type InvoiceSettings } from "./invoice-settings";
 import { MenuLinkPanel } from "./menu-link-panel";
+import { SelfOrderPanel } from "./self-order-settings";
 import { TendersEditor, TipPoolEditor, TipsEditor } from "./payment-settings";
 import { readTipPool, type TipPool } from "../model/tip-pool";
 import { tendersProblem, typedPercents, type Tender } from "../model/tenders";
@@ -244,6 +245,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
             <ManagersPanel venueId={v.id} />
             <PrintersPanel venueId={v.id} />
             <MenuLinkPanel venueId={v.id} venueName={v.name} />
+            <SelfOrderPanel venueId={v.id} venueName={v.name} />
         </FormDialog>
     );
 }
