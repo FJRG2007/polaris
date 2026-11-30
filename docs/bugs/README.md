@@ -151,3 +151,4 @@ Security findings are not kept here; they live in
 | BUG-0157 | The microphone's menu in a call listed the output device | Chat calls | Fixed | dashboard/apps/web/src/app/(app)/chat/call-room.tsx, dashboard/apps/web/src/app/(app)/chat/call-audio.tsx | 2026-11-30 |
 | BUG-0160 | The desktop voice widget showed up in the Windows taskbar as "Voice - Polaris" | Desktop app | Fixed | clients/desktop/src/main/voice-widget.ts | 2026-11-30 |
 | BUG-0162 | One missing macOS runner held back every desktop release (0.1.153-0.1.157 never published) | CI | Fixed | .github/workflows/desktop.yml | 2026-11-30 |
+| BUG-0163 | Hospitality's menu was white with white text on the dark theme, and the standard view was larger than the rest of Polaris | Hospitality | Fixed, watching | dashboard/apps/web/tailwind.config.ts, dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-30 |
