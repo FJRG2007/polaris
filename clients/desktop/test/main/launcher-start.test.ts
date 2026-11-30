@@ -3,7 +3,7 @@
  * through the desktop's Explorer, for every kind of row: a store's launch link
  * (Steam, Epic, Ubisoft), a packaged app, a program with its launcher's
  * arguments, a shortcut. A start that cannot happen is answered with a
- * sentence, never with nothing (BUG-0160).
+ * sentence, never with nothing (BUG-0164).
  */
 
 import { describe, expect, it, vi } from "vitest";

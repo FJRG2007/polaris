@@ -123,7 +123,7 @@ afterEach(() => {
 });
 
 describe("games in the launcher", () => {
-    it("starts the game Enter is pressed on, and says so when it could not (BUG-0160)", async () => {
+    it("starts the game Enter is pressed on, and says so when it could not (BUG-0164)", async () => {
         const window = windows[0]!;
         const rows = (await ask("fortnite")) as (Row & { id: string; })[];
         const row = rows.find((found) => found.title === "Fortnite");
