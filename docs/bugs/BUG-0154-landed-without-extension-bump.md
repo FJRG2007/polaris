@@ -1,4 +1,4 @@
-# BUG-0154: A change the browser extension ships reached main without an extension version bump
+# BUG-0154: Branches landed on main before their checks ran: a missing extension bump and a failing guard test
 
 - Area: CI
 - Status: Fixed, watching
@@ -26,8 +26,30 @@ dashboard/packages/ui/src/styles/tokens.css
   this check: the landing looked only at the dashboard typecheck and the
   tests the branch's own agent ran.
 
+## Also from the same landing
+
+- `test/admin/operator-only.test.ts` failed on main (web tests 8/8 of the
+  publish, run 46490732313): #1214 added `savePlayerAddressesSharedAction`,
+  an instance-wide setting refused to anyone but an instance administrator,
+  and the guard expects every game-server action to ask about a server.
+  The publish's `tag` job needs `dashboard-ci`, so no image was published
+  and the owner could not update.
+- `test/access/app-route-guards.test.ts` failed next (web tests 4/8 of
+  publish run 46499864911): the same #1214 added the Game servers admin
+  page (`routes/apps/games/admin/page.tsx`), which checked `user.isAdmin`
+  inline after `requireUser`, a shape the guard does not recognize as a
+  guard. The page was not open to anybody, but the publish stopped again.
+- Main was already red in `test/polar/environments/network-secrets-proxy.test.ts`
+  since #1196 landed (CI's runners resolve `localhost` to IPv6 first and the
+  proxy only tried the first address); fixed by #1220.
+
 ## Changed
 
+- The guard lists `savePlayerAddressesSharedAction` among the actions that
+  name no server, with its reason (`85248e735f`).
+- #1220 landed (`85248e735f`).
+- The Game servers admin page asks through a named guard,
+  `requireInstanceAdmin()`, the shape the route guard test recognizes.
 - Extension 0.1.355 (`dashboard/apps/extension/package.json` and its
   lockfile entry), so the extension ships the table styles.
 

@@ -379,9 +379,14 @@ export interface PolarisDesktop {
     /** What the picker chose, for the `getDisplayMedia` call that follows. */
     chooseShare?(input: { readonly id: string; readonly sound: boolean }): Promise<boolean>;
     /** Draw a stroke somebody made on this browser's share over the shared
-     *  display itself. False when there is nothing to draw on - a window share,
+     *  display itself, or over the shared window on Windows from 0.1.157. False
+     *  when there is nothing to draw on - a window share the app cannot follow,
      *  or a share the app did not pick. */
     drawOnShare?(stroke: DesktopStroke): Promise<boolean>;
+    /** `drawOnShare` with the name of whoever drew it, shown beside their pen
+     *  on the sharer's screen. Absent from an app older than 0.1.157, which
+     *  refuses a stroke carrying a name. */
+    markOnShare?(mark: DesktopStroke & { readonly name?: string }): Promise<boolean>;
     /** Whether the share going out now is one `drawOnShare` can draw on.
      *  Absent from an app older than it. */
     canDrawOnShare?(): Promise<boolean>;

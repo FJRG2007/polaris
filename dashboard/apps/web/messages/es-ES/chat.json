@@ -2468,12 +2468,15 @@
         "stopDrawing": "Dejar de dibujar",
         "color": "Lápiz {number}",
         "wantsToDraw": "{name} quiere dibujar en tu pantalla.",
-        "onlyOthersSee": "Los demás lo ven. Para verlo en tu pantalla, usa la app de escritorio.",
-        "onlyOthersSeeShare": "Los demás lo ven. En tu pantalla no aparece con lo que compartes.",
+        "onlyOthersSee": "Los demás lo ven. Para ver las marcas en tu pantalla, comparte desde la app de escritorio de Polaris.",
+        "onlyOthersSeeShare": "Los demás lo ven. Las marcas salen en tu pantalla si compartes una pantalla entera, o una ventana en Windows.",
         "allow": "Permitir",
         "decline": "Rechazar",
         "canDraw": "Pueden dibujar en tu pantalla: {names}",
-        "stopAll": "Quitar lápices"
+        "stopAll": "Quitar lápices",
+        "turnOff": "Desactivar dibujo",
+        "off": "Dibujar en tu pantalla está desactivado mientras compartes.",
+        "turnOn": "Activar"
     },
     "translation": {
         "translate": "Traducir",

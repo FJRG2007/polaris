@@ -274,7 +274,8 @@ function windowsBuild(): number {
 }
 
 /**
- * The see-through window strokes are drawn in, over a whole display.
+ * The see-through window strokes are drawn in, over a whole display or over
+ * one shared window (`annotate-overlay` moves it with that window).
  *
  * It takes no clicks and no focus, so the person sharing goes on using their
  * screen underneath it, and it is kept out of screen captures where the system
