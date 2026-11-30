@@ -11,6 +11,10 @@
  * swapped when the fresh one lands, so only a period never seen before waits,
  * and only its figures show a skeleton. While the period is still running the
  * report follows the till: every payment refreshes it.
+ *
+ * A manager with more than one venue picks one, or "All venues": every venue
+ * on its own business day, added up per currency (never across two), with a
+ * line per venue beside the totals and a venue column in the export.
  */
 
 import { TOUCH } from "./touch";
@@ -22,10 +26,12 @@ import { Download, RefreshCw } from "lucide-react";
 import { readReportAction } from "../actions/reports";
 import { changeBp, type SalesReport } from "../model/report-shape";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
-import { reportSheets, sheetsToCsv, sheetsToXlsx } from "../model/report-xlsx";
+import { allVenuesSheets, reportSheets, sheetsToCsv, sheetsToXlsx } from "../model/report-xlsx";
+import type { AllVenuesReport } from "../model/report-venues";
+import type { VenueChoice } from "../lib/reports";
 import { REPORT_PRESETS, businessDay, localDay, validDay, type ReportPreset } from "../model/report-ranges";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Button, EmptyState, Input, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Button, EmptyState, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
 interface Query {
     readonly preset: ReportPreset;
@@ -33,12 +39,22 @@ interface Query {
     readonly to?: string;
 }
 
+/** What the screen was answered: one venue's report, or every venue's, and the venues to pick from. */
+interface Answer {
+    readonly report: SalesReport | null;
+    readonly all: AllVenuesReport | null;
+    readonly venues: readonly VenueChoice[];
+}
+
+/** The picker's value for every venue at once. */
+export const ALL = "all";
+
 /** Rows a list shows before "Show all". */
 const FIRST_ROWS = 8;
 /** How often a running period is read again when nothing on the till moved. */
 const POLL_MS = 60_000;
 
-const cacheKey = (query: Query) => `reports:${readCache<string>("venue") ?? ""}:${query.preset}:${query.from ?? ""}:${query.to ?? ""}`;
+const cacheKey = (scope: string, query: Query) => `reports:v2:${scope}:${query.preset}:${query.from ?? ""}:${query.to ?? ""}`;
 
 function readerZone(): string | undefined {
     try {
@@ -58,15 +74,23 @@ function download(name: string, content: string | Uint8Array) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** A row's name with its venue, in a report across venues. */
+const withVenue = (name: string, venue: string | undefined) => (venue ? `${name} - ${venue}` : name);
+
 export function ReportsScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const format = useHospitalityFormat();
     const [query, setQuery] = useState<Query>(() => readCache<Query>("reports:query") ?? { preset: "today" });
+    // "all", or the venue the device works on (the one picked on the menu).
+    const [scope, setScope] = useState<string>(() => (readCache<boolean>("reports:all") ? ALL : (readCache<string>("venue") ?? "")));
     const [draft, setDraft] = useState({ from: query.from ?? "", to: query.to ?? "" });
-    const key = cacheKey(query);
-    // undefined: never seen this period; null: there is no venue yet.
-    const [report, setReport] = useState<SalesReport | null | undefined>(() => readCache<SalesReport | null>(key) ?? undefined);
+    const key = cacheKey(scope, query);
+    // undefined: never seen this period; an answer with no report and nothing across venues: no venue yet.
+    const [answer, setAnswer] = useState<Answer | undefined>(() => readCache<Answer>(key) ?? undefined);
+    const [currency, setCurrency] = useState<string | null>(null);
+    // Kept across periods and picks, so the picker never blinks while a new answer loads.
+    const [venues, setVenues] = useState<readonly VenueChoice[]>(() => readCache<VenueChoice[]>("reports:venues") ?? []);
     const [failed, setFailed] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [updatedAt, setUpdatedAt] = useState<number | null>(null);
@@ -76,26 +100,33 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     const load = useCallback(() => {
         const ticket = ++asked.current;
         setBusy(true);
-        unwrap(() => readReportAction({ venueId: readCache<string>("venue"), ...query, zone: readerZone() }), t("errors.loadFailed"))
-            .then((answer) => {
+        const all = scope === ALL;
+        unwrap(() => readReportAction({ venueId: all || !scope ? null : scope, all, ...query, zone: readerZone() }), t("errors.loadFailed"))
+            .then((next) => {
                 if (ticket !== asked.current) return;
                 setFailed(null);
-                setReport(answer.report);
+                setAnswer(next);
+                setVenues(next.venues);
                 setUpdatedAt(Date.now());
-                writeCache(key, answer.report);
+                writeCache(key, next);
+                writeCache("reports:venues", next.venues);
             })
             .catch((caught: Error) => ticket === asked.current && setFailed(caught.message))
             .finally(() => ticket === asked.current && setBusy(false));
-    }, [key, query, t]);
+    }, [key, query, scope, t]);
 
     useEffect(() => {
-        setReport(readCache<SalesReport | null>(key) ?? undefined);
+        setAnswer(readCache<Answer>(key) ?? undefined);
         writeCache("reports:query", query);
         load();
     }, [key, load, query]);
 
+    const all = answer?.all ?? null;
+    const group = all ? (all.currencies.find((g) => g.currency === currency) ?? all.currencies[0] ?? null) : null;
+    // What the tiles and lists draw: the one venue, or the venues of one currency added up.
+    const report = answer === undefined ? undefined : group ? group.report : answer.report;
     const partial = report?.range.partial ?? query.preset === "today";
-    useHospitalityLive(report?.venue.id ?? null, () => partial && load(), ["cash"]);
+    useHospitalityLive(all ? null : (report?.venue.id ?? null), () => partial && load(), ["cash"]);
     useEffect(() => {
         if (!partial) return;
         const timer = setInterval(() => document.visibilityState === "visible" && load(), POLL_MS);
@@ -105,10 +136,17 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     const money = useCallback((cents: number) => format.money(cents, report?.venue.currency ?? "EUR"), [format, report?.venue.currency]);
     const badRange = query.preset === "custom" && Boolean(draft.from && draft.to && draft.from > draft.to);
 
+    const pickVenue = (value: string) => {
+        setScope(value);
+        writeCache("reports:all", value === ALL);
+        // A venue picked here is the device's venue, as on the menu.
+        if (value !== ALL) writeCache("venue", value);
+    };
+
     const pick = (preset: ReportPreset) => {
         if (preset !== "custom") return setQuery({ preset });
         // Today on the venue's business day once a report says what that is.
-        const today = report ? businessDay(Date.now(), report.range.zone, report.range.dayEndsAt) : localDay(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+        const today = report && report.range.zone ? businessDay(Date.now(), report.range.zone, report.range.dayEndsAt) : localDay(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
         const from = validDay(draft.from) ? draft.from : today;
         const to = validDay(draft.to) ? draft.to : from;
         setDraft({ from, to });
@@ -123,8 +161,8 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     const exportAs = async (kind: "csv" | "xlsx") => {
         if (!report) return;
         try {
-            const sheets = reportSheets(report, t);
-            const name = t("reports.exportFile", { from: report.range.from, to: report.range.to });
+            const sheets = all ? allVenuesSheets(all, t) : reportSheets(report, t);
+            const name = t(all ? "reports.exportAllFile" : "reports.exportFile", { from: report.range.from, to: report.range.to });
             if (kind === "csv") download(`${name}.csv`, sheetsToCsv(sheets));
             else download(`${name}.xlsx`, await sheetsToXlsx(sheets));
         } catch (caught) {
@@ -132,20 +170,31 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
         }
     };
 
-    if (report === null) return <NoVenue manager={manager} />;
+    if (answer && !answer.report && !answer.all) return <NoVenue manager={manager} />;
     const waiting = report === undefined;
     const s = report?.totals;
     const change = report ? changeBp(report.totals.sales, report.previous.sales) : null;
+    const subtitle = all
+        ? t("reports.allVenuesNote", { count: all.venues.length })
+        : report ? `${report.venue.name} - ${t("reports.zone", { zone: report.range.zone })}` : " ";
 
     return (
         <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 p-4 sm:p-6">
             <header className="flex min-w-0 flex-wrap items-center gap-2">
                 <div className="min-w-0 flex-1">
                     <h2 className="truncate text-lg font-semibold">{t("reports.title")}</h2>
-                    <p className={cn(settingType.small, "truncate text-muted-foreground")} title={report?.venue.name}>
-                        {report ? `${report.venue.name} - ${t("reports.zone", { zone: report.range.zone })}` : " "}
-                    </p>
+                    <p className={cn(settingType.small, "truncate text-muted-foreground")} title={subtitle}>{subtitle}</p>
                 </div>
+                {venues.length > 1 ? (
+                    <div className="w-full min-w-0 sm:w-56">
+                        <Select
+                            aria-label={t("venue.pick")}
+                            value={all || scope === ALL ? ALL : (answer?.report?.venue.id ?? scope)}
+                            onValueChange={pickVenue}
+                            options={[{ value: ALL, label: t("reports.allVenues") }, ...venues.map((v) => ({ value: v.id, label: v.name }))]}
+                        />
+                    </div>
+                ) : null}
                 <Button className={TOUCH} variant="outline" onClick={load} disabled={busy} aria-label={t("reports.refresh")}>
                     <RefreshCw aria-hidden className={cn(busy && "animate-spin")} />
                     <span className="hidden sm:inline">{t("reports.refresh")}</span>
@@ -187,6 +236,21 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                 </div>
             ) : null}
 
+            {all && all.mixed ? (
+                <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
+                    <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("reports.mixedCurrencies", { count: all.currencies.length })}</p>
+                    <div className="w-full min-w-0 sm:w-40">
+                        <Select
+                            aria-label={t("reports.currency")}
+                            value={group?.currency ?? ""}
+                            onValueChange={setCurrency}
+                            options={all.currencies.map((g) => ({ value: g.currency, label: t("reports.currencyVenues", { currency: g.currency, count: g.venueIds.length }) }))}
+                        />
+                    </div>
+                </div>
+            ) : null}
+            {all && all.left > 0 ? <p className={cn(settingType.small, "text-muted-foreground")}>{t("reports.venuesLeft", { count: all.left })}</p> : null}
+
             {failed && waiting ? <LoadFailed message={failed} onRetry={load} /> : (
                 <>
                     <section className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("reports.kpi.sales")}>
@@ -208,6 +272,12 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                         <Tile label={t("reports.totals.gross")} value={s && money(s.gross)} />
                     </section>
 
+                    {all ? (
+                        <Table title={t("reports.sections.venues")} waiting={false}
+                            head={[t("reports.cols.venue"), t("reports.kpi.checks"), t("reports.kpi.sales"), t("reports.kpi.tips")]}
+                            rows={all.venues.map((v) => [v.name, format.number(v.orders), format.money(v.sales, v.currency), format.money(v.tips, v.currency)])} />
+                    ) : null}
+
                     <Panel title={t("reports.title")}>
                         {s ? (
                             <dl className="grid min-w-0 grid-cols-1 gap-x-6 sm:grid-cols-2">
@@ -221,6 +291,8 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                                 <Line label={t("reports.totals.reopened")} value={money(s.reopened)} />
                                 <Line label={t("reports.totals.walkouts")} value={`${format.number(s.walkouts.count)} - ${money(s.walkouts.lost)}`} />
                                 <Line label={t("reports.totals.remakes")} value={format.number(s.remakes.quantity)} />
+                                {s.tips ? <Line label={t("reports.tips.cash")} value={money(s.tipsCash ?? 0)} /> : null}
+                                {s.tips ? <Line label={t("reports.tips.card")} value={money(s.tipsCard ?? 0)} /> : null}
                             </dl>
                         ) : <Skeleton className="h-28" />}
                     </Panel>
@@ -237,7 +309,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                                     {report ? <Bars rows={report.days.map((d) => ({ label: format.date(`${d.day}T12:00:00Z`), value: d.sales, count: d.orders }))} money={money} /> : <Skeleton className="h-40" />}
                                 </Panel>
                             ) : null}
-                            <Table title={t("reports.sections.products")} waiting={waiting} capped={report && report.products.length >= 500}
+                            <Table title={t("reports.sections.products")} waiting={waiting} capped={Boolean(report && report.products.length >= 500)}
                                 head={[t("reports.cols.name"), t("reports.cols.quantity"), t("reports.cols.gross")]}
                                 rows={(report?.products ?? []).map((p) => [p.name, format.number(p.quantity), money(p.gross)])} />
                             <Table title={t("reports.sections.categories")} waiting={waiting}
@@ -245,16 +317,19 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                                 rows={(report?.categories ?? []).map((c) => [c.name || t("reports.none.category"), format.number(c.quantity), money(c.gross)])} />
                             <Table title={t("reports.sections.waiters")} waiting={waiting}
                                 head={[t("reports.cols.name"), t("reports.kpi.checks"), t("reports.kpi.sales")]}
-                                rows={(report?.waiters ?? []).map((w) => [w.name || t("reports.none.waiter"), format.number(w.orders), money(w.sales)])} />
+                                rows={(report?.waiters ?? []).map((w) => [withVenue(w.name || t("reports.none.waiter"), w.venue), format.number(w.orders), money(w.sales)])} />
                             <Table title={t("reports.sections.methods")} waiting={waiting}
                                 head={[t("reports.cols.method"), t("reports.cols.count"), t("reports.cols.amount")]}
                                 rows={(report?.methods ?? []).map((m) => [t(`pay.methods.${methodKey(m.method)}`), format.number(m.count), money(m.amount)])} />
+                            <Table title={t("reports.sections.tipShares")} waiting={waiting}
+                                head={[t("reports.cols.name"), t("reports.cols.shifts"), t("reports.cols.amount")]}
+                                rows={(report?.tipShares ?? []).map((x) => [x.name, format.number(x.shifts), money(x.amount)])} />
                             <Table title={t("reports.sections.tables")} waiting={waiting}
                                 head={[t("reports.cols.name"), t("reports.kpi.covers"), t("reports.kpi.sales")]}
-                                rows={(report?.tables ?? []).map((x) => [x.name || t("reports.none.table"), format.number(x.covers), money(x.sales)])} />
+                                rows={(report?.tables ?? []).map((x) => [withVenue(x.name || t("reports.none.table"), x.venue), format.number(x.covers), money(x.sales)])} />
                             <Table title={t("reports.sections.areas")} waiting={waiting}
                                 head={[t("reports.cols.name"), t("reports.kpi.covers"), t("reports.kpi.sales")]}
-                                rows={(report?.areas ?? []).map((x) => [x.name || t("reports.none.area"), format.number(x.covers), money(x.sales)])} />
+                                rows={(report?.areas ?? []).map((x) => [withVenue(x.name || t("reports.none.area"), x.venue), format.number(x.covers), money(x.sales)])} />
                             <Table title={t("reports.sections.adjustments")} waiting={waiting}
                                 head={[t("reports.cols.reason"), t("reports.cols.by"), t("reports.cols.amount")]}
                                 rows={(report?.adjustments ?? []).map((a) => [`${t(`reports.kinds.${a.kind}`)} - ${a.reason || t("reports.none.reason")}`, a.by || t("reports.none.waiter"), `${format.number(a.count)} - ${money(a.amount)}`])} />

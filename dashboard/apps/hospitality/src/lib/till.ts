@@ -28,7 +28,8 @@ import { callWhenReady } from "./pickup";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
-import { shiftReport, type ShiftReport } from "../model/cash";
+import { shiftReport, type ShiftReport, type TipSplit } from "../model/cash";
+import { readTipPool, type PoolMember, type TipPool } from "../model/tip-pool";
 import { givesChange, readTenders, tenderOf } from "../model/tenders";
 import { tenderRules, venueTenders } from "./tenders";
 import { printShift, quietly, type PrintOutcome } from "./printing";
@@ -376,17 +377,52 @@ export async function moveCash(input: CashMoveInput, actor: Actor): Promise<void
     publishHospitalityChange({ venueId: input.venueId, actorId: actor.id, topic: "cash" });
 }
 
-async function reportOf(shift: { id: string; float: number; venueId: string }): Promise<ShiftReport> {
-    const [orders, payments, moves, settlements, refunds, offlineRefused, tenders] = await Promise.all([
+/** The venue's tip pool: none until a manager picks one. */
+async function venuePool(venueId: string): Promise<TipPool> {
+    const row = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { tipPool: true } });
+    return readTipPool(row?.tipPool);
+}
+
+/** The most names one shift's pool reads (profiles and people seen acting). */
+const POOL_CAP = 500;
+
+/**
+ * Who worked a shift, for its tip pool: every staff profile of the venue whose
+ * name acted during the shift (took an order, sent a round, marked a dish in
+ * the kitchen, took a payment) or was named on one of its checks, with its
+ * role. A Polaris account or a device acting under its own name has no
+ * profile and takes no share. Minutes are left out: clock-in, once it exists,
+ * hands them over here and the split goes by hours by itself.
+ */
+export async function poolMembers(shift: { venueId: string; openedAt: Date; closedAt?: Date | null }, named: readonly string[]): Promise<PoolMember[]> {
+    const [profiles, actors] = await Promise.all([
+        prisma.hospitalityStaff.findMany({ where: { venueId: shift.venueId }, select: { name: true, role: true }, orderBy: { createdAt: "asc" }, take: POOL_CAP }),
+        prisma.hospitalityAuditEvent.findMany({
+            where: { venueId: shift.venueId, at: { gte: shift.openedAt, lt: shift.closedAt ?? new Date() }, actorName: { not: "" } },
+            select: { actorName: true },
+            distinct: ["actorName"],
+            take: POOL_CAP
+        })
+    ]);
+    const worked = new Set([...actors.map((a) => a.actorName), ...named].map((n) => n.trim().toLowerCase()).filter(Boolean));
+    return profiles.filter((p) => worked.has(p.name.trim().toLowerCase())).map((p) => ({ name: p.name, role: p.role }));
+}
+
+async function reportOf(shift: { id: string; float: number; venueId: string; openedAt?: Date; closedAt?: Date | null }): Promise<ShiftReport> {
+    const [orders, payments, moves, settlements, refunds, offlineRefused, tenders, rule] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } }, take: 10_000 }),
         prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, tendered: true, byName: true, order: { select: { waiterName: true } } } }),
         prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } }),
         prisma.hospitalityAccountSettlement.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true } }),
         prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, confirmation: true } }),
         prisma.hospitalityAuditEvent.count({ where: { shiftId: shift.id, kind: "offline.refused" } }),
-        venueTenders(shift.venueId)
+        venueTenders(shift.venueId),
+        venuePool(shift.venueId)
     ]);
+    const named = [...orders.map((o) => o.waiterName ?? ""), ...payments.map((p) => p.order?.waiterName || p.byName)];
+    const pool = rule.mode === "none" ? undefined : { rule, members: await poolMembers({ venueId: shift.venueId, openedAt: shift.openedAt ?? new Date(0), closedAt: shift.closedAt }, named) };
     return shiftReport({
+        pool,
         float: shift.float,
         drawer: tenderRules(tenders).drawer,
         payments: payments.map((p) => ({ method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, tendered: p.tendered, staff: p.order?.waiterName || p.byName })),
@@ -456,7 +492,8 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
             data: { closedAt, closedById: actor.device ? null : actor.id, closedByName: actor.name, counted, expected, zNumber: n }
         });
         if (closing.count === 0) throw new HospitalityRefusal("till.noShift");
-        await audit(tx, actor, { venueId, shiftId: shift.id, kind: "shift.close", payload: { zNumber: n, counted, expected, carried } });
+        // The split is kept with the close: a reprint, and the sales report, read what was handed out that night.
+        await audit(tx, actor, { venueId, shiftId: shift.id, kind: "shift.close", payload: { zNumber: n, counted, expected, carried, tipSplit: report.tipSplit } });
         return n;
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "cash" });
@@ -476,8 +513,25 @@ export async function reprintZ(shiftId: string, actor: Actor): Promise<PrintOutc
         reportOf(shift),
         prisma.hospitalityAuditEvent.findFirst({ where: { shiftId, kind: "shift.close" }, select: { payload: true } })
     ]);
-    const stored = (closing?.payload as { carried?: { count?: unknown; due?: unknown } } | null)?.carried;
+    const payload = closing?.payload as { carried?: { count?: unknown; due?: unknown }; tipSplit?: unknown } | null;
+    const stored = payload?.carried;
     const carried = { count: Number(stored?.count) || 0, due: Number(stored?.due) || 0 };
+    const kept = storedSplit(payload?.tipSplit);
     const paper = { zNumber: shift.zNumber, openedAt: shift.openedAt, closedAt: shift.closedAt, openedByName: shift.openedByName, closedByName: shift.closedByName, counted: shift.counted ?? 0, expected: shift.expected ?? 0 };
-    return printShift({ venueId: shift.venueId, shiftId, report, carried, shift: paper }, true);
+    return printShift({ venueId: shift.venueId, shiftId, report: kept ? { ...report, tipSplit: kept } : report, carried, shift: paper }, true);
+}
+
+/** The split a close stored, read total: anything unreadable is none (the report works it out again). */
+export function storedSplit(raw: unknown): TipSplit | null {
+    if (!raw || typeof raw !== "object") return null;
+    const x = raw as Record<string, unknown>;
+    const modes = ["hours", "equal", "points"] as const;
+    const mode = modes.find((m) => m === x.mode);
+    if (!mode || typeof x.amount !== "number" || !Array.isArray(x.shares)) return null;
+    const shares = x.shares.flatMap((s) => {
+        const row = s as Record<string, unknown> | null;
+        return row && typeof row.name === "string" && Number.isInteger(row.amount) ? [{ name: row.name, amount: row.amount as number }] : [];
+    });
+    const rule = typeof x.rule === "string" && ["none", "equal", "hours", "points"].includes(x.rule) ? (x.rule as TipSplit["rule"]) : "none";
+    return { amount: x.amount, mode, rule, fellBack: x.fellBack === true, shares };
 }

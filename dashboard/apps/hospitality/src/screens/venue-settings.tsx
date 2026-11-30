@@ -22,7 +22,8 @@ import { ViewPrefsFields } from "./view-menu";
 import { StaffPanel } from "./staff-panel";
 import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
-import { TendersEditor, TipsEditor } from "./payment-settings";
+import { TendersEditor, TipPoolEditor, TipsEditor } from "./payment-settings";
+import { readTipPool, type TipPool } from "../model/tip-pool";
 import { tendersProblem, typedPercents, type Tender } from "../model/tenders";
 import { PRESET_COUNTRIES, TAX_CLASSES, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
 
@@ -65,6 +66,8 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const [tipsEnabled, setTipsEnabled] = useState(payments && v.tipsEnabled);
     const [tipText, setTipText] = useState(payments ? v.tipPercents.join(", ") : "");
     const tipPercents = typedPercents(tipText);
+    // A copy from before pools were a setting has none: not pooled, as the venue was.
+    const [tipPool, setTipPool] = useState<TipPool | null>(() => readTipPool(v.tipPool));
     const start: TaxRates = v.taxRates ?? (v.country ? {} : presetFor(v.country || detected).rates);
     const [rates, setRates] = useState<Record<TaxClass, string>>(
         () => Object.fromEntries(TAX_CLASSES.map((c) => [c, rateText(start[c])])) as Record<TaxClass, string>
@@ -83,7 +86,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const badRate = parsed.some(([, text, bp]) => text.trim() !== "" && bp === null);
     const capped = LIMIT_ROLES.map((r) => [r, caps[r], caps[r].trim() === "" ? 0 : typedRate(caps[r])] as const);
     const badCap = capped.some(([, , bp]) => bp === null);
-    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap && tendersProblem(tenders) === null && (!tipsEnabled || tipPercents !== null);
+    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap && tendersProblem(tenders) === null && (!tipsEnabled || (tipPercents !== null && tipPool !== null));
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
     const options = [
         ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
@@ -121,7 +124,8 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                                       tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
                                       tipsEnabled,
                                       // Tips off and the field left half typed: the venue keeps the ones it had.
-                                      tipPercents: tipPercents ?? v.tipPercents
+                                      tipPercents: tipPercents ?? v.tipPercents,
+                                      ...(tipPool ? { tipPool } : {})
                                   }
                                 : {}),
                             taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
@@ -213,6 +217,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                 <>
                     <TendersEditor value={tenders} saved={savedTenders} onChange={setTenders} />
                     <TipsEditor enabled={tipsEnabled} percents={tipText} valid={tipPercents !== null} onEnabled={setTipsEnabled} onPercents={setTipText} />
+                    {tipsEnabled ? <TipPoolEditor value={tipPool ?? readTipPool(v.tipPool)} onChange={setTipPool} /> : null}
                 </>
             ) : null}
             <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">

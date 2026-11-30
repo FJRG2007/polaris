@@ -516,7 +516,11 @@
         "tipSplitHours": "Por horas trabajadas",
         "covers": "Personas",
         "averageCheck": "Ticket medio",
-        "averageCover": "Media por comensal"
+        "averageCover": "Media por comensal",
+        "tipsCash": "Propinas en efectivo",
+        "tipsCard": "Propinas con tarjeta y otros",
+        "tipSplitPoints": "Por puntos según el puesto",
+        "tipSplitFellBack": "A partes iguales (faltan horas)"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -1433,7 +1437,10 @@
             "methods": "Formas de pago",
             "adjustments": "Invitado y descuentos",
             "voids": "Anulado",
-            "refunds": "Devoluciones"
+            "refunds": "Devoluciones",
+            "venues": "Por local",
+            "totals": "Totales",
+            "tipShares": "Reparto de propinas"
         },
         "cols": {
             "name": "Nombre",
@@ -1446,7 +1453,10 @@
             "method": "Forma",
             "kind": "Tipo",
             "hour": "Hora",
-            "day": "Día"
+            "day": "Día",
+            "venue": "Local",
+            "currency": "Moneda",
+            "shifts": "Turnos"
         },
         "kinds": {
             "comp": "Invitado",
@@ -1472,7 +1482,18 @@
         "badRange": "La fecha final es anterior a la inicial.",
         "exportAs": "Exportar a {format}",
         "excel": "Excel",
-        "csv": "CSV"
+        "csv": "CSV",
+        "allVenues": "Todos los locales",
+        "allVenuesNote": "{count, plural, one {# local} other {# locales}}, cada uno con su jornada",
+        "mixedCurrencies": "Estos locales venden en {count} monedas, así que no se suman entre sí. Elige cuál totalizar.",
+        "currency": "Moneda",
+        "currencyVenues": "{currency} ({count, plural, one {# local} other {# locales}})",
+        "venuesLeft": "{count, plural, one {Queda fuera # local más} other {Quedan fuera # locales más}}. Elige uno para verlo.",
+        "exportAllFile": "ventas-todos-los-locales-{from}-{to}",
+        "tips": {
+            "cash": "Propinas en efectivo",
+            "card": "Propinas con tarjeta y otros"
+        }
     },
     "tenders": {
         "title": "Formas de pago",
@@ -1599,5 +1620,30 @@
         "reports": "Elige un periodo para ver lo vendido",
         "menu": "Añade productos, precios y salones",
         "devices": "Vincula tablets, móviles y pantallas"
+    },
+    "tipPool": {
+        "title": "Reparto de propinas",
+        "mode": "Al cerrar cada turno",
+        "modes": {
+            "none": "Sin bote",
+            "equal": "Bote, a partes iguales",
+            "hours": "Bote, por horas",
+            "points": "Bote, por puntos"
+        },
+        "hints": {
+            "none": "Cada propina queda a nombre de quien atendió la cuenta, como hasta ahora.",
+            "equal": "Las propinas del turno se reparten a partes iguales entre quienes trabajaron.",
+            "hours": "Se reparten según las horas fichadas de cada uno. Si falta alguien por fichar, a partes iguales.",
+            "points": "Los puntos de cada puesto marcan su parte: con camarero 1 y cocina 0,5, la cocina se lleva la mitad."
+        },
+        "roles": {
+            "waiter": "Camarero",
+            "bar": "Barra",
+            "kitchen": "Cocina",
+            "cashier": "Caja",
+            "manager": "Encargado"
+        },
+        "points": "Puntos",
+        "badPoints": "De 0 a 10, p. ej. 0,5"
     }
 }

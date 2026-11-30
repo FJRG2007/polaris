@@ -10,7 +10,7 @@
  * the paper never disagrees with the till.
  */
 
-import type { ShiftReport } from "./cash";
+import { splitBasisKey, type ShiftReport } from "./cash";
 import type { Discount, PricedModifier } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
 import { discountOf, lineGross, lineOff, lineSurcharge, lineTotal, orderTotals } from "./pricing";
@@ -384,10 +384,11 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         { label: say("till.tips"), amount: report.tips },
         ...report.tipsBy.map((x) => ({ label: `- ${x.name || say("till.tipsNobody")}`, amount: x.amount })),
         ...(report.tipsByMethod ?? []).map((x) => ({ label: say("till.tipsByMethod", { method: method(x.method) }), amount: x.amount })),
+        ...(report.tips && report.tipsCash !== undefined ? [{ label: say("till.tipsCash"), amount: report.tipsCash }, { label: say("till.tipsCard"), amount: report.tipsCard ?? 0 }] : []),
         ...(report.tipsRefunded ? [{ label: say("till.tipsRefunded"), amount: -report.tipsRefunded }] : []),
         ...(tipSplit && tipSplit.shares.length > 0
             ? [
-                  { label: `${say("till.tipSplit", { count: tipSplit.shares.length })} - ${say(tipSplit.mode === "hours" ? "till.tipSplitHours" : "till.tipSplitEqual")}`, amount: tipSplit.amount, bold: true },
+                  { label: `${say("till.tipSplit", { count: tipSplit.shares.length })} - ${say(splitBasisKey(tipSplit))}`, amount: tipSplit.amount, bold: true },
                   ...tipSplit.shares.map((x) => ({ label: `- ${x.name}`, amount: x.amount }))
               ]
             : []),

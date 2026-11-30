@@ -23,6 +23,7 @@ import { PaidChecks } from "./paid-checks";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { offersBizum } from "../model/till-schemas";
+import { splitBasisKey } from "../model/cash";
 import { givesChange, methodLabel, offeredTips, tenderMethod, tipFor, type Tender } from "../model/tenders";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
@@ -309,10 +310,16 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             {(report.tipsByMethod ?? []).map((x) => (
                 <Row key={`tip-method:${x.method}`} label={t("till.tipsByMethod", { method: method(x.method) })} value={money(x.amount)} />
             ))}
+            {report.tips && report.tipsCash !== undefined ? (
+                <>
+                    <Row label={t("till.tipsCash")} value={money(report.tipsCash)} />
+                    <Row label={t("till.tipsCard")} value={money(report.tipsCard ?? 0)} />
+                </>
+            ) : null}
             {report.tipsRefunded ? <Row label={t("till.tipsRefunded")} value={money(-report.tipsRefunded)} /> : null}
             {split && split.shares.length > 0 ? (
                 <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2">
-                    <Row label={`${t("till.tipSplit", { count: split.shares.length })} - ${t(split.mode === "hours" ? "till.tipSplitHours" : "till.tipSplitEqual")}`} value={money(split.amount)} strong />
+                    <Row label={`${t("till.tipSplit", { count: split.shares.length })} - ${t(splitBasisKey(split))}`} value={money(split.amount)} strong />
                     {split.shares.map((x) => (
                         <Row key={`share:${x.name}`} label={`- ${x.name}`} value={money(x.amount)} />
                     ))}

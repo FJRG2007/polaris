@@ -20401,6 +20401,9 @@ model HospitalityVenue {
     // Tips offered at payment and suggested on the bill; off until the venue turns them on.
     tipsEnabled       Boolean @default(false)
     tipPercents       Int[]   @default([5, 10, 15])
+    // How the shift's tips are shared at close: { mode: none | equal | hours | points,
+    // points: { waiter, bar, kitchen, cashier, manager } }. Null: not pooled (model/tip-pool).
+    tipPool           Json?
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)

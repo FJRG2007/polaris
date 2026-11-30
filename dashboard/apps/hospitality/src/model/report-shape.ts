@@ -13,6 +13,7 @@
  */
 
 import { daysOf, type ReportRange } from "./report-ranges";
+import { cashAndCard } from "./tip-pool";
 
 /** One grouped row of paid checks: the total, or one hour, day, waiter, table or area. */
 export interface OrderGroupRow {
@@ -67,6 +68,14 @@ export interface RefundRow {
     readonly amount: number;
 }
 
+/** What one person took home of the shifts closed in the period, as each Z shared it. */
+export interface TipShareRow {
+    readonly name: string;
+    readonly amount: number;
+    /** How many of the period's Z gave them a share. */
+    readonly shifts: number;
+}
+
 export interface ReportRows {
     readonly orders: readonly OrderGroupRow[];
     readonly products: readonly ProductRow[];
@@ -77,11 +86,15 @@ export interface ReportRows {
     readonly walkouts: { readonly count: number; readonly lost: number };
     readonly remakes: { readonly count: number; readonly quantity: number };
     readonly previous: { readonly orders: number; readonly sales: number; readonly covers: number; readonly refunded: number };
+    /** Missing from rows read before the tips were split at close. */
+    readonly tipShares?: readonly TipShareRow[];
 }
 
 export interface Bucket {
     readonly key: string | null;
     readonly name: string;
+    /** The venue it belongs to, in a report across venues (a "Mesa 4" in each). */
+    readonly venue?: string;
     readonly orders: number;
     readonly covers: number;
     readonly sales: number;
@@ -125,6 +138,9 @@ export interface SalesReport {
         /** The service charge added to the checks. */
         readonly service: number;
         readonly tips: number;
+        /** Tips paid in cash, and every other way (card, Bizum...). Missing on a cached copy. */
+        readonly tipsCash?: number;
+        readonly tipsCard?: number;
         readonly refunds: number;
         readonly reopened: number;
         readonly walkouts: { readonly count: number; readonly lost: number };
@@ -144,6 +160,8 @@ export interface SalesReport {
     readonly adjustments: readonly AdjustmentRow[];
     readonly voids: readonly VoidRow[];
     readonly refunds: readonly RefundRow[];
+    /** The tips each person took home from the Z closed in the period. Missing on a cached copy. */
+    readonly tipShares?: readonly TipShareRow[];
 }
 
 /** Half away from zero, like every other amount the till rounds. */
@@ -151,7 +169,7 @@ function ratio(amount: number, count: number): number {
     return count > 0 ? Math.sign(amount) * Math.round(Math.abs(amount) / count) : 0;
 }
 
-function totalsOf(orders: number, covers: number, sales: number, refunded: number): Totals {
+export function totalsOf(orders: number, covers: number, sales: number, refunded: number): Totals {
     return { orders, covers, sales, refunded, net: sales - refunded, averageCheck: ratio(sales, orders), perCover: ratio(sales, covers) };
 }
 
@@ -201,6 +219,8 @@ export function foldReport(
             surcharges: sum(rows.adjustments.filter((a) => a.kind === "surcharge"), (a) => a.amount),
             service: sum(rows.adjustments.filter((a) => a.kind === "service"), (a) => a.amount),
             tips: sum(rows.methods, (m) => m.tips),
+            tipsCash: cashAndCard(rows.methods.map((m) => ({ method: m.method, tip: m.tips }))).cash,
+            tipsCard: cashAndCard(rows.methods.map((m) => ({ method: m.method, tip: m.tips }))).card,
             refunds,
             reopened,
             walkouts: rows.walkouts,
@@ -218,7 +238,8 @@ export function foldReport(
         methods: [...rows.methods].sort((a, b) => b.amount - a.amount),
         adjustments: [...rows.adjustments].sort((a, b) => b.amount - a.amount),
         voids: [...rows.voids].sort((a, b) => b.amount - a.amount),
-        refunds: [...rows.refunds].sort((a, b) => b.amount - a.amount)
+        refunds: [...rows.refunds].sort((a, b) => b.amount - a.amount),
+        tipShares: [...(rows.tipShares ?? [])].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
     };
 }
 
