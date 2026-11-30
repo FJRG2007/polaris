@@ -463,6 +463,11 @@ describe("sealed chat between two browsers", () => {
             await session.composer(javier).waitFor({ state: "visible", timeout: 60_000 });
             for (const item of texts) await cases.run(`${item.name}: sender after reload`, () => session.seen(javier, item.tag, RELOAD_BUDGET_MS).then(() => undefined));
             for (const item of filed) await cases.run(`${item.name}: sender after reload`, () => content.expectFiles(javier, item.tag, item.files));
+            if (voiceHash)
+                await cases.run("voice note: sender after reload", async () => {
+                    const mine = javier.locator('li[id^="message-"]').filter({ has: javier.getByRole("button", { name: session.text("voiceNote.playThisMessage") }) }).last();
+                    await expect.poll(() => content.blobHashes(mine), { timeout: RELOAD_BUDGET_MS }).toContain(voiceHash);
+                });
 
             // A device that signs in only now: the same account, a browser that never saw any of it.
             const late = await as("demo", `demo-late-${kind}`);
