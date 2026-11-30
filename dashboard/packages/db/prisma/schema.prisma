@@ -20097,7 +20097,8 @@ model HospitalityOrder {
     discount   Json?
     note       String    @default("")
     // The simplified invoice number, given when the order is paid ("T2026-000123").
-    ticketNo   String?   @unique
+    // Each venue numbers its own series, so it is unique within the venue (below).
+    ticketNo   String?
     // The total stored when the order closes, so a report never recomputes it.
     total      Int       @default(0)
     shiftId    String?   @db.Uuid
@@ -20144,6 +20145,7 @@ model HospitalityOrder {
     refunds  HospitalityRefund[]
     invoices HospitalityInvoice[]
 
+    @@unique([venueId, ticketNo])
     @@index([venueId, status, openedAt])
     @@index([venueId, status, closedAt])
     @@index([tableId, status])
