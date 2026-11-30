@@ -379,7 +379,7 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
             if (answer.status !== 200) throw new MlsRequestError(answer.status, String(answer.body.error));
             return answer.body;
         };
-    type Account = { hpkePublicKey: Uint8Array; hpkePrivateKey: CryptoKey };
+    type Account = { hpkePublicKey: Uint8Array; hpkePrivateKey: CryptoKey; previousPrivateKeys?: CryptoKey[] };
     const open = (
         userId: string,
         device: string,
@@ -585,6 +585,15 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await laptop.historyKey(CHANNEL, 0n)).toEqual(await alice.historyKey(CHANNEL, 0n));
         const stranger = await open(BOB, "bob-tablet", new MemoryStore(), new Map(), through(BOB), await unlocked(EVE));
         await expect(stranger.historyKey(CHANNEL, 1n)).rejects.toThrow();
+
+        // After bob rotates his account key (VULN-0058), a device holding only the new generation
+        // opens epoch 1 - sealed to the old one - through the generation chain's older HPKE keys.
+        const rotatedAk = accountKeys.generateAccountKey();
+        const rotated = { hpkePublicKey: (await accountKeys.accountPublicKeys(rotatedAk)).hpkePublicKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(rotatedAk)).privateKey };
+        const onlyNew = await open(BOB, "bob-desk", new MemoryStore(), new Map(), through(BOB), rotated);
+        await expect(onlyNew.historyKey(CHANNEL, 1n)).rejects.toThrow();
+        const chained = await open(BOB, "bob-desk-2", new MemoryStore(), new Map(), through(BOB), { ...rotated, previousPrivateKeys: [bobKey.hpkePrivateKey] });
+        expect(await chained.historyKey(CHANNEL, 1n)).toEqual(epochOne);
     });
     it("passes an epoch's key to a member whose account key came after it was sealed, and to nobody let in later (BUG-0103)", async () => {
         const unlocked = async (userId: string): Promise<Account> => {

@@ -17,6 +17,15 @@ function check(pin: string) {
     return Promise.resolve(calls.answer);
 }
 
+vi.mock("@/components/use-step-up-gate", () => ({
+    useStepUpGate: () => ({
+        run: (attempt: () => Promise<unknown>) => attempt(),
+        cancel: () => {},
+        dialog: null,
+        panel: null,
+        pending: false
+    })
+}));
 vi.mock("@/components/i18n/i18n-provider", () => ({
     useTranslations: () => Object.assign((key: string) => key, { rich: (key: string) => key })
 }));

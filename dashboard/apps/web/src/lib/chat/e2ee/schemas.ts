@@ -31,6 +31,20 @@ const credentialId = z.string().min(16).max(1366).regex(BASE64URL);
 
 const passwordLock = z.object({ akVersion, envelope: lockEnvelope });
 
+/** base64url of exactly `bytes` bytes, unpadded. */
+const exactBytes = (bytes: number) => z.string().length(Math.ceil((bytes * 4) / 3)).regex(BASE64URL);
+/** An Ed25519 signature. */
+const signature = exactBytes(64);
+/** The Drive key's next generation (drive/e2ee/schemas.ts sizes): DK under AK, root key to DK, old DK under new. */
+const driveRotation = z.object({
+    dkVersion: akVersion,
+    signPublicKey: exactBytes(32),
+    hpkePublicKey: exactBytes(1216),
+    envelope: exactBytes(1 + 12 + 32 + 16),
+    rootEnvelope: exactBytes(7 + 1120 + 32 + 16),
+    sealedUnderNext: exactBytes(1 + 12 + 32 + 16)
+});
+
 export const signInBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("sign-in-start"), email, startLoginRequest: opaqueMessage }),
     z.object({
@@ -70,6 +84,20 @@ export const keysBody = z.discriminatedUnion("op", [
         hpkePublicKey: z.string().length(1622).regex(BASE64URL)
     }),
     z.object({ op: z.literal("put-passkey-lock"), lockId: credentialId, akVersion, envelope: lockEnvelope }),
+    // Account key rotation (account-key-rotation.ts).
+    z.object({
+        op: z.literal("rotate-start"),
+        fromVersion: akVersion,
+        toVersion: akVersion,
+        signPublicKey: exactBytes(32),
+        hpkePublicKey: exactBytes(1216),
+        sealedUnderNext: lockEnvelope,
+        handoverSignature: signature,
+        drive: driveRotation.optional()
+    }),
+    z.object({ op: z.literal("rotate-commit"), toVersion: akVersion, confirmation: signature }),
+    z.object({ op: z.literal("rotation-state") }),
+    z.object({ op: z.literal("generations") }),
     z.object({ op: z.literal("delete-passkey-lock"), lockId: credentialId }),
     z.object({ op: z.literal("unlock-start"), startLoginRequest: opaqueMessage }),
     z.object({

@@ -12,6 +12,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { SettingCard, Feedback } from "./setting-card";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
+import { NEW_KIT_EVENT } from "./key-rotation-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
@@ -48,6 +49,14 @@ export function ChatRecoveryCard() {
         void load();
     }, [load]);
 
+    // A key rotation (key-rotation-card.tsx) leaves the old kit opening only the old key.
+    const createRef = useRef<() => Promise<void>>(async () => undefined);
+    useEffect(() => {
+        const onRotated = () => void createRef.current();
+        window.addEventListener(NEW_KIT_EVENT, onRotated);
+        return () => window.removeEventListener(NEW_KIT_EVENT, onRotated);
+    }, []);
+
     const create = async () => {
         setConfirming(false);
         setBusy(true);
@@ -59,6 +68,11 @@ export function ChatRecoveryCard() {
         setShown(code);
         if (status && status.kind !== "none") kit.markPrompted(status.userId);
         await load();
+    };
+
+    createRef.current = async () => {
+        await load();
+        await create();
     };
 
     const openRestore = () => {

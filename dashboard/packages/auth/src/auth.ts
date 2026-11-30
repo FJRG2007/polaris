@@ -1107,6 +1107,33 @@ const CLEARED_ONLY_ENDPOINTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The better-auth endpoints that reach another device or take a way in away:
+ * the same moves the account page's server actions hold behind "confirm it is
+ * you first" (`stepUpRefusal(user, "device-security")` in apps/web). Polaris's
+ * own screens never call these routes, so without this a stolen session that is
+ * still signed in could skip the gate by calling better-auth directly and sign
+ * its owner out everywhere or remove their passkeys.
+ */
+const STEP_UP_ENDPOINTS: ReadonlySet<string> = new Set([
+    "/revoke-session",
+    "/revoke-sessions",
+    "/revoke-other-sessions",
+    "/passkey/delete-passkey"
+]);
+
+/** The grant purpose those server actions check (`STEP_UP_PURPOSES` in apps/web). */
+const DEVICE_SECURITY_PURPOSE = "device-security";
+
+/** Whether this session proved itself for the device moves a moment ago. */
+async function deviceStepUpGranted(userId: string, sessionId: string): Promise<boolean> {
+    const row = await prisma.stepUpGrant.findUnique({
+        where: { sessionId_purpose: { sessionId, purpose: DEVICE_SECURITY_PURPOSE } },
+        select: { userId: true, expiresAt: true }
+    });
+    return row !== null && row.userId === userId && row.expiresAt.getTime() > Date.now();
+}
+
+/**
  * Whether the dashboard would turn this session away right now: held for
  * approval, refused, locked, or still owing factors its account's second-factor
  * policy asks for (`stepUp`, which also covers the moment that is being decided).
@@ -1275,6 +1302,12 @@ export async function refuseProtectedEndpoint(
                 "KEY_SIGN_IN_REQUIRED"
             );
         }
+    }
+    if (STEP_UP_ENDPOINTS.has(endpoint) && !(await deviceStepUpGranted(session.user.id, session.session.id))) {
+        return refused(
+            "Confirm it is you first. Open Polaris and try again from Sessions or Security.",
+            "STEP_UP_REQUIRED"
+        );
     }
     if (!PROTECTED_ENDPOINTS.has(endpoint)) return null;
 

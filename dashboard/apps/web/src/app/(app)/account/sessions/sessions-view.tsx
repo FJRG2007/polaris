@@ -14,6 +14,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "@/lib/auth-client";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { useRef, useState, type FormEvent } from "react";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -116,6 +117,7 @@ export function SessionsView({
     const t = useTranslations("accountSecurity");
     const words = useTranslations("components");
     const [confirm, confirmElement] = useConfirm();
+    const gate = useStepUpGate("device-security");
     const [busyId, setBusyId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [approving, setApproving] = useState<SessionView | null>(null);
@@ -147,8 +149,9 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(session.id);
         setError(null);
-        const result = await revokeSessionAction(session.id);
+        const result = await gate.run(() => revokeSessionAction(session.id));
         setBusyId(null);
+        if (!result) return;
         if (result.error) setError(result.error);
         else router.refresh();
     }
@@ -166,8 +169,9 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(session.id);
         setError(null);
-        const result = await signOutDeviceSessionAction(session.id);
+        const result = await gate.run(() => signOutDeviceSessionAction(session.id));
         setBusyId(null);
+        if (!result) return;
         if (result.error) setError(result.error);
         else router.refresh();
     }
@@ -207,8 +211,9 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(extension.id);
         setError(null);
-        const result = await disconnectExtensionAction(extension.id);
+        const result = await gate.run(() => disconnectExtensionAction(extension.id));
         setBusyId(null);
+        if (!result) return;
         if (result.error) setError(result.error);
         else router.refresh();
     }
@@ -248,8 +253,9 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(group.key);
         setError(null);
-        const result = await signOutDeviceGroupAction({ key: group.key, label: device, os: group.os });
+        const result = await gate.run(() => signOutDeviceGroupAction({ key: group.key, label: device, os: group.os }));
         setBusyId(null);
+        if (!result) return;
         if (result.error) setError(result.error);
         else router.refresh();
     }
@@ -266,8 +272,9 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(group.key);
         setError(null);
-        const result = await blockDeviceAction({ key: group.key, label: device, os: group.os });
+        const result = await gate.run(() => blockDeviceAction({ key: group.key, label: device, os: group.os }));
         setBusyId(null);
+        if (!result) return;
         if (result.error) setError(result.error);
         else router.refresh();
     }
@@ -294,9 +301,11 @@ export function SessionsView({
         });
         if (!ok) return;
         setBusyId("all");
-        await revokeOtherSessionsAction();
+        const result = await gate.run(() => revokeOtherSessionsAction());
         setBusyId(null);
-        router.refresh();
+        if (!result) return;
+        if (result.error) setError(result.error);
+        else router.refresh();
     }
 
     return (
@@ -436,6 +445,7 @@ export function SessionsView({
             />
 
             {confirmElement}
+            {gate.dialog}
         </div>
     );
 }

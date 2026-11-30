@@ -47,7 +47,12 @@ export const STEP_UP_PURPOSES = [
     "vault-passkeys",
     "chat-lock-reset",
     "admin-credentials",
-    "automation-hook-secret"
+    "automation-hook-secret",
+    // Signing out, blocking or securing another device, and removing a passkey:
+    // the moves a stolen signed-in device would use to lock its owner out.
+    "device-security",
+    // Admin > Security, "Respond to a breach".
+    "breach-response"
 ] as const;
 
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];

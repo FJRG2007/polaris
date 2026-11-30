@@ -32,6 +32,7 @@ vi.mock("@polaris/db", () => ({
             deleteMany: ({ where }: { where: { id: { in: string[] } } }) => ({ count: where.id.in.length })
         },
         vaultPasskey: { deleteMany: () => ({ count: 0 }) },
+        chatAccountKey: { updateMany: async () => (calls.push("rotation-requested"), { count: 1 }) },
         chatAccountKeyLock: {
             deleteMany: ({ where }: { where: { lockId: { in: string[] } } }) => {
                 deletedLocks.push(where.lockId.in);
@@ -92,7 +93,7 @@ describe("reportCompromisedDevice", () => {
         });
         expect(deletedLocks).toEqual([["cred-lost"]]);
         expect(retired).toEqual(["phone", "laptop"]);
-        expect(calls).toEqual(["signOut", "trusted", "audit", "notify"]);
+        expect(calls).toEqual(["signOut", "trusted", "rotation-requested", "audit", "notify"]);
     });
 
     it("blocks a device that identifies itself with a device key", async () => {
