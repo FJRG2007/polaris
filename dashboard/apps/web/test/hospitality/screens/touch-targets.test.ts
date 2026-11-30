@@ -1,9 +1,10 @@
 /**
- * BUG-0114. Touch-first: hospitality screens run on touch POS terminals whose mouse is
- * rarely used, so a target is 44 px with any pointer (56 px on a touch screen),
- * and the page-level floor reaches the design system's 32 px fields and the
- * dialog close, portals included. Rendered in headless Chromium during QA; this
- * pins the classes so the floor cannot quietly go back to coarse-pointer only.
+ * BUG-0114, revised. Hospitality screens run on touch POS terminals, and on a desk
+ * with a mouse like every other Polaris app. The standard view keeps Polaris's own
+ * density; touch mode (automatic on any screen with touch points, so a touch PC
+ * whose browser reports a mouse still gets it) floors every target at 44 px, and
+ * the basic view at 56 px. The page-level floor reaches the design system's 32 px
+ * fields and the dialog close, portals included.
  */
 
 import fs from "node:fs";
@@ -14,13 +15,26 @@ import { TOUCH, TOUCH_PAGE } from "@polaris-app/hospitality/src/screens/touch";
 const app = path.resolve(__dirname, "../../../../hospitality");
 
 describe("hospitality touch targets", () => {
-    it("keeps 44 px with a mouse or pen, not only on a coarse pointer", () => {
-        expect(TOUCH.split(" ")).toEqual(expect.arrayContaining(["min-h-11", "min-w-11"]));
+    it("draws the standard view at Polaris density and floors targets only for touch or the basic view", () => {
+        const classes = TOUCH.split(" ");
+        expect(classes).not.toContain("min-h-11");
+        expect(classes).toEqual(
+            expect.arrayContaining([
+                "[html[data-hosp-touch=on]_&]:min-h-11",
+                "[html[data-hosp-touch=on]_&]:min-w-11",
+                "[html[data-hosp-view=basic]_body_&]:min-h-14",
+                "[html[data-hosp-view=basic]_body_&]:min-w-14"
+            ])
+        );
+        // The tab strip is drawn at the design system's 32 px, like every other app's.
+        expect(fs.readFileSync(path.join(app, "src/screens/frame.tsx"), "utf8")).toContain("flex h-8 shrink-0 items-center rounded-md");
     });
 
-    it("lifts fields and the dialog close on every hospitality page", () => {
-        expect(TOUCH_PAGE).toContain("[body:has(&)_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-11");
-        expect(TOUCH_PAGE).toContain("[body:has(&)_[role=dialog]>button.absolute]:size-11");
+    it("lifts fields and the dialog close on every hospitality page in touch mode and the basic view", () => {
+        expect(TOUCH_PAGE).toContain("[html[data-hosp-touch=on]:has(&)_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-11");
+        expect(TOUCH_PAGE).toContain("[html[data-hosp-touch=on]:has(&)_[role=dialog]>button.absolute]:size-11");
+        expect(TOUCH_PAGE).toContain("[html[data-hosp-view=basic]:has(&)_body_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-14");
+        expect(TOUCH_PAGE).not.toContain("[body:has(&)_:is(input.h-8");
         // The dashboard page draws through TabFrame, which carries it; a linked device carries it itself.
         for (const page of ["src/screens/frame.tsx", "src/screens/device-screens.tsx"])
             expect(fs.readFileSync(path.join(app, page), "utf8")).toContain("TOUCH_PAGE}");
@@ -78,6 +92,7 @@ describe("hospitality touch targets", () => {
     });
 
     it("BUG-0118: a long dialog title stops before the close button", () => {
-        expect(TOUCH_PAGE).toContain("[body:has(&)_[role=dialog]_h2]:pe-9");
+        expect(TOUCH_PAGE).toContain("[html[data-hosp-touch=on]:has(&)_[role=dialog]_h2]:pe-9");
+        expect(TOUCH_PAGE).toContain("[html[data-hosp-view=basic]:has(&)_body_[role=dialog]_h2]:pe-10");
     });
 });
