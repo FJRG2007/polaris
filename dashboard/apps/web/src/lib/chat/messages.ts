@@ -399,6 +399,20 @@ export interface ChatNewerPage {
 const PAGE = 50;
 
 /**
+ * The age gate and the chat lock, both checked, and both before anything is
+ * answered: run side by side, but a refusal is the one the age gate gives when
+ * both refuse, as it was when they ran one after the other.
+ */
+async function mayRead(actor: ChatActor, channelId: string, proof?: string | null): Promise<void> {
+    const [age, lock] = await Promise.allSettled([
+        requireAgeCleared(actor, channelId),
+        requireUnlocked(actor, channelId, proof)
+    ]);
+    if (age.status === "rejected") throw age.reason;
+    if (lock.status === "rejected") throw lock.reason;
+}
+
+/**
  * A page of a channel, newest last.
  *
  * `before` walks upwards: pass the id of the oldest message currently drawn.
@@ -413,17 +427,23 @@ export async function readChannel(
     proof?: string | null
 ): Promise<ChatPage> {
     const access = await requireChannel(actor, channelId);
-    await requireAgeCleared(actor, channelId);
-    await requireUnlocked(actor, channelId, proof);
-    await markDelivered(actor, access);
-    const floor = await history.readableSince(actor, channelId);
-
-    const cursor = before
-        ? await prisma.chatMessage.findFirst({
-              where: { id: before, channelId },
-              select: { createdAt: true, id: true }
-          })
-        : null;
+    // The rest of what a read needs, asked at once rather than one round trip
+    // after another: each was its own wait in front of every page, and loading
+    // the page above stacked all of them on every scroll.
+    const [, floor, cursor] = await Promise.all([
+        mayRead(actor, channelId, proof),
+        history.readableSince(actor, channelId),
+        before
+            ? prisma.chatMessage.findFirst({
+                  where: { id: before, channelId },
+                  select: { createdAt: true, id: true }
+              })
+            : Promise.resolve(null)
+    ]);
+    // Only the newest page moves the delivery mark - an older one is somebody
+    // scrolling a conversation whose newest page this client already has -
+    // and only once every check above has passed.
+    if (!before) await markDelivered(actor, access);
 
     // Ordered by the id after the instant, and walked past both, so two
     // messages sent in one millisecond on either side of a page edge are each
@@ -2607,7 +2627,33 @@ export async function decorateMessages(
     // body written before Chat knew its own links, or sent through the API,
     // does - and a page with no absolute address in it does not ask at all,
     // which is nearly every page.
-    const origin = await polarisOrigin(anyAbsolute(rows.map((row) => row.body)));
+    //
+    // The lookups below that need nothing but the rows are asked together with
+    // it: one after another they were a round trip each in front of every page
+    // somebody opened or scrolled up into.
+    const [origin, receipts, sealedChannels, mayForward, shielded, autoLoads, keeps, shut] = await Promise.all([
+        polarisOrigin(anyAbsolute(rows.map((row) => row.body))),
+        // How far the reader's own messages got, in a one-to-one conversation where
+        // both sides allow it. Worked out once for the page rather than per message:
+        // it is one other person and two timestamps.
+        receiptStateFor(actor, rows),
+        // In a sealed conversation the reactions are sealed sets the reader's browser opens and adds in.
+        sealedConversations(rows.map((row) => row.channelId)),
+        // Who lets this reader pass their messages on. Not an administrator question
+        // and deliberately not given one: chat has no instance-wide override, and a
+        // setting about your own words is the last place to introduce the first.
+        allowedBy({ id: actor.id, isAdmin: false }, "forwarding", authorIds),
+        // Conversations with advanced chat privacy on, whose messages go nowhere.
+        shieldedAmong(rows.map((row) => row.channelId)),
+        // Whose pictures load on their own for this reader (ledger row 5).
+        // A lookup that fails draws pictures as before rather than failing the page.
+        autoLoadAuthors(actor.id, authorIds).catch((): "all" => "all"),
+        // Disappearing messages somebody keeps, and whether this reader may.
+        keepStates(actor, rows.map((row) => ({ ...row, expiresAt: row.expiresAt ?? null, audience: row.audience ?? [] }))),
+        // One query for the page, the same shape as the nicknames below: a block is
+        // per reader, so it cannot be answered where the messages are.
+        blockedBy(actor.id, authorIds)
+    ]);
 
     const links = new Map<string, string>();
     for (const row of rows) {
@@ -2626,11 +2672,6 @@ export async function decorateMessages(
         for (const id of withheld) links.delete(id);
     }
 
-    // How far the reader's own messages got, in a one-to-one conversation where
-    // both sides allow it. Worked out once for the page rather than per message:
-    // it is one other person and two timestamps.
-    const receipts = await receiptStateFor(actor, rows);
-
     // The polls on this page, with their answers and their tallies. Only the
     // rows that are one and are still there: a deleted poll is a tombstone like
     // any other deleted message, and drawing a card under it would be offering a
@@ -2648,9 +2689,6 @@ export async function decorateMessages(
     const linkedIds = rows
         .filter((row) => row.deletedAt === null && row.body.includes("://"))
         .map((row) => row.id);
-
-    // In a sealed conversation the reactions are sealed sets the reader's browser opens and adds in.
-    const sealedChannels = await sealedConversations(rows.map((row) => row.channelId));
 
     const [authors, reactions, files, stars, quoted, previews, polls, flags, places] = await Promise.all([
         authorIds.length || noticeIds.length
@@ -2737,20 +2775,6 @@ export async function decorateMessages(
     // One query for the page: a nickname is per reader, so it cannot be resolved
     // where the names are, and a lookup per message would be fifty of them.
     const called = await nicknamesFor(actor.id, [...authorIds, ...quoteAuthorIds, ...noticeIds]);
-    // Who lets this reader pass their messages on. Not an administrator question
-    // and deliberately not given one: chat has no instance-wide override, and a
-    // setting about your own words is the last place to introduce the first.
-    const mayForward = await allowedBy({ id: actor.id, isAdmin: false }, "forwarding", authorIds);
-    // Conversations with advanced chat privacy on, whose messages go nowhere.
-    const shielded = await shieldedAmong(rows.map((row) => row.channelId));
-    // Whose pictures load on their own for this reader (ledger row 5).
-    // A lookup that fails draws pictures as before rather than failing the page.
-    const autoLoads = await autoLoadAuthors(actor.id, authorIds).catch((): "all" => "all");
-    // Disappearing messages somebody keeps, and whether this reader may.
-    const keeps = await keepStates(actor, rows.map((row) => ({ ...row, expiresAt: row.expiresAt ?? null, audience: row.audience ?? [] })));
-    // One query for the page, the same shape as the nicknames above: a block is
-    // per reader, so it cannot be answered where the messages are.
-    const shut = await blockedBy(actor.id, authorIds);
 
     const pointedAt = new Map<string, string[]>();
     for (const row of rows) {
