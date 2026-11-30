@@ -14,6 +14,9 @@
  *   Toast sets an expediter up as a KDS screen and Square as a KDS mode.
  * - `customer`: the screen facing the guest. Shows the bill and the pickup board.
  *
+ * Every staff device - a handheld, the till and the kitchen screen - is also a
+ * time clock, so the cooks clock in where they work; the guest's screen is not.
+ *
  * Least privilege: a capability not listed for a role is refused on the
  * server (`outcome()`), and the screens hide what the role cannot use. A
  * signed-in person is never a device; their Polaris permissions decide.
@@ -49,22 +52,24 @@ export type DeviceCapability =
     /** Put the bill on, or take it off, the customer screen. */
     | "displayPush"
     /** Read what the customer screen shows. */
-    | "display";
+    | "display"
+    /** The time clock: staff clock in, out and breaks, and read their own hours with their PIN. */
+    | "clock";
 
 const GRANTS: Readonly<Record<DeviceRole, readonly DeviceCapability[]>> = {
-    handheld: ["menu", "service", "pay", "pickup", "messages"],
-    pos: ["menu", "service", "pay", "checks", "pickup", "board", "reservations", "displayPush", "pass", "messages"],
-    kds: ["menu", "kitchen", "pickup", "board", "pass", "messages"],
+    handheld: ["menu", "service", "pay", "pickup", "messages", "clock"],
+    pos: ["menu", "service", "pay", "checks", "pickup", "board", "reservations", "displayPush", "pass", "messages", "clock"],
+    kds: ["menu", "kitchen", "pickup", "board", "pass", "messages", "clock"],
     customer: ["display", "board"]
 };
 
 /** The screens a device opens, in the order its switch shows them. */
-export type DeviceWork = "service" | "kitchen" | "pass" | "calling" | "reservations" | "display";
+export type DeviceWork = "service" | "kitchen" | "pass" | "calling" | "reservations" | "display" | "clock";
 
 const WORKS: Readonly<Record<DeviceRole, readonly DeviceWork[]>> = {
-    handheld: ["service"],
-    pos: ["service", "pass", "calling", "reservations"],
-    kds: ["kitchen", "pass", "calling"],
+    handheld: ["service", "clock"],
+    pos: ["service", "pass", "calling", "reservations", "clock"],
+    kds: ["kitchen", "pass", "calling", "clock"],
     customer: ["display", "calling"]
 };
 

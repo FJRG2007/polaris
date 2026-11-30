@@ -2614,6 +2614,24 @@
         "hospitality/src/model/schemas.ts",
         "hospitality/src/model/report-ranges.ts",
         "hospitality/src/model/tip-pool.ts",
-        "hospitality/src/model/report-venues.ts"
+        "hospitality/src/model/report-venues.ts",
+        "hospitality/src/actions/clock.ts",
+        "hospitality/src/lib/clock.ts",
+        "hospitality/src/lib/live.ts",
+        "hospitality/src/lib/staff.ts",
+        "hospitality/src/model/clock-schemas.ts",
+        "hospitality/src/model/clock-sheets.ts",
+        "hospitality/src/model/clock.ts",
+        "hospitality/src/model/device-roles.ts",
+        "hospitality/src/routes/hospitality/[[...path]]/page.tsx",
+        "hospitality/src/screens/clock-parts.tsx",
+        "hospitality/src/screens/clock-report.tsx",
+        "hospitality/src/screens/clock-screen.tsx",
+        "hospitality/src/screens/device-screens.tsx",
+        "hospitality/src/screens/live-client.tsx",
+        "hospitality/src/screens/nfc.ts",
+        "hospitality/src/screens/offline.ts",
+        "hospitality/src/screens/pin-pad.tsx",
+        "hospitality/src/screens/staff-gate.tsx"
     ]
 }
