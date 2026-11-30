@@ -19,7 +19,7 @@
 
 import Link from "next/link";
 import { Fragment, useState, type ReactNode } from "react";
-import { DeviceGroupRow } from "@/components/device-group-row";
+import { DeviceGroupRow, GroupRowCells } from "@/components/device-group-row";
 import { deviceMembers, groupByDevice, type DeviceGroup } from "@/lib/device-sessions/device-groups";
 import { Badge, Button, cn } from "@polaris/ui";
 import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
@@ -91,6 +91,42 @@ function ActiveNowBadge() {
             <OnlineDot />
             {t("sessionsTable.activeNow")}
         </Badge>
+    );
+}
+
+/**
+ * The columns a narrow layout drops, folded under a row's name: where it was
+ * seen from until the Address column arrives at `lg`, and the name it arrived
+ * on until the Domain column does at `2xl`. One line, cut with an ellipsis.
+ */
+export function FoldedColumns({
+    where,
+    host,
+    compact
+}: {
+    where: ReactNode;
+    host: string | null;
+    compact: boolean;
+}) {
+    // The whole line on hover, for when the ellipsis cut it.
+    const title = [typeof where === "string" ? where : null, compact ? null : host]
+        .filter(Boolean)
+        .join(" - ");
+    // A dialog has no columns to fold back: everything is said here, at every width.
+    if (compact)
+        return (
+            <p className="truncate text-xs text-muted-foreground" title={title || undefined}>
+                {where}
+            </p>
+        );
+    return (
+        <p className="truncate text-xs text-muted-foreground 2xl:hidden" title={title || undefined}>
+            <span className="lg:hidden">
+                {where}
+                {host ? " - " : null}
+            </span>
+            {host}
+        </p>
     );
 }
 
@@ -348,28 +384,25 @@ export function SessionsTable({
                                             </Badge>
                                         ) : null}
                                     </p>
-                                    <p
-                                        className={cn(
-                                            "truncate text-xs text-muted-foreground",
-                                            !compact && "lg:hidden"
-                                        )}
-                                    >
-                                        {t.rich("sessionsTable.whereAndWhen", {
+                                    <FoldedColumns
+                                        where={t.rich("sessionsTable.whereAndWhen", {
                                             where:
                                                 extension.ip ??
                                                 t("sessionsTable.addressNotRecorded"),
                                             time: timeTag(extension.lastSeenAt)
                                         })}
-                                    </p>
+                                        host={extension.host}
+                                        compact={compact}
+                                    />
                                 </div>
                             </div>
                         </td>
                         {compact ? null : (
                             <>
-                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                     {t("sessionsTable.extension")}
                                 </td>
-                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                     <ClientCell
                                         mark={<SystemMark os={extension.os} />}
                                         name={extension.os}
@@ -381,7 +414,7 @@ export function SessionsTable({
                                         address={{ ip: extension.ip, publicIp: null }}
                                     />
                                 </td>
-                                <td className="hidden max-w-[12rem] px-3 py-2 text-xs xl:table-cell">
+                                <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
                                     <HostName host={extension.host} />
                                 </td>
                                 <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
@@ -449,7 +482,11 @@ export function SessionsTable({
                                                 {/* min-w-0: a truncating flex item still refuses to
                                                     shrink past its text without it, which is what
                                                     widens the row on a phone. */}
-                                                <span className="min-w-0 truncate font-medium">
+                                                <span
+                                                    data-row-name=""
+                                                    className="min-w-0 truncate font-medium"
+                                                    title={session.name}
+                                                >
                                                     {session.name}
                                                 </span>
                                                 {/* "Brave on Windows" is the App and System
@@ -458,7 +495,7 @@ export function SessionsTable({
                                                 <span
                                                     className={cn(
                                                         "min-w-0 truncate text-muted-foreground",
-                                                        !compact && "md:hidden"
+                                                        !compact && "xl:hidden"
                                                     )}
                                                 >
                                                     {session.device}
@@ -498,18 +535,15 @@ export function SessionsTable({
                                                 ) : null}
                                             </p>
                                             {/* The columns the narrow layouts drop, folded back in. */}
-                                            <p
-                                                className={cn(
-                                                    "truncate text-xs text-muted-foreground",
-                                                    !compact && "lg:hidden"
-                                                )}
-                                            >
-                                                {sessionOrigin(
+                                            <FoldedColumns
+                                                where={sessionOrigin(
                                                     session,
                                                     t("sessionsTable.unknownLocation"),
                                                     t("deviceAddress.via")
                                                 )}
-                                            </p>
+                                                host={session.host}
+                                                compact={compact}
+                                            />
                                             {compact ? (
                                                 <p className="truncate text-xs text-muted-foreground">
                                                     {t.rich("sessionsTable.lastActiveAt", {
@@ -529,14 +563,14 @@ export function SessionsTable({
                                 </td>
                                 {compact ? null : (
                                     <>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                             <ClientCell
                                                 mark={<BrowserMark browser={session.browser} />}
                                                 name={session.browser}
                                                 version={session.browserVersion}
                                             />
                                         </td>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                             <ClientCell
                                                 mark={<SystemMark os={session.os} />}
                                                 name={session.os}
@@ -546,7 +580,7 @@ export function SessionsTable({
                                         <td className="hidden whitespace-nowrap px-3 py-2 text-xs lg:table-cell">
                                             <DeviceAddress address={session} />
                                         </td>
-                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs xl:table-cell">
+                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
                                             <HostName host={session.host} />
                                         </td>
                                         <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
@@ -607,18 +641,20 @@ export function SessionsTable({
                             <>
                                 {/* The two halves of what the device claims to be,
                                     each its own column so a list can be scanned down
-                                    one of them. They arrive before the address: what
-                                    it is is asked more often than where it was. */}
-                                <th className="hidden px-3 py-2 font-medium md:table-cell">
+                                    one of them. They arrive at xl, after the address:
+                                    until then the name line already says "Brave on
+                                    Windows", and two more columns at lg leave the
+                                    Device column too narrow for its name and badges. */}
+                                <th className="hidden px-3 py-2 font-medium xl:table-cell">
                                     {t("sessionsTable.app")}
                                 </th>
-                                <th className="hidden px-3 py-2 font-medium md:table-cell">
+                                <th className="hidden px-3 py-2 font-medium xl:table-cell">
                                     {t("sessionsTable.system")}
                                 </th>
                                 <th className="hidden px-3 py-2 font-medium lg:table-cell">
                                     {t("sessionsTable.address")}
                                 </th>
-                                <th className="hidden px-3 py-2 font-medium xl:table-cell">
+                                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">
                                     {t("sessionsTable.domain")}
                                 </th>
                                 <th className="hidden px-3 py-2 font-medium lg:table-cell">
@@ -686,7 +722,7 @@ export function SessionsTable({
                             })}
                             {groups.length > 0 && looseCount > 0 ? (
                                 <tr className="border-t border-border bg-surface/40" data-testid="other-sessions">
-                                    <td className="w-full max-w-0 px-3 py-2" colSpan={compact ? 2 : 7}>
+                                    <td className="w-full max-w-0 px-3 py-2">
                                         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                                             <span className="min-w-0 truncate font-semibold">
                                                 {t("sessionsTable.otherSessions")}
@@ -696,6 +732,8 @@ export function SessionsTable({
                                             </Badge>
                                         </span>
                                     </td>
+                                    {compact ? null : <GroupRowCells />}
+                                    <td />
                                 </tr>
                             ) : null}
                             {sessionRows
@@ -751,7 +789,7 @@ export function SessionsTable({
                                                     <span
                                                         className={cn(
                                                             "min-w-0 truncate text-muted-foreground",
-                                                            !compact && "md:hidden"
+                                                            !compact && "xl:hidden"
                                                         )}
                                                     >
                                                         {device.os}
@@ -759,7 +797,7 @@ export function SessionsTable({
                                                 ) : null}
                                                 <Badge
                                                     variant="neutral"
-                                                    className={cn("max-w-full", !compact && "md:hidden")}
+                                                    className={cn("max-w-full", !compact && "xl:hidden")}
                                                     title={kind}
                                                 >
                                                     <span className="min-w-0 truncate">{kind}</span>
@@ -784,10 +822,10 @@ export function SessionsTable({
                                 </td>
                                 {compact ? null : (
                                     <>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                             {kind}
                                         </td>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                             {device.os ? (
                                                 <ClientCell
                                                     mark={<SystemMark os={device.os} />}
@@ -807,7 +845,7 @@ export function SessionsTable({
                                         <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
                                             {t("sessionsTable.notRecorded")}
                                         </td>
-                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs text-muted-foreground xl:table-cell">
+                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs text-muted-foreground 2xl:table-cell">
                                             <span className="block truncate">
                                                 {t("sessionsTable.notRecorded")}
                                             </span>
@@ -875,7 +913,7 @@ export function MachineBadge({
         <Badge
             variant={machine.here && !machine.reading ? "primary" : "neutral"}
             title={machine.reading ? t("sessionsTable.sameNetworkHint") : t("sessionsTable.machineHint")}
-            className="min-w-0 max-w-[14rem]"
+            className="min-w-0 max-w-[min(14rem,100%)]"
         >
             <Monitor aria-hidden className="size-3 shrink-0" />
             <span className="min-w-0 truncate">{words}</span>

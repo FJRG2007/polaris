@@ -15,7 +15,32 @@ import { SystemMark } from "@/components/client-marks";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Ban, ChevronDown, ChevronRight, LogOut } from "lucide-react";
+import type { ReactNode } from "react";
 import type { DeviceGroup } from "@/lib/device-sessions/device-groups";
+
+/**
+ * The cells between the Device column and the actions on a row that only names
+ * a group, one per column of the sessions table and shown at the same widths.
+ *
+ * Not one cell spanning them: which columns exist changes with the width, and a
+ * `colSpan` counted for the widest layout makes a column of its own whenever
+ * fewer are drawn - an empty one the table hands width to, beside a Device
+ * column squeezed until its badges read "Tem...". Its last-active time, where it
+ * has one, sits in the Last active column with the rows under it.
+ */
+export function GroupRowCells({ lastActive }: { lastActive?: ReactNode }) {
+    return (
+        <>
+            <td className="hidden xl:table-cell" />
+            <td className="hidden xl:table-cell" />
+            <td className="hidden lg:table-cell" />
+            <td className="hidden 2xl:table-cell" />
+            <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
+                {lastActive}
+            </td>
+        </>
+    );
+}
 
 export function DeviceGroupRow({
     group,
@@ -41,7 +66,7 @@ export function DeviceGroupRow({
     const Chevron = open ? ChevronDown : ChevronRight;
     return (
         <tr className="border-t border-border bg-surface/40">
-            <td className="w-full max-w-0 px-3 py-2" colSpan={compact ? 1 : 6}>
+            <td className="w-full max-w-0 px-3 py-2">
                 <button
                     type="button"
                     className="flex w-full min-w-0 items-center gap-3 text-start"
@@ -68,7 +93,12 @@ export function DeviceGroupRow({
                             <Badge variant="primary">{t("sessionsTable.thisComputer")}</Badge>
                         ) : null}
                         {group.lastSeenAt ? (
-                            <span className="text-xs text-muted-foreground">
+                            <span
+                                className={cn(
+                                    "text-xs text-muted-foreground",
+                                    !compact && "lg:hidden"
+                                )}
+                            >
                                 {t.rich("sessionsTable.deviceGroup.lastActive", {
                                     time: () => <RelativeTime key="time" iso={group.lastSeenAt ?? ""} />
                                 })}
@@ -77,6 +107,13 @@ export function DeviceGroupRow({
                     </span>
                 </button>
             </td>
+            {compact ? null : (
+                <GroupRowCells
+                    lastActive={
+                        group.lastSeenAt ? <RelativeTime iso={group.lastSeenAt} /> : null
+                    }
+                />
+            )}
             <td className="px-3 py-2">
                 <div className={cn("flex justify-end gap-1", !onSignOut && !onBlock && "hidden")}>
                     {onSignOut ? (
