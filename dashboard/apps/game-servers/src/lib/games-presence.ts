@@ -24,8 +24,10 @@ import { listGameServerPresence, type ServerPresence } from "./games-service";
 
 /** How long after one reading before the next. Presence is the one thing on these
  *  screens that changes by itself, so it is read at about the rate somebody would
- *  notice - and never faster than the servers can answer. */
-const READ_EVERY_MS = 3000;
+ *  notice - and never faster than the servers can answer. The same as a server
+ *  page's own roster poll: a join shows within seconds either way, and every
+ *  reading is a command in every watched server. */
+const READ_EVERY_MS = 5000;
 
 export interface PresenceReading {
     /** When the servers were asked, so a screen holding a second source can tell

@@ -325,6 +325,9 @@ export class HostdPorts implements RuntimePorts {
         await drain(res);
     }
 
+    /** The daemon creates the exec with the terminal asked for, and none when declined. */
+    public readonly execPipes = true;
+
     public async exec(spec: ExecSpec): Promise<ExecStream> {
         const execId = await this.client.execCreate({
             container: spec.container,
