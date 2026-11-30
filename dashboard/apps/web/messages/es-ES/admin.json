@@ -3450,14 +3450,14 @@
             }
         },
         "scriptPolicy": {
-            "title": "Política de scripts",
+            "title": "Normas de script",
             "hint": "Qué scripts pueden ejecutar los navegadores en Polaris. De momento se informa, sin bloquear: aquí aparece lo que bloquearía.",
             "clean": "No se habría bloqueado nada en los últimos 14 días.",
             "count": "{count, plural, one {Se habría bloqueado un tipo de script} other {Se habrían bloqueado # tipos de script}} en los últimos 14 días.",
             "times": "{count, plural, one {una vez} other {# veces}}",
             "inline": "Script en línea",
-            "eval": "Código creado a partir de texto",
-            "lastSeen": "Visto por última vez",
+            "eval": "Código hecho de texto",
+            "lastSeen": "Última vez",
             "more": "y {count} más"
         },
         "breach": {
