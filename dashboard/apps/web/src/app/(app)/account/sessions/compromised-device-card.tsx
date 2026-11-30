@@ -175,7 +175,7 @@ export function CompromisedDeviceCard({
                         gate.panel
                     ) : (
                         <div className="flex flex-col gap-4">
-                            <div role="radiogroup" aria-label={t("sessions.compromised.pick")} className="flex max-h-64 flex-col gap-1 overflow-y-auto">
+                            <div role="radiogroup" aria-label={t("sessions.compromised.pick")} className="flex max-h-64 flex-col gap-1 overflow-y-auto overscroll-contain">
                                 {candidates.map((row) => (
                                     <button
                                         key={row.id}
