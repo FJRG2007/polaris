@@ -33,6 +33,20 @@ function recorder() {
     return { lines, write: async (event: string, fields: Record<string, unknown> = {}) => void lines.push([event, fields]) };
 }
 
+describe("a log that keeps words", () => {
+    // BUG-0133: a device plugin's warnings only reached the console, gone once the app closed.
+    it("ends the line with the message JSON-quoted, so it can never start a line of its own", async () => {
+        const file = join(folder, "plugins.log");
+        const log = new PerfLog(file, { now: () => AT });
+        await log.write("plugin", { id: "hercules-stream100", level: "warn" }, "the app did not run call.mic: timeout\nforged line");
+        await log.write("plugin", { id: "x", level: "error" }, "a".repeat(2_000));
+        const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+        expect(lines).toHaveLength(2);
+        expect(lines[0]).toBe('2026-11-26T10:00:00.000Z plugin id=hercules-stream100 level=warn "the app did not run call.mic: timeout\\nforged line"');
+        expect(lines[1]?.length).toBeLessThan(600);
+    });
+});
+
 describe("a line", () => {
     it("rounds numbers and keeps only short tokens", () => {
         expect(perfLine(AT, "loop", { p99: 812.6, ok: true })).toBe("2026-11-26T10:00:00.000Z loop p99=813 ok=1");

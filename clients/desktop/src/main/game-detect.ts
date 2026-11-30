@@ -24,6 +24,7 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { KNOWN_GAMES, type KnownGame } from "./known-games";
+import { pluginProgramKey } from "@polaris/core/device-plugins";
 
 /** How often the process list is read. */
 export const CHECK_MS = 15_000;
@@ -392,23 +393,38 @@ const LIST_COMMAND = `if ('${READER_TYPE}' -as [type]) { [${READER_TYPE}]::Read(
  * `LastUsedTimeStop` is 0 after a start. Desktop programs sit under
  * `NonPackaged` with their path's backslashes written as `#`; store apps by
  * their package name. Reading a few registry keys, no process list: ~1 ms.
+ *
+ * A desktop program counts only while a window of the same file is shown
+ * (`m`); one with none is written `b`, and `parseGlance` keeps it only when it
+ * is a call app sitting in the tray. Overlay and capture helpers hold the
+ * microphone all day with no window (SteelSeries GG's capture and game-sense
+ * services on a real machine), which kept "in a meeting" on for good. The
+ * windows are listed (EnumWindows) only while such a program is found.
  */
 const GLANCE_TYPE = "PolarisGlance";
 export const GLANCE_SOURCE = [
-    "using System;using System.Text;using System.Runtime.InteropServices;using Microsoft.Win32;",
+    "using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;using Microsoft.Win32;",
     `public static class ${GLANCE_TYPE}{`,
     "[DllImport(\"kernel32.dll\")]static extern IntPtr OpenProcess(uint access,bool inherit,uint id);",
     "[DllImport(\"kernel32.dll\",CharSet=CharSet.Unicode)]static extern bool QueryFullProcessImageName(IntPtr handle,uint flags,StringBuilder name,ref uint size);",
     "[DllImport(\"kernel32.dll\")]static extern bool CloseHandle(IntPtr handle);",
     "[DllImport(\"user32.dll\")]static extern IntPtr GetForegroundWindow();",
     "[DllImport(\"user32.dll\")]static extern uint GetWindowThreadProcessId(IntPtr window,out uint id);",
-    "static void Mic(RegistryKey k,StringBuilder o){if(k==null)return;foreach(var n in k.GetSubKeyNames()){using(var c=k.OpenSubKey(n)){if(c==null)continue;",
-    "if(n==\"NonPackaged\"){Mic(c,o);continue;}var a=c.GetValue(\"LastUsedTimeStart\");var b=c.GetValue(\"LastUsedTimeStop\");",
-    "if(a is long&&(long)a!=0&&b is long&&(long)b==0)o.Append(\"m\\t\").Append(n).Append(\"\\n\");}}}",
-    "public static string Read(){var o=new StringBuilder();",
+    "[DllImport(\"user32.dll\")]static extern bool EnumWindows(Each f,IntPtr l);",
+    "[DllImport(\"user32.dll\")]static extern bool IsWindowVisible(IntPtr w);",
+    "[DllImport(\"user32.dll\")]static extern IntPtr GetWindow(IntPtr w,uint cmd);",
+    "public delegate bool Each(IntPtr w,IntPtr l);",
+    "static string PathOf(uint id){var h=OpenProcess(0x1000,false,id);if(h==IntPtr.Zero)return \"\";var s=new StringBuilder(1024);uint n=1024;var ok=QueryFullProcessImageName(h,0,s,ref n);CloseHandle(h);return ok?s.ToString():\"\";}",
+    "static HashSet<string> Windowed(){var ids=new HashSet<uint>();EnumWindows((w,l)=>{if(IsWindowVisible(w)&&GetWindow(w,4)==IntPtr.Zero){uint id;GetWindowThreadProcessId(w,out id);if(id!=0)ids.Add(id);}return true;},IntPtr.Zero);",
+    "var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var id in ids){var p=PathOf(id);if(p.Length>0)paths.Add(p);}return paths;}",
+    "static void Mic(RegistryKey k,StringBuilder o,List<string> desk,bool packaged){if(k==null)return;foreach(var n in k.GetSubKeyNames()){using(var c=k.OpenSubKey(n)){if(c==null)continue;",
+    "if(n==\"NonPackaged\"){Mic(c,o,desk,false);continue;}var a=c.GetValue(\"LastUsedTimeStart\");var b=c.GetValue(\"LastUsedTimeStop\");",
+    "if(a is long&&(long)a!=0&&b is long&&(long)b==0){if(packaged)o.Append(\"m\\t\").Append(n).Append(\"\\n\");else desk.Add(n);}}}}",
+    "public static string Read(){var o=new StringBuilder();var desk=new List<string>();",
     "try{var w=GetForegroundWindow();uint id=0;if(w!=IntPtr.Zero&&GetWindowThreadProcessId(w,out id)!=0&&id!=0){var h=OpenProcess(0x1000,false,id);",
     "if(h!=IntPtr.Zero){var s=new StringBuilder(1024);uint n=1024;if(QueryFullProcessImageName(h,0,s,ref n))o.Append(\"f\\t\").Append(s.ToString()).Append(\"\\n\");CloseHandle(h);}}}catch{}",
-    "try{using(var k=Registry.CurrentUser.OpenSubKey(\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\CapabilityAccessManager\\\\ConsentStore\\\\microphone\")){Mic(k,o);}}catch{}",
+    "try{using(var k=Registry.CurrentUser.OpenSubKey(\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\CapabilityAccessManager\\\\ConsentStore\\\\microphone\")){Mic(k,o,desk,true);}}catch{}",
+    "try{if(desk.Count>0){var shown=Windowed();foreach(var d in desk)o.Append(shown.Contains(d.Replace((char)35,(char)92))?\"m\\t\":\"b\\t\").Append(d).Append(\"\\n\");}}catch{}",
     "return o.ToString();}}"
 ].join("");
 
@@ -440,6 +456,12 @@ export interface Glance {
     readonly microphone: readonly string[];
 }
 
+/**
+ * Call apps that keep a call going from the tray with no window shown, by
+ * program key: the only windowless programs whose microphone is a meeting.
+ */
+const TRAY_CALL_APPS = new Set(["discord", "zoom", "teams", "ms-teams", "slack", "skype", "telegram", "whatsapp", "signal"]);
+
 /** A glance's lines, read: a desktop program's `#`-written path back to its file, a store app's package name to its name. */
 export function parseGlance(text: string): Glance {
     let front: string | null = null;
@@ -451,6 +473,10 @@ export function parseGlance(text: string): Glance {
         if (!value) continue;
         if (line[0] === "f") front = value;
         else if (line[0] === "m") microphone.push(value.includes("#") ? value.replaceAll("#", "\\") : (value.split("_")[0] ?? value));
+        else if (line[0] === "b") {
+            const file = value.replaceAll("#", "\\");
+            if (TRAY_CALL_APPS.has(pluginProgramKey(file))) microphone.push(file);
+        }
     }
     return { front, microphone: microphone.slice(0, 64) };
 }

@@ -36,6 +36,9 @@ export const PAGE_SLOW_MS = 500;
 
 export type PerfValue = string | number | boolean;
 
+/** The most of a message (`PerfLog.write`) one line keeps. */
+export const MAX_MESSAGE_CHARS = 500;
+
 /** A value as it may appear in the file: a rounded number or a short token. */
 export function perfValue(value: PerfValue): string {
     if (typeof value === "boolean") return value ? "1" : "0";
@@ -75,8 +78,13 @@ export class PerfLog {
         this.now = options.now ?? (() => new Date());
     }
 
-    /** Adds a line; resolves once it is written, or was dropped. Never rejects. */
-    write(event: string, fields: Readonly<Record<string, PerfValue>> = {}): Promise<void> {
+    /**
+     * Adds a line; resolves once it is written, or was dropped. Never rejects.
+     * `message` is for a log that keeps words (`plugins.log`, what a device
+     * plugin said), never `perf.log`: JSON-quoted on the end of the line, so a
+     * newline or control character in it cannot start a line of its own.
+     */
+    write(event: string, fields: Readonly<Record<string, PerfValue>> = {}, message?: string): Promise<void> {
         const at = this.now();
         const minute = Math.floor(at.getTime() / 60_000);
         if (minute !== this.window) {
@@ -88,7 +96,7 @@ export class PerfLog {
             return this.queue;
         }
         this.written += 1;
-        let text = `${perfLine(at, event, fields)}\n`;
+        let text = `${perfLine(at, event, fields)}${message === undefined ? "" : ` ${JSON.stringify(message.slice(0, MAX_MESSAGE_CHARS))}`}\n`;
         if (this.dropped > 0) {
             // Said on the next line written, so a flood is never silent.
             text = `${perfLine(at, "dropped", { lines: this.dropped })}\n${text}`;

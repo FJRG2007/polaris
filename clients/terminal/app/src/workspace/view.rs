@@ -10037,9 +10037,9 @@ impl Workspace {
             MenuItem::Separator,
         ]);
 
-        if self.auth_state.is_anonymous_or_logged_out() {
+        if self.auth_state.should_offer_sign_up() {
             items.push(
-                MenuItemFields::new("Sign up")
+                MenuItemFields::new("Sign in")
                     .with_on_select_action(WorkspaceAction::SignupAnonymousUser)
                     .into_item(),
             );

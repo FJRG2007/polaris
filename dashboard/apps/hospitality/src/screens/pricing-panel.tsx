@@ -54,6 +54,12 @@ export function Chip(props: { on: boolean; onClick: () => void; children: ReactN
     );
 }
 
+/**
+ * An editor's save row: pinned to the bottom of the dialog's scrolling body,
+ * so Save is on screen however long the price list under the fields is.
+ */
+const FOOT = "sticky bottom-0 z-10 -mx-1 mt-auto flex min-w-0 flex-wrap items-center gap-2 border-t bg-elevated px-1 py-3";
+
 function toggle<T>(list: readonly T[], item: T): T[] {
     return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 }
@@ -251,13 +257,13 @@ function AreaList(props: { view: PricingView; currency: string; onAdd: () => voi
     const money = useMoney(props.currency);
     const format = useHospitalityFormat();
     if (props.view.areas.length === 0) {
-        return <EmptyState title={t("areas.empty")} description={t("areas.emptyHint")} action={<Button className={TOUCH} onClick={props.onAdd}><Plus aria-hidden /> {t("areas.add")}</Button>} />;
+        return <EmptyState title={t("areas.empty")} description={t("areas.emptyHint")} action={<Button className={TOUCH} data-primary-action onClick={props.onAdd}><Plus aria-hidden /> {t("areas.add")}</Button>} />;
     }
     const roomName = new Map(props.view.rooms.map((r) => [r.id, r.name]));
     return (
         <>
             <div className="flex justify-end">
-                <Button className={TOUCH} onClick={props.onAdd}><Plus aria-hidden /> {t("areas.add")}</Button>
+                <Button className={TOUCH} data-primary-action onClick={props.onAdd}><Plus aria-hidden /> {t("areas.add")}</Button>
             </div>
             {props.view.areas.map((a) => {
                 const surcharge = a.surchargeKind === "percent" ? format.rate(a.surchargeValue) : a.surchargeKind === "amount" ? money(a.surchargeValue) : "";
@@ -364,7 +370,8 @@ function AreaEditor(props: {
                 </Field>
             </div>
             <p className="text-sm text-muted-foreground">{t("areas.minimumHint")}</p>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {a ? <AreaPrices area={a} products={props.products} money={money} onFail={props.onFail} /> : null}
+            <div className={FOOT}>
                 {a ? (
                     deleting ? (
                         <>
@@ -376,9 +383,8 @@ function AreaEditor(props: {
                         <Button className={TOUCH} variant="ghost" onClick={() => setDeleting(true)}><Trash2 aria-hidden /> {t("areas.delete")}</Button>
                     )
                 ) : null}
-                <Button className={cn("ms-auto", TOUCH, !ready && "opacity-60")} aria-disabled={!ready || pending} onClick={save}>{t("actions.save")}</Button>
+                <Button className={cn("ms-auto", TOUCH, !ready && "opacity-60")} data-primary-action aria-disabled={!ready || pending} onClick={save}>{t("actions.save")}</Button>
             </div>
-            {a ? <AreaPrices area={a} products={props.products} money={money} onFail={props.onFail} /> : null}
         </div>
     );
 }
@@ -531,7 +537,7 @@ function OfferList(props: {
     /** Switched here at once; put back if the server refuses. */
     const [active, setActive] = useState<Record<string, boolean>>({});
     if (props.view.promotions.length === 0) {
-        return <EmptyState title={t("promotions.empty")} description={t("promotions.emptyHint")} action={<Button className={TOUCH} onClick={props.onAdd}><Plus aria-hidden /> {t("promotions.add")}</Button>} />;
+        return <EmptyState title={t("promotions.empty")} description={t("promotions.emptyHint")} action={<Button className={TOUCH} data-primary-action onClick={props.onAdd}><Plus aria-hidden /> {t("promotions.add")}</Button>} />;
     }
     const flip = (offer: PricingView["promotions"][number], on: boolean) => {
         setActive((all) => ({ ...all, [offer.id]: on }));
@@ -546,7 +552,7 @@ function OfferList(props: {
     return (
         <>
             <div className="flex justify-end">
-                <Button className={TOUCH} onClick={props.onAdd}><Plus aria-hidden /> {t("promotions.add")}</Button>
+                <Button className={TOUCH} data-primary-action onClick={props.onAdd}><Plus aria-hidden /> {t("promotions.add")}</Button>
             </div>
             {props.view.promotions.map((p) => (
                 <Row
@@ -723,7 +729,7 @@ function OfferEditor(props: {
                 <Switch checked={draft.active} onChange={(on: boolean) => set({ active: on })} aria-label={t("promotions.active")} />
             </label>
             {dirtyName && !ready ? <p className="text-sm text-danger" role="status">{t("promotions.invalid")}</p> : null}
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className={FOOT}>
                 {o ? (
                     deleting ? (
                         <>
@@ -734,7 +740,7 @@ function OfferEditor(props: {
                         <Button className={TOUCH} variant="ghost" onClick={() => setDeleting(true)}><Trash2 aria-hidden /> {t("promotions.delete")}</Button>
                     )
                 ) : null}
-                <Button className={cn("ms-auto", TOUCH, !ready && "opacity-60")} aria-disabled={!ready || pending} onClick={save}>{t("actions.save")}</Button>
+                <Button className={cn("ms-auto", TOUCH, !ready && "opacity-60")} data-primary-action aria-disabled={!ready || pending} onClick={save}>{t("actions.save")}</Button>
             </div>
         </div>
     );
@@ -788,7 +794,9 @@ function ChargesForm(props: { view: PricingView; onSaved: () => void; onFail: (c
                 <Input value={endsText} onChange={(e) => setEndsText(e.target.value)} inputMode="numeric" maxLength={5} placeholder="06:00" aria-invalid={dayEndsAt === null} />
             </Field>
             <p className="-mt-2 text-sm text-muted-foreground">{t("charges.dayEndsHint", { time: minuteText(dayEndsAt ?? props.view.dayEndsAt) })}</p>
-            <Button className={cn("self-end", TOUCH, !ready && "opacity-60")} aria-disabled={!ready || pending} onClick={save}>{t("actions.save")}</Button>
+            <div className={FOOT}>
+                <Button className={cn("ms-auto", TOUCH, !ready && "opacity-60")} data-primary-action aria-disabled={!ready || pending} onClick={save}>{t("actions.save")}</Button>
+            </div>
         </div>
     );
 }
