@@ -67,6 +67,8 @@ export function forgetDesktopUpdateState(): void {
 function DesktopApp({ bridge }: { bridge: PolarisDesktop }) {
     const t = useTranslations("appSettings");
     const [state, setStateRaw] = useState<UpdateState>(lastDesktopState);
+    /** The restart into the waiting update was refused: said, and the button stays to try again. */
+    const [restartFailed, setRestartFailed] = useState(false);
     const { online } = useNetworkState();
     const live = useRef(true);
     const setState = (next: UpdateState) => {
@@ -104,7 +106,7 @@ function DesktopApp({ bridge }: { bridge: PolarisDesktop }) {
             case "downloading":
                 return t("updates.downloading", { version: state.version });
             case "ready":
-                return t("updates.ready", { version: state.version });
+                return restartFailed ? t("updates.restartFailed", { version: state.version }) : t("updates.ready", { version: state.version });
             case "available":
                 return t("updates.availableBelow", { version: state.version });
             case "failed":
@@ -119,7 +121,20 @@ function DesktopApp({ bridge }: { bridge: PolarisDesktop }) {
     return (
         <Shell label={t("updates.version", { version: bridge.version })} hint={waiting ? t("updates.offline") : message}>
             {state.kind === "ready" && bridge.installUpdate ? (
-                <Button size="sm" onClick={() => void bridge.installUpdate?.()}>
+                <Button
+                    size="sm"
+                    onClick={() => {
+                        setRestartFailed(false);
+                        void bridge
+                            .installUpdate?.()
+                            .then((outcome) => {
+                                if (live.current && outcome?.ok === false) setRestartFailed(true);
+                            })
+                            .catch(() => {
+                                if (live.current) setRestartFailed(true);
+                            });
+                    }}
+                >
                     {t("updates.restart")}
                 </Button>
             ) : bridge.checkForUpdates ? (

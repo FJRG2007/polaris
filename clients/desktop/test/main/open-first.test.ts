@@ -15,7 +15,8 @@ function silentCheck(): FirstCheck {
         installing: never(),
         installed: never(),
         checkNow: () => never(),
-        downloaded: () => never()
+        downloaded: () => never(),
+        retry: () => never()
     };
 }
 

@@ -15,6 +15,10 @@
  *
  * Flags: `--resume <id>`, `--fork-session` (continue a copy of the resumed
  * conversation under a new id), `--permission-mode <mode>`, `--model <id>`.
+ * With `-p`: the prompt as an argument instead of on standard input, and
+ * `--output-format text|json|stream-json` as `claude -p` takes it
+ * (`headless.ts`); `--verbose` is accepted so a Claude Code command line runs
+ * unchanged.
  *
  * Server-free: no Polaris server import, so esbuild bundles it into one file
  * (`scripts/build-native-agent.mjs`).
@@ -34,6 +38,8 @@ import { nodeWorkspace } from "@/lib/polar/native/workspace";
 import { discoverSkills, skillDirs, skillTool } from "@/lib/polar/native/skills";
 import { connectMcpServers, mcpNativeTools } from "@/lib/polar/native/mcp-client";
 import { launchModel, launchSession, readLaunchEnv, sessionRoutes, transcriptDir, transcriptPathOf, type LaunchConfig } from "@/lib/polar/native/launch";
+import { NATIVE_TOOLS, toolsFor } from "@/lib/polar/native/tools";
+import { initMessage, OUTPUT_FORMATS, resultMessage, transcriptMessage, type OutputFormat } from "@/lib/polar/native/headless";
 
 /** The command line, parsed; anything unknown is refused by name. */
 export interface AgentArgs {
@@ -42,6 +48,9 @@ export interface AgentArgs {
     readonly fork: boolean;
     readonly mode: PermissionMode | null;
     readonly model: string | null;
+    readonly outputFormat: OutputFormat;
+    /** The prompt given as an argument to `-p`; null reads standard input. */
+    readonly prompt: string | null;
 }
 
 export function parseArgs(argv: readonly string[]): AgentArgs | { error: string } {
@@ -50,6 +59,8 @@ export function parseArgs(argv: readonly string[]): AgentArgs | { error: string 
     let fork = false;
     let mode: PermissionMode | null = null;
     let model: string | null = null;
+    let outputFormat: OutputFormat = "text";
+    let prompt: string | null = null;
     for (let index = 0; index < argv.length; index++) {
         const arg = argv[index] as string;
         const value = () => argv[++index] ?? "";
@@ -68,13 +79,22 @@ export function parseArgs(argv: readonly string[]): AgentArgs | { error: string 
         } else if (arg === "--model") {
             model = value().trim();
             if (!/^[A-Za-z0-9][A-Za-z0-9._:/@[\]-]{0,199}$/.test(model)) return { error: "that is not a model id" };
-        } else return { error: `unknown argument: ${arg}` };
+        } else if (arg === "--output-format") {
+            const given = value();
+            if (!(OUTPUT_FORMATS as readonly string[]).includes(given)) return { error: `unknown output format: ${given}` };
+            outputFormat = given as OutputFormat;
+        } else if (arg === "--verbose") {
+            // Claude Code asks for it beside stream-json; every line is printed here anyway.
+        } else if (!arg.startsWith("-") && prompt === null) prompt = arg;
+        else return { error: `unknown argument: ${arg}` };
     }
-    return { oneTurn, resume, fork, mode, model };
+    if (prompt !== null && !oneTurn) return { error: "a prompt on the command line needs -p" };
+    if (outputFormat !== "text" && !oneTurn) return { error: "--output-format needs -p" };
+    return { oneTurn, resume, fork, mode, model, outputFormat, prompt };
 }
 
 /** The file a resume reads, and the conversation id the run continues as. */
-export function conversationOf(config: LaunchConfig, args: AgentArgs): { id: string; from: string | null } {
+export function conversationOf(config: LaunchConfig, args: Pick<AgentArgs, "resume" | "fork">): { id: string; from: string | null } {
     if (!args.resume) return { id: randomUUID(), from: null };
     const from = args.resume.startsWith("/") ? args.resume : transcriptPathOf(config, args.resume);
     if (args.fork || args.resume.startsWith("/")) return { id: randomUUID(), from };
@@ -122,6 +142,8 @@ async function main(): Promise<number> {
 
     const conversation = conversationOf(config, args);
     const transcriptPath = transcriptPathOf(config, conversation.id);
+    // Lines of a turn's messages go out only once the init line has.
+    let streaming = false;
     fs.mkdirSync(config.POLARIS_TRANSCRIPT ? path.dirname(transcriptPath) : transcriptDir(), { recursive: true });
     let previous = "";
     if (conversation.from) {
@@ -137,7 +159,11 @@ async function main(): Promise<number> {
     // The session's terminal is where a person sees which rules were read.
     if (rules.length > 0) process.stderr.write(`polaris-agent: instructions from ${rules.map((rule) => rule.file).join(", ")}\n`);
     const session = launchSession(config, {
-        writeTranscript: (line) => fs.appendFileSync(transcriptPath, `${line}\n`),
+        writeTranscript: (line) => {
+            fs.appendFileSync(transcriptPath, `${line}\n`);
+            const message = streaming ? transcriptMessage(line, conversation.id) : null;
+            if (message) process.stdout.write(`${JSON.stringify(message)}\n`);
+        },
         memory: rules.map(({ file, text }) => ({ file, text })),
         conversationId: conversation.id,
         ws,
@@ -159,14 +185,25 @@ async function main(): Promise<number> {
         process.stdout.write("\n(press Ctrl-C again to exit)\n");
     });
 
+    const structured = args.oneTurn && args.outputFormat !== "text";
     const run = async (prompt: string): Promise<boolean> => {
         current = new AbortController();
+        const began = Date.now();
         try {
             const result = await session.turn(prompt, current.signal);
+            if (structured) {
+                const message = resultMessage({ sessionId: conversation.id, durationMs: Date.now() - began, turn: result });
+                process.stdout.write(`${JSON.stringify(message)}\n`);
+                return message.is_error !== true;
+            }
             process.stdout.write(`${result.interrupted ? "[interrupted]" : result.text}\n`);
             return true;
         } catch (error) {
-            process.stdout.write(`polaris-agent: ${(error as Error).message}\n`);
+            // A failure is the result, on stdout, as `claude -p` prints one.
+            if (structured) {
+                const message = resultMessage({ sessionId: conversation.id, durationMs: Date.now() - began, error: (error as Error).message });
+                process.stdout.write(`${JSON.stringify(message)}\n`);
+            } else process.stdout.write(`polaris-agent: ${(error as Error).message}\n`);
             return false;
         } finally {
             current = null;
@@ -174,12 +211,28 @@ async function main(): Promise<number> {
     };
 
     if (args.oneTurn) {
-        const chunks: Buffer[] = [];
-        for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-        const prompt = Buffer.concat(chunks).toString("utf8").trim();
+        let prompt = args.prompt?.trim() ?? "";
+        if (args.prompt === null) {
+            const chunks: Buffer[] = [];
+            for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+            prompt = Buffer.concat(chunks).toString("utf8").trim();
+        }
         if (!prompt) {
             process.stderr.write("polaris-agent: no prompt on standard input\n");
             return 2;
+        }
+        if (args.outputFormat === "stream-json") {
+            const tools = toolsFor([...NATIVE_TOOLS, ...customTools, ...mcpNativeTools(mcp), ...(skill ? [skill] : [])], ws.platform);
+            const init = initMessage({
+                sessionId: conversation.id,
+                cwd: config.POLARIS_WORKDIR,
+                model: config.POLARIS_MODEL,
+                tools: tools.map((entry) => entry.name),
+                mcpServers: mcp.map((server) => server.name),
+                permissionMode: session.state.mode
+            });
+            process.stdout.write(`${JSON.stringify(init)}\n`);
+            streaming = true;
         }
         return (await run(prompt)) ? 0 : 1;
     }
