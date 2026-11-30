@@ -110,6 +110,9 @@ export interface PolarisDesktop {
     notify(input: NoticeInput): Promise<boolean>;
     /** Take back the notice with this tag. */
     closeNotice(tag: string): Promise<void>;
+    /** Keep this window out of screenshots and recordings while `on`, where the
+     *  system allows it: a view-once file is on screen. */
+    protectFromCapture(on: boolean): Promise<void>;
     /** Hear what is written in a notice's answer field. Answers the way to stop. */
     onNoticeReply(listener: (reply: NoticeReply) => void): () => void;
     /** Hear a press on one of a notice's buttons. Answers the way to stop. */
@@ -815,6 +818,7 @@ export const CHANNELS = {
     noticeReply: "desktop:notice-reply",
     noticeAction: "desktop:notice-action",
     closeNotice: "desktop:close-notice",
+    protectFromCapture: "desktop:protect-from-capture",
     pickFolder: "desktop:pick-folder",
     pushLocal: "desktop:push-local",
     openWindow: "desktop:open-window",

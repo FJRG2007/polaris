@@ -2808,13 +2808,11 @@
         "off": "Send normally",
         "seconds": "{seconds} s",
         "untilClosed": "Until closed",
-        "openOnPhone": "Open it in the Polaris app on your phone",
         "updateApp": "Update the Polaris app to open it",
         "opened": "Opened",
         "gone": "No longer available",
-        "opensOnPhone": "Opens only in the phone app",
         "openedBy": "Opened by {count, plural, one {# person} other {# people}}",
-        "phoneOnly": "This can only be opened in the Polaris app on a phone.",
+        "phoneOnly": "This opens only once, from its message.",
         "onlyMedia": "Only a photo, a video or a recording you attach can be sent to be seen once.",
         "notScheduled": "A message with a view-once file cannot be scheduled. Send it now or turn view once off.",
         "tooMany": "Too many attempts. Try again in a minute.",
@@ -2825,7 +2823,13 @@
             "device": "This phone is not set up to open it. Update the Polaris app and try again.",
             "challenge": "That took too long. Try again.",
             "signature": "This phone could not prove it is yours. Try again."
-        }
+        },
+        "open": "Open it once",
+        "close": "Close",
+        "closesIn": "Closes in {seconds} s",
+        "hiddenInBackground": "Hidden while this window is in the background",
+        "notOpened": "It could not be opened. Try again.",
+        "opening": "Opening..."
     },
     "appCommands": {
         "polar": {

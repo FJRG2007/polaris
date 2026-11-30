@@ -18,7 +18,7 @@ import * as session from "./support/session";
 import * as content from "./support/content";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
 
 const { STRINGS } = session;
 
@@ -440,22 +440,60 @@ describe("sealed chat between two browsers", () => {
                 if (target !== channel) await session.openChat(demo, channel);
             });
 
-            await cases.run("view once with an image: sent, and the other side is told where it opens", async () => {
-                const image = content.png(`once-${kind}.png`);
-                const notice = session.text("viewOnce.openOnPhone");
-                const before = await session.rowWith(demo, notice).count();
-                await content.drop(javier, [image]);
-                await javier.waitForTimeout(1_000);
-                const toggle = javier.getByRole("button", { name: session.text("viewOnce.chooseNamed").replace("{name}", image.name), exact: true });
-                if ((await toggle.count()) > 0) {
-                    await toggle.first().click();
+            // View once, the whole round trip: sent, received closed, opened once on the
+            // web, gone for the reader afterwards, and "Opened" on the sender.
+            const openOnce = session.text("viewOnce.open");
+            const openers = (page: Page) => page.getByRole("button", { name: openOnce });
+            const openedOnSender = () => javier.locator('li[id^="message-"]').filter({ hasText: kind === "dm" ? session.text("viewOnce.opened") : /Opened by 1 person/ });
+            const roundTrip = async (send: () => Promise<void>, expectInside: (viewer: Locator) => Promise<void>) => {
+                const waiting = await openers(demo).count();
+                const seenOpened = await openedOnSender().count();
+                await send();
+                await expect.poll(() => openers(demo).count(), { timeout: 30_000 }).toBeGreaterThan(waiting);
+                expect(await javier.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on the sender`).toBe(0);
+                // The sender cannot open their own.
+                expect(await openers(javier).count(), "the sender is offered to open their own").toBe(0);
+                await demo.bringToFront();
+                await openers(demo).last().click();
+                const viewer = demo.locator("[data-view-once-viewer]");
+                await viewer.waitFor({ state: "visible", timeout: 30_000 });
+                await expectInside(viewer);
+                // No way to keep it: no download link and no forward in the viewer.
+                expect(await viewer.locator("a[download]").count(), "a download link in the viewer").toBe(0);
+                await viewer.getByRole("button", { name: session.text("viewOnce.close"), exact: true }).click();
+                await viewer.waitFor({ state: "hidden", timeout: 15_000 });
+                // Gone for the reader: it no longer opens, here or after a reload.
+                expect(await openers(demo).count(), "still offered to open after it was opened").toBe(waiting);
+                await expect.poll(() => openedOnSender().count(), { timeout: 30_000 }).toBeGreaterThan(seenOpened);
+                await demo.reload();
+                await session.composer(demo).waitFor({ state: "visible", timeout: 60_000 });
+                await expect.poll(() => openers(demo).count(), { timeout: RELOAD_BUDGET_MS }).toBe(waiting);
+            };
+
+            await cases.run("view once with an image: received, opened once, gone, and the sender sees it opened", () =>
+                roundTrip(async () => {
+                    const image = content.png(`once-${kind}.png`);
+                    await content.drop(javier, [image]);
+                    await javier.waitForTimeout(1_000);
+                    await javier.getByRole("button", { name: session.text("viewOnce.chooseNamed").replace("{name}", image.name), exact: true }).first().click();
                     await javier.getByRole("button", { name: STRINGS.send, exact: true }).first().click();
-                } else {
+                }, async (viewer) => {
+                    await viewer.locator("img").first().waitFor({ state: "attached", timeout: 15_000 });
+                    expect(await viewer.locator("img").first().getAttribute("draggable"), "the picture can be dragged out").toBe("false");
+                })
+            );
+
+            await cases.run("view once with a text: received, opened once, gone, and the sender sees it opened", async () => {
+                const words = t("once-text");
+                await roundTrip(async () => {
+                    await session.write(javier, words);
                     await javier.getByRole("button", { name: STRINGS.moreWaysToSend, exact: true }).first().click();
                     await javier.getByRole("menuitem", { name: STRINGS.sendOnce }).click();
-                }
-                await expect.poll(() => session.rowWith(demo, notice).count(), { timeout: 30_000 }).toBeGreaterThan(before);
-                expect(await javier.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on the sender`).toBe(0);
+                }, async (viewer) => {
+                    await expect.poll(() => viewer.innerText(), { timeout: 15_000 }).toContain(words);
+                });
+                // The words never sat in the conversation itself.
+                expect(await session.rowWith(demo, words).count(), "the view-once words are in the conversation").toBe(0);
             });
 
             // The sender, after a reload: everything it sent is still readable and opens.
@@ -479,7 +517,7 @@ describe("sealed chat between two browsers", () => {
                     const theirs = late.locator('li[id^="message-"]').filter({ has: late.getByRole("button", { name: session.text("voiceNote.playThisMessage") }) }).last();
                     await expect.poll(() => content.blobHashes(theirs), { timeout: LATE_BUDGET_MS }).toContain(voiceHash);
                 });
-            expect(await session.emptyBubbles(late, [...texts.map((item) => item.tag), ...filed.map((item) => item.tag), STRINGS.waiting, STRINGS.sealingOn, session.text("viewOnce.opensOnPhone"), session.text("viewOnce.openOnPhone")]).then((rows) => rows.filter((row) => row.trim() === "")), "empty bubbles on the late device").toEqual([]);
+            expect(await session.emptyBubbles(late, [...texts.map((item) => item.tag), ...filed.map((item) => item.tag), STRINGS.waiting, STRINGS.sealingOn, session.text("viewOnce.label")]).then((rows) => rows.filter((row) => row.trim() === "")), "empty bubbles on the late device").toEqual([]);
 
             report(`### Sealed ${kind}: ${cases.results.length - cases.failed.length} of ${cases.results.length} cases passed`);
             report(`| case | result |\n| --- | --- |`);

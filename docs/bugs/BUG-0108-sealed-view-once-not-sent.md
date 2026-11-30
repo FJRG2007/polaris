@@ -55,3 +55,19 @@ two weeks; https://medium.com/@TalBeerySec/once-and-forever-whatsapps-view-once-
 - A blob that fails to open on the phone has already used its one opening.
 - Needs a released Android build (0.1.18) to open; iOS has no view-once screen
   for either path yet.
+
+## Seen again in production (2026-11-30)
+
+The owner still saw "View once / Message / Opens only in the phone app / That
+could not be sent". Not a regression: the fix above sat on
+`fix-sealed-view-once` and never reached main, so production kept the old
+refusal. It lands with `ci-e2ee-auto-combo`, together with BUG-0142 (a sealed
+view-once text has an empty body, which no device could open).
+
+The same change makes view once open in a browser and the desktop app, as
+Signal Desktop does, instead of only in the phone app: the reader opens it
+once, it is recorded before a byte is sent and is then gone on every device,
+and the sender sees "Opened". The web viewer has no download, copy, drag or
+forward, hides itself while the window is in the background, and the desktop
+app keeps its window out of captures while it is open. The phone app needs no
+change; it keeps its signed opening and its own protected screen.

@@ -2808,13 +2808,11 @@
         "off": "Enviar normal",
         "seconds": "{seconds} s",
         "untilClosed": "Hasta cerrarlo",
-        "openOnPhone": "Ábrelo en la app de Polaris del móvil",
         "updateApp": "Actualiza la app de Polaris para abrirlo",
         "opened": "Abierto",
         "gone": "Ya no está disponible",
-        "opensOnPhone": "Solo se abre en la app del móvil",
         "openedBy": "Abierto por {count, plural, one {# persona} other {# personas}}",
-        "phoneOnly": "Solo se puede abrir en la app de Polaris del móvil.",
+        "phoneOnly": "Solo se abre una vez, desde su mensaje.",
         "onlyMedia": "Solo una foto, un vídeo o una grabación adjuntos pueden enviarse para ver una vez.",
         "notScheduled": "Un mensaje con un archivo de ver una vez no se puede programar. Envíalo ahora o quita ver una vez.",
         "tooMany": "Demasiados intentos. Prueba en un minuto.",
@@ -2825,7 +2823,13 @@
             "device": "Este móvil no está preparado para abrirlo. Actualiza la app de Polaris y vuelve a probar.",
             "challenge": "Ha tardado demasiado. Vuelve a probar.",
             "signature": "Este móvil no ha podido demostrar que es tuyo. Vuelve a probar."
-        }
+        },
+        "open": "Abrir una vez",
+        "close": "Cerrar",
+        "closesIn": "Se cierra en {seconds} s",
+        "hiddenInBackground": "Oculto mientras la ventana está en segundo plano",
+        "notOpened": "No se pudo abrir. Inténtalo de nuevo.",
+        "opening": "Abriendo..."
     },
     "appCommands": {
         "polar": {
