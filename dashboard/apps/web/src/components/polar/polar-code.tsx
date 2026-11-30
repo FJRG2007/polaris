@@ -53,6 +53,8 @@ import { KNOWN_ENGINES } from "@/components/polar/session-engine";
 import { CodeStartOptions } from "@/components/polar/code-start-options";
 import { engineOptions, NATIVE_ENGINE } from "@/lib/polar/native/engine-choice";
 import { CodeView } from "@/components/json-view";
+import { watchSession } from "@/components/polar/session-watch";
+import { useSessionScope } from "@/components/session-scope";
 import { Work } from "@/components/polar/elements/work";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { BusyVerb } from "@/components/polar/elements/busy-verb";
@@ -308,31 +310,6 @@ function useSpareWarmup(enabled: boolean): void {
 /** A title for a session started from a prompt, until its model title
  *  arrives: the first line that reads as words, cut to fit (`promptTitle`). */
 export const titleFromPrompt = promptTitle;
-
-/** Call `onChange` whenever the session changes on the server, and `onDraft`
- *  with each frame of the agent's message while it is written, until the
- *  returned function is called. Silent where streams are not available. */
-export function watchSession(
-    sessionId: string,
-    onChange: () => void,
-    onDraft?: (frame: drafts.DraftFrame) => void
-): () => void {
-    if (typeof EventSource === "undefined") return () => undefined;
-    const source = new EventSource(`/api/agents/sessions/${encodeURIComponent(sessionId)}/live`);
-    source.addEventListener("change", onChange);
-    if (onDraft)
-        source.addEventListener("draft", (event) => {
-            let parsed: unknown;
-            try {
-                parsed = JSON.parse((event as MessageEvent<string>).data);
-            } catch {
-                return;
-            }
-            const frame = drafts.draftFrameSchema.safeParse(parsed);
-            if (frame.success) onDraft(frame.data);
-        });
-    return () => source.close();
-}
 
 /** One block of a session's thread: something somebody said, or the run of
  *  steps the agent took between two messages, folded the way Chat folds an
@@ -1679,7 +1656,11 @@ function CodeThread({
         (frame: drafts.DraftFrame) => setDraft((current) => drafts.applyDraftFrame(current, frame)),
         []
     );
-    useEffect(() => (live ? watchSession(sessionId, read, onDraft) : undefined), [live, sessionId, read, onDraft]);
+    const scope = useSessionScope();
+    useEffect(
+        () => (live ? watchSession(sessionId, scope, read, onDraft) : undefined),
+        [live, sessionId, scope, read, onDraft]
+    );
     useEffect(() => setDraft(null), [sessionId]);
     const answers = useMemo(
         () =>
