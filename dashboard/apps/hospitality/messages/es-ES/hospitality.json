@@ -439,14 +439,14 @@
         "paceOpen": "Tiempos",
         "paceLive": "{count} min última hora",
         "paceTimes": "Tiempos",
-        "soundOn": "Sonido activado",
-        "soundOff": "Sonido desactivado",
+        "soundOn": "Con sonido",
+        "soundOff": "Sin sonido",
         "behind": "Retraso",
         "behindHint": "Sus platos suelen tardar {count} min",
         "totals": "En marcha",
         "totalHint": "{count, plural, one {En # comanda} other {En # comandas}}",
         "totalsMore": "+{count} más",
-        "paceTitle": "Tiempos de preparación",
+        "paceTitle": "Preparación",
         "paceSummary": "{bumps, plural, one {# plato listo} other {# platos listos}} en la última hora, normalmente en {count} min.",
         "paceQuiet": "No se ha marcado nada en la última hora.",
         "paceCount": "{count, plural, one {# hecho} other {# hechos}}"
@@ -1509,7 +1509,7 @@
     },
     "pass": {
         "count": "{count, plural, one {# cuenta} other {# cuentas}}, {ready} listas",
-        "undo": "Deshacer servido",
+        "undo": "Anular servido",
         "empty": "Nada en el pase",
         "emptyHint": "Aquí salen las cuentas con platos en cocina o barra, primero las listas.",
         "allReady": "Todo listo",
@@ -1532,7 +1532,7 @@
         "ownHint": "Escribe un mensaje corto",
         "sendShort": "Enviar",
         "tooLong": "Que no pase de {count} caracteres.",
-        "lastSent": "Enviados desde aquí",
+        "lastSent": "Enviados aquí",
         "seenBy": "Visto por {name} a las {time}",
         "notSeen": "Aún sin ver",
         "sent": "Enviado a {place}",
@@ -1551,7 +1551,7 @@
             "pickup": "Hay platos en el pase",
             "outOf": "Se acaba algo: pregunta antes",
             "waitAMoment": "A tope: 10 minutos más",
-            "needHands": "Hace falta una mano aquí"
+            "needHands": "Necesito ayuda aquí"
         }
     },
     "guestPickup": {
@@ -1567,7 +1567,7 @@
         "notifyOn": "Te llegará un aviso a este móvil cuando esté listo.",
         "notifyOff": "Quitar el aviso",
         "keepOpen": "Deja esta página abierta: suena cuando tu pedido esté listo.",
-        "blocked": "Las notificaciones están bloqueadas en este navegador. Deja esta página abierta: suena cuando esté listo.",
+        "blocked": "Las notificaciones están bloqueadas en esta página. Déjala abierta: suena cuando esté listo.",
         "failed": "No se pudo activar el aviso. Deja esta página abierta: suena cuando tu pedido esté listo.",
         "readyTitle": "{no} está listo"
     },

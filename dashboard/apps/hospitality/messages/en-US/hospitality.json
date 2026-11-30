@@ -1567,7 +1567,7 @@
         "notifyOn": "You will get an alert on this phone when it is ready.",
         "notifyOff": "Turn off the alert",
         "keepOpen": "Keep this page open: it rings when your order is ready.",
-        "blocked": "Notifications are blocked in this browser. Keep this page open: it rings when your order is ready.",
+        "blocked": "Notifications are blocked for this page. Keep it open: it rings when your order is ready.",
         "failed": "The alert could not be turned on. Keep this page open: it rings when your order is ready.",
         "readyTitle": "{no} is ready"
     },

@@ -30,8 +30,9 @@ export async function ReceiptPage({ token }: { token: string }) {
     const blocks = await readReceiptLayout(token);
     if (!blocks) return <Gone title={t("receipt.goneTitle")} body={t("receipt.gone")} />;
     const pickup = await pickupStatus(token);
-    // The key is only needed while there is something left to be told.
-    const vapidKey = pickup && pickup.state !== "collected" ? await host.webPush.vapidPublicKey().catch(() => null) : null;
+    // The key is only needed while there is something left to be told. A dashboard
+    // older than host API 1.4 has no webPush: the page then offers keep-open only.
+    const vapidKey = pickup && pickup.state !== "collected" ? await (host.webPush?.vapidPublicKey() ?? Promise.resolve(null)).catch(() => null) : null;
     const words: PickupWords | null = pickup
         ? {
               number: t("guestPickup.number"),

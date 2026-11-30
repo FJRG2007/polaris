@@ -11,6 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
     allowed: true,
+    /** A dashboard older than host API 1.4, which has no webPush. */
+    oldHost: false,
     rateLimit: vi.fn(),
     readReceiptLayout: vi.fn(),
     pickupStatus: vi.fn(async () => null as null | Record<string, unknown>),
@@ -21,7 +23,9 @@ vi.mock("@polaris/app-host", () => ({
     host: {
         requestContext: { clientIp: vi.fn(async () => "203.0.113.7") },
         rateLimitService: { rateLimit: state.rateLimit },
-        webPush: { vapidPublicKey: state.vapidPublicKey }
+        get webPush() {
+            return state.oldHost ? undefined : { vapidPublicKey: state.vapidPublicKey };
+        }
     }
 }));
 vi.mock("@polaris-app/hospitality/src/lib/pickup-push", () => ({ pickupStatus: state.pickupStatus }));
@@ -38,6 +42,7 @@ async function page(token = TOKEN): Promise<string> {
 
 beforeEach(() => {
     state.allowed = true;
+    state.oldHost = false;
     state.rateLimit.mockReset();
     state.rateLimit.mockImplementation(async () => ({ ok: state.allowed }));
     state.readReceiptLayout.mockReset();
@@ -47,6 +52,16 @@ beforeEach(() => {
 });
 
 describe("public receipt page", () => {
+    it("still shows a takeaway's state on a dashboard with no webPush, without the alert key", async () => {
+        state.oldHost = true;
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        state.pickupStatus.mockResolvedValue({ no: 12, state: "preparing", readyAt: null });
+        const html = await page();
+        expect(html).toContain('data-pickup-state="preparing"');
+        expect(html).toContain("Bar SL");
+        expect(state.vapidPublicKey).not.toHaveBeenCalled();
+    });
+
     it("draws the receipt's lines and a print button", async () => {
         state.readReceiptLayout.mockResolvedValue([
             { type: "text", text: "Bar SL", align: "center", bold: true },
