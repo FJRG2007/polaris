@@ -128,3 +128,6 @@ Security findings are not kept here; they live in
 | BUG-0122 | Pay sat disabled next to Send with no reason given | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0123 | On a phone the menu was a 144 px strip and jumped when an item was added | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-11-29 |
 | BUG-0124 | Every hospitality screen scrolled the whole page, tabs included | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/frame.tsx | 2026-11-29 |
+| BUG-0129 | Restarting into a desktop update closed Polaris and it never came back | Desktop | Fixed, watching | clients/desktop/src/main/updates.ts | 2026-11-30 |
+| BUG-0130 | An update through the release's installer left Polaris closed | Desktop | Fixed, watching | clients/desktop/src/main/updates.ts | 2026-11-30 |
+| BUG-0131 | A failed desktop update said nothing and left no trace | Desktop | Fixed, watching | clients/desktop/src/main/updates.ts, clients/desktop/src/main/index.ts | 2026-11-30 |
