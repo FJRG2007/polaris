@@ -14,6 +14,7 @@
  */
 
 import { chargeable } from "./accounts";
+import { settleLoyalty } from "./loyalty";
 import { Prisma, prisma } from "@polaris/db";
 import { readDiscount, readModifiers } from "./orders";
 import { allergenClash, allergenList, type Allergen } from "../model/allergens";
@@ -177,11 +178,14 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
 export async function setDiscount(input: DiscountInput, actor: Actor, approve: ApproveDiscount): Promise<void> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: input.orderId },
-        select: { venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { id: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true, promoOff: true, surcharge: true } } }
+        select: { venueId: true, status: true, rewardKind: true, rewardLineId: true, lines: { where: { status: { not: "void" } }, select: { id: true, unitPrice: true, quantity: true, taxRateBp: true, modifiers: true, discount: true, promoOff: true, surcharge: true } } }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
     if (order.status === "paid" || order.status === "void") throw new HospitalityRefusal("orders.closed");
+    // A loyalty reward is that discount: it is changed by taking the reward off, never overwritten.
+    if (order.rewardKind === "points" && !input.lineId) throw new HospitalityRefusal("loyalty.rewardOnCheck");
+    if (order.rewardKind === "stamps" && input.lineId && input.lineId === order.rewardLineId) throw new HospitalityRefusal("loyalty.rewardOnCheck");
     const value: Discount | null = input.discount;
     let approvedBy: Approver | null = null;
     if (value) {
@@ -304,6 +308,8 @@ export async function pay(input: PayInput, actor: Actor): Promise<{ closed: bool
                 data: { status: "paid", ticketNo, total: totals.total, shiftId: shift.id, closedAt: new Date() }
             });
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "order.paid", payload: { ticketNo, total: totals.total } });
+            // The customer's card: the reward it held is spent, and what it paid earns.
+            await settleLoyalty(tx, order, totals, actor);
             // The guests leave: the table shows it needs cleaning until someone marks it,
             // unless the venue frees a paid table at once (a bar).
             if (order.tableId && !venue?.freeAfterPaying) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
