@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BellRing, Minus, Plus, Receipt, ShoppingBasket, Trash2, X } from "lucide-react";
-import { Button, cn } from "@polaris/ui";
+import { Button, clearWindowControls, cn } from "@polaris/ui";
 import { chooseModifiers, toggleModifier } from "../model/modifiers";
 import { localized, type MenuLanguage } from "../model/menu-translations";
 import type { PublicMenu as Menu, PublicMenuProduct } from "../model/public-menu";
@@ -81,8 +81,8 @@ function OptionsSheet(props: {
     const name = localized(product, product.translations, props.language).name;
     const unit = product.price + groups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((sum, o) => sum + o.price, 0);
     return (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal aria-label={name} data-options-sheet>
-            <div className="flex max-h-[90dvh] w-full max-w-xl min-w-0 flex-col gap-3 overflow-y-auto rounded-t-xl bg-background p-4 sm:rounded-xl">
+        <div className={clearWindowControls("fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center")} role="dialog" aria-modal aria-label={name} data-options-sheet>
+            <div className="flex max-h-[90dvh] w-full max-w-xl min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain rounded-t-xl bg-background p-4 sm:rounded-xl">
                 <div className="flex min-w-0 items-start gap-2">
                     <h2 className="min-w-0 flex-1 text-lg font-semibold break-words">{name}</h2>
                     <Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label={words.cancel} onClick={props.onClose}>
@@ -285,8 +285,8 @@ export function Ordering(props: {
                 </div>
             ) : null}
             {open ? (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal aria-label={words.basket} data-basket>
-                    <div className="flex max-h-[92dvh] w-full max-w-xl min-w-0 flex-col gap-3 overflow-y-auto rounded-t-xl bg-background p-4 sm:rounded-xl">
+                <div className={clearWindowControls("fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center")} role="dialog" aria-modal aria-label={words.basket} data-basket>
+                    <div className="flex max-h-[92dvh] w-full max-w-xl min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain rounded-t-xl bg-background p-4 sm:rounded-xl">
                         <div className="flex min-w-0 items-center gap-2">
                             <h2 className="min-w-0 flex-1 text-lg font-semibold">{words.basket}</h2>
                             <Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label={words.cancel} onClick={() => setOpen(false)}>
