@@ -20070,6 +20070,7 @@ model HospitalityOrder {
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
     refunds  HospitalityRefund[]
+    invoices HospitalityInvoice[]
 
     @@index([venueId, status, openedAt])
     @@index([venueId, status, closedAt])
@@ -20304,6 +20305,54 @@ model HospitalityCounter {
     value Int    @default(0)
 }
 
+// A full invoice (factura completa) of a paid check, issued at the till or asked
+// for by the customer from the receipt's QR; kind "full" replaces the check's
+// simplified ticket (`replacesTicketNo`), kind "rectifying" corrects a full one
+// (`correctsId`) for money given back after it (`refundId`). Numbered from its
+// own unbroken series per venue and year; one full invoice per check (a partial
+// unique index in SQL). Append-only in the database. Amounts in cents.
+model HospitalityInvoice {
+    id               String   @id @db.Uuid
+    venueId          String   @db.Uuid
+    orderId          String   @db.Uuid
+    // full or rectifying.
+    kind             String   @default("full")
+    // "F2026-000001", unique per venue.
+    number           String
+    year             Int
+    replacesTicketNo String   @default("")
+    correctsId       String?  @db.Uuid
+    refundId         String?  @unique @db.Uuid
+    customerName     String
+    customerTaxId    String
+    customerAddress  String   @default("")
+    customerPostcode String   @default("")
+    customerCity     String   @default("")
+    customerCountry  String   @default("ES")
+    customerEmail    String   @default("")
+    // The venue as it was when issued: { name, businessName, taxId, address }.
+    seller           Json
+    // [{ name, quantity, unitPrice, unitNet, total, taxRateBp }] and [{ label, amount }].
+    lines            Json
+    adjustments      Json     @default("[]")
+    // [{ rateBp, base, amount }], highest rate first.
+    taxes            Json
+    total            Int
+    currency         String   @default("EUR")
+    // The address of its printable page (/hospitality-link/f/<token>).
+    token            String   @unique
+    // staff (the till) or guest (the receipt's QR).
+    via              String   @default("staff")
+    byName           String   @default("")
+    issuedAt         DateTime @default(now())
+
+    order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+    @@unique([venueId, number])
+    @@index([venueId, issuedAt])
+    @@index([orderId])
+}
+
 // The printer a paper went to, by its job key: a paper the usual printer could
 // not take goes to its backup, and a retry of it stays there. Swept after a week.
 // A booking or a party on the waitlist at a venue's host stand. kind: booking
@@ -20368,6 +20417,11 @@ model HospitalityVenue {
     footer       String   @default("")
     // Series prefix of its simplified invoices ("T", "B"...).
     ticketPrefix String   @default("T")
+    // Series prefix of its full invoices ("F"); rectifying ones add "R" ("FR").
+    invoicePrefix String  @default("F")
+    // Days after paying a customer may ask for a full invoice from the receipt's QR.
+    // Null: until the end of the month after (model/invoices); 0: never online.
+    invoiceRequestDays Int?
     // How staff are picked on a shared device: none, tap, pin, shift.
     staffMode    String   @default("none")
     // ISO country or region ("ES", "ES-CN") its taxes were preset from; "" = never set.

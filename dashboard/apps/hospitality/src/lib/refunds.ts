@@ -7,11 +7,14 @@
  * a closed shift is corrected the same way, in today's shift. Reopening gives
  * back everything left on the check and copies its lines onto a new one (or
  * onto the check already open at that table), which is charged as any other.
+ * Money given back on a check that has a full invoice gets a rectifying
+ * invoice in the same transaction (lib/invoices).
  *
  * Server-only.
  */
 
 import { openShift } from "./till";
+import { rectifyRefund } from "./invoices";
 import { readDiscount } from "./orders";
 import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
@@ -41,6 +44,8 @@ export interface PaidCheck {
     readonly refunded: number;
     /** The check it was reopened into, when it was. */
     readonly reopenedTo: string | null;
+    /** The number of its full invoice, when it has one (lib/invoices). Missing on a cached copy. */
+    readonly invoiceNo?: string | null;
 }
 
 const CHECK_INCLUDE = {
@@ -68,11 +73,13 @@ export async function readPaidChecks(venueId: string, ticketNo?: string): Promis
         include: CHECK_INCLUDE,
         take: 200
     });
-    const [tables, reopened, tenders] = await Promise.all([
+    const [tables, reopened, tenders, invoiced] = await Promise.all([
         prisma.hospitalityTable.findMany({ where: { id: { in: orders.flatMap((o) => (o.tableId ? [o.tableId] : [])) } }, select: { id: true, name: true } }),
         prisma.hospitalityOrder.findMany({ where: { reopenedFrom: { in: orders.map((o) => o.id) } }, select: { id: true, reopenedFrom: true } }),
-        venueTenders(venueId)
+        venueTenders(venueId),
+        prisma.hospitalityInvoice.findMany({ where: { orderId: { in: orders.map((o) => o.id) }, kind: "full" }, select: { orderId: true, number: true } })
     ]);
+    const invoiceNo = new Map(invoiced.map((i) => [i.orderId, i.number]));
     const { as } = tenderRules(tenders);
     const names = new Map(tables.map((t) => [t.id, t.name]));
     const reopenedTo = new Map(reopened.map((o) => [o.reopenedFrom, o.id]));
@@ -88,7 +95,8 @@ export async function readPaidChecks(venueId: string, ticketNo?: string): Promis
             lines: linesOf(o).map((l) => ({ id: l.id, name: l.name, quantity: l.quantity, total: lineTotal(l), refunded: done.has(l.id) })),
             refundable: o.status === "paid" ? refundable(o.payments, o.refunds, as) : [],
             refunded: o.refunds.reduce((s, r) => s + r.amount + r.tip, 0),
-            reopenedTo: reopenedTo.get(o.id) ?? null
+            reopenedTo: reopenedTo.get(o.id) ?? null,
+            invoiceNo: invoiceNo.get(o.id) ?? null
         };
     });
 }
@@ -183,6 +191,8 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
         await tx.hospitalityRefund.create({
             data: { id: input.id, orderId: order.id, shiftId: shift.id, kind: "refund", method: input.method, accountId: input.accountId, amount: input.amount, tip: input.tip, lineIds: input.lineIds, reason: input.reason, ...by(approval, actor, input.offlineAt) }
         });
+        // A check with a full invoice gets its rectifying invoice with the refund, never one without the other.
+        await rectifyRefund(tx, { orderId: order.id, refundId: input.id, given: input.amount, lineIds: input.lineIds, lines: linesOf(order) }, actor);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -231,9 +241,11 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
         // Everything left goes back, the tips with it: the check is charged again, tip and all.
         const back = refundable(order.payments, order.refunds, as);
         if (back.length > 0) {
-            await tx.hospitalityRefund.createMany({
-                data: back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: Math.max(0, r.amount), tip: Math.max(0, r.tip), lineIds: [], reason: input.reason, ...by(approval, actor, input.offlineAt) }))
-            });
+            const rows = back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: Math.max(0, r.amount), tip: Math.max(0, r.tip), lineIds: [], reason: input.reason, ...by(approval, actor, input.offlineAt) }));
+            await tx.hospitalityRefund.createMany({ data: rows });
+            // Everything left goes back: a full invoice on the check is rectified for all of it at once.
+            const [first] = rows;
+            if (first) await rectifyRefund(tx, { orderId: order.id, refundId: first.id, given: rows.reduce((s, r) => s + r.amount, 0), lineIds: [], lines: linesOf(order) }, actor);
         }
         const done = refundedLines(order.refunds);
         const lines = order.lines.filter((l) => !done.has(l.id));

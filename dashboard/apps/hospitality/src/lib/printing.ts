@@ -330,7 +330,7 @@ function ticketLabels(t: HospitalityTranslator) {
     };
 }
 
-const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true } as const;
+const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, invoiceRequestDays: true } as const;
 
 /** The venue's tip suggestions for the bill: none when it does not take tips. */
 function billTips(venue: { tipsEnabled: boolean; tipPercents: number[] }): number[] {
@@ -398,7 +398,9 @@ export async function printReceipt(orderId: string, actor: Actor, again: boolean
     const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t, readTenders(venue.tenders)), kickDrawer: !again, drawer: (m) => inDrawer(m, readTenders(venue.tenders)) });
     // The QR opens the same receipt on the customer's phone; a link that could not be made prints without it.
     // A takeaway's QR is also how the guest hears it is ready (`lib/pickup-push`), so the paper says so.
-    const scan = order.pickupNo !== null ? t("receipt.scanPickup") : t("receipt.scan");
+    // A venue that takes invoice requests online (lib/invoices) says the QR is where to ask.
+    const invoices = venue.invoiceRequestDays !== 0 && Boolean(venue.taxId?.trim() && venue.address?.trim());
+    const scan = order.pickupNo !== null ? t("receipt.scanPickup") : invoices ? t("receipt.scanInvoice") : t("receipt.scan");
     const scannable = link ? { ...document, qr: link, footer: [...(document.footer ?? []), { text: scan, align: "center" as const }] } : document;
     return send(venue.printers, till, scannable, t, again ? `receipt:${orderId}:${randomUUID()}` : `receipt:${orderId}`);
 }
@@ -450,6 +452,17 @@ export async function readReceiptLayout(token: string): Promise<ReceiptBlock[] |
     const shown = laid.blocks.filter((b): b is ReceiptBlock => b.type === "text" || b.type === "row" || b.type === "rule" || b.type === "feed");
     while (shown.at(-1)?.type === "feed") shown.pop();
     return shown;
+}
+
+/**
+ * A finished paper (a full invoice) on a venue's till printer, or that
+ * printer's backup. The key decides whether a retry prints again.
+ */
+export async function printOnTill(venueId: string, document: TicketDocumentInput, key: string): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    return send(venue.printers, till, document, await hospitalityT(), key);
 }
 
 /**
