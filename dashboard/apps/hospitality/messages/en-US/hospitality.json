@@ -2722,5 +2722,15 @@
             "again": "New order",
             "loadFailed": "The menu could not be loaded. Ask the staff."
         }
+    },
+    "api": {
+        "unauthorized": "This needs a valid Polaris API key.",
+        "forbidden": "This key does not have the {scope} scope.",
+        "notFound": "There is nothing here with that id.",
+        "invalid": "The request is not valid: {field}.",
+        "tooLarge": "The request body is too large.",
+        "rateLimited": "Too many calls with this key. Try again in {seconds} s.",
+        "idTaken": "That id is already used for something else.",
+        "failed": "Something went wrong on the server. Try again."
     }
 }

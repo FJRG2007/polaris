@@ -25,7 +25,9 @@ export const itemQuery = z.object({
     category: z.string().trim().max(60).default(""),
     /** Only what is at or under its threshold. */
     low: z.boolean().default(false),
-    take: z.number().int().min(1).max(200).default(100)
+    take: z.number().int().min(1).max(200).default(100),
+    /** The page after this item (the last one the caller has), in name order. */
+    after: id.nullable().default(null)
 });
 export type ItemQuery = z.infer<typeof itemQuery>;
 

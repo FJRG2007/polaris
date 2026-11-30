@@ -713,3 +713,13 @@ export async function seedSample(words: { venue: string; room: string; sample: s
     if (!empty && (await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actor);
     publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
 }
+
+/**
+ * One product's menu price, from the price the caller saw to `to`: written
+ * exactly as a bulk change of one product (refused when the price moved
+ * since, on the menu's trail, undone by the same Undo).
+ */
+export async function setMenuPrice(productId: string, seen: number, to: number, actor: Actor): Promise<{ changed: number; changeId: string | null }> {
+    if (to === seen) return { changed: 0, changeId: null };
+    return applyBulkPrice({ kind: "amount", value: to - seen, rule: "none", seen: [{ id: productId, price: seen }] }, actor);
+}

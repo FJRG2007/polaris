@@ -182,6 +182,33 @@ export function readModifiers(raw: unknown): PricedModifier[] {
     return parsed.success ? parsed.data : [];
 }
 
+/** A stored line as every reader of an order sees it (the floor, the API). */
+export function lineView(line: Prisma.HospitalityOrderLineGetPayload<object>): LineView {
+    return {
+        id: line.id,
+        productId: line.productId,
+        name: line.name,
+        unitPrice: line.unitPrice,
+        taxRateBp: line.taxRateBp,
+        quantity: line.quantity,
+        modifiers: readModifiers(line.modifiers),
+        note: line.note,
+        course: line.course,
+        seat: line.seat,
+        remakeOf: line.remakeOf,
+        station: line.station,
+        status: line.status,
+        discount: readDiscount(line.discount),
+        sentAt: line.sentAt?.toISOString() ?? null,
+        byName: line.byName,
+        promoOff: line.promoOff,
+        promoName: line.promoName,
+        surcharge: line.surcharge,
+        setOf: line.setOf,
+        setName: line.setName
+    };
+}
+
 /** A venue's rooms and tables and every order still open, with its totals. */
 export async function readService(venueId: string): Promise<ServiceView> {
     const now = Date.now();
@@ -268,29 +295,7 @@ export async function readService(venueId: string): Promise<ServiceView> {
             }))
         })),
         orders: orders.map((order) => {
-            const lines: LineView[] = order.lines.map((line) => ({
-                id: line.id,
-                productId: line.productId,
-                name: line.name,
-                unitPrice: line.unitPrice,
-                taxRateBp: line.taxRateBp,
-                quantity: line.quantity,
-                modifiers: readModifiers(line.modifiers),
-                note: line.note,
-                course: line.course,
-                seat: line.seat,
-                remakeOf: line.remakeOf,
-                station: line.station,
-                status: line.status,
-                discount: readDiscount(line.discount),
-                sentAt: line.sentAt?.toISOString() ?? null,
-                byName: line.byName,
-                promoOff: line.promoOff,
-                promoName: line.promoName,
-                surcharge: line.surcharge,
-                setOf: line.setOf,
-                setName: line.setName
-            }));
+            const lines: LineView[] = order.lines.map(lineView);
             const discount = readDiscount(order.discount);
             return {
                 id: order.id,

@@ -438,3 +438,51 @@ export async function readInvoiceBook(input: ReportInput, now: Date = new Date()
         }))
     };
 }
+
+/** Most invoices one page of the API carries. */
+export const INVOICE_PAGE_MAX = 100;
+
+/**
+ * Issued invoices, in the order they were issued, a page at a time: what an
+ * accounting system copies. Each one whole (lines, taxes, customer, seller).
+ * `after` is the last one the caller has: issued later, or at the same
+ * instant with a later id. Invoices are never changed, so nothing comes round
+ * twice.
+ */
+export async function readInvoicePage(query: {
+    venueId: string | null;
+    from: string | null;
+    to: string | null;
+    take: number;
+    after: { t: string; i: string } | null;
+}): Promise<{ invoices: Array<InvoiceView & { venueId: string; orderId: string }>; more: boolean }> {
+    const after = query.after ? new Date(query.after.t) : null;
+    const rows = await prisma.hospitalityInvoice.findMany({
+        where: {
+            AND: [
+                {
+                    ...(query.venueId ? { venueId: query.venueId } : {}),
+                    ...(query.from || query.to ? { issuedAt: { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lt: new Date(query.to) } : {}) } } : {})
+                },
+                after && query.after ? { OR: [{ issuedAt: { gt: after } }, { issuedAt: after, id: { gt: query.after.i } }] } : {}
+            ]
+        },
+        orderBy: [{ issuedAt: "asc" }, { id: "asc" }],
+        take: query.take + 1
+    });
+    const page = rows.slice(0, query.take);
+    const corrects = [...new Set(page.flatMap((r) => (r.correctsId ? [r.correctsId] : [])))];
+    const numbers = corrects.length
+        ? new Map((await prisma.hospitalityInvoice.findMany({ where: { id: { in: corrects } }, select: { id: true, number: true } })).map((r) => [r.id, r.number]))
+        : new Map<string, string>();
+    return {
+        invoices: page.map((r) => ({ ...viewOf(r, r.correctsId ? (numbers.get(r.correctsId) ?? null) : null), venueId: r.venueId, orderId: r.orderId })),
+        more: rows.length > query.take
+    };
+}
+
+/** One invoice by its id, whole; null for an id that is no invoice. */
+export async function readInvoice(id: string): Promise<(InvoiceView & { venueId: string; orderId: string }) | null> {
+    const row = await prisma.hospitalityInvoice.findUnique({ where: { id } });
+    return row ? { ...(await withCorrects(row)), venueId: row.venueId, orderId: row.orderId } : null;
+}
