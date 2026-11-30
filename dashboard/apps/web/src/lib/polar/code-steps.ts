@@ -122,6 +122,8 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     search_file_content: "grep",
     codebase_search: "grep",
     codesearch: "grep",
+    // The language server: definitions, references and symbols, a search of the code.
+    lsp: "grep",
     glob: "glob",
     find: "glob",
     file_search: "glob",
@@ -136,6 +138,11 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     todowrite: "todo",
     todoread: "todo",
     update_plan: "todo",
+    // The task list kept as separate calls: the same list a todo write keeps.
+    taskcreate: "todo",
+    taskget: "todo",
+    tasklist: "todo",
+    taskupdate: "todo",
     askuserquestion: "ask",
     exitplanmode: "plan",
     enterplanmode: "plan",
