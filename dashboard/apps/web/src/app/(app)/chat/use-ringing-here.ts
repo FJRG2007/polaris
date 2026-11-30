@@ -16,7 +16,8 @@
 import { declineCall } from "./call-requests";
 import { useChatStream } from "./use-chat-stream";
 import { useSessionScope } from "@/components/session-scope";
-import { playCallSound, RING_FOR_MS } from "@/lib/call-sounds";
+import { RING_FOR_MS } from "@/lib/call-sounds";
+import { playCue } from "@/lib/call-cues";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { openPeerChannel, type PeerChannel } from "@/lib/shared-stream";
 import {
@@ -99,7 +100,7 @@ export function useRingingHere(
 
     const decline = useCallback(() => {
         if (!ring) return;
-        playCallSound("hangUp");
+        playCue("hangUp");
         peers.current?.post({ kind: "settled", meetingId: ring.meetingId });
         void declineCall(ring.meetingId).catch(() => undefined);
         setRing(null);

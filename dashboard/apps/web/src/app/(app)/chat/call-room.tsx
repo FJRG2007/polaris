@@ -56,7 +56,7 @@ import { CameraLookMenu } from "./camera-look-menu";
 import type { CameraLook } from "./camera-look";
 import { cameraProblemText, type CameraProblem } from "./camera-problem";
 import { CallNoticeStrip, useCallNotices } from "./call-notice-strip";
-import { playCallSound } from "@/lib/call-sounds";
+import { playCue } from "@/lib/call-cues";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FACE_MAX, fillsTile, useFaceSize, useTileFit } from "./call-grid";
 import type { FilteredMic, MicFilter } from "./mic-filter";
@@ -691,7 +691,7 @@ export function CallRoom({
     // `call-session`), whichever control hung up; the guest page has no
     // provider, so it is sounded here.
     const hangUp = () => {
-        if (!held) playCallSound("hangUp");
+        if (!held) playCue("hangUp");
         onLeave();
     };
     /** Whether this screen may start a recording at all: the host - or, in a
@@ -707,7 +707,7 @@ export function CallRoom({
     const callItems = (canRecord && !call.recording) || mayAdd || Boolean(moreItems);
     const wasEnded = useRef(false);
     useEffect(() => {
-        if (!held && call.ended && !wasEnded.current) playCallSound("hangUp");
+        if (!held && call.ended && !wasEnded.current) playCue("hangUp");
         wasEnded.current = call.ended;
     }, [call.ended, held]);
 
