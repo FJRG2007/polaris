@@ -96,6 +96,7 @@ import { rememberStopped, setWatchedStreams, stoppedStreams } from "./call-strea
 import { useStreamFormat } from "./call-stream-format";
 import { ControlHint, type ControlHintText } from "./control-hint";
 import { useMutedSpeech } from "./muted-speech";
+import type { MuteReason } from "./mute-cause";
 import type { SeatModeration } from "./call-moderation-menu";
 import { callBareFaces, directLayout, type CallPlace } from "./call-band";
 import { CombineRequestDialog, CombineStrip } from "./call-combine-panel";
@@ -545,6 +546,7 @@ export function CallRoom({
                         guest={person.guest}
                         speaking={call.speaking.has(person.id)}
                         muted={call.states.get(person.id)?.muted}
+                        muteReason={call.states.get(person.id)?.muteReason}
                         deafened={call.states.get(person.id)?.deafened}
                         sharing={call.screens.has(person.id)}
                         hand={call.states.get(person.id)?.hand}
@@ -1179,6 +1181,7 @@ export function CallRoom({
                                         onFocus={() => focus(live)}
                                         {...column}
                                         muted={call.states.get(personId)?.muted}
+                                        muteReason={call.states.get(personId)?.muteReason}
                                         deafened={call.states.get(personId)?.deafened}
                                         speaking={call.speaking.has(personId)}
                                         recording={call.states.get(personId)?.recording}
@@ -1314,6 +1317,7 @@ export function CallRoom({
                                     guest={person.guest}
                                     speaking={call.speaking.has(person.id)}
                                     muted={call.states.get(person.id)?.muted}
+                                    muteReason={call.states.get(person.id)?.muteReason}
                                     deafened={call.states.get(person.id)?.deafened}
                                     sharing={call.screens.has(person.id)}
                                     recording={call.states.get(person.id)?.recording}
@@ -2480,6 +2484,7 @@ function Face({
     guest = false,
     speaking = false,
     muted = false,
+    muteReason = null,
     deafened = false,
     sharing = false,
     sameRoom = false,
@@ -2501,6 +2506,8 @@ function Face({
     guest?: boolean;
     speaking?: boolean;
     muted?: boolean;
+    /** What turned their microphone off, shown on hover - see `mute-cause`. */
+    muteReason?: MuteReason | null;
     deafened?: boolean;
     /** Sharing a screen: the LIVE mark beside the name. */
     sharing?: boolean;
@@ -2529,7 +2536,10 @@ function Face({
 
     const face = (
         <li className="flex w-20 shrink-0 flex-col items-center gap-1">
-            <span className="relative">
+            <span
+                className="relative"
+                title={muted && !deafened ? mutedWhy(t, muteReason) : undefined}
+            >
                 <Avatar
                     size={FACE_MAX}
                     person={{ id: personId, name }}
@@ -2614,6 +2624,16 @@ function Face({
     );
 }
 
+/** The hover line under a mute icon: who or what turned it off, and when. */
+function mutedWhy(
+    t: ReturnType<typeof useTranslations>,
+    reason: MuteReason | null | undefined
+): string | undefined {
+    if (!reason) return undefined;
+    const time = new Date(reason.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return t(`callRoom.mutedBy.${reason.cause}`, { time });
+}
+
 function Tile({
     stream,
     name,
@@ -2628,6 +2648,7 @@ function Tile({
     sharing = false,
     speaking = false,
     muted = false,
+    muteReason = null,
     deafened = false,
     sameRoom = false,
     recording = false,
@@ -2683,6 +2704,8 @@ function Tile({
      *  altogether. Neither can be heard, so both are drawn - on your own tile as
      *  much as on anybody else's. */
     muted?: boolean;
+    /** What turned their microphone off, shown on hover - see `mute-cause`. */
+    muteReason?: MuteReason | null;
     deafened?: boolean;
     /** Whether this person is sitting in the same room as the reader, sharing
      *  one microphone between their devices - see `call-combine`. */
@@ -3112,8 +3135,10 @@ function Tile({
                 ) : muted ? (
                     <MicOff
                         className="size-3 shrink-0 text-danger"
-                        aria-label={t("callRoom.microphoneOff")}
-                    />
+                        aria-label={mutedWhy(t, muteReason) ?? t("callRoom.microphoneOff")}
+                    >
+                        {muteReason ? <title>{mutedWhy(t, muteReason)}</title> : null}
+                    </MicOff>
                 ) : null}
                 {guest && (
                     <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t("callRoom.guest")}>{t("callRoom.guest")}</span>

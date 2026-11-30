@@ -977,7 +977,13 @@ export function CommandPalette({
                   entry
               }));
 
-        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...ask, ...others];
+        // What the text names comes first - an app, a game, a file, a command -
+        // and asking Polar about it is a fallback after them, then the web,
+        // as in Raycast's root search. Typing "fortnite" means open Fortnite;
+        // Tab still asks Polar from anywhere in the list.
+        const web = others.filter((row) => row.kind === "host" && row.row.kind === "web");
+        const named = others.filter((row) => !web.includes(row));
+        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...named, ...ask, ...web];
     }, [
         host,
         hostRows,

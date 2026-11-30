@@ -2267,6 +2267,10 @@
                 "running": "Buscando archivos",
                 "done": "Buscó archivos"
             },
+            "lookup": {
+                "running": "Consultando el código",
+                "done": "Consultó el código"
+            },
             "webSearch": {
                 "running": "Buscando en la web",
                 "done": "Buscó en la web"
@@ -2284,6 +2288,10 @@
             "todo": {
                 "running": "Actualizando el plan",
                 "done": "Actualizó el plan"
+            },
+            "readPlan": {
+                "running": "Revisando el plan",
+                "done": "Revisó el plan"
             },
             "ask": {
                 "running": "Preguntándote",

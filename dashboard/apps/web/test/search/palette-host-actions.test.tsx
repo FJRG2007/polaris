@@ -83,6 +83,35 @@ async function typed(host: SearchHost, text: string): Promise<HTMLElement> {
     return field;
 }
 
+describe("the order of a launcher search", () => {
+    it("puts the app the text names first, then Ask Polar, then the web", async () => {
+        const host: SearchHost = {
+            query: vi.fn(async () => ({
+                rows: [
+                    { id: "w", kind: "web", title: "Search the web for \"fortnite\"", subtitle: "Opens in your browser" },
+                    { id: "g", kind: "app", title: "Fortnite", subtitle: "Game", game: true, store: "Epic Games" }
+                ],
+                version: 1
+            })),
+            run: vi.fn(),
+            navigate: vi.fn(),
+            close: vi.fn(),
+            onOpened: () => undefined
+        };
+        render(<CommandPalette appIds={["polar"]} host={host} />, { wrapper: MessagesWrapper });
+        const field = await screen.findByRole("combobox");
+        fireEvent.change(field, { target: { value: "fortnite" } });
+        await screen.findByRole("option", { name: "Fortnite" });
+        const names = screen.getAllByRole("option").map((option) => option.getAttribute("aria-label") ?? "");
+        const game = names.indexOf("Fortnite");
+        const ask = names.findIndex((name) => name.startsWith("Ask Polar"));
+        const web = names.findIndex((name) => name.startsWith("Search the web"));
+        expect(game).toBe(0);
+        expect(ask).toBeGreaterThan(game);
+        expect(web).toBeGreaterThan(ask);
+    });
+});
+
 describe("a host row's actions", () => {
     it("lists Open and the other kind on Ctrl+K, and sends the action with the answer the row came from", async () => {
         const host = fakeHost();
