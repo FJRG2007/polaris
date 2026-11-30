@@ -93,6 +93,7 @@ import {
 import { ICON_ACCEPT, iconAcceptable } from "./notice-layout";
 import { recordPageReport } from "./perf-watch";
 import { openInPage, setRouterListening } from "./page-router";
+import { storeReports } from "./launcher-apps";
 import { launcherQuery } from "@/shared/launcher";
 import { clearClipboardHistory, followClipboardKeep, launcherStatus, recordLauncherKey, setLauncherBinding, showLauncher } from "./launcher";
 import { APP_SETTING_FEATURES, appKeyPressSchema, appOverlayGameChangeSchema, readAppSettingChange, type AppSettingChange } from "@polaris/core/app-settings";
@@ -825,11 +826,13 @@ export function registerIpc(host: IpcHost): void {
             launcherBinding: launcherBinding(),
             launcherKey: status.key,
             launcherProblem: status.problem,
+            launcherStores: storeReports(changed),
             overlayLockBinding: overlayLockBinding(),
             overlayLockKey: overlayLock.key,
             overlayLockProblem: overlayLock.problem,
             overlayGames: overlayGames(),
-            features: [...APP_SETTING_FEATURES],
+            // Game stores are read only on Windows.
+            features: APP_SETTING_FEATURES.filter((feature) => feature !== "launcherStores" || process.platform === "win32"),
             server: state.address,
             servers: state.servers.map((server) => ({ origin: server.origin, name: server.name }))
         };

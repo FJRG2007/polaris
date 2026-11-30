@@ -33,7 +33,7 @@ import { exeDescription } from "./launcher-exe-info";
 import { shortcutIcon, urlShortcutIcon } from "./launcher-icons";
 import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { gameFolders, isPackagedAppId, isVettedLaunchUri, regQuery, storeApps, type AppLaunch } from "./launcher-stores";
+import { gameFolders, isPackagedAppId, isVettedLaunchUri, regQuery, storeAppsReport, type AppLaunch, type StoreReport } from "./launcher-stores";
 import * as programs from "./launcher-programs";
 
 export interface InstalledApp {
@@ -65,13 +65,15 @@ export const WATCH_MAX_MS = 20_000;
 const MAX_APPS = 4000;
 const MAX_DEPTH = 3;
 /** Bumped whenever what a listing holds changes, so an older one on disk is read again rather than trusted. */
-export const INDEX_VERSION = 4;
+export const INDEX_VERSION = 5;
 const MAX_INDEX_BYTES = 8 * 1024 * 1024;
 
 interface Listing {
     readonly apps: readonly InstalledApp[];
     /** Every store game with its folder, kept even when the launcher lists it by a Start menu shortcut. */
     readonly games: readonly StoreGame[];
+    /** What each game store's reader saw, for the launcher's settings (`storeReports`). */
+    readonly stores?: readonly StoreReport[];
 }
 
 let cached: (Listing & { readonly at: number; }) | null = null;
@@ -87,6 +89,13 @@ const launchSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("packaged"), id: text(500) }),
     z.object({ kind: z.literal("exe"), path: text(2000), cwd: text(2000), args: z.array(text(2000)).max(4).optional() })
 ]);
+const SKIP_REASONS = ["unreadable", "badId", "notInstalled", "uninstalling", "missingFolder", "tool", "soundtrack", "addon", "notGame", "noLaunch", "limit"] as const;
+const storeReportSchema = z.object({
+    store: z.enum(["steam", "epic", "gog", "ubisoft"]),
+    places: z.array(z.object({ path: text(2000), found: z.boolean() })).max(40),
+    found: z.number().int().nonnegative(),
+    skipped: z.array(z.object({ reason: z.enum(SKIP_REASONS), count: z.number().int().positive() })).max(SKIP_REASONS.length)
+});
 const indexSchema = z.object({
     version: z.literal(INDEX_VERSION),
     at: z.number().int().nonnegative(),
@@ -100,7 +109,8 @@ const indexSchema = z.object({
         target: text(2000).optional(),
         updating: z.boolean().optional()
     })).max(MAX_APPS),
-    games: z.array(z.object({ name: text(300), folder: text(2000), store: text(300).optional() })).max(MAX_APPS)
+    games: z.array(z.object({ name: text(300), folder: text(2000), store: text(300).optional() })).max(MAX_APPS),
+    stores: z.array(storeReportSchema).max(8).optional()
 });
 
 /**
@@ -252,14 +262,18 @@ async function read(platform: NodeJS.Platform): Promise<Listing> {
     for (const root of roots(platform)) await walk(platform, root, 0, menu);
     const desktop: InstalledApp[] = [];
     if (platform === "win32") for (const root of programs.desktopFolders(userDesktop(), process.env)) await walk(platform, root, 0, desktop, 0);
-    const [stores, [appPaths, uninstall], detected] = platform === "win32"
-        ? await Promise.all([storeApps().catch(() => []), registryPrograms().catch((): [programs.FoundProgram[], programs.FoundProgram[]] => [[], []]), gameFolders().catch(() => [])])
-        : [[], [[], []] as [programs.FoundProgram[], programs.FoundProgram[]], []];
+    const [{ apps: stores, reports }, [appPaths, uninstall], detected] = platform === "win32"
+        ? await Promise.all([storeAppsReport().catch(() => ({ apps: [], reports: [] })), registryPrograms().catch((): [programs.FoundProgram[], programs.FoundProgram[]] => [[], []]), gameFolders().catch(() => [])])
+        : [{ apps: [], reports: [] }, [[], []] as [programs.FoundProgram[], programs.FoundProgram[]], []];
     const packaged = stores.filter((store) => store.launch.kind === "packaged");
     const games = stores.filter((store) => store.launch.kind !== "packaged");
     const apps = programs.mergePrograms<InstalledApp>([packaged, menu, desktop, games, appPaths, uninstall], MAX_APPS);
     const storeGames = stores.flatMap((store) => (store.folder ? [{ name: store.label, folder: store.folder, ...(store.store ? { store: store.store } : {}) }] : []));
-    return { apps, games: [...storeGames, ...detected.map((game) => ({ name: game.name, folder: game.folder, store: game.store }))].slice(0, MAX_APPS) };
+    return {
+        apps,
+        games: [...storeGames, ...detected.map((game) => ({ name: game.name, folder: game.folder, store: game.store }))].slice(0, MAX_APPS),
+        ...(platform === "win32" ? { stores: reports } : {})
+    };
 }
 
 function refresh(platform: NodeJS.Platform): void {
@@ -356,6 +370,19 @@ export function installedGames(platform: NodeJS.Platform = process.platform): re
         if (!started || !cached || Date.now() - cached.at > MAX_AGE_MS) refresh(platform);
     }
     return cached?.games ?? [];
+}
+
+/**
+ * What each game store's reader saw in the last listing, and when, for the
+ * launcher's settings: null before any listing on Windows. Asking starts a
+ * listing when the last one is stale, as opening the launcher does, and
+ * `onRead` hears when the one under way is done.
+ */
+export function storeReports(onRead?: () => void, platform: NodeJS.Platform = process.platform): { at: number; stores: readonly StoreReport[]; } | null {
+    if (platform !== "win32") return null;
+    installedApps(platform);
+    if (reading && onRead) void reading.then(onRead, () => undefined);
+    return cached?.stores ? { at: cached.at, stores: cached.stores } : null;
 }
 
 /** The apps as last listed, from memory or disk, never starting a listing: for the game watcher's look. */
