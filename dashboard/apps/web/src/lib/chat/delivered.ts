@@ -160,7 +160,7 @@ async function settle(userId: string, moved: readonly Moved[], now: Date): Promi
 }
 
 /** Sealed messages a page of one conversation reads, most, when working out
- *  how far a device's acknowledgement reaches. */
+ *  how far a device's acknowledgment reaches. */
 const MAX_SEALED_WALK = 200;
 
 /**
