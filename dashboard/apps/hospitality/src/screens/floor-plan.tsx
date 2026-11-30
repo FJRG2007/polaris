@@ -28,8 +28,8 @@ const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: 
     // One hue per step of the service, opaque so it stays clean on both themes:
     // waiting (amber), with the kitchen (blue), served (green), bill (violet),
     // paying (fuchsia). Chairs stay neutral - a seat taken is ink, not more
-    // colour - so the state is read from the table alone. The state is always
-    // paired with its own icon too, so colour is never the only cue.
+    // color - so the state is read from the table alone. The state is always
+    // paired with its own icon too, so color is never the only cue.
     free: { table: "fill-background stroke-foreground/40", chair: "fill-foreground/45 stroke-foreground/45", icon: Armchair },
     dirty: { table: "fill-stone-200 stroke-stone-500 dark:fill-stone-500/30 dark:stroke-stone-400", chair: "fill-foreground/45 stroke-foreground/45", icon: SprayCan },
     seated: { table: "fill-sky-100 stroke-sky-600 dark:fill-sky-500/25 dark:stroke-sky-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Users },

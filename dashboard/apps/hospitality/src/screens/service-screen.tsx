@@ -690,7 +690,7 @@ function OrderPanel(props: {
             <ProductSearch value={query} onChange={setQuery} large={props.basic} />
             <div className="flex min-w-0 gap-2 overflow-x-auto" role="group" aria-label={t("menu.categories")}>
                 {props.menu.categories.map((c) => {
-                    // The current category is ink, not the violet of Send: one filled colour per screen.
+                    // The current category is ink, not the violet of Send: one filled color per screen.
                     const current = !searching && c.id === category;
                     return (
                         <Button

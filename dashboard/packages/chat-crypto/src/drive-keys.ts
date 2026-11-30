@@ -9,7 +9,7 @@
  *     name AES-256-GCM(FK, padded metadata JSON, aad = node id); lookup tag HMAC(FK, name)
  *     IK   index key = HKDF(FK, "index" || epoch)
  *
- * 3.13 kept DK off AK because chat's organisation quorum could rebuild AK.
+ * 3.13 kept DK off AK because chat's organization quorum could rebuild AK.
  * That quorum is gone (VULN-0056): AK is now opened only by the person's own
  * locks - password, device, passkey PRF, QR approval and the printable
  * recovery kit. Sealing DK under AK therefore gives Drive every one of those

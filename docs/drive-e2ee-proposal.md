@@ -312,7 +312,7 @@ limited (6); Google integrations off inside an encrypted Drive (6); recovery
 kit saved before migration (3); 14-day holding area (4); Padme on (7); NAS
 sources allowed (8).
 
-One change from 3.13: the organisation quorum that could rebuild `AK` was
+One change from 3.13: the organization quorum that could rebuild `AK` was
 removed (VULN-0056), so `DK` is sealed under `AK` and inherits exactly the
 person's own locks (password, device, passkey PRF, QR approval, the recovery
 kit). The kit gate checks the chat recovery-code lock for the current `AK`
