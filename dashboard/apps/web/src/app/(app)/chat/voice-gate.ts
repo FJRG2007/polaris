@@ -133,8 +133,15 @@ export function useVoiceGate({
         }
 
         if (!track) return;
-        const meter = measureVoice(track);
+        // Measured on a copy with its own enabled flag. Closing the gate
+        // disables the call's track, and a disabled track reads as perfect
+        // silence - so a meter on the track itself heard nothing once the gate
+        // first closed, and the microphone stayed shut for the rest of the
+        // call with the mute button still showing it on.
+        const copy = listenable(track);
+        const meter = copy ? measureVoice(copy) : null;
         if (!meter) {
+            copy?.stop();
             // No Web Audio: the honest answer is to leave the microphone open
             // rather than to gate it on a measurement that does not exist.
             send.current(true);
@@ -173,7 +180,20 @@ export function useVoiceGate({
             clearInterval(timer);
             if (closing) clearTimeout(closing);
             meter.stop();
+            copy?.stop();
             if (on.current) send.current(true);
         };
     }, [micOn, track]);
+}
+
+/** A live copy of `track` that the gate's own opening and closing never
+ *  silences, or null when the browser will not copy it. */
+function listenable(track: MediaStreamTrack): MediaStreamTrack | null {
+    try {
+        const copy = track.clone();
+        copy.enabled = true;
+        return copy;
+    } catch {
+        return null;
+    }
 }

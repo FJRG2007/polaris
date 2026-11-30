@@ -28,6 +28,7 @@
 
 import type { PeerState } from "./call-state";
 import { AUDIO_GROUP } from "./call-combine";
+import { muteReasonOf } from "./mute-cause";
 import { handRaised, handRaisedAt } from "./call-signals";
 import { ACTIVITY_ATTRIBUTE } from "@/lib/chat/call-activity";
 import { annotatorsOf } from "@/lib/chat/call-annotate";
@@ -81,6 +82,7 @@ export function peerState(participant: PeerFacts): PeerState {
     return {
         mic,
         muted: mic === "muted",
+        muteReason: mic === "muted" ? muteReasonOf(participant.attributes) : null,
         deafened: participant.attributes?.[DEAFENED] === "1",
         recording: participant.attributes?.[RECORDING] === "1",
         // A hand stays up until it is put down, so it has to reach somebody who
