@@ -56,12 +56,12 @@ describe("strict script policy", () => {
         expect(nonce).not.toBe("");
         expect(script).toBe(strictCsp(nonce));
         expect(trusted).toBe(trustedTypesCsp());
-        expect(response.headers.get("reporting-endpoints")).toBe('csp="https://polaris.example/api/csp-report"');
+        expect(response.headers.get("reporting-endpoints")).toBe('csp="/api/csp-report"');
         expect(response.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
-        expect(pagePolicyHeaders(nonce, "https://polaris.example")).toHaveLength(2);
+        expect(pagePolicyHeaders(nonce)).toHaveLength(2);
         // Report-only until docs/integrity.md says otherwise: nothing here may enforce.
         expect(response.headers.get("content-security-policy")).toBeNull();
-        expect(pagePolicyHeaders(nonce, "https://polaris.example").map(([name]) => name.toLowerCase())).not.toContain("content-security-policy");
+        expect(pagePolicyHeaders(nonce).map(([name]) => name.toLowerCase())).not.toContain("content-security-policy");
     });
 });
 

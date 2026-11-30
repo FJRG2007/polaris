@@ -24,7 +24,7 @@ export function middleware(request: NextRequest) {
     headers.set("content-security-policy-report-only", csp.strictCsp(nonce));
     headers.set(csp.NONCE_HEADER, nonce);
     const response = NextResponse.next({ request: { headers } });
-    for (const [name, value] of csp.pagePolicyHeaders(nonce, request.nextUrl.origin)) response.headers.set(name, value);
+    for (const [name, value] of csp.pagePolicyHeaders(nonce)) response.headers.set(name, value);
     return response;
 }
 

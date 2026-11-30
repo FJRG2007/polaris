@@ -72,11 +72,14 @@ export function trustedTypesCsp(): string {
 /**
  * The headers a page is served with. Report-only carries both policies in one
  * header, comma-separated: a browser applies each policy in the list on its
- * own (CSP3, "parse a serialized CSP list").
+ * own (CSP3, "parse a serialized CSP list"). The endpoint is a path: a browser
+ * resolves it against the page's own address (Reporting API, "process reporting
+ * endpoints"; WPT reporting/document-reporting-path-absolute), while the server
+ * behind the edge does not know the public host - Next.js names it `localhost`.
  */
-export function pagePolicyHeaders(nonce: string, origin: string): ReadonlyArray<readonly [string, string]> {
+export function pagePolicyHeaders(nonce: string): ReadonlyArray<readonly [string, string]> {
     return [
         ["Content-Security-Policy-Report-Only", `${strictCsp(nonce)}, ${trustedTypesCsp()}`],
-        ["Reporting-Endpoints", `${CSP_REPORT_GROUP}="${new URL(CSP_REPORT_PATH, origin).href}"`]
+        ["Reporting-Endpoints", `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"`]
     ];
 }
