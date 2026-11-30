@@ -62,6 +62,9 @@ export interface PeerState {
     readonly activity?: string;
     /** Who they let draw on the screen they are sharing. */
     readonly annotators?: readonly string[];
+    /** Whether the window they are sharing is minimized or hidden, as their
+     *  browser says - see `call-share-pause`. */
+    readonly sharePaused?: boolean;
 }
 
 /** One microphone or camera, as the picker lists it. */
