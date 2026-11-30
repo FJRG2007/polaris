@@ -152,3 +152,5 @@ Security findings are not kept here; they live in
 | BUG-0160 | The desktop voice widget showed up in the Windows taskbar as "Voice - Polaris" | Desktop app | Fixed | clients/desktop/src/main/voice-widget.ts | 2026-11-30 |
 | BUG-0162 | One missing macOS runner held back every desktop release (0.1.153-0.1.157 never published) | CI | Fixed | .github/workflows/desktop.yml | 2026-11-30 |
 | BUG-0163 | Hospitality's menu was white with white text on the dark theme, and the standard view was larger than the rest of Polaris | Hospitality | Fixed, watching | dashboard/apps/web/tailwind.config.ts, dashboard/apps/hospitality/src/screens/touch.ts | 2026-11-30 |
+| BUG-0168 | The receipt printed the VAT rate twice ("IVA 10 % 10%") | Hospitality | Fixed | dashboard/packages/core/src/receipt-print/ticket-layout.ts | 2026-12-01 |
+| BUG-0169 | Hospitality said "personas", "cambio" and "bote" where a Spanish bar says comensales, fondo de caja and propina | Hospitality | Fixed | dashboard/apps/hospitality/messages/es-ES/hospitality.json | 2026-12-01 |
