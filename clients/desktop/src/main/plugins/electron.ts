@@ -29,6 +29,7 @@ import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, offici
 import { showNotice } from "../notices";
 import { newsWords } from "./updates";
 import { perfEvent } from "../perf-watch";
+import { PerfLog } from "../perf-log";
 import { answerInstall, pluginIdSchema, requirementKeySchema } from "./install-call";
 import { callPageAction, voiceStateNow, voiceWidgetAction } from "../voice-widget";
 import { deviceActionRequestSchema, readActionRef, PLUGIN_PERMISSIONS, pluginPlatform, pluginRequirements, pluginText, type PluginManifest, type UsbDevice } from "@polaris/core/device-plugins";
@@ -278,6 +279,9 @@ async function runActionRef(value: string): Promise<boolean> {
     return outcome === "ran";
 }
 
+/** What the running plugins said (`logs/plugins.log`), opened on the first line. */
+let pluginLog: PerfLog | null = null;
+
 /** Each running plugin's newest live values, for a page that opens after they came. */
 const liveValues = new Map<string, PluginLive>();
 
@@ -409,7 +413,12 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
             broadcast(CHANNELS.pluginsChanged);
             lookAtShortcuts(showPolaris);
         },
-        log: (id, level, text) => console[level === "info" ? "log" : level](`[plugin ${id}] ${text}`),
+        log: (id, level, text) => {
+            console[level === "info" ? "log" : level](`[plugin ${id}] ${text}`);
+            // Kept on disk too (`logs/plugins.log`): a device that "does nothing" is explained by what its plugin said.
+            pluginLog ??= new PerfLog(join(app.getPath("userData"), "logs", "plugins.log"));
+            void pluginLog.write("plugin", { id, level }, text);
+        },
         // Kept on disk (`logs/perf.log`): the console above is gone once the app closes.
         record: perfEvent,
         // The microphone and the app in front are read through the game watcher's shell, which only Windows has.

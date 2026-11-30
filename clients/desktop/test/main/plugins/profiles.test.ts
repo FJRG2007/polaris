@@ -208,6 +208,21 @@ describe("what profiles look at", () => {
         expect(parseGlance("")).toEqual({ front: null, microphone: [] });
     });
 
+    // BUG-0132: background helpers (game-overlay capture services, voice assistants) hold the microphone all day,
+    // so "in a meeting" was on permanently. A desktop program with no window counts only when it is a call app.
+    it("leaves out a background program holding the microphone, unless it is a call app sitting in the tray", () => {
+        const glance = parseGlance(
+            "b\tC:#Program Files#SteelSeries#GG#apps#moments#SteelSeriesCaptureSvc.exe\nb\tC:#Users#me#AppData#Local#Discord#app-1.0#Discord.exe\nm\tC:#Program Files#Zoom#bin#Zoom.exe\n"
+        );
+        expect(glance.microphone).toEqual(["C:\\Users\\me\\AppData\\Local\\Discord\\app-1.0\\Discord.exe", "C:\\Program Files\\Zoom\\bin\\Zoom.exe"]);
+        expect(meetingProgram(parseGlance("b\tC:#Program Files#SteelSeries#GG#cvgamesense#SteelSeriesCVGameSense.exe\n").microphone, "C:\\Polaris\\Polaris.exe")).toBeNull();
+    });
+
+    it("tells a windowed desktop program from a background one in the shell", () => {
+        expect(GLANCE_SOURCE).toContain("EnumWindows");
+        expect(GLANCE_SOURCE).toContain("\"b\\t\"");
+    });
+
     it("compiles in the shell: no single quote, registry path and tab escaped for C#", () => {
         expect(GLANCE_SOURCE).not.toContain("'");
         expect(GLANCE_SOURCE).toContain("\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\CapabilityAccessManager\\\\ConsentStore\\\\microphone\"");
