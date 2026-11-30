@@ -16,6 +16,16 @@ export const TOUCH = [
 ].join(" ");
 
 /**
+ * A control that grows with a big screen: on a 1920 px monitor the floor's
+ * tables are large, so the switches and buttons around them are too, or the
+ * room switcher and the zoom read smaller than a table number.
+ */
+export const WIDE = "2xl:h-12 2xl:px-4 2xl:text-base 2xl:[&_svg]:size-5";
+
+/** WIDE for a square icon button. */
+export const WIDE_ICON = "2xl:size-12 2xl:[&_svg]:size-5";
+
+/**
  * The same floor for what TOUCH cannot reach: the design system's fields
  * (32 px) and the corner X of every dialog (28 px), including the ones drawn
  * in a portal outside the screen. Put once on the root of a hospitality page;
