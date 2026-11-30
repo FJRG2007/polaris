@@ -207,16 +207,14 @@ export async function expectFiles(page: Page, tag: string, files: readonly Fixtu
 /** Open the message's own menu ("More for this message") and pick `item`. */
 export async function messageMenu(page: Page, tag: string, item: string): Promise<void> {
     const row = rowWith(page, tag).last();
-    await row.hover();
     const trigger = row.getByRole("button", { name: text("messageList.moreForThisMessage"), exact: true });
-    await trigger.click();
+    await (await hoverButton(page, tag, text("messageList.moreForThisMessage"))).click();
     const option = page.getByRole("menuitem", { name: item, exact: true }).first();
     try {
         await option.click({ timeout: 15_000 });
     } catch (error) {
         // An item that never holds still: say what was moving, the menu or what it hangs from.
-        throw new Error(`${(error as Error).message.split("
-")[0]} / moving: ${await movement(option, trigger)}`);
+        throw new Error(`${(error as Error).message.split("\n")[0]} / moving: ${await movement(option, trigger)}`);
     }
 }
 
@@ -235,8 +233,7 @@ async function movement(option: Locator, trigger: Locator): Promise<string> {
             }
             return frames.join(" ");
         }, anchor)
-        .catch((reason: Error) => `unmeasured (${reason.message.split("
-")[0]})`);
+        .catch((reason: Error) => `unmeasured (${reason.message.split("\n")[0]})`);
 }
 
 /** Open the message's full menu (a right click on it, `message-menu.tsx`) and pick `item`. */
@@ -250,8 +247,17 @@ export async function contextMenu(page: Page, tag: string, item: string): Promis
 /** A button on the message's hover bar (Reply, Reply in a thread, React with ...). */
 export async function hoverButton(page: Page, tag: string, name: string): Promise<Locator> {
     const row = rowWith(page, tag).last();
-    await row.hover();
-    return row.getByRole("button", { name, exact: true }).first();
+    const button = row.getByRole("button", { name, exact: true }).first();
+    // The bar shows only under the pointer, and a conversation still settling (a message
+    // arriving, the list keeping to the bottom) moves the row out from under it. A person
+    // points again; so does this, until the bar is there.
+    for (let attempt = 0; attempt < 10; attempt++) {
+        await row.scrollIntoViewIfNeeded();
+        await row.hover();
+        if (await button.isVisible().catch(() => false)) break;
+        await page.waitForTimeout(500);
+    }
+    return button;
 }
 
 export interface CaseResult {
