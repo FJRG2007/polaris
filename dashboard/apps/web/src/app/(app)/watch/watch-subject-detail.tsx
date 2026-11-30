@@ -11,7 +11,8 @@
 
 import Link from "next/link";
 import { Button, cn, ScrollRow } from "@polaris/ui";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-record";
 import type { AlarmView } from "@/lib/watch-service";
 import { ArrowLeft, Bell, ExternalLink } from "lucide-react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -52,7 +53,17 @@ export function WatchSubjectDetail({
 }) {
     const display = useDisplayFormat();
     const t = useTranslations("watch");
+    // `?alarm=<id>` is an alarm's notice pointing at the alarm itself: the page
+    // opens on the Alarms tab with that one marked and scrolled to.
+    const linked = useLinkedRecord(
+        "alarm",
+        (wanted) => alarms.some((alarm) => alarm.id === wanted),
+        (wanted) => `alarm-${wanted}`
+    );
     const [tab, setTab] = useState<"metrics" | "alarms" | "webhooks">("metrics");
+    useEffect(() => {
+        if (linked) setTab("alarms");
+    }, [linked]);
     const [opened, setOpened] = useState<OpenBreakdown | null>(null);
     const tabs: { id: typeof tab; label: string }[] = [
         { id: "metrics", label: t("subject.metrics") },
@@ -167,7 +178,12 @@ export function WatchSubjectDetail({
                             {alarms.map((alarm) => (
                                 <div
                                     key={alarm.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
+                                    id={`alarm-${alarm.id}`}
+                                    aria-current={linked === alarm.id ? "true" : undefined}
+                                    className={cn(
+                                        "flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0",
+                                        linked === alarm.id && LINKED_RECORD_CLASS
+                                    )}
                                 >
                                     <div className="min-w-0">
                                         <p className="truncate text-sm font-medium">{alarm.name}</p>
