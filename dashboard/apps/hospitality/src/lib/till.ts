@@ -25,6 +25,7 @@ import * as events from "./events";
 import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
+import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { shiftReport, type ShiftReport } from "../model/cash";
@@ -162,8 +163,9 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
         return { called: false, moving: [] };
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "kitchen" });
-    // A takeaway called (or recalled) by this bump changes the calling screen too.
+    // A takeaway called (or recalled) by this bump changes the calling screen too, and the guest's phone.
     if (called) publishHospitalityChange({ venueId, actorId: actor.id, topic: "orders" });
+    if (called && ready) void tellGuestsReady([...new Set(lines.map((l) => l.orderId))]);
     if (ready) await tellTablesWaiting(moving, actor.id, readyAt);
 }
 

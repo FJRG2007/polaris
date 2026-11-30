@@ -17,27 +17,7 @@ import type { CallingBoard, CallingNumber } from "../model/pickup";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useDeviceCan } from "./device-grants";
 import { collectOrderAction, readCallingAction } from "../actions/orders";
-
-/** A short two-note chime made in the browser: no sound file to ship or to fail to load. */
-function chime(): void {
-    try {
-        const audio = new AudioContext();
-        [880, 1320].forEach((frequency, i) => {
-            const tone = audio.createOscillator();
-            const gain = audio.createGain();
-            const at = audio.currentTime + i * 0.25;
-            tone.frequency.value = frequency;
-            gain.gain.setValueAtTime(0.2, at);
-            gain.gain.exponentialRampToValueAtTime(0.001, at + 0.4);
-            tone.connect(gain).connect(audio.destination);
-            tone.start(at);
-            tone.stop(at + 0.45);
-        });
-        setTimeout(() => void audio.close(), 1_000);
-    } catch {
-        // No audio here (blocked until a first tap, or none at all): the screen still shows the number.
-    }
-}
+import { chime, useWakeLock } from "./chime";
 
 export function CallingScreen() {
     const t = useHospitalityT();
@@ -51,6 +31,8 @@ export function CallingScreen() {
     shown.current = board;
     /** Numbers already called on this screen, so only a new call chimes. */
     const heard = useRef<Set<string> | null>(null);
+    // A board on the wall stays lit.
+    useWakeLock();
 
     const load = useCallback(() => {
         unwrap(() => readCallingAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
