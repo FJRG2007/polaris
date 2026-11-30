@@ -21,6 +21,7 @@ import { DeliveryScreen } from "./delivery-screen";
 import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
 import { ClockTerminal } from "./clock-screen";
+import { KioskScreen } from "./kiosk-screen";
 import { useEffect, useRef, useState } from "react";
 import { Button, Skeleton, ToastProvider } from "@polaris/ui";
 import { approveLink, displayUserCode } from "../model/device-link";
@@ -178,6 +179,16 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
             // Remembering is a convenience; the switch still works.
         }
     };
+    // The counter's kiosk is the guests' screen: full screen, no switch, nothing of the staff's.
+    if (props.role === "kiosk") {
+        return (
+            <ToastProvider>
+                <div className={`${DEVICE_FRAME} ${TOUCH_PAGE}`}>
+                    <KioskScreen />
+                </div>
+            </ToastProvider>
+        );
+    }
     return (
         <ToastProvider>
             <DeviceGrants role={props.role}>

@@ -20,7 +20,7 @@ import { useSearchParams } from "next/navigation";
 import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
 import { readCache, unwrap, useHospitalityT } from "./i18n";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
-import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, Unlink } from "lucide-react";
+import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
 import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceRoleAction } from "../actions/devices";
 import {
     Badge,
@@ -43,7 +43,7 @@ import {
 
 const DEVICES_TOPIC = ["devices"] as const;
 
-const ROLE_ICON: Record<DeviceRole, typeof Smartphone> = { handheld: Smartphone, pos: Store, kds: ChefHat, customer: Monitor };
+const ROLE_ICON: Record<DeviceRole, typeof Smartphone> = { handheld: Smartphone, pos: Store, kds: ChefHat, customer: Monitor, kiosk: TabletSmartphone };
 
 export function DevicesScreen() {
     const t = useHospitalityT();
