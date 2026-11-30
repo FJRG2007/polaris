@@ -1,4 +1,4 @@
-# BUG-0156: Polaris Desktop opened one link in two browser tabs
+# BUG-0159: Polaris Desktop opened one link in two browser tabs
 
 - Area: Desktop
 - Status: Fixed, watching
@@ -29,7 +29,10 @@ each hand-over by scheme and host, and the reported link is not identified in
 it. A second candidate is also in that log: the direct start of Brave exiting
 with code 1, after which Explorer is asked (BUG-0020). If that messenger did
 deliver the link before it exited, Explorer opens a second tab. Chromium has
-no code 1 for a delivered link (BUG-0020), so that fallback is kept.
+no code 1 for a delivered link (BUG-0020), and BUG-0160 found why the
+messenger fails there (every Polaris process runs inside a job, and a
+messenger started from it does not reach the running copy), so that fallback
+is kept.
 
 The desktop app has no tabs of its own: a link to the Polaris in use already
 opens in the main window, and focuses it, instead of a new one

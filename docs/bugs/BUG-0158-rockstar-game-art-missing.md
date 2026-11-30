@@ -1,4 +1,4 @@
-# BUG-0155: GTA V Enhanced from the Rockstar Games Launcher was shown as "GTAV Enhanced" with no art
+# BUG-0158: GTA V Enhanced from the Rockstar Games Launcher was shown as "GTAV Enhanced" with no art
 
 - Area: Desktop / presence
 - Status: Fixed, watching
