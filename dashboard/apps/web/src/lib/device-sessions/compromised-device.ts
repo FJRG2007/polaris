@@ -29,6 +29,7 @@
  * another device. Server-only.
  */
 
+import { requestRotation } from "@/lib/chat/e2ee/account-key-rotation";
 import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
 import { revokeTrustedDevices } from "@polaris/auth";
@@ -158,6 +159,11 @@ export async function reportCompromisedDevice(input: {
         ? await removeDevicePasskeys(input.userId, userAgents)
         : { removed: 0, kept: 0 };
     const sealedRetired = await retireSealedDevices(input.userId, input.keepSealedDevice);
+    // The lost device still holds a copy of the account key: the owner is asked to rotate it
+    // (VULN-0058), from this browser now when it holds the key, or from Security on the next visit.
+    await requestRotation(input.userId).catch((caught: unknown) => {
+        console.error("polaris: a key rotation could not be requested after a lost device:", caught);
+    });
 
     const outcome: CompromiseOutcome = {
         signedOut,
@@ -175,7 +181,7 @@ export async function reportCompromisedDevice(input: {
     const t = await wordsFor(input.userId, "notices");
     await notify({
         userId: input.userId,
-        // The catalogue's critical "used by somebody else" event: it reaches every
+        // The catalog's critical "used by somebody else" event: it reaches every
         // channel the account has, which is the point when a device is not theirs.
         event: "account.session.compromised",
         title: t("compromised.title", { device: input.label }),

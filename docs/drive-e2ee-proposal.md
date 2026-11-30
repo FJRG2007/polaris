@@ -318,6 +318,16 @@ person's own locks (password, device, passkey PRF, QR approval, the recovery
 kit). The kit gate checks the chat recovery-code lock for the current `AK`
 version.
 
+Since 2026-11-30 (VULN-0058) `DK` has generations that move with `AK`: a
+rotation seals `DK` n+1 under the new `AK`, re-seals the root folder key to it
+and wraps `DK` n under `DK` n+1 (`DriveE2eeKeyGeneration`; `nextDriveGeneration`
+and `previousDriveKeys` in `lib/drive/e2ee/key-client.ts`). Records signed with
+an older `DK` verify with that generation's public key. The root folder key is
+carried over, not replaced: content written after a rotation is out of reach
+of a leaked old `DK` only once the tree layer re-keys the root's children.
+After a rotation the kit gate asks for a new kit, since the old one opens only
+the old `AK`.
+
 | Milestone | State |
 | --- | --- |
 | Crypto core: content format, key commitment, seekable chunks, Padme, key wraps, sealed names and tags, signed records, grant keys (`chat-crypto` `drive-content`, `drive-keys`) | Built, tested |

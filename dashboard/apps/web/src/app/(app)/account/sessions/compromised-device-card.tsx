@@ -152,8 +152,11 @@ export function CompromisedDeviceCard({
                                 <Button variant="outline" onClick={() => show(false)}>
                                     {t("sessions.compromised.close")}
                                 </Button>
-                                <Button asChild>
+                                <Button asChild variant="outline">
                                     <Link href="/account/security">{t("sessions.compromised.changePassword")}</Link>
+                                </Button>
+                                <Button asChild>
+                                    <Link href="/account/security#rotate-keys">{t("sessions.compromised.rotateKeys")}</Link>
                                 </Button>
                             </div>
                         </div>

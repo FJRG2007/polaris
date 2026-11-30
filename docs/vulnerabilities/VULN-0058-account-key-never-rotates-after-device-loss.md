@@ -1,7 +1,7 @@
 ---
 id: VULN-0058
 title: The account key never rotates, so a stolen device's copy keeps opening the owner's future chat history and Drive key
-status: open
+status: fixed
 severity: medium
 cwe: CWE-324
 stride: Information Disclosure
@@ -12,7 +12,7 @@ exploitability: COMPLEX
 confidence: 90
 discovered: 2026-11-30
 last_seen: 2026-11-30
-fixed:
+fixed: 2026-11-30
 fix_commit:
 ---
 
@@ -35,7 +35,7 @@ new AK generation or rewraps DK.
 Requires both a copy of the device's AK (an unlocked device) and later access
 to the server's envelopes (a breach, a backup, or a session on the account).
 
-## Remediation (not built)
+## Remediation (built 2026-11-30)
 AK generations, the Keybase per-user-key model: a new AK v(n+1) made on a
 trusted device, published to the key log, with the previous generation sealed
 under it so old history stays readable; every lock re-sealed (password through
@@ -44,6 +44,19 @@ history keys from then on sealed only to v(n+1); a new DK version sealed under
 it, with folder keys re-wrapped once Drive holds content. The "Lost or
 compromised device" action (`lib/device-sessions/compromised-device.ts`) is
 where it plugs in.
+
+Built as described: `chat-crypto/generations.ts` (the chain and the signed
+hand-over), `lib/chat/e2ee/account-key-rotation.ts` (start and commit, one
+transaction, idempotent), `lib/chat/e2ee/key-rotation-client.ts` (the browser
+steps, next key kept in its own device-lock slot before anything is sent),
+Account > Security "Rotate my keys", recommended after a lost-device report.
+Passkey locks are re-sealed at the next passkey use on a browser holding the
+new key rather than during the rotation. Design and limits:
+docs/chat-e2ee-mls.md "Account key rotation".
+
+Residual: a conversation's current epoch stays under a history key sealed to
+the old generation until its next commit; the root folder key of Drive is
+carried over until the tree layer re-keys it.
 
 ## Mitigation shipped
 2026-11-30: "Lost or compromised device" on Account > Sessions ends the
