@@ -19,8 +19,6 @@ const ALLOWED: Record<string, string> = {
         "the picker's own camera and gallery buttons (capture), which only the browser opens",
     "apps/web/src/app/(app)/drive/files-view.tsx":
         "Drive's own upload: the files are going into Drive, not coming out of it",
-    "apps/web/src/app/(app)/drive/encrypted/encrypted-view.tsx":
-        "the encrypted Drive's upload: the files go into Drive and are sealed in this tab, and a Drive or address pick is fetched through the server, which must never see their bytes",
     "apps/web/src/app/r/[token]/upload-form.tsx":
         "public upload link: the visitor is not signed in and has no Drive",
     "apps/web/src/app/s/[token]/share-explorer.tsx":
