@@ -22,9 +22,10 @@ const sessionState = { findUnique: vi.fn(), findFirst: vi.fn() };
 const setting = { findUnique: vi.fn() };
 const user = { findUnique: vi.fn() };
 const passkey = { update: vi.fn(), findMany: vi.fn(), count: vi.fn() };
+const stepUpGrant = { findUnique: vi.fn() };
 
 vi.mock("@polaris/db", () => ({
-    prisma: { userSecurity, accountDevice, session, sessionState, setting, user, passkey }
+    prisma: { userSecurity, accountDevice, session, sessionState, setting, user, passkey, stepUpGrant }
 }));
 
 const { refuseProtectedEndpoint } = await import("../../src/auth.js");
@@ -61,6 +62,41 @@ beforeEach(() => {
     setting.findUnique.mockResolvedValue(null);
     user.findUnique.mockResolvedValue({ isAdmin: false });
     passkey.count.mockResolvedValue(0);
+    // This session confirmed it is its owner a moment ago, which every case
+    // below that is not about that confirmation assumes.
+    stepUpGrant.findUnique.mockResolvedValue({ userId: "user-1", expiresAt: new Date(Date.now() + 60_000) });
+});
+
+describe("the device moves a stolen signed-in session would use", () => {
+    const DEVICE_MOVES = ["/revoke-session", "/revoke-sessions", "/revoke-other-sessions", "/passkey/delete-passkey"];
+
+    it("are refused without a fresh confirmation, as the account page refuses them", async () => {
+        userSecurity.findUnique.mockResolvedValue({ newDeviceGraceDays: 0 });
+        for (const grant of [null, { userId: "user-1", expiresAt: new Date(Date.now() - 1_000) }, { userId: "user-2", expiresAt: new Date(Date.now() + 60_000) }]) {
+            stepUpGrant.findUnique.mockResolvedValue(grant);
+            for (const path of DEVICE_MOVES) {
+                const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path));
+                expect(refusal?.status, path).toBe(403);
+                expect(await refusal?.json()).toMatchObject({ code: "STEP_UP_REQUIRED" });
+            }
+        }
+        expect(stepUpGrant.findUnique).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { sessionId_purpose: { sessionId: "session-1", purpose: "device-security" } } })
+        );
+    });
+
+    it("go through with one", async () => {
+        userSecurity.findUnique.mockResolvedValue({ newDeviceGraceDays: 0 });
+        for (const path of DEVICE_MOVES) expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path)), path).toBeNull();
+    });
+
+    it("ask nothing more of the other endpoints", async () => {
+        stepUpGrant.findUnique.mockResolvedValue(null);
+        userSecurity.findUnique.mockResolvedValue({ newDeviceGraceDays: 0 });
+        for (const path of ["/list-sessions", "/two-factor/disable", "/update-user"]) {
+            expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path)), path).toBeNull();
+        }
+    });
 });
 
 describe("an instance that requires passkeys or security keys", () => {

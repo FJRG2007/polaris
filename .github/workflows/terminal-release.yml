@@ -7,6 +7,15 @@ name: terminal release
 # The tag is `terminal-v0.YYYY.MM.DD.HH.MM.oss_NN`. The bundle scripts embed the
 # version that follows the `terminal-` prefix, which is the shape
 # `ParsedVersion` reads.
+#
+# The release is created as a DRAFT, every platform uploads its installer to
+# the draft, and it is published only by the last job, once all three
+# installers are on it. Each platform used to publish the release itself as it
+# finished, so the release was public - the newest on the Downloads page, the
+# newest the in-app updater saw - half an hour before the Windows installer
+# existed (docs/bugs/BUG-0135). A platform that fails leaves the release a
+# draft, nobody is offered it, and the run is red; `publish_partial` on a
+# manual run is the only way to publish it without that platform.
 on:
   push:
     tags: ["terminal-v*"]
@@ -15,6 +24,10 @@ on:
       tag:
         description: Tag to build and publish (e.g. terminal-v0.2026.11.24.10.00.oss_00)
         required: true
+      publish_partial:
+        description: Publish even if a platform's installer is missing (the others still get the update)
+        type: boolean
+        default: false
 
 concurrency:
   group: terminal-release-${{ inputs.tag || github.ref }}
@@ -27,8 +40,45 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  draft:
+    name: Draft the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.value }}
+    steps:
+      - name: Resolve release tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in
+            terminal-v*) ;;
+            *) echo "::error::$TAG is not a terminal-v* tag"; exit 1 ;;
+          esac
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+
+      # A draft is visible only to the repository's editors: the Downloads page
+      # and the in-app updater never see it until the publish job below says so.
+      # A release that already exists (a re-run) is left as it is.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft --jq '"exists, draft: \(.isDraft)"'; then
+            exit 0
+          fi
+          gh release create "$TAG" --draft --verify-tag --generate-notes \
+            --title "$TAG" --latest=false
+
   build:
     name: ${{ matrix.name }}
+    needs: draft
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     permissions:
@@ -215,17 +265,16 @@ jobs:
           path: ${{ steps.artifacts.outputs.path }}
           archive: false
 
-      - name: Publish to the release
-        # v2.6.2
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
-        with:
-          tag_name: ${{ steps.tag.outputs.value }}
-          files: ${{ steps.artifacts.outputs.path }}
-          fail_on_unmatched_files: true
-          # The repository releases several products; the terminal's are never
-          # the one GitHub calls "latest".
-          make_latest: false
-          generate_release_notes: true
+      # Onto the draft, never publishing it: the publish job does that once
+      # every platform's installer is there.
+      - name: Upload to the draft release
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.value }}
+          FILE: ${{ steps.artifacts.outputs.path }}
+        run: gh release upload "$TAG" "$FILE" --clobber
 
       # The symbols of the exact binary in the installer, as a workflow artifact
       # (nobody installing needs them). After the publish step and unable to
@@ -241,3 +290,48 @@ jobs:
             clients/terminal/target/x86_64-pc-windows-msvc/rlto/*.pdb
           if-no-files-found: warn
           retention-days: 90
+
+  publish:
+    name: Publish the release
+    needs: [draft, build]
+    # Run after a failed platform too, to say which installer is missing - but
+    # never after the run was cancelled, or with no draft to publish.
+    if: ${{ !cancelled() && needs.draft.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check every installer is on the release, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          PARTIAL: ${{ inputs.publish_partial || false }}
+        run: |
+          set -euo pipefail
+          # The names the bundle scripts write, and the ones the in-app updater
+          # (app/src/autoupdate/github.rs) and the Downloads page look for.
+          expected="PolarisTerminalSetup.exe PolarisTerminal.dmg PolarisTerminal-x86_64.AppImage"
+          # Only an upload that finished and is not empty counts.
+          present="$(gh release view "$TAG" --json assets \
+            --jq '.assets[] | select(.state == "uploaded" and .size > 0) | .name')"
+          missing=""
+          for name in $expected; do
+            if ! printf '%s\n' "$present" | grep -qxF "$name"; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            if [ "$PARTIAL" != "true" ]; then
+              echo "::error::$TAG is missing$missing; it stays a draft that nobody is offered. Re-run the failed job, or run this workflow by hand with publish_partial to publish it without them."
+              exit 1
+            fi
+            echo "::warning::publishing $TAG without$missing (publish_partial)"
+          fi
+          # `--latest=false` on the edit as well: GitHub makes a release it
+          # publishes "latest" unless told otherwise, and "latest" is the
+          # dashboard's.
+          gh release edit "$TAG" --draft=false --latest=false
+          gh release view "$TAG" --json isDraft,publishedAt,assets \
+            --jq '"published \(.publishedAt), draft: \(.isDraft), assets: \([.assets[].name] | join(", "))"'

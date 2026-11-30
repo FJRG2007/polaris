@@ -129,6 +129,10 @@ pub struct AutoupdateState {
     /// executed until `start_polling` is called. This ensures no version-check requests are made
     /// before onboarding completes.
     polling_started: bool,
+    /// Why the last check offered nothing new although something newer may be
+    /// out - a release still being published, or GitHub not answering - in a
+    /// sentence for the settings page. `None` when "Up to date" is the truth.
+    check_note: Option<String>,
 }
 
 impl AutoupdateState {
@@ -140,6 +144,7 @@ impl AutoupdateState {
             downloaded_update: None,
             request_queue: VecDeque::new(),
             polling_started: false,
+            check_note: None,
         }
     }
 
@@ -285,13 +290,16 @@ impl AutoupdateState {
                 let update_id = new_update_id();
                 let channel = ChannelState::channel();
                 log::info!("Checking for update on channel {channel}. Update id is {update_id}");
-                let version = fetch_version(&channel, is_daily, &update_id, server_api)
-                    .await
+                let checked = fetch_version(&channel, is_daily, &update_id, server_api).await;
+                let note = github::check_note(&checked, ChannelState::app_version());
+                let version = checked
+                    .map(|checked| checked.version)
                     .context("Error checking for new version");
                 report_if_error!(version);
-                (update_id, version)
+                (update_id, version, note)
             },
-            move |me, (update_id, version), ctx| {
+            move |me, (update_id, version, note), ctx| {
+                me.check_note = note;
                 me.on_update_check_complete(request_type, update_id, version, is_daily, ctx);
             },
         );
@@ -784,6 +792,12 @@ pub fn get_update_state(app: &AppContext) -> AutoupdateStage {
     AutoupdateState::as_ref(app).stage.clone()
 }
 
+/// Why the last check offered nothing new although it may not be "up to date":
+/// a newer release this system cannot install yet, or a check that failed.
+pub fn get_check_note(app: &AppContext) -> Option<String> {
+    AutoupdateState::as_ref(app).check_note.clone()
+}
+
 fn get_curr_parsed_version() -> Option<ParsedVersion> {
     let curr_version = ChannelState::app_version();
     curr_version.and_then(|v| ParsedVersion::try_from(v).ok())
@@ -799,13 +813,14 @@ fn new_update_id() -> String {
         .collect()
 }
 
-/// Fetch the current version on the given channel.
+/// Fetch the current version on the given channel, with the newer release it
+/// passed over when there is one (only GitHub releases have such a thing).
 async fn fetch_version(
     channel: &Channel,
     is_daily: bool,
     update_id: &str,
     server_api: Arc<ServerApi>,
-) -> Result<VersionInfo> {
+) -> Result<github::ReleaseCheck> {
     // Polaris Terminal ships on the open-source channel, which the upstream version server
     // does not serve. Releases are published to GitHub, so that is what is asked.
     if matches!(channel, Channel::Oss) {
@@ -826,8 +841,10 @@ async fn fetch_version(
             anyhow::bail!("Local and integration channel binaries don't support autoupdate");
         }
     };
-    let version_info = channel_version.version_info();
-    Ok(version_info)
+    Ok(github::ReleaseCheck {
+        version: channel_version.version_info(),
+        held_back: None,
+    })
 }
 
 // This method is unimplemented on wasm, so we allow unused variables.

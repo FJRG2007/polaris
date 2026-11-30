@@ -208,6 +208,41 @@ describe("Polaris Terminal's files", () => {
         expect(mac).not.toContain(".dmg");
     });
 
+    it("offers a system the newest release lacks from the earlier one that has it", () => {
+        // terminal-v0.2026.11.29.23.49.oss_00 was public while its Windows build
+        // was still running (BUG-0135): Windows gets the version before, named.
+        const earlierTag = "terminal-v0.2026.11.28.09.00.oss_00";
+        const earlierBase = `https://github.com/example/polaris/releases/download/${earlierTag}`;
+        vi.spyOn(navigator, "userAgent", "get").mockReturnValue(AGENTS.windows);
+        const { container } = render(
+            withMessages(
+                <TerminalFilesOffer
+                    download={{
+                        url: `https://github.com/example/polaris/releases/tag/${tag}`,
+                        version: "0.2026.11.29.11.14.oss_00",
+                        files: [files[1]!, files[2]!],
+                        earlier: [
+                            {
+                                url: `https://github.com/example/polaris/releases/tag/${earlierTag}`,
+                                version: "0.2026.11.28.09.00.oss_00",
+                                files: [
+                                    {
+                                        name: "PolarisTerminalSetup.exe",
+                                        url: `${earlierBase}/PolarisTerminalSetup.exe`
+                                    }
+                                ]
+                            }
+                        ]
+                    }}
+                />
+            )
+        );
+        const html = container.innerHTML;
+        expect(html).toContain(`href="${earlierBase}/PolarisTerminalSetup.exe"`);
+        expect(html).toContain("From version 0.2026.11.28.09.00.oss_00");
+        expect(html).not.toContain("Not in this release");
+    });
+
     it("offers nothing to press when nothing has been released", () => {
         const html = renderToStaticMarkup(withMessages(<TerminalFilesOffer download={null} />));
         expect(html).toContain("Not available yet");

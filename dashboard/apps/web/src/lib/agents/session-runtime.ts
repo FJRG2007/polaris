@@ -42,6 +42,7 @@ import { touchSession } from "./session-live";
 import { borrowSsh } from "@/lib/connection-pool";
 import { appBaseUrl } from "@/lib/domain-service";
 import { containerState, withContainerPorts } from "./session-ports";
+import { runStaged } from "./session-exec";
 import { getHostConnectionUnscoped } from "@/lib/host-service";
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
@@ -1284,9 +1285,7 @@ export async function runInSession(
     if (!placement.containerId)
         throw new Error("That session never got as far as having a container.");
     const containerId = placement.containerId;
-    const result = await withContainerPorts(placement.hostId, (ports) =>
-        ports.runIn(containerId, commands.shellArgv(command))
-    );
+    const result = await withContainerPorts(placement.hostId, (ports) => runStaged(ports, containerId, command));
     return { code: result.code, output: result.output };
 }
 

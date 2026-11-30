@@ -104,7 +104,24 @@ export interface AppDownload {
      * back to the release itself.
      */
     readonly files: readonly AppFile[];
+    /**
+     * The releases of the same app before this one, newest first, each with its
+     * own files - present only when there are any.
+     *
+     * Here because a release is visible to everybody from the moment it is
+     * published, and its installers are attached one platform at a time after
+     * that. A Windows build still compiling, or one that failed while the others
+     * did not, used to read "Not in this release" on the very release somebody on
+     * Windows had come for, with the installer they needed one version back.
+     * `pickFileAcross` reaches into these when the newest has no such file.
+     */
+    readonly earlier?: readonly AppDownload[];
 }
+
+/** How many releases before the newest are carried for a file it lacks. A
+ *  platform missing for longer than that is a build that stopped working, which
+ *  is worth reading as missing. */
+const EARLIER_RELEASES = 10;
 
 /** The attached files of one release, keeping only entries that carry both a name
  *  and somewhere to fetch them from. */
@@ -147,6 +164,38 @@ export function pickFile(
     return null;
 }
 
+/** A file found on the newest release, or on the newest earlier one that has it,
+ *  with the version and the release page it came from. */
+export interface FoundFile {
+    readonly file: AppFile;
+    readonly version: string;
+    readonly url: string;
+    /** True when the newest release has no such file and an earlier one did. */
+    readonly earlier: boolean;
+}
+
+/**
+ * `pickFile` on the newest release, and on the ones before it when the newest
+ * has no such file - so a platform whose installer has not been attached yet,
+ * or whose build failed, is offered the newest one that exists, and a screen can
+ * say which version that is.
+ */
+export function pickFileAcross(
+    download: AppDownload,
+    has: readonly string[],
+    not: readonly string[] = []
+): FoundFile | null {
+    const newest = pickFile(download.files, has, not);
+    if (newest) {
+        return { file: newest, version: download.version, url: download.url, earlier: false };
+    }
+    for (const release of download.earlier ?? []) {
+        const file = pickFile(release.files, has, not);
+        if (file) return { file, version: release.version, url: release.url, earlier: true };
+    }
+    return null;
+}
+
 function publishedAt(release: ReleaseListing): number {
     const published = release.published_at;
     if (typeof published !== "string") return 0;
@@ -178,12 +227,21 @@ export function pickRelease(
             typeof release.html_url === "string" &&
             release.html_url !== ""
     );
-    const newest = [...usable].sort((a, b) => publishedAt(b) - publishedAt(a))[0];
+    const [newest, ...rest] = [...usable].sort((a, b) => publishedAt(b) - publishedAt(a));
     if (!newest) return null;
+    const earlier = rest
+        .slice(0, EARLIER_RELEASES)
+        .map((release) => downloadOf(release, prefix))
+        .filter((release) => release.files.length > 0);
+    const download = downloadOf(newest, prefix);
+    return earlier.length > 0 ? { ...download, earlier } : download;
+}
+
+function downloadOf(release: ReleaseListing, prefix: string): AppDownload {
     return {
-        url: newest.html_url as string,
-        version: (newest.tag_name as string).slice(prefix.length),
-        files: filesOf(newest)
+        url: release.html_url as string,
+        version: (release.tag_name as string).slice(prefix.length),
+        files: filesOf(release)
     };
 }
 

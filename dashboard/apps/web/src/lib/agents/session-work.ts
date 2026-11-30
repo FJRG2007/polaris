@@ -19,6 +19,7 @@ import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { shellPath, shellQuote } from "./session-hooks";
 import * as commands from "./session-commands";
+import { runStaged } from "./session-exec";
 import { withContainerPorts } from "./session-ports";
 import type { SessionWorkReason } from "./session-service";
 import { clearWorkKept, noticeWorkKept } from "./agent-notices";
@@ -305,7 +306,7 @@ export async function saveSessionWork(
             });
             const result = onHost
                 ? await runOnHost!(prelude + script)
-                : await ports.runIn(row.containerId!, commands.shellArgv(script));
+                : await runStaged(ports, row.containerId!, script);
             output = result.output;
         } catch (error) {
             console.error(`polaris: could not reach session ${sessionId} to save its work:`, error);
