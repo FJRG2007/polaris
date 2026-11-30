@@ -618,7 +618,21 @@
         "systemDefault": "System default",
         "voiceSettings": "Voice settings",
         "zoomIn": "Zoom in",
-        "zoomOut": "Zoom out"
+        "zoomOut": "Zoom out",
+        "micReconnected": "Your microphone dropped out and was reconnected.",
+        "micSwitchedToDefault": "Your microphone disconnected. Switched to the system microphone.",
+        "micLost": "Your microphone disconnected and no other one could be opened. Press unmute to try again.",
+        "micFilterDropped": "Noise suppression kept stopping, so your microphone is sent without it.",
+        "mutedBy": {
+            "you": "Muted by themselves at {time}",
+            "deafen": "Muted by deafening at {time}",
+            "moderator": "Muted by a moderator at {time}",
+            "stage": "In the audience since {time}",
+            "room-audio": "Muted at {time}: another device in the room carries their voice",
+            "remembered": "Joined muted at {time}, as their last call ended",
+            "gate": "Push to talk or voice activity closed at {time}",
+            "device-lost": "Microphone disconnected at {time}"
+        }
     },
     "meetingRoom": {
         "meeting": "Meeting",
