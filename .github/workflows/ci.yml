@@ -104,8 +104,15 @@ jobs:
   # request that changes what the image is built from has to raise the version;
   # the publish refuses to move the tag either way, this only says so before the
   # merge. Test-only changes need no new version (see the script).
+  #
+  # Also on every branch push, measured from where the branch left main: agents
+  # fast-forward main without a pull request, and this guard used to run on pull
+  # requests only, so its first run was the publish's refusal after the merge. The
+  # second step asks the registry the same question the publish's tunnel-manifest
+  # does - is this version already published from other sources - so that refusal
+  # cannot surface for the first time on main either.
   tunnel-version:
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -117,6 +124,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
+          [ -n "$BASE" ] || BASE=$(git merge-base origin/main HEAD)
           manifest=crates/polaris-tunnel/Cargo.toml
           version() { git show "$1:$manifest" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1; }
           if ! git cat-file -e "$BASE:$manifest" 2>/dev/null; then
@@ -132,4 +140,23 @@ jobs:
             exit 1
           else
             echo "sources changed, version $(version "$BASE") -> $(version HEAD)"
+          fi
+      - name: The version is not already published from other sources
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/polaris-tunnel/Cargo.toml | head -n 1)
+          inputs=$(python3 .github/scripts/tunnel-inputs.py HEAD)
+          tag="ghcr.io/fjrg2007/polaris-dashboard:latest-service-tunnel-$version"
+          if published=$(docker buildx imagetools inspect "$tag" --raw 2>"$RUNNER_TEMP/inspect.err"); then
+            recorded=$(echo "$published" | jq -r '.annotations["dev.polaris.tunnel.inputs"] // empty')
+            if [ "$recorded" = "$inputs" ]; then
+              echo "$tag already holds a build of these sources"
+            else
+              echo "::error file=crates/polaris-tunnel/Cargo.toml,title=Tunnel daemon changed without a new version::$tag is already published from other sources, and the publish will refuse to replace it. Raise the version in crates/polaris-tunnel/Cargo.toml."
+              exit 1
+            fi
+          elif grep -qiE 'not found|manifest unknown' "$RUNNER_TEMP/inspect.err"; then
+            echo "$tag is not published yet - the publish creates it"
+          else
+            echo "::warning::could not read $tag ($(cat "$RUNNER_TEMP/inspect.err")) - the publish checks it again"
           fi

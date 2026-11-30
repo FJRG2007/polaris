@@ -5,7 +5,9 @@ name: Device plugins
 
 on:
   push:
-    branches: [main]
+    # Every branch, for the `guard` job alone: the modules are built and the
+    # catalog published from main (or a dispatch) only.
+    branches: ["**"]
     paths:
       - "clients/device-plugins/**"
       # The native modules packaged into plugins (version-guard.mjs NATIVE_SOURCES).
@@ -29,6 +31,7 @@ jobs:
   # committed: built here from the crate, so the package holds exactly what
   # the repository's source compiles to.
   native:
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: true
       matrix:
@@ -87,6 +90,27 @@ jobs:
           name: native-${{ matrix.platform }}
           path: ${{ runner.temp }}/native
           if-no-files-found: error
+
+  # The publish's own checks, on a branch, before anything is merged: the
+  # scripts' tests and the version guard against what is published now. On main
+  # they ran only inside `publish`, so a plugin changed under a published version
+  # was first refused after the merge.
+  guard:
+    if: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs
+      - name: Every changed plugin has a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download device-plugins -p catalog.json -D "$RUNNER_TEMP/published" || gh release download device-addons -p catalog.json -D "$RUNNER_TEMP/published" || true
+          node clients/device-plugins/scripts/version-guard.mjs clients/device-plugins "$RUNNER_TEMP/published/catalog.json"
 
   publish:
     timeout-minutes: 10
