@@ -1,7 +1,7 @@
 # BUG-0153: An update to Polaris took hours to publish because CI runs filled every runner first
 
 - Area: CI
-- Status: Open, mitigated by hand
+- Status: Fixed, watching
 - Reported: 2026-11-30 (owner: updates used to ship every few minutes and now about once a day; every check on a main push sat in "Queued - Waiting to run this check")
 
 ## Seen
@@ -42,13 +42,58 @@
   `b38eae04ee`. The newer publish moved from `pending` to `queued`.
 - BUG-0152 (PR #1221) removes the runs that started on every push.
 
+- 2026-11-30, branch `ci-strictly-necessary`: only what a commit can affect
+  runs, once.
+  - A closed or merged pull request's queued and running runs are cancelled
+    (`cache-cleanup.yml`, which already ran on every close). Only that pull
+    request's own branch and repository, never main, never "Chat E2EE in two
+    browsers".
+  - `CI`, `rust-core` and `terminal` run for pull requests and main only. A
+    branch push with a pull request open ran each of them twice on the same
+    commit; a branch with no pull request can still be run by hand. `CI` also
+    stopped running on tag pushes.
+  - On main, `CI` no longer checks the crates other runs check on the same
+    commit: the publish calls it for `polaris-hostd` and `polaris-tunnel`
+    whenever their image is rebuilt, and `rust-core` checks the `polaris-core`
+    crates. On a pull request `CI` leaves out only the `polaris-core` crates.
+  - The publish measures each image from the newest run that published it, not
+    only from the last run that published everything. Most images are tagged on
+    their own result, so while the web suite was red every run rebuilt and
+    pushed all fifteen of them again (run 46490732313: 31 jobs for a push that
+    changed the web app, the guard, the vision worker and the two daemons).
+  - `Extension version check` cancels its superseded pull request runs like the
+    other checks.
+  - `Site` rebuilds after another workflow only when that run can have
+    released something (a tag, a run by hand, the companion or the Stream Deck
+    plugin on main), not after every Desktop build on main.
+  - The terminal's nightly macOS and Windows run skips when nothing under
+    `clients/terminal/` changed since the last nightly that passed.
+- Checked and left as they are: Dashboard CI on a main push runs only the
+  standalone apps job (the publish runs typecheck and the web shards, once);
+  the publish's web suite still runs for an extension or guard change, because
+  the web suite's repository-wide guards read those files; the weekly full
+  rebuild and the daily cache warm-up are one run each.
+
+Jobs that take a runner, per event (measured on runs from 2026-11-29/30;
+"after" counted from the triggers and job conditions on this branch):
+
+| Event | Before | After |
+| --- | --- | --- |
+| Docs-only push to main (`ecd9d690ae`) | 6 (rust-core 2, terminal 2, extension check 1, terminal auto-release 1) | 0 |
+| Dashboard web-only push to main | about 38: Dashboard CI 1, extension check 1, rust-core 2, terminal 2, auto-release 1, publish 31 with every image rebuilt | about 16: Dashboard CI 1, publish 15 (changes, checks, 8 web shards, MLS, web image, tag, catalog, integrity) |
+| Push to a dashboard pull request (`ca2ff6d70e`) | 22 (Dashboard CI 12, extension check 1, rust-core 2+1, terminal 5+1) | 12, plus 1 when it touches `dashboard/packages` (extension check) |
+| Pull request merged or closed | 1 (cache cleanup), and its queued runs kept running | 1, and its queued and running runs are cancelled |
+| Tag push (`desktop-v0.1.153`) | 8 (CI 1, rust-core 1, Desktop 6) | 6 (Desktop) |
+| Desktop change pushed to main | Desktop 6 + Site 2 | Desktop 6 |
+| Terminal nightly, nothing changed | 9 | 2 |
+
 ## Not done yet
 
-- Cancel a branch's queued and running runs when its pull request is
-  merged or closed (a `pull_request: closed` job, or `concurrency` keyed by
-  branch with `cancel-in-progress: true` for branch CI only - never for the
-  publish and never for the push-only two-browser E2EE workflow).
-- Keep branch CI from taking every runner while a publish waits.
+- The publish still has no priority over branch CI: GitHub Actions has no
+  queue priority, so a publish created while pull request runs hold every
+  runner still waits for them. Fewer and shorter runs make that wait shorter;
+  they do not remove it.
+- Measure the table above again on the first real runs after the merge.
 
 ## If it happens again
 
