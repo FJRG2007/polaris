@@ -122,7 +122,8 @@
         "edit": "Editar familia",
         "name": "Nombre",
         "station": "Se hace en",
-        "color": "Color"
+        "color": "Color",
+        "image": "Imagen"
     },
     "stations": {
         "kitchen": "Cocina",
@@ -2096,5 +2097,49 @@
             "hint": "0 desactiva cada uno. Los repartos ya tomados mantienen sus condiciones.",
             "saved": "Condiciones de reparto guardadas."
         }
+    },
+    "guestMenu": {
+        "title": "Carta",
+        "goneTitle": "No hay carta",
+        "gone": "Este enlace no abre ninguna carta. Pide al personal el QR actual.",
+        "slowTitle": "Muchos intentos",
+        "slow": "Espera un minuto y vuelve a abrir el enlace.",
+        "language": "Idioma",
+        "original": "Original",
+        "categories": "Familias",
+        "allergies": "Alergias",
+        "allergiesTitle": "Ocultar platos con",
+        "hidden": "{count, plural, one {Ocultando # alérgeno} other {Ocultando # alérgenos}}",
+        "showAll": "Ver todo",
+        "soldOut": "Agotado",
+        "allergens": "Alérgenos",
+        "empty": "Ahora mismo no hay nada en la carta.",
+        "emptyFiltered": "No hay platos sin esos alérgenos.",
+        "allergenNote": "Los alérgenos son los que declara el local. Si tienes alguna alergia, consulta al personal antes de pedir."
+    },
+    "menuLink": {
+        "title": "Carta digital",
+        "hint": "Los clientes escanean un QR en la mesa y leen la carta en el móvil, en su idioma, con los alérgenos y lo agotado. No pueden pedir desde ella.",
+        "enable": "Carta por QR",
+        "on": "Cualquiera con el enlace o el QR ve la carta y sus precios.",
+        "off": "Apagada: el enlace dice que aquí no hay carta.",
+        "copy": "Copiar",
+        "copied": "Enlace copiado",
+        "open": "Abrir",
+        "print": "Imprimir QR",
+        "change": "Cambiar enlace",
+        "changeConfirm": "Los QR ya impresos dejarán de funcionar. ¿Cambiar el enlace?",
+        "changed": "Nuevo enlace listo. Imprime el nuevo QR para las mesas.",
+        "scan": "Escanea para ver la carta",
+        "loadFailed": "No se han podido cargar los ajustes de la carta digital."
+    },
+    "translations": {
+        "title": "Traducciones",
+        "hint": "Para la carta digital. Un campo vacío muestra el texto original.",
+        "count": "{count, plural, =0 {Ninguna} one {# idioma} other {# idiomas}}",
+        "name": "Nombre en {language}",
+        "description": "Descripción en {language}",
+        "add": "Añadir idioma",
+        "remove": "Quitar {language}"
     }
 }

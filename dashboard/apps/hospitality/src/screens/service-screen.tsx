@@ -793,7 +793,12 @@ function OrderPanel(props: {
                             aria-pressed={current}
                             onClick={() => { setCategory(c.id); setQuery(""); }}
                         >
-                            <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[categoryColor(props.menu.categories, c.id)])} aria-hidden />
+                            {c.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={c.imageUrl} alt="" aria-hidden className={cn("shrink-0 rounded-full object-cover", props.basic ? "size-7" : "size-5")} />
+                            ) : (
+                                <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[categoryColor(props.menu.categories, c.id)])} aria-hidden />
+                            )}
                             <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
                         </Button>
                     );

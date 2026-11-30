@@ -8,10 +8,15 @@
  * with `;`). A row it cannot read is reported by its number, never dropped in
  * silence.
  *
+ * The guest menu's languages ride along as optional columns after these,
+ * `name_fr` and `description_fr` per language, written only for the languages
+ * the menu has: a menu with no translations exports exactly the columns above.
+ *
  * Pure.
  */
 
 import { ALLERGENS, type Allergen } from "./allergens";
+import { languagesIn, translationColumn, translationsOf, type MenuTranslations } from "./menu-translations";
 
 export const CSV_COLUMNS = [
     "category",
@@ -69,6 +74,8 @@ export interface CsvProduct {
     readonly available: boolean;
     readonly station: string | null;
     readonly imageUrl: string | null;
+    /** Only the languages the file has a text for; missing when it has none. */
+    readonly translations?: MenuTranslations;
 }
 
 export interface CsvRead {
@@ -161,6 +168,10 @@ const NO = new Set(["no", "n", "false", "0", "falso"]);
 export function readCatalogCsv(text: string): CsvRead {
     const rows = parseCsv(text);
     const header = (rows[0] ?? []).map((h) => HEADER_ALIASES[fold(h).replace(/\s+/g, "")] ?? null);
+    const languageColumns = (rows[0] ?? []).flatMap((h, i) => {
+        const column = header[i] === null ? translationColumn(fold(h)) : null;
+        return column ? [{ i, ...column }] : [];
+    });
     const at = (row: string[], column: Column) => {
         const index = header.indexOf(column);
         return index >= 0 ? (row[index] ?? "").trim() : "";
@@ -187,7 +198,8 @@ export function readCatalogCsv(text: string): CsvRead {
             description: at(row, "description").slice(0, 500),
             available: !NO.has(fold(at(row, "available"))),
             station: at(row, "station").slice(0, 40) || null,
-            imageUrl: /^https?:\/\//i.test(image) || image.startsWith("/") ? image.slice(0, 500) : null
+            imageUrl: /^https?:\/\//i.test(image) || image.startsWith("/") ? image.slice(0, 500) : null,
+            ...translationsOf(row, languageColumns)
         });
     });
     return { products, skipped };
@@ -201,7 +213,8 @@ export function csvCell(value: string): string {
 
 export function writeCatalogCsv(products: readonly CsvProduct[]): string {
     const money = (cents: number) => (cents / 100).toFixed(2);
-    const lines = [CSV_COLUMNS.join(",")];
+    const languages = languagesIn(products);
+    const lines = [[...CSV_COLUMNS, ...languages.flatMap((l) => [`name_${l}`, `description_${l}`])].join(",")];
     for (const p of products) {
         lines.push(
             [
@@ -214,7 +227,8 @@ export function writeCatalogCsv(products: readonly CsvProduct[]): string {
                 p.description,
                 p.available ? "yes" : "no",
                 p.station ?? "",
-                p.imageUrl ?? ""
+                p.imageUrl ?? "",
+                ...languages.flatMap((l) => [p.translations?.[l]?.name ?? "", p.translations?.[l]?.description ?? ""])
             ]
                 .map(csvCell)
                 .join(",")

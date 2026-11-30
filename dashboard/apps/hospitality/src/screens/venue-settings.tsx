@@ -4,7 +4,7 @@
  * A venue's money settings: country, currency, tax classes and their rates,
  * whether menu prices include the tax, and cash rounding. Picking a country
  * fills everything from its preset; every field stays editable after. Also
- * the venue's own ways to pay and its tipping, and its invoicing.
+ * the venue's own ways to pay and its tipping, its invoicing, and its digital menu by QR.
  */
 
 import { useState } from "react";
@@ -23,6 +23,7 @@ import { StaffPanel } from "./staff-panel";
 import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
 import { InvoiceSettingsFields, invoiceSettingsReady, typedPrefix, type InvoiceSettings } from "./invoice-settings";
+import { MenuLinkPanel } from "./menu-link-panel";
 import { TendersEditor, TipPoolEditor, TipsEditor } from "./payment-settings";
 import { readTipPool, type TipPool } from "../model/tip-pool";
 import { tendersProblem, typedPercents, type Tender } from "../model/tenders";
@@ -242,6 +243,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
             </fieldset>
             <ManagersPanel venueId={v.id} />
             <PrintersPanel venueId={v.id} />
+            <MenuLinkPanel venueId={v.id} venueName={v.name} />
         </FormDialog>
     );
 }

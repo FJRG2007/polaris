@@ -2670,6 +2670,22 @@
         "hospitality/src/model/availability.ts",
         "hospitality/src/screens/kitchen-screen.tsx",
         "hospitality/src/screens/pricing-panel.tsx",
-        "hospitality/src/screens/print-notice.tsx"
+        "hospitality/src/screens/print-notice.tsx",
+        "hospitality/src/screens/public-menu.tsx",
+        "hospitality/src/screens/public-menu-page.tsx",
+        "hospitality/src/screens/menu-product-list.tsx",
+        "hospitality/src/screens/allergen-icons.tsx",
+        "hospitality/src/screens/translations-field.tsx",
+        "hospitality/src/screens/menu-link-panel.tsx",
+        "hospitality/src/lib/public-menu.ts",
+        "hospitality/src/lib/pictures.ts",
+        "hospitality/src/actions/public-menu.ts",
+        "hospitality/src/routes/api/hospitality/menu/route.ts",
+        "hospitality/src/model/public-menu.ts",
+        "hospitality/src/model/menu-translations.ts",
+        "hospitality/src/screens/menu-screen.tsx",
+        "hospitality/src/model/catalog-csv.ts",
+        "hospitality/src/model/catalog-import.ts",
+        "hospitality/src/routes/hospitality-link/[[...path]]/page.tsx"
     ]
 }

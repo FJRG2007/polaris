@@ -41,6 +41,8 @@ import {
     setAvailabilityAction
 } from "../actions/catalog";
 import { PictureField } from "./picture-field";
+import { TranslationsField } from "./translations-field";
+import type { MenuTranslations } from "../model/menu-translations";
 import { VenueSettingsDialog } from "./venue-settings";
 import { SetupStart } from "./states";
 import { TAX_CLASSES, type TaxRates } from "../model/tax-presets";
@@ -243,6 +245,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                     key={c.id}
                                     label={c.name}
                                     color={c.color}
+                                    imageUrl={c.imageUrl ?? null}
                                     active={category === c.id}
                                     basic={basic}
                                     onClick={() => setCategory(c.id)}
@@ -371,6 +374,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 function CategoryChip(props: {
     label: string;
     color?: string;
+    /** The category's picture, drawn in place of its color dot. */
+    imageUrl?: string | null;
     active: boolean;
     basic: boolean;
     onClick: () => void;
@@ -390,7 +395,12 @@ function CategoryChip(props: {
                     props.active ? "border-primary bg-primary/10" : "bg-background"
                 )}
             >
-                {props.color ? <span className={cn("size-3 shrink-0 rounded-full", SWATCH[props.color])} /> : null}
+                {props.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={props.imageUrl} alt="" className={cn("-ms-2 shrink-0 rounded-full object-cover", props.basic ? "size-9" : "size-8")} />
+                ) : props.color ? (
+                    <span className={cn("size-3 shrink-0 rounded-full", SWATCH[props.color])} />
+                ) : null}
                 <span className="truncate" title={props.label}>{props.label}</span>
             </button>
             {/* Double-click is a mouse shortcut only: the chosen category shows its edit button for a finger. */}
@@ -493,6 +503,9 @@ function ProductDialog(props: {
     const [sku, setSku] = useState(p?.sku ?? "");
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
     const [allergens, setAllergens] = useState<Allergen[]>(p?.allergens ?? []);
+    const [translations, setTranslations] = useState<MenuTranslations>(p?.translations ?? {});
+    // A product drawn from a cached menu that predates translations sends none unless some were typed, so it keeps its own.
+    const sendTranslations = !p || p.translations !== undefined || Object.keys(translations).length > 0;
     const [schedule, setSchedule] = useState<Schedule | null>(p?.schedule ?? null);
     const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(p?.schedule ?? null);
     const [groups, setGroups] = useState<GroupDraft[]>(() => toDrafts(p?.modifiers ?? [], format.typed));
@@ -529,7 +542,8 @@ function ProductDialog(props: {
                             imageUrl: imageUrl || null,
                             modifiers: toGroups(groups),
                             available: p?.available ?? true,
-                            confirmDuplicate: keepBoth
+                            confirmDuplicate: keepBoth,
+                            ...(sendTranslations ? { translations } : {})
                         }),
                     t("errors.saveFailed")
                 )
@@ -594,6 +608,7 @@ function ProductDialog(props: {
                 <span className="text-sm font-medium">{t("product.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
             </div>
+            <TranslationsField value={translations} onChange={setTranslations} description />
             <ScheduleField value={schedule} onChange={setSchedule} />
             <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
             <fieldset className="flex flex-col gap-2">
@@ -625,13 +640,20 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
     const [name, setName] = useState(c?.name ?? "");
     const [color, setColor] = useState(c?.color ?? "slate");
     const [station, setStation] = useState(c?.station ?? "kitchen");
+    const [imageUrl, setImageUrl] = useState(c?.imageUrl ?? "");
+    const [translations, setTranslations] = useState<MenuTranslations>(c?.translations ?? {});
+    // A category from a cached menu that predates pictures and translations sends only what was changed here, so it keeps the rest.
+    const extras = {
+        ...(!c || c.imageUrl !== undefined || imageUrl ? { imageUrl: imageUrl || null } : {}),
+        ...(!c || c.translations !== undefined || Object.keys(translations).length > 0 ? { translations } : {})
+    };
     return (
         <FormDialog
             title={c ? t("category.edit") : t("category.new")}
             ready={name.trim() !== ""}
             onClose={props.onClose}
             submit={() =>
-                unwrap(() => saveCategoryAction({ id: c?.id ?? null, name, color, station }), t("errors.saveFailed")).then(props.onSaved)
+                unwrap(() => saveCategoryAction({ id: c?.id ?? null, name, color, station, ...extras }), t("errors.saveFailed")).then(props.onSaved)
             }
         >
             <Field label={`${t("category.name")} *`}>
@@ -660,6 +682,11 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                     />
                 ))}
             </fieldset>
+            <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium">{t("category.image")}</span>
+                <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
+            </div>
+            <TranslationsField value={translations} onChange={setTranslations} />
         </FormDialog>
     );
 }
