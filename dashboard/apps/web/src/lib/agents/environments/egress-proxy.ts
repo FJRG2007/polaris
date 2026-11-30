@@ -412,17 +412,29 @@ function main() {
     return null;
   }
 
+  // Every usable address of a host, resolved once: a connection tries them in
+  // turn (Node's happy eyeballs) rather than failing on a first one that does
+  // not answer - an IPv6 address with no route, say - and never asks DNS again.
   function resolve(host, kind, done) {
     if (net.isIP(host)) {
       if (kind !== "trusted" && isPrivate(host)) return done(new Error("private"));
-      return done(null, host);
+      return done(null, [{ address: host, family: net.isIP(host) }]);
     }
     dns.lookup(host, { all: true }, (error, addresses) => {
       if (error || !addresses || addresses.length === 0) return done(new Error("unresolved"));
       const usable = kind === "trusted" ? addresses : addresses.filter((entry) => !isPrivate(entry.address));
       if (usable.length === 0) return done(new Error("private"));
-      done(null, usable[0].address);
+      done(null, usable);
     });
+  }
+
+  // A lookup that answers only with the addresses already resolved and judged.
+  function pinned(addresses) {
+    return (hostname, options, callback) => {
+      const reply = typeof options === "function" ? options : callback;
+      if (options && typeof options === "object" && options.all) return reply(null, addresses);
+      reply(null, addresses[0].address, addresses[0].family);
+    };
   }
 
   function say(line) {
@@ -451,7 +463,9 @@ function main() {
       try { const url = new URL(pathname); pathname = url.pathname + url.search; } catch (error) { pathname = "/"; }
     }
     return {
-      host: t.address,
+      host: t.host,
+      lookup: pinned(t.addresses),
+      autoSelectFamily: true,
       port: t.port,
       servername: t.host,
       method: req.method,
@@ -520,14 +534,14 @@ function main() {
   });
   reader.on("clientError", (error, socket) => socket.destroy());
 
-  function intercept(client, head, host, target, address) {
+  function intercept(client, head, host, target, addresses) {
     if (head && head.length) client.unshift(head);
     const secure = new tls.TLSSocket(client, {
       isServer: true,
       secureContext: contextFor(host),
       ALPNProtocols: ["http/1.1"]
     });
-    secure.polarisTarget = { host: host, port: target, address: address };
+    secure.polarisTarget = { host: host, port: target, addresses: addresses };
     secure.on("error", () => { secure.destroy(); client.destroy(); });
     secure.setTimeout(IDLE_MS, () => secure.destroy());
     reader.emit("connection", secure);
@@ -557,13 +571,13 @@ function main() {
       res.end("polaris: this environment does not allow " + host + "\n");
       return;
     }
-    resolve(host, kind, (error, address) => {
+    resolve(host, kind, (error, addresses) => {
       if (error) { res.writeHead(502, { "content-type": "text/plain" }).end("polaris: " + host + " could not be reached\n"); return; }
       const headers = forwardable(req.headers, false);
       // The host that was allowed is the host asked: a Host header of another
       // name would reach whatever else shares the allowed name's address.
       headers.host = url.host;
-      const upstream = http.request({ host: address, port: target, method: req.method, path: url.pathname + url.search, headers: headers, setHost: false });
+      const upstream = http.request({ host: host, lookup: pinned(addresses), autoSelectFamily: true, port: target, method: req.method, path: url.pathname + url.search, headers: headers, setHost: false });
       upstream.on("response", (answer) => { res.writeHead(answer.statusCode || 502, forwardable(answer.headers, false)); answer.pipe(res); });
       upstream.on("error", () => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); });
       upstream.setTimeout(IDLE_MS, () => upstream.destroy());
@@ -582,14 +596,14 @@ function main() {
       client.end("HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\nx-polaris-egress: blocked\r\nconnection: close\r\n\r\npolaris: this environment does not allow " + host + "\n");
       return;
     }
-    resolve(host, kind, (error, address) => {
+    resolve(host, kind, (error, addresses) => {
       if (error) { client.end("HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n"); return; }
       if (bound.has(host)) {
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-        intercept(client, head, host, target, address);
+        intercept(client, head, host, target, addresses);
         return;
       }
-      const upstream = net.connect({ host: address, port: target });
+      const upstream = net.connect({ host: host, lookup: pinned(addresses), autoSelectFamily: true, port: target });
       upstream.setTimeout(IDLE_MS, () => { upstream.destroy(); client.destroy(); });
       client.setTimeout(IDLE_MS, () => { upstream.destroy(); client.destroy(); });
       upstream.once("connect", () => {

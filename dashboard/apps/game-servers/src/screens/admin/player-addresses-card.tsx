@@ -7,15 +7,13 @@
  * it; a save that fails puts the switch back where it was and says so.
  */
 
-import { settingType, useOptimisticToggle } from "@polaris/ui";
 import { useState } from "react";
-import { Card, CardBody, Switch } from "@polaris/ui";
-import { savePlayerAddressesSharedAction } from "./actions";
-import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Feedback } from "@/app/(app)/account/security/setting-card";
+import { useGameText } from "../game-text";
+import { savePlayerAddressesSharedAction } from "./player-addresses-actions";
+import { Card, CardBody, settingType, Switch, useOptimisticToggle } from "@polaris/ui";
 
 export function PlayerAddressesCard({ shared }: { shared: boolean }) {
-    const t = useTranslations("admin");
+    const t = useGameText("games");
     const [error, setError] = useState<string | null>(null);
 
     const [on, toggle] = useOptimisticToggle(
@@ -24,24 +22,24 @@ export function PlayerAddressesCard({ shared }: { shared: boolean }) {
             setError(null);
             return savePlayerAddressesSharedAction(next);
         },
-        { onRefused: setError, failure: t("security.errors.saveFailed") }
+        { onRefused: setError, failure: t("adminSettings.errors.saveFailed") }
     );
 
     return (
         <Card>
             <CardBody className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-4">
-                    <div>
-                        <h2 className="text-sm font-medium">{t("security.playerAddresses.title")}</h2>
-                        <p className={settingType.hint}>{t("security.playerAddresses.hint")}</p>
+                    <div className="min-w-0">
+                        <h2 className="text-sm font-medium">{t("adminSettings.playerAddresses.title")}</h2>
+                        <p className={settingType.hint}>{t("adminSettings.playerAddresses.hint")}</p>
                     </div>
                     <Switch
                         checked={on}
                         onChange={toggle}
-                        aria-label={t("security.playerAddresses.title")}
+                        aria-label={t("adminSettings.playerAddresses.title")}
                     />
                 </div>
-                <Feedback error={error ?? undefined} />
+                {error ? <p className={settingType.error}>{error}</p> : null}
             </CardBody>
         </Card>
     );

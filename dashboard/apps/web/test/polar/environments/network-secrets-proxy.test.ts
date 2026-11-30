@@ -103,6 +103,10 @@ async function startProxy(policy: unknown, secrets: InjectedHeader[], state: str
             POLARIS_EGRESS_BIND: "127.0.0.1",
             POLARIS_EGRESS_STATE: state,
             NODE_EXTRA_CA_CERTS: publicCaFile,
+            // Name resolution as CI's runners answer it: `localhost` gives its
+            // IPv6 address first, which the test servers (IPv4) do not listen
+            // on. The proxy has to try the next address rather than answer 502.
+            NODE_OPTIONS: "--dns-result-order=ipv6first",
             PATH: process.env.PATH ?? ""
         },
         stdio: ["ignore", "pipe", "pipe"]

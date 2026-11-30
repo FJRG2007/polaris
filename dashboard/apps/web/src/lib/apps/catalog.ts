@@ -651,6 +651,9 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         category: "Game servers",
         icon: Gamepad2,
         opensAt: "/game-servers",
+        // Drawn inside /admin/apps/game-servers/settings; the bundle names its
+        // pages under `/apps/games` (see app/(app)/game-servers).
+        settingsAt: "/apps/games/admin",
         summary: "Create and run Minecraft, ARK and FiveM servers on your own machines.",
         description:
             "Install it once and create as many servers as you want, of any game Polaris knows: Minecraft for PC, phones and consoles, ARK: Survival Evolved, or FiveM for GTA V. Each server gets an address on your domain, a console, player moderation, its own schedule, and the memory it needs for the players you expect. Nothing is downloaded until you create a server, and only for the game that server plays.", // i18n-ignore
