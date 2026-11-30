@@ -26,7 +26,9 @@ import { publishHospitalityChange } from "./live";
 import type { Approve } from "./approval";
 import * as events from "./events";
 import { applyReprice, areaOfTable, itemsInArea, previewReprice, repriceOrder, type MovePreview } from "./pricing";
-import { clockAt, readSchedule, soldNow, venueZone } from "../model/availability";
+import { channelOf, clockAt, readSchedule, soldNow, venueZone, type Channel } from "../model/availability";
+import { briefsOf, cancelWithOrder, checkMinimum, kitchenMoves, openDelivery, termsOf, type DeliveryBrief } from "./delivery";
+import type { DeliveryTerms } from "../model/delivery";
 import { surchargeOf } from "../model/promotions";
 import { allocate, unitWithModifiers } from "../model/pricing";
 import type { AddLinesInput, AllergiesInput, FloorInput, HandoverInput, LineSeatInput, OpenOrderInput, RemakeInput, SplitInput, VoidInput } from "../model/order-schemas";
@@ -115,6 +117,10 @@ export interface OrderView {
     readonly serviceBp?: number;
     readonly promoCode?: string;
     readonly promoIds?: string[];
+    /** Where it is eaten; absent on a cached copy from before delivery, read as the table says. */
+    readonly channel?: Channel;
+    /** A delivery's customer, address and terms; null for any other check. */
+    readonly delivery?: DeliveryBrief | null;
 }
 
 /** A takeaway paid at the counter and not handed over yet: it stays on the service strip. */
@@ -139,6 +145,8 @@ export interface ServiceView {
     readonly offerCodes?: boolean;
     /** Whether the till is open, so Pay can offer to open it instead of failing. Absent on a cached copy from before. */
     readonly tillOpen?: boolean;
+    /** The venue's delivery fee, free threshold and minimum (0 is off), for a new delivery's check. */
+    readonly deliveryTerms?: DeliveryTerms;
 }
 
 export interface ServiceArea {
@@ -168,7 +176,7 @@ export function readModifiers(raw: unknown): PricedModifier[] {
 export async function readService(venueId: string): Promise<ServiceView> {
     const now = Date.now();
     const since = new Date(now - 12 * 3_600_000);
-    const [rooms, orders, paid, pickups, bookings, areas, offers, shift] = await Promise.all([
+    const [rooms, orders, paid, pickups, bookings, areas, offers, shift, terms] = await Promise.all([
         prisma.hospitalityRoom.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -217,8 +225,10 @@ export async function readService(venueId: string): Promise<ServiceView> {
             orderBy: { position: "asc" },
             take: 50
         }),
-        prisma.hospitalityShift.findFirst({ where: { venueId, closedAt: null }, select: { id: true } })
+        prisma.hospitalityShift.findFirst({ where: { venueId, closedAt: null }, select: { id: true } }),
+        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { deliveryFee: true, deliveryFreeOver: true, deliveryMinimum: true } })
     ]);
+    const deliveries = await briefsOf(orders.filter((o) => o.channel === "delivery").map((o) => o.id));
     const spendOfArea = new Map(areas.map((a) => [a.id, a.minimumSpend]));
     const spendOfTable = new Map(rooms.flatMap((r) => r.tables.map((t) => [t.id, r.areaId ? (spendOfArea.get(r.areaId) ?? 0) : 0] as const)));
     const held = heldTables(bookings.map((b) => ({ ...b, at: b.at?.toISOString() ?? null })), now);
@@ -291,14 +301,17 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 updatedByName: order.updatedByName,
                 pickupNo: order.pickupNo ?? null,
                 readyAt: order.readyAt?.toISOString() ?? null,
-                allergies: allergenList(order.allergies ?? [])
+                allergies: allergenList(order.allergies ?? []),
+                channel: channelOf(order),
+                delivery: deliveries.get(order.id) ?? null
             };
         }),
         areas: areas.map(({ overrides, ...a }) => ({ ...a, prices: Object.fromEntries(overrides.map((o) => [o.productId, o.price as number])) })),
         manualOffers: offers.filter((o) => o.manual).map(({ id, name, roles }) => ({ id, name, roles })),
         offerCodes: offers.some((o) => o.code !== null),
         pickups: pickups.map((o) => ({ id: o.id, pickupNo: o.pickupNo ?? 0, readyAt: o.readyAt?.toISOString() ?? null, ticketNo: o.ticketNo, total: o.total })),
-        tillOpen: shift !== null
+        tillOpen: shift !== null,
+        deliveryTerms: terms ? termsOf(terms) : undefined
     };
 }
 
@@ -308,6 +321,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
  */
 export async function openOrder(input: OpenOrderInput, actor: Actor): Promise<string> {
     ownVenue(actor, input.venueId);
+    // A delivery is taken to the customer: never at a table.
+    if (input.delivery && input.tableId) throw new HospitalityRefusal("delivery.atTable");
     const existing = await prisma.hospitalityOrder.findUnique({ where: { id: input.id }, select: { id: true, venueId: true } });
     if (existing) {
         ownVenue(actor, existing.venueId);
@@ -343,7 +358,7 @@ function createOrder(input: OpenOrderInput, actor: Actor) {
         const venue = await tx.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { pricesIncludeTax: true, serviceBp: true } });
         // A takeaway gets the venue's next number of the day. A replay of an open already stored
         // takes no number; two replays racing may skip one, never share one.
-        const pickupNo = input.takeaway && !input.tableId && !(await tx.hospitalityOrder.findUnique({ where: { id: input.id }, select: { id: true } }))
+        const pickupNo = input.takeaway && !input.delivery && !input.tableId && !(await tx.hospitalityOrder.findUnique({ where: { id: input.id }, select: { id: true } }))
             ? await nextNumber(tx, pickupKey(input.venueId, new Date()))
             : null;
         const made = await tx.hospitalityOrder.createMany({
@@ -352,7 +367,8 @@ function createOrder(input: OpenOrderInput, actor: Actor) {
                     id: input.id,
                     venueId: input.venueId,
                     tableId: input.tableId,
-                    label: input.label || (pickupNo === null ? "" : pickupLabel(pickupNo)),
+                    label: input.label || input.delivery?.name || (pickupNo === null ? "" : pickupLabel(pickupNo)),
+                    channel: input.delivery ? "delivery" : "",
                     pickupNo,
                     covers: input.covers,
                     waiterId: actor.device ? null : actor.id,
@@ -369,7 +385,8 @@ function createOrder(input: OpenOrderInput, actor: Actor) {
         if (made.count > 0) {
             // Guests sitting down at a table left to clean: it was clean enough for them.
             if (input.tableId) await tx.hospitalityTable.updateMany({ where: { id: input.tableId, dirtySince: { not: null } }, data: { dirtySince: null } });
-            await audit(tx, actor, { venueId: input.venueId, orderId: input.id, kind: "order.open", payload: { tableId: input.tableId, label: input.label, covers: input.covers, pickupNo } });
+            if (input.delivery) await openDelivery(tx, { orderId: input.id, venueId: input.venueId, details: input.delivery });
+            await audit(tx, actor, { venueId: input.venueId, orderId: input.id, kind: "order.open", payload: { tableId: input.tableId, label: input.label, covers: input.covers, pickupNo, delivery: Boolean(input.delivery) } });
         }
     });
 }
@@ -384,7 +401,7 @@ async function paidInClosedShift(orderId: string): Promise<boolean> {
 async function liveOrder(orderId: string, actor: Actor) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
-        select: { id: true, venueId: true, status: true, taxIncluded: true, tableId: true, serviceBp: true }
+        select: { id: true, venueId: true, status: true, taxIncluded: true, tableId: true, serviceBp: true, channel: true }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
@@ -416,7 +433,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     // Catalog -> venue -> area, in one query per layer (lib/pricing).
     const items = await itemsInArea(prisma, order.venueId, area, products);
     const clock = clockAt(Date.now(), venueZone(venue ?? {}));
-    const channel = order.tableId ? "dineIn" : "takeaway";
+    const channel = channelOf(order);
     const rates = readRates(venue?.taxRates);
     const known = new Set(stored.map((s) => s.id));
     const fresh = input.lines.filter((l) => !known.has(l.id));
@@ -485,8 +502,11 @@ export async function fireLines(orderId: string, course: number | null, actor: A
         const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId, status: { not: "void" } }, select: { id: true, course: true, status: true } });
         const ids = lines.filter((l) => (course === null ? firesNow(l, lines, hold) : l.status === "pending" && l.course === course)).map((l) => l.id);
         if (ids.length === 0) return ids;
+        // A delivery below the venue's minimum order is not cooked yet: the check says what is missing.
+        if (order.channel === "delivery") await checkMinimum(tx, orderId);
         await tx.hospitalityOrderLine.updateMany({ where: { id: { in: ids }, status: "pending" }, data: { status: "sent", sentAt } });
         await audit(tx, actor, { venueId: order.venueId, orderId, kind: "lines.send", payload: { course, hold, count: ids.length } });
+        if (order.channel === "delivery") await kitchenMoves(tx, [orderId], actor, order.venueId);
         return ids;
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
@@ -796,6 +816,8 @@ async function movePrices(order: { id: string; venueId: string; tableId: string 
  */
 export async function moveOrder(orderId: string, tableId: string, actor: Actor, seen?: number, confirmed = false): Promise<string> {
     const order = await liveOrder(orderId, actor);
+    // A delivery stays a delivery: its customer and its fee would be lost at a table.
+    if (order.channel === "delivery") throw new HospitalityRefusal("delivery.atTable");
     const table = await prisma.hospitalityTable.findFirst({ where: { id: tableId, room: { venueId: order.venueId } }, select: { id: true } });
     if (!table) throw new HospitalityRefusal("orders.tableGone");
     const prices = await movePrices(order, tableId);
@@ -841,6 +863,7 @@ export async function moveOrder(orderId: string, tableId: string, actor: Actor, 
  */
 export async function splitOrder(input: SplitInput, actor: Actor): Promise<string> {
     const order = await liveOrder(input.orderId, actor);
+    if (order.channel === "delivery") throw new HospitalityRefusal("delivery.atTable");
     const table = await prisma.hospitalityTable.findFirst({ where: { id: input.tableId, room: { venueId: order.venueId } }, select: { id: true } });
     if (!table) throw new HospitalityRefusal("orders.tableGone");
     const already = await prisma.hospitalityOrderLine.findMany({ where: { id: { in: input.lines.map((l) => l.newLineId) } }, select: { orderId: true } });
@@ -973,7 +996,7 @@ export async function setCovers(orderId: string, covers: number, actor: Actor): 
 export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve): Promise<void> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: input.orderId },
-        select: { id: true, venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { status: true } }, _count: { select: { payments: true } } }
+        select: { id: true, venueId: true, status: true, lines: { where: { status: { not: "void" } }, select: { status: true } }, _count: { select: { payments: true } }, channel: true }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
@@ -990,6 +1013,7 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
         if ((await tx.hospitalityPayment.count({ where: { orderId: order.id } })) > 0) throw new HospitalityRefusal("orders.voidPaid");
         await tx.hospitalityOrderLine.updateMany({ where: { orderId: order.id, status: { not: "void" } }, data: { status: "void" } });
         await tx.hospitalityOrder.update({ where: { id: order.id }, data: { status: "void", closedAt: new Date(), shiftId: shift?.id ?? null } });
+        if (order.channel === "delivery") await cancelWithOrder(tx, order.id);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,

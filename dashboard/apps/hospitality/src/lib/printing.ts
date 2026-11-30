@@ -34,8 +34,10 @@ import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
-import type { PrintLine, PrintOrder, TicketWords } from "../model/order-tickets";
-import { billTicket, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
+import type { PrintDelivery, PrintLine, PrintOrder, SlipWords, TicketWords } from "../model/order-tickets";
+import { billTicket, deliverySlip, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
+import { addressLine, deliveryPayment, mapLink } from "../model/delivery";
+import { validZone, venueZone } from "../model/availability";
 import type { ShiftReport } from "../model/cash";
 
 export interface PrinterView {
@@ -315,7 +317,26 @@ export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[]
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),
         pickup: t("print.order.pickup"),
-        takeaway: t("print.order.takeaway")
+        takeaway: t("print.order.takeaway"),
+        delivery: t("delivery.ticket.banner"),
+        customer: t("delivery.ticket.customer"),
+        phone: t("delivery.ticket.phone"),
+        address: t("delivery.ticket.address"),
+        wanted: t("delivery.ticket.wanted"),
+        deliveryNote: t("delivery.ticket.notes")
+    };
+}
+
+export function slipWords(t: HospitalityTranslator, tenders: readonly Tender[] = []): SlipWords {
+    return {
+        ...ticketWords(t, tenders),
+        slipTitle: t("delivery.slip.title"),
+        payment: (payment) => t(`delivery.payments.${payment}`),
+        paymentLabel: t("delivery.slip.payment"),
+        toCollect: t("delivery.slip.collect"),
+        changeToCarry: t("delivery.slip.change"),
+        paysWith: t("delivery.slip.paysWith"),
+        mapScan: t("delivery.slip.map")
     };
 }
 
@@ -349,7 +370,7 @@ export async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true,
+            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true,
             lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
@@ -362,6 +383,7 @@ export async function printableOrder(orderId: string) {
     const lines: PrintLine[] = order.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
     const allergies = allergenList(order.allergies ?? []);
     const named = allergies.length > 0 ? await hospitalityT().then((t) => allergies.map((key) => t(`allergens.${key}`))) : [];
+    const delivery = order.channel === "delivery" ? await printableDelivery(orderId, order.venueId) : null;
     const print: PrintOrder = {
         allergies: named,
         ticketNo: order.ticketNo,
@@ -374,9 +396,25 @@ export async function printableOrder(orderId: string) {
         taxIncluded: order.taxIncluded,
         serviceBp: order.serviceBp,
         lines,
-        payments: order.payments
+        payments: order.payments,
+        delivery
     };
     return { order, venue, print };
+}
+
+/** A delivery as its papers print it, the time it is wanted on the venue's clock in the reader's language. */
+async function printableDelivery(orderId: string, venueId: string): Promise<PrintDelivery | null> {
+    const [row, venue] = await Promise.all([
+        prisma.hospitalityDelivery.findUnique({ where: { orderId } }),
+        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { timeZone: true, country: true } })
+    ]);
+    if (!row) return null;
+    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const zone = venueZone(venue ?? {});
+    const wanted = row.wantedAt
+        ? new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: validZone(zone) ? zone : "UTC" }).format(row.wantedAt)
+        : t("delivery.asap");
+    return { name: row.name, phone: row.phone, address: addressLine(row), notes: row.notes, wanted, mapUrl: mapLink(row), payment: deliveryPayment(row.payment), changeFor: row.changeFor };
 }
 
 /** A paper of the venue's, on the printer chosen for it or that printer's backup. */
@@ -465,6 +503,22 @@ export async function printBill(orderId: string, actor: Actor, again: boolean): 
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t, readTenders(venue.tenders)), tips: billTips(venue) });
     return send(venue.printers, till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
+}
+
+/**
+ * The driver's slip on the till printer: the address, the phone, what to
+ * collect and the change to carry. Printed whenever asked (a slip lost on the
+ * way is printed again), each time a fresh copy.
+ */
+export async function printDeliverySlip(orderId: string, actor: Actor): Promise<PrintOutcome> {
+    const { order, venue, print } = await orderForPrint(orderId, actor);
+    if (!print.delivery) throw new HospitalityRefusal("delivery.gone");
+    if (order.status === "void") throw new HospitalityRefusal("orders.closed");
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const document = deliverySlip({ venue, order: print, locale, at: new Date(), words: slipWords(t, readTenders(venue.tenders)) });
+    return send(venue.printers, till, document, t, `slip:${orderId}:${randomUUID()}`);
 }
 
 /**

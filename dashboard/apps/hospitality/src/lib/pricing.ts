@@ -11,7 +11,8 @@ import { z } from "zod";
 import { readModifiers } from "./orders";
 import { Prisma, prisma } from "@polaris/db";
 import { areaItem, type AreaItem } from "../model/area-menu";
-import { venueZone } from "../model/availability";
+import { channelOf, venueZone } from "../model/availability";
+import { keepDeliveryFee } from "./delivery";
 import { lineTotal, unitWithModifiers, type PricedModifier } from "../model/pricing";
 import { applyPromotions, surchargeOf, type Promotion, type PromoLine } from "../model/promotions";
 
@@ -70,7 +71,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
     const order = await tx.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, promoCode: true, promoIds: true, status: true,
+            venueId: true, tableId: true, promoCode: true, promoIds: true, status: true, channel: true,
             payments: { select: { id: true }, take: 1 },
             lines: { select: { id: true, productId: true, unitPrice: true, quantity: true, modifiers: true, discount: true, status: true, createdAt: true, promoOff: true, promoName: true } }
         }
@@ -82,7 +83,9 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } })
     ]);
     const category = new Map(products.map((p) => [p.id, p.categoryId]));
-    const lines: PromoLine[] = order.lines.map((l) => ({
+    // A delivery's fee is a line of the check but no dish: no offer takes anything off it.
+    const feeLineId = order.channel === "delivery" ? ((await tx.hospitalityDelivery.findUnique({ where: { orderId }, select: { feeLineId: true } }))?.feeLineId ?? null) : null;
+    const lines: PromoLine[] = order.lines.filter((l) => l.id !== feeLineId).map((l) => ({
         id: l.id,
         productId: l.productId,
         categoryId: l.productId ? (category.get(l.productId) ?? null) : null,
@@ -94,7 +97,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         orderedAt: l.createdAt.getTime()
     }));
     const result = applyPromotions(lines, promotions.map(readPromotion), {
-        channel: order.tableId ? "dineIn" : "takeaway",
+        channel: channelOf(order),
         zone: venueZone(venue ?? {}),
         code: order.promoCode,
         manualIds: order.promoIds,
@@ -105,6 +108,8 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         if (next.off === line.promoOff && next.name === line.promoName) continue;
         await tx.hospitalityOrderLine.update({ where: { id: line.id }, data: { promoOff: next.off, promoName: next.name } });
     }
+    // After the offers: a free-delivery threshold counts what the dishes cost once they are taken off.
+    if (order.channel === "delivery") await keepDeliveryFee(tx, orderId);
 }
 
 export interface RepriceChange {
