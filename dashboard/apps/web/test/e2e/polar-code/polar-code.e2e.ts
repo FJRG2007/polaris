@@ -251,7 +251,8 @@ describe("Polar Code end to end", () => {
                     resolve({ code: exit, stdout: out, stderr: err });
                 });
             });
-            expect(code, `plr exited ${code}: ${stderr.slice(-2_000)}`).toBe(0);
+            // stdout too: a result line there with no exit means plr finished and was held open.
+            expect(code, `plr exited ${code}: ${stderr.slice(-2_000)}\nstdout: ${stdout.slice(-2_000)}`).toBe(0);
             const frames = stdout.split("\n").filter(Boolean);
             for (const frame of frames) expect(() => JSON.parse(frame), `not JSON: ${frame.slice(0, 200)}`).not.toThrow();
             expect(stdout, "the answer in the stream").toContain(`E2E-ACK ${marker} `);

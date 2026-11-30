@@ -136,6 +136,32 @@ describe("plr run", () => {
         expect(stderr()).toBe("");
     });
 
+    it("lets go of the stream at the end of the turn, which the server keeps open on an idle session", async () => {
+        // The events route holds an idle session's stream for minutes; a body
+        // left open kept `plr run` alive after it printed its result.
+        let cancelled = false;
+        const encoder = new TextEncoder();
+        const frames = [["session", session("working")], ["message", message("agent", "Fixed.")], ["event", event("turn.end")]] as const;
+        const open = new ReadableStream<Uint8Array>({
+            start(controller) {
+                frames.forEach(([type, data], n) =>
+                    controller.enqueue(encoder.encode(`id: ${n + 1}.${ROW}~0\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`))
+                );
+            },
+            cancel() {
+                cancelled = true;
+            }
+        });
+        const { fetch } = scriptedFetch({
+            "POST /api/v1/sessions": () => Response.json({ session: session("starting"), queuedAt: null }, { status: 201 }),
+            [`GET /api/v1/sessions/${ID}/events`]: () => new Response(open, { headers: { "content-type": "text/event-stream" } })
+        });
+        const { context, stdout } = await testContext({ fetch, env });
+        await run(["run", "go", "--output-format", "stream-json"], context, clean);
+        expect(stdout()).toContain('"subtype":"success"');
+        expect(cancelled).toBe(true);
+    });
+
     it("prints one result object with --output-format json, also when the turn fails", async () => {
         const { fetch } = server([["session", session("working")], ["event", event("turn.failed")]]);
         const { context, stdout } = await testContext({ fetch, env });

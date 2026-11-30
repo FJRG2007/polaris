@@ -139,3 +139,4 @@ Security findings are not kept here; they live in
 | BUG-0137 | Stop and Escape did not stop the agent in Polar Code | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/session-commands.ts, dashboard/apps/web/src/components/polar/polar-code-keys.tsx | 2026-11-30 |
 | BUG-0138 | Polar Code session titles were the prompt's first line, tables included | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/session-title.ts | 2026-11-30 |
 | BUG-0140 | A Code session opened on a second tab never sent its message | Polar Code | Fixed, watching | dashboard/apps/web/src/components/polar/session-watch.ts, dashboard/apps/web/src/lib/shared-stream.ts | 2026-11-30 |
+| BUG-0147 | `plr run` printed its result and then never exited | CLI | Fixed, watching | dashboard/packages/sdk/src/sse.ts | 2026-11-30 |
