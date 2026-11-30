@@ -22,6 +22,12 @@ detect.
   the desktop binary refuses an app archive that was changed after it was signed.
 - Android Play Integrity and iOS App Attest: the platform vouches that a request
   comes from the genuine, unmodified app on a genuine device.
+- Key transparency: CONIKS (Melara et al., USENIX Security 2015), WhatsApp's
+  (engineering.fb.com, "Deploying key transparency at WhatsApp", 2023, on the
+  AKD library, github.com/facebook/akd), Apple's iMessage Contact Key
+  Verification (security.apple.com/blog/imessage-contact-key-verification,
+  2023) and the IETF KEYTRANS working group's architecture draft: what
+  Polaris' account key log follows (docs/chat-e2ee-mls.md).
 - Chrome Isolated Web Apps / signed web bundles: the strongest form of the same
   idea, where the browser itself checks a signed package. Not available for a
   self-hosted origin today.
@@ -117,10 +123,39 @@ container does not know the digest it was started from.
 
 **The browser, on its own.** Every page carries a strict script policy
 (`apps/web/src/lib/integrity/csp.ts`): a fresh nonce per response and
-`'strict-dynamic'`, so an injected script does not run. It is sent
-**report-only** for now; `/api/csp-report` logs what it would have blocked.
-It is enforced once those reports stop, since a page that writes its own
-inline script, or a prerendered page served without a nonce, would break.
+`'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, no
+`'unsafe-inline'` and no `'unsafe-eval'` (`'wasm-unsafe-eval'` only, for
+WebAssembly), so an injected script does not run. Next.js puts the nonce on its
+own scripts; the root layout puts it on its inline ones, and a `srcdoc` frame
+Polaris writes (a mail body) gets it too, since such a frame inherits the
+page's policy. Which pages may frame which is a separate `frame-ancestors`
+per surface (`apps/web/next.config.mjs`). A second policy asks for Trusted
+Types (`require-trusted-types-for 'script'`): the markup Polaris writes goes
+through its one policy, `polaris` (`lib/integrity/trusted-html.ts`), and only
+from already sanitized or escaped markup - Drive documents, Markdown and mail
+search marks (DOMPurify), highlighted code and JSON (the highlighter escapes),
+KaTeX and the sanitized Mermaid SVG.
+
+Both are sent **report-only**. `/api/csp-report` takes both report formats
+(`report-uri` and the Reporting API's `report-to`), validates them, caps them
+per address and per minute, reduces each to what says what to fix (no query
+strings, ids folded to `:id`, no script sample) and keeps at most 200 distinct
+rows for 14 days; Management > Security lists them. A week of reports from a
+live server showed two causes, both fixed: the root layout's inline scripts had
+no nonce, and Zod's `Function("")` probe (now skipped with `jitless`). What
+stands between this and enforcing the script policy:
+
+- the code runner and the page preview (`lib/code-run.ts`) draw `srcdoc`
+  frames that run the reader's own code - `eval` on a Worker, a pasted page's
+  inline scripts - which no nonce can cover. They need a frame served with a
+  policy of its own (a `srcdoc` frame inherits the page's) before the page
+  policy can be enforced;
+- reports from the pages nobody opened in that week (office editors, calls,
+  public pages).
+
+Trusted Types waits longer: the office editors and the rich-text editor write
+markup through sinks of their own, and the reports name them.
+
 SRI is not added: the `integrity` attribute travels in the same HTML as the
 scripts, so it adds nothing against a changed server that the manifest check
 does not already catch, and Next.js' `experimental.sri` is not in use here.
@@ -140,6 +175,29 @@ system (`clients/desktop/src/main/updates.ts`):
 
 So on Windows and Linux an update is as trustworthy as the GitHub release it came
 from, not independently signed.
+
+## What a browser alone gets
+
+Without the extension or the desktop app, nothing outside the server checks the
+code a browser runs, and no web page can: the server that could change the code
+also serves the page that would check it. Signal ships desktop apps and no web
+client; WhatsApp Web's answer is Meta's Code Verify extension
+(engineering.fb.com, "Code Verify", 2022), the model followed here. What a
+browser alone does get:
+
+- the strict script policy above (report-only today), which keeps an injected
+  script from running on a page the server meant to send;
+- the account key log (docs/chat-e2ee-mls.md, "Account key log"): a server
+  that swaps a contact's key to read their messages has to show the swap in a
+  signed, append-only log every other browser of theirs monitors, and the
+  key-change line and the safety number say it in the conversation;
+- the server's own check of its files against the signed manifest
+  (Management > Security).
+
+It does not get: a check that the scripts it loaded are the published ones. A
+server that is changed on purpose can serve changed scripts to that browser and
+read what it decrypts. For E2EE that has to hold against the server, use the
+desktop app or the extension.
 
 ## Honest limits
 
@@ -196,7 +254,8 @@ operator configures nothing.
 
 ## Not done yet
 
-- Enforcing the strict script policy (report-only today, see above).
+- Enforcing the strict script policy and Trusted Types (report-only today, see
+  above: the code runner's frames first).
 - Verifying the Sigstore bundle in the clients (see Honest limits).
 - The server checking its image digest's cosign signature (see The server itself).
 - Mobile attestation (designed above).
