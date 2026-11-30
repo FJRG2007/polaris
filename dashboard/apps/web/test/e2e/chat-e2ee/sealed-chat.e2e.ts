@@ -262,9 +262,23 @@ describe("sealed chat between two browsers", () => {
                 const file = name.replace(/[^a-z0-9]+/gi, "-").slice(0, 50);
                 for (const [who, page] of [["javier", javier], ["demo", demo]] as const) {
                     await page.screenshot({ path: join(ARTIFACTS, `case-${kind}-${file}-${who}.png`) }).catch(() => {});
-                    await page.keyboard.press("Escape").catch(() => {});
-                    // Escape with nothing open leaves the conversation; every later case needs it open again.
-                    if (!(await session.composer(page).isVisible().catch(() => false))) await session.openChat(page, channel).catch(() => {});
+                    // Close what the failed case left open, one layer per press (a field inside a dialog
+                    // can take the first one), and stop there: Escape with nothing open leaves the conversation.
+                    const overlay = page.locator("[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open'], [role='menu'][data-state='open']");
+                    for (let press = 0; press < 4 && (await overlay.count().catch(() => 0)) > 0; press++) {
+                        await page.keyboard.press("Escape").catch(() => {});
+                        await page.waitForTimeout(300);
+                    }
+                    // Still in the way, or already out of the conversation: every later case needs it open again.
+                    const stuck = (await overlay.count().catch(() => 0)) > 0 || !(await session.composer(page).isVisible().catch(() => false));
+                    if (stuck) await session.openChat(page, channel).catch(() => {});
+                    // Files a failed case left staged change what the next one is offered (no view once for words with a file).
+                    const [before = "", after = ""] = session.text("composer.removeNamed").split("{name}");
+                    const literal = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                    const staged = page.getByRole("button", { name: new RegExp(`^${literal(before)}.+${literal(after)}$`) });
+                    for (let left = 0; left < 10 && (await staged.count().catch(() => 0)) > 0; left++) await staged.first().click().catch(() => {});
+                    // Words a failed case left in the box would ride along with the next send.
+                    if (await session.composer(page).isVisible().catch(() => false)) await session.composer(page).fill("").catch(() => {});
                 }
             });
             const t = (name: string) => session.tag(`t7-${kind}-${name}`);
@@ -477,7 +491,9 @@ describe("sealed chat between two browsers", () => {
                     const image = content.png(`once-${kind}.png`);
                     await content.drop(javier, [image]);
                     await javier.waitForTimeout(1_000);
+                    // The file's timer opens a menu of how long it stays open; "until closed" is the plain view once.
                     await javier.getByRole("button", { name: session.text("viewOnce.chooseNamed").replace("{name}", image.name), exact: true }).first().click();
+                    await javier.getByRole("menuitem", { name: session.text("viewOnce.untilClosed"), exact: true }).click();
                     await javier.getByRole("button", { name: STRINGS.send, exact: true }).first().click();
                 }, async (viewer) => {
                     await viewer.locator("img").first().waitFor({ state: "attached", timeout: 15_000 });
