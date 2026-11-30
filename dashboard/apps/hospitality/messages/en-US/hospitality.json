@@ -669,7 +669,9 @@
         "retry": "Try again",
         "moving": "Moving to the local address",
         "movingHint": "This device keeps its link and works without internet from here.",
-        "expires": "The code changes every 10 minutes until it is used."
+        "expires": "The code changes every 10 minutes until it is used.",
+        "qr": "QR code to link this device",
+        "qrHint": "Or scan it with a manager's phone to link it there."
     },
     "degraded": {
         "offline": "No connection to the server: {count, plural, =0 {nothing waiting} one {# waiting} other {# waiting}}",

@@ -2602,6 +2602,9 @@
         "hospitality/src/model/product-search.ts",
         "hospitality/src/model/scanner.ts",
         "hospitality/src/screens/product-search.tsx",
-        "hospitality/src/screens/service-screen.tsx"
+        "hospitality/src/screens/service-screen.tsx",
+        "hospitality/src/model/device-link.ts",
+        "hospitality/src/screens/device-screens.tsx",
+        "hospitality/src/screens/devices-screen.tsx"
     ]
 }

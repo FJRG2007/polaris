@@ -669,7 +669,9 @@
         "retry": "Reintentar",
         "moving": "Pasando a la dirección local",
         "movingHint": "Este dispositivo sigue vinculado y desde aquí funciona sin internet.",
-        "expires": "El código cambia cada 10 minutos hasta que se usa."
+        "expires": "El código cambia cada 10 minutos hasta que se usa.",
+        "qr": "QR para vincular el equipo",
+        "qrHint": "O escanéalo con el móvil de un encargado para vincularlo desde allí."
     },
     "degraded": {
         "offline": "Sin conexión: {count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",

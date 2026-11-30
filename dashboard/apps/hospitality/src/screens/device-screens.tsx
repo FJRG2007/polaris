@@ -21,7 +21,8 @@ import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
 import { useEffect, useRef, useState } from "react";
 import { Button, Skeleton, ToastProvider } from "@polaris/ui";
-import { displayUserCode } from "../model/device-link";
+import { approveLink, displayUserCode } from "../model/device-link";
+import { hostUi } from "@polaris/app-host/client";
 import { readCarry } from "../model/device-carry";
 import { DeviceGrants } from "./device-grants";
 import { useAddresses, useMoveToLan } from "./lan-address";
@@ -105,15 +106,39 @@ export function LinkScreen() {
                         </Button>
                     </div>
                 ) : link && !carrying ? (
-                    <output aria-live="polite" aria-label={t("link.code")} className="w-full rounded-lg bg-muted px-4 py-5 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums sm:text-5xl">
-                        {displayUserCode(link.userCode)}
-                    </output>
+                    <>
+                        <output aria-live="polite" aria-label={t("link.code")} className="w-full rounded-lg bg-muted px-4 py-5 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums sm:text-5xl">
+                            {displayUserCode(link.userCode)}
+                        </output>
+                        <LinkQr code={link.userCode} />
+                    </>
                 ) : (
                     <Skeleton className="h-20 w-full rounded-lg" aria-label={t("link.code")} />
                 )}
                 <p className="text-xs text-muted-foreground">{t("link.expires")}</p>
             </div>
         </main>
+    );
+}
+
+/**
+ * The same code as a QR: a manager scans it with their phone and lands on the
+ * Devices tab with the code already typed, so linking is naming the device and
+ * one tap. It points at the address this device reached Polaris on, which the
+ * phone on the same network reaches too.
+ */
+function LinkQr({ code }: { code: string }) {
+    const t = useHospitalityT();
+    const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
+    if (!QRCodeSVG) return null;
+    const href = approveLink(window.location.origin, code);
+    return (
+        <figure className="flex flex-col items-center gap-2">
+            <div className="rounded-lg bg-white p-3" role="img" aria-label={t("link.qr")}>
+                <QRCodeSVG value={href} size={176} />
+            </div>
+            <figcaption className="text-xs text-muted-foreground">{t("link.qrHint")}</figcaption>
+        </figure>
     );
 }
 
