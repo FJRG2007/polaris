@@ -5,12 +5,17 @@
  * sum in Excel works, and with a dot in the CSV - and every name is written as
  * text, so a product called "=1+1" never becomes a formula.
  *
+ * Across venues, every sheet carries a venue and a currency column: one row
+ * per venue and grouping, never an amount added across two currencies. The
+ * sheet of totals is per currency, after one line per venue.
+ *
  * The workbook loader is fetched only when someone exports. Pure otherwise.
  */
 
 import { csvCell } from "./catalog-csv";
 import { methodKey } from "./till-schemas";
 import type { SalesReport } from "./report-shape";
+import type { AllVenuesReport } from "./report-venues";
 import type { HospitalityTranslator } from "../lib/i18n";
 
 /** Text, a plain count, or an amount in cents. */
@@ -44,6 +49,8 @@ export function reportSheets(report: SalesReport, t: HospitalityTranslator): Rep
                 [t("reports.kpi.averageCheck"), money(s.averageCheck)],
                 [t("reports.kpi.perCover"), money(s.perCover)],
                 [t("reports.kpi.tips"), money(s.tips)],
+                [t("reports.tips.cash"), money(s.tipsCash ?? 0)],
+                [t("reports.tips.card"), money(s.tipsCard ?? 0)],
                 [t("reports.totals.gross"), money(s.gross)],
                 [t("reports.totals.discounts"), money(s.discounts)],
                 [t("reports.totals.comps"), money(s.comps)],
@@ -105,8 +112,43 @@ export function reportSheets(report: SalesReport, t: HospitalityTranslator): Rep
                 r.count,
                 money(r.amount)
             ])
+        },
+        {
+            name: t("reports.sections.tipShares"),
+            header: [t("reports.cols.name"), t("reports.cols.shifts"), t("reports.cols.amount")],
+            rows: (report.tipShares ?? []).map((x) => [x.name, x.shifts, money(x.amount)])
         }
     ];
+}
+
+/**
+ * The report across venues as sheets: one line per venue, the totals per
+ * currency, then every section with each venue's own rows under a venue and a
+ * currency column, in the same order as one venue's export.
+ */
+export function allVenuesSheets(all: AllVenuesReport, t: HospitalityTranslator): ReportSheet[] {
+    const venue = t("reports.cols.venue");
+    const currency = t("reports.cols.currency");
+    const lines: ReportSheet = {
+        name: t("reports.sections.venues"),
+        header: [venue, currency, t("reports.period"), t("reports.kpi.checks"), t("reports.kpi.covers"), t("reports.kpi.sales"), t("reports.kpi.net"), t("reports.kpi.tips"), t("reports.kpi.averageCheck")],
+        rows: all.venues.map((v) => [v.name, v.currency, `${v.from} - ${v.to}`, v.orders, v.covers, money(v.sales), money(v.net), money(v.tips), money(v.averageCheck)])
+    };
+    const totals = all.currencies.map((group) => ({ currency: group.currency, sheet: reportSheets(group.report, t)[0]! }));
+    const first = totals[0]?.sheet;
+    const perCurrency: ReportSheet = {
+        name: t("reports.sections.totals"),
+        header: [currency, ...(first?.header ?? [])],
+        rows: totals.flatMap(({ currency: code, sheet }) => sheet.rows.map((row) => [code, ...row]))
+    };
+    const each = all.reports.map((r) => ({ r, sheets: reportSheets(r, t) }));
+    // Each venue's own summary is the per-venue table above; its sections follow, venue by venue.
+    const sections = (each[0]?.sheets ?? []).slice(1).map((sheet, i) => ({
+        name: sheet.name,
+        header: [venue, currency, ...sheet.header],
+        rows: each.flatMap(({ r, sheets }) => (sheets[i + 1]?.rows ?? []).map((row) => [r.venue.name, r.venue.currency, ...row]))
+    }));
+    return [lines, perCurrency, ...sections];
 }
 
 /** Cents as "12.34" (or "-0.50"), exact: no floating point on the way. */

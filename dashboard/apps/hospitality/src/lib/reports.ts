@@ -17,6 +17,9 @@
  * left, then the area surcharge; the check's discount, then its service
  * charge - so the report and the tickets agree to the cent. Sales are the totals stored on the checks when they were paid.
  *
+ * Across venues, each venue's report is read on its own (its own zone, its own
+ * business day) and model/report-venues.ts adds them up per currency.
+ *
  * Called by actions that already checked `hospitality.manage`. Server-only.
  */
 
@@ -24,7 +27,8 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { venueZone } from "../model/availability";
 import { resolveRange, type ReportInput, type ReportRange } from "../model/report-ranges";
-import { ADJUSTMENT_KINDS, foldReport, type AdjustmentRow, type MethodRow, type OrderGroupRow, type ProductRow, type RefundRow, type ReportRows, type SalesReport, type VoidRow } from "../model/report-shape";
+import { ADJUSTMENT_KINDS, foldReport, type AdjustmentRow, type MethodRow, type OrderGroupRow, type ProductRow, type RefundRow, type ReportRows, type SalesReport, type TipShareRow, type VoidRow } from "../model/report-shape";
+import { ALL_VENUES_CAP, allVenues, type AllVenuesReport } from "../model/report-venues";
 
 /** The longest lists one report returns; their totals are counted before the cut. */
 export const LIST_CAP = { products: 500, groups: 200 } as const;
@@ -228,6 +232,22 @@ function refunds(venueId: string, start: Date, end: Date, cap: number): Prisma.S
         LIMIT ${cap}`;
 }
 
+/**
+ * What each person took home from the venue's Z closed in `[start, end)`, as
+ * each close stored its split (a Z closed before splits were stored has none).
+ */
+function tipShares(venueId: string, start: Date, end: Date): Prisma.Sql {
+    return Prisma.sql`
+        SELECT x->>'name' AS name, SUM((x->>'amount')::numeric)::bigint AS amount, COUNT(DISTINCT e."shiftId")::int AS shifts
+        FROM "HospitalityAuditEvent" e
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload->'tipSplit'->'shares') = 'array' THEN e.payload->'tipSplit'->'shares' ELSE '[]'::jsonb END) x
+        WHERE e."venueId" = ${venueId}::uuid AND e.kind = 'shift.close' AND e.at >= ${start} AND e.at < ${end}
+          AND jsonb_typeof(x->'name') = 'string' AND jsonb_typeof(x->'amount') = 'number'
+        GROUP BY 1
+        ORDER BY amount DESC
+        LIMIT ${LIST_CAP.groups}`;
+}
+
 function summary(venueId: string, start: Date, end: Date): Prisma.Sql {
     return Prisma.sql`
         SELECT COUNT(*)::int AS orders, COALESCE(SUM(o.total), 0)::bigint AS sales, COALESCE(SUM(o.covers), 0)::bigint AS covers,
@@ -262,6 +282,7 @@ export function readRows(raw: {
     walkouts: Raw[];
     refunds: Raw[];
     previous: Raw[];
+    tipShares?: Raw[];
 }): { rows: ReportRows; sums: ReportTotalsBeforeCap } {
     const orders: OrderGroupRow[] = raw.orders.map((row) => {
         const dim = text(row.dim) as OrderGroupRow["dim"];
@@ -295,6 +316,7 @@ export function readRows(raw: {
     const voided: VoidRow[] = voidRows.map((row) => ({ reason: text(row.reason), by: text(row.staff), count: num(row.count), quantity: num(row.quantity), amount: num(row.amount) }));
     const methodRows: MethodRow[] = raw.methods.map((row) => ({ method: text(row.method), count: num(row.count), amount: num(row.amount), tips: num(row.tips) }));
     const refundRows: RefundRow[] = raw.refunds.map((row) => ({ kind: text(row.kind), method: text(row.method), reason: text(row.reason), count: num(row.count), amount: num(row.amount) }));
+    const shares: TipShareRow[] = (raw.tipShares ?? []).map((row) => ({ name: text(row.name), amount: num(row.amount), shifts: num(row.shifts) }));
     const walk = raw.walkouts[0] ?? {};
     const before = raw.previous[0] ?? {};
     return {
@@ -307,7 +329,8 @@ export function readRows(raw: {
             refunds: refundRows,
             walkouts: { count: num(walk.count), lost: num(walk.lost) },
             remakes: { count: num(remake?.count), quantity: num(remake?.quantity) },
-            previous: { orders: num(before.orders), sales: num(before.sales), covers: num(before.covers), refunded: num(before.refunded) }
+            previous: { orders: num(before.orders), sales: num(before.sales), covers: num(before.covers), refunded: num(before.refunded) },
+            tipShares: shares
         },
         sums: {
             gross: num(raw.products[0]?.allGross),
@@ -354,22 +377,40 @@ export interface ReportVenue {
     readonly dayEndsAt: number;
 }
 
+const VENUE_FIELDS = { id: true, name: true, currency: true, country: true, timeZone: true, dayEndsAt: true } as const;
+const VENUE_ORDER = [{ position: "asc" as const }, { createdAt: "asc" as const }];
+
+type VenueRow = { id: string; name: string; currency: string; country: string; timeZone: string; dayEndsAt: number };
+
+function asReportVenue(venue: VenueRow, readerZone?: string | null): ReportVenue {
+    return { id: venue.id, name: venue.name, currency: venue.currency, zone: venueZone(venue, readerZone), dayEndsAt: venue.dayEndsAt };
+}
+
 /** The venue asked for (or the first one) with the zone its days are counted in and when they end. */
 export async function reportVenue(venueId: string | null, readerZone?: string | null): Promise<ReportVenue | null> {
-    const venue = await prisma.hospitalityVenue.findFirst({
-        where: venueId ? { id: venueId } : {},
-        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-        select: { id: true, name: true, currency: true, country: true, timeZone: true, dayEndsAt: true }
-    });
-    if (!venue) return null;
-    return { id: venue.id, name: venue.name, currency: venue.currency, zone: venueZone(venue, readerZone), dayEndsAt: venue.dayEndsAt };
+    const venue = await prisma.hospitalityVenue.findFirst({ where: venueId ? { id: venueId } : {}, orderBy: VENUE_ORDER, select: VENUE_FIELDS });
+    return venue ? asReportVenue(venue, readerZone) : null;
+}
+
+/** The venues a manager can pick from, in the menu's order (a picker searches them past 12). */
+export interface VenueChoice {
+    readonly id: string;
+    readonly name: string;
+    readonly currency: string;
+}
+
+/** How many venues the picker is sent. */
+export const VENUE_CHOICES = 200;
+
+export async function venueChoices(): Promise<VenueChoice[]> {
+    return prisma.hospitalityVenue.findMany({ orderBy: VENUE_ORDER, select: { id: true, name: true, currency: true }, take: VENUE_CHOICES });
 }
 
 /** One venue's report for a range, as of `now`. */
 export async function salesReport(venue: ReportVenue, input: Pick<ReportInput, "preset" | "from" | "to">, now: Date = new Date()): Promise<SalesReport> {
     const range = resolveRange(input, venue.zone, now, venue.dayEndsAt);
     const run = (sql: Prisma.Sql) => prisma.$queryRaw<Raw[]>(sql);
-    const [orders, productRows, adjustmentRows, voidRows, methodRows, walkoutRows, refundRows, previous] = await prisma.$transaction(
+    const [orders, productRows, adjustmentRows, voidRows, methodRows, walkoutRows, refundRows, previous, shareRows] = await prisma.$transaction(
         [
             run(orderGroups(venue.id, range)),
             run(products(venue.id, range)),
@@ -378,11 +419,12 @@ export async function salesReport(venue: ReportVenue, input: Pick<ReportInput, "
             run(methods(venue.id, range)),
             run(walkouts(venue.id, range)),
             run(refunds(venue.id, range.start, range.end, LIST_CAP.groups)),
-            run(summary(venue.id, range.previous.start, range.previous.end))
+            run(summary(venue.id, range.previous.start, range.previous.end)),
+            run(tipShares(venue.id, range.start, range.end))
         ],
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }
     );
-    const { rows, sums } = readRows({ orders, products: productRows, adjustments: adjustmentRows, voids: voidRows, methods: methodRows, walkouts: walkoutRows, refunds: refundRows, previous });
+    const { rows, sums } = readRows({ orders, products: productRows, adjustments: adjustmentRows, voids: voidRows, methods: methodRows, walkouts: walkoutRows, refunds: refundRows, previous, tipShares: shareRows });
     return withSums(foldReport(rows, range, { id: venue.id, name: venue.name, currency: venue.currency }), sums);
 }
 
@@ -394,4 +436,36 @@ export async function readReport(input: ReportInput, now: Date = new Date()): Pr
         return null;
     }
     return salesReport(venue, input, now);
+}
+
+/** How many venues' reports are read at once: each is one transaction, so the pool keeps room for the tills. */
+const AT_ONCE = 4;
+
+/**
+ * Every venue's report for the same period, each on its own days, put
+ * together per currency. Null with no venue at all.
+ */
+export async function readAllVenues(input: ReportInput, now: Date = new Date()): Promise<AllVenuesReport | null> {
+    const [rows, count] = await Promise.all([
+        prisma.hospitalityVenue.findMany({ orderBy: VENUE_ORDER, select: VENUE_FIELDS, take: ALL_VENUES_CAP }),
+        prisma.hospitalityVenue.count()
+    ]);
+    if (rows.length === 0) return null;
+    const venues = rows.map((row) => asReportVenue(row, input.zone));
+    const reports: SalesReport[] = [];
+    for (let i = 0; i < venues.length; i += AT_ONCE) {
+        reports.push(...(await Promise.all(venues.slice(i, i + AT_ONCE).map((venue) => salesReport(venue, input, now)))));
+    }
+    return allVenues(reports, count - rows.length);
+}
+
+/**
+ * What the reports screen asks for: one venue's report, or - when the manager
+ * picked "All venues" and there is more than one - every venue's, and the
+ * venues to pick from either way.
+ */
+export async function readReports(input: ReportInput, now: Date = new Date()): Promise<{ report: SalesReport | null; all: AllVenuesReport | null; venues: VenueChoice[] }> {
+    const venues = await venueChoices();
+    if (input.all && venues.length > 1) return { report: null, all: await readAllVenues(input, now), venues };
+    return { report: await readReport(input, now), all: null, venues };
 }

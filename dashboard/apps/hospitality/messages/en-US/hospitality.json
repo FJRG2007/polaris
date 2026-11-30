@@ -1437,7 +1437,10 @@
             "methods": "Payment methods",
             "adjustments": "Comps and discounts",
             "voids": "Voids",
-            "refunds": "Refunds and reopens"
+            "refunds": "Refunds and reopens",
+            "venues": "By venue",
+            "totals": "Totals",
+            "tipShares": "Tips shared at close"
         },
         "cols": {
             "name": "Name",
@@ -1450,7 +1453,10 @@
             "method": "Method",
             "kind": "Type",
             "hour": "Hour",
-            "day": "Day"
+            "day": "Day",
+            "venue": "Venue",
+            "currency": "Currency",
+            "shifts": "Shifts"
         },
         "kinds": {
             "comp": "Comped",
@@ -1476,7 +1482,18 @@
         "badRange": "The end date is before the start date.",
         "exportAs": "Export as {format}",
         "excel": "Excel",
-        "csv": "CSV"
+        "csv": "CSV",
+        "allVenues": "All your venues",
+        "allVenuesNote": "{count, plural, one {# venue} other {# venues}}, each on its own business day",
+        "mixedCurrencies": "These venues sell in {count} currencies, so nothing is added up across them. Pick which to total.",
+        "currency": "Currency",
+        "currencyVenues": "{currency} ({count, plural, one {# venue} other {# venues}})",
+        "venuesLeft": "{count, plural, one {# more venue is} other {# more venues are}} left out. Pick one to see it.",
+        "exportAllFile": "sales-all-venues-{from}-{to}",
+        "tips": {
+            "cash": "Tips paid in cash",
+            "card": "Tips by card and other"
+        }
     },
     "tenders": {
         "title": "Ways to pay",

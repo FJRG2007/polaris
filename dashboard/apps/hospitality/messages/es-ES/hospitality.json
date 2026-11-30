@@ -1437,7 +1437,10 @@
             "methods": "Formas de pago",
             "adjustments": "Invitado y descuentos",
             "voids": "Anulado",
-            "refunds": "Devoluciones"
+            "refunds": "Devoluciones",
+            "venues": "Por local",
+            "totals": "Totales",
+            "tipShares": "Reparto de propinas"
         },
         "cols": {
             "name": "Nombre",
@@ -1450,7 +1453,10 @@
             "method": "Forma",
             "kind": "Tipo",
             "hour": "Hora",
-            "day": "Día"
+            "day": "Día",
+            "venue": "Local",
+            "currency": "Moneda",
+            "shifts": "Turnos"
         },
         "kinds": {
             "comp": "Invitado",
@@ -1476,7 +1482,18 @@
         "badRange": "La fecha final es anterior a la inicial.",
         "exportAs": "Exportar a {format}",
         "excel": "Excel",
-        "csv": "CSV"
+        "csv": "CSV",
+        "allVenues": "Todos los locales",
+        "allVenuesNote": "{count, plural, one {# local} other {# locales}}, cada uno con su jornada",
+        "mixedCurrencies": "Estos locales venden en {count} monedas, así que no se suman entre sí. Elige cuál totalizar.",
+        "currency": "Moneda",
+        "currencyVenues": "{currency} ({count, plural, one {# local} other {# locales}})",
+        "venuesLeft": "{count, plural, one {Queda fuera # local más} other {Quedan fuera # locales más}}. Elige uno para verlo.",
+        "exportAllFile": "ventas-todos-los-locales-{from}-{to}",
+        "tips": {
+            "cash": "Propinas en efectivo",
+            "card": "Propinas con tarjeta y otros"
+        }
     },
     "tenders": {
         "title": "Formas de pago",
