@@ -22,6 +22,7 @@ import { useConnectionsHref } from "@/components/use-connections-href";
 import { DestinationsCard } from "./destinations-card";
 import { QuietHoursCard } from "./quiet-hours-card";
 import { PushCard } from "./push-card";
+import { CallSoundsCard } from "./call-sounds-card";
 import {
     saveNotificationRuleAction,
     saveSoundVolumeAction,
@@ -212,6 +213,7 @@ export function NotificationSettingsView({
                 browser's push and the tab's icon are nothing to set there. */}
             {phoneApp ? null : <PushCard />}
             <SoundCard />
+            <CallSoundsCard />
             {phoneApp ? null : <TabIconCard />}
             {badgesClearOnVisit !== null ? <BadgesCard initial={badgesClearOnVisit} /> : null}
 

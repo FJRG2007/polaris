@@ -17,7 +17,7 @@ export interface TypingLineEntry {
  * It sits between the conversation and the box, so a slot that grew - a
  * wrapped "A and B are typing" on a narrow screen, a line height a little over
  * the box's - pushed the messages up the moment somebody started writing,
- * under the pointer of a reader aiming at one of them (BUG-0167). Discord and
+ * under the pointer of a reader aiming at one of them (BUG-0171). Discord and
  * Slack keep a reserved strip for the same reason.
  */
 export const TYPING_SLOT = "h-4 shrink-0 overflow-hidden px-4 text-[0.6875rem] leading-4";

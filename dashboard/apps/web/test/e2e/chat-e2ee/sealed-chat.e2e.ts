@@ -414,7 +414,7 @@ describe("sealed chat between two browsers", () => {
             });
 
             // Somebody starting to write moves nothing on the other side: not the messages a
-            // reader may be aiming at, and not the conversations in the rail (BUG-0167).
+            // reader may be aiming at, and not the conversations in the rail (BUG-0171).
             await cases.run("typing: the other side's screen holds still", async () => {
                 const places = () =>
                     demo.evaluate(() => [

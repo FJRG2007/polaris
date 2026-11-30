@@ -1,4 +1,4 @@
-# BUG-0167: Somebody starting to type could move the messages and the conversation list
+# BUG-0171: Somebody starting to type could move the messages and the conversation list
 
 - Area: Chat (conversation, conversation list)
 - Status: Fixed, watching

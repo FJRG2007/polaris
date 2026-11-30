@@ -1547,7 +1547,7 @@ function Row({
     // list does; the detailed row puts it in place of the last message.
     // It replaces a line that is there and never adds one: a row that grew a
     // second line when somebody started writing moved every row below it, under
-    // the pointer of somebody aiming at one (BUG-0167). With no line to take,
+    // the pointer of somebody aiming at one (BUG-0171). With no line to take,
     // it is the dots beside the name - and the face's own dots in a DM.
     const typing = typingLine(useTypingIn(channel?.id ?? "", me), channel?.others.length === 1, t);
     const said = presence ? (typing ?? presence) : null;

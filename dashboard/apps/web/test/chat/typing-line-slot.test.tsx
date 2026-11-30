@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The typing line never moves the conversation (BUG-0167).
+ * The typing line never moves the conversation (BUG-0171).
  *
  * It sits between the messages and the box, so a line that took more room
  * once somebody started writing pushed the messages up under the reader's
