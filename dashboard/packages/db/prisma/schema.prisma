@@ -20066,6 +20066,14 @@ model HospitalityOrder {
     promoCode     String    @default("")
     // Manual promotions staff applied to this check.
     promoIds      String[]  @default([])
+    // The customer the check is for (lib/customers); null for none.
+    customerId    String?   @db.Uuid
+    // A loyalty reward on the check: "" none, "points" (the order's discount) or
+    // "stamps" (the discount of rewardLineId). rewardUnits is what it spends: held
+    // off the customer's balance while the check is open, spent when it is paid.
+    rewardKind    String    @default("")
+    rewardLineId  String?   @db.Uuid
+    rewardUnits   Int       @default(0)
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
@@ -20078,6 +20086,7 @@ model HospitalityOrder {
     @@index([shiftId])
     @@index([reopenedFrom])
     @@index([venueId, pickupNo])
+    @@index([customerId, status])
 }
 
 model HospitalityOrderLine {
@@ -20401,6 +20410,9 @@ model HospitalityVenue {
     // Tips offered at payment and suggested on the bill; off until the venue turns them on.
     tipsEnabled       Boolean @default(false)
     tipPercents       Int[]   @default([5, 10, 15])
+    // The venue whose customers and loyalty program this one shares (a group of
+    // venues); null: its own. Only a venue with none of its own can be shared.
+    loyaltyGroupId    String? @db.Uuid
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
@@ -20662,6 +20674,79 @@ model HospitalityCatalogChange {
     at        DateTime @default(now())
 
     @@index([at])
+}
+
+// A venue group's customer (lib/customers): who a check is for, at the till.
+// The id is made by the screen, so a retried save makes one. Personal data is
+// only here, never in the audit trail; erasing blanks it and keeps the row, so
+// the checks that named the customer still add up. groupId is the venue whose
+// customers these are (HospitalityVenue.loyaltyGroupId, or the venue itself).
+model HospitalityCustomer {
+    id               String    @id @db.Uuid
+    groupId          String    @db.Uuid
+    // The venue it was first made at.
+    venueId          String    @db.Uuid
+    name             String    @default("")
+    phone            String    @default("")
+    // The phone's digits only, what a search by phone matches.
+    phoneKey         String    @default("")
+    email            String    @default("")
+    note             String    @default("")
+    // What they cannot eat, as they said it; shown when the check is theirs.
+    allergies        String    @default("")
+    // Explicit opt-in to marketing, off until they say yes, and when they did.
+    marketingConsent Boolean   @default(false)
+    consentAt        DateTime?
+    // The code on their card (its QR), typed or scanned at the till.
+    code             String?   @unique
+    // The key of their public card page; null once erased.
+    cardToken        String?   @unique
+    erasedAt         DateTime?
+    createdAt        DateTime  @default(now())
+    updatedAt        DateTime  @updatedAt
+
+    @@index([groupId, erasedAt, name])
+    @@index([groupId, phoneKey])
+}
+
+// A venue group's loyalty program: off (the default), points per euro, or stamps.
+model HospitalityLoyaltyProgram {
+    groupId          String   @id @db.Uuid
+    // off, points or stamps.
+    kind             String   @default("off")
+    // Points earned per euro (or unit of currency) paid.
+    pointsPerEuro    Int      @default(1)
+    // What 100 points take off a check, in cents.
+    centsPer100      Int      @default(500)
+    // The fewest points redeemed at once.
+    minRedeem        Int      @default(100)
+    // Stamps that make a free one.
+    stampsForReward  Int      @default(9)
+    // The categories that stamp; empty: every product.
+    stampCategoryIds String[] @default([]) @db.Uuid
+    updatedAt        DateTime @updatedAt
+}
+
+// A move of a customer's points or stamps: earn and redeem when a check is paid,
+// reverse when it is refunded, restore when it is reopened. The balance is their
+// sum, never stored. `key` makes each one once ("earn:<orderId>", "reverse:<refundId>").
+model HospitalityLoyaltyEntry {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    key        String   @unique
+    customerId String   @db.Uuid
+    venueId    String   @db.Uuid
+    orderId    String?  @db.Uuid
+    // points or stamps.
+    unit       String
+    // earn, redeem, reverse, restore.
+    kind       String
+    // Signed.
+    amount     Int
+    byName     String   @default("")
+    at         DateTime @default(now())
+
+    @@index([customerId, unit])
+    @@index([orderId])
 }
 
 // The column match last used for a spreadsheet with these headers, from this program.
