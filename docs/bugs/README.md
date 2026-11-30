@@ -165,3 +165,4 @@ Security findings are not kept here; they live in
 | BUG-0142 | A sealed voice note or picture with no caption never opened | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-11-30 |
 | BUG-0165 | A reply in an encrypted chat quoted "attachment" instead of the message it answers | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/opened-sealed.ts, dashboard/apps/web/src/lib/chat/messages.ts | 2026-11-30 |
 | BUG-0166 | Words typed right after pressing Edit, or right after sending, could go nowhere | Chat | Fixed, watching | dashboard/apps/web/src/components/rich-text/rich-text-editor.tsx, dashboard/apps/web/src/app/(app)/chat/composer.tsx | 2026-11-30 |
+| BUG-0167 | Somebody starting to type could move the messages and the conversation list | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/typing-line.tsx, dashboard/apps/web/src/app/(app)/chat/chat-sidebar.tsx | 2026-12-01 |

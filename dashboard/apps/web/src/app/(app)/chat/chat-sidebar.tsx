@@ -1545,8 +1545,13 @@ function Row({
     const { viewerId: me } = useChat();
     // Somebody writing here says so in place of the presence line, as Discord's
     // list does; the detailed row puts it in place of the last message.
+    // It replaces a line that is there and never adds one: a row that grew a
+    // second line when somebody started writing moved every row below it, under
+    // the pointer of somebody aiming at one (BUG-0167). With no line to take,
+    // it is the dots beside the name - and the face's own dots in a DM.
     const typing = typingLine(useTypingIn(channel?.id ?? "", me), channel?.others.length === 1, t);
-    const said = typing ?? presence;
+    const said = presence ? (typing ?? presence) : null;
+    const typingBesideName = presence ? null : typing;
     // The game's picture in front of "Playing <game>", as Discord's list draws it.
     const doing = typing ? null : presenceActivity(where);
     const row = (
@@ -1591,8 +1596,22 @@ function Row({
                             roomy && "gap-0.5 md:gap-0"
                         )}
                     >
-                        <span className="min-w-0 truncate" title={label}>
-                            <PersonName id={personId} name={label} />
+                        <span className="flex min-w-0 items-baseline" title={label}>
+                            <span className="min-w-0 truncate">
+                                <PersonName id={personId} name={label} />
+                            </span>
+                            {typingBesideName && (
+                                <span
+                                    role="status"
+                                    aria-label={typingBesideName}
+                                    title={typingBesideName}
+                                    className="typing-dots ms-0.5 shrink-0 text-primary"
+                                >
+                                    <span aria-hidden="true">.</span>
+                                    <span aria-hidden="true">.</span>
+                                    <span aria-hidden="true">.</span>
+                                </span>
+                            )}
                         </span>
                         {said && (
                             <span
