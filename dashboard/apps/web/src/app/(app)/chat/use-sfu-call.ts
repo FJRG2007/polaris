@@ -1162,14 +1162,26 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         ? {
                               screenShareEncoding: quality.screenEncoding(level),
                               ...(screenShareSimulcastLayers?.length ? { screenShareSimulcastLayers } : {}),
-                              // A shared screen goes out as VP8 with plain
-                              // simulcast, not the room's VP9 layers. Published
-                              // again as VP9 after a reconnection, the server
-                              // refused one of its layers ("duplicate layer")
-                              // and viewers whose dependency descriptor did not
-                              // match were sent nothing: a share that showed as
-                              // on and never arrived. The camera keeps VP9.
-                              videoCodec: "vp8" as const
+                              // A shared screen goes out with plain simulcast,
+                              // not the room's VP9 layers. Published again as
+                              // VP9 after a reconnection, the server refused one
+                              // of its layers ("duplicate layer") and viewers
+                              // whose dependency descriptor did not match were
+                              // sent nothing. The camera keeps VP9.
+                              //
+                              // H.264 rather than VP8, because it is the codec
+                              // the graphics card encodes and decodes: in
+                              // Chromium on Windows the same 1080p share went
+                              // from three libvpx encoders in software to the
+                              // GPU's own H.264 encoder (BUG-0156), and a viewer
+                              // decodes it in hardware too. Where there is no
+                              // such encoder the browser uses OpenH264, which
+                              // costs about what VP8 did. A viewer that cannot
+                              // decode H.264 is sent the client's VP8 backup.
+                              // That backup is not sent on an encrypted call,
+                              // so an encrypted share stays VP8, which every
+                              // browser decodes.
+                              videoCodec: current.isE2EEEnabled ? ("vp8" as const) : ("h264" as const)
                           }
                         : {}),
                     // A document survives a dropped frame far better than it

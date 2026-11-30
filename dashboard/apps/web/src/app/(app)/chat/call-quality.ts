@@ -675,9 +675,6 @@ export interface ScreenLayer {
 /** The copy every share falls back to first: 720p at 15 fps, LiveKit's own
  *  `ScreenSharePresets.h720fps15` (1.5 Mbps). Sharp enough to read code on. */
 const SCREEN_FALLBACK = { edge: 720, frameRate: 15, maxBitrate: 1_500_000 } as const;
-/** The second copy, for a screen well above 1080p: LiveKit's
- *  `ScreenSharePresets.h1080fps30` (5 Mbps). */
-const SCREEN_MIDDLE = { edge: 1080, frameRate: 30, maxBitrate: 5_000_000 } as const;
 
 /**
  * The smaller copies a shared screen is sent with beside its own size.
@@ -685,9 +682,10 @@ const SCREEN_MIDDLE = { edge: 1080, frameRate: 30, maxBitrate: 5_000_000 } as co
  * Left to the media client, a screen gets one copy at half its size and a
  * quarter of its allowance: 960x540 under a 1080p share, the only thing the
  * server could forward whenever the full copy was not getting through
- * (BUG-0036). Here the first fallback is 720p - and a screen far above 1080p
- * gets a 1080p copy between - so a share that has to come down lands on
- * something still readable. No copy is ever the source's own size: a second
+ * (BUG-0036). Here the fallback is 720p, so a share that has to come down
+ * lands on something still readable. It is the only extra copy: every copy is
+ * one more encoder on the sharer's machine, and a 1080p copy between a source
+ * and 720p made three of them (BUG-0156). No copy is ever the source's own size: a second
  * full-size encode is the sharer's machine doing the hardest work twice.
  *
  * Sizes are cut on the short edge, in the screen's own shape, and each copy's
@@ -714,7 +712,6 @@ export function screenLayers(
     };
     const layers: ScreenLayer[] = [];
     if (edge > SCREEN_FALLBACK.edge) layers.push(layer(SCREEN_FALLBACK));
-    if (edge > SCREEN_MIDDLE.edge * 1.25) layers.push(layer(SCREEN_MIDDLE));
     return layers;
 }
 

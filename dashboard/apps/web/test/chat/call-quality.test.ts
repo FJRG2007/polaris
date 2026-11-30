@@ -680,13 +680,9 @@ describe("the smaller copies of a shared screen", () => {
         ]);
     });
 
-    it("puts a 1080p copy between 720p and a 4K source", () => {
+    it("adds only the 720p copy, even under a 4K source: one extra encoder at most (BUG-0156)", () => {
         const layers = quality.screenLayers({ width: 3840, height: 2160 });
-        expect(layers.map((one) => [one.width, one.height, one.maxFramerate])).toEqual([
-            [1280, 720, 15],
-            [1920, 1080, 30]
-        ]);
-        expect(layers[1].maxBitrate).toBe(5_000_000);
+        expect(layers.map((one) => [one.width, one.height, one.maxFramerate])).toEqual([[1280, 720, 15]]);
     });
 
     it("keeps an ultrawide's own shape and scales its allowance by its pixels", () => {
