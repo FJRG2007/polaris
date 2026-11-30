@@ -309,7 +309,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                                     {report ? <Bars rows={report.days.map((d) => ({ label: format.date(`${d.day}T12:00:00Z`), value: d.sales, count: d.orders }))} money={money} /> : <Skeleton className="h-40" />}
                                 </Panel>
                             ) : null}
-                            <Table title={t("reports.sections.products")} waiting={waiting} capped={report && report.products.length >= 500}
+                            <Table title={t("reports.sections.products")} waiting={waiting} capped={Boolean(report && report.products.length >= 500)}
                                 head={[t("reports.cols.name"), t("reports.cols.quantity"), t("reports.cols.gross")]}
                                 rows={(report?.products ?? []).map((p) => [p.name, format.number(p.quantity), money(p.gross)])} />
                             <Table title={t("reports.sections.categories")} waiting={waiting}
