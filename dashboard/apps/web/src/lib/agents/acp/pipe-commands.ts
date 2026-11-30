@@ -229,7 +229,8 @@ export function acpSignalCommand(signal: "INT" | "TERM", session = commands.TMUX
 export function terminalAgentStopCommand(stateDir: string, session = commands.TMUX_SESSION): string {
     return [
         `if [ -f "${stateDir}/${commands.RUNNER_READY_FILE}" ]; then`,
-        `  if [ -f "${stateDir}/turn.txt" ]; then : > "${stateDir}/interrupted"; tmux send-keys -t ${shellQuote(`${session}:${commands.RUNNER_WINDOW}`)} C-c; fi`,
+        // In a subshell: the stop exits when it is done, and the window still has to close.
+        `  if [ -f "${stateDir}/turn.txt" ]; then (\n${commands.interruptTurnCommand(stateDir, session)}\n); fi`,
         `  tmux kill-window -t ${shellQuote(`${session}:${commands.INTERFACE_WINDOW}`)} 2>/dev/null || true`,
         "  exit 0",
         "fi",
