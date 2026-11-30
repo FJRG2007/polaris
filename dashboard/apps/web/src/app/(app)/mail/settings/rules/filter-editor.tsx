@@ -32,6 +32,7 @@ import {
 } from "@polaris/ui/automation-canvas";
 import * as words from "./filter-words";
 import { GroupCard, StepCard, TriggerCard } from "./filter-cards";
+import { FilterExplain } from "./filter-explain";
 
 /** A filter while it is being edited: the input the server takes. */
 export interface FilterDraft {
@@ -94,6 +95,7 @@ export function draftOf(rule: MailRuleView): FilterDraft {
 }
 
 export function FilterEditor({
+    accountId,
     initial,
     isNew,
     folders,
@@ -105,6 +107,8 @@ export function FilterEditor({
     onSave,
     onClose
 }: {
+    /** The mailbox the filter is on, whose inbox the side panel looks into. */
+    accountId: string;
     initial: FilterDraft;
     /** Nothing saved yet: Save is there to press from the first moment. */
     isNew: boolean;
@@ -263,6 +267,10 @@ export function FilterEditor({
     );
 
     const blocked = issues.length > 0 || !dirty;
+    /** Every condition filled in, so the side panel can ask what it catches. */
+    const conditionsComplete = !issues.some(
+        (issue) => issue.path[0] === "definition" && issue.path[1] === "conditions"
+    );
     const save = () => {
         setAttempted(true);
         if (blocked) return;
@@ -411,7 +419,13 @@ export function FilterEditor({
         <flow.IssueProvider value={issueLookup}>
             <div className="flex min-w-0 flex-col gap-4">
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button data-swipe-back size="sm" variant="ghost" className="px-2" onClick={onClose}>
+                    <Button
+                        data-swipe-back
+                        size="sm"
+                        variant="ghost"
+                        className="px-2"
+                        onClick={onClose}
+                    >
                         <ArrowLeft className="size-4 shrink-0" />
                         {t("rules.editor.back")}
                     </Button>
@@ -448,7 +462,12 @@ export function FilterEditor({
                             />
                         )}
                     </flow.Field>
-                    <label className={cn(settingType.body, "flex h-8 items-center gap-2 text-muted-foreground")}>
+                    <label
+                        className={cn(
+                            settingType.body,
+                            "flex h-8 items-center gap-2 text-muted-foreground"
+                        )}
+                    >
                         <Switch
                             checked={draft.enabled}
                             aria-label={t("rules.editor.enabled")}
@@ -470,117 +489,140 @@ export function FilterEditor({
                 {serverError && (
                     <p
                         role="alert"
-                        className={cn(settingType.body, "rounded-md bg-danger-soft px-3 py-2 text-danger-ink")}
+                        className={cn(
+                            settingType.body,
+                            "rounded-md bg-danger-soft px-3 py-2 text-danger-ink"
+                        )}
                     >
                         {serverError}
                     </p>
                 )}
 
-                {layout === "visual" ? (
-                    <FlowCanvas
-                        definition={definition}
-                        vocabulary={vocabulary}
-                        readOnly={false}
-                        onChange={editDefinition}
-                        stateOf={stateOf}
-                        renderInspector={inspect}
-                        stageIssues={stageIssues}
-                        // Mail's settings column is narrow: the card goes
-                        // under the diagram so the diagram gets the width.
-                        inspectorPlacement="below"
-                    />
-                ) : (
-                    <ol className="flex min-w-0 flex-col">
-                        <flow.Stage
-                            icon={<Zap className="size-4" />}
-                            title={t("rules.editor.when")}
-                            hint={t("rules.editor.whenHint")}
-                        >
-                            {triggerCard}
-                        </flow.Stage>
-                        <flow.Stage
-                            icon={<Filter className="size-4" />}
-                            title={t("rules.editor.if")}
-                            hint={t("rules.editor.ifHint")}
-                            issue={
-                                stageIssue(["definition", "conditions", "groups"]) ??
-                                stageIssue(["definition", "conditions"])
-                            }
-                        >
-                            {groupsMatch}
-                            <flow.SortableList
-                                items={definition.conditions.groups}
-                                label={t("rules.editor.groupsList")}
-                                handleLabel={t("rules.editor.reorder")}
-                                onMove={(from, to) =>
-                                    editDefinition((current) => ({
-                                        ...current,
-                                        conditions: {
-                                            ...current.conditions,
-                                            groups: flow.moved(current.conditions.groups, from, to)
+                <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,17rem)]">
+                    <div className="min-w-0">
+                        {layout === "visual" ? (
+                            <FlowCanvas
+                                definition={definition}
+                                vocabulary={vocabulary}
+                                readOnly={false}
+                                onChange={editDefinition}
+                                stateOf={stateOf}
+                                renderInspector={inspect}
+                                stageIssues={stageIssues}
+                                // Mail's settings column is narrow: the card goes
+                                // under the diagram so the diagram gets the width.
+                                inspectorPlacement="below"
+                            />
+                        ) : (
+                            <ol className="flex min-w-0 flex-col">
+                                <flow.Stage
+                                    icon={<Zap className="size-4" />}
+                                    title={t("rules.editor.when")}
+                                    hint={t("rules.editor.whenHint")}
+                                >
+                                    {triggerCard}
+                                </flow.Stage>
+                                <flow.Stage
+                                    icon={<Filter className="size-4" />}
+                                    title={t("rules.editor.if")}
+                                    hint={t("rules.editor.ifHint")}
+                                    issue={
+                                        stageIssue(["definition", "conditions", "groups"]) ??
+                                        stageIssue(["definition", "conditions"])
+                                    }
+                                >
+                                    {groupsMatch}
+                                    <flow.SortableList
+                                        items={definition.conditions.groups}
+                                        label={t("rules.editor.groupsList")}
+                                        handleLabel={t("rules.editor.reorder")}
+                                        onMove={(from, to) =>
+                                            editDefinition((current) => ({
+                                                ...current,
+                                                conditions: {
+                                                    ...current.conditions,
+                                                    groups: flow.moved(
+                                                        current.conditions.groups,
+                                                        from,
+                                                        to
+                                                    )
+                                                }
+                                            }))
                                         }
-                                    }))
-                                }
-                            >
-                                {groupCard}
-                            </flow.SortableList>
-                            {definition.conditions.groups.length <
-                                core.MAIL_FILTER_LIMITS.groups && (
-                                <flow.AddMenu
-                                    label={
-                                        definition.conditions.groups.length === 0
-                                            ? t("rules.editor.addCondition")
-                                            : t("rules.editor.addGroup")
-                                    }
-                                    options={words.CONDITION_KINDS.map((kind) => ({
-                                        value: kind,
-                                        label: words.conditionKindText(kind, t)
-                                    }))}
-                                    onPick={addGroup}
-                                />
-                            )}
-                        </flow.Stage>
-                        <flow.Stage
-                            icon={<Play className="size-4" />}
-                            title={t("rules.editor.then")}
-                            hint={t("rules.editor.thenHint")}
-                            issue={stageIssue(["definition", "actions"])}
-                            last
-                        >
-                            <flow.SortableList
-                                items={definition.actions}
-                                label={t("rules.editor.stepsList")}
-                                handleLabel={t("rules.editor.reorder")}
-                                onMove={(from, to) =>
-                                    editDefinition((current) => ({
-                                        ...current,
-                                        actions: flow.moved(current.actions, from, to)
-                                    }))
-                                }
-                            >
-                                {stepCard}
-                            </flow.SortableList>
-                            {definition.actions.length < core.MAIL_FILTER_LIMITS.steps && (
-                                <flow.AddMenu
-                                    label={t("rules.editor.addStep")}
-                                    options={words.STEP_KINDS.map((kind) => ({
-                                        value: kind,
-                                        label: words.stepKindText(kind, t)
-                                    }))}
-                                    onPick={(kind) =>
-                                        editDefinition((current) => ({
-                                            ...current,
-                                            actions: [
-                                                ...current.actions,
-                                                words.blankStep(kind as core.MailFilterStepKind)
-                                            ]
-                                        }))
-                                    }
-                                />
-                            )}
-                        </flow.Stage>
-                    </ol>
-                )}
+                                    >
+                                        {groupCard}
+                                    </flow.SortableList>
+                                    {definition.conditions.groups.length <
+                                        core.MAIL_FILTER_LIMITS.groups && (
+                                        <flow.AddMenu
+                                            label={
+                                                definition.conditions.groups.length === 0
+                                                    ? t("rules.editor.addCondition")
+                                                    : t("rules.editor.addGroup")
+                                            }
+                                            options={words.CONDITION_KINDS.map((kind) => ({
+                                                value: kind,
+                                                label: words.conditionKindText(kind, t)
+                                            }))}
+                                            onPick={addGroup}
+                                        />
+                                    )}
+                                </flow.Stage>
+                                <flow.Stage
+                                    icon={<Play className="size-4" />}
+                                    title={t("rules.editor.then")}
+                                    hint={t("rules.editor.thenHint")}
+                                    issue={stageIssue(["definition", "actions"])}
+                                    last
+                                >
+                                    <flow.SortableList
+                                        items={definition.actions}
+                                        label={t("rules.editor.stepsList")}
+                                        handleLabel={t("rules.editor.reorder")}
+                                        onMove={(from, to) =>
+                                            editDefinition((current) => ({
+                                                ...current,
+                                                actions: flow.moved(current.actions, from, to)
+                                            }))
+                                        }
+                                    >
+                                        {stepCard}
+                                    </flow.SortableList>
+                                    {definition.actions.length < core.MAIL_FILTER_LIMITS.steps && (
+                                        <flow.AddMenu
+                                            label={t("rules.editor.addStep")}
+                                            options={words.STEP_KINDS.map((kind) => ({
+                                                value: kind,
+                                                label: words.stepKindText(kind, t)
+                                            }))}
+                                            onPick={(kind) =>
+                                                editDefinition((current) => ({
+                                                    ...current,
+                                                    actions: [
+                                                        ...current.actions,
+                                                        words.blankStep(
+                                                            kind as core.MailFilterStepKind
+                                                        )
+                                                    ]
+                                                }))
+                                            }
+                                        />
+                                    )}
+                                </flow.Stage>
+                            </ol>
+                        )}
+                    </div>
+                    {/* Beside the form on a wide screen, kept in view while it scrolls;
+                    under it on a narrow one. */}
+                    <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
+                        <FilterExplain
+                            accountId={accountId}
+                            definition={definition}
+                            complete={conditionsComplete}
+                            lookup={lookup}
+                        />
+                    </div>
+                </div>
             </div>
         </flow.IssueProvider>
     );
