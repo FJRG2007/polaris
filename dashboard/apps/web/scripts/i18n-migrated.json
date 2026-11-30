@@ -2716,6 +2716,17 @@
         "hospitality/src/screens/card-qr.tsx",
         "hospitality/src/model/set-menus.ts",
         "hospitality/src/screens/set-menu-editor.tsx",
-        "hospitality/src/screens/set-menu-picker.tsx"
+        "hospitality/src/screens/set-menu-picker.tsx",
+        "hospitality/src/model/self-order.ts",
+        "hospitality/src/lib/self-order.ts",
+        "hospitality/src/actions/self-order.ts",
+        "hospitality/src/routes/api/hospitality/self-order/route.ts",
+        "hospitality/src/screens/self-order.tsx",
+        "hospitality/src/screens/self-order-words.ts",
+        "hospitality/src/screens/self-order-page.tsx",
+        "hospitality/src/screens/self-order-settings.tsx",
+        "hospitality/src/screens/guest-requests.tsx",
+        "hospitality/src/screens/kiosk-screen.tsx",
+        "hospitality/src/screens/floor-plan.tsx"
     ]
 }

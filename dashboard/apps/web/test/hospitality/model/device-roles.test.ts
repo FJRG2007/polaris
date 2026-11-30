@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { carryHref, readCarry } from "@polaris-app/hospitality/src/model/device-carry";
 import { capabilitiesOf, DEVICE_ROLES, deviceRole, roleAllows, worksOf } from "@polaris-app/hospitality/src/model/device-roles";
 
-const WORK_NEEDS = { service: "service", kitchen: "kitchen", pass: "pass", calling: "board", delivery: "pickup", reservations: "reservations", display: "display", clock: "clock" } as const;
+const WORK_NEEDS = { service: "service", kitchen: "kitchen", pass: "pass", calling: "board", delivery: "pickup", reservations: "reservations", display: "display", clock: "clock", kiosk: "kiosk" } as const;
 
 describe("hospitality device roles", () => {
     it("keeps a handheld out of the kitchen, paid checks and bookings (BUG-0107)", () => {

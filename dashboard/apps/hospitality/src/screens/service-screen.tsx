@@ -15,6 +15,8 @@ import { ReceiptQrButton } from "./receipt-qr";
 import { TOUCH, WIDE } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
+import { GuestRequests, waitingTables } from "./guest-requests";
+import type { GuestQueue } from "../lib/self-order";
 import { useMoney } from "./menu-screen";
 import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog } from "./order-dialogs";
@@ -91,6 +93,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const venueId = menu?.venueId ?? null;
     // What the kitchen and the bar said to the floor ("no queda pan"), and the waiter's own word to them.
     const [floorMessages, reloadMessages] = useFloorMessages(venueId);
+    // Guests waiting on the staff (self-order): their tables get a mark on the plan.
+    const [guestQueue, setGuestQueue] = useState<GuestQueue | null>(null);
+    const guestTables = useMemo(() => waitingTables(guestQueue), [guestQueue]);
 
     // One request for everything this screen draws; the cached copy shows meanwhile.
     const load = useCallback(() => {
@@ -258,6 +263,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     </div>
                 </div>
                 {!editing ? <MessageStrip at="floor" messages={floorMessages} onChange={reloadMessages} sound /> : null}
+                {!editing ? <GuestRequests venueId={venueId} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onQueue={setGuestQueue} onChanged={load} /> : null}
                 {editing ? (
                     <FloorEditor
                         key={room.id}
@@ -269,7 +275,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                         }
                     />
                 ) : (
-                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => pick({ table: id })} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} />
+                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => pick({ table: id })} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} guest={guestTables} />
                 )}
             </section>
             {table ? (

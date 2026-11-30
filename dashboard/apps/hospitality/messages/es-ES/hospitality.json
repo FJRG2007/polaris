@@ -292,7 +292,8 @@
         "clock": "Fichar",
         "delivery": "Reparto",
         "stock": "Stock",
-        "customers": "Clientes"
+        "customers": "Clientes",
+        "kiosk": "Quiosco"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -668,13 +669,15 @@
             "handheld": "PDA de camarero",
             "pos": "Terminal TPV",
             "kds": "Pantalla de cocina",
-            "customer": "Pantalla cliente"
+            "customer": "Pantalla cliente",
+            "kiosk": "Quiosco de pedidos"
         },
         "roleHints": {
             "handheld": "Toma comandas en mesa y cobra. Sin cocina, tickets cobrados ni reservas.",
             "pos": "La barra o la caja: comandas, cobros, tickets cobrados, recogida y reservas.",
             "kds": "Una partida de cocina o barra: sus comandas y el aviso de recogida. No toma pedidos ni cobra.",
-            "customer": "De cara al cliente: muestra la cuenta y los números de recogida, nada más."
+            "customer": "De cara al cliente: muestra la cuenta y los números de recogida, nada más.",
+            "kiosk": "Una pantalla en la barra donde los clientes piden para llevar y pagan en caja. Nada más."
         }
     },
     "link": {
@@ -1779,7 +1782,8 @@
         "clock": "Ficha la entrada, la salida y las pausas",
         "delivery": "Envía los repartos y mira dónde está cada uno",
         "stock": "Artículos, escandallos, inventarios y pedidos",
-        "customers": "Habituales y programa de puntos"
+        "customers": "Habituales y programa de puntos",
+        "kiosk": "Los clientes piden aquí y pagan en caja"
     },
     "tipPool": {
         "title": "Reparto de propinas",
@@ -2615,6 +2619,108 @@
             "incomplete": "A {name} le falta una elección. Ábrelo y elige un plato en cada pase.",
             "partOf": "Este plato es parte de {name}. Quita el menú entero.",
             "splitWhole": "{name} se mueve entero, con sus platos. Muévelo todo."
+        }
+    },
+    "selfOrder": {
+        "title": "Pedidos desde la mesa",
+        "hint": "Cada mesa tiene su propio QR. Los clientes piden desde el móvil, envían la ronda y pagan en caja.",
+        "enable": "Pedir desde la mesa",
+        "enableOn": "El QR de cada mesa abre la carta con un botón Añadir.",
+        "enableOff": "Desactivado: el QR de la mesa solo muestra la carta.",
+        "needsMenuHint": "Activa antes la carta digital de arriba.",
+        "approval": "Con el visto bueno del camarero",
+        "approvalOn": "Un camarero acepta cada ronda antes de que vaya a cocina.",
+        "approvalOff": "Cada ronda va directa a cocina.",
+        "tables": "QR de las mesas",
+        "room": "Sala",
+        "printRoom": "Imprimir QR",
+        "noTables": "Esta sala aún no tiene mesas. Añádelas en el plano.",
+        "tableQr": "QR de la mesa {name}",
+        "changeTable": "Otro enlace",
+        "changeTableFor": "Nuevo enlace para la mesa {name}",
+        "changeTableConfirm": "El QR impreso de la mesa {name} dejará de funcionar. ¿Crear uno nuevo?",
+        "changedTable": "La mesa {name} tiene un enlace nuevo. Vuelve a imprimir su QR.",
+        "scan": "Escanea y pide",
+        "tableLabel": "Mesa {name}",
+        "loadFailed": "No se han podido cargar los ajustes de pedidos.",
+        "kioskHint": "Para un quiosco en la barra, vincula una tableta en Dispositivos con el rol Quiosco.",
+        "needsMenu": "Activa antes la carta digital: los clientes piden desde ella.",
+        "gone": "Ese pedido de cliente ya no está.",
+        "decided": "Otro camarero ya ha respondido a ese pedido.",
+        "queueTitle": "De clientes",
+        "roundAt": "Mesa {table}",
+        "kioskRound": "Quiosco n.º {no}",
+        "accept": "Aceptar",
+        "acceptFor": "Aceptar la ronda de {place}",
+        "reject": "Rechazar",
+        "rejectFor": "Rechazar la ronda de {place}",
+        "rejectTitle": "¿Rechazar esta ronda?",
+        "rejectReason": "Motivo que verá el cliente",
+        "rejectPlaceholder": "La cocina está cerrada",
+        "accepted": "Enviado a cocina",
+        "rejected": "Ronda rechazada",
+        "callWaiter": "La mesa {table} llama al camarero",
+        "callBill": "La mesa {table} pide la cuenta",
+        "done": "Hecho",
+        "doneFor": "Hecho: {what}",
+        "newRound": "Pedido de cliente",
+        "newCall": "Una mesa llama",
+        "floorBadge": "cliente esperando",
+        "guest": {
+            "add": "Añadir",
+            "addNamed": "Añadir {name}",
+            "askWaiter": "Pídelo al camarero",
+            "required": "Obligatorio",
+            "upTo": "Hasta {max}",
+            "note": "Nota para cocina",
+            "notePlaceholder": "Sin cebolla, poco hecho...",
+            "addToOrder": "Añadir",
+            "cancel": "Cancelar",
+            "basket": "Tu pedido",
+            "items": "{count, plural, one {# artículo} other {# artículos}}",
+            "viewBasket": "Ver pedido",
+            "empty": "Aún no has añadido nada.",
+            "remove": "Quitar {name}",
+            "less": "Uno menos de {name}",
+            "more": "Uno más de {name}",
+            "name": "Tu nombre (opcional)",
+            "send": "Enviar pedido",
+            "sending": "Enviando...",
+            "total": "Total",
+            "payAtTill": "Se paga en caja o al camarero.",
+            "sent": "Enviado",
+            "sentApproval": "Un camarero lo confirmará enseguida.",
+            "sentKitchen": "Ya va camino de cocina.",
+            "soldOut": "Agotado ahora: {names}. Lo hemos quitado de tu pedido; envía el resto.",
+            "unavailable": "No disponible ahora: {names}. Lo hemos quitado de tu pedido.",
+            "invalid": "Vuelve a elegir las opciones de: {names}.",
+            "busy": "Tu mesa tiene pedidos esperando al camarero. Inténtalo de nuevo en un momento.",
+            "failed": "No se ha podido enviar el pedido. Inténtalo de nuevo.",
+            "slow": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+            "gone": "Esta mesa ya no admite pedidos por aquí. Pregunta al personal.",
+            "yourRounds": "Tus pedidos",
+            "reason": "Motivo: {reason}",
+            "callWaiter": "Llamar al camarero",
+            "askBill": "Pedir la cuenta",
+            "called": "El camarero ya viene",
+            "billAsked": "Cuenta pedida",
+            "table": "Mesa {name}",
+            "pickup": "Tu número: {no}",
+            "full": "Un pedido no admite más.",
+            "state": {
+                "received": "Recibido",
+                "accepted": "Aceptado",
+                "kitchen": "En cocina",
+                "ready": "Listo",
+                "rejected": "Rechazado"
+            }
+        },
+        "kiosk": {
+            "title": "Pide aquí",
+            "payAtTill": "Paga en caja con tu número.",
+            "number": "Tu número",
+            "again": "Nuevo pedido",
+            "loadFailed": "No se ha podido cargar la carta. Pregunta al personal."
         }
     }
 }
