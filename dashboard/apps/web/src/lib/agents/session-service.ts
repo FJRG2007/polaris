@@ -757,6 +757,12 @@ export async function recordSessionEvents(
             await expirePermissions(sessionId).catch(() => undefined);
         touchSession(sessionId);
         if (!next.stale) await tellOwner(sessionId, before, next.state);
+        // Named by a model once a turn ends, whichever way the turn ran (hook,
+        // Chat, Codex). Behind the reply: nothing here waits for it.
+        if (events.some((event) => event.kind === "turn.end"))
+            void import("./session-title")
+                .then((titles) => titles.titleSessionAfterTurn(sessionId))
+                .catch(() => undefined);
         return next.state;
     }
     console.error(`[agent-session] ${sessionId}: gave up recording events after repeated races`);

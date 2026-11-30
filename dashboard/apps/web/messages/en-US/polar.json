@@ -2137,8 +2137,7 @@
             "tooLong": "The message and the picked elements are too long together. Remove an element or shorten the message."
         },
         "keys": {
-            "shortcuts": "Keyboard shortcuts",
-            "stopAgain": "Press Esc again to stop the agent."
+            "shortcuts": "Keyboard shortcuts"
         },
         "artifacts": {
             "hint": "Files the agent delivers in .polaris/deliverables",
@@ -2268,6 +2267,10 @@
                 "running": "Finding files",
                 "done": "Found files"
             },
+            "lookup": {
+                "running": "Looking up the code",
+                "done": "Looked up the code"
+            },
             "webSearch": {
                 "running": "Searching the web",
                 "done": "Searched the web"
@@ -2285,6 +2288,10 @@
             "todo": {
                 "running": "Updating the plan",
                 "done": "Updated the plan"
+            },
+            "readPlan": {
+                "running": "Checking the plan",
+                "done": "Checked the plan"
             },
             "ask": {
                 "running": "Asking you",

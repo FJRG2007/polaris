@@ -314,6 +314,15 @@ export async function filterMic(
     let misses = 0;
     let lastAudio = context.currentTime;
     let lastWall = Date.now();
+    // Asked at once as well as on the next check: a background tab, an output
+    // device change or another application taking the audio device suspends
+    // (or, in Safari, interrupts) the context, and every second of that is a
+    // second of silence going out under a microphone shown as on.
+    const onState = () => {
+        if (context.state !== "running" && context.state !== "closed")
+            void context.resume().catch(() => undefined);
+    };
+    context.addEventListener?.("statechange", onState);
     const watch = setInterval(() => {
         const now = Date.now();
         const ok = keepingTime(
@@ -336,6 +345,7 @@ export async function filterMic(
     }, STALL_CHECK_MS);
 
     const teardown = () => {
+        context.removeEventListener?.("statechange", onState);
         clearInterval(watch);
         if (timer) clearInterval(timer);
         built?.dispose();

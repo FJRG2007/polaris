@@ -2137,8 +2137,7 @@
             "tooLong": "El mensaje y los elementos elegidos son demasiado largos. Quita un elemento o acorta el mensaje."
         },
         "keys": {
-            "shortcuts": "Atajos de teclado",
-            "stopAgain": "Pulsa Esc otra vez para parar al agente."
+            "shortcuts": "Atajos de teclado"
         },
         "artifacts": {
             "hint": "Lo que el agente entrega en .polaris/deliverables",
@@ -2268,6 +2267,10 @@
                 "running": "Buscando archivos",
                 "done": "Buscó archivos"
             },
+            "lookup": {
+                "running": "Consultando el código",
+                "done": "Consultó el código"
+            },
             "webSearch": {
                 "running": "Buscando en la web",
                 "done": "Buscó en la web"
@@ -2285,6 +2288,10 @@
             "todo": {
                 "running": "Actualizando el plan",
                 "done": "Actualizó el plan"
+            },
+            "readPlan": {
+                "running": "Revisando el plan",
+                "done": "Revisó el plan"
             },
             "ask": {
                 "running": "Preguntándote",

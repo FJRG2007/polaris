@@ -124,6 +124,13 @@ describe("receipt link", () => {
         expect(doc.footer.at(-1)?.text).toBe("Scan for your receipt");
     });
 
+    it("tells a takeaway's guest the QR also says when the order is ready", async () => {
+        db.order = orderRow({ tableId: null, pickupNo: 7 });
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("printed");
+        const doc = db.printTicket.mock.calls[0]?.[1] as { footer: { text: string }[] };
+        expect(doc.footer.at(-1)?.text).toBe("Scan to see when your order is ready");
+    });
+
     it("leaves the QR off, and still prints, when the link cannot be made", async () => {
         db.appBaseUrl.mockRejectedValueOnce(new Error("no domain"));
         await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("printed");
