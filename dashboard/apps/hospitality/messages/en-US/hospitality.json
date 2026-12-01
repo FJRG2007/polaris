@@ -380,6 +380,7 @@
         "done": "Done",
         "table": "Table",
         "roomName": "Room name",
+        "roomNameRequired": "Give the room a name to save it.",
         "addTable": "Table",
         "tableName": "Table name",
         "removeTable": "Remove table",
@@ -1050,7 +1051,8 @@
             "busy": "The printer has too many tickets waiting. Try again in a moment.",
             "again": "Print ticket",
             "failed": "The ticket could not be printed.",
-            "backup": "Printed on the backup printer: the usual one is not answering."
+            "backup": "Printed on the backup printer: the usual one is not answering.",
+            "noDrawer": "This printer cannot open the cash drawer: open it with its key."
         },
         "problems": {
             "paper-out": "Out of paper",
@@ -2957,5 +2959,17 @@
         "namePlaceholder": "Paco, the man in blue",
         "spotsHint": "Or tap a free place at the bar.",
         "spot": "Bar {n}"
+    },
+    "settingsPages": {
+        "venue": "Venue and ticket",
+        "device": "This device",
+        "taxes": "Taxes and rounding",
+        "service": "Service",
+        "stations": "Stations and steps",
+        "payments": "Payments and tips",
+        "invoicing": "Invoices",
+        "staff": "Staff",
+        "printers": "Printers",
+        "guests": "Guest menu and ordering"
     }
 }

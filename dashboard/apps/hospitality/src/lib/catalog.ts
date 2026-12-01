@@ -389,7 +389,7 @@ export async function deleteCategory(id: string, actorId: string, withProducts =
 async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
     const sets = await prisma.hospitalityProduct.findMany({ where: { setMenu: { not: Prisma.DbNull } }, select: { id: true, name: true, setMenu: true }, take: 2000 });
     const offering = setMenusOffering(gone, sets);
-    if (offering.length > 0) throw new HospitalityRefusal("menu.inSetMenu", { name: offering[0] });
+    if (offering.length > 0) throw new HospitalityRefusal("menu.inSetMenu", { name: offering[0]! });
 }
 
 /**

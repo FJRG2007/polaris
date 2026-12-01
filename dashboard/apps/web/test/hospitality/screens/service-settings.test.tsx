@@ -29,7 +29,7 @@ vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
         return answer;
     }
 }));
-// The design system's Select is a portal listbox; a native one stands in, labelled by its Field.
+// The design system's Select is a portal listbox; a native one stands in, labeled by its Field.
 vi.mock("@polaris/ui", async (load) => ({
     ...(await load<object>()),
     Select: (props: { value: string; onValueChange: (v: string) => void; options: Array<{ value: string; label: string }> }) => (

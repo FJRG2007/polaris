@@ -217,7 +217,8 @@ jobs:
         run: npx next typegen
       # The web app's tsc holds about as much as the build does and sits right at
       # Node's ~4 GB default heap, so it gets the same room the build step has.
-      # It also covers the app bundles under apps/game-servers and apps/places
+      # It also covers the app bundles under apps/game-servers, apps/places and
+      # apps/hospitality
       # (apps/web/tsconfig.typecheck.json), which nothing else type-checks.
       # Every workspace but the standalone apps, which the `apps` job checks.
       - name: Typecheck

@@ -234,7 +234,7 @@ export function PrinterForm(props: {
                                     key={printer.address}
                                     type="button"
                                     className={`${TOUCH} min-w-0`}
-                                    variant={draft.address === printer.address ? "default" : "outline"}
+                                    variant={draft.address === printer.address ? "primary" : "outline"}
                                     onClick={() => put({ address: printer.address, name: draft.name.trim() === "" ? (printer.model ?? printer.address).slice(0, 60) : draft.name })}
                                 >
                                     <span className="truncate">{printer.model ? t("print.connect.found", { model: printer.model, address: printer.address }) : t("print.connect.foundAddress", { address: printer.address })}</span>
