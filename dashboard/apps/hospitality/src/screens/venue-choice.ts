@@ -35,18 +35,22 @@ export function chosenVenue(): string | null {
     return pickVenue({
         device: key === null,
         param: new URLSearchParams(window.location.search).get(VENUE_PARAM),
+        tab: stored(() => window.sessionStorage, key),
         remembered: stored(() => window.localStorage, key),
         legacy: stored(() => window.sessionStorage, LEGACY_KEY)
     });
 }
 
-/** Keeps `id` as this account's pick on this browser. Never throws. */
+/** Keeps `id` as this account's pick in this tab and on this browser. Never throws. */
 export function rememberVenue(id: string): void {
     const venue = venueIdOrNull(id);
     if (!venue) return;
     const key = memoryKey();
     try {
-        if (key) window.localStorage.setItem(key, JSON.stringify(venue));
+        if (key) {
+            window.sessionStorage.setItem(key, JSON.stringify(venue));
+            window.localStorage.setItem(key, JSON.stringify(venue));
+        }
         window.sessionStorage.setItem(LEGACY_KEY, JSON.stringify(venue));
     } catch {
         // Private windows and full storage: the address still carries the choice.

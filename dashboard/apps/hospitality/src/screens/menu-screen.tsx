@@ -116,7 +116,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [mode, setMode] = useHospitalityMode();
-    // The venue is picked in Polaris' rail (BUG-0194); a new pick draws this screen afresh.
+    // The venue is picked in the app bar (BUG-0194); a new pick draws this screen afresh.
     const [venueId] = useState<string | null>(() => chosenVenue());
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
     const [failed, setFailed] = useState<string | null>(null);

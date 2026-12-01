@@ -16,7 +16,7 @@
 
 import generated from "./bundled-apps.generated.json";
 import type { NotificationGroup, Permission } from "@polaris/core";
-import type { AppEntry, AppRailSwitcher, AppSection } from "@/lib/apps";
+import type { AppEntry, AppSection } from "@/lib/apps";
 import type { AppCapability, AppCategory, AppManifest } from "./catalog";
 import {
     Activity,
@@ -127,14 +127,6 @@ export interface BundledApp {
         readonly keywords: readonly Localized[];
         readonly hidden?: boolean;
     }[];
-    /** The switch at the top of its rail, between the things it keeps apart (a venue). */
-    readonly railSwitcher?: {
-        readonly source: string;
-        readonly param: string;
-        readonly label: Localized;
-        readonly createLabel: Localized;
-        readonly searchLabel: Localized;
-    };
     readonly store?: AppStoreMeta;
     /** What uninstalling it says beyond the usual sentence, with `{name}` for its name. */
     readonly uninstallWarning?: Localized;
@@ -298,17 +290,6 @@ export function navSections(sections: NonNullable<BundledApp["sections"]>): AppS
     );
 }
 
-/** The switch an app's manifest puts at the top of its rail, labels in English. */
-export function railSwitcher(switcher: NonNullable<BundledApp["railSwitcher"]>): AppRailSwitcher {
-    return {
-        source: switcher.source,
-        param: switcher.param,
-        label: switcher.label["en-US"],
-        createLabel: switcher.createLabel["en-US"],
-        searchLabel: switcher.searchLabel["en-US"]
-    };
-}
-
 /** The switcher entries of every bundled app with a nav. */
 export function bundledNavEntries(categories: ReadonlySet<string>): { entry: AppEntry; after?: string }[] {
     return BUNDLED_APPS.flatMap((app) =>
@@ -321,11 +302,6 @@ export function bundledNavEntries(categories: ReadonlySet<string>): { entry: App
 /** Every bundled app's screens, by the switcher id they hang under. */
 export function bundledSections(): Record<string, AppSection[]> {
     return Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.sections ? [[app.nav?.id ?? app.id, navSections(app.sections)]] : [])));
-}
-
-/** Every bundled app's rail switch, by the switcher id it sits on. */
-export function bundledRailSwitchers(): Record<string, AppRailSwitcher> {
-    return Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.railSwitcher ? [[app.nav?.id ?? app.id, railSwitcher(app.railSwitcher)]] : [])));
 }
 
 /** The bundled app with this id. */
