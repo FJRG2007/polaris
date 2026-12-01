@@ -17,7 +17,12 @@ import { PREVIEW_EDGE, previewableType } from "./picture-preview";
 
 /** The name a preview is kept under: the attachment never changes, so its id is its identity. */
 export function previewKey(attachmentId: string): string {
-    return createHash("sha256").update(`chat-attachment\0${attachmentId}\0${PREVIEW_EDGE}`).digest("hex");
+    // Joined rather than a template: the edge is a constant, and a compiler that
+    // folds it into the text turns "\0" followed by "960" into an octal escape,
+    // which a template string does not allow - the production build refused it.
+    return createHash("sha256")
+        .update(["chat-attachment", attachmentId, String(PREVIEW_EDGE)].join("\u0000"))
+        .digest("hex");
 }
 
 export async function attachmentPreview(
