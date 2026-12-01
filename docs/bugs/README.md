@@ -224,3 +224,5 @@ Security findings are not kept here; they live in
 | BUG-0231 | Core named installable apps in update timing and backups, so another app would go missing | Apps | Fixed in part | dashboard/apps/web/src/lib/update-busy.ts, dashboard/apps/web/src/lib/backups/kinds.ts | 2026-12-01 |
 | BUG-0235 | Every change to the conversation list redrew every name in the open conversation | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/message-list.tsx | 2026-12-01 |
 | BUG-0236 | Chat drew every picture from the full-size original | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/picture-preview.ts | 2026-12-01 |
+| BUG-0238 | Opening a conversation loaded the call screen and the password lock up front | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/channel-view.tsx | 2026-12-01 |
+| BUG-0239 | The conversation list redrew every row on every frame, hidden or not | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/chat-sidebar.tsx | 2026-12-01 |

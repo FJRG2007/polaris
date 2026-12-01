@@ -65,7 +65,7 @@ import { DuplicateChannelDialog } from "./duplicate-channel-dialog";
 import { InviteDialog } from "./invite-dialog";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { autoDetailed, drawsDetailed, listTime, useChatListView, type ChatListView } from "./list-view";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatChannelView, ChatSpaceView } from "@/lib/chat/chat-service";
 import { reordered, useRailDrag, type Dragging, type DropTarget } from "./use-rail-drag";
 import * as move from "./channel-move";
@@ -265,6 +265,29 @@ export function ChatSidebar({ onListView }: { onListView?: (view: ChatListView) 
     return <ChatSidebarList onListView={onListView} />;
 }
 
+/**
+ * What a row of the rail reads from the chat state, handed to it rather than
+ * read by it. A row that read the chat state itself was drawn again on every
+ * change to it, memoized or not - every row of the list on every frame, on a
+ * phone where the list is hidden behind the open conversation (BUG-0239).
+ */
+interface RowChat {
+    readonly viewerId: string;
+    readonly blocked: ReadonlySet<string>;
+    readonly friends: ReadonlySet<string>;
+    readonly spaces: ReturnType<typeof useChat>["spaces"];
+    readonly refresh: () => void;
+    readonly change: ReturnType<typeof useChat>["change"];
+}
+
+function useRowChat(): RowChat {
+    const { viewerId, blocked, friends, spaces, refresh, change } = useChat();
+    return useMemo(
+        () => ({ viewerId, blocked, friends, spaces, refresh, change }),
+        [viewerId, blocked, friends, spaces, refresh, change]
+    );
+}
+
 function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => void }) {
     const {
         channels,
@@ -277,9 +300,9 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
         loaded,
         kept,
         loadFailed,
-        viewerId,
         viewerName
     } = useChat();
+    const rowChat = useRowChat();
     const params = useParams<{ channelId?: string; spaceId?: string }>();
     const open = params.channelId ?? null;
     const spacePage = params.spaceId ?? null;
@@ -775,86 +798,16 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                                           : t("sidebar.nobodyYet")}
                                 </p>
                             ) : (
-                                directs.map((channel) => {
-                                    const face = conversationFace(channel, {
-                                        id: viewerId,
-                                        name: viewerName
-                                    });
-                                    return (
-                                    <Row
+                                directs.map((channel) => (
+                                    <DirectRow
                                         key={channel.id}
                                         channel={channel}
-                                        roomy
                                         detailed={detailed}
-                                        href={`/chat/c/${channel.id}`}
                                         active={open === channel.id}
-                                        unread={channel.unread}
-                                        muted={channel.muted}
-                                        label={
-                                            channel.self
-                                                ? t("sidebar.selfName", { name: viewerName })
-                                                : channel.name
-                                        }
-                                        personId={
-                                            channel.others.length === 1
-                                                ? (channel.others[0]?.id ?? null)
-                                                : null
-                                        }
-                                        icon={
-                                            face ? (
-                                                // Twenty rather than eighteen, which
-                                                // is the size below which a face goes
-                                                // without its presence dot - so this
-                                                // list was the one place in Polaris
-                                                // where somebody's face did not say
-                                                // whether they were there.
-                                                <PhoneSized
-                                                    small={
-                                                        <DirectFace
-                                                            channelId={channel.id}
-                                                            person={face}
-                                                            size={detailed ? 40 : 24}
-                                                        />
-                                                    }
-                                                    large={
-                                                        <DirectFace
-                                                            channelId={channel.id}
-                                                            person={face}
-                                                            size={40}
-                                                        />
-                                                    }
-                                                />
-                                            ) : (
-                                                // A group is its picture, or the
-                                                // faces of the people in it. An
-                                                // icon shared by every group is
-                                                // the one thing that cannot tell
-                                                // two of them apart.
-                                                <PhoneSized
-                                                    small={
-                                                        <ChatAvatar
-                                                            kind="channel"
-                                                            id={channel.id}
-                                                            name={channel.name}
-                                                            members={channel.others}
-                                                            size={detailed ? 40 : 24}
-                                                        />
-                                                    }
-                                                    large={
-                                                        <ChatAvatar
-                                                            kind="channel"
-                                                            id={channel.id}
-                                                            name={channel.name}
-                                                            members={channel.others}
-                                                            size={40}
-                                                        />
-                                                    }
-                                                />
-                                            )
-                                        }
+                                        viewerName={viewerName}
+                                        chat={rowChat}
                                     />
-                                    );
-                                })
+                                ))
                             )}
                         </div>
                         {/* Under the list rather than above it: it is an
@@ -1191,6 +1144,92 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
 }
 
 /** The rows for one group of channels, with whoever is in the voice ones. */
+/**
+ * One conversation in the direct-message list. Memoized: a row is drawn again
+ * only when its own conversation changed, never because another one did - see
+ * `RowChat` and `keptRows` (BUG-0239).
+ */
+const DirectRow = memo(function DirectRow({
+    channel,
+    detailed,
+    active,
+    viewerName,
+    chat
+}: {
+    channel: ChatChannelView;
+    detailed: boolean;
+    active: boolean;
+    viewerName: string;
+    chat: RowChat;
+}) {
+    const t = useTranslations("chat");
+    const face = conversationFace(channel, { id: chat.viewerId, name: viewerName });
+    return (
+        <Row
+            channel={channel}
+            chat={chat}
+            roomy
+            detailed={detailed}
+            href={`/chat/c/${channel.id}`}
+            active={active}
+            unread={channel.unread}
+            muted={channel.muted}
+            label={channel.self ? t("sidebar.selfName", { name: viewerName }) : channel.name}
+            personId={channel.others.length === 1 ? (channel.others[0]?.id ?? null) : null}
+            icon={
+                face ? (
+                    // Twenty rather than eighteen, which is the size below which
+                    // a face goes without its presence dot - so this list was the
+                    // one place in Polaris where somebody's face did not say
+                    // whether they were there.
+                    <PhoneSized
+                        small={
+                            <DirectFace
+                                channelId={channel.id}
+                                viewerId={chat.viewerId}
+                                person={face}
+                                size={detailed ? 40 : 24}
+                            />
+                        }
+                        large={
+                            <DirectFace
+                                channelId={channel.id}
+                                viewerId={chat.viewerId}
+                                person={face}
+                                size={40}
+                            />
+                        }
+                    />
+                ) : (
+                    // A group is its picture, or the faces of the people in it.
+                    // An icon shared by every group is the one thing that cannot
+                    // tell two of them apart.
+                    <PhoneSized
+                        small={
+                            <ChatAvatar
+                                kind="channel"
+                                id={channel.id}
+                                name={channel.name}
+                                members={channel.others}
+                                size={detailed ? 40 : 24}
+                            />
+                        }
+                        large={
+                            <ChatAvatar
+                                kind="channel"
+                                id={channel.id}
+                                name={channel.name}
+                                members={channel.others}
+                                size={40}
+                            />
+                        }
+                    />
+                )
+            }
+        />
+    );
+});
+
 function ChannelRows({
     channels,
     open,
@@ -1217,6 +1256,7 @@ function ChannelRows({
     mover?: (channel: ChatChannelView) => RowMove;
     empty?: string;
 }) {
+    const chat = useRowChat();
     // Dropping into the group rather than between two of its rows is the
     // caller's to hold: it owns the heading, which stays a target while folded
     // and while empty, and this only ever draws what is in it.
@@ -1252,6 +1292,7 @@ function ChannelRows({
                         <DropLine shown={dropping === "after"} where="bottom" />
                         <Row
                             channel={channel}
+                            chat={chat}
                             // Pressing a voice room's name is how somebody says
                             // they want to be in it, and the room reads that off
                             // the address - see the walk-in in `channel-view`,
@@ -1485,6 +1526,7 @@ function Row({
     icon,
     personId,
     channel,
+    chat,
     onManage,
     move: moveTo,
     occupancy = null,
@@ -1511,6 +1553,7 @@ function Row({
     /** What a right-click acts on. Absent on the rows that are not a
      *  conversation, such as the link to what somebody has saved. */
     channel?: ChatChannelView;
+    chat: RowChat;
     /** Present for somebody who administers the space, so the menu can offer
      *  what only they may do. */
     onManage?: (channel: ChatChannelView, action: ChannelManage) => void;
@@ -1542,7 +1585,7 @@ function Row({
     // Or, when they said nothing, what they are playing or listening to.
     const where = usePresence(personId);
     const presence = presenceLine(where, useTranslations("components"), useDisplayFormat());
-    const { viewerId: me } = useChat();
+    const me = chat.viewerId;
     // Somebody writing here says so in place of the presence line, as Discord's
     // list does; the detailed row puts it in place of the last message.
     // It replaces a line that is there and never adds one: a row that grew a
@@ -1583,6 +1626,7 @@ function Row({
             {detailed && channel ? (
                 <DetailedLine
                     channel={channel}
+                    viewerId={chat.viewerId}
                     label={label}
                     personId={personId ?? null}
                     unread={unread}
@@ -1714,7 +1758,7 @@ function Row({
     );
 
     return channel ? (
-        <RowMenu channel={channel} active={active} onManage={onManage} move={moveTo}>
+        <RowMenu channel={channel} chat={chat} active={active} onManage={onManage} move={moveTo}>
             {/* No callout: on iOS a held link opens Safari's own preview, which
                 would stand where the peek does. */}
             <div data-chat-row={channel.id} className="min-w-0 [-webkit-touch-callout:none]">
@@ -1797,12 +1841,14 @@ function typingLine(
  */
 function DetailedLine({
     channel,
+    viewerId,
     label,
     personId,
     unread,
     muted
 }: {
     channel: ChatChannelView;
+    viewerId: string;
     label: string;
     personId: string | null;
     unread: number;
@@ -1810,7 +1856,6 @@ function DetailedLine({
 }) {
     const t = useTranslations("chat");
     const locale = useLocale();
-    const { viewerId } = useChat();
     // A list kept from before this field existed has none: read as nothing said.
     const last = useOpenedLast(channel.id, channel.last ?? null);
     const mine = last !== null && last.authorId === viewerId;
@@ -1899,14 +1944,15 @@ function DetailedLine({
  */
 function DirectFace({
     channelId,
+    viewerId,
     person,
     size
 }: {
     channelId: string;
+    viewerId: string;
     person: React.ComponentProps<typeof Avatar>["person"];
     size: number;
 }) {
-    const { viewerId } = useChat();
     const typists = useTypingIn(channelId, viewerId);
     const typing = typists.some((typist) => typist.userId === person.id);
     return <Avatar decorated person={person} size={size} typing={typing} />;
@@ -1949,12 +1995,14 @@ function renameKeyMeans(channelId: string, active: boolean): boolean {
 
 function RowMenu({
     channel,
+    chat,
     active,
     onManage,
     move: moveTo,
     children
 }: {
     channel: ChatChannelView;
+    chat: RowChat;
     active: boolean;
     onManage?: (channel: ChatChannelView, action: ChannelManage) => void;
     move?: RowMove;
@@ -1963,7 +2011,7 @@ function RowMenu({
     const baseUrl = useAppUrl();
     const router = useRouter();
     const here = usePathname();
-    const { blocked, friends, refresh, spaces, change } = useChat();
+    const { blocked, friends, refresh, spaces, change } = chat;
     const t = useTranslations("chat");
     const toast = useToast();
     const chatLock = useChatLock();

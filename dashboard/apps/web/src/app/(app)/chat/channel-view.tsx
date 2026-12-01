@@ -33,7 +33,6 @@ import { spokenWait } from "@/lib/chat/durations";
 import * as core from "@polaris/core";
 import { Composer } from "./composer";
 import { knownPeopleOf } from "./known-people";
-import { CallRoom } from "./call-room";
 import { SidePane } from "./side-pane";
 import { threadRootFor } from "./links";
 import { jumpToMessage, type FoundWindow, type JumpOutcome } from "./jump";
@@ -152,6 +151,37 @@ import { SpaceModerationBanner } from "./space-moderation-setting";
  *  brings the forum's server actions along. */
 const ForumView = dynamic(() => import("./forum-view").then((module) => module.ForumView));
 
+/**
+ * The call's own screen, which most opens of a conversation never draw. Loaded
+ * apart so it is not in the JavaScript a phone parses before the first message
+ * (BUG-0238), and fetched while the conversation sits idle - see
+ * `usePreloadCallRoom` - so pressing Join does not wait for it.
+ */
+const loadCallRoom = () => import("./call-room");
+const CallRoom = dynamic(() => loadCallRoom().then((module) => module.CallRoom), { loading: () => null });
+
+/** How long after the conversation is drawn the call screen is fetched anyway,
+ *  where the browser never reports an idle moment. */
+const CALL_ROOM_PRELOAD_MS = 1500;
+
+/**
+ * Fetch the call screen once the conversation has been drawn and the page is
+ * quiet, where calls are possible here. Idle rather than at once: it is never
+ * worth slowing the first paint for a call nobody has asked for yet.
+ */
+function usePreloadCallRoom(wanted: boolean): void {
+    useEffect(() => {
+        if (!wanted) return;
+        const load = () => void loadCallRoom().catch(() => undefined);
+        if (typeof window.requestIdleCallback === "function") {
+            const id = window.requestIdleCallback(load, { timeout: CALL_ROOM_PRELOAD_MS * 2 });
+            return () => window.cancelIdleCallback(id);
+        }
+        const timer = window.setTimeout(load, CALL_ROOM_PRELOAD_MS);
+        return () => window.clearTimeout(timer);
+    }, [wanted]);
+}
+
 /** How close to the bottom still counts as "following along". A few pixels of
  *  slack, because a trackpad rarely lands exactly on zero. */
 const AT_BOTTOM_SLACK = 60;
@@ -265,6 +295,7 @@ export function ChannelView({
     const params = useSearchParams();
     const { viewerId, viewerName, channels, spaces, loaded, refresh, rulesFor, directThreads, may, callsOff } =
         useChat();
+    usePreloadCallRoom(may.call && !callsOff);
     const [unblocking, setUnblocking] = useState(false);
     const [messages, setMessages] = useState<readonly ChatMessageView[] | null>(null);
     // Who @ offers before any search answers: the members this screen was
