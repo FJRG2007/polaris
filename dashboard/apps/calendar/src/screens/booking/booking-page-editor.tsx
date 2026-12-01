@@ -9,6 +9,7 @@
  * offered only when something differs from what was loaded.
  */
 
+import "../../lib/share-subjects";
 import Link from "next/link";
 import { browserZone } from "../time";
 import { useCalendarT } from "../i18n";

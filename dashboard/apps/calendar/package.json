@@ -8,7 +8,46 @@
         "id": "calendar",
         "hostApi": "1.2",
         "extension": "src/lib/calendar-extension.ts#calendarExtension",
-        "slot": "src/screens/extension-slot.tsx#CalendarSlot"
+        "slot": "src/screens/extension-slot.tsx#CalendarSlot",
+        "shareSubjects": [
+            {
+                "subject": "calendar.calendar",
+                "capabilities": [
+                    "view",
+                    "edit"
+                ],
+                "principals": [
+                    "role"
+                ],
+                "table": "Calendar",
+                "label": {
+                    "en-US": "a calendar",
+                    "es-ES": "un calendario"
+                }
+            },
+            {
+                "subject": "calendar.booking",
+                "capabilities": [
+                    "view",
+                    "edit"
+                ],
+                "table": "CalendarBookingPage",
+                "label": {
+                    "en-US": "a page for bookings",
+                    "es-ES": "una página de reservas"
+                }
+            }
+        ],
+        "linkPreview": {
+            "label": {
+                "en-US": "Calendar",
+                "es-ES": "Calendario"
+            },
+            "description": {
+                "en-US": "Pick a time with this link.",
+                "es-ES": "Elige una hora con este enlace."
+            }
+        }
     },
     "dependencies": {
         "@fullcalendar/core": "6.1.22",

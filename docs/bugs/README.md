@@ -217,3 +217,4 @@ Security findings are not kept here; they live in
 | BUG-0221 | A new handheld had to have the venue's address typed into it | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/lan-address.tsx | 2026-12-01 |
 | BUG-0222 | A failed payment from Stripe was not filed under Purchases and bills | Mail | Fixed, watching | dashboard/packages/core/src/mailbox-category.ts | 2026-12-01 |
 | BUG-0226 | A check with nothing on it could not be closed from Pay | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/till-screen.tsx |
+| BUG-0230 | Sharing, organization roles, minors and link previews listed apps by name in core | Apps | Fixed | dashboard/packages/core/src/access-grants.ts, dashboard/apps/web/src/lib/access/sharing-service.ts, dashboard/packages/core/src/schemas/organizations.ts, dashboard/apps/web/src/lib/link-preview/policy.ts | 2026-12-01 |

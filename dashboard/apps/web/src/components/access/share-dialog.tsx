@@ -176,7 +176,8 @@ export function ShareDialog({
             ? t(`share.capabilities.${one}.label` as NamespaceKey<"components">)
             : one;
     const actionLabel = (one: string) => t(`share.actions.${one}` as NamespaceKey<"components">);
-    const capabilities = core.GRANT_CAPABILITIES[subject] as readonly string[];
+    // An app's subject is registered by the app's own screen that opens this (BUG-0230).
+    const capabilities = core.grantCapabilities(subject);
     const linkable = core.isGrantLinkSubject(subject);
     const linkCapabilities: readonly string[] = linkable ? core.linkCapabilities(subject) : [];
 

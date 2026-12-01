@@ -27,6 +27,8 @@ import {
     registerAppNotificationKinds,
     registerAppSteps,
     registerAppPermissions,
+    registerAppPermissionMinors,
+    retainAppPermissionMinors,
     retainAppEvents,
     retainAppNotificationKinds,
     retainAppSteps,
@@ -76,6 +78,9 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     // Each app's own permissions, filed under its name; a withdrawn app's go with it.
     retainAppPermissions(views.filter((view) => view.permissionDefs).map((view) => view.id));
     for (const view of views) if (view.permissionDefs) registerAppPermissions(view.id, view.name, view.permissionDefs);
+    // What a minor may hold of each, as its manifest says (BUG-0230); the floor otherwise.
+    retainAppPermissionMinors(views.filter((view) => view.permissionDefs).map((view) => view.id));
+    for (const view of views) if (view.permissionDefs) registerAppPermissionMinors(view.id, view.permissionDefs);
     // What its bundle may add to the surfaces that are still code; anything else it adds is dropped.
     retainAppProvides(views.filter((view) => view.provides).map((view) => view.id));
     for (const view of views) if (view.provides) registerAppProvides(view.id, view.provides);

@@ -105,7 +105,17 @@ export const runtimeAppEntrySchema = z.object({
                 label: localized(80),
                 implies: z.array(z.string().regex(PERMISSION)).max(8).default([]),
                 /** It changes something: the read-only policy template denies it. */
-                writes: z.boolean().default(false)
+                writes: z.boolean().default(false),
+                // --- What a minor may hold of it (BUG-0230) ---
+                /** A shape Polaris's own permissions use (`everyday`,
+                 *  `publicAddress`, `builder`) or a level per stage; absent or
+                 *  `floor` keeps it off every minor's account, as before. */
+                minor: z
+                    .union([
+                        z.enum(["everyday", "publicAddress", "builder", "floor"]),
+                        z.array(z.enum(["off", "guardian", "contacts", "on"])).length(5)
+                    ])
+                    .optional()
             })
         )
         .max(16)
@@ -404,7 +414,14 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
 export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly nav?: RuntimeAppEntry["nav"];
     /** Its own permissions, labeled in the reader's language, for a runnable entry. */
-    readonly permissionDefs?: readonly { key: string; label: string; implies: readonly string[]; writes: boolean }[];
+    readonly permissionDefs?: readonly {
+        key: string;
+        label: string;
+        implies: readonly string[];
+        writes: boolean;
+        /** What a minor may hold of it (BUG-0230); see `registerAppPermissionMinors`. */
+        minor?: string | readonly string[];
+    }[];
     /** Its automation trigger events, labeled in the reader's language. */
     readonly events?: readonly {
         name: string;
@@ -472,7 +489,8 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
             key: definition.key,
             label: entryText(definition.label, locale),
             implies: definition.implies,
-            writes: definition.writes
+            writes: definition.writes,
+            ...(definition.minor ? { minor: definition.minor } : {})
         }));
         // An event without a permission of its own is gated like the app's place on the rail.
         const events = entry.events.map((event) => {

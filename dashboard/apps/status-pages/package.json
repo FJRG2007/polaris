@@ -6,7 +6,30 @@
     "description": "Status pages: public pages that show whether a set of services is up, from checks Polaris runs, with incidents and maintenance. An installable Polaris app.",
     "polaris": {
         "id": "status-pages",
-        "extension": "src/lib/status-extension.ts#statusExtension"
+        "extension": "src/lib/status-extension.ts#statusExtension",
+        "shareSubjects": [
+            {
+                "subject": "status.page",
+                "capabilities": [
+                    "edit"
+                ],
+                "table": "StatusPage",
+                "label": {
+                    "en-US": "a public status page",
+                    "es-ES": "una página de estado"
+                }
+            }
+        ],
+        "linkPreview": {
+            "label": {
+                "en-US": "Status page",
+                "es-ES": "Estado en vivo"
+            },
+            "description": {
+                "en-US": "Current service status.",
+                "es-ES": "Estado actual del servicio."
+            }
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

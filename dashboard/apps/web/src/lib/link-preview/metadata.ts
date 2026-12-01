@@ -15,6 +15,8 @@ import type { PreviewKind } from "./policy";
 import { getTranslations } from "@/lib/i18n/request";
 import { appBaseUrl, sharingBaseUrl } from "@/lib/domain-service";
 import { resolveLinkPreview, type ResolvedPreview } from "./resolve";
+import { getLocale } from "@/lib/i18n/request";
+import { installedExtensions } from "@/lib/app-extensions/installed";
 
 /** The picture's size, as `image.tsx` draws it. */
 const PREVIEW_SIZE = { width: 1200, height: 630 } as const;
@@ -89,6 +91,29 @@ function tags(title: string, description: string, image: string | null): Metadat
 export async function defaultPreviewMetadata(description: string): Promise<Metadata> {
     const base = await previewBase(null);
     return tags("Polaris", description, base ? `${base}/api/og/default` : null); // i18n-ignore
+}
+
+/**
+ * What an installed app's public pages preview as, in the instance's language:
+ * the words its manifest gives (`polaris.linkPreview`), or null for an app that
+ * gives none or is not installed. Never the page's own name - a public page of
+ * an app is previewed as its kind only, like a lent link (BUG-0230).
+ */
+export async function appPreviewWords(app: string): Promise<{ label: string; description: string } | null> {
+    const preview = installedExtensions().find((extension) => extension.id === app)?.linkPreview;
+    if (!preview) return null;
+    const locale = await getLocale();
+    const words = (text: Readonly<Record<string, string>>) => text[locale] ?? text["en-US"] ?? "";
+    const label = words(preview.label);
+    return label ? { label, description: words(preview.description) } : null;
+}
+
+/** The preview for an installed app's public pages, by the words its manifest gives. */
+export async function appLinkPreviewMetadata(app: string): Promise<Metadata> {
+    const [words, base] = await Promise.all([appPreviewWords(app), previewBase(null)]);
+    if (!words) return defaultPreviewMetadata((await getTranslations("common"))("meta.description"));
+    const image = base ? `${base}/api/og/app/${encodeURIComponent(app)}` : null;
+    return tags(words.label, words.description, image);
 }
 
 /** The preview for one public link: its kind, and its name only when that is safe. */
