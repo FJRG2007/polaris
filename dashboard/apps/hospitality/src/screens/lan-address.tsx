@@ -17,10 +17,8 @@ import { useEffect, useState } from "react";
 import { carryHref } from "../model/device-carry";
 import { Button, cn, settingType, useToast } from "@polaris/ui";
 import { readInstance, verifyAlternate } from "@polaris/core/instance-fallback";
-import { Check, Copy, Download, Globe, TriangleAlert, Wifi } from "lucide-react";
-import { internetOrigin, isLanOrigin, lanOrigins, linkAddress } from "../model/lan-address";
-
-type Reach = "checking" | "ok" | "failed";
+import { Check, Copy, Download, Globe, ShieldQuestion, TriangleAlert, Wifi } from "lucide-react";
+import { classifyReach, internetOrigin, isLanOrigin, lanOrigins, linkAddress, moveTarget, type AddressReach, type ProbeVerdict } from "../model/lan-address";
 
 const PROOF_TIMEOUT_MS = 4000;
 
@@ -28,13 +26,18 @@ export interface Addresses {
     /** The Polaris domain, or this page's origin when the instance names none. */
     readonly internet: string | null;
     readonly lan: readonly string[];
-    readonly reach: Readonly<Record<string, Reach>>;
+    /** Every address's check, the internet one included (`classifyReach`). */
+    readonly reach: Readonly<Record<string, AddressReach>>;
     readonly loaded: boolean;
 }
 
-/** The internet address and the LAN ones, each LAN one proven (or not) to be this Polaris. */
+/**
+ * The internet address and the LAN ones, each proven (or not) to be this Polaris,
+ * and labeled by what this browser can actually tell: an address on the venue
+ * certificate that does not answer is "not confirmed", not "not reached" (BUG-0192).
+ */
 export function useAddresses(): Addresses {
-    const [state, setState] = useState<Addresses>({ internet: null, lan: [], reach: {}, loaded: false });
+    const [state, setState] = useState<{ internet: string | null; lan: string[]; verdicts: Record<string, ProbeVerdict>; loaded: boolean }>({ internet: null, lan: [], verdicts: {}, loaded: false });
     useEffect(() => {
         const stop = new AbortController();
         const here = window.location.origin;
@@ -46,18 +49,22 @@ export function useAddresses(): Addresses {
                 const addresses = Array.isArray(body.addresses) ? body.addresses : [];
                 const record = readInstance(body);
                 const lan = lanOrigins(addresses);
-                setState({ internet: internetOrigin(addresses, here), lan, reach: Object.fromEntries(lan.map((o) => [o, "checking" as Reach])), loaded: true });
-                for (const origin of lan) {
+                const internet = internetOrigin(addresses, here);
+                setState({ internet, lan, verdicts: {}, loaded: true });
+                const probed = [...(internet ? [internet] : []), ...lan].filter((origin) => origin !== here);
+                for (const origin of probed) {
                     // An older Polaris that cannot sign is never treated as proven.
-                    const proof = record ? verifyAlternate(origin, record, fetch.bind(globalThis), PROOF_TIMEOUT_MS) : Promise.resolve({ kind: "different" as const });
+                    const proof: Promise<ProbeVerdict> = record ? verifyAlternate(origin, record, fetch.bind(globalThis), PROOF_TIMEOUT_MS) : Promise.resolve({ kind: "different" });
                     void proof.then((verdict) => {
-                        if (!stop.signal.aborted) setState((s) => ({ ...s, reach: { ...s.reach, [origin]: verdict.kind === "same" ? "ok" : "failed" } }));
+                        if (!stop.signal.aborted) setState((s) => ({ ...s, verdicts: { ...s.verdicts, [origin]: verdict } }));
                     });
                 }
             });
         return () => stop.abort();
     }, []);
-    return state;
+    const all = [...(state.internet ? [state.internet] : []), ...state.lan];
+    const reach = typeof window === "undefined" ? {} : classifyReach(all, state.verdicts, window.location.origin);
+    return { internet: state.internet, lan: state.lan, reach, loaded: state.loaded };
 }
 
 /**
@@ -77,7 +84,8 @@ export function useMoveToLan(addresses: Addresses, linked: boolean): void {
             window.removeEventListener("keydown", mark);
         };
     }, []);
-    const target = addresses.lan.find((o) => addresses.reach[o] === "ok");
+    // A proven address on a public certificate before one on the venue's own.
+    const target = moveTarget(addresses.lan, addresses.reach);
     useEffect(() => {
         if (touched || !target || isLanOrigin(window.location.origin)) return;
         let stopped = false;
@@ -99,7 +107,15 @@ export function useMoveToLan(addresses: Addresses, linked: boolean): void {
     }, [target, touched, linked]);
 }
 
-function AddressRow(props: { icon: "internet" | "lan"; label: string; address: string; reach?: Reach }) {
+const REACH_TONE: Record<AddressReach, string> = {
+    checking: "text-muted-foreground",
+    ok: "text-emerald-700 dark:text-emerald-400",
+    other: "text-amber-700 dark:text-amber-400",
+    unreachable: "text-amber-700 dark:text-amber-400",
+    certificate: "text-muted-foreground"
+};
+
+function AddressRow(props: { icon: "internet" | "lan"; label: string; address: string; reach?: AddressReach }) {
     const t = useHospitalityT();
     const toast = useToast();
     const copy = () =>
@@ -115,9 +131,16 @@ function AddressRow(props: { icon: "internet" | "lan"; label: string; address: s
                 <span className={cn(settingType.hint)}>{props.label}</span>
                 <code className="truncate text-sm" title={props.address}>{props.address}</code>
             </div>
-            {props.reach ? (
-                <span className={cn("flex shrink-0 items-center gap-1 text-xs", props.reach === "ok" ? "text-emerald-700 dark:text-emerald-400" : props.reach === "failed" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
-                    {props.reach === "ok" ? <Check aria-hidden className="size-4 shrink-0" /> : props.reach === "failed" ? <TriangleAlert aria-hidden className="size-4 shrink-0" /> : null}
+            {props.reach === "certificate" ? (
+                // Not answered, and the venue certificate may be why: the label says
+                // so and the certificate is right there, rather than "not reached".
+                <a className={cn("flex shrink-0 items-center gap-1 text-xs underline-offset-2 hover:underline", REACH_TONE.certificate)} href="/api/system/local-ca" download title={t("lan.certHint")}>
+                    <ShieldQuestion aria-hidden className="size-4 shrink-0" />
+                    {t("lan.reach.certificate")}
+                </a>
+            ) : props.reach ? (
+                <span className={cn("flex shrink-0 items-center gap-1 text-xs", REACH_TONE[props.reach])}>
+                    {props.reach === "ok" ? <Check aria-hidden className="size-4 shrink-0" /> : props.reach === "unreachable" || props.reach === "other" ? <TriangleAlert aria-hidden className="size-4 shrink-0" /> : null}
                     {t(`lan.reach.${props.reach}`)}
                 </span>
             ) : null}
@@ -140,7 +163,7 @@ export function LanAddressPanel() {
             </div>
             <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
                 {addresses.internet ? (
-                    <AddressRow icon="internet" label={t("lan.internet")} address={linkAddress(addresses.internet)} />
+                    <AddressRow icon="internet" label={t("lan.internet")} address={linkAddress(addresses.internet)} reach={addresses.reach[addresses.internet]} />
                 ) : addresses.loaded ? null : (
                     <li className="px-3 py-2.5">
                         <span className="block h-9 animate-pulse rounded bg-muted" aria-hidden />

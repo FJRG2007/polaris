@@ -1020,7 +1020,9 @@
         "reach": {
             "checking": "Checking",
             "ok": "Works here",
-            "failed": "Not reached here"
+            "unreachable": "Not reached here",
+            "other": "Another server answers",
+            "certificate": "Trust the certificate to check"
         },
         "certHint": "Each device has to trust the venue certificate once: download it on the device and open it.",
         "cert": "Venue certificate",

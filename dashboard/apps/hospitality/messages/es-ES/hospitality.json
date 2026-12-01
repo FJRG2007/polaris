@@ -1020,7 +1020,9 @@
         "reach": {
             "checking": "Comprobando",
             "ok": "Funciona",
-            "failed": "Sin acceso aquí"
+            "unreachable": "Sin acceso aquí",
+            "other": "Responde otro servidor",
+            "certificate": "Confía en el certificado"
         },
         "certHint": "Cada equipo debe confiar una vez en el certificado del local: descárgalo en él y ábrelo.",
         "cert": "Certificado local",
