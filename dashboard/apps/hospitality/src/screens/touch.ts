@@ -51,11 +51,17 @@ export const TOUCH_PAGE = [
     // The basic view: fields and the dialog close as big as its buttons.
     "[html[data-hosp-view=basic]:has(&)_body_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-14",
     "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:grid",
-    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:size-12",
+    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:size-14",
     "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:place-items-center",
     "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:end-1.5",
     "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:top-1.5",
-    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]_h2]:pe-10",
+    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]_h2]:pe-12",
+    // Rows and chips drawn at 48 px of their own (the product search, a category,
+    // a refund line) carry data-hosp-tap and reach the basic view's 56 px.
+    "[html[data-hosp-view=basic]:has(&)_body_[data-hosp-tap]]:min-h-14",
+    // Polaris draws table headings in the subtle gray at 11 px, below 4.5:1 on
+    // every theme; read at arm's length here, they take the muted gray.
+    "[&_thead_th]:text-muted-foreground",
     // More room between the tiles and rows a waiter taps fastest.
     "[html[data-hosp-touch=on]_&_[data-touch-grid]]:gap-3",
     "[html[data-hosp-view=basic]_&_[data-touch-grid]]:gap-3",

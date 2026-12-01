@@ -402,6 +402,7 @@ function CategoryChip(props: {
                 onClick={props.onClick}
                 onDoubleClick={props.onEdit}
                 aria-pressed={props.active}
+                data-hosp-tap
                 className={cn(
                     "flex max-w-56 min-w-0 items-center gap-2 rounded-full border px-3",
                     props.basic ? "h-12 text-base" : cn("h-8 text-sm", TOUCH),
