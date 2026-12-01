@@ -55,7 +55,7 @@ vi.mock("@polaris-app/hospitality/src/screens/customers-screen", () => ({ Custom
 vi.mock("@polaris-app/hospitality/src/screens/new-venue", () => ({ NewVenueDialog: () => <div data-testid="new-venue" /> }));
 vi.mock("@polaris-app/hospitality/src/screens/settings-screen", () => ({ SettingsScreen: stub("settings") }));
 
-const { APP_SECTIONS } = await import("@/lib/apps");
+const { APP_SECTIONS, sectionGroups } = await import("@/lib/apps");
 const { HOSPITALITY_SCREENS, hospitalityHref } = await import("@polaris-app/hospitality/src/screens/sections");
 const { default: HospitalityPage } = await import("@polaris-app/hospitality/src/routes/hospitality/[[...path]]/page");
 const navOf = (locale: string) =>
@@ -100,12 +100,51 @@ describe("Hospitality's screens in Polaris' rail (BUG-0190)", () => {
         expect(gated).toEqual([
             "/hospitality/till",
             "/hospitality/reports",
-            "/hospitality/stock",
             "/hospitality/customers",
+            "/hospitality/stock",
             "/hospitality/devices",
             "/hospitality/settings"
         ]);
         expect(rail.every((section) => !section.needs || section.needs === "hospitality.manage")).toBe(true);
+    });
+});
+
+describe("Hospitality's rail in groups (BUG-0212)", () => {
+    const rail = APP_SECTIONS.hospitality ?? [];
+    const GROUPS = {
+        Floor: ["Service", "Pickup", "Delivery", "Bookings", "Customer screen"],
+        Kitchen: ["Kitchen", "Pass"],
+        Sales: ["Register", "Reports", "Customers"],
+        Management: ["Menu", "Stock", "Clock"],
+        Administration: ["Devices", "Settings"]
+    };
+
+    it("puts every screen under a heading, each heading's screens together, in this order", () => {
+        const drawn = sectionGroups(rail, "Hospitality", (label) => label);
+        expect(drawn.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual(Object.entries(GROUPS));
+        // Declared together, so the rail and the page's route table read the same way.
+        expect(rail.map((section) => section.group)).toEqual(Object.entries(GROUPS).flatMap(([group, items]) => items.map(() => group)));
+    });
+
+    it("names every heading in en-US and es-ES", () => {
+        for (const group of Object.keys(GROUPS)) {
+            expect(enNav.labels[group], group).toBeTruthy();
+            expect(esNav.labels[group], group).toBeTruthy();
+        }
+        expect([esNav.labels.Floor, esNav.labels.Kitchen, esNav.labels.Sales, esNav.labels.Management, esNav.labels.Administration]).toEqual([
+            "Sala",
+            "Cocina",
+            "Ventas",
+            "Gestión",
+            "Administración"
+        ]);
+    });
+
+    it("leaves a waiter no heading whose screens are all a manager's", () => {
+        const waiter = rail.filter((section) => !section.needs);
+        const drawn = sectionGroups(waiter, "Hospitality", (label) => label);
+        expect(drawn.map((group) => group.label)).toEqual(["Floor", "Kitchen", "Management"]);
+        expect(drawn.find((group) => group.label === "Management")?.items.map((item) => item.label)).toEqual(["Menu", "Clock"]);
     });
 });
 

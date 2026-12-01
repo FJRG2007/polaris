@@ -38,19 +38,19 @@ export type HospitalityScreenRoute = {
 
 export const HOSPITALITY_SCREENS: readonly HospitalityScreenRoute[] = [
     { path: "", key: "tabs.service", hint: "hint.service", manager: false },
-    { path: "kitchen", key: "tabs.kitchen", hint: "hint.kitchen", manager: false },
-    { path: "pass", key: "tabs.pass", hint: "hint.pass", manager: false },
     { path: "calling", key: "tabs.calling", hint: "hint.calling", manager: false },
     // Its own daily screen: the dispatcher works the board all service long (docs/app-boundaries.md).
     { path: "delivery", key: "tabs.delivery", hint: "hint.delivery", manager: false },
     { path: "reservations", key: "tabs.reservations", hint: "hint.reservations", manager: false },
     { path: "display", key: "tabs.display", hint: "hint.display", manager: false },
+    { path: "kitchen", key: "tabs.kitchen", hint: "hint.kitchen", manager: false },
+    { path: "pass", key: "tabs.pass", hint: "hint.pass", manager: false },
     { path: "till", key: "tabs.till", hint: "hint.till", manager: true },
     { path: "reports", key: "tabs.reports", hint: "hint.reports", manager: true },
-    { path: "clock", key: "tabs.clock", hint: "hint.clock", manager: false },
-    { path: "stock", key: "tabs.stock", hint: "hint.stock", manager: true },
     { path: "customers", key: "tabs.customers", hint: "hint.customers", manager: true },
     { path: "menu", key: "tabs.menu", hint: "hint.menu", manager: false },
+    { path: "stock", key: "tabs.stock", hint: "hint.stock", manager: true },
+    { path: "clock", key: "tabs.clock", hint: "hint.clock", manager: false },
     { path: "devices", key: "tabs.devices", hint: "hint.devices", manager: true },
     // The venue's name, taxes, tickets and payments: the owner looks for them in the rail, not under the menu's "...".
     { path: "settings", key: "tabs.settings", hint: "hint.settings", manager: true }
