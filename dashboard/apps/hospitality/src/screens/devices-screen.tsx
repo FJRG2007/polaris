@@ -184,7 +184,7 @@ export function DevicesScreen() {
                                                 <div className="flex min-w-0 items-center gap-3">
                                                     <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                                                     <div className="min-w-0">
-                                                        <button type="button" className="block min-h-11 min-w-11 max-w-full truncate text-start font-medium hover:underline" title={d.name} onClick={() => setRenaming({ id: d.id, name: d.name })}>
+                                                        <button type="button" className={`block max-w-full truncate text-start font-medium hover:underline ${TOUCH}`} title={d.name} onClick={() => setRenaming({ id: d.id, name: d.name })}>
                                                             {d.name}
                                                         </button>
                                                         <p className={cn(HINT, "truncate md:hidden")}>{t("devices.lastSeen", { when: seen(d.lastSeenAt) })}</p>

@@ -11,7 +11,7 @@
  * enigma:allow-identity-password - a staff PIN has no email or username.
  */
 
-import { HINT, TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { Plus, Trash2 } from "lucide-react";
 import type { ServerView } from "../lib/staff";
 import { weakPin } from "../model/order-schemas";
@@ -70,7 +70,7 @@ export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode
             {staff === null ? <Skeleton className="h-10" /> : null}
             {staff?.length === 0 ? <p className="text-sm text-muted-foreground">{t("staff.empty")}</p> : null}
             {staff?.map((s) => (
-                <div key={s.id} className="flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5">
+                <div key={s.id} className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
                     <span className="min-w-0 flex-1 truncate text-sm" title={s.name}>{s.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{t(`managers.roles.${s.role as PinRole}`)}</span>
                     {pinNeeded && !s.hasPin ? <span className="shrink-0 text-xs text-amber-700 dark:text-amber-400">{t("staff.needsPinShort")}</span> : null}
