@@ -104,6 +104,28 @@ describe("an unlinked device", () => {
         expect(qr.getAttribute("data-value")).not.toContain("device-secret");
         expect(screen.getByRole("img", { name: "link.qr" })).toBeTruthy();
     });
+
+    it("copies its code with Polaris' icon-only copy button (BUG-0191)", async () => {
+        const writeText = vi.fn(async () => undefined);
+        vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: string, init?: RequestInit) => {
+                const body = JSON.parse(String(init?.body ?? "{}")) as { step?: string };
+                if (body.step === "start") return new Response(JSON.stringify({ deviceCode: "device-secret", userCode: "ABCDEFGH", interval: 60_000 }));
+                return new Response(JSON.stringify({ status: "pending" }));
+            })
+        );
+        render(<LinkScreen />);
+        await screen.findByRole("status", { name: "link.code" });
+        const copy = screen.getByRole("button", { name: /link\.code/ });
+        // An icon, never the word: the button has no text of its own.
+        expect(copy.textContent).toBe("");
+        fireEvent.click(copy);
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith("ABCD-EFGH"));
+        // A standard card, not a page-sized slab: the code is never drawn larger than text-xl.
+        expect(screen.getByRole("status", { name: "link.code" }).className).toContain("text-xl");
+    });
 });
 
 describe("the Devices tab opened from that QR", () => {

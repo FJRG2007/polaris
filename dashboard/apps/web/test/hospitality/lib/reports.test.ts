@@ -250,9 +250,12 @@ describe("the sales report", () => {
     });
 
     it("offers the tab only to a manager, from the same permission the action checks", () => {
-        const page = readFileSync(join(process.cwd(), "..", "hospitality", "src", "routes", "hospitality", "[[...path]]", "page.tsx"), "utf8");
-        expect(page).toMatch(/MANAGER_ONLY[^\n]*"reports"/);
+        const app = join(process.cwd(), "..", "hospitality", "src");
+        const sections = readFileSync(join(app, "screens", "sections.ts"), "utf8");
+        expect(sections).toMatch(/path: "reports"[^\n]*manager: true/);
+        const page = readFileSync(join(app, "routes", "hospitality", "[[...path]]", "page.tsx"), "utf8");
         expect(page).toContain(`sessionCan(user, "hospitality.manage")`);
+        expect(page).toMatch(/if \(screen\.manager && !manager\) notFound\(\)/);
     });
 });
 
