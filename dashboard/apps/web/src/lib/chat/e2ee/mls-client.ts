@@ -919,11 +919,8 @@ export class MlsDevice {
         // Passed on beside the message, never ahead of it: best effort, and it touches no group state.
         void this.shareLegacyKey(channelId);
         void this.shareEpochKeys(channelId);
-        const groupId = this.requireGroup(channelId);
-        const epoch = this.member.epoch(groupId);
-        const key = await this.historyKey(channelId, epoch);
-        // Never sent in the clear instead: the caller shows the send as failed.
-        if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
+        // Never sent in the clear instead: without a key the caller shows the send as failed.
+        const { groupId, epoch, key } = await this.writingKey(channelId);
         const binding = { conversationId: channelId, epoch, messageId: clientKey, senderLeaf: this.member.ownLeaf(groupId) };
         const ciphertext = await content.sealMessage(key, binding, await plaintext);
         const signature = this.member.signContent(await content.messageSignaturePayload(binding, ciphertext));
@@ -940,10 +937,8 @@ export class MlsDevice {
         this.requireGroup(channelId);
         await this.pull(channelId);
         await this.reconcile(channelId);
-        const epoch = this.member.epoch(this.requireGroup(channelId));
-        const key = await this.historyKey(channelId, epoch);
-        // Never voted in the clear instead: the caller shows the vote as not counted.
-        if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
+        // Never voted in the clear instead: without a key the caller shows the vote as not counted.
+        const { epoch, key } = await this.writingKey(channelId);
         const ballotId = crypto.randomUUID();
         const binding = { conversationId: channelId, epoch, pollId, ballotId, voter };
         const sealed = await content.sealBallot(key, binding, content.encodeBallot(picks));
@@ -959,10 +954,8 @@ export class MlsDevice {
         this.requireGroup(channelId);
         await this.pull(channelId);
         await this.reconcile(channelId);
-        const epoch = this.member.epoch(this.requireGroup(channelId));
-        const key = await this.historyKey(channelId, epoch);
-        // Never reacted in the clear instead: the caller shows the reaction as not taken.
-        if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
+        // Never reacted in the clear instead: without a key the caller shows the reaction as not taken.
+        const { epoch, key } = await this.writingKey(channelId);
         const setId = crypto.randomUUID();
         const binding = { conversationId: channelId, epoch, messageId, setId, reactor };
         const sealed = await content.sealReactions(key, binding, content.encodeReactions(emoji));
@@ -1158,11 +1151,8 @@ export class MlsDevice {
         const revision = current + 1;
         await this.pull(channelId);
         await this.reconcile(channelId);
-        const groupId = this.requireGroup(channelId);
-        const epoch = this.member.epoch(groupId);
-        const key = await this.historyKey(channelId, epoch);
-        // Never sent in the clear instead: the caller puts the old text back.
-        if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
+        // Never sent in the clear instead: without a key the caller puts the old text back.
+        const { groupId, epoch, key } = await this.writingKey(channelId);
         const binding = { conversationId: channelId, epoch, messageId: clientKey, senderLeaf: this.member.ownLeaf(groupId), revision };
         const ciphertext = await content.sealMessage(key, binding, plaintext);
         const signature = this.member.signContent(await content.messageSignaturePayload(binding, ciphertext));
@@ -1245,6 +1235,45 @@ export class MlsDevice {
         this.fillDue.delete(channelId);
         await this.distributeHistoryKey(channelId, []);
         return true;
+    }
+
+    /**
+     * The current epoch's history key, for something about to be sealed. A
+     * device that moved the group on sends the epoch's key as its very next
+     * message, so a writer that read the commit before that message finds no
+     * key yet - another device joining mid-send (BUG-0232). The writer then
+     * reads the log again, which normally brings the key; failing that, it
+     * moves the group on itself with an update commit and seals under the key
+     * it makes for that epoch. Never a second key for an epoch somebody else
+     * made, and never a wait on a timer. Throws only when no key could be had.
+     */
+    private async writingKey(channelId: string): Promise<{ groupId: Uint8Array; epoch: bigint; key: Uint8Array }> {
+        for (let attempt = 0; attempt <= COMMIT_ATTEMPTS; attempt++) {
+            const groupId = this.requireGroup(channelId);
+            const epoch = this.member.epoch(groupId);
+            const key = await this.historyKey(channelId, epoch);
+            if (key) return { groupId, epoch, key };
+            if (attempt === 0) {
+                await this.pull(channelId);
+                continue;
+            }
+            const out = this.member.selfUpdate(groupId);
+            if (!out.groupInfo) throw new Error("an MLS update commit came back without its GroupInfo");
+            const body: CommitBody = {
+                op: "commit",
+                channelId,
+                device: this.options.device,
+                epoch: epoch.toString(),
+                commit: toText(out.commit),
+                groupInfo: toText(out.groupInfo),
+                welcomes: [],
+                ...(out.ratchetTree ? { ratchetTree: toText(out.ratchetTree) } : {})
+            };
+            // A lost race brings the winner's commit, and maybe its key, on the next read.
+            if (await this.settleCommit(body, groupId)) await this.distributeHistoryKey(channelId, []);
+            else await this.pull(channelId);
+        }
+        throw new Error("this device holds no history key for the conversation's current epoch");
     }
 
     private async pull(channelId: string): Promise<void> {

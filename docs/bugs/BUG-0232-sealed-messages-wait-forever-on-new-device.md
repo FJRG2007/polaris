@@ -138,6 +138,17 @@ unless it had the account key.
   and his first message stayed unsent for about a minute waiting on Demo's
   history key, failing scenarios 1 and 5. The join is now built locally and
   dropped, unsent, when the tree holds no other leaf of the account.
+- A send no longer stalls when another device moved the group on mid-send.
+  The device that makes an epoch sends its history key as its next message,
+  so a writer that read the commit first found no key, threw, and the outbox
+  tried again about a minute later. Every write (message, edit, reaction,
+  ballot) now takes its key through `writingKey` (`mls-client.ts`): it reads
+  the log once more, and if the key is still not there it moves the group on
+  itself with an update commit and seals under the key it makes for that
+  epoch - never a second key for an epoch another device made. Test:
+  `mls-delivery.test.ts`, "a send right after another device joined never
+  waits for that device's history key" (CI MLS job; failed before with "this
+  device holds no history key").
 - `joinSealedOnOpen` (`sealed-chat.ts`), called by the channel view once it
   knows the conversation is sealed: once per conversation and page, tried
   again at the next open after a failure, never shown as an error. When it
