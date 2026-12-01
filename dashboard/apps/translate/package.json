@@ -6,7 +6,51 @@
     "description": "Translate: text between languages, in the browser, on Polar's model or with DeepL and Google Cloud keys. An installable Polaris app.",
     "polaris": {
         "id": "translate",
-        "extension": "src/lib/translate-extension.ts#translateExtension"
+        "extension": "src/lib/translate-extension.ts#translateExtension",
+        "catalog": {
+            "name": {
+                "en-US": "Translate",
+                "es-ES": "Traductor"
+            },
+            "summary": {
+                "en-US": "Translate text between languages, in the browser or with your own keys.",
+                "es-ES": "Traduce texto entre idiomas, en el navegador o con tus propias claves."
+            },
+            "description": {
+                "en-US": "Type or paste text and read it in another language as you write, with the language detected for you. Translation runs in the browser where it can, on Polar's model, or on DeepL and Google Cloud with your own keys, and the screen always says which one answered. Your recent translations are kept for you alone. Uninstalling keeps nothing running.",
+                "es-ES": "Escribe o pega texto y léelo en otro idioma mientras escribes, con el idioma detectado por ti. La traducción se hace en el navegador cuando se puede, con el modelo de Polar, o con DeepL y Google Cloud usando tus claves, y la pantalla siempre dice cuál respondió. Tus traducciones recientes se guardan solo para ti. Al desinstalarla no queda nada en marcha."
+            },
+            "permissions": [
+                "translate.use"
+            ],
+            "category": "Productivity",
+            "icon": "Languages",
+            "opensAt": "/translate",
+            "settingsAt": "/translate/settings",
+            "store": {
+                "released": "2026-11-03",
+                "rank": 13,
+                "replaces": [
+                    {
+                        "name": "DeepL Translator",
+                        "logo": "deepl"
+                    },
+                    {
+                        "name": "Google Translate",
+                        "logo": "google-translate"
+                    }
+                ]
+            },
+            "nav": {
+                "category": "work",
+                "permission": "translate.use",
+                "after": "status-pages",
+                "description": {
+                    "en-US": "Translate text between languages",
+                    "es-ES": "Traduce texto entre idiomas"
+                }
+            }
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

@@ -17,7 +17,7 @@
 import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField } from "@polaris/core";
 import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
-import { Package } from "lucide-react";
+import { appIcon } from "./bundled-apps";
 import type { AppCategory, AppManifest } from "./catalog";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 
@@ -37,6 +37,11 @@ const APP_ID = /^[a-z][a-z0-9-]{1,47}$/;
 const PERMISSION = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9.-]{0,47}$/;
 
 const CATEGORIES: readonly AppCategory[] = ["Messaging", "Productivity", "AI", "Games", "Game servers", "Home", "Tools"];
+
+/** A page of the dashboard, with at most one query value (`/crm/companies?new=1`). */
+const SHELL_PATH = z.string().regex(/^\/[a-z][a-z0-9-]{0,47}(\/[a-z0-9-]{1,48}){0,4}(\?[a-z][a-zA-Z0-9]{0,31}=[a-z0-9-]{1,32})?$/);
+/** A lucide icon's name. */
+const SHELL_ICON = z.string().regex(/^[A-Z][A-Za-z0-9]{1,47}$/);
 
 const localized = (max: number) =>
     z.object({ "en-US": z.string().trim().min(1).max(max) }).catchall(z.string().trim().min(1).max(max));
@@ -223,13 +228,17 @@ export const runtimeAppEntrySchema = z.object({
         .array(
             z.object({
                 label: localized(40),
-                path: z.string().regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,48}){0,4}$/),
+                // Any page, so an entry for an app an image also carries (its own route root) still reads; only `/x/<id>/...` is filed for an app the image does not carry.
+                path: SHELL_PATH,
                 permission: z.string().regex(PERMISSION).optional(),
-                keywords: z.array(localized(40)).max(8).default([]),
-                hidden: z.boolean().default(false)
+                keywords: z.array(localized(40)).max(16).default([]),
+                hidden: z.boolean().default(false),
+                icon: SHELL_ICON.optional(),
+                group: z.string().trim().min(1).max(40).optional(),
+                requiresApp: z.string().regex(APP_ID).optional()
             })
         )
-        .max(16)
+        .max(24)
         .default([]),
     /**
      * What its bundle adds to the surfaces that are still code: each Overview
@@ -293,7 +302,20 @@ export const runtimeAppEntrySchema = z.object({
         .max(32)
         .default([]),
     /** Its settings page among its own screens (`/x/<id>/...`), drawn at Admin > Apps > <app> > Settings. */
-    settingsAt: z.string().regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,40}){0,4}$/).optional(),
+    settingsAt: SHELL_PATH.optional(),
+    // --- Shell metadata (BUG-0228) ---------------------------------------------
+    // How the dashboard draws the app, from its own manifest rather than from a
+    // list in the dashboard. An image draws the apps it carries from its own copy
+    // (`bundled-apps.ts`); these are what it reads for an app it does not.
+    /** A name from the dashboard's icon vocabulary (`APP_ICONS`); any other draws a package. */
+    icon: SHELL_ICON.optional(),
+    /** The day it entered the catalog, which "Recently added" sorts by. */
+    store: z
+        .object({
+            released: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+        })
+        .optional(),
+    // --- end shell metadata ------------------------------------------------------
     /** The bundle, pinned by digest: fetched from the dashboard's own registry and refused unless it hashes to this. */
     bundle: z.object({
         file: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,95}\.zip$/),
@@ -384,7 +406,7 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
         summary: entryText(entry.summary, locale),
         description: entryText(entry.description, locale),
         category: (CATEGORIES as readonly string[]).includes(entry.category) ? (entry.category as AppCategory) : "Tools",
-        icon: Package,
+        icon: appIcon(entry.icon),
         keywords: entry.keywords,
         installMethod: "builtin",
         capabilities: ["tool"],
@@ -395,6 +417,7 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
         ...(entry.logo ? { logo: entry.logo } : {}),
         // Only a page among its own screens: an entry cannot point Settings at another app's.
         ...(entry.settingsAt?.startsWith(`${RUNTIME_APP_BASE}/${entry.id}/`) ? { settingsAt: entry.settingsAt } : {}),
+        ...(entry.store ? { store: entry.store } : {}),
         ...(fit.ok ? {} : { needsPolaris: entry.minPolaris ?? NEWER_POLARIS }),
         runtime: { version: entry.version }
     };
@@ -402,6 +425,8 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
 
 /** What the browser is handed to register: plain data, the icon added back on its side. */
 export type RuntimeAppView = Omit<AppManifest, "icon"> & {
+    /** Its icon's name (`APP_ICONS`), turned back into the icon on the browser's side. */
+    readonly iconName?: string;
     readonly nav?: RuntimeAppEntry["nav"];
     /** Its own permissions, labeled in the reader's language, for a runnable entry. */
     readonly permissionDefs?: readonly { key: string; label: string; implies: readonly string[]; writes: boolean }[];
@@ -415,7 +440,7 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     /** Its automation steps, labeled in the reader's language. */
     readonly automationSteps?: readonly AppStepDefinition[];
     /** Its screens, worded in the reader's language; only its own pages. */
-    readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean }[];
+    readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean; icon?: string; group?: string }[];
     /** What its bundle may add to the surfaces that are still code; set on every runnable entry. */
     readonly provides?: AppProvides;
     /** Its launcher commands that take a value, worded in the reader's language (and English). */
@@ -463,7 +488,8 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
     for (const entry of catalog?.apps ?? []) {
         const fit = appEntryFit(entry, known);
         if (!fit.ok && fit.needs === "app") continue;
-        const { icon: _icon, ...view } = runtimeManifest(entry, fit, locale);
+        const { icon: _icon, ...manifest } = runtimeManifest(entry, fit, locale);
+        const view = entry.icon ? { ...manifest, iconName: entry.icon } : manifest;
         if (!fit.ok) {
             views.push(view);
             continue;
@@ -507,7 +533,9 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
                 href: section.path,
                 ...(section.permission ? { permission: section.permission } : {}),
                 keywords: section.keywords.map((keyword) => entryText(keyword, locale)),
-                hidden: section.hidden
+                hidden: section.hidden,
+                ...(section.icon ? { icon: section.icon } : {}),
+                ...(section.group ? { group: section.group } : {})
             }));
         const chatCommands: AppChatCommandDefinition[] = entry.chatCommands.map((command) => ({
             name: command.name,

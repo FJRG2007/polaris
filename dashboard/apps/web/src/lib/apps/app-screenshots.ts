@@ -8,18 +8,19 @@
  * here shows no screenshots - none is ever drawn or mocked up for it.
  */
 
+import { BUNDLED_APPS } from "@/lib/apps/bundled-apps";
+
 /** Which captures belong to which catalog app, in the order they are shown. */
-const SHOTS: Readonly<Record<string, readonly string[]>> = {
-    calendar: ["calendar", "calendar-time"],
-    "game-servers": ["games", "game-players", "game-console", "game-inventory", "game-events"],
-    home: ["places"],
+const CORE_SHOTS: Readonly<Record<string, readonly string[]>> = {
     tools: ["tools"],
-    "status-pages": ["status-pages"],
     "mail-server": ["mail-server"],
-    "cloud-servers": ["cloud-servers"],
-    "security-scans": ["security-scans"],
-    crm: ["crm"],
     "dns-blocker": ["network-filter"]
+};
+
+/** The same for every app: an app under `dashboard/apps/` lists its captures in its manifest (`store.screenshots`). */
+const SHOTS: Readonly<Record<string, readonly string[]>> = {
+    ...CORE_SHOTS,
+    ...Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.store?.screenshots ? [[app.id, app.store.screenshots]] : [])))
 };
 
 export interface AppScreenshot {

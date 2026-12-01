@@ -6,7 +6,30 @@
     "description": "Security scans: malware, file changes, host hardening and image vulnerabilities on the servers Polaris runs. A section of Servers on every Polaris.",
     "polaris": {
         "id": "security-scans",
-        "extension": "src/lib/security-extension.ts#securityExtension"
+        "extension": "src/lib/security-extension.ts#securityExtension",
+        "catalog": {
+            "name": {
+                "en-US": "Security scans",
+                "es-ES": "Vulnerabilidades"
+            },
+            "summary": {
+                "en-US": "Malware, file changes, host hardening and image vulnerabilities on your servers.",
+                "es-ES": "Malware, cambios en archivos, endurecimiento del sistema y vulnerabilidades de imágenes en tus servidores."
+            },
+            "description": {
+                "en-US": "Scan app data for malware and quarantine what is found, record file fingerprints and see what changed since, audit each server's own settings and switch on its automatic security updates, and check every app's image for known vulnerabilities with a downloadable software inventory. Scans run one at a time per server, on demand or on a schedule, and nothing keeps running between them.",
+                "es-ES": "Analiza los datos de las apps en busca de malware y aísla lo que encuentre, registra la huella de los archivos y mira qué cambió desde entonces, audita los ajustes de cada servidor y activa sus actualizaciones de seguridad automáticas, y comprueba la imagen de cada app en busca de vulnerabilidades conocidas con un inventario de software descargable. Los análisis se ejecutan de uno en uno por servidor, a demanda o con un horario, y nada sigue en marcha entre ellos."
+            },
+            "category": "Tools",
+            "icon": "ShieldCheck",
+            "opensAt": "/apps/servers/security",
+            "store": {
+                "rank": 12,
+                "screenshots": [
+                    "security-scans"
+                ]
+            }
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",
