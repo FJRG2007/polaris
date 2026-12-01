@@ -974,3 +974,27 @@ export async function appActivitySamples(since: Date, limit: number): Promise<Da
     );
     return lists.flat();
 }
+
+/* -------------------------------------------------------------------------- */
+/* Profile badges (refactor/apps-automations-shortcuts-badges)                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The installed apps' badge values for one account (`badgeValues`), merged by
+ * badge id. An app whose read fails adds nothing, so its ladders are left as
+ * recorded rather than counted as zero; a value that is not a finite number is
+ * dropped the same way.
+ */
+export async function appBadgeValues(userId: string): Promise<Record<string, number>> {
+    const offering = extensions().filter((extension) => extension.badgeValues);
+    const installed = await Promise.all(offering.map((extension) => isAppInstalled(extension.id).catch(() => false)));
+    const answers = await Promise.all(
+        offering
+            .filter((_, index) => installed[index])
+            .map((extension) => extension.badgeValues!(userId).catch(() => ({}) as Readonly<Record<string, number>>))
+    );
+    const values: Record<string, number> = {};
+    for (const answer of answers)
+        for (const [id, value] of Object.entries(answer)) if (Number.isFinite(value) && !Object.hasOwn(values, id)) values[id] = value;
+    return values;
+}

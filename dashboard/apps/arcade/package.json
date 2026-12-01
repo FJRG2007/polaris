@@ -18,12 +18,40 @@
                     "route": "/games/[[...path]]",
                     "kind": null
                 }
+            ],
+            "badges": [
+                {
+                    "id": "arcade",
+                    "unit": "games",
+                    "thresholds": [
+                        1,
+                        5,
+                        20,
+                        75,
+                        150,
+                        300,
+                        500,
+                        1000,
+                        2000,
+                        5000
+                    ],
+                    "name": {
+                        "en-US": "Player",
+                        "es-ES": "Jugador"
+                    },
+                    "description": {
+                        "en-US": "Games joined in the arcade.",
+                        "es-ES": "Partidas jugadas en el arcade."
+                    },
+                    "glyph": "M7 10h2V8h2v2h2v2h-2v2H9v-2H7zM15 10.5h.01M17.5 12.5h.01"
+                }
             ]
         }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",
         "@polaris/core": "0.1.0",
+        "@polaris/db": "0.1.0",
         "@polaris/ui": "0.1.0",
         "lucide-react": "0.469.0",
         "three": "0.187.0",

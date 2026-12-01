@@ -9,6 +9,71 @@
         "extension": "src/lib/places-extension.ts#placesExtension",
         "slot": "src/screens/extension-slot.tsx#PlacesSlot",
         "integrations": {
+            "shortcuts": {
+                "list": "places",
+                "label": {
+                    "en-US": "Places",
+                    "es-ES": "Lugares"
+                },
+                "groups": {
+                    "placesClips": {
+                        "en-US": "Clips",
+                        "es-ES": "Clips"
+                    }
+                },
+                "actions": [
+                    {
+                        "id": "places.clips.selectAll",
+                        "group": "placesClips",
+                        "scope": "places.clips",
+                        "defaults": [
+                            "Mod+a"
+                        ],
+                        "label": {
+                            "en-US": "Select every clip",
+                            "es-ES": "Elegir todos"
+                        }
+                    },
+                    {
+                        "id": "places.clips.delete",
+                        "group": "placesClips",
+                        "scope": "places.clips",
+                        "defaults": [
+                            "Delete"
+                        ],
+                        "label": {
+                            "en-US": "Delete the selected clips",
+                            "es-ES": "Borrar los elegidos"
+                        }
+                    },
+                    {
+                        "id": "places.clips.open",
+                        "group": "placesClips",
+                        "scope": "places.clips",
+                        "defaults": [],
+                        "fixed": [
+                            "Enter"
+                        ],
+                        "label": {
+                            "en-US": "Play the clip",
+                            "es-ES": "Ver el clip"
+                        }
+                    },
+                    {
+                        "id": "places.clips.clearSelection",
+                        "group": "placesClips",
+                        "scope": "places.clips",
+                        "defaults": [],
+                        "fixed": [
+                            "Escape"
+                        ],
+                        "label": {
+                            "en-US": "Clear the selection",
+                            "es-ES": "Quitar la selección"
+                        }
+                    }
+                ]
+            },
             "opens": [
                 {
                     "route": "/places/devices",

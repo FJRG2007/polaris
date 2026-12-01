@@ -558,6 +558,18 @@ export interface AppExtension {
      * (`quietHour` in `lib/update-changelog.ts`). Bounded reads of one column.
      */
     readonly activitySamples?: (since: Date, limit: number) => Promise<readonly Date[]>;
+
+    /* ---------------------------------------------------------------------- */
+    /* Profile badges (refactor/apps-automations-shortcuts-badges)            */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * The raw value of each progress badge its manifest declares
+     * (`polaris.integrations.badges`), by badge id, for one account: games
+     * joined, hours on a server. Bounded, indexed reads on the account; an id
+     * it leaves out is not counted this time, and nothing earned is taken back.
+     */
+    readonly badgeValues?: (userId: string) => Promise<Readonly<Record<string, number>>>;
 }
 
 /**
