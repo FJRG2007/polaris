@@ -95,6 +95,22 @@ export async function openChat(page: Page, channelId: string): Promise<void> {
     await composer(page).waitFor({ state: "visible", timeout: 60_000 });
 }
 
+/**
+ * Move to a conversation from the list beside it, as a person does, without
+ * loading the page again: what the open page already holds (keys, the group,
+ * whether the conversation is sealed) stays warm. `shown` is a message known to
+ * be in it, so the conversation on screen is the one asked for.
+ */
+export async function switchChat(page: Page, channelId: string, shown: string): Promise<void> {
+    const path = `/chat/c/${channelId}`;
+    if (new URL(page.url()).pathname !== path) {
+        await page.locator(`a[href="${path}"]`).first().click();
+        await page.waitForURL((url) => url.pathname === path, { timeout: 30_000 });
+    }
+    await rowWith(page, shown).first().waitFor({ state: "visible", timeout: 30_000 });
+    await composer(page).waitFor({ state: "visible", timeout: 30_000 });
+}
+
 export function composer(page: Page): Locator {
     return page.locator('[contenteditable="true"]').first();
 }

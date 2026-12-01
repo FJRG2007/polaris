@@ -216,4 +216,7 @@ Security findings are not kept here; they live in
 | BUG-0220 | No product could be priced at the moment of sale ("Varios") | Hospitality | Fixed | dashboard/apps/hospitality/src/lib/orders.ts, dashboard/apps/hospitality/src/screens/order-dialogs.tsx, dashboard/apps/hospitality/src/screens/service-screen.tsx | 2026-12-01 |
 | BUG-0221 | A new handheld had to have the venue's address typed into it | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/lan-address.tsx | 2026-12-01 |
 | BUG-0222 | A failed payment from Stripe was not filed under Purchases and bills | Mail | Fixed, watching | dashboard/packages/core/src/mailbox-category.ts | 2026-12-01 |
+| BUG-0223 | Typing right after choosing Edit on a message lost all but the first letters | Chat | Fixed, watching | dashboard/packages/ui/src/lib/menu-focus.ts, dashboard/packages/ui/src/components/dropdown-menu.tsx, dashboard/packages/ui/src/components/context-menu.tsx | 2026-12-01 |
+| BUG-0224 | The two-browser E2EE check failed on the sealed-against-plain timing at random | Chat | Fixed, watching | dashboard/apps/web/test/e2e/chat-e2ee/sealed-chat.e2e.ts | 2026-12-01 |
+| BUG-0225 | "sends a sealed message in two round trips" counted three now and then | Chat | Fixed, watching | dashboard/apps/web/test/chat/e2ee/mls-delivery.test.ts | 2026-12-01 |
 | BUG-0226 | A check with nothing on it could not be closed from Pay | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/till-screen.tsx |

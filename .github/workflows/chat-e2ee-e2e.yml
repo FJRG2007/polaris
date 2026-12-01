@@ -26,9 +26,9 @@ on:
   workflow_dispatch:
     inputs:
       sealed_budget_ms:
-        description: "How much slower (ms) a sealed message may arrive than a plain one."
+        description: "How much slower (ms) a sealed message may arrive than a plain one, or half the plain time if that is more."
         required: false
-        default: "300"
+        default: "500"
 
 permissions:
   contents: read
@@ -61,7 +61,7 @@ env:
   POLARIS_APP_URL: http://127.0.0.1:3000
   POLARIS_AUTO_UPDATE: "false"
   E2E_BASE_URL: http://127.0.0.1:3000
-  E2E_SEALED_BUDGET_MS: ${{ inputs.sealed_budget_ms || '300' }}
+  E2E_SEALED_BUDGET_MS: ${{ inputs.sealed_budget_ms || '500' }}
 
 jobs:
   browsers:

@@ -14,6 +14,7 @@ import * as fit from "../lib/submenu-fit";
 import { useKeyNames } from "../lib/key-names";
 import { applePlatform, formatShortcut } from "../lib/shortcut";
 import { ignoreOpeningPress } from "../lib/menu-press";
+import { ignorePointerWhileClosing } from "../lib/menu-focus";
 import { keepSearchFocus, redirectMenuFocus, tabThroughMenu } from "../lib/menu-search-focus";
 import * as RadixMenu from "@radix-ui/react-context-menu";
 import { MENU_GUTTER } from "./dropdown-menu";
@@ -135,8 +136,13 @@ export const ContextMenuContent = forwardRef<
                 // release of the press that opened it.
                 onPointerUpCapture={ignoreOpeningPress}
                 // And once it has it, the pointer does not take it back off it -
-                // see `keepSearchFocus`.
-                onPointerMoveCapture={keepSearchFocus}
+                // see `keepSearchFocus`. Nor does a menu that is fading out take
+                // it from wherever its option sent it - see
+                // `ignorePointerWhileClosing`.
+                onPointerMoveCapture={(event) => {
+                    ignorePointerWhileClosing(event);
+                    keepSearchFocus(event);
+                }}
             >
                 {children}
                 <ContextMenuExtras />
@@ -234,7 +240,7 @@ function subscribeNothing(): () => void {
 export const ContextMenuItem = forwardRef<
     ElementRef<typeof RadixMenu.Item>,
     ComponentPropsWithoutRef<typeof RadixMenu.Item> & { variant?: "default" | "danger" }
->(({ className, variant = "default", ...props }, ref) => (
+>(({ className, variant = "default", onPointerLeave, ...props }, ref) => (
     <RadixMenu.Item
         ref={ref}
         className={cn(
@@ -243,6 +249,13 @@ export const ContextMenuItem = forwardRef<
             className
         )}
         {...props}
+        // A pointer leaving an option focuses the menu itself, which in a menu
+        // that is fading out takes the focus back from where the option sent
+        // it - see `ignorePointerWhileClosing`.
+        onPointerLeave={(event) => {
+            onPointerLeave?.(event);
+            ignorePointerWhileClosing(event);
+        }}
     />
 ));
 ContextMenuItem.displayName = "ContextMenuItem";
@@ -279,6 +292,7 @@ export const ContextMenuSubTrigger = forwardRef<
             }}
             onPointerLeave={(event) => {
                 onPointerLeave?.(event);
+                ignorePointerWhileClosing(event);
                 settled.onPointerLeave();
                 // Before the menu's own handler, which runs straight after
                 // this one and reads the box this answers for.
