@@ -40,7 +40,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readPrintingAction({ venueId }), t("errors.loadFailed"))
-            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations, stationNames: answer.stationNames, backup: answer.backup ?? {} }))
+            .then((answer) => setState({ printers: answer.printers, till: answer.till, stations: answer.stations, stationNames: answer.stationNames, stationLabels: answer.stationLabels ?? {}, backup: answer.backup ?? {} }))
             .catch((caught: Error) => {
                 setState({ printers: [], till: null, stations: {}, stationNames: [], backup: {} });
                 toast.show({ title: t("errors.loadFailed"), body: caught.message });
@@ -208,7 +208,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
             {state && state.printers.length > 0
                 ? state.stationNames.map((station) => (
                       <label key={station} className="flex min-w-0 flex-col gap-1 text-sm">
-                          <span className="truncate">{t("print.printers.station", { station: station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station })}</span>
+                          <span className="truncate">{t("print.printers.station", { station: state.stationLabels?.[station] ?? (station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station) })}</span>
                           <Select
                               value={state.stations[station] ?? NONE}
                               onValueChange={(value) => chooseStation(station, value === NONE ? null : value)}
