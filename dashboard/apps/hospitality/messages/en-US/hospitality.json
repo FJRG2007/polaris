@@ -1015,8 +1015,6 @@
     "lan": {
         "title": "Addresses",
         "hint": "Open this address on the device. On the venue network it moves to the local one by itself, so service goes on without internet.",
-        "copy": "Copy",
-        "copied": "Address copied",
         "reach": {
             "checking": "Checking",
             "ok": "Works here",
@@ -1125,8 +1123,6 @@
         "qrTitle": "Receipt on the phone",
         "qrTitleNo": "Receipt {ticket} on the phone",
         "qrHint": "The customer scans this to keep the receipt.",
-        "copy": "Copy",
-        "copied": "Link copied",
         "linkFailed": "The receipt link could not be made.",
         "scanPickup": "Scan to see when your order is ready",
         "scanInvoice": "Scan for your receipt or an invoice"
@@ -2136,8 +2132,6 @@
         "enable": "Menu by QR",
         "on": "Anyone with the link or the QR sees the menu and its prices.",
         "off": "Off: the link says there is no menu here.",
-        "copy": "Copy link",
-        "copied": "Link copied",
         "open": "Open",
         "print": "Print QR",
         "change": "Change link",
@@ -2413,8 +2407,6 @@
             "cancelOrder": "Cancel order",
             "print": "Print",
             "download": "Download",
-            "copy": "Copy",
-            "copied": "Order copied",
             "email": "Email",
             "fileName": "purchase-order-{number}",
             "docTitle": "Purchase order {number} - {venue}",

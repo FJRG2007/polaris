@@ -8,7 +8,8 @@
  * or more deliveries, each adding the stock and moving the cost.
  */
 
-import { Copy, Download, Mail, Pencil, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
+import { CopyValue } from "./copy-value";
+import { Download, Mail, Pencil, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, Textarea, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
@@ -318,7 +319,6 @@ function PurchaseDialog(props: { id: string | null; venue: StockVenue; onClose: 
     const cancel = () => order && run(() => unwrap(() => setPurchaseStatusAction({ id: order.id, status: "canceled", version: order.version }), t("errors.saveFailed")));
 
     const text = order ? purchaseText(order, props.venue, t, qty) : "";
-    const copy = () => navigator.clipboard?.writeText(text).then(() => toast.show({ title: t("stock.purchase.copied") })).catch(() => toast.show({ title: t("errors.generic") }));
     const exportCsv = () => {
         if (!order) return;
         const rows = [
@@ -352,7 +352,7 @@ function PurchaseDialog(props: { id: string | null; venue: StockVenue; onClose: 
                                     <Badge variant={statusTone(order.status)}>{t(`stock.purchase.statuses.${order.status}`)}</Badge>
                                     <Button type="button" variant="outline" className={TOUCH} onClick={print}><Printer aria-hidden /> {t("stock.purchase.print")}</Button>
                                     <Button type="button" variant="outline" className={TOUCH} onClick={exportCsv}><Download aria-hidden /> {t("stock.purchase.download")}</Button>
-                                    <Button type="button" variant="outline" className={TOUCH} onClick={() => void copy()}><Copy aria-hidden /> {t("stock.purchase.copy")}</Button>
+                                    <CopyValue value={text} label={t("stock.purchase.numbered", { number: order.number, supplier: order.supplier.name })} />
                                     {mail ? <Button asChild variant="outline" className={TOUCH}><a href={mail}><Mail aria-hidden /> {t("stock.purchase.email")}</a></Button> : null}
                                 </div>
                             ) : null}
