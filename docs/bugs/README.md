@@ -217,3 +217,4 @@ Security findings are not kept here; they live in
 | BUG-0221 | A new handheld had to have the venue's address typed into it | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/lan-address.tsx | 2026-12-01 |
 | BUG-0222 | A failed payment from Stripe was not filed under Purchases and bills | Mail | Fixed, watching | dashboard/packages/core/src/mailbox-category.ts | 2026-12-01 |
 | BUG-0226 | A check with nothing on it could not be closed from Pay | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/till-screen.tsx |
+| BUG-0231 | Core named installable apps in update timing and backups, so another app would go missing | Apps | Fixed in part | dashboard/apps/web/src/lib/update-busy.ts, dashboard/apps/web/src/lib/backups/kinds.ts | 2026-12-01 |

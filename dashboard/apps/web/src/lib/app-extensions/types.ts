@@ -558,17 +558,6 @@ export interface AppExtension {
      * (`quietHour` in `lib/update-changelog.ts`). Bounded reads of one column.
      */
     readonly activitySamples?: (since: Date, limit: number) => Promise<readonly Date[]>;
-
-    /* ---------------------------------------------------------------------- */
-    /* Profile badges (refactor/apps-automations-hooks)                       */
-    /* ---------------------------------------------------------------------- */
-
-    /**
-     * The raw value of each progress badge its manifest declares (`badges`),
-     * by badge id, for one account: games started, hours on a server. Bounded,
-     * indexed reads on the account; an id it leaves out reads as zero.
-     */
-    readonly badgeValues?: (userId: string) => Promise<Readonly<Record<string, number>>>;
 }
 
 /**
