@@ -195,6 +195,7 @@ import { useAttending } from "@/components/use-attention";
 import { sharePress } from "./call-share-menu";
 import { useLayerRequest } from "./call-layer";
 import { MeetingLinkLimits } from "./meeting-link-limits";
+import { ownAudioCanBeLeftOut } from "./share-audio";
 
 /**
  * The room.
@@ -303,7 +304,11 @@ export function CallRoom({
     /** Whether this browser can share a screen. Asked after mounting, as the
      *  composer asks about clips: the server has no browser to ask. */
     const [shareableDevice, setScreenShareable] = useState(false);
-    useEffect(() => setScreenShareable(canShareScreen()), []);
+    useEffect(() => {
+        setScreenShareable(canShareScreen());
+        // Answered ahead of the press on Share, so the share never waits on it.
+        void ownAudioCanBeLeftOut();
+    }, []);
     // A stage's audience sends nothing until invited to speak, so neither a
     // share nor a camera is offered to them.
     const listening = call.moderation.audience === true;
