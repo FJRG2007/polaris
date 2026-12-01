@@ -547,12 +547,15 @@ describe("sealed chat between two browsers", () => {
                 // The footer's button; the dialog's own corner X has the same name.
                 await viewer.getByRole("button", { name: session.text("viewOnce.close"), exact: true }).first().click();
                 await viewer.waitFor({ state: "hidden", timeout: 15_000 });
-                // Gone for the reader: it no longer opens, here or after a reload.
-                expect(await openers(demo).count(), "still offered to open after it was opened").toBe(waiting);
+                // Gone for the reader: it no longer opens, here or after a reload. Counted on its own
+                // row: an older one left unopened can come into view meanwhile and is not this one.
+                const row = demo.locator(`li[id="${fresh}"]`);
+                expect(await openers(row).count(), "still offered to open after it was opened").toBe(0);
                 await expect.poll(() => openedOnSender().count(), { timeout: 30_000 }).toBeGreaterThan(seenOpened);
                 await demo.reload();
                 await session.composer(demo).waitFor({ state: "visible", timeout: 60_000 });
-                await expect.poll(() => openers(demo).count(), { timeout: RELOAD_BUDGET_MS }).toBe(waiting);
+                await row.waitFor({ state: "attached", timeout: RELOAD_BUDGET_MS });
+                await expect.poll(() => openers(row).count(), { timeout: RELOAD_BUDGET_MS }).toBe(0);
             };
 
             await cases.run("view once with an image: received, opened once, gone, and the sender sees it opened", () =>
