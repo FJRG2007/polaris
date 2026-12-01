@@ -794,13 +794,13 @@ export function CommandPalette({
     // "timer 10m", "alarm 7:30", "stopwatch": answered by the installed app that
     // declares the clock parser (`polaris.integrations.launcherParsers`), for
     // whoever can open it. Read here to offer the row; its route reads it again.
-    const clockParser = useMemo(
-        () => launcherParsersOf("clock").find((parser) => fromKey(appKey).includes(parser.app)) ?? null,
-        [appKey]
-    );
+    // Looked up on every render, not memoized: the registration can land after
+    // this first renders (the layout's registrar sits below the chrome).
+    const clockParser = launcherParsersOf("clock").find((parser) => fromKey(appKey).includes(parser.app)) ?? null;
+    const clockPost = clockParser?.post ?? null;
     const clockCommand = useMemo(
-        () => (scope || !clockParser ? null : core.parseClockCommand(query)),
-        [scope, query, clockParser]
+        () => (scope || !clockPost ? null : core.parseClockCommand(query)),
+        [scope, query, clockPost]
     );
 
     // "2 * (3 + 4)", "539€ + 21%", "5 km in mi", "time in tokyo": answered as it
