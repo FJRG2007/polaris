@@ -1443,22 +1443,65 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
      * more than the latest round finished when it started. Requests in flight
      * together share a round, so the last round is how many round trips in a
      * row the caller waited on.
+     *
+     * "Finished before it started" stands in for "waited on", and two things
+     * break that stand-in unless the network is made to keep them apart
+     * (BUG-0225):
+     *
+     * - A request passed on beside the message (`beside`: started and never
+     *   awaited) can finish while the device is still sealing, before the
+     *   message goes. The message then counted as one round later than it
+     *   waited, whenever sealing took longer than that answer - on a busy
+     *   runner, now and then. So a `beside` answer is held until the next
+     *   request starts, or until `reset`: whatever goes next was never waiting
+     *   on it. A device that waited on one again would never send anything
+     *   else, and the test would time out on it - that is the regression.
+     * - A request from before `reset` that finishes after it would raise the
+     *   rounds of the next measure. `reset` waits for every request in flight
+     *   to settle, and an answer from an older measure never counts in a newer
+     *   one.
      */
-    const rounds = (inner: MlsTransport) => {
+    const rounds = (inner: MlsTransport, beside: readonly string[] = []) => {
         const seen: { op: string; round: number; }[] = [];
         let finished = 0;
-        const transport: MlsTransport = async (body) => {
-            const round = finished + 1;
-            seen.push({ op: body.op, round });
-            // A real network: every answer takes a turn of the event loop or more.
-            await new Promise((resolve) => setTimeout(resolve, 5));
-            try {
-                return await inner(body);
-            } finally {
-                finished = Math.max(finished, round);
-            }
+        let generation = 0;
+        const inFlight = new Set<Promise<unknown>>();
+        let held: (() => void)[] = [];
+        const release = () => {
+            const waiting = held;
+            held = [];
+            for (const go of waiting) go();
         };
-        const reset = () => {
+        const transport: MlsTransport = (body) => {
+            const round = finished + 1;
+            const mine = generation;
+            seen.push({ op: body.op, round });
+            if (!beside.includes(body.op)) release();
+            const answer = (async () => {
+                // A real network: every answer takes a turn of the event loop or more.
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                try {
+                    const reply = await inner(body);
+                    if (beside.includes(body.op)) await new Promise<void>((resolve) => held.push(resolve));
+                    return reply;
+                } finally {
+                    if (mine === generation) finished = Math.max(finished, round);
+                }
+            })();
+            inFlight.add(answer);
+            void answer.then(
+                () => inFlight.delete(answer),
+                () => inFlight.delete(answer)
+            );
+            return answer;
+        };
+        const reset = async () => {
+            release();
+            while (inFlight.size) {
+                await Promise.allSettled([...inFlight]);
+                release();
+            }
+            generation += 1;
             seen.length = 0;
             finished = 0;
         };
@@ -1466,7 +1509,8 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
     };
 
     it("sends a sealed message in two round trips: the log and the roster together, then the message", async () => {
-        const measured = rounds(through(ALICE));
+        const beside = ["legacy-key-gaps", "history-key-gaps"];
+        const measured = rounds(through(ALICE), beside);
         const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
         const bob = await open(BOB, "bob-phone-1");
         for (const device of [alice, bob]) await device.register();
@@ -1475,21 +1519,20 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await bob.sync(CHANNEL);
 
         // The first send of a run also passes the migrated history on, beside the message, never ahead of it.
-        measured.reset();
+        await measured.reset();
         const first = await alice.sendSealed(CHANNEL, new TextEncoder().encode("first"));
-        const beside = ["legacy-key-gaps", "history-key-gaps"];
         const firstOps = measured.seen.filter((entry) => !beside.includes(entry.op));
         expect(firstOps.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
         for (const op of beside) expect(measured.seen.find((entry) => entry.op === op)?.round).toBe(2);
 
         // Every later one: the same two round trips, and nothing else.
-        measured.reset();
+        await measured.reset();
         const second = await alice.sendSealed(CHANNEL, new TextEncoder().encode("second"), { clientKey: crypto.randomUUID() });
         expect(measured.seen.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
         expect(measured.depth()).toBe(2);
 
         // The content may still be on its way (a link card): sealed once the group is current.
-        measured.reset();
+        await measured.reset();
         let hand: (bytes: Uint8Array) => void = () => undefined;
         const later = new Promise<Uint8Array>((resolve) => (hand = resolve));
         const sending = alice.sendSealed(CHANNEL, later);
@@ -1517,7 +1560,7 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         // Bob moves the group on (he adds Carol) while Alice is not looking.
         await bob.addAccounts(CHANNEL, [CAROL]);
         await carol.sync(CHANNEL);
-        measured.reset();
+        await measured.reset();
         const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("after carol came"));
         const rosters = measured.seen.filter((entry) => entry.op === "roster");
         // One asked beside the log over the old epoch, one over the epoch the log moved it to.
