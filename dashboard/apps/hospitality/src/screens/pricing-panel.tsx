@@ -12,6 +12,7 @@
  * instead of opening a second dialog over it.
  */
 
+import Link from "next/link";
 import { TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { useHandSized } from "./view-prefs";
 import { Field, useMoney } from "./menu-screen";
@@ -343,7 +344,12 @@ function AreaEditor(props: {
             <fieldset className="flex min-w-0 flex-col gap-1.5">
                 <legend className="text-sm font-medium">{t("areas.rooms")}</legend>
                 {props.rooms.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("areas.noRooms")}</p>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <p className="text-sm text-muted-foreground">{t("areas.noRooms")}</p>
+                        <Button asChild variant="outline" size="sm" className={TOUCH}>
+                            <Link href="/hospitality?floor=edit">{t("floor.edit")}</Link>
+                        </Button>
+                    </div>
                 ) : (
                     <div className="flex flex-wrap gap-1.5">
                         {props.rooms.map((r) => (

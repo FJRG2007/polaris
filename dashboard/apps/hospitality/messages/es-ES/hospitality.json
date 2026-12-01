@@ -17,7 +17,7 @@
     },
     "venue": {
         "pick": "Local",
-        "settings": "Impuestos y moneda",
+        "settings": "Ajustes del local",
         "country": "País",
         "currency": "Moneda",
         "otherCountry": "Otro país",
@@ -66,7 +66,15 @@
         },
         "freeAfterPaying": "Liberar mesa al pagar",
         "freeOn": "Una mesa pagada queda libre al momento.",
-        "freeOff": "Una mesa pagada espera a que alguien la limpie."
+        "freeOff": "Una mesa pagada espera a que alguien la limpie.",
+        "ticket": "Nombre y ticket",
+        "name": "Nombre",
+        "nameHint": "Sale arriba en cada ticket.",
+        "footer": "Pie del ticket",
+        "footerHint": "Sale al pie de cada ticket, hasta {lines} líneas.",
+        "footerTooLong": "Demasiado largo: hasta {lines} líneas y {max} caracteres.",
+        "footerPlaceholder": "¡Gracias por su visita!",
+        "saved": "Ajustes guardados"
     },
     "menu": {
         "title": "Carta",
@@ -92,7 +100,8 @@
         "exportExcel": "Exportar a Excel (.xlsx)",
         "noCategories": "Empieza por una familia",
         "noCategoriesHint": "Una familia agrupa productos, como Bebidas o Tapas. Después añades sus productos.",
-        "markSoldOut": "Marcar agotado"
+        "markSoldOut": "Marcar agotado",
+        "inSetMenu": "El menú {name} todavía lo ofrece. Quítalo de ahí primero."
     },
     "setup": {
         "title": "Prepara tu local",
@@ -115,7 +124,12 @@
         "sku": "Código",
         "image": "Imagen",
         "allergens": "Alérgenos",
-        "fixedRate": "Fijo {rate}"
+        "fixedRate": "Fijo {rate}",
+        "allergensHint": "{count, plural, =0 {Toca lo que lleva este plato.} one {# alérgeno marcado.} other {# alérgenos marcados.}}",
+        "delete": "Borrar producto",
+        "deleteTitle": "¿Borrar {name}?",
+        "deleteHint": "Sale de la carta en todos los equipos. Las cuentas abiertas lo mantienen a su precio.",
+        "deleteFailed": "No se pudo borrar"
     },
     "category": {
         "new": "Nueva familia",
@@ -123,7 +137,25 @@
         "name": "Nombre",
         "station": "Se hace en",
         "color": "Color",
-        "image": "Imagen"
+        "image": "Imagen",
+        "colors": {
+            "slate": "Gris",
+            "red": "Rojo",
+            "orange": "Naranja",
+            "amber": "Ámbar",
+            "lime": "Lima",
+            "green": "Verde",
+            "teal": "Verde azulado",
+            "sky": "Celeste",
+            "blue": "Azul",
+            "violet": "Violeta",
+            "pink": "Rosa"
+        },
+        "delete": "Borrar familia",
+        "deleteTitle": "¿Borrar {name}?",
+        "deleteEmpty": "No tiene productos. Sale de la carta en todos los equipos.",
+        "deleteWith": "{count, plural, one {Su # producto se borra con ella.} other {Sus # productos se borran con ella.}} Las cuentas abiertas mantienen lo que tienen.",
+        "deleteConfirmWith": "{count, plural, one {Borrar con # producto} other {Borrar con # productos}}"
     },
     "stations": {
         "kitchen": "Cocina",
@@ -293,7 +325,8 @@
         "delivery": "Reparto",
         "stock": "Stock",
         "customers": "Clientes",
-        "kiosk": "Quiosco"
+        "kiosk": "Quiosco",
+        "settings": "Ajustes"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -349,7 +382,25 @@
         "rooms": "Salas",
         "spaceOut": "Separar mesas",
         "overlap": "Hay mesas encima de otras. Sepáralas o toca Separar mesas.",
-        "tapHint": "Toca una mesa para tomar nota"
+        "tapHint": "Toca una mesa para tomar nota",
+        "addRoom": "Añadir sala",
+        "newRoom": "Nueva sala",
+        "roomExample": "Terraza",
+        "copyTables": "Empezar con las mesas de {name}",
+        "moveRoomBack": "Mover {name} a la izquierda",
+        "moveRoomOn": "Mover {name} a la derecha",
+        "deleteRoom": "Borrar sala",
+        "deleteRoomTitle": "¿Borrar {name}?",
+        "deleteRoomBody": "{count, plural, =0 {No tiene mesas.} one {Su mesa se borra con ella.} other {Sus # mesas se borran con ella.}} Las cuentas cobradas siguen en los informes.",
+        "roomBusy": "La mesa {table} tiene una cuenta abierta. Ciérrala o pásala a otra sala antes.",
+        "lastRoom": "El local necesita al menos una sala.",
+        "roomGone": "Esa sala ya no existe.",
+        "roomsChanged": "Las salas cambiaron en otro dispositivo. Ya están al día: vuelve a probar.",
+        "tooManyRooms": "Un local puede tener hasta {count} salas.",
+        "emptyRoom": "Aún no hay mesas en esta sala",
+        "emptyRoomHint": "Añade la primera mesa y arrástrala a su sitio.",
+        "noRooms": "Aún sin salas",
+        "noRoomsHint": "Añade el comedor, la terraza o la barra para empezar a tomar nota."
     },
     "order": {
         "back": "Volver a sala",
@@ -563,6 +614,7 @@
         "parts": "{count} personas, {amount} cada una",
         "short": "Faltan {amount} para el total",
         "pickItems": "Toca lo que paga esta persona.",
+        "closeFree": "Cerrar cuenta, nada que pagar",
         "subtotal": "Subtotal",
         "taxIn": "Impuesto {rate} de {base}",
         "taxOn": "Impuesto {rate} s/ {base}",
@@ -1019,7 +1071,9 @@
         "reach": {
             "checking": "Comprobando",
             "ok": "Funciona",
-            "failed": "Sin acceso aquí"
+            "unreachable": "Sin acceso aquí",
+            "other": "Responde otro servidor",
+            "certificate": "Confía en el certificado"
         },
         "certHint": "Cada equipo debe confiar una vez en el certificado del local: descárgalo en él y ábrelo.",
         "cert": "Certificado local",
@@ -1296,7 +1350,7 @@
         "name": "Nombre",
         "floor": "Planta",
         "rooms": "Salas",
-        "noRooms": "Primero añade salas en el plano.",
+        "noRooms": "Añade primero las salas en el plano.",
         "surcharge": "Suplemento",
         "surchargeNone": "Ninguno",
         "surchargePercent": "% por unidad",
@@ -1781,7 +1835,8 @@
         "delivery": "Envía los repartos y mira dónde está cada uno",
         "stock": "Artículos, escandallos, inventarios y pedidos",
         "customers": "Habituales y programa de puntos",
-        "kiosk": "Los clientes piden aquí y pagan en caja"
+        "kiosk": "Los clientes piden aquí y pagan en caja",
+        "settings": "Nombre, impuestos, tickets y cobros"
     },
     "tipPool": {
         "title": "Reparto de propinas",
@@ -2147,8 +2202,9 @@
         "count": "{count, plural, =0 {Ninguna} one {# idioma} other {# idiomas}}",
         "name": "Nombre en {language}",
         "description": "Descripción en {language}",
-        "add": "Añadir idioma",
-        "remove": "Quitar {language}"
+        "add": "Añadir traducción",
+        "remove": "Quitar {language}",
+        "empty": "La carta muestra el texto original en todos los idiomas."
     },
     "stock": {
         "sections": "Secciones de stock",

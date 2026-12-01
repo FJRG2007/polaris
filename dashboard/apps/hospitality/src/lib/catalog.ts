@@ -18,7 +18,7 @@ import { publishHospitalityChange } from "./live";
 import type { Allergen } from "../model/allergens";
 import { readSchedule, type Schedule } from "../model/availability";
 import { mergeTranslations, readTranslations, type MenuTranslations } from "../model/menu-translations";
-import { dishesOffered, readSetMenu, type SetMenu } from "../model/set-menus";
+import { dishesOffered, readSetMenu, setMenusOffering, type SetMenu } from "../model/set-menus";
 import { findDuplicates } from "../model/duplicates";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
 import { readTenders, readTipPercents, type Tender } from "../model/tenders";
@@ -351,11 +351,27 @@ export async function saveCategory(input: CategoryInput, actorId: string): Promi
     return saved.id;
 }
 
-export async function deleteCategory(id: string, actorId: string): Promise<void> {
-    const used = await prisma.hospitalityProduct.count({ where: { categoryId: id } });
-    if (used > 0) throw new HospitalityRefusal("menu.categoryNotEmpty");
-    await prisma.hospitalityCategory.deleteMany({ where: { id } });
+/**
+ * Deletes a category. One that still holds products is refused unless the
+ * person chose to delete them with it (`withProducts`, the screen names how
+ * many); either way a dish a set menu elsewhere still offers is refused by name.
+ */
+export async function deleteCategory(id: string, actorId: string, withProducts = false): Promise<void> {
+    const held = await prisma.hospitalityProduct.findMany({ where: { categoryId: id }, select: { id: true }, take: 5000 });
+    if (held.length > 0 && !withProducts) throw new HospitalityRefusal("menu.categoryNotEmpty");
+    if (held.length > 0) await refuseOfferedDishes(new Set(held.map((p) => p.id)));
+    await prisma.$transaction([
+        prisma.hospitalityProduct.deleteMany({ where: { categoryId: id } }),
+        prisma.hospitalityCategory.deleteMany({ where: { id } })
+    ]);
     publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
+}
+
+/** A dish a set menu still offers stays: the set menu would offer a dish that is gone. */
+async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
+    const sets = await prisma.hospitalityProduct.findMany({ where: { setMenu: { not: Prisma.DbNull } }, select: { id: true, name: true, setMenu: true }, take: 2000 });
+    const offering = setMenusOffering(gone, sets);
+    if (offering.length > 0) throw new HospitalityRefusal("menu.inSetMenu", { name: offering[0] });
 }
 
 /**
@@ -397,7 +413,13 @@ export async function saveProduct(input: ProductInput & { confirmDuplicate?: boo
     return saved.id;
 }
 
+/**
+ * Deletes a product from the menu. An open check keeps its line as it was
+ * rung up (name, price and tax are copied onto the line), so only a dish a
+ * set menu still offers is refused.
+ */
 export async function deleteProduct(id: string, actorId: string): Promise<void> {
+    await refuseOfferedDishes(new Set([id]));
     await prisma.hospitalityProduct.deleteMany({ where: { id } });
     publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
 }

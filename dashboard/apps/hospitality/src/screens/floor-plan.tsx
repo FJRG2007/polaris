@@ -521,6 +521,15 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
     // Room to drag into: never smaller than a 24 x 16 floor.
     const box = { width: Math.max(24, bounds.x + bounds.width), height: Math.max(16, bounds.y + bounds.height) };
 
+    const addTable = () => {
+        const key = crypto.randomUUID();
+        setTables((all) => {
+            const fresh: Draft = { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 };
+            return [...all, { ...fresh, ...freeSpot(fresh, all) }];
+        });
+        setPicked(key);
+    };
+
     /** A pointer position in grid units. */
     const unitsAt = (clientX: number, clientY: number) => {
         const matrix = svg.current?.getScreenCTM();
@@ -533,18 +542,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <ZoomBar zoom={zoom} setZoom={setZoom}>
                 <Input className="w-48 min-w-0" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label={t("floor.roomName")} />
-                <Button
-                    className={TOUCH}
-                    variant="outline"
-                    onClick={() => {
-                        const key = crypto.randomUUID();
-                        setTables((all) => {
-                            const fresh: Draft = { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 };
-                            return [...all, { ...fresh, ...freeSpot(fresh, all) }];
-                        });
-                        setPicked(key);
-                    }}
-                >
+                <Button className={TOUCH} variant="outline" onClick={addTable}>
                     <Plus aria-hidden /> {t("floor.addTable")}
                 </Button>
                 {clashing.size > 0 ? (
@@ -579,7 +577,19 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                 <p className="text-sm text-muted-foreground">{t("floor.editHint")}</p>
             )}
             {clashing.size > 0 ? <p className="text-sm font-medium text-destructive" role="status">{t("floor.overlap")}</p> : null}
-            <div className="min-h-80 min-w-0 flex-1 overflow-auto rounded-lg border border-dashed">
+            <div className="relative min-h-80 min-w-0 flex-1 overflow-auto rounded-lg border border-dashed">
+                {tables.length === 0 ? (
+                    // A new room starts empty: the first thing to do in it is right in the middle.
+                    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
+                        <div className="pointer-events-auto flex max-w-sm flex-col items-center gap-2 rounded-lg border bg-background p-4 text-center shadow-sm">
+                            <p className="text-sm font-medium text-foreground">{t("floor.emptyRoom")}</p>
+                            <p className="text-sm text-muted-foreground">{t("floor.emptyRoomHint")}</p>
+                            <Button className={TOUCH} onClick={addTable}>
+                                <Plus aria-hidden /> {t("floor.addTable")}
+                            </Button>
+                        </div>
+                    </div>
+                ) : null}
                 <svg
                     ref={svg}
                     viewBox={`0 0 ${box.width} ${box.height}`}

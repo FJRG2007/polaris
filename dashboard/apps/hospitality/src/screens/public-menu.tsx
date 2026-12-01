@@ -14,11 +14,11 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Languages, ListFilter, X } from "lucide-react";
-import { Button, Select, cn } from "@polaris/ui";
+import { Button, Select } from "@polaris/ui";
 import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
 import { localized, type MenuLanguage } from "../model/menu-translations";
 import { withoutAllergens, type PublicMenu as Menu, type PublicMenuProduct } from "../model/public-menu";
-import { ALLERGEN_ICON } from "./allergen-icons";
+import { AllergenPicker } from "./allergen-icons";
 import { MenuProductList, type MenuListWords } from "./menu-product-list";
 
 /** How often an open menu asks what is on: a sold-out dish is marked within this. */
@@ -137,8 +137,7 @@ export function PublicMenu(props: {
         [words]
     );
 
-    const toggle = (a: Allergen) => {
-        const next = avoid.includes(a) ? avoid.filter((x) => x !== a) : ALLERGEN_KEYS.filter((k) => k === a || avoid.includes(k));
+    const choose = (next: Allergen[]) => {
         setAvoid(next);
         writeAvoid(next);
     };
@@ -181,24 +180,7 @@ export function PublicMenu(props: {
                 {filtering ? (
                     <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-3">
                         <legend className="px-1 text-sm font-medium">{words.allergiesTitle}</legend>
-                        <div className="flex min-w-0 flex-wrap gap-1.5">
-                            {ALLERGEN_KEYS.map((a) => {
-                                const on = avoid.includes(a);
-                                const Icon = ALLERGEN_ICON[a];
-                                return (
-                                    <button
-                                        key={a}
-                                        type="button"
-                                        aria-pressed={on}
-                                        onClick={() => toggle(a)}
-                                        className={cn("flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-sm", on ? "border-primary bg-primary/10" : "bg-background")}
-                                    >
-                                        <Icon aria-hidden className="size-4 shrink-0" />
-                                        {words.allergenNames[a]}
-                                    </button>
-                                );
-                            })}
-                        </div>
+                        <AllergenPicker value={avoid} onChange={choose} name={(a) => words.allergenNames[a]} />
                     </fieldset>
                 ) : null}
                 {avoid.length > 0 ? (

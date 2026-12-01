@@ -17,7 +17,7 @@
     },
     "venue": {
         "pick": "Venue",
-        "settings": "Taxes and currency",
+        "settings": "Venue settings",
         "country": "Country",
         "currency": "Currency",
         "otherCountry": "Other country",
@@ -66,7 +66,15 @@
         },
         "freeAfterPaying": "Free table when paid",
         "freeOn": "A paid table is ready for guests at once.",
-        "freeOff": "A paid table waits until someone marks it clean."
+        "freeOff": "A paid table waits until someone marks it clean.",
+        "ticket": "Name and ticket",
+        "name": "Venue name",
+        "nameHint": "Printed at the top of every ticket.",
+        "footer": "Ticket footer",
+        "footerHint": "Printed at the bottom of every ticket, up to {lines} lines.",
+        "footerTooLong": "Too long: up to {lines} lines and {max} characters.",
+        "footerPlaceholder": "Thank you for your visit!",
+        "saved": "Settings saved"
     },
     "menu": {
         "title": "Menu",
@@ -92,7 +100,8 @@
         "exportExcel": "Export to Excel (.xlsx)",
         "noCategories": "Start with a category",
         "noCategoriesHint": "A category groups products, like Drinks or Tapas. Then you add its products.",
-        "markSoldOut": "Mark sold out"
+        "markSoldOut": "Mark sold out",
+        "inSetMenu": "The set menu {name} still offers it. Take it out there first."
     },
     "setup": {
         "title": "Set up your venue",
@@ -115,7 +124,12 @@
         "sku": "Code",
         "image": "Image",
         "allergens": "Allergens",
-        "fixedRate": "Fixed {rate}"
+        "fixedRate": "Fixed {rate}",
+        "allergensHint": "{count, plural, =0 {Tap what this dish contains.} one {# allergen marked.} other {# allergens marked.}}",
+        "delete": "Delete product",
+        "deleteTitle": "Delete {name}?",
+        "deleteHint": "It leaves the menu on every device. Open checks keep it at their price.",
+        "deleteFailed": "Could not delete"
     },
     "category": {
         "new": "New category",
@@ -123,7 +137,25 @@
         "name": "Name",
         "station": "Made at",
         "color": "Color",
-        "image": "Picture"
+        "image": "Image",
+        "colors": {
+            "slate": "Gray",
+            "red": "Red",
+            "orange": "Orange",
+            "amber": "Amber",
+            "lime": "Lime",
+            "green": "Green",
+            "teal": "Blue-green",
+            "sky": "Sky blue",
+            "blue": "Blue",
+            "violet": "Violet",
+            "pink": "Pink"
+        },
+        "delete": "Delete category",
+        "deleteTitle": "Delete {name}?",
+        "deleteEmpty": "It has no products. It leaves the menu on every device.",
+        "deleteWith": "{count, plural, one {Its # product goes with it.} other {Its # products go with it.}} Open checks keep what they have.",
+        "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}"
     },
     "stations": {
         "kitchen": "Kitchen",
@@ -293,7 +325,8 @@
         "delivery": "Delivery",
         "stock": "Stock",
         "customers": "Customers",
-        "kiosk": "Kiosk"
+        "kiosk": "Kiosk",
+        "settings": "Settings"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -349,7 +382,25 @@
         "rooms": "Rooms",
         "spaceOut": "Space out tables",
         "overlap": "Some tables overlap. Move them apart or tap Space out tables.",
-        "tapHint": "Tap a table to take an order"
+        "tapHint": "Tap a table to take an order",
+        "addRoom": "Add room",
+        "newRoom": "New room",
+        "roomExample": "Terrace",
+        "copyTables": "Start with the tables of {name}",
+        "moveRoomBack": "Move {name} left",
+        "moveRoomOn": "Move {name} right",
+        "deleteRoom": "Delete room",
+        "deleteRoomTitle": "Delete {name}?",
+        "deleteRoomBody": "{count, plural, =0 {It has no tables.} one {Its # table goes with it.} other {Its # tables go with it.}} Paid checks stay in the reports.",
+        "roomBusy": "Table {table} still has an open check. Close it or move it to another room first.",
+        "lastRoom": "A venue needs at least one room.",
+        "roomGone": "That room is no longer there.",
+        "roomsChanged": "The rooms changed on another device. They are up to date now: try again.",
+        "tooManyRooms": "A venue can have up to {count} rooms.",
+        "emptyRoom": "No tables in this room yet",
+        "emptyRoomHint": "Add the first table, then drag it into place.",
+        "noRooms": "No rooms yet",
+        "noRoomsHint": "Add the dining room, the terrace or the bar to start taking orders."
     },
     "order": {
         "back": "Back to the floor",
@@ -563,6 +614,7 @@
         "parts": "{count} people, {amount} each",
         "short": "{amount} short of the total",
         "pickItems": "Tap what this person is paying for.",
+        "closeFree": "Close check, nothing to pay",
         "subtotal": "Subtotal",
         "taxIn": "Tax {rate} on {base}",
         "taxOn": "Tax {rate} on {base}",
@@ -1019,7 +1071,9 @@
         "reach": {
             "checking": "Checking",
             "ok": "Works here",
-            "failed": "Not reached here"
+            "unreachable": "Not reached here",
+            "other": "Another server answers",
+            "certificate": "Trust the certificate to check"
         },
         "certHint": "Each device has to trust the venue certificate once: download it on the device and open it.",
         "cert": "Venue certificate",
@@ -1296,7 +1350,7 @@
         "name": "Name",
         "floor": "Floor",
         "rooms": "Rooms",
-        "noRooms": "Add rooms on the floor plan first.",
+        "noRooms": "Add the rooms on the floor first.",
         "surcharge": "Surcharge",
         "surchargeNone": "None",
         "surchargePercent": "Percent per item",
@@ -1781,7 +1835,8 @@
         "delivery": "Send out deliveries and see where each one is",
         "stock": "Items, recipes, counts and orders",
         "customers": "Find regulars and set up loyalty",
-        "kiosk": "Guests order here and pay at the till"
+        "kiosk": "Guests order here and pay at the till",
+        "settings": "Name, taxes, tickets and payments"
     },
     "tipPool": {
         "title": "How tips are shared",
@@ -2147,8 +2202,9 @@
         "count": "{count, plural, =0 {None} one {# language} other {# languages}}",
         "name": "Name in {language}",
         "description": "Description in {language}",
-        "add": "Add language",
-        "remove": "Remove {language}"
+        "add": "Add translation",
+        "remove": "Remove {language}",
+        "empty": "The menu shows the original text in every language."
     },
     "stock": {
         "sections": "Stock sections",

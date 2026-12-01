@@ -33,6 +33,26 @@ export const reasonList = z
     .max(12)
     .transform((all) => all.filter((r, i) => all.findIndex((x) => x.toLowerCase() === r.toLowerCase()) === i));
 
+/** The most a ticket's closing text holds: the printer prints six lines of it, at most 240 characters. */
+export const FOOTER_MAX = 240;
+export const FOOTER_LINES = 6;
+
+/** A ticket's closing text as it prints: each line trimmed, blank lines dropped, one newline between. */
+export function normalFooter(text: string): string {
+    return text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join("\n");
+}
+
+/** Whether a normalized footer fits the ticket. */
+export function footerFits(text: string): boolean {
+    return text.length <= FOOTER_MAX && (text === "" || text.split("\n").length <= FOOTER_LINES);
+}
+
+const ticketFooter = z.string().max(FOOTER_MAX * 2).transform(normalFooter).refine(footerFits).default("");
+
 export const venueInput = z.object({
     id: id.nullable(),
     name: name(80),
@@ -40,7 +60,7 @@ export const venueInput = z.object({
     taxId: z.string().trim().max(32).default(""),
     address: z.string().trim().max(240).default(""),
     currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default("EUR"),
-    footer: z.string().trim().max(240).default(""),
+    footer: ticketFooter,
     ticketPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/).default("T"),
     // Left out by an older screen: the venue keeps its full-invoice series and request window.
     invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,3}$/).optional(),
@@ -121,6 +141,9 @@ export type BulkPriceInput = z.infer<typeof bulkPriceInput>;
 export const importInput = z.object({ csv: z.string().min(1).max(5_000_000), replacePrices: z.boolean().default(true) });
 
 export const idInput = z.object({ id });
+
+/** A category, and with `withProducts` the products still in it, deleted together. */
+export const categoryDeleteInput = z.object({ id, withProducts: z.boolean().default(false) });
 
 /** Duplicates the person has seen and chose to keep: the server refuses an unseen one. */
 export const productSaveInput = productInput.extend({ confirmDuplicate: z.boolean().default(false) });

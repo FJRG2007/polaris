@@ -283,6 +283,12 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
         });
         const paidNow = rounded.reduce((s, p) => s + p.amount + p.rounding, 0);
         if (paidBefore + paidNow > totals.total) throw new HospitalityRefusal("till.overpaid");
+        // A payment of nothing only closes a check with nothing left on it (an invitation,
+        // a 100% discount); if the check has something on it, the device was looking at an old one.
+        // An empty check is canceled, never closed: a ticket number is only spent on something served.
+        if (rounded.some((p) => p.amount === 0) && (totals.total - paidBefore !== 0 || !order.lines.some((l) => l.status !== "void"))) throw new HospitalityRefusal("orders.changed");
+        // Nothing changes hands, so nothing is stored for it: the check closes with its total of 0.
+        const taken = rounded.filter((p) => p.amount > 0);
         // An item already paid for on another till cannot be paid for again.
         const paidLines = new Set(order.payments.flatMap((p) => p.lineIds));
         if (fresh.some((p) => p.lineIds.some((id) => paidLines.has(id)))) throw new HospitalityRefusal("orders.changed");
@@ -290,7 +296,7 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
         for (const p of fresh) if (p.method === "account" && p.accountId) await chargeable(tx, p.accountId, order.venueId, p.amount);
         const closes = paidBefore + paidNow === totals.total;
         await tx.hospitalityPayment.createMany({
-            data: rounded.map((p) => ({
+            data: taken.map((p) => ({
                 id: p.id,
                 orderId: order.id,
                 shiftId: shift.id,
@@ -307,7 +313,7 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
                 driverId: extra.driverId ?? null
             }))
         });
-        for (const p of rounded) {
+        for (const p of taken) {
             await audit(tx, actor, {
                 venueId: order.venueId,
                 orderId: order.id,
