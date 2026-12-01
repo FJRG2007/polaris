@@ -721,10 +721,17 @@ export async function seedSample(words: { venue: string; room: string; sample: s
             actor
         )
     };
-    const room = await prisma.hospitalityRoom.create({ data: { venueId: venue.id, name: words.room }, select: { id: true } });
+    await seedFloor(venue.id, words.room);
+    if (!empty && (await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actor);
+    publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
+}
+
+/** A first room of eight tables, so a new venue can take orders before anybody draws its floor. */
+async function seedFloor(venueId: string, room: string) {
+    const made = await prisma.hospitalityRoom.create({ data: { venueId, name: room }, select: { id: true } });
     await prisma.hospitalityTable.createMany({
         data: Array.from({ length: 8 }, (_, i) => ({
-            roomId: room.id,
+            roomId: made.id,
             name: String(i + 1),
             x: (i % 4) * 3 + 1,
             y: Math.floor(i / 4) * 3 + 1,
@@ -732,8 +739,30 @@ export async function seedSample(words: { venue: string; room: string; sample: s
             seats: i % 4 === 3 ? 6 : 4
         }))
     });
-    if (!empty && (await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actor);
-    publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
+}
+
+/**
+ * Another venue (a second bar, a branch): its name and country, the currency
+ * and taxes of that country, and a first room of tables. It sells the shared
+ * menu at the menu's prices until it is given its own. Placed after the
+ * venues there are, so the first one stays the default.
+ */
+export async function createVenue(input: { name: string; country: string; room: string }, actor: Actor): Promise<string> {
+    const preset = presetFor(input.country);
+    const id = await saveVenue(
+        { id: null, name: input.name, businessName: "", taxId: "", address: "", currency: preset.currency || "EUR", footer: "", ticketPrefix: "T", country: input.country },
+        actor
+    );
+    const last = await prisma.hospitalityVenue.aggregate({ _max: { position: true } });
+    await prisma.hospitalityVenue.update({ where: { id }, data: { position: (last._max.position ?? 0) + 1 } });
+    await seedFloor(id, input.room);
+    publishHospitalityChange({ venueId: id, actorId: actor.id, topic: "floor" });
+    return id;
+}
+
+/** Every venue, in the order the rail lists them: the first is the default. */
+export function listVenues(): Promise<{ id: string; name: string }[]> {
+    return prisma.hospitalityVenue.findMany({ select: { id: true, name: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 500 });
 }
 
 /**

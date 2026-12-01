@@ -53,6 +53,7 @@ vi.mock("@polaris-app/hospitality/src/screens/reports-screen", () => ({ ReportsS
 vi.mock("@polaris-app/hospitality/src/screens/clock-screen", () => ({ ClockScreen: stub("clock") }));
 vi.mock("@polaris-app/hospitality/src/screens/stock-screen", () => ({ StockScreen: stub("stock") }));
 vi.mock("@polaris-app/hospitality/src/screens/customers-screen", () => ({ CustomersScreen: stub("customers") }));
+vi.mock("@polaris-app/hospitality/src/screens/new-venue", () => ({ NewVenueDialog: () => <div data-testid="new-venue" /> }));
 vi.mock("@polaris-app/hospitality/src/screens/settings-screen", () => ({ SettingsScreen: stub("settings") }));
 
 const { APP_SECTIONS } = await import("@/lib/apps");
@@ -68,7 +69,8 @@ afterEach(() => {
     session.manager = true;
 });
 
-const page = (path: string[]) => HospitalityPage({ params: Promise.resolve<Record<string, string | string[]>>(path.length ? { path } : {}) });
+const page = (path: string[], query: Record<string, string> = {}) =>
+    HospitalityPage({ params: Promise.resolve<Record<string, string | string[]>>(path.length ? { path } : {}), searchParams: Promise.resolve(query) });
 
 describe("Hospitality's screens in Polaris' rail (BUG-0190)", () => {
     const rail = APP_SECTIONS.hospitality ?? [];
@@ -131,5 +133,33 @@ describe("every Hospitality route renders its own screen", () => {
     it("answers an address that is no screen with a 404", async () => {
         await expect(page(["nope"])).rejects.toThrow("NEXT_NOT_FOUND");
         await expect(page(["menu", "extra"])).rejects.toThrow("NEXT_NOT_FOUND");
+    });
+});
+
+describe("the venue picked in the rail (BUG-0194)", () => {
+    it("names where this account's last pick is kept, for the screens to read", async () => {
+        const { container } = render(await page(["kitchen"]));
+        expect(container.querySelector("[data-hospitality-venue-key]")?.getAttribute("data-hospitality-venue-key")).toBe("hospitality:venue:user-1");
+    });
+
+    it("opens New venue for a manager who asked for it, and never for a waiter", async () => {
+        render(await page(["till"], { new: "venue" }));
+        expect(screen.getByTestId("new-venue")).toBeTruthy();
+        cleanup();
+        render(await page(["till"]));
+        expect(screen.queryByTestId("new-venue")).toBeNull();
+        cleanup();
+        session.manager = false;
+        render(await page(["kitchen"], { new: "venue" }));
+        expect(screen.queryByTestId("new-venue")).toBeNull();
+        expect(screen.getByTestId("screen").textContent).toBe("kitchen");
+    });
+
+    it("draws the same screen whichever venue the address names, and ignores one that is no venue id", async () => {
+        render(await page(["pass"], { venue: "0190f0a0-0000-7000-8000-00000000000b" }));
+        expect(screen.getByTestId("screen").textContent).toBe("pass");
+        cleanup();
+        render(await page(["pass"], { venue: "<script>" }));
+        expect(screen.getByTestId("screen").textContent).toBe("pass");
     });
 });

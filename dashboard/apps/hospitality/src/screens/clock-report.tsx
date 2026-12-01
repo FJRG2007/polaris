@@ -20,7 +20,8 @@ import { FormDialog, Field } from "./menu-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileSignature, Nfc, Plus, Printer, Trash2 } from "lucide-react";
 import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, useToast } from "@polaris/ui";
-import { readCache, unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
+import { unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { Figure, MonthNav, WorkerDays, currentMonth } from "./clock-parts";
 import { amendClockAction, readClockReportAction, removeClockTagAction, setClockHoursAction } from "../actions/clock";
 import { CLOCK_KINDS, durationText, typedWeeklyMinutes, wallTime, zonedInstant, type ClockKind, type SpanRow, type WorkerMonth } from "../model/clock";
@@ -63,7 +64,7 @@ export function ClockReportPanel() {
 
     const load = useCallback(() => {
         const ticket = ++asked.current;
-        unwrap(() => readClockReportAction({ venueId: readCache<string>("venue"), month, zone: readerZone() }), t("errors.loadFailed"))
+        unwrap(() => readClockReportAction({ venueId: chosenVenue(), month, zone: readerZone() }), t("errors.loadFailed"))
             .then((answer) => {
                 if (ticket !== asked.current) return;
                 setFailed(null);

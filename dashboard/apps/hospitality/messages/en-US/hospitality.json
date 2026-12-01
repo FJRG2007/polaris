@@ -16,6 +16,9 @@
         "basic": "Simple view"
     },
     "venue": {
+        "new": "New venue",
+        "create": "Create venue",
+        "newHint": "It starts with the shared menu, the taxes of its country and a room of eight tables. Change any of it later.",
         "pick": "Venue",
         "settings": "Venue settings",
         "country": "Country",

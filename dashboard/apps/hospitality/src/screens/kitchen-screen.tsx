@@ -34,6 +34,7 @@ import { readKitchenScreenAction } from "../actions/till";
 import { useOfflineQueue } from "./offline";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { LoadFailed } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { DeliveryStrip } from "./delivery-parts";
@@ -70,7 +71,7 @@ export function KitchenScreen() {
 
     const load = useCallback(() => {
         unwrap(
-            () => readKitchenScreenAction({ venueId: readCache<string>("venue"), station: station === "all" ? null : station }),
+            () => readKitchenScreenAction({ venueId: chosenVenue(), station: station === "all" ? null : station }),
             t("errors.loadFailed")
         )
             .then((answer) => {

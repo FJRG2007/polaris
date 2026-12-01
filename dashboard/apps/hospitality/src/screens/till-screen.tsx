@@ -21,7 +21,8 @@ import type { OpenCheck } from "../lib/service-load";
 import { AccountPicker, AccountsPanel } from "./accounts-panel";
 import { PaidChecks } from "./paid-checks";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
-import { readCache, unwrap, useHospitalityT } from "./i18n";
+import { unwrap, useHospitalityT } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { offersBizum } from "../model/till-schemas";
 import { splitBasisKey } from "../model/cash";
 import { givesChange, methodLabel, offeredTips, tenderMethod, tipFor, type Tender } from "../model/tenders";
@@ -65,7 +66,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const moveId = useRef(crypto.randomUUID());
 
     const load = useCallback(() => {
-        unwrap(() => readTillScreenAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readTillScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setFailed(null);
                 if (answer.venue) setVenue(answer.venue);

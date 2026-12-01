@@ -152,10 +152,10 @@ describe("venue settings as the rail's page (BUG-0200, BUG-0201, BUG-0202)", () 
         expect(screen.getByText("21/240")).toBeTruthy();
     });
 
-    it("lets a manager with several venues pick which one", async () => {
+    it("leaves picking the venue to the rail's switcher (BUG-0194)", async () => {
         state.venues = 2;
         render(<SettingsScreen />);
         await screen.findByDisplayValue("Mi local");
-        expect(screen.getByRole("combobox", { name: "venue.pick" })).toBeTruthy();
+        expect(screen.queryByRole("combobox", { name: "venue.pick" })).toBeNull();
     });
 });

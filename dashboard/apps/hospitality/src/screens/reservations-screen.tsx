@@ -16,6 +16,7 @@ import * as stand from "../actions/reservations";
 import { useHospitalityLive } from "./live-client";
 import type { ReservationsAnswer } from "../actions/reservations";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Hourglass, Phone, Plus, UserX, Users, X } from "lucide-react";
 import { Badge, Button, DateInput, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
@@ -52,7 +53,7 @@ export function ReservationsScreen() {
     shown.current = data;
 
     const load = useCallback(() => {
-        unwrap(() => stand.readReservationsAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => stand.readReservationsAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setFailed(null);
                 setData(answer);

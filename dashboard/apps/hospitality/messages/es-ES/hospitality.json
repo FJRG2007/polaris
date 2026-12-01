@@ -16,6 +16,9 @@
         "basic": "Vista simple"
     },
     "venue": {
+        "new": "Nuevo local",
+        "create": "Crear local",
+        "newHint": "Empieza con la carta compartida, los impuestos de su país y una sala de ocho mesas. Puedes cambiarlo después.",
         "pick": "Local",
         "settings": "Ajustes del local",
         "country": "País",

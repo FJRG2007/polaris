@@ -23,6 +23,11 @@ export function navLabels(): Set<string> {
         if (app.guest) labels.add(app.guest.label);
     }
     for (const list of Object.values(nav.APP_SECTIONS)) sections(list);
+    for (const switcher of Object.values(nav.APP_RAIL_SWITCHERS)) {
+        labels.add(switcher.label);
+        labels.add(switcher.createLabel);
+        labels.add(switcher.searchLabel);
+    }
     for (const subapp of nav.APP_SUBAPPS) {
         labels.add(subapp.label);
         labels.add(subapp.parent.label);

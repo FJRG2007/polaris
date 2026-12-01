@@ -15,6 +15,7 @@ import { Skeleton, cn, useToast } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CallingBoard, CallingNumber } from "../model/pickup";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { useDeviceCan } from "./device-grants";
 import { collectOrderAction, readCallingAction } from "../actions/orders";
 import { chime, useWakeLock } from "./chime";
@@ -35,7 +36,7 @@ export function CallingScreen() {
     useWakeLock();
 
     const load = useCallback(() => {
-        unwrap(() => readCallingAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readCallingAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setVenueId(answer.venueId);
                 setFailed(null);
