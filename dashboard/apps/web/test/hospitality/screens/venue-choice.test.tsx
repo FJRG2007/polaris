@@ -104,7 +104,7 @@ describe("every screen asks for the chosen venue", () => {
     });
 
     it("reports, stock and the menu start from it too", () => {
-        for (const name of ["reports-screen", "stock-screen", "menu-screen", "customer-display"]) {
+        for (const name of ["reports-screen", "stock-screen", "menu-screen", "customer-display", "settings-screen"]) {
             expect(fs.readFileSync(path.join(screens, `${name}.tsx`), "utf8"), name).toContain("chosenVenue()");
         }
     });

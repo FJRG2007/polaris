@@ -1,20 +1,22 @@
 "use client";
 
 /**
- * A venue's money settings: country, currency, tax classes and their rates,
- * whether menu prices include the tax, and cash rounding. Picking a country
- * fills everything from its preset; every field stays editable after. Also
+ * A venue's settings: its name and ticket footer, country, currency, tax
+ * classes and their rates, whether menu prices include the tax, and cash
+ * rounding. Picking a country fills everything from its preset; every field
+ * stays editable after. Also
  * the venue's own ways to pay and its tipping, its invoicing, and its digital menu by QR.
+ * Drawn as a dialog (the menu's "...") or as the Settings page of the rail.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { VenueView } from "../lib/catalog";
 import { useDetectedCountry, useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
 import { TOUCH } from "./touch";
 import { Plus, X } from "lucide-react";
-import { Button, Input, Select, Switch, cn } from "@polaris/ui";
+import { Button, Input, Select, Switch, Textarea, cn, useToast } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
@@ -29,6 +31,7 @@ import { TendersEditor, TipPoolEditor, TipsEditor } from "./payment-settings";
 import { readTipPool, type TipPool } from "../model/tip-pool";
 import { tendersProblem, typedPercents, type Tender } from "../model/tenders";
 import { PRESET_COUNTRIES, TAX_CLASSES, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
+import { FOOTER_LINES, FOOTER_MAX, footerFits, normalFooter } from "../model/schemas";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
 
@@ -46,10 +49,23 @@ function rateText(bp: number | undefined): string {
 }
 
 export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => void; onSaved: () => void }) {
+    return <VenueSettings venue={props.venue} onClose={props.onClose} onSaved={props.onSaved} />;
+}
+
+/** The same settings as a page: the rail's Settings entry opens them without the menu's "...". */
+export function VenueSettingsPage(props: { venue: VenueView; onSaved: () => void }) {
+    return <VenueSettings venue={props.venue} onSaved={props.onSaved} />;
+}
+
+function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?: () => void }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
     const v = props.venue;
     const detected = useDetectedCountry();
+    const [name, setName] = useState(v.name);
+    const [footer, setFooter] = useState(v.footer);
+    const footerText = normalFooter(footer);
+    const footerOk = footerFits(footerText);
     const [country, setCountry] = useState(v.country || detected);
     const [currency, setCurrency] = useState(v.currency);
     const [included, setIncluded] = useState(v.pricesIncludeTax);
@@ -98,7 +114,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const badRate = parsed.some(([, text, bp]) => text.trim() !== "" && bp === null);
     const capped = LIMIT_ROLES.map((r) => [r, caps[r], caps[r].trim() === "" ? 0 : typedRate(caps[r])] as const);
     const badCap = capped.some(([, , bp]) => bp === null);
-    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap && tendersProblem(tenders) === null && (!tipsEnabled || (tipPercents !== null && tipPool !== null)) && (!invoicing || invoiceSettingsReady(invoice, v.ticketPrefix));
+    const ready = name.trim() !== "" && footerOk && /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap && tendersProblem(tenders) === null && (!tipsEnabled || (tipPercents !== null && tipPool !== null)) && (!invoicing || invoiceSettingsReady(invoice, v.ticketPrefix));
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
     const options = [
         ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
@@ -106,51 +122,68 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
         { value: "", label: t("venue.otherCountry") }
     ];
 
-    return (
-        <FormDialog
-            title={t("venue.settings")}
-            ready={ready}
-            onClose={props.onClose}
-            submit={() =>
-                unwrap(
-                    () =>
-                        saveVenueAction({
-                            id: v.id,
-                            name: v.name,
-                            businessName: invoice.businessName.trim(),
-                            taxId: invoice.taxId.trim().toUpperCase(),
-                            address: invoice.address.trim(),
-                            footer: v.footer,
-                            ticketPrefix: v.ticketPrefix,
-                            ...(invoicing ? { invoicePrefix: typedPrefix(invoice.invoicePrefix) ?? "F", invoiceRequestDays: invoice.invoiceRequestDays } : {}),
-                            currency: currency.trim().toUpperCase(),
-                            country,
-                            pricesIncludeTax: included,
-                            cashRoundingCents: rounding,
-                            freeAfterPaying,
-                            voidReasons,
-                            compReasons,
-                            staffMode,
-                            discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
-                            ...(payments
-                                ? {
-                                      tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
-                                      tipsEnabled,
-                                      // Tips off and the field left half typed: the venue keeps the ones it had.
-                                      tipPercents: tipPercents ?? v.tipPercents,
-                                      ...(tipPool ? { tipPool } : {})
-                                  }
-                                : {}),
-                            taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
-                        }),
-                    t("errors.saveFailed")
-                ).then(props.onSaved)
-            }
-        >
+    // What Save sends, built once: the page compares it with what was last saved.
+    const body = {
+        id: v.id,
+        name: name.trim(),
+        businessName: invoice.businessName.trim(),
+        taxId: invoice.taxId.trim().toUpperCase(),
+        address: invoice.address.trim(),
+        footer: footerText,
+        ticketPrefix: v.ticketPrefix,
+        ...(invoicing ? { invoicePrefix: typedPrefix(invoice.invoicePrefix) ?? "F", invoiceRequestDays: invoice.invoiceRequestDays } : {}),
+        currency: currency.trim().toUpperCase(),
+        country,
+        pricesIncludeTax: included,
+        cashRoundingCents: rounding,
+        freeAfterPaying,
+        voidReasons,
+        compReasons,
+        staffMode,
+        discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
+        ...(payments
+            ? {
+                  tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
+                  tipsEnabled,
+                  // Tips off and the field left half typed: the venue keeps the ones it had.
+                  tipPercents: tipPercents ?? v.tipPercents,
+                  ...(tipPool ? { tipPool } : {})
+              }
+            : {}),
+        taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
+    };
+    const submit = () => unwrap(() => saveVenueAction(body), t("errors.saveFailed")).then(props.onSaved);
+
+    const fields = (
+        <>
             {/* This device's view first: it is what a bar owner opens settings looking for. */}
             <fieldset className="flex min-w-0 flex-col gap-2 border-b pb-4">
                 <legend className="mb-2 text-sm font-semibold">{t("view.title")}</legend>
                 <ViewPrefsFields />
+            </fieldset>
+            <fieldset className="flex min-w-0 flex-col gap-3">
+                <legend className="mb-1 text-sm font-semibold">{t("venue.ticket")}</legend>
+                <Field label={`${t("venue.name")} *`}>
+                    <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required aria-describedby="venue-name-hint" />
+                    <span id="venue-name-hint" className="text-xs text-muted-foreground">{t("venue.nameHint")}</span>
+                </Field>
+                <Field label={t("venue.footer")}>
+                    <Textarea
+                        value={footer}
+                        onChange={(e) => setFooter(e.target.value)}
+                        maxLength={FOOTER_MAX}
+                        rows={3}
+                        placeholder={t("venue.footerPlaceholder")}
+                        aria-invalid={!footerOk}
+                        aria-describedby="venue-footer-hint"
+                    />
+                    <span id="venue-footer-hint" className={cn("flex min-w-0 justify-between gap-2 text-xs", footerOk ? "text-muted-foreground" : "text-danger")}>
+                        <span className="min-w-0">
+                            {footerOk ? t("venue.footerHint", { lines: FOOTER_LINES }) : t("venue.footerTooLong", { lines: FOOTER_LINES, max: FOOTER_MAX })}
+                        </span>
+                        <span className="shrink-0 tabular-nums">{footerText.length}/{FOOTER_MAX}</span>
+                    </span>
+                </Field>
             </fieldset>
             <div className="grid grid-cols-2 gap-3">
                 <Field label={t("venue.country")}>
@@ -246,7 +279,57 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
             <PrintersPanel venueId={v.id} />
             <MenuLinkPanel venueId={v.id} venueName={v.name} />
             <SelfOrderPanel venueId={v.id} venueName={v.name} />
+        </>
+    );
+
+    return props.onClose ? (
+        <FormDialog title={t("venue.settings")} ready={ready} onClose={props.onClose} submit={submit}>
+            {fields}
         </FormDialog>
+    ) : (
+        <SettingsForm ready={ready} body={body} submit={submit}>
+            {fields}
+        </SettingsForm>
+    );
+}
+
+/**
+ * The settings page's frame: the fields, and Save pinned under them, usable
+ * once something differs from what was last saved (the panels inside save on
+ * their own and are not part of it).
+ */
+function SettingsForm(props: { ready: boolean; body: object; submit: () => Promise<unknown>; children: ReactNode }) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const current = JSON.stringify(props.body);
+    const [saved, setSaved] = useState(current);
+    const [pending, setPending] = useState(false);
+    const changed = current !== saved;
+    const can = props.ready && changed && !pending;
+    return (
+        <form
+            className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-3 px-4 pt-6 sm:px-6"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (!can) return;
+                setPending(true);
+                props
+                    .submit()
+                    .then(() => {
+                        setSaved(current);
+                        toast.show({ title: t("venue.saved") });
+                    })
+                    .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+                    .finally(() => setPending(false));
+            }}
+        >
+            {props.children}
+            <div className="sticky bottom-0 -mx-4 mt-2 flex min-w-0 justify-end gap-2 border-t bg-background px-4 py-3 sm:-mx-6 sm:px-6">
+                <Button type="submit" data-primary-action className={cn(TOUCH, !can && "opacity-60")} aria-disabled={!can}>
+                    {t("actions.save")}
+                </Button>
+            </div>
+        </form>
     );
 }
 

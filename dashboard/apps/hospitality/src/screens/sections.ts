@@ -21,7 +21,8 @@ export type HospitalityScreenId =
     | "stock"
     | "customers"
     | "menu"
-    | "devices";
+    | "devices"
+    | "settings";
 
 /** A screen's name in the messages: service is the one whose path is empty. */
 export type HospitalityScreenName = Exclude<HospitalityScreenId, ""> | "service";
@@ -50,7 +51,9 @@ export const HOSPITALITY_SCREENS: readonly HospitalityScreenRoute[] = [
     { path: "stock", key: "tabs.stock", hint: "hint.stock", manager: true },
     { path: "customers", key: "tabs.customers", hint: "hint.customers", manager: true },
     { path: "menu", key: "tabs.menu", hint: "hint.menu", manager: false },
-    { path: "devices", key: "tabs.devices", hint: "hint.devices", manager: true }
+    { path: "devices", key: "tabs.devices", hint: "hint.devices", manager: true },
+    // The venue's name, taxes, tickets and payments: the owner looks for them in the rail, not under the menu's "...".
+    { path: "settings", key: "tabs.settings", hint: "hint.settings", manager: true }
 ];
 
 /** The screen at `path` (the segments after `/hospitality`), or null when there is none. */

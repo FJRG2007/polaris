@@ -613,6 +613,21 @@ describe.skipIf(!RUN)("Hospitality against a real PostgreSQL", () => {
             expect(x!.report).toMatchObject({ cashIn: 1000, cashOut: 1000, drops: { count: 1, amount: 1000 } });
         });
 
+        it("closes a check given away whole with nothing paid, and refuses a 0 on a check with something on it", async () => {
+            const orderId = await open(venue.tables[2]!);
+            // Nothing on it yet: an empty check is not closed with a ticket number.
+            await expect(cash(orderId, 0)).rejects.toThrow();
+            await add(orderId, [line(menu.flan)]);
+            await expect(cash(orderId, 0)).rejects.toThrow();
+            await L.till.setDiscount(L.tillSchemas.discountInput.parse({ orderId, discount: { kind: "percent", value: 10_000, reason: "Invitation" } }), user, noApproval);
+            const paid = await cash(orderId, 0);
+            expect(paid).toMatchObject({ closed: true, due: 0 });
+            expect(paid.ticketNo).toBeTruthy();
+            const order = await orderOf(orderId);
+            expect(order).toMatchObject({ status: "paid", total: 0 });
+            expect(order.payments).toHaveLength(0);
+        });
+
         it("gives a discount on the check and on a line and takes both off again", async () => {
             const orderId = await open(venue.tables[2]!, { covers: 3 });
             const paella = line(menu.paella);

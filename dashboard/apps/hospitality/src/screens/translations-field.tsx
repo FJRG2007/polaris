@@ -2,17 +2,18 @@
 
 /**
  * A product's or category's name (and description) in the languages the
- * digital menu offers, folded away under one line ("Translations - 2
- * languages") so the form stays short for a venue that never needs it. A
- * language is added from the list of the ones not there yet and removed with
- * its own button; a field left empty shows the original text on the menu.
+ * digital menu offers, as one section of the form like the recipe's: its name,
+ * how many languages it has (or what the menu shows with none), and the button
+ * that adds one. A language is removed with its own button; a field left empty
+ * shows the original text on the menu.
  */
 
-import { useState } from "react";
-import { Plus, X } from "lucide-react";
-import { Button, Input, Select, Textarea, cn } from "@polaris/ui";
+import { useId, useState } from "react";
+import { Languages, Plus, X } from "lucide-react";
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, LanguageFlag, SettingRow, Textarea, cn, settingType } from "@polaris/ui";
 import { DESCRIPTION_MAX, MENU_LANGUAGES, NAME_MAX, type MenuLanguage, type MenuTranslations } from "../model/menu-translations";
 import { useHospitalityLocale, useHospitalityT } from "./i18n";
+import { Field } from "./menu-screen";
 import { TOUCH } from "./touch";
 
 /** A language's name in the reader's language ("French" / "francés"); the code when the browser cannot tell. */
@@ -27,11 +28,11 @@ export function languageName(code: MenuLanguage, locale: string): string {
 export function TranslationsField(props: { value: MenuTranslations; onChange: (value: MenuTranslations) => void; description?: boolean }) {
     const t = useHospitalityT();
     const locale = useHospitalityLocale();
+    const id = useId();
     const shownAtFirst = MENU_LANGUAGES.filter((l) => props.value[l] !== undefined);
     /** Languages opened in this form, typed in or not yet. */
     const [open, setOpen] = useState<MenuLanguage[]>(shownAtFirst);
     const missing = MENU_LANGUAGES.filter((l) => !open.includes(l));
-    const [adding, setAdding] = useState<MenuLanguage | "">("");
     const set = (language: MenuLanguage, field: "name" | "description", text: string) => {
         const before = props.value[language] ?? { name: "", description: "" };
         props.onChange({ ...props.value, [language]: { ...before, [field]: text } });
@@ -42,56 +43,65 @@ export function TranslationsField(props: { value: MenuTranslations; onChange: (v
         delete next[language];
         props.onChange(next);
     };
-    const add = (language: MenuLanguage) => {
-        setOpen(MENU_LANGUAGES.filter((l) => l === language || open.includes(l)));
-        setAdding("");
-    };
+    const add = (language: MenuLanguage) => setOpen(MENU_LANGUAGES.filter((l) => l === language || open.includes(l)));
     return (
-        <details className="rounded-md border border-border">
-            <summary className={cn("flex cursor-pointer items-center justify-between gap-2 px-3 text-sm", TOUCH)}>
-                <span className="font-medium">{t("translations.title")}</span>
-                <span className="truncate text-muted-foreground">{t("translations.count", { count: open.length })}</span>
-            </summary>
-            <div className="flex min-w-0 flex-col gap-3 border-t border-border p-3">
-                <p className="text-xs text-muted-foreground">{t("translations.hint")}</p>
-                {open.map((language) => {
-                    const name = languageName(language, locale);
-                    const entry = props.value[language];
-                    return (
-                        <div key={language} role="group" aria-label={name} className="flex min-w-0 flex-col gap-2" lang={language}>
-                            <div className="flex min-w-0 items-center justify-between gap-2">
-                                <span className="truncate text-sm font-medium capitalize" title={name}>{name}</span>
-                                <Button type="button" variant="ghost" size="icon" className={TOUCH} aria-label={t("translations.remove", { language: name })} title={t("translations.remove", { language: name })} onClick={() => remove(language)}>
-                                    <X aria-hidden />
-                                </Button>
-                            </div>
-                            <Input value={entry?.name ?? ""} onChange={(e) => set(language, "name", e.target.value)} maxLength={NAME_MAX} aria-label={t("translations.name", { language: name })} placeholder={t("translations.name", { language: name })} />
-                            {props.description ? (
-                                <Textarea
-                                    value={entry?.description ?? ""}
-                                    onChange={(e) => set(language, "description", e.target.value)}
-                                    maxLength={DESCRIPTION_MAX}
-                                    rows={2}
-                                    aria-label={t("translations.description", { language: name })}
-                                    placeholder={t("translations.description", { language: name })}
-                                />
-                            ) : null}
-                        </div>
-                    );
-                })}
+        <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-3" aria-labelledby={`${id}-label`} data-translations>
+            <SettingRow
+                id={id}
+                icon={<Languages aria-hidden />}
+                label={<span className="font-medium">{t("translations.title")}</span>}
+                hint={open.length > 0 ? t("translations.count", { count: open.length }) : t("translations.empty")}
+            >
                 {missing.length > 0 ? (
-                    <div className="flex min-w-0 items-center gap-2">
-                        <Select
-                            aria-label={t("translations.add")}
-                            placeholder={t("translations.add")}
-                            value={adding}
-                            onValueChange={(code) => add(code as MenuLanguage)}
-                            options={missing.map((l) => ({ value: l, label: languageName(l, locale) }))}
-                        />
-                        <Plus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                    </div>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button type="button" variant="outline" className={TOUCH}>
+                                <Plus aria-hidden /> {t("translations.add")}
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {missing.map((l) => (
+                                <DropdownMenuItem key={l} className={TOUCH} onSelect={() => add(l)}>
+                                    <LanguageFlag tag={l} className="shrink-0" />
+                                    <span className="truncate capitalize">{languageName(l, locale)}</span>
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 ) : null}
-            </div>
-        </details>
+            </SettingRow>
+            {open.length > 0 ? <p className={settingType.hint}>{t("translations.hint")}</p> : null}
+            {open.map((language) => {
+                const name = languageName(language, locale);
+                const entry = props.value[language];
+                return (
+                    <div key={language} role="group" aria-label={name} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" lang={language}>
+                        <div className="flex min-w-0 items-center gap-2">
+                            <LanguageFlag tag={language} className="shrink-0" />
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium capitalize" title={name}>{name}</span>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className={cn("shrink-0", TOUCH)}
+                                aria-label={t("translations.remove", { language: name })}
+                                title={t("translations.remove", { language: name })}
+                                onClick={() => remove(language)}
+                            >
+                                <X aria-hidden />
+                            </Button>
+                        </div>
+                        <Field label={t("translations.name", { language: name })}>
+                            <Input value={entry?.name ?? ""} onChange={(e) => set(language, "name", e.target.value)} maxLength={NAME_MAX} />
+                        </Field>
+                        {props.description ? (
+                            <Field label={t("translations.description", { language: name })}>
+                                <Textarea value={entry?.description ?? ""} onChange={(e) => set(language, "description", e.target.value)} maxLength={DESCRIPTION_MAX} rows={2} />
+                            </Field>
+                        ) : null}
+                    </div>
+                );
+            })}
+        </section>
     );
 }

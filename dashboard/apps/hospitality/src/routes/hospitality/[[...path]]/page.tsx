@@ -6,7 +6,7 @@
  * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices, `/hospitality/reports` the
  * owner's sales reports, `/hospitality/clock` the staff time clock (and, for a manager, its month),
  * `/hospitality/stock` the stock, recipes, counts and purchasing, `/hospitality/customers` the customers and
- * their loyalty program. Polaris' own rail and phone drawer list them
+ * their loyalty program, `/hospitality/settings` the venue's settings. Polaris' own rail and phone drawer list them
  * (`screens/sections.ts`). The server hands over the frame and nothing else;
  * the screens read their data in the browser, so the frame is on screen before
  * any request has left.
@@ -30,6 +30,7 @@ import { ReportsScreen } from "../../../screens/reports-screen";
 import { ClockScreen } from "../../../screens/clock-screen";
 import { StockScreen } from "../../../screens/stock-screen";
 import { CustomersScreen } from "../../../screens/customers-screen";
+import { SettingsScreen } from "../../../screens/settings-screen";
 import { TabFrame } from "../../../screens/frame";
 import { hospitalityScreen } from "../../../screens/sections";
 import { NewVenueDialog } from "../../../screens/new-venue";
@@ -86,6 +87,8 @@ export default async function HospitalityPage({ params, searchParams }: { params
                 <CustomersScreen />
             ) : tab === "devices" ? (
                 <DevicesScreen />
+            ) : tab === "settings" ? (
+                <SettingsScreen />
             ) : tab === "clock" ? (
                 <ClockScreen manager={manager} />
             ) : (
