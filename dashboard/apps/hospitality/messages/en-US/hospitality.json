@@ -348,6 +348,7 @@
         "done": "Done",
         "table": "Table",
         "roomName": "Room name",
+        "roomNameRequired": "Give the room a name to save it.",
         "addTable": "Table",
         "tableName": "Table name",
         "removeTable": "Remove table",
@@ -1018,7 +1019,8 @@
             "busy": "The printer has too many tickets waiting. Try again in a moment.",
             "again": "Print ticket",
             "failed": "The ticket could not be printed.",
-            "backup": "Printed on the backup printer: the usual one is not answering."
+            "backup": "Printed on the backup printer: the usual one is not answering.",
+            "noDrawer": "This printer cannot open the cash drawer: open it with its key."
         },
         "problems": {
             "paper-out": "Out of paper",

@@ -348,6 +348,7 @@
         "done": "Listo",
         "table": "Mesa",
         "roomName": "Nombre sala",
+        "roomNameRequired": "Ponle nombre a la sala para guardarla.",
         "addTable": "Mesa",
         "tableName": "Nombre mesa",
         "removeTable": "Quitar mesa",
@@ -1018,7 +1019,8 @@
             "busy": "La impresora tiene demasiados tickets en cola. Prueba en un momento.",
             "again": "Imprimir ticket",
             "failed": "No se pudo imprimir el ticket.",
-            "backup": "Impreso en la impresora de reserva: la habitual no responde."
+            "backup": "Impreso en la impresora de reserva: la habitual no responde.",
+            "noDrawer": "Esta impresora no abre el cajón: ábrelo con su llave."
         },
         "problems": {
             "paper-out": "Sin papel",

@@ -71,16 +71,16 @@ function unionOf(boxes: readonly Rect[]): Rect {
 
 /** Past this much spreading the saved plan is too crowded to keep its shape: tables go on a grid. */
 const MAX_SPREAD = 3;
-/** How far a plan is stretched along one side to fill a wide (or tall) screen. */
-const MAX_STRETCH = 1.6;
 
 /**
  * Where the live plan draws each table so no two footprints meet. Positions
- * spread apart from each other just enough - every table keeps its size and
- * its place relative to the others - and, given the screen's aspect, stretch
- * along the side the screen has room for. A plan that would need more than a
+ * spread apart just enough, by one factor for the whole room: every table keeps
+ * its size and its place relative to the others, so the plan has the shape it
+ * was drawn with in the editor and is never stretched to the screen. A plan
+ * already apart draws exactly as saved. One that would need more than a
  * threefold spread (tables stacked on each other) goes on a grid in reading
- * order instead. Deterministic: the same tables always draw the same way.
+ * order instead, `aspect` choosing its columns. Deterministic: the same tables
+ * always draw the same way.
  */
 export function spreadTables<T extends TableBox>(tables: readonly T[], aspect?: number): T[] {
     if (tables.length < 2) return tables.slice();
@@ -99,14 +99,13 @@ export function spreadTables<T extends TableBox>(tables: readonly T[], aspect?: 
             spread = Math.max(spread, Math.min(needX, needY));
         }
     }
-    const placed = spread <= MAX_SPREAD
-        ? tables.map((t, i) => ({ ...t, x: centers[i]!.x * spread - t.width / 2, y: centers[i]!.y * spread - t.height / 2 }))
-        : onGrid(tables, boxes, aspect);
-    return aspect && aspect > 0 ? stretch(placed, aspect) : placed;
+    if (spread > MAX_SPREAD) return onGrid(tables, boxes, aspect && aspect > 0 ? aspect : 1.5);
+    if (spread === 1) return tables.slice();
+    return tables.map((t, i) => ({ ...t, x: centers[i]!.x * spread - t.width / 2, y: centers[i]!.y * spread - t.height / 2 }));
 }
 
 /** Tables in reading order (top to bottom, left to right), each centered in a cell the largest footprint fits. */
-function onGrid<T extends TableBox>(tables: readonly T[], boxes: readonly Rect[], aspect = 1.5): T[] {
+function onGrid<T extends TableBox>(tables: readonly T[], boxes: readonly Rect[], aspect: number): T[] {
     const order = tables.map((_, i) => i).sort((a, b) => tables[a]!.y - tables[b]!.y || tables[a]!.x - tables[b]!.x || a - b);
     const cellW = Math.max(...boxes.map((b) => b.width)) + FOOTPRINT_GAP;
     const cellH = Math.max(...boxes.map((b) => b.height)) + FOOTPRINT_GAP;
@@ -120,20 +119,6 @@ function onGrid<T extends TableBox>(tables: readonly T[], boxes: readonly Rect[]
         out[index] = { ...t, x: cx - box.width / 2 + (t.x - box.x), y: cy - box.height / 2 + (t.y - box.y) };
     });
     return out;
-}
-
-/** Centers spread further along one axis so the plan's shape nears the screen's. Only ever moves tables apart. */
-function stretch<T extends TableBox>(tables: readonly T[], aspect: number): T[] {
-    const box = unionOf(tables.map(footprint));
-    const ratio = box.width / box.height;
-    const wide = ratio < aspect;
-    const k = Math.min(MAX_STRETCH, wide ? aspect / ratio : ratio / aspect);
-    if (k <= 1.01) return tables.slice();
-    return tables.map((t) => {
-        const cx = t.x + t.width / 2;
-        const cy = t.y + t.height / 2;
-        return wide ? { ...t, x: box.x + (cx - box.x) * k - t.width / 2 } : { ...t, y: box.y + (cy - box.y) * k - t.height / 2 };
-    });
 }
 
 /**
@@ -278,20 +263,40 @@ export function fitLabel(table: TableBox, rows: readonly LabelRow[]): FittedRow[
     return [];
 }
 
+/** A table's top alone, without its chairs: the floor no other table can share. */
+export function tableTop(table: TableBox): Rect {
+    return { x: table.x, y: table.y, width: table.width, height: table.height };
+}
+
 /**
- * The nearest place in the editor where a table's footprint meets no other's:
- * where it was put when that is free, else the closest free spot on the
- * half-unit grid, searched ring by ring outwards.
+ * The pairs of tables (by index) standing on each other in the editor: their
+ * tops overlap. Tops that only touch are two tables pushed together, and
+ * chairs that meet are the owner's call; the live plan spaces those out.
  */
-export function freeSpot(table: TableBox, others: readonly TableBox[], step = 0.5, rings = 120): { x: number; y: number } {
-    const boxes = others.map(footprint);
+export function overlaps(tables: readonly TableBox[]): Array<[number, number]> {
+    const tops = tables.map(tableTop);
+    const out: Array<[number, number]> = [];
+    for (let i = 0; i < tops.length; i++) {
+        for (let j = i + 1; j < tops.length; j++) if (intersects(tops[i]!, tops[j]!)) out.push([i, j]);
+    }
+    return out;
+}
+
+/**
+ * The nearest place in the editor where a table stands on no other: where it
+ * was put whenever its top is clear of every other table's (chairs may meet),
+ * else the closest clear spot on the half-unit grid, searched ring by ring
+ * outwards.
+ */
+export function freeSpot(table: TableBox, others: readonly TableBox[], step = 0.5, rings = 120): { x: number; y: number; } {
+    const tops = others.map(tableTop);
     const free = (x: number, y: number) => {
-        const box = footprint({ ...table, x, y });
-        return !boxes.some((b) => intersects(box, b, FOOTPRINT_GAP));
+        const top = tableTop({ ...table, x, y });
+        return !tops.some((b) => intersects(top, b));
     };
     if (free(table.x, table.y)) return { x: table.x, y: table.y };
     for (let ring = 1; ring <= rings; ring++) {
-        let best: { x: number; y: number; d: number } | null = null;
+        let best: { x: number; y: number; d: number; } | null = null;
         for (let i = -ring; i <= ring; i++) {
             for (const [dx, dy] of [[i, -ring], [i, ring], [-ring, i], [ring, i]] as const) {
                 const x = snap(table.x + dx * step, step);
@@ -303,4 +308,46 @@ export function freeSpot(table: TableBox, others: readonly TableBox[], step = 0.
         if (best) return { x: best.x, y: best.y };
     }
     return { x: table.x, y: table.y };
+}
+
+/** The editor's smallest floor, in grid units. */
+export const EDITOR_MIN = { width: 24, height: 16 } as const;
+/** Free floor the editor keeps past the furthest table, to drag into. */
+const EDITOR_ROOM = 4;
+
+/**
+ * The floor the editor draws, from its corner (0, 0): every table plus room to
+ * drag past the furthest one, never under EDITOR_MIN. It only grows from
+ * `previous`, so moving a table never rescales the drawing under the finger.
+ */
+export function editorBox(tables: readonly TableBox[], previous?: { readonly width: number; readonly height: number; }): { width: number; height: number; } {
+    let width = Math.max(EDITOR_MIN.width, previous?.width ?? 0);
+    let height = Math.max(EDITOR_MIN.height, previous?.height ?? 0);
+    for (const t of tables) {
+        width = Math.max(width, Math.ceil(t.x + t.width + EDITOR_ROOM));
+        height = Math.max(height, Math.ceil(t.y + t.height + EDITOR_ROOM));
+    }
+    return { width, height };
+}
+
+/**
+ * A pointer's position in grid units on the editor's drawing, which is laid
+ * out from its top-left corner at one scale (`xMinYMin meet`).
+ */
+export function pointerUnits(
+    client: { readonly x: number; readonly y: number; },
+    rect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number; },
+    box: { readonly width: number; readonly height: number; }
+): { x: number; y: number; } | null {
+    const scale = Math.min(rect.width / box.width, rect.height / box.height);
+    if (!(scale > 0)) return null;
+    return { x: (client.x - rect.left) / scale, y: (client.y - rect.top) / scale };
+}
+
+/** Where a dragged table goes: snapped to the grid and kept on the editor's floor. */
+export function dragTo(table: TableBox, at: { readonly x: number; readonly y: number; }, box: { readonly width: number; readonly height: number; }): { x: number; y: number; } {
+    return {
+        x: Math.min(snap(at.x), Math.max(0, box.width - table.width)),
+        y: Math.min(snap(at.y), Math.max(0, box.height - table.height))
+    };
 }
