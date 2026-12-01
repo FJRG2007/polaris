@@ -704,7 +704,9 @@
         "format": "Formato",
         "emptyFile": "Ese archivo no tenía nada.",
         "import": "Importar",
-        "file": "El archivo que importar"
+        "file": "El archivo que importar",
+        "drop": "Suelta aquí una exportación o pulsa para elegirla",
+        "dropFormats": "JSON, CSV o XML"
     },
     "folders": {
         "intro": "Solo tuyas. Los nombres se cifran con todo lo demás, así que nadie más puede leerlos.",
