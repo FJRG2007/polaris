@@ -4,19 +4,22 @@
  * ticket footer (BUG-0201) on it, rendered through the real screen: the name
  * and footer start from the venue, Save waits for a change, sends them trimmed
  * the way the ticket prints them, and a footer longer than a ticket holds says
- * so and is not sent.
+ * so and is not sent. BUG-0235: those settings are pages, one per part.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const say = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key);
 
 const state = vi.hoisted(() => ({
     saved: [] as Array<Record<string, unknown>>,
     toasts: [] as Array<{ title: string; body?: string }>,
-    venues: 1
+    venues: 1,
+    pathname: "/hospitality/settings"
 }));
+
+vi.mock("next/navigation", () => ({ usePathname: () => state.pathname, useSearchParams: () => new URLSearchParams("venue=venue-1") }));
 
 vi.mock("@polaris/app-host/client", async () => {
     const { createDisplayFormat, DISPLAY_DEFAULTS } = await import("@polaris/core");
@@ -95,11 +98,14 @@ vi.mock("@polaris-app/hospitality/src/actions/catalog", () => ({
 }));
 
 const { SettingsScreen } = await import("@polaris-app/hospitality/src/screens/settings-screen");
+const { SETTINGS_PAGES, settingsHref, settingsPageAt } = await import("@polaris-app/hospitality/src/model/settings-sections");
+const { hospitalityScreen } = await import("@polaris-app/hospitality/src/screens/sections");
 
 beforeEach(() => {
     state.saved = [];
     state.toasts = [];
     state.venues = 1;
+    state.pathname = "/hospitality/settings";
 });
 afterEach(cleanup);
 
@@ -157,5 +163,57 @@ describe("venue settings as the rail's page (BUG-0200, BUG-0201, BUG-0202)", () 
         render(<SettingsScreen />);
         await screen.findByDisplayValue("Mi local");
         expect(screen.queryByRole("combobox", { name: "venue.pick" })).toBeNull();
+    });
+});
+
+/**
+ * BUG-0235: every setting was on one long page. Each part is a page of its own
+ * at its own address, with the list of pages beside it.
+ */
+describe("venue settings in pages (BUG-0235)", () => {
+    const nav = () => screen.getByRole("navigation", { name: "tabs.settings" });
+
+    it("lists every page, marks the open one, and draws only that page", async () => {
+        render(<SettingsScreen />);
+        await screen.findByDisplayValue("Mi local");
+        const links = within(nav()).getAllByRole("link");
+        expect(links.map((a) => a.textContent)).toEqual(SETTINGS_PAGES.map((page) => `settingsPages.${page}`));
+        expect(links.map((a) => a.getAttribute("href"))).toEqual(SETTINGS_PAGES.map((page) => `${settingsHref(page)}?venue=venue-1`));
+        expect(within(nav()).getByRole("link", { current: "page" }).textContent).toBe("settingsPages.venue");
+        expect(screen.queryByText("venue.rates")).toBeNull();
+    });
+
+    it("opens a page by its address, with Save under its fields", async () => {
+        state.pathname = "/hospitality/settings/taxes";
+        render(<SettingsScreen />);
+        await screen.findByText("venue.rates");
+        expect(screen.queryByDisplayValue("Mi local")).toBeNull();
+        expect(within(nav()).getByRole("link", { current: "page" }).textContent).toBe("settingsPages.taxes");
+        expect(save().getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("keeps what was typed on one page while another is open, and Save sends it", async () => {
+        const view = render(<SettingsScreen />);
+        await screen.findByDisplayValue("Mi local");
+        fireEvent.change(nameField(), { target: { value: "Bar Sol" } });
+        state.pathname = "/hospitality/settings/printers";
+        view.rerender(<SettingsScreen />);
+        expect(screen.queryByDisplayValue("Bar Sol")).toBeNull();
+        // A page Save has nothing of shows it only while a change waits elsewhere.
+        fireEvent.click(save());
+        await waitFor(() => expect(state.saved).toHaveLength(1));
+        expect(state.saved[0]).toMatchObject({ name: "Bar Sol" });
+        await waitFor(() => expect(screen.queryByRole("button", { name: "actions.save" })).toBeNull());
+    });
+
+    it("answers only the pages there are", () => {
+        expect(hospitalityScreen(["settings", "taxes"])?.path).toBe("settings");
+        expect(hospitalityScreen(["settings"])?.path).toBe("settings");
+        expect(hospitalityScreen(["settings", "nope"])).toBeNull();
+        expect(hospitalityScreen(["settings", ""])).toBeNull();
+        expect(hospitalityScreen(["menu", "taxes"])).toBeNull();
+        expect(settingsPageAt("/hospitality/settings/staff")).toBe("staff");
+        expect(settingsPageAt("/hospitality/settings")).toBe("venue");
+        expect(settingsPageAt("/hospitality/menu")).toBeNull();
     });
 });
