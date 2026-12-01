@@ -6,12 +6,13 @@
  * the table it goes to, or only some items (splitting the table).
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_TALL } from "./touch";
 import { useRef, useState } from "react";
 import { useHospitalityT, unwrap } from "./i18n";
 import type { ProductView } from "../lib/catalog";
 import type { OrderView, RoomView } from "../lib/orders";
-import { ArrowRightLeft, Check, Minus, Plus } from "lucide-react";
+import { ArrowRightLeft, Check, Delete, Minus, Plus } from "lucide-react";
+import { centsOf, digitsOf, pressKey } from "../model/open-price";
 import { chooseModifiers, toggleModifier } from "../model/modifiers";
 import { QUICK_NOTES, hasQuickNote, toggleQuickNote } from "../model/quick-notes";
 import { moveOrderAction, splitOrderAction } from "../actions/orders";
@@ -86,6 +87,61 @@ export function LineDialog(props: {
                     </div>
                 </div>
                 <Button className={`mt-4 shrink-0 ${TOUCH}`} data-primary-action disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
+                    <Check aria-hidden /> {t("order.add")}
+                </Button>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/**
+ * The amount of a product priced at sale ("Varios"), on a keypad big enough
+ * for a wet hand; a keyboard types into it too (digits, Backspace, Enter).
+ * Add stays off until there is an amount.
+ */
+export function OpenPriceDialog(props: {
+    product: ProductView;
+    /** The amount typed before, when it is being changed. */
+    price?: number;
+    money: (cents: number) => string;
+    onClose: () => void;
+    onConfirm: (cents: number) => void;
+}) {
+    const t = useHospitalityT();
+    const [digits, setDigits] = useState(() => digitsOf(props.price));
+    const cents = centsOf(digits);
+    const press = (key: string) => setDigits((d) => pressKey(d, key));
+    const confirm = () => cents > 0 && props.onConfirm(cents);
+    return (
+        <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+            <DialogContent
+                className="flex flex-col sm:max-w-sm"
+                onKeyDown={(event) => {
+                    if (/^\d$/.test(event.key)) press(event.key);
+                    else if (event.key === "Backspace") press("back");
+                    else if (event.key === "Enter") confirm();
+                    else return;
+                    event.preventDefault();
+                }}
+            >
+                <DialogHeader>
+                    <DialogTitle className="truncate" title={props.product.name}>{props.product.name}</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-muted-foreground">{t("order.openPriceAsk")}</p>
+                <output className="block rounded-md border bg-muted/40 px-3 py-2 text-end text-3xl font-semibold tabular-nums" aria-live="polite" aria-label={t("order.openPriceAmount")}>
+                    {props.money(cents)}
+                </output>
+                <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label={t("order.openPriceAsk")}>
+                    {["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0"].map((key) => (
+                        <Button key={key} type="button" variant="outline" size="lg" className={`text-xl ${TOUCH_TALL}`} onClick={() => press(key)}>
+                            {key}
+                        </Button>
+                    ))}
+                    <Button type="button" variant="ghost" size="lg" className={TOUCH_TALL} aria-label={t("staff.erase")} disabled={digits === ""} onClick={() => press("back")}>
+                        <Delete aria-hidden />
+                    </Button>
+                </div>
+                <Button className={`mt-4 shrink-0 ${TOUCH}`} data-primary-action disabled={cents <= 0} aria-disabled={cents <= 0} onClick={confirm}>
                     <Check aria-hidden /> {t("order.add")}
                 </Button>
             </DialogContent>

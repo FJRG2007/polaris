@@ -95,6 +95,8 @@ export interface CategoryView {
     readonly imageUrl?: string | null;
     /** The guest menu's other languages; missing on a cached copy. */
     readonly translations?: MenuTranslations;
+    /** Its products keep the order a manager gave them on the order screen; missing on a cached copy (best sellers first). */
+    readonly handOrdered?: boolean;
 }
 
 export interface ProductView {
@@ -125,6 +127,8 @@ export interface ProductView {
     readonly translations?: MenuTranslations;
     /** Its courses when it is a set menu ("menú del día"); null (or missing on a cached copy) for an ordinary product. */
     readonly setMenu?: SetMenu | null;
+    /** "Price set at sale": the till asks the amount when it is added; missing on a cached copy (a fixed price). */
+    readonly openPrice?: boolean;
 }
 
 const SALES_WINDOW_MS = 30 * 24 * 60 * 60_000;
@@ -218,7 +222,8 @@ const PRODUCT_SELECT = {
     available: true,
     schedule: true,
     translations: true,
-    setMenu: true
+    setMenu: true,
+    openPrice: true
 } as const;
 
 /**
@@ -233,7 +238,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     const [rows, categories, products] = await Promise.all([
         prisma.hospitalityVenue.findMany({ select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),
         prisma.hospitalityCategory.findMany({
-            select: { id: true, name: true, color: true, station: true, imageUrl: true, translations: true },
+            select: { id: true, name: true, color: true, station: true, imageUrl: true, translations: true, handOrdered: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
         }),
@@ -285,7 +290,8 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 available: p.available && (own?.available ?? true),
                 schedule: readSchedule(p.schedule),
                 translations: readTranslations(p.translations),
-                setMenu: readSetMenu(p.setMenu)
+                setMenu: readSetMenu(p.setMenu),
+                openPrice: p.openPrice
             };
         })
     };
@@ -380,7 +386,7 @@ async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
  * so a second device or an old screen cannot add the same product twice.
  */
 export async function saveProduct(input: ProductInput & { confirmDuplicate?: boolean }, actorId: string): Promise<string> {
-    const { id, modifiers, confirmDuplicate, translations, setMenu, ...rest } = input;
+    const { id, modifiers, confirmDuplicate, translations, setMenu, openPrice, ...rest } = input;
     // A set menu offers dishes of this menu, never another set menu nor itself; its own options are its courses.
     if (setMenu) {
         const ids = [...new Set(setMenu.courses.flatMap((c) => c.options.map((o) => o.productId)))];
@@ -404,13 +410,73 @@ export async function saveProduct(input: ProductInput & { confirmDuplicate?: boo
         ...rest,
         modifiers: (setMenu ? [] : modifiers) as unknown as Prisma.InputJsonValue,
         ...(translations !== undefined ? { translations: translations as Prisma.InputJsonValue } : {}),
-        ...(setMenu === undefined ? {} : { setMenu: setMenu === null ? Prisma.DbNull : (setMenu as unknown as Prisma.InputJsonValue) })
+        ...(setMenu === undefined ? {} : { setMenu: setMenu === null ? Prisma.DbNull : (setMenu as unknown as Prisma.InputJsonValue) }),
+        // A set menu has its own price; only an ordinary product is priced at the till.
+        ...(setMenu ? { openPrice: false } : openPrice === undefined ? {} : { openPrice })
     };
     const saved = id
         ? await prisma.hospitalityProduct.update({ where: { id }, data, select: { id: true } })
         : await prisma.hospitalityProduct.create({ data: { ...data, position: Date.now() }, select: { id: true } });
     publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
     return saved.id;
+}
+
+/**
+ * A copy of a product as a new one, right after it in its category: price,
+ * tax, allergens, options, picture, hours, translations and set menu. Its code
+ * is left blank, since a scanner must find one product, and it starts with
+ * the name the screen gives it ("Name (copy)").
+ */
+export async function duplicateProduct(id: string, name: string, actorId: string): Promise<string> {
+    const source = await prisma.hospitalityProduct.findUnique({ where: { id } });
+    if (!source) throw new HospitalityRefusal("menu.productGone");
+    const next = await prisma.hospitalityProduct.findFirst({
+        where: { categoryId: source.categoryId, position: { gt: source.position } },
+        orderBy: { position: "asc" },
+        select: { position: true }
+    });
+    const { id: _id, createdAt: _created, updatedAt: _updated, sku: _sku, position, schedule, translations, setMenu, modifiers, ...copied } = source;
+    const json = (value: Prisma.JsonValue | null) => (value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue));
+    const made = await prisma.hospitalityProduct.create({
+        data: {
+            ...copied,
+            name,
+            sku: null,
+            schedule: json(schedule),
+            translations: json(translations),
+            setMenu: json(setMenu),
+            modifiers: json(modifiers),
+            position: next ? (position + next.position) / 2 : position + 1
+        },
+        select: { id: true }
+    });
+    publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
+    return made.id;
+}
+
+/** The categories in the order given, in one statement; one not named keeps its place after them. */
+export async function orderCategories(ids: readonly string[], actorId: string): Promise<void> {
+    await prisma.$executeRaw`
+        UPDATE "HospitalityCategory" AS c SET "position" = v.pos
+        FROM unnest(${[...ids]}::uuid[]) WITH ORDINALITY AS v(id, pos)
+        WHERE c."id" = v.id`;
+    publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
+}
+
+/**
+ * A category's products in the order given, in one statement, and whether the
+ * order screen keeps that order. Only products of that category move; one not
+ * named (added on another device meanwhile) keeps its place after them.
+ */
+export async function orderProducts(categoryId: string, ids: readonly string[], handOrdered: boolean, actorId: string): Promise<void> {
+    await prisma.$transaction([
+        prisma.$executeRaw`
+            UPDATE "HospitalityProduct" AS p SET "position" = v.pos
+            FROM unnest(${[...ids]}::uuid[]) WITH ORDINALITY AS v(id, pos)
+            WHERE p."id" = v.id AND p."categoryId" = ${categoryId}::uuid`,
+        prisma.hospitalityCategory.updateMany({ where: { id: categoryId }, data: { handOrdered } })
+    ]);
+    publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
 }
 
 /**

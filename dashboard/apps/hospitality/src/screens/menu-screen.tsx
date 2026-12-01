@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowUpDown, BadgePercent, Ban, Check, Copy, Download, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -38,6 +38,7 @@ import {
 import {
     deleteCategoryAction,
     deleteProductAction,
+    duplicateProductAction,
     exportCatalogAction,
     readMenuAction,
     saveCategoryAction,
@@ -72,6 +73,7 @@ import { ModifierEditor } from "./modifier-editor";
 import { RecipeField } from "./stock-recipes";
 import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
 import { SetMenuEditor } from "./set-menu-editor";
+import { ArrangeDialog } from "./arrange-dialog";
 import { checkSetDrafts, setMenusOffering, toSetDrafts, toSetMenu, type SetCourseDraft } from "../model/set-menus";
 
 const TAX_RATES = [0, 400, 1000, 2100];
@@ -124,6 +126,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     /** Areas, offers and charges: a manager's, and out of the way until opened. */
     const [offers, setOffers] = useState(false);
     const [importing, setImporting] = useState(false);
+    /** The categories and products being put in an order of the manager's own. */
+    const [arranging, setArranging] = useState(false);
     const [query, setQuery] = useState("");
 
     const load = useCallback(() => {
@@ -196,6 +200,27 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             });
     };
 
+    /**
+     * A product copied as a new one ("Name (copy)"), right after it; its editor
+     * opens on the copy so what differs is changed at once.
+     */
+    const duplicate = (product: ProductView) => {
+        setEditing(null);
+        // A long name gives up its own end, never the "(copy)" that tells the two apart.
+        const suffix = t("product.copyName", { name: "" }).length;
+        const name = t("product.copyName", { name: product.name.slice(0, Math.max(1, 120 - suffix)).trim() });
+        unwrap(() => duplicateProductAction({ id: product.id, name }), t("errors.saveFailed"))
+            .then(async (made) => {
+                const answer = await unwrap(() => readMenuAction({ venueId }), t("errors.loadFailed"));
+                setMenu(answer.menu);
+                writeCache("menu", answer.menu);
+                toast.show({ title: t("product.duplicated", { name: product.name }) });
+                const copy = answer.menu.products.find((p) => p.id === made.id);
+                if (copy) setEditing(copy);
+            })
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+    };
+
     const exportCatalog = (format: "csv" | "xlsx") =>
         unwrap(() => exportCatalogAction(), t("errors.loadFailed"))
             .then(async (answer) =>
@@ -257,6 +282,11 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                         {venue ? (
                                             <DropdownMenuItem onSelect={() => setOffers(true)}>
                                                 <BadgePercent aria-hidden /> {t("pricing.open")}
+                                            </DropdownMenuItem>
+                                        ) : null}
+                                        {menu.categories.length > 0 ? (
+                                            <DropdownMenuItem onSelect={() => setArranging(true)}>
+                                                <ArrowUpDown aria-hidden /> {t("arrange.open")}
                                             </DropdownMenuItem>
                                         ) : null}
                                         <DropdownMenuItem onSelect={() => setImporting(true)}>
@@ -370,7 +400,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                         <Highlight text={p.name} query={query} />
                                                     </span>
                                                     <span className={cn("flex min-w-0 items-center gap-1.5 font-semibold tabular-nums", basic && "text-lg", !p.available && "text-muted-foreground")}>
-                                                        {money(p.price)}
+                                                        {p.openPrice ? t("product.openPriceShort") : money(p.price)}
                                                         {p.setMenu ? <span className="truncate rounded bg-muted px-1.5 text-xs font-medium text-muted-foreground">{t("setMenu.badge")}</span> : null}
                                                     </span>
                                                     {p.allergens.length ? (
@@ -420,8 +450,10 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                         setEditing(null);
                         setDeleting({ product });
                     }}
+                    onDuplicate={duplicate}
                 />
             ) : null}
+            {arranging && menu ? <ArrangeDialog menu={menu} category={category} onClose={() => setArranging(false)} onSaved={load} /> : null}
             {editingCategory ? (
                 <CategoryDialog
                     category={editingCategory === "new" ? null : editingCategory}
@@ -560,6 +592,8 @@ function ProductDialog(props: {
     onSaved: () => void;
     /** Asks to delete the product being edited; the screen confirms it. */
     onDelete: (product: ProductView) => void;
+    /** Copies the product being edited, as saved, into a new one. */
+    onDuplicate: (product: ProductView) => void;
 }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
@@ -603,7 +637,9 @@ function ProductDialog(props: {
     const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);
     // A set menu offers dishes of the menu: never another set menu, nor itself.
     const offerable = useMemo(() => props.products.filter((x) => !x.setMenu && x.id !== p?.id).map((x) => ({ id: x.id, name: x.name })), [props.products, p?.id]);
-    const cents = parsePrice(price);
+    // "Varios": no price of its own, the till asks the amount each time. Never a set menu.
+    const [openPrice, setOpenPrice] = useState(p?.openPrice === true);
+    const cents = openPrice ? 0 : parsePrice(price);
     const [keepBoth, setKeepBoth] = useState(false);
     const existing = useMemo(() => toMenuProducts(props.products), [props.products]);
     const duplicates = useMemo(
@@ -613,12 +649,32 @@ function ProductDialog(props: {
     const unresolved = duplicates.length > 0 && !keepBoth;
     const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && (asSet ? setCheck.ok : groupCheck.ok);
     const categoryName = (id: string) => props.categories.find((c) => c.id === id)?.name ?? "";
+    // A copy is made of the product as saved: with changes typed here, Duplicate waits for Save.
+    const snapshot = JSON.stringify([name, categoryId, price, tax, description, sku, imageUrl, allergens, translations, schedule, groups, courses, openPrice]);
+    const [saved] = useState(snapshot);
+    const dirty = snapshot !== saved;
     return (
         <FormDialog
             title={asSet ? (p ? t("setMenu.edit") : t("setMenu.new")) : p ? t("product.edit") : t("product.new")}
             ready={ready}
             onClose={props.onClose}
-            aside={p ? <DeleteButton label={t("product.delete")} onClick={() => props.onDelete(p)} /> : undefined}
+            aside={
+                p ? (
+                    <div className="flex min-w-0 flex-wrap gap-1">
+                        <DeleteButton label={t("product.delete")} onClick={() => props.onDelete(p)} />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            className={cn("min-w-0", TOUCH)}
+                            aria-disabled={dirty}
+                            title={dirty ? t("product.duplicateSaveFirst") : undefined}
+                            onClick={() => !dirty && props.onDuplicate(p)}
+                        >
+                            <Copy aria-hidden /> <span className="truncate">{t("product.duplicate")}</span>
+                        </Button>
+                    </div>
+                ) : undefined
+            }
             submit={() =>
                 unwrap(
                     () =>
@@ -638,6 +694,7 @@ function ProductDialog(props: {
                             modifiers: asSet ? [] : toGroups(groups),
                             setMenu: asSet ? toSetMenu(courses) : null,
                             available: p?.available ?? true,
+                            openPrice: asSet ? false : openPrice,
                             confirmDuplicate: keepBoth,
                             ...(sendTranslations ? { translations } : {})
                         }),
@@ -652,13 +709,29 @@ function ProductDialog(props: {
                 <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-                <Field label={`${t("product.price")} *`}>
-                    <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="0,00" />
-                </Field>
+                {openPrice ? (
+                    <div className="flex min-w-0 flex-col gap-1 text-sm">
+                        <span className="font-medium">{t("product.price")}</span>
+                        <span className="flex min-h-9 items-center text-muted-foreground">{t("product.openPriceShort")}</span>
+                    </div>
+                ) : (
+                    <Field label={`${t("product.price")} *`}>
+                        <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="0,00" />
+                    </Field>
+                )}
                 <Field label={t("product.tax")}>
                     <Select value={tax} onValueChange={setTax} options={taxOptions} />
                 </Field>
             </div>
+            {asSet ? null : (
+                <label className="flex min-w-0 items-start gap-2 text-sm">
+                    <Checkbox checked={openPrice} onChange={(e) => setOpenPrice(e.target.checked)} />
+                    <span className="flex min-w-0 flex-col">
+                        <span>{t("product.openPrice")}</span>
+                        <span className={settingType.hint}>{t("product.openPriceHint")}</span>
+                    </span>
+                </label>
+            )}
             <Field label={`${t("product.category")} *`}>
                 <Select value={categoryId} onValueChange={setCategoryId} options={props.categories.map((c) => ({ value: c.id, label: c.name }))} />
             </Field>
