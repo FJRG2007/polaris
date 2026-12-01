@@ -8,7 +8,7 @@
  * waiter reads is the one the server charges.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { useMoney } from "./menu-screen";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { OrderView } from "../lib/orders";
@@ -17,7 +17,7 @@ import { Gift, Search, Stamp, UserPlus, UserX, X } from "lucide-react";
 import type { CheckCustomer, CustomerCard } from "../lib/customers";
 import { maxRedeemable, pointsValue, type LoyaltyProgram } from "../model/loyalty";
 import { attachCustomerAction, cancelRewardAction, readCheckCustomerAction, redeemAction, saveCustomerAction, searchCustomersAction } from "../actions/customers";
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, Switch, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, Switch, cn, useToast } from "@polaris/ui";
 
 /** A balance in the program's own words: "120 points", "4 of 9 stamps". */
 export function useBalanceText() {
@@ -202,7 +202,7 @@ function OnCheck(props: {
                 </div>
             ) : program.kind === "points" ? (
                 <div className="flex min-w-0 flex-col gap-2">
-                    <span className={settingType.hint}>{t("loyalty.redeemHint", { min: program.minRedeem, value: money(pointsValue(100, program)) })}</span>
+                    <span className={HINT}>{t("loyalty.redeemHint", { min: program.minRedeem, value: money(pointsValue(100, program)) })}</span>
                     <div className="flex min-w-0 items-end gap-2">
                         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
                             <span className="font-medium">{t("loyalty.pointsToUse")}</span>
@@ -237,7 +237,7 @@ function OnCheck(props: {
 function RewardBlocked(props: { paid: boolean; discount: boolean; short: boolean }) {
     const t = useHospitalityT();
     const why = props.paid ? t("loyalty.afterPayment") : props.discount ? t("loyalty.discountTaken") : props.short ? t("loyalty.notEnoughYet") : null;
-    return why ? <p className={cn(settingType.hint)}>{why}</p> : null;
+    return why ? <p className={cn(HINT)}>{why}</p> : null;
 }
 
 /** A customer's details, with marketing consent off until they say yes. Used at the till and on the customers screen. */

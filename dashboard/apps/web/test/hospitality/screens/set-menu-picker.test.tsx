@@ -7,6 +7,8 @@
  * its choice.
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -91,5 +93,24 @@ describe("SetMenuDialog", () => {
         expect(add.disabled).toBe(true);
         await user.click(add);
         expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    // BUG-0175: a dish button is a design-system Button, which does not wrap, so a
+    // long name was cut mid-word on a phone instead of wrapping onto two lines.
+    it("lets a long dish name wrap onto two lines inside its button", () => {
+        open();
+        const name = dishButton("Ensalada mixta").querySelector("span[title]");
+        expect(name?.className).toContain("line-clamp-2");
+        expect(name?.className).toContain("whitespace-normal");
+    });
+
+    it("never clamps text to lines in a hospitality screen without letting it wrap", () => {
+        const dir = path.resolve(__dirname, "../../../../hospitality/src/screens");
+        const clamped = fs
+            .readdirSync(dir)
+            .filter((f) => f.endsWith(".tsx"))
+            .flatMap((f) => [...fs.readFileSync(path.join(dir, f), "utf8").matchAll(/"[^"]*line-clamp-\d[^"]*"/g)].map((m) => `${f}: ${m[0]}`));
+        expect(clamped.length).toBeGreaterThan(0);
+        expect(clamped.filter((c) => !c.includes("whitespace-normal"))).toEqual([]);
     });
 });

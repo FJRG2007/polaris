@@ -10,12 +10,12 @@
  * moves there on its own (`useMoveToLan`): before it is linked by a plain
  * redirect, once linked with a one-use carry, so it never has to be linked twice.
  */
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { queuedCount } from "./offline";
 import { useHospitalityT } from "./i18n";
 import { useEffect, useState } from "react";
 import { carryHref } from "../model/device-carry";
-import { Button, cn, settingType, useToast } from "@polaris/ui";
+import { Button, cn, useToast } from "@polaris/ui";
 import { readInstance, verifyAlternate } from "@polaris/core/instance-fallback";
 import { Check, Copy, Download, Globe, TriangleAlert, Wifi } from "lucide-react";
 import { internetOrigin, isLanOrigin, lanOrigins, linkAddress } from "../model/lan-address";
@@ -112,7 +112,7 @@ function AddressRow(props: { icon: "internet" | "lan"; label: string; address: s
         <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
             <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col">
-                <span className={cn(settingType.hint)}>{props.label}</span>
+                <span className={cn(HINT)}>{props.label}</span>
                 <code className="truncate text-sm" title={props.address}>{props.address}</code>
             </div>
             {props.reach ? (
@@ -136,7 +136,7 @@ export function LanAddressPanel() {
         <section className="flex min-w-0 flex-col gap-3" aria-labelledby="hospitality-addresses">
             <div className="flex min-w-0 flex-col gap-1">
                 <h2 id="hospitality-addresses" className="text-base font-semibold">{t("lan.title")}</h2>
-                <p className={cn(settingType.hint)}>{t("lan.hint")}</p>
+                <p className={cn(HINT)}>{t("lan.hint")}</p>
             </div>
             <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
                 {addresses.internet ? (
@@ -152,7 +152,7 @@ export function LanAddressPanel() {
             </ul>
             {addresses.lan.length > 0 ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p className={cn(settingType.hint, "min-w-0 flex-1")}>{t("lan.certHint")}</p>
+                    <p className={cn(HINT, "min-w-0 flex-1")}>{t("lan.certHint")}</p>
                     <Button className={TOUCH} size="sm" variant="outline" asChild>
                         <a href="/api/system/local-ca" download>
                             <Download aria-hidden /> {t("lan.cert")}

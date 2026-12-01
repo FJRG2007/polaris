@@ -11,11 +11,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Printer, RefreshCw } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
-import { Button, CopyIcon, Skeleton, Switch, settingType, useCopied, useToast } from "@polaris/ui";
+import { Button, CopyIcon, Skeleton, Switch, useCopied, useToast } from "@polaris/ui";
 import type { MenuLinkView } from "../lib/public-menu";
 import { changeMenuLinkAction, readMenuLinkAction, setMenuEnabledAction } from "../actions/public-menu";
 import { unwrap, useHospitalityT } from "./i18n";
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -76,7 +76,7 @@ export function MenuLinkPanel(props: { venueId: string; venueName: string }) {
     return (
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4" data-menu-link>
             <legend className="mb-1 text-sm font-semibold">{t("menuLink.title")}</legend>
-            <p className={settingType.hint}>{t("menuLink.hint")}</p>
+            <p className={HINT}>{t("menuLink.hint")}</p>
             {failed ? (
                 <p role="alert" className="text-sm text-danger">{t("menuLink.loadFailed")}</p>
             ) : menu === null ? (

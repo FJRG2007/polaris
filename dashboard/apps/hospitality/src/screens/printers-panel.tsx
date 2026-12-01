@@ -7,12 +7,12 @@
  * needs no Save of the venue dialog around it.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { Plus, Printer, Trash2 } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { VenuePrinting } from "../lib/printing";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Select, Skeleton, settingType, useToast } from "@polaris/ui";
+import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
 import { addressProblem, normalizeAddress } from "../model/print-schemas";
 import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinterAction, setBackupPrinterAction, setStationPrinterAction, setTillPrinterAction } from "../actions/till";
 
@@ -123,7 +123,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
     return (
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("print.printers.title")}</legend>
-            <p className={settingType.hint}>{t("print.printers.hint")}</p>
+            <p className={HINT}>{t("print.printers.hint")}</p>
             {state === null ? <Skeleton className="h-10" /> : null}
             {state?.printers.length === 0 ? <p className="text-sm text-muted-foreground">{t("print.printers.empty")}</p> : null}
             {state?.printers.map((p) => (

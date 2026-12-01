@@ -63,7 +63,7 @@ export function LineDialog(props: {
                                             >
                                                 <span className="w-full truncate text-start" title={option.name}>{option.name}</span>
                                                 {option.price !== 0 ? (
-                                                    <span className="text-xs tabular-nums opacity-80">{option.price > 0 ? "+" : ""}{props.money(option.price)}</span>
+                                                    <span className="text-xs tabular-nums">{option.price > 0 ? "+" : ""}{props.money(option.price)}</span>
                                                 ) : null}
                                             </Button>
                                         );

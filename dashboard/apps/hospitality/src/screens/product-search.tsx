@@ -78,6 +78,7 @@ export function ProductSearch(props: {
                 autoCapitalize="none"
                 autoCorrect="off"
                 maxLength={80}
+                data-hosp-tap
                 className={cn("pe-9", props.large && "h-12 pe-12 text-base")}
             />
             {props.value ? (
