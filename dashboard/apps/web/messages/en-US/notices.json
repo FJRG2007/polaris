@@ -51,7 +51,7 @@
         "account_passkey_added": "A passkey was added to your account",
         "chat_device_added": "A new device joined your encrypted chats",
         "chat_device_added_body": "It opens your encrypted messages, earlier ones included. If you do not recognize it, remove it on the sessions page.",
-        "chat_device_added_no_key_body": "Your chat key is not on it, so your encrypted messages will not open there yet: scan the sign-in code from a device that has the key, or enter your recovery code. Not yours? Remove it on the sessions page.",
+        "chat_device_added_no_key_body": "It opens new messages from now on, but your chat key is not on it, so earlier ones will not open there: scan the sign-in code from a device that has the key, or enter your recovery code. Not yours? Remove it on the sessions page.",
         "chat_device_removed": "A device was removed from your encrypted chats",
         "vault_passkey_added": "A passkey can now unlock your vault",
         "vault_passkey_removed": "A passkey can no longer unlock your vault",

@@ -527,6 +527,32 @@ export class MlsDevice {
     }
 
     /**
+     * Join the conversation's existing group on opening it, the way a linked
+     * device does on WhatsApp, Signal or Wire (BUG-0232, owner's decision
+     * 2026-12-01): a Welcome waiting in the log, else an external commit. A
+     * new device of an account already in the group is never added by the
+     * others (`reconcileLeaves` adds accounts), so without this it received
+     * nothing until it sent there itself. From the join on it receives what
+     * is sent; what came before still opens only with the account key.
+     *
+     * Once: a device already in the group, or a conversation with no group
+     * (nothing sealed yet - opening never creates one), makes no commit. Tabs
+     * of one browser take turns on the device and the next one reopens the
+     * store the first wrote, so it finds the group; two devices at once race
+     * on the epoch and `rejoin` retries the loser from the newer GroupInfo.
+     * Answers whether this call joined.
+     */
+    async joinOnOpen(channelId: string): Promise<boolean> {
+        if (this.groupOf(channelId)) return false;
+        const answer = await this.send({ op: "group", channelId });
+        if (!(answer.group as { groupInfo?: string | null } | null)?.groupInfo) return false;
+        await this.pull(channelId);
+        if (this.groupOf(channelId)) return false;
+        await this.rejoin(channelId);
+        return true;
+    }
+
+    /**
      * Add every device of these accounts to the conversation's group. Accounts
      * with no device registered are left out; the answer lists who was added.
      */

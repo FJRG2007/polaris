@@ -170,6 +170,8 @@ const BUILD_DELAY_MS = 5_000;
 const SEGMENT_WAIT_MS = 2_000;
 /** Message id (and last edit) -> its opened content, or null when it did not open here. */
 const opened = new Map<string, SealedContent | null>();
+/** Conversations this page already had its device join (or find itself in) on opening them. */
+const joinedOnOpen = new Map<string, Promise<void>>();
 
 /** One sealed row to open: its id, and when it was last edited (absent if never). */
 export type SealedRef = string | { readonly id: string; readonly editedAt?: string };
@@ -199,6 +201,7 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     sharing = null;
     builtAt.clear();
     opened.clear();
+    joinedOnOpen.clear();
     waitingRows.clear();
     askedAt.clear();
 }
@@ -299,6 +302,29 @@ export async function accountHpkeFor(keys: Pick<typeof import("./account-key-cli
 export function prepareSealedDevice(): void {
     if (viewer === null) return;
     void device().catch(() => undefined);
+}
+
+/**
+ * Have this device join a sealed conversation's group as it is opened, so it
+ * receives what is sent from then on (BUG-0232, `MlsDevice.joinOnOpen`). Once
+ * per conversation and page; a failure is let go and tried at the next open.
+ * When it joined, rows waiting on keys are opened again.
+ */
+export function joinSealedOnOpen(channelId: string): Promise<void> {
+    if (viewer === null) return Promise.resolve();
+    const known = joinedOnOpen.get(channelId);
+    if (known) return known;
+    const joining = device()
+        .then((mls) => mls.joinOnOpen(channelId))
+        .then((joined) => {
+            if (joined) keysArrived(channelId);
+        })
+        .catch((caught: unknown) => {
+            joinedOnOpen.delete(channelId);
+            console.warn("polaris: this device could not join the encrypted conversation it opened:", caught);
+        });
+    joinedOnOpen.set(channelId, joining);
+    return joining;
 }
 
 function device(): Promise<MlsDevice> {

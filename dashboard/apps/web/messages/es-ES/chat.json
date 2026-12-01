@@ -3281,7 +3281,7 @@
         "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats cifrados si pierdes todos tus dispositivos.",
         "action": "Guardarlo ya",
         "later": "Ahora no",
-        "missingBody": "Tus mensajes cifrados no pueden abrirse en este dispositivo: tu clave de chat no está en él. Introduce tu código de recuperación o vuelve a iniciar sesión aquí escaneando el código con un dispositivo donde sí se abren.",
+        "missingBody": "Los mensajes cifrados anteriores no pueden abrirse en este dispositivo: tu clave de chat no está en él. Introduce tu código de recuperación o vuelve a iniciar sesión aquí escaneando el código con un dispositivo donde sí se abren.",
         "missingAction": "Introducir código"
     },
     "spaceModeration": {

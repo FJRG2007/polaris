@@ -3281,7 +3281,7 @@
         "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
         "action": "Save it now",
         "later": "Not now",
-        "missingBody": "Your encrypted messages cannot open on this device: your chat key is not on it. Enter your recovery code, or sign in here again by scanning the code with a device where they open.",
+        "missingBody": "Earlier encrypted messages cannot open on this device: your chat key is not on it. Enter your recovery code, or sign in here again by scanning the code with a device where they open.",
         "missingAction": "Enter recovery code"
     },
     "spaceModeration": {

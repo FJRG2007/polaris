@@ -485,6 +485,57 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
     });
     const epochNow = async () => ((await call({ op: "group", channelId: CHANNEL })).body.group as { epoch: string }).epoch;
 
+    it("a new device of an account in the group joins when it opens the conversation, once, and hears what follows (BUG-0232)", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        await Promise.all([alice.register(), phone.register()]);
+        // Opening a conversation nobody sealed yet makes no group.
+        expect(await alice.joinOnOpen(CHANNEL)).toBe(false);
+        expect((await call({ op: "group", channelId: CHANNEL })).body.group).toBeNull();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await phone.sync(CHANNEL);
+
+        // Bob signs in on a second device, which nobody adds: his account is in the group already.
+        const store = new MemoryStore();
+        const notes = new Map<string, string>();
+        const tablet = await open(BOB, "bob-tablet-1", store, notes);
+        await tablet.register();
+        await say(alice, "before the tablet opened it");
+        expect(await heard(tablet)).toEqual([]);
+        expect(tablet.groupOf(CHANNEL)).toBeNull();
+        expect(await heard(phone)).toEqual(["alice-laptop: before the tablet opened it"]);
+        const before = await epochNow();
+        expect(await tablet.joinOnOpen(CHANNEL)).toBe(true);
+        expect(await epochNow()).toBe(String(BigInt(before) + 1n));
+        // Opened again, here or in another tab of the same browser (the same store): no new epoch.
+        expect(await tablet.joinOnOpen(CHANNEL)).toBe(false);
+        const otherTab = await open(BOB, "bob-tablet-1", store, notes);
+        expect(await otherTab.joinOnOpen(CHANNEL)).toBe(false);
+        expect(await epochNow()).toBe(String(BigInt(before) + 1n));
+
+        await say(alice, "after the tablet opened it");
+        expect(await heard(tablet)).toEqual(["alice-laptop: after the tablet opened it"]);
+        expect(await heard(phone)).toEqual(["alice-laptop: after the tablet opened it"]);
+    });
+
+    it("two new devices opening at once both join, the loser retrying from the newer GroupInfo (BUG-0232)", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        await Promise.all([alice.register(), phone.register()]);
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        const first = await open(BOB, "bob-tablet-1");
+        const second = await open(BOB, "bob-laptop-2");
+        await Promise.all([first.register(), second.register()]);
+        const before = BigInt(await epochNow());
+        expect(await Promise.all([first.joinOnOpen(CHANNEL), second.joinOnOpen(CHANNEL)])).toEqual([true, true]);
+        expect(BigInt(await epochNow())).toBe(before + 2n);
+        await say(alice, "both of you");
+        expect(await heard(first)).toEqual(["alice-laptop: both of you"]);
+        expect(await heard(second)).toEqual(["alice-laptop: both of you"]);
+    });
+
     it("rejoins after losing the store it joined by Welcome with, and removes its old leaf", async () => {
         const alice = await open(ALICE, "alice-laptop");
         const lost = await open(BOB, "bob-phone-1");

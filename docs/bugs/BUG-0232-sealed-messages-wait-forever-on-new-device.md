@@ -112,6 +112,36 @@ the key (QR sign-in from a device that has it, or the recovery code), with the
 link going to the recovery code. Test: `mls-delivery.test.ts`, "the new-device
 alert" (failing before).
 
+## Behavior change: a device joins a sealed chat when it opens it
+
+Owner's decision (poll, 2026-12-01): a new device joins a sealed conversation
+the first time it opens it, as a linked device does on WhatsApp, Signal and
+Wire, and receives every message sent after that. Before, a new device of an
+account already in the group stayed out until it sent, edited or scheduled
+something there, so even messages sent after it signed in did not open on it
+unless it had the account key.
+
+- `MlsDevice.joinOnOpen` (`mls-client.ts`): nothing when the device is already
+  in the group or the conversation has no group yet (opening never creates
+  one); else a Welcome waiting in the log, else an external commit
+  (`rejoin`). One commit per device: later opens find the group and make no
+  epoch. Tabs of one browser take turns on the device under its Web Lock and
+  reopen the store the first one wrote (`device-across-tabs.ts`), so a second
+  tab finds the group. Two devices opening at once race on the epoch; the
+  server takes one commit per epoch and `rejoin` retries the loser from the
+  newer GroupInfo.
+- `joinSealedOnOpen` (`sealed-chat.ts`), called by the channel view once it
+  knows the conversation is sealed: once per conversation and page, tried
+  again at the next open after a failure, never shown as an error. When it
+  joined, rows waiting on keys are opened again.
+- Earlier history still needs the account key. The alert and the chat's
+  missing-key notice now say "earlier messages", not all of them.
+
+Tests: `sealed-join-on-open.test.ts` (page side, failing before);
+`mls-delivery.test.ts` "a new device of an account in the group joins when it
+opens the conversation" and "two new devices opening at once" (CI MLS job
+only: they need the native binding).
+
 ## Verified
 
 - `test/chat/e2ee/mls-delivery.test.ts`: "counts an epoch its author sealed
