@@ -134,11 +134,12 @@ export interface AppIntegrationsView {
     readonly searchesRecords: boolean;
     readonly recordWords: readonly string[];
     readonly launcherParsers: readonly AppIntegrations["launcherParsers"][number][];
-    /** The top segments of its own routes: what its notification kinds' ids and groups may start with. */
-    readonly namespaces: readonly string[];
+    /** The top segments of its own routes: what its notification kinds' ids and groups may start with.
+     *  These three are absent from a view that carries no notifications. */
+    readonly namespaces?: readonly string[];
     /** Its notification groups and kinds, in every language it wrote (core picks the reader's). */
-    readonly notificationGroups: readonly AppIntegrations["notificationGroups"][number][];
-    readonly notificationKinds: readonly (AppIntegrations["notificationKinds"][number] & { readonly group: string })[];
+    readonly notificationGroups?: readonly AppIntegrations["notificationGroups"][number][];
+    readonly notificationKinds?: readonly (AppIntegrations["notificationKinds"][number] & { readonly group: string })[];
 }
 
 /** A localized text in the reader's language, else its language's nearest, else English. */
@@ -229,11 +230,11 @@ const INTEGRATIONS_SOURCE = "integrations";
 function registerNotificationKinds(views: readonly AppIntegrationsView[]): void {
     core.retainAppNotificationKinds(views.map((view) => view.app), INTEGRATIONS_SOURCE);
     for (const view of views) {
-        const namespaces = new Set(view.namespaces);
+        const namespaces = new Set(view.namespaces ?? []);
         core.registerAppNotificationKinds(
             view.app,
             view.app,
-            view.notificationKinds.map((kind) => ({
+            (view.notificationKinds ?? []).map((kind) => ({
                 id: kind.id,
                 group: kind.group,
                 label: kind.label["en-US"],
@@ -252,10 +253,10 @@ function registerNotificationKinds(views: readonly AppIntegrationsView[]): void 
             {
                 source: INTEGRATIONS_SOURCE,
                 own: {
-                    namespaces: view.namespaces,
+                    namespaces: [...namespaces],
                     // Its routes were already held to the ones its bundle serves (`integrationsView`).
                     ownsTarget: (target) => namespaces.has(target.split("/")[1] ?? "") || target.startsWith(`/x/${view.app}/`),
-                    groups: view.notificationGroups.map((group) => ({
+                    groups: (view.notificationGroups ?? []).map((group) => ({
                         id: group.id,
                         label: group.label["en-US"],
                         words: group.label,
