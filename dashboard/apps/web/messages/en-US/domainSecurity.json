@@ -121,7 +121,6 @@
         "empty": "Polaris does not know any domain yet. Set one up above, connect a Cloudflare account, or deploy on a domain of your own.",
         "loading": "Loading domains",
         "domain": "Domain",
-        "known": "Known from",
         "state": "State",
         "show": "Show {domain}",
         "hide": "Hide {domain}",

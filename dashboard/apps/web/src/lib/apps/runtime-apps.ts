@@ -6,9 +6,9 @@
  * Client-safe: plain data in, no server import.
  */
 
-import { Package } from "lucide-react";
 import { setRuntimeApps } from "./catalog";
-import { APP_CATEGORIES, APP_SECTIONS, POLARIS_APPS, type AppEntry, type AppSection } from "@/lib/apps";
+import { appIcon, bundledApp, navEntry, navSections } from "./bundled-apps";
+import { APP_CATEGORIES, APP_SECTIONS, POLARIS_APPS } from "@/lib/apps";
 import type { RuntimeAppView } from "./runtime-catalog-schema";
 import { APP_LAUNCHER_COMMANDS } from "@/lib/search/launcher-commands";
 import {
@@ -32,8 +32,7 @@ import {
     retainAppEvents,
     retainAppNotificationKinds,
     retainAppSteps,
-    retainAppPermissions,
-    type Permission
+    retainAppPermissions
 } from "@polaris/core";
 
 const RAIL_CATEGORIES: ReadonlySet<string> = new Set(APP_CATEGORIES.map((category) => category.id));
@@ -50,7 +49,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     const key = JSON.stringify(views);
     if (key === last) return;
     last = key;
-    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, ...view }) => ({ ...view, icon: Package })));
+    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
     // Its automation triggers: a withdrawn app's go with it, and a trigger naming one is refused with the reason.
     retainAppEvents(views.filter((view) => view.events).map((view) => view.id));
     for (const view of views) if (view.events) registerAppEvents(view.id, view.events, view.name);
@@ -90,19 +89,23 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
         if (view.launcherCommands) APP_LAUNCHER_COMMANDS[view.id] = view.launcherCommands.map((command) => ({ app: view.id, ...command }));
     }
     // Its screens: its rail, search and the launcher read them like any app's.
+    // An app this image carries is drawn from the copy of its manifest the image
+    // has (`bundled-apps.ts`), already in APP_SECTIONS and POLARIS_APPS; the
+    // published catalog adds the apps it does not carry, never a core screen.
     for (const id of sectioned) delete APP_SECTIONS[id];
     sectioned.clear();
     for (const view of views) {
-        if (!view.sections || Object.hasOwn(APP_SECTIONS, view.id)) continue;
-        APP_SECTIONS[view.id] = view.sections.map(
-            (section): AppSection => ({
-                label: section.label,
-                href: section.href,
-                icon: Package,
-                keywords: [...section.keywords],
-                ...(section.hidden ? { hidden: true } : {}),
-                ...(section.permission ? { needs: section.permission as Permission } : {})
-            })
+        if (!view.sections || bundledApp(view.id) || Object.hasOwn(APP_SECTIONS, view.id)) continue;
+        APP_SECTIONS[view.id] = navSections(
+            view.sections.map((section) => ({
+                label: { "en-US": section.label },
+                path: section.href,
+                ...(section.icon ? { icon: section.icon } : {}),
+                ...(section.group ? { group: section.group } : {}),
+                ...(section.permission ? { permission: section.permission } : {}),
+                keywords: section.keywords.map((keyword) => ({ "en-US": keyword })),
+                ...(section.hidden ? { hidden: true } : {})
+            }))
         );
         sectioned.add(view.id);
     }
@@ -110,21 +113,15 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
         if (railed.has(POLARIS_APPS[index]?.id ?? "")) POLARIS_APPS.splice(index, 1);
     }
     railed.clear();
-    const baked = new Set(POLARIS_APPS.map((app) => app.id));
+    const listed = new Set(POLARIS_APPS.map((app) => app.id));
     for (const view of views) {
-        if (!view.nav || baked.has(view.id)) continue;
-        const entry: AppEntry = {
-            id: view.id,
-            label: view.name,
-            description: view.summary,
-            icon: Package,
-            href: view.opensAt ?? `/x/${view.id}`,
-            category: (RAIL_CATEGORIES.has(view.nav.category) ? view.nav.category : "work") as AppEntry["category"],
-            // Checked against this dashboard's permissions by `appEntryFit` before a nav is handed over.
-            permission: view.nav.permission as Permission,
-            requiresApp: view.id
-        };
-        POLARIS_APPS.push(entry);
+        if (!view.nav || bundledApp(view.id) || listed.has(view.id)) continue;
+        // A published app's nav names no other id and follows nothing: it opens at its own address.
+        const { entry } = navEntry(
+            { id: view.id, name: view.name, href: view.opensAt ?? `/x/${view.id}`, icon: appIcon(view.iconName), nav: { category: view.nav.category, permission: view.nav.permission } },
+            RAIL_CATEGORIES
+        );
+        POLARIS_APPS.push({ ...entry, description: view.summary });
         railed.add(view.id);
     }
 }

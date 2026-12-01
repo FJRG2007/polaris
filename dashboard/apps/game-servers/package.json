@@ -16,6 +16,120 @@
             "ogg-encoder": ".assets/ogg-encoder",
             "default-skins": ".assets/default-skins",
             "minecraft-worlds": ".assets/minecraft-worlds"
+        },
+        "catalog": {
+            "name": {
+                "en-US": "Game servers",
+                "es-ES": "Hosting juegos"
+            },
+            "summary": {
+                "en-US": "Create and run Minecraft, ARK and FiveM servers on your own machines.",
+                "es-ES": "Crea y ejecuta servidores de Minecraft, ARK y FiveM en tus propios equipos."
+            },
+            "description": {
+                "en-US": "Install it once and create as many servers as you want, of any game Polaris knows: Minecraft for PC, phones and consoles, ARK: Survival Evolved, or FiveM for GTA V. Each server gets an address on your domain, a console, player moderation, its own schedule, and the memory it needs for the players you expect. Nothing is downloaded until you create a server, and only for the game that server plays.",
+                "es-ES": "Instálalo una vez y crea tantos servidores como quieras, de cualquier juego que Polaris conozca: Minecraft para PC, móviles y consolas, ARK: Survival Evolved o FiveM para GTA V. Cada servidor tiene una dirección en tu dominio, una consola, moderación de jugadores, su propio horario y la memoria que necesita para los jugadores que esperas. No se descarga nada hasta que creas un servidor, y solo para el juego de ese servidor."
+            },
+            "permissions": [
+                "games.read"
+            ],
+            "category": "Game servers",
+            "icon": "Gamepad2",
+            "opensAt": "/game-servers",
+            "settingsAt": "/apps/games/admin",
+            "capabilities": [
+                "game-manager"
+            ],
+            "instanceWide": false,
+            "consent": {
+                "label": "Minecraft EULA",
+                "url": "https://www.minecraft.net/eula"
+            },
+            "store": {
+                "released": "2026-08-12",
+                "rank": 3,
+                "featured": true,
+                "screenshots": [
+                    "games",
+                    "game-players",
+                    "game-console",
+                    "game-inventory",
+                    "game-events"
+                ],
+                "replaces": [
+                    {
+                        "name": "Pterodactyl",
+                        "logo": "pterodactyl"
+                    }
+                ]
+            },
+            "nav": {
+                "id": "games",
+                "label": {
+                    "en-US": "Game servers",
+                    "es-ES": "Hosting juegos"
+                },
+                "category": "games",
+                "permission": "games.read",
+                "after": "tools",
+                "description": {
+                    "en-US": "Minecraft, ARK and FiveM servers on your own machines",
+                    "es-ES": "Servidores de Minecraft, ARK y FiveM en tus propias máquinas"
+                }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Servers",
+                        "es-ES": "Servidores"
+                    },
+                    "path": "/game-servers",
+                    "icon": "Gamepad2",
+                    "permission": "games.read",
+                    "requiresApp": "game-servers",
+                    "keywords": [
+                        {
+                            "en-US": "minecraft"
+                        },
+                        {
+                            "en-US": "java"
+                        },
+                        {
+                            "en-US": "bedrock"
+                        },
+                        {
+                            "en-US": "ark"
+                        },
+                        {
+                            "en-US": "survival evolved"
+                        },
+                        {
+                            "en-US": "fivem"
+                        },
+                        {
+                            "en-US": "players"
+                        },
+                        {
+                            "en-US": "console"
+                        },
+                        {
+                            "en-US": "rcon"
+                        },
+                        {
+                            "en-US": "mods"
+                        },
+                        {
+                            "en-US": "plugins"
+                        }
+                    ],
+                    "hidden": true
+                }
+            ],
+            "uninstallWarning": {
+                "en-US": "{name} leaves the switcher and stops running its checks. Delete your game servers first; worlds are never deleted by uninstalling.",
+                "es-ES": "{name} sale del selector y deja de hacer sus comprobaciones. Elimina antes tus servidores de juegos; desinstalar nunca borra mundos."
+            },
+            "uninstallWarningWhenDeleting": true
         }
     },
     "dependencies": {

@@ -9,10 +9,7 @@
 
 import type { GrantSubject, NotificationGroup, OrgPermission, Permission } from "@polaris/core";
 import {
-    AlarmClock,
-    BatteryCharging,
     Activity,
-    Languages,
     Archive,
     Bell,
     Bot,
@@ -21,9 +18,7 @@ import {
     BookOpen,
     Bug,
     Building2,
-    CalendarDays,
     CalendarRange,
-    Cctv,
     ChartColumn,
     CalendarClock,
     ChartLine,
@@ -31,7 +26,6 @@ import {
     ClipboardCheck,
     Clock,
     Code2,
-    Contact,
     Container,
     Database,
     Download,
@@ -49,15 +43,12 @@ import {
     FolderOpen,
     Gamepad2,
     Gauge,
-    Joystick,
-    Handshake,
     Cloud,
     GitCompareArrows,
     GitPullRequest,
     Globe,
     HardDrive,
     History,
-    House,
     IdCard,
     Inbox,
     KeyRound,
@@ -104,7 +95,6 @@ import {
     LifeBuoy,
     Smartphone,
     SlidersHorizontal,
-    ToggleRight,
     Sparkles,
     SquareCheckBig,
     Star,
@@ -121,7 +111,6 @@ import {
     UsersRound,
     Video,
     Wallet,
-    Watch,
     Webhook,
     Wifi,
     Workflow,
@@ -130,7 +119,6 @@ import {
     PanelRight,
     Keyboard,
     Music,
-    TrendingUp,
     Stethoscope,
     Router,
     Waypoints,
@@ -139,18 +127,9 @@ import {
     FileBadge,
     Award,
     Laptop,
-    UtensilsCrossed,
-    ConciergeBell,
-    ChefHat,
-    HandPlatter,
-    Bike,
-    Monitor,
-    CreditCard,
-    Boxes,
-    TabletSmartphone,
     type LucideIcon
 } from "lucide-react";
-import { GAME_SERVERS_APP_ID } from "@/lib/apps/games-catalog";
+import { bundledNavEntries, bundledRailSwitchers, bundledSections, placeNavEntries } from "@/lib/apps/bundled-apps";
 
 /**
  * What each app is for. The app menu draws one grid with no headings, so these
@@ -239,14 +218,7 @@ export interface AppEntry {
 export const OVERVIEW_APP_ID = "overview";
 
 // i18n-ignore (marked per line below): labels, descriptions and keywords are data read by search and the rail; screens translate them where drawn (nav.labels, nav.apps).
-/**
- * A permission an app brings in its own manifest rather than core's list
- * (`registerAppPermissions`): known once the app is registered, so it is typed
- * here as a plain key and checked at runtime like every other.
- */
-const appPermission = (key: string): Permission => key as Permission;
-
-export const POLARIS_APPS: AppEntry[] = [
+const CORE_APPS: AppEntry[] = [
     {
         id: OVERVIEW_APP_ID,
         category: "work",
@@ -297,32 +269,6 @@ export const POLARIS_APPS: AppEntry[] = [
     },
     {
         /**
-         * The places you own and what watches them.
-         *
-         * Its own app rather than a screen inside Apps, because the people who
-         * watch a camera are rarely the people who deploy anything - and it is
-         * only here at all once somebody installs it.
-         *
-         * The id stays `home` however it is labeled: it is the catalog app
-         * people have already installed, and renaming it would orphan every one
-         * of those installs to rename a word on screen.
-         */
-        id: "home",
-        notificationGroups: ["places"],
-        category: "home",
-        label: "Places", // i18n-ignore
-        description:
-            "Your places, the cameras in them and the doors of them - what they saw, and what to do about it", // i18n-ignore
-        icon: House,
-        // Never "/home": that path belongs to Overview and spent a release
-        // redirecting permanently to Drive, so browsers that followed it once
-        // still do.
-        href: "/places",
-        permission: "home.read",
-        requiresApp: "home"
-    },
-    {
-        /**
          * The odd jobs, and the reason they are one app: somebody who has just
          * resized a picture is one click from optimizing it, and both are the
          * same upload as reading what is inside it. Split across a dozen entries
@@ -340,24 +286,6 @@ export const POLARIS_APPS: AppEntry[] = [
         href: "/tools",
         permission: "tools.use",
         requiresApp: "tools"
-    },
-    {
-        /**
-         * Minecraft, ARK and FiveM servers on your own machines.
-         *
-         * An app of its own, beside Places and Tools, rather than a screen in
-         * Apps: somebody who runs a server for their friends is not deploying
-         * anything, and it only exists once somebody installs it. A server's own
-         * screens are at /game-servers/<id>; the old address redirects.
-         */
-        id: "games",
-        category: "games",
-        label: "Game servers", // i18n-ignore
-        description: "Minecraft, ARK and FiveM servers on your own machines", // i18n-ignore
-        icon: Gamepad2,
-        href: "/game-servers",
-        permission: "games.read",
-        requiresApp: GAME_SERVERS_APP_ID
     },
     {
         /**
@@ -430,22 +358,6 @@ export const POLARIS_APPS: AppEntry[] = [
         requiresApp: "dns-blocker"
     },
     {
-        /**
-         * Games people play in the browser, on their own or together from a
-         * call. Not Game servers: nothing runs anywhere but the reader's tab.
-         *
-         * Installable: a Polaris where nobody plays carries no entry for it.
-         */
-        id: "arcade",
-        category: "games",
-        label: "Games", // i18n-ignore
-        description: "Play on your own, or together from a call", // i18n-ignore
-        icon: Joystick,
-        href: "/games",
-        permission: "arcade.open",
-        requiresApp: "arcade"
-    },
-    {
         id: "tasks",
         notificationGroups: ["tasks"],
         category: "work",
@@ -483,87 +395,6 @@ export const POLARIS_APPS: AppEntry[] = [
         icon: Mail,
         href: "/mail",
         permission: "mail.use"
-    },
-    {
-        /**
-         * Somebody's own calendars and the ones they link from outside.
-         *
-         * Installable, like Places and Tools: a Polaris nobody schedules
-         * anything in carries no menu entry for it.
-         */
-        id: "calendar",
-        notificationGroups: ["calendar"],
-        category: "work",
-        label: "Calendar", // i18n-ignore
-        description: "Your calendars and the ones you link, in one place", // i18n-ignore
-        icon: CalendarDays,
-        href: "/calendar",
-        permission: "calendar.use",
-        requiresApp: "calendar"
-    },
-    {
-        /**
-         * Companies, people and the opportunities worked with them - for one
-         * person, or shared by an organization under its own roles.
-         *
-         * Installable: a Polaris that sells nothing carries no menu entry for it.
-         */
-        id: "crm",
-        category: "work",
-        label: "CRM", // i18n-ignore
-        description: "Companies, people and the deals you are working", // i18n-ignore
-        icon: Handshake,
-        href: "/crm",
-        permission: "crm.use",
-        requiresApp: "crm",
-        favorites: true
-    },
-    {
-        /**
-         * A bar or restaurant run on the venue's own network: the menu, the
-         * floor, orders, the kitchen and the till.
-         *
-         * Installable: a Polaris that runs no venue carries no entry for it.
-         */
-        id: "hospitality",
-        notificationGroups: ["hospitality"],
-        category: "work",
-        label: "Hospitality", // i18n-ignore
-        description: "Menu, orders and register for a bar or restaurant", // i18n-ignore
-        icon: UtensilsCrossed,
-        href: "/hospitality",
-        permission: appPermission("hospitality.use"),
-        requiresApp: "hospitality"
-    },
-    {
-        /**
-         * Public pages that say whether services are up, from checks Polaris
-         * runs, with the incidents and maintenance the operator posts.
-         *
-         * Installable: a Polaris that publishes no status carries no entry for it.
-         */
-        id: "status-pages",
-        category: "work",
-        label: "Status pages", // i18n-ignore
-        description: "Public pages that show whether your services are up", // i18n-ignore
-        icon: Activity,
-        href: "/status-pages",
-        permission: "status.manage",
-        requiresApp: "status-pages"
-    },
-    {
-        /**
-         * Text between languages, in the browser, on Polar's model or with the
-         * owner's DeepL and Google keys. Installable.
-         */
-        id: "translate",
-        category: "work",
-        label: "Translate", // i18n-ignore
-        description: "Translate text between languages", // i18n-ignore
-        icon: Languages,
-        href: "/translate",
-        permission: "translate.use",
-        requiresApp: "translate"
     },
     {
         id: "notes",
@@ -664,6 +495,13 @@ export const POLARIS_APPS: AppEntry[] = [
         hidden: true
     }
 ];
+
+/**
+ * Every app in the switcher: Polaris's own, and each bundled app where its
+ * manifest's `nav.after` puts it (`bundled-apps.ts`). Mutable: the published
+ * catalog's apps join it at runtime (`runtime-apps.ts`).
+ */
+export const POLARIS_APPS: AppEntry[] = placeNavEntries(CORE_APPS, bundledNavEntries(new Set(APP_CATEGORIES.map((category) => category.id))));
 
 export interface AppSection {
     label: string;
@@ -809,17 +647,6 @@ export function guestFace(
  * search index, so a page added here becomes navigable and findable at once.
  * Apps with no entry render no rail.
  */
-/**
- * The heading the camera screens sit under in the Home rail.
- *
- * Home is the house, and cameras are the first thing in it rather than the whole
- * of it - so they are named as a subject from the start. A flat rail of six
- * camera screens would have to be rearranged the day anything else arrives, and
- * rearranging a rail people have learned is a worse cost than one heading now.
- */
-const CAMERAS_GROUP = "Cameras";
-const DEVICES_GROUP = "Devices";
-
 /**
  * The headings the Apps rail is read under.
  *
@@ -1470,15 +1297,7 @@ export interface AppRailSwitcher {
     readonly searchLabel: string;
 }
 
-export const APP_RAIL_SWITCHERS: Readonly<Record<string, AppRailSwitcher>> = {
-    hospitality: {
-        source: "/api/hospitality/venue-switcher",
-        param: "venue",
-        label: "Venue", // i18n-ignore
-        createLabel: "New venue", // i18n-ignore
-        searchLabel: "Search venues" // i18n-ignore
-    }
-};
+export const APP_RAIL_SWITCHERS: Readonly<Record<string, AppRailSwitcher>> = bundledRailSwitchers();
 
 export const APP_SECTIONS: Record<string, AppSection[]> = {
     drive: [
@@ -1591,32 +1410,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/vault/settings",
             icon: SlidersHorizontal,
             keywords: ["master password", "kdf", "argon2", "export", "delete vault"]
-        }
-    ],
-    games: [
-        {
-            // Out of the rail: the app is this one screen, and a rail listing it
-            // alone beside itself would be a column of nothing. Kept so search
-            // still finds it by the games it runs.
-            label: "Servers", // i18n-ignore
-            href: "/game-servers",
-            needs: "games.read",
-            requiresApp: "game-servers",
-            icon: Gamepad2,
-            hidden: true,
-            keywords: [
-                "minecraft",
-                "java",
-                "bedrock",
-                "ark",
-                "survival evolved",
-                "fivem",
-                "players",
-                "console",
-                "rcon",
-                "mods",
-                "plugins"
-            ]
         }
     ],
     apps: [
@@ -1845,188 +1638,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["discord", "slack", "endpoints"]
         }
     ],
-    home: [
-        {
-            // The landing page: the place at a glance, rooms and cameras together.
-            label: "Overview", // i18n-ignore
-            href: "/places",
-            icon: LayoutDashboard,
-            keywords: [
-                "home",
-                "summary",
-                "rooms",
-                "areas",
-                "dashboard",
-                "lights on",
-                "climate",
-                "what needs attention"
-            ]
-        },
-        {
-            // The wall and the camera settings are one screen; /places/live
-            // redirects here.
-            label: "Cameras", // i18n-ignore
-            href: "/places/cameras",
-            icon: Cctv,
-            group: CAMERAS_GROUP,
-            keywords: [
-                "live",
-                "wall",
-                "watch",
-                "stream",
-                "view",
-                "rtsp",
-                "add camera",
-                "tapo",
-                "tp-link",
-                "onvif",
-                "discover",
-                "credentials",
-                "detection",
-                "recording"
-            ]
-        },
-        {
-            label: "Events", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/events",
-            icon: Bell,
-            keywords: [
-                "detections",
-                "motion",
-                "person",
-                "faces",
-                "alerts",
-                "what happened",
-                "history"
-            ]
-        },
-        {
-            label: "Alerts", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/alerts",
-            icon: Bell,
-            keywords: ["notify", "tell me", "warn", "rules", "who gets told", "message"]
-        },
-        {
-            label: "Clips", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/clips",
-            icon: Video,
-            keywords: ["recordings", "footage", "playback", "saved", "download"]
-        },
-        {
-            label: "People", // i18n-ignore
-            group: CAMERAS_GROUP,
-            href: "/places/people",
-            icon: ScanFace,
-            keywords: ["faces", "known", "recognition", "family", "strangers"]
-        },
-        {
-            label: "Devices", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/devices",
-            icon: ToggleRight,
-            keywords: [
-                "locks",
-                "lock",
-                "unlock",
-                "nuki",
-                "smart lock",
-                "door",
-                "open the door",
-                "who opened",
-                "access",
-                "switch",
-                "socket",
-                "plug",
-                "light",
-                "tuya",
-                "smart home"
-            ]
-        },
-        {
-            // The makers' clouds, bridges and hubs the devices come from: kept
-            // apart from the devices, which are what somebody works day to day.
-            label: "Accounts", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/devices/accounts",
-            icon: Link2,
-            keywords: ["connected accounts", "integrations", "tuya", "smart life", "nuki", "bridge", "hub", "reconnect", "sign in again"]
-        },
-        {
-            // Full-screen boards of cards for a tablet on the wall: the devices
-            // and rooms somebody picked, with a link for a screen nobody signs in on.
-            label: "Wall panels", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/panels",
-            icon: LayoutGrid,
-            keywords: ["wallpanel", "kiosk", "tablet", "dashboard", "wall", "board", "fullscreen"]
-        },
-        {
-            // A UPS is a physical thing in a place, like a door (it was under
-            // Servers until 2026-10-20; the old address redirects here). The
-            // machines it protects link to it from their own page.
-            label: "UPS", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/ups",
-            needs: "system.manage",
-            icon: BatteryCharging,
-            keywords: ["ups", "sai", "battery", "power", "outage", "nut", "snmp", "shutdown"]
-        },
-        {
-            // A NAS connected in Drive, seen as the box in a place: its drives,
-            // temperatures, fans and backups. Its files stay in Drive.
-            label: "NAS", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/nas",
-            icon: HardDrive,
-            keywords: ["nas", "unas", "unifi", "disks", "drives", "raid", "backup", "fan"]
-        },
-        {
-            // Servers, their containers and the domains that answer for them, as
-            // devices: load, what is behind it, and the days an alarm fired.
-            label: "Machines", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/machines",
-            icon: Server,
-            // Open to everyone, as NAS is: a server or a domain can be lent to
-            // somebody without Deploy, and this is the only way they reach it.
-            keywords: [
-                "server",
-                "container",
-                "domain",
-                "cpu",
-                "memory",
-                "uptime",
-                "outage",
-                "watch"
-            ]
-        },
-        {
-            label: "Automations", // i18n-ignore
-            group: DEVICES_GROUP,
-            href: "/places/devices/automations",
-            icon: Workflow,
-            keywords: [
-                "routines",
-                "schedule",
-                "timer",
-                "turn off after",
-                "switch off automatically",
-                "if this then that",
-                "rules",
-                "triggers",
-                "scenes"
-            ]
-        },
-        {
-            label: "Settings", // i18n-ignore
-            href: "/places/settings",
-            icon: SlidersHorizontal,
-            keywords: ["relay", "storage", "retention", "where it runs", "uninstall"]
-        }
-    ],
     tasks: [
         {
             label: "My work", // i18n-ignore
@@ -2226,137 +1837,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             hidden: true,
             keywords: ["out of office", "vacation", "holiday", "auto reply", "autoresponder"]
         }
-    ],
-    /**
-     * Calendar draws its own sidebar, so it has no rail: these are hidden and
-     * exist so the search finds the Time area and each of its tabs by name.
-     */
-    calendar: [
-        {
-            label: "Time", // i18n-ignore
-            href: "/calendar/time",
-            icon: Clock,
-            hidden: true,
-            keywords: ["clock", "alarm", "timer", "stopwatch", "hora", "reloj"]
-        },
-        {
-            label: "Alarms", // i18n-ignore
-            href: "/calendar/time?tab=alarms",
-            icon: AlarmClock,
-            hidden: true,
-            keywords: ["alarm", "wake up", "alarma", "despertador"]
-        },
-        {
-            label: "Timers & focus", // i18n-ignore
-            href: "/calendar/time?tab=timers",
-            icon: Timer,
-            hidden: true,
-            keywords: ["timer", "countdown", "pomodoro", "focus", "temporizador"]
-        },
-        {
-            label: "Stopwatch", // i18n-ignore
-            href: "/calendar/time?tab=stopwatch",
-            icon: Watch,
-            hidden: true,
-            keywords: ["laps", "chronometer", "cronometro", "vueltas"]
-        },
-        {
-            label: "World clock", // i18n-ignore
-            href: "/calendar/time?tab=world",
-            icon: Earth,
-            hidden: true,
-            keywords: ["time zones", "meeting planner", "reloj mundial", "zonas horarias"]
-        }
-    ],
-    crm: [
-        {
-            label: "Companies", // i18n-ignore
-            href: "/crm/companies",
-            icon: Building2,
-            keywords: ["accounts", "organizations", "customers", "clients", "domains"]
-        },
-        {
-            label: "People", // i18n-ignore
-            href: "/crm/people",
-            icon: Contact,
-            keywords: ["contacts", "leads", "email", "phone", "job title"]
-        },
-        {
-            label: "Opportunities", // i18n-ignore
-            href: "/crm/opportunities",
-            icon: Target,
-            keywords: ["deals", "pipeline", "stages", "sales", "amount", "close date"]
-        },
-        {
-            label: "Dashboards", // i18n-ignore
-            href: "/crm/dashboards",
-            icon: ChartColumn,
-            keywords: ["charts", "reports", "analytics", "pipeline value", "kpi"]
-        },
-        {
-            label: "Forecast", // i18n-ignore
-            href: "/crm/forecast",
-            icon: TrendingUp,
-            keywords: ["sales forecast", "pipeline", "weighted", "quota", "close date", "revenue"]
-        },
-        {
-            label: "Roles", // i18n-ignore
-            href: "/crm/roles",
-            icon: ShieldCheck,
-            keywords: ["permissions", "field access", "hidden fields", "read-only", "own records"]
-        },
-        {
-            label: "Audit log", // i18n-ignore
-            href: "/crm/audit",
-            icon: History,
-            keywords: ["activity", "history", "who changed", "changes", "events", "export"]
-        },
-        {
-            label: "New company", // i18n-ignore
-            href: "/crm/companies?new=1",
-            icon: Building2,
-            keywords: ["create", "add", "account", "customer", "client"],
-            hidden: true
-        },
-        {
-            label: "New person", // i18n-ignore
-            href: "/crm/people?new=1",
-            icon: Contact,
-            keywords: ["create", "add", "contact", "lead"],
-            hidden: true
-        },
-        {
-            label: "New opportunity", // i18n-ignore
-            href: "/crm/opportunities?new=1",
-            icon: Target,
-            keywords: ["create", "add", "deal"],
-            hidden: true
-        }
-    ],
-    /**
-     * Hospitality's screens, one route each under `/hospitality`. The register,
-     * the reports, the stock, the customers, the devices and the settings are a manager's
-     * (`hospitality.manage`): a waiter is not offered them, and the page answers
-     * them with a 404 for the same reason. The routes the page serves are
-     * `HOSPITALITY_SCREENS` in the app's `screens/sections.ts`, and a test holds
-     * the two lists together.
-     */
-    hospitality: [
-        { label: "Service", href: "/hospitality", icon: ConciergeBell, keywords: ["tables", "orders", "floor", "waiter"], group: "Floor" }, // i18n-ignore
-        { label: "Pickup", href: "/hospitality/calling", icon: Megaphone, keywords: ["takeaway", "calling", "order numbers"], group: "Floor" }, // i18n-ignore
-        { label: "Delivery", href: "/hospitality/delivery", icon: Bike, keywords: ["riders", "dispatch"], group: "Floor" }, // i18n-ignore
-        { label: "Bookings", href: "/hospitality/reservations", icon: CalendarClock, keywords: ["reservations", "waitlist", "host stand"], group: "Floor" }, // i18n-ignore
-        { label: "Customer screen", href: "/hospitality/display", icon: Monitor, keywords: ["customer display", "bill"], group: "Floor" }, // i18n-ignore
-        { label: "Kitchen", href: "/hospitality/kitchen", icon: ChefHat, keywords: ["tickets", "kds", "kitchen display"], group: "Kitchen" }, // i18n-ignore
-        { label: "Pass", href: "/hospitality/pass", icon: HandPlatter, keywords: ["expo", "ready dishes"], group: "Kitchen" }, // i18n-ignore
-        { label: "Register", href: "/hospitality/till", icon: CreditCard, keywords: ["till", "payments", "z report", "close the day"], needs: appPermission("hospitality.manage"), group: "Sales" }, // i18n-ignore
-        { label: "Reports", href: "/hospitality/reports", icon: ChartColumn, keywords: ["sales", "revenue"], needs: appPermission("hospitality.manage"), group: "Sales" }, // i18n-ignore
-        { label: "Customers", href: "/hospitality/customers", icon: Users, keywords: ["regulars", "loyalty", "points"], needs: appPermission("hospitality.manage"), group: "Sales" }, // i18n-ignore
-        { label: "Menu", href: "/hospitality/menu", icon: BookOpen, keywords: ["products", "prices", "allergens", "rooms"], group: "Management" }, // i18n-ignore
-        { label: "Stock", href: "/hospitality/stock", icon: Boxes, keywords: ["inventory", "recipes", "counts", "purchasing"], needs: appPermission("hospitality.manage"), group: "Management" }, // i18n-ignore
-        { label: "Clock", href: "/hospitality/clock", icon: Clock, keywords: ["time clock", "clock in", "shifts", "breaks"], group: "Management" }, // i18n-ignore
-        { label: "Devices", href: "/hospitality/devices", icon: TabletSmartphone, keywords: ["link a device", "tablets", "screens"], needs: appPermission("hospitality.manage"), group: "Administration" }, // i18n-ignore
-        { label: "Settings", href: "/hospitality/settings", icon: SlidersHorizontal, keywords: ["venue", "name", "taxes", "ticket", "footer", "payments"], needs: appPermission("hospitality.manage"), group: "Administration" } // i18n-ignore
     ],
     automations: [
         {
@@ -3298,7 +2778,9 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             icon: Plus,
             keywords: ["install", "login server", "key", "phone", "tv", "router"]
         }
-    ]
+    ],
+    // Each bundled app's screens, from its manifest.
+    ...bundledSections()
 };
 
 /**
