@@ -93,6 +93,18 @@ describe("hospitality touch targets", () => {
 
     it("BUG-0118: a long dialog title stops before the close button", () => {
         expect(TOUCH_PAGE).toContain("[html[data-hosp-touch=on]:has(&)_[role=dialog]_h2]:pe-9");
-        expect(TOUCH_PAGE).toContain("[html[data-hosp-view=basic]:has(&)_body_[role=dialog]_h2]:pe-10");
+        expect(TOUCH_PAGE).toContain("[html[data-hosp-view=basic]:has(&)_body_[role=dialog]_h2]:pe-12");
+    });
+
+    it("BUG-0179: the basic view's search, category chips, refund lines and dialog close reach 56 px", () => {
+        expect(TOUCH_PAGE).toContain("[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:size-14");
+        expect(TOUCH_PAGE).toContain("[html[data-hosp-view=basic]:has(&)_body_[data-hosp-tap]]:min-h-14");
+        expect(TOUCH_PAGE.split(" ").filter((c) => c.includes("data-hosp-tap"))).toEqual(["[html[data-hosp-view=basic]:has(&)_body_[data-hosp-tap]]:min-h-14"]);
+        for (const file of ["product-search.tsx", "menu-screen.tsx", "paid-checks.tsx", "till-screen.tsx", "reservations-screen.tsx"])
+            expect(fs.readFileSync(path.join(app, "src/screens", file), "utf8")).toContain("data-hosp-tap");
+    });
+
+    it("BUG-0181: table headings use the muted gray, not Polaris's subtle one", () => {
+        expect(TOUCH_PAGE).toContain("[&_thead_th]:text-muted-foreground");
     });
 });

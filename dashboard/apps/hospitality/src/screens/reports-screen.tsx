@@ -388,7 +388,7 @@ function Tile({ label, value, note, strong }: { label: string; value: string | u
             {value === undefined ? <Skeleton className="h-7 w-24" /> : (
                 <span className={cn("truncate font-semibold tabular-nums", strong ? "text-3xl" : "text-xl")} title={value}>{value}</span>
             )}
-            {note ? <span className="line-clamp-2 text-xs text-muted-foreground">{note}</span> : null}
+            {note ? <span className="line-clamp-2 whitespace-normal text-xs text-muted-foreground">{note}</span> : null}
         </div>
     );
 }

@@ -11,7 +11,7 @@
  * enigma:allow-identity-password - a staff PIN has no email or username.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { Plus, Trash2 } from "lucide-react";
 import type { ServerView } from "../lib/staff";
 import { weakPin } from "../model/order-schemas";
@@ -19,7 +19,7 @@ import { unwrap, useHospitalityT } from "./i18n";
 import type { StaffMode } from "../model/staff-mode";
 import { useCallback, useEffect, useState } from "react";
 import { PIN_ROLES, type PinRole } from "../model/discount-limits";
-import { Button, Input, Select, Skeleton, settingType, useToast } from "@polaris/ui";
+import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
 import { addServerAction, readServersAction, removeServerAction } from "../actions/orders";
 
 export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode }) {
@@ -105,7 +105,7 @@ export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode
                     <Plus aria-hidden /> {t("staff.add")}
                 </Button>
             </div>
-            <span id="staff-pin-hint" className={settingType.hint}>
+            <span id="staff-pin-hint" className={HINT}>
                 {pin !== "" && weakPin(pin) ? t("managers.pinWeak") : t("managers.pinHint")}
             </span>
         </fieldset>

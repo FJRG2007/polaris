@@ -10,12 +10,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Printer, RefreshCw } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
-import { Button, Select, Skeleton, Switch, settingType, useToast } from "@polaris/ui";
+import { Button, Select, Skeleton, Switch, useToast } from "@polaris/ui";
 import type { SelfOrderSettings } from "../lib/self-order";
 import { changeTableLinkAction, readSelfOrderAction, setSelfOrderAction } from "../actions/self-order";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityLive } from "./live-client";
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -94,7 +94,7 @@ export function SelfOrderPanel(props: { venueId: string; venueName: string }) {
     return (
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4" data-self-order>
             <legend className="mb-1 text-sm font-semibold">{t("selfOrder.title")}</legend>
-            <p className={settingType.hint}>{t("selfOrder.hint")}</p>
+            <p className={HINT}>{t("selfOrder.hint")}</p>
             {failed ? (
                 <p role="alert" className="text-sm text-danger">{t("selfOrder.loadFailed")}</p>
             ) : settings === null ? (
@@ -117,7 +117,7 @@ export function SelfOrderPanel(props: { venueId: string; venueName: string }) {
                         </span>
                         <Switch checked={settings.approval} disabled={pending} onChange={(approval) => save({ approval })} aria-label={t("selfOrder.approval")} />
                     </label>
-                    <p className={settingType.hint}>{t("selfOrder.kioskHint")}</p>
+                    <p className={HINT}>{t("selfOrder.kioskHint")}</p>
                     {settings.enabled && settings.menuEnabled && room ? (
                         <div className="flex min-w-0 flex-col gap-3">
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
