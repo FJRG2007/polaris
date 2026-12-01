@@ -793,3 +793,88 @@ describe("mail about a purchase somebody financed", () => {
         ).toBe("billing");
     });
 });
+
+describe("a charge, a refund or a failed payment, from a processor or a merchant", () => {
+    const seen = (
+        subject: string,
+        snippet: string,
+        fromAddress: string,
+        headers: Record<string, string> | null = null
+    ) => categoriseMail(message({ subject, snippet, fromAddress, headers }));
+    const newsletter = { "list-unsubscribe": "<https://example.invalid/unsubscribe>" };
+
+    it("files the failed payment Stripe sends on a merchant's behalf, preview or not", () => {
+        // BUG-0222: the reported message, with its card and account swapped for
+        // fixture values. It landed in Primary whenever the preview was empty
+        // or cut short before "subscription".
+        const subject = "€180.00 payment to Example Merchant, Limited was unsuccessful";
+        const from = "failed-payments+acct_000000000test@stripe.com";
+        expect(seen(subject, "", from)).toBe("billing");
+        expect(
+            seen(
+                subject,
+                "We were unable to charge your Visa ending in 4242 for your Example Merchant, Limited subscription. Please update your billing information to continue your subscription.",
+                from
+            )
+        ).toBe("billing");
+    });
+
+    it("knows a refused charge in every language it arrives in", () => {
+        const from = "no-reply@shop.example";
+        for (const subject of [
+            "Your payment to Example Co failed",
+            "Payment declined",
+            "We couldn't charge your card",
+            "Update your payment method",
+            "Tu pago a Ejemplo SL ha sido rechazado",
+            "No hemos podido cobrar tu cuota",
+            "Actualiza tu método de pago",
+            "Paiement refusé",
+            "Échec du paiement",
+            "Zahlung fehlgeschlagen",
+            "Pagamento recusado",
+            "Pagamento non riuscito"
+        ]) {
+            expect(seen(subject, "", from), subject).toBe("billing");
+        }
+    });
+
+    it("knows an exact amount charged, refunded or paid", () => {
+        expect(seen("You sent a payment of €25.00 EUR to Example Shop", "", "service@paypal.com")).toBe(
+            "billing"
+        );
+        expect(seen("Refund of $12.50 issued", "", "help@shop.example")).toBe("billing");
+        expect(seen("Cargo de 9,99 € en tu tarjeta", "", "avisos@banco.example")).toBe("billing");
+        expect(seen("Aviso", "Tu tarjeta terminada en 4242 ha sido utilizada", "avisos@banco.example")).toBe(
+            "billing"
+        );
+    });
+
+    it("trusts a processor's one-to-one mail even when it says little", () => {
+        expect(seen("Hello from Example Co", "", "receipts+acct_000000000test@stripe.com")).toBe(
+            "billing"
+        );
+        expect(seen("Example App", "", "help@paddle.com")).toBe("billing");
+        expect(seen("Documento", "", "facturacion@empresa.example")).toBe("billing");
+    });
+
+    it("leaves a processor's newsletter and a sale where they were", () => {
+        expect(seen("Introducing Sessions 2027", "Join us in San Francisco", "news@stripe.com", newsletter)).toBe(
+            "updates"
+        );
+        expect(seen("Stripe raises $600M in payments volume", "Read the story", "news@stripe.com", newsletter)).toBe(
+            "updates"
+        );
+        expect(seen("$10.00 off every payment this week - sale", "Limited time offer", "deals@shop.example", newsletter)).toBe(
+            "promotions"
+        );
+        expect(seen("Sign in to Stripe", "", "support@stripe.com")).toBe("security");
+    });
+
+    it("leaves people talking about money alone", () => {
+        expect(seen("Re: dinner", "I paid for dinner, you owe me", "ana@example.com")).toBe("primary");
+        expect(seen("Re: the server", "Unable to process the request, the backup failed", "ops@example.com")).toBe(
+            "primary"
+        );
+    });
+});
