@@ -606,6 +606,7 @@
         "noMatch": "Nada de esta carpeta coincide con lo que buscas.",
         "drop": "Suelta aquí los archivos o elígelos de este equipo.",
         "choose": "Elegir archivos",
+        "chooseFolder": "Elegir carpeta",
         "address": "Dirección del archivo",
         "attachIt": "Adjuntarlo",
         "noneChosen": "Nada elegido",

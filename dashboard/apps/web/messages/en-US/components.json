@@ -606,6 +606,7 @@
         "noMatch": "Nothing in this folder matches what you are looking for.",
         "drop": "Drop files here, or choose them from this machine.",
         "choose": "Choose files",
+        "chooseFolder": "Choose a folder",
         "address": "Address of the file",
         "attachIt": "Attach it",
         "noneChosen": "Nothing chosen",

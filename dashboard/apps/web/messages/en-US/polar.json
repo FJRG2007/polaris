@@ -3335,7 +3335,6 @@
         "open": "Add files, commands and more",
         "files": "Add files or photos",
         "filesKey": "Ctrl+U",
-        "folder": "Add folder",
         "slash": "Slash commands",
         "slashBusy": "Box not empty",
         "plugins": "Plugins",

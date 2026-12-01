@@ -9,7 +9,8 @@
  * their loyalty program, `/hospitality/settings` the venue's settings. Polaris' own rail and phone drawer list them
  * (`screens/sections.ts`). The server hands over the frame and nothing else;
  * the screens read their data in the browser, so the frame is on screen before
- * any request has left.
+ * any request has left, with a sketch of the screen in the work area until the
+ * screen's own code is running (`screens/screen-skeleton.tsx`).
  */
 
 import { notFound } from "next/navigation";
@@ -32,18 +33,23 @@ import { CustomersScreen } from "../../../screens/customers-screen";
 import { SettingsScreen } from "../../../screens/settings-screen";
 import { TabFrame } from "../../../screens/frame";
 import { hospitalityScreen } from "../../../screens/sections";
+import { ScreenSkeleton } from "../../../screens/screen-skeleton";
 
 export const dynamic = "force-dynamic";
 
 export default async function HospitalityPage({ params }: { params: Promise<Record<string, string | string[]>> }) {
-    const [user, raw, t] = await Promise.all([
+    // Only who is asking and what they may open: everything else is the screen's
+    // to fetch in the browser. Both checks run at once - the manager one no
+    // longer waits for the first to answer (BUG-0203); the `use` one still
+    // decides, as it sends away anybody who fails it before anything is drawn.
+    const [, manager, raw, t] = await Promise.all([
         host.session.requirePermission("hospitality.use"),
+        host.session.requireUser().then((user) => host.session.sessionCan(user, "hospitality.manage")),
         params.then((all) => all.path),
         hospitalityT()
     ]);
     const screen = hospitalityScreen(Array.isArray(raw) ? raw : raw ? [raw] : []);
     if (!screen) notFound();
-    const manager = await host.session.sessionCan(user, "hospitality.manage");
     // The register is a manager's: a waiter is not offered it in the rail, and the address answers 404.
     if (screen.manager && !manager) notFound();
     const tab = screen.path;
@@ -80,6 +86,7 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
             ) : (
                 <ServiceScreen manager={manager} />
             )}
+            <ScreenSkeleton tab={tab} />
         </TabFrame>
     );
 }

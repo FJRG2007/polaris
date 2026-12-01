@@ -15,7 +15,8 @@ import { findApp } from "@/lib/apps/catalog";
 import { notFound } from "next/navigation";
 import { loadedBundle } from "./loader";
 import { provideShared } from "./shared-server";
-import { findAppRoute, knownApps } from "./code";
+import { preloadModule } from "react-dom";
+import { findAppRoute, knownApps, prefetchUrls } from "./code";
 import { appFailure } from "./lifecycle";
 import { appUpdating } from "./releases";
 import * as mount from "@/components/app-bundles/mount";
@@ -26,7 +27,9 @@ import { AppUnavailable } from "@/components/app-bundles/unavailable";
 import { getTranslations } from "@/lib/i18n/request";
 import type { ComponentType } from "react";
 
-provideShared({ "polaris:mount": mount });
+// This layer's `preloadModule` is the one whose hints reach the page being drawn
+// (see `preloadClient` in the loader).
+provideShared({ "polaris:mount": mount, "polaris:preload": { preloadModule } });
 
 export interface AppPageProps {
     readonly params: Promise<{ path?: string[] }>;
@@ -61,7 +64,12 @@ export async function renderAppPage(
     if (hit) {
         const Page = (await hit.load()).default as PageComponent | undefined;
         if (!Page) notFound();
-        return <Page params={Promise.resolve(hit.params)} searchParams={searchParams} />;
+        return (
+            <>
+                <Page params={Promise.resolve(hit.params)} searchParams={searchParams} />
+                <IdlePrefetch urls={prefetchUrls(hit.app)} />
+            </>
+        );
     }
     if (!knownApps().includes(app) || options.public) notFound();
     // Not installed here: where it is installed from.
@@ -96,4 +104,16 @@ export async function renderAppSettings(app: string, searchParams: AppPageProps[
     const Page = (await hit.load()).default as PageComponent | undefined;
     if (!Page) return null;
     return <Page params={Promise.resolve(hit.params)} searchParams={searchParams} />;
+}
+
+/**
+ * The screens an app expects to be opened next, fetched at idle priority once
+ * this one is up: `rel="prefetch"` waits for the page's own requests, lands in
+ * the HTTP cache (the files are immutable), and the import that opens one of
+ * those screens later is answered from there. React hoists the links into the
+ * head. What this page draws itself is already `modulepreload`ed, so a file in
+ * both is fetched once.
+ */
+function IdlePrefetch({ urls }: { urls: readonly string[] }) {
+    return urls.map((href) => <link key={href} rel="prefetch" as="script" href={href} />);
 }
