@@ -34,6 +34,7 @@ import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
+import type { Codepage, CommandSet, PrinterTransport } from "../model/print-schemas";
 import type { PrintDelivery, PrintLine, PrintOrder, SlipWords, TicketWords } from "../model/order-tickets";
 import { billTicket, deliverySlip, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
 import { addressLine, deliveryPayment, mapLink } from "../model/delivery";
@@ -43,9 +44,47 @@ import type { ShiftReport } from "../model/cash";
 export interface PrinterView {
     readonly id: string;
     readonly name: string;
+    readonly transport: PrinterTransport;
     readonly address: string;
     readonly paper: string;
+    readonly commandSet: CommandSet;
+    readonly codepage: Codepage;
+    readonly cutter: boolean;
+    /** The device that sends this printer's jobs; null for a network printer. */
+    readonly holder: string | null;
+    /** What it is plugged into, as that device named it. */
+    readonly deviceLabel: string | null;
     readonly problem: string | null;
+}
+
+type HostPrinter = Awaited<ReturnType<typeof host.receiptPrinters.listPrinters>>[number];
+
+function printerView(p: HostPrinter): PrinterView {
+    return {
+        id: p.id,
+        name: p.name,
+        transport: p.transport,
+        address: p.address,
+        paper: p.paper,
+        commandSet: p.commandSet,
+        codepage: p.codepage,
+        cutter: p.cutter,
+        holder: p.holder,
+        deviceLabel: p.deviceLabel,
+        problem: p.problem
+    };
+}
+
+export interface PrinterFields {
+    readonly name: string;
+    readonly transport: PrinterTransport;
+    readonly address: string;
+    readonly paper: "58" | "76" | "80";
+    readonly commandSet: CommandSet;
+    readonly codepage: Codepage;
+    readonly cutter: boolean;
+    readonly holder: string | null;
+    readonly deviceLabel: string | null;
 }
 
 export interface VenuePrinting {
@@ -101,7 +140,7 @@ export async function readVenuePrinting(venueId: string): Promise<VenuePrinting>
     const till = map.till ?? null;
     const known = new Set(printers.map((p) => p.id));
     return {
-        printers: printers.map((p) => ({ id: p.id, name: p.name, address: p.address, paper: p.paper, problem: p.problem })),
+        printers: printers.map(printerView),
         till: till && known.has(till) ? till : null,
         stations: Object.fromEntries(Object.entries(stationMap(map)).filter(([, id]) => known.has(id))),
         stationNames: stationNames([...categories, ...products].map((row) => row.station)),
@@ -109,9 +148,47 @@ export async function readVenuePrinting(venueId: string): Promise<VenuePrinting>
     };
 }
 
-export async function addPrinter(input: { name: string; address: string; paper: "58" | "76" | "80" }): Promise<PrinterView> {
-    const saved = await host.receiptPrinters.savePrinter({ name: input.name, address: input.address, paper: input.paper, role: "receipt" });
-    return { id: saved.id, name: saved.name, address: saved.address, paper: saved.paper, problem: saved.problem };
+function saveInput(input: PrinterFields) {
+    return {
+        name: input.name,
+        transport: input.transport,
+        address: input.address,
+        paper: input.paper,
+        commandSet: input.commandSet,
+        codepage: input.codepage,
+        cutter: input.cutter,
+        holder: input.holder,
+        deviceLabel: input.deviceLabel,
+        role: "receipt" as const
+    };
+}
+
+export async function addPrinter(input: PrinterFields): Promise<PrinterView> {
+    return printerView(await host.receiptPrinters.savePrinter(saveInput(input)));
+}
+
+/** Changes a saved printer: its name, connection, paper or language. Its till, station and backup choices stay. */
+export async function updatePrinter(id: string, input: PrinterFields): Promise<PrinterView> {
+    const known = (await host.receiptPrinters.listPrinters()).some((p) => p.id === id);
+    if (!known) throw new HospitalityRefusal("print.printerGone");
+    return printerView(await host.receiptPrinters.savePrinter({ id, ...saveInput(input) }));
+}
+
+/** Network printers answering on the venue's local network, the ones already saved left out. */
+export async function discoverPrinters(): Promise<{ address: string; model: string | null }[]> {
+    const saved = (await host.receiptPrinters.listPrinters()).filter((p) => p.transport === "lan").map((p) => p.address);
+    const found = await host.receiptPrinters.discoverPrinters(saved);
+    return found.filter((p) => !saved.includes(p.address)).map((p) => ({ address: p.address, model: p.model }));
+}
+
+/** The due jobs of the printers this device holds, claimed for it to send. */
+export function claimDeviceJobs(holder: string) {
+    return host.receiptPrinters.claimDeviceJobs(holder);
+}
+
+/** What became of a job this device was handed. */
+export function settleDeviceJob(holder: string, jobId: string, outcome: Parameters<typeof host.receiptPrinters.settleDeviceJob>[2]): Promise<boolean> {
+    return host.receiptPrinters.settleDeviceJob(holder, jobId, outcome);
 }
 
 export async function removePrinter(id: string): Promise<void> {
@@ -162,7 +239,7 @@ export async function setBackupPrinter(venueId: string, printerId: string, backu
 }
 
 /** `backup`: it came out, on the backup printer, because the usual one could not take it. */
-export type PrintOutcome = "printed" | "backup" | "noPrinter" | "busy";
+export type PrintOutcome = "printed" | "backup" | "noPrinter" | "busy" | "noDrawer";
 
 type Labels = ReturnType<typeof ticketLabels>;
 
@@ -185,7 +262,8 @@ async function claimRoute(jobKey: string, printerId: string): Promise<string> {
     return held?.printerId ?? printerId;
 }
 
-function refusedAs(result: { ok: false; reason: "missing" | "busy" }): PrintOutcome {
+function refusedAs(result: { ok: false; reason: "missing" | "busy" | "no-drawer" }): PrintOutcome {
+    if (result.reason === "no-drawer") return "noDrawer";
     return result.reason === "busy" ? "busy" : "noPrinter";
 }
 
@@ -618,7 +696,7 @@ export async function printTestPage(printerId: string): Promise<PrintOutcome> {
     if (!printer) throw new HospitalityRefusal("print.printerGone");
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     const document = testPage({
-        printer,
+        printer: { name: printer.name, paper: printer.paper, address: !printer.transport || printer.transport === "lan" ? printer.address : (printer.deviceLabel ?? t(`print.transports.${printer.transport}`)) },
         locale,
         at: new Date(),
         words: {

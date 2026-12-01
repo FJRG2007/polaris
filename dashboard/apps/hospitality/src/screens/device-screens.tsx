@@ -10,6 +10,7 @@
 import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
+import { PrintAgent } from "./print-agent";
 import { PhoneHint, ViewMenu } from "./view-menu";
 import { DEVICE_FRAME, STRIP_ROW, TAB_STRIP, WorkArea } from "./frame";
 import { useHospitalityT } from "./i18n";
@@ -218,6 +219,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                 </div>
                 <PhoneHint hint={t(`hint.${work}`)} />
                 <DegradedBanner />
+                <PrintAgent />
                 <WorkArea tab={work}>
                     {work === "kitchen" ? (
                         <KitchenScreen />

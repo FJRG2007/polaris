@@ -18,9 +18,10 @@ import type { PrintOutcome } from "../lib/printing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, useToast } from "@polaris/ui";
 
 /** What the screen says after the drawer was asked to open. */
-export function drawerWords(outcome: PrintOutcome | null): "drawer.opened" | "drawer.noPrinter" | "drawer.failed" {
+export function drawerWords(outcome: PrintOutcome | null): "drawer.opened" | "drawer.noPrinter" | "drawer.noDrawer" | "drawer.failed" {
     if (outcome === "printed" || outcome === "backup") return "drawer.opened";
     if (outcome === "noPrinter") return "drawer.noPrinter";
+    if (outcome === "noDrawer") return "drawer.noDrawer";
     return "drawer.failed";
 }
 

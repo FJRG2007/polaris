@@ -21677,7 +21677,9 @@ model HospitalityImportMapping {
 model ReceiptPrinter {
     id             String            @id @default(uuid(7)) @db.Uuid
     name           String
-    // "lan" (raw TCP, port 9100). Others are added as their senders ship.
+    // "lan" (raw TCP, port 9100, sent by the server), or one a till device
+    // sends itself: "usb", "serial", "bluetooth", "system" (the print dialog)
+    // or "desktop" (a printer installed on the computer, through the desktop app).
     transport      String            @default("lan")
     address        String            @default("")
     port           Int               @default(9100)
@@ -21687,6 +21689,14 @@ model ReceiptPrinter {
     codepage       String            @default("cp858")
     codepageNumber Int?
     impact         Boolean           @default(false)
+    // "escpos" | "star" | "page" (laid out as a page for the system's driver).
+    commandSet     String            @default("escpos")
+    // False on a printer with a tear bar: a cut becomes a feed.
+    cutter         Boolean           @default(true)
+    // The device that sends this printer's jobs (a random id it keeps), for
+    // every transport but "lan"; what it is plugged into, as that device saw it.
+    holder         String?
+    deviceLabel    String?
     // "receipt" | "kitchen" | "bar".
     role           String            @default("receipt")
     // Last status read from the printer: null when ready, else a PrinterProblem.
@@ -21695,6 +21705,8 @@ model ReceiptPrinter {
     createdAt      DateTime          @default(now())
     updatedAt      DateTime          @updatedAt
     jobs           ReceiptPrintJob[]
+
+    @@index([holder])
 }
 
 // One print job. `jobKey` is the caller's idempotency key: a second request

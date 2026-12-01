@@ -58,14 +58,16 @@ export type DeviceCapability =
     /** The time clock: staff clock in, out and breaks, and read their own hours with their PIN. */
     | "clock"
     /** Guests order for themselves at the counter (lib/self-order). */
-    | "kiosk";
+    | "kiosk"
+    /** Send the tickets of a printer plugged into this device (USB, serial, Bluetooth, its print dialog). */
+    | "print";
 
 const GRANTS: Readonly<Record<DeviceRole, readonly DeviceCapability[]>> = {
-    handheld: ["menu", "service", "pay", "pickup", "messages", "clock"],
-    pos: ["menu", "service", "pay", "checks", "pickup", "board", "reservations", "displayPush", "pass", "messages", "clock"],
-    kds: ["menu", "kitchen", "pickup", "board", "pass", "messages", "clock"],
+    handheld: ["menu", "service", "pay", "pickup", "messages", "clock", "print"],
+    pos: ["menu", "service", "pay", "checks", "pickup", "board", "reservations", "displayPush", "pass", "messages", "clock", "print"],
+    kds: ["menu", "kitchen", "pickup", "board", "pass", "messages", "clock", "print"],
     customer: ["display", "board"],
-    kiosk: ["kiosk"]
+    kiosk: ["kiosk", "print"]
 };
 
 /** The screens a device opens, in the order its switch shows them. */

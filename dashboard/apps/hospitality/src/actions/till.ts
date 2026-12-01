@@ -21,7 +21,7 @@ import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
-import { backupPrinterInput, printerInput, printerOnly, printRefundInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
+import { backupPrinterInput, deviceJobsInput, printerInput, printerOnly, printerUpdateInput, printRefundInput, settleJobInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
@@ -201,6 +201,39 @@ export async function addPrinterAction(raw: unknown): Promise<Outcome<{ printer:
     const input = printerInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async () => ({ printer: await printing.addPrinter(input.data) }));
+}
+
+/** A saved printer changed: name, connection, paper, language, cutter. */
+export async function updatePrinterAction(raw: unknown): Promise<Outcome<{ printer: printing.PrinterView }>> {
+    const input = printerUpdateInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ printer: await printing.updatePrinter(input.data.printerId, input.data) }));
+}
+
+/** Network printers answering on the local network that are not saved yet. */
+export async function discoverPrintersAction(raw: unknown): Promise<Outcome<{ found: { address: string; model: string | null }[] }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ found: await printing.discoverPrinters() }));
+}
+
+/**
+ * The tickets waiting for the printers plugged into this device, for it to
+ * send. Asked by any till screen on the device that holds them, staff or a
+ * linked device alike, so the kitchen's tickets print at the till whoever
+ * fired them.
+ */
+export async function claimPrintJobsAction(raw: unknown): Promise<Outcome<{ jobs: { id: string; printerId: string; payload: string }[] }>> {
+    const input = deviceJobsInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async () => ({ jobs: await printing.claimDeviceJobs(input.data.holder) }), "print");
+}
+
+/** What became of a ticket this device was handed: printed, not sent and why, or cut off halfway. */
+export async function settlePrintJobAction(raw: unknown): Promise<Outcome<{ settled: boolean }>> {
+    const input = settleJobInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async () => ({ settled: await printing.settleDeviceJob(input.data.holder, input.data.jobId, input.data.outcome) }), "print");
 }
 
 export async function removePrinterAction(raw: unknown): Promise<Outcome<{ removed: true }>> {
