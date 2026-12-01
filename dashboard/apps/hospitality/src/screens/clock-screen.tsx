@@ -42,6 +42,17 @@ const CACHE = "clock-board";
 /** Above this many people the tiles get a name filter. */
 const FILTER_FROM = 12;
 
+/**
+ * The punch buttons: the design system's large button on a desk, 64 px and
+ * large type in touch mode and the basic view. Written out in full so Tailwind
+ * finds every class.
+ */
+const PUNCH = [
+    "[html[data-hosp-touch=on]_&]:h-16 [html[data-hosp-touch=on]_&]:text-lg",
+    "[@media(any-pointer:coarse)]:[html:not([data-hosp-touch])_&]:h-16 [@media(any-pointer:coarse)]:[html:not([data-hosp-touch])_&]:text-lg",
+    "[html[data-hosp-view=basic]_body_&]:h-16 [html[data-hosp-view=basic]_body_&]:text-lg"
+].join(" ");
+
 const KIND_ICON: Readonly<Record<ClockKind, typeof LogIn>> = { in: LogIn, breakStart: Coffee, breakEnd: Clock3, out: LogOut };
 
 /** The dashboard's Clock tab: a manager switches between the clock and the month's report. */
@@ -329,7 +340,7 @@ function PersonPanel(props: {
                             type="button"
                             size="lg"
                             variant={i === 0 ? "primary" : "outline"}
-                            className="h-16 text-lg"
+                            className={PUNCH}
                             disabled={!ready}
                             aria-disabled={!ready}
                             data-primary-action={i === 0 || undefined}

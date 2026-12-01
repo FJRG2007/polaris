@@ -15,7 +15,7 @@ import type { SelfOrderSettings } from "../lib/self-order";
 import { changeTableLinkAction, readSelfOrderAction, setSelfOrderAction } from "../actions/self-order";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityLive } from "./live-client";
-import { HINT, TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_TALL } from "./touch";
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -98,10 +98,10 @@ export function SelfOrderPanel(props: { venueId: string; venueName: string }) {
             {failed ? (
                 <p role="alert" className="text-sm text-danger">{t("selfOrder.loadFailed")}</p>
             ) : settings === null ? (
-                <Skeleton className="h-14" />
+                <Skeleton className={`h-8 ${TOUCH_TALL}`} />
             ) : (
                 <>
-                    <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+                    <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
                         <span className="min-w-0">
                             <span className="block font-medium">{t("selfOrder.enable")}</span>
                             <span className="block text-muted-foreground">
@@ -110,7 +110,7 @@ export function SelfOrderPanel(props: { venueId: string; venueName: string }) {
                         </span>
                         <Switch checked={settings.enabled && settings.menuEnabled} disabled={pending || !settings.menuEnabled} onChange={(enabled) => save({ enabled })} aria-label={t("selfOrder.enable")} />
                     </label>
-                    <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+                    <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
                         <span className="min-w-0">
                             <span className="block font-medium">{t("selfOrder.approval")}</span>
                             <span className="block text-muted-foreground">{settings.approval ? t("selfOrder.approvalOn") : t("selfOrder.approvalOff")}</span>
