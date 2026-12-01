@@ -108,6 +108,13 @@ describe("redeeming a hand-off ticket", () => {
         expect(authPackage.signInWithConnection).not.toHaveBeenCalled();
     });
 
+    it("refuses when the asking session's browser cannot be read, rather than skip the comparison", async () => {
+        db.sessionState.findUnique.mockRejectedValue(new Error("database down"));
+        const answer = await redeem(ticket(), BRAVE);
+        expect(answer.headers.get("location")).toBe(`${LAN}/oauth/login`);
+        expect(authPackage.signInWithConnection).not.toHaveBeenCalled();
+    });
+
     it("refuses a ticket used a second time", async () => {
         db.rateLimitCounter.create.mockRejectedValueOnce(new Error("unique"));
         const answer = await redeem(ticket(), BRAVE);

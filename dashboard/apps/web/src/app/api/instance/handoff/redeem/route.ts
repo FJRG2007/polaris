@@ -67,7 +67,9 @@ interface Asker {
     readonly deviceName: string | null;
 }
 
-async function readAsker(sessionId: string): Promise<Asker | null> {
+/** The asking session's own row; null when it has none, undefined when it could
+ *  not be read - which is refused, since the browser could then not be compared. */
+async function readAsker(sessionId: string): Promise<Asker | null | undefined> {
     return prisma.sessionState
         .findUnique({
             where: { sessionId },
@@ -79,7 +81,7 @@ async function readAsker(sessionId: string): Promise<Asker | null> {
                 deviceName: true
             }
         })
-        .catch(() => null);
+        .catch(() => undefined);
 }
 
 /**
@@ -137,7 +139,7 @@ export async function POST(request: Request): Promise<Response> {
         userAgentBrands: originUserAgentBrands(request.headers) ?? null,
         userAgentPlatform: originUserAgentPlatform(request.headers) ?? null
     };
-    if (!sameBrowser(askerState, presented)) return landOn(here, "/oauth/login");
+    if (askerState === undefined || !sameBrowser(askerState, presented)) return landOn(here, "/oauth/login");
 
     try {
         // No second-factor challenge: the session that asked already passed it.
