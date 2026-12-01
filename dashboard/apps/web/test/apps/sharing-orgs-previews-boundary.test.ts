@@ -59,8 +59,6 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
         // the permissions PR (BUG-0227) moves them to the apps' permissionDefs,
         // where `permissionDefs[].minor` takes over their stage level.
         "\"crm.use\"": "built-in permission until BUG-0227 moves it to the CRM's manifest",
-        "\"hospitality.use\"": "built-in permission until BUG-0227 moves it to Hospitality's manifest",
-        "\"hospitality.manage\"": "built-in permission until BUG-0227 moves it to Hospitality's manifest",
         "\"calendar.use\"": "built-in permission until BUG-0227 moves it to the Calendar's manifest",
         "\"translate.use\"": "built-in permission until BUG-0227 moves it to Translate's manifest",
         "\"arcade.open\"": "built-in permission until BUG-0227 moves it to the Arcade's manifest",
