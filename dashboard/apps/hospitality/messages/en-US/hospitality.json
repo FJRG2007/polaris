@@ -115,7 +115,8 @@
         "sku": "Code",
         "image": "Image",
         "allergens": "Allergens",
-        "fixedRate": "Fixed {rate}"
+        "fixedRate": "Fixed {rate}",
+        "allergensHint": "{count, plural, =0 {Tap what this dish contains.} one {# allergen marked.} other {# allergens marked.}}"
     },
     "category": {
         "new": "New category",
@@ -123,7 +124,20 @@
         "name": "Name",
         "station": "Made at",
         "color": "Color",
-        "image": "Picture"
+        "image": "Image",
+        "colors": {
+            "slate": "Gray",
+            "red": "Red",
+            "orange": "Orange",
+            "amber": "Amber",
+            "lime": "Lime",
+            "green": "Green",
+            "teal": "Blue-green",
+            "sky": "Sky blue",
+            "blue": "Blue",
+            "violet": "Violet",
+            "pink": "Pink"
+        }
     },
     "stations": {
         "kitchen": "Kitchen",
@@ -2165,8 +2179,9 @@
         "count": "{count, plural, =0 {None} one {# language} other {# languages}}",
         "name": "Name in {language}",
         "description": "Description in {language}",
-        "add": "Add language",
-        "remove": "Remove {language}"
+        "add": "Add translation",
+        "remove": "Remove {language}",
+        "empty": "The menu shows the original text in every language."
     },
     "stock": {
         "sections": "Stock sections",
