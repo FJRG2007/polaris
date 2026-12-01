@@ -35,6 +35,7 @@ import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { useRef, useMemo, useState, useCallback, type CSSProperties, type ReactNode } from "react";
 import { ChatProvider, useChat, type ChatAllowances } from "./chat-context";
 import * as readMarks from "@/lib/chat/read-marks";
+import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 
 /**
  * What the conversation list may be narrowed and widened to.
@@ -220,6 +221,12 @@ function ChatColumns({ children }: { children: ReactNode }) {
                 // is still a single one has anything to change.
                 if (frame.kind === "delivered" && deliveryMayMove(rows.current, frame.channelId))
                     refreshChannels();
+                // Sealed chat (BUG-0103): a device here is waiting for keys this one may hold, or this
+                // account was just given keys - what was waiting on them opens now.
+                if (frame.kind === "keys") {
+                    if (frame.wanted) sealedChat.answerKeyRequest(frame.channelId);
+                    else sealedChat.keysArrived(frame.channelId);
+                }
             },
             [refresh, refreshChannels, viewerId]
         ),

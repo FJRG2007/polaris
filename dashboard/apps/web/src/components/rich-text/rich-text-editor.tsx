@@ -25,6 +25,7 @@ import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SelectionToolbar } from "./toolbar";
 import type { JSONContent } from "@tiptap/core";
+import { Selection } from "@tiptap/pm/state";
 import { afterComposition } from "./composed-shortcuts";
 import { findFillIn } from "./fill-in";
 import { sendAction } from "@/lib/poll-fetch";
@@ -71,6 +72,18 @@ export interface RichTextEditorProps {
      * means nothing.
      */
     focusAt?: number;
+    /**
+     * Bumped by the caller to start over from `value`: the document replaced
+     * and the undo history with it, so Ctrl+Z after sending never brings the
+     * sent message back.
+     *
+     * In place, on the same editor, rather than by rebuilding it with a new
+     * key. A rebuild takes the caret away for the frames the new editor needs
+     * to mount, and whatever is typed in those frames goes nowhere - pressing
+     * Edit (or the up arrow) and typing straight away lost the first words,
+     * and so did typing the next message right after Enter (BUG-0166).
+     */
+    resetAt?: number;
     /**
      * Something to drop in where the caret is.
      *
@@ -263,6 +276,7 @@ export function RichTextEditor({
     disabled = false,
     autoFocus = false,
     focusAt = 0,
+    resetAt = 0,
     insert = null,
     reveal = null,
     focusWhere = "end",
@@ -509,9 +523,12 @@ export function RichTextEditor({
     // A value that changed elsewhere - another tab, a reload after a save, the
     // panel being pointed at a different task - has to reach the surface. While
     // somebody is typing it must not: replacing the document under the caret
-    // loses the position and the undo history.
+    // loses the position and the undo history. The view's own focus as well as
+    // the editor's flag: the flag only follows focus and blur events, and a box
+    // focused again without one (a menu handing the caret back) read as not
+    // typed in, so each keystroke was overwritten by the value one behind it.
     useEffect(() => {
-        if (!editor || editor.isFocused) return;
+        if (!editor || editor.isFocused || (!editor.isDestroyed && editor.view.hasFocus())) return;
         // The document, not the source: the line this may have opened with is
         // not in the Markdown and never will be, so comparing the two strings is
         // what keeps it from being put back on every render.
@@ -524,6 +541,22 @@ export function RichTextEditor({
     useEffect(() => {
         editor?.setEditable(!disabled);
     }, [editor, disabled]);
+
+    // Starting over from the value - see `resetAt`. One ordinary transaction on
+    // the same view: it keeps the focus, stays out of the undo history, and puts
+    // the caret at the end, where somebody correcting a message carries on
+    // writing. Never a fresh `EditorState` swapped under the view: in a real
+    // browser the keys typed after that never reached the document.
+    const resetTo = useRef(resetAt);
+    useEffect(() => {
+        if (!editor || editor.isDestroyed || resetTo.current === resetAt) return;
+        resetTo.current = resetAt;
+        const doc = editor.schema.nodeFromJSON(opened(md.markdownToDoc(value, origin())));
+        const { tr } = editor.state;
+        tr.replaceWith(0, tr.doc.content.size, doc.content);
+        tr.setSelection(Selection.atEnd(tr.doc)).setMeta("addToHistory", false).setMeta("preventUpdate", true);
+        editor.view.dispatch(tr);
+    }, [editor, resetAt, value, opened]);
 
     // A field to fill was picked from outside: select it and show it.
     const revealToken = reveal?.token ?? 0;

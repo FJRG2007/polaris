@@ -86,13 +86,13 @@ describe("Drive files in a sealed conversation", () => {
         expect(state.sent).toHaveLength(0);
     });
 
-    it("still refuses a file sent to be seen once", async () => {
+    it("sends a file to be seen once sealed, as a plain conversation does (BUG-0108)", async () => {
         const outcome = await sendWithFiles({
             ...base,
             files: [new File(["x"], "a.png", { type: "image/png" })],
             viewOnce: [{ index: 0, seconds: 10 }]
         });
-        expect(outcome).toEqual({ error: "not sent" });
-        expect(state.sent).toHaveLength(0);
+        expect(outcome).toBe("sent");
+        expect(state.sent).toHaveLength(1);
     });
 });

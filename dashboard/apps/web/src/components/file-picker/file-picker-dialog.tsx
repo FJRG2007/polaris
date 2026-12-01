@@ -40,6 +40,7 @@ import {
     Clock,
     File as FileIcon,
     Folder,
+    FolderUp,
     Globe,
     HardDrive,
     Link2,
@@ -128,7 +129,8 @@ export function FilePickerDialog({
     multiple = true,
     title,
     storageOnly = false,
-    local = false
+    local = false,
+    folders = false
 }: {
     onPick: (files: PickedFile[]) => void;
     onClose: () => void;
@@ -144,6 +146,9 @@ export function FilePickerDialog({
     /** The file stays on this computer (a device's picture): the Upload tab
      *  reads Select, since what is chosen there is read here and sent nowhere. */
     local?: boolean;
+    /** The Upload tab also takes a whole folder off this computer, every file
+     *  in it with its path inside the folder, so one "Add files" takes either. */
+    folders?: boolean;
 }) {
     const t = useTranslations("components");
     const heading = title ?? t("files.title");
@@ -160,6 +165,16 @@ export function FilePickerDialog({
     const [address, setAddress] = useState("");
     const [view, setView] = useState<DriveViewMode>("list");
     const file = useRef<HTMLInputElement | null>(null);
+    const directory = useRef<HTMLInputElement | null>(null);
+    // A folder is offered only where the browser can open one: every desktop
+    // browser reads `webkitdirectory`; a phone that does not gets files only.
+    const takesFolders =
+        folders &&
+        multiple &&
+        !local &&
+        !storageOnly &&
+        typeof HTMLInputElement !== "undefined" &&
+        "webkitdirectory" in HTMLInputElement.prototype;
     const listing = useRef<HTMLUListElement | null>(null);
     // The camera is offered only to a screen that takes pictures or video, and
     // only on a device that has one; until that is known the tab stays hidden.
@@ -609,6 +624,34 @@ export function FilePickerDialog({
                                         className="hidden"
                                         onChange={(event) => fromComputer(event.target.files)}
                                     />
+                                    {takesFolders ? (
+                                        <>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                className="mx-3 mb-3 max-w-[calc(100%-1.5rem)] self-center"
+                                                onClick={() => directory.current?.click()}
+                                            >
+                                                <FolderUp className="size-4 shrink-0" aria-hidden />
+                                                <span className="min-w-0 truncate">
+                                                    {t("files.chooseFolder")}
+                                                </span>
+                                            </Button>
+                                            <input
+                                                ref={directory}
+                                                type="file"
+                                                multiple
+                                                className="hidden"
+                                                data-picker-folder=""
+                                                // Not in React's typings; the browsers that matter all read it.
+                                                {...{ webkitdirectory: "" }}
+                                                onChange={(event) =>
+                                                    fromComputer(event.target.files)
+                                                }
+                                            />
+                                        </>
+                                    ) : null}
                                 </>
                             ) : tab === "camera" && camera ? (
                                 <CameraCapture

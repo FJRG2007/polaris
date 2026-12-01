@@ -16,10 +16,11 @@ import { useHospitalityT } from "./i18n";
 import { useEffect, useState } from "react";
 import { carryHref } from "../model/device-carry";
 import { CopyValue } from "./copy-value";
-import { Button, cn } from "@polaris/ui";
+import { hostUi } from "@polaris/app-host/client";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, cn } from "@polaris/ui";
 import { readInstance, verifyAlternate } from "@polaris/core/instance-fallback";
-import { Check, Download, Globe, ShieldQuestion, TriangleAlert, Wifi } from "lucide-react";
-import { classifyReach, internetOrigin, isLanOrigin, lanOrigins, linkAddress, moveTarget, type AddressReach, type ProbeVerdict } from "../model/lan-address";
+import { Check, Download, Globe, QrCode, ShieldQuestion, TriangleAlert, Wifi } from "lucide-react";
+import { classifyReach, internetOrigin, isLanOrigin, lanOrigins, linkAddress, moveTarget, onVenueCertificate, type AddressReach, type ProbeVerdict } from "../model/lan-address";
 
 const PROOF_TIMEOUT_MS = 4000;
 
@@ -116,15 +117,68 @@ const REACH_TONE: Record<AddressReach, string> = {
     certificate: "text-muted-foreground"
 };
 
-function AddressRow(props: { icon: "internet" | "lan"; label: string; address: string; reach?: AddressReach }) {
+/**
+ * The link page of one address as a QR, so a new device opens it with its
+ * camera instead of somebody typing the address into it (BUG-0221). An address
+ * only the venue certificate vouches for keeps the certificate beside it: the
+ * device has to trust it before that page opens.
+ */
+function AddressQr(props: { label: string; address: string; venueCertificate: boolean }) {
+    const t = useHospitalityT();
+    const [open, setOpen] = useState(false);
+    const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
+    if (!QRCodeSVG) return null;
+    const name = `${t("lan.qr")}: ${props.label}`;
+    return (
+        <>
+            <Button className={TOUCH} variant="ghost" size="icon" aria-label={name} title={name} onClick={() => setOpen(true)}>
+                <QrCode aria-hidden />
+            </Button>
+            {open ? (
+                <Dialog open onOpenChange={(next) => !next && setOpen(false)}>
+                    <DialogContent className="sm:max-w-sm">
+                        <DialogHeader>
+                            <DialogTitle>{props.label}</DialogTitle>
+                        </DialogHeader>
+                        <div className="flex min-w-0 flex-col items-center gap-3">
+                            <p className="text-center text-sm text-muted-foreground">{t("lan.qrHint")}</p>
+                            <div className="rounded-lg bg-white p-3" role="img" aria-label={name}>
+                                <QRCodeSVG value={props.address} size={224} />
+                            </div>
+                            <div className="flex w-full min-w-0 items-center gap-1">
+                                <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={props.address}>{props.address}</p>
+                                <CopyValue value={props.address} label={props.label} />
+                            </div>
+                            {props.venueCertificate ? (
+                                <div className="flex w-full min-w-0 flex-col gap-2">
+                                    <p className={cn(HINT)}>{t("lan.certHint")}</p>
+                                    <Button className={TOUCH} size="sm" variant="outline" asChild>
+                                        <a href="/api/system/local-ca" download>
+                                            <Download aria-hidden /> {t("lan.cert")}
+                                        </a>
+                                    </Button>
+                                </div>
+                            ) : null}
+                        </div>
+                    </DialogContent>
+                </Dialog>
+            ) : null}
+        </>
+    );
+}
+
+function AddressRow(props: { icon: "internet" | "lan"; label: string; origin: string; reach?: AddressReach }) {
     const t = useHospitalityT();
     const Icon = props.icon === "internet" ? Globe : Wifi;
+    const address = linkAddress(props.origin);
+    // A LAN address that answers as another server, or not at all, is not one to hand a new device.
+    const scannable = props.icon === "internet" || (props.reach !== "other" && props.reach !== "unreachable");
     return (
         <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
             <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col">
                 <span className={cn(HINT)}>{props.label}</span>
-                <code className="truncate text-sm" title={props.address}>{props.address}</code>
+                <code className="truncate text-sm" title={address}>{address}</code>
             </div>
             {props.reach === "certificate" ? (
                 // Not answered, and the venue certificate may be why: the label says
@@ -139,7 +193,10 @@ function AddressRow(props: { icon: "internet" | "lan"; label: string; address: s
                     {t(`lan.reach.${props.reach}`)}
                 </span>
             ) : null}
-            <CopyValue value={props.address} label={props.label} />
+            <div className="flex shrink-0 items-center gap-1">
+                {scannable ? <AddressQr label={props.label} address={address} venueCertificate={onVenueCertificate(props.origin)} /> : null}
+                <CopyValue value={address} label={props.label} />
+            </div>
         </li>
     );
 }
@@ -156,14 +213,14 @@ export function LanAddressPanel() {
             </div>
             <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
                 {addresses.internet ? (
-                    <AddressRow icon="internet" label={t("lan.internet")} address={linkAddress(addresses.internet)} reach={addresses.reach[addresses.internet]} />
+                    <AddressRow icon="internet" label={t("lan.internet")} origin={addresses.internet} reach={addresses.reach[addresses.internet]} />
                 ) : addresses.loaded ? null : (
                     <li className="px-3 py-2.5">
                         <span className="block h-9 animate-pulse rounded bg-muted" aria-hidden />
                     </li>
                 )}
                 {addresses.lan.map((origin) => (
-                    <AddressRow key={origin} icon="lan" label={t("lan.local")} address={linkAddress(origin)} reach={addresses.reach[origin]} />
+                    <AddressRow key={origin} icon="lan" label={t("lan.local")} origin={origin} reach={addresses.reach[origin]} />
                 ))}
             </ul>
             {addresses.lan.length > 0 ? (
