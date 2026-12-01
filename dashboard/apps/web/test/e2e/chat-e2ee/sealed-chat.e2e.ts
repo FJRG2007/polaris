@@ -513,9 +513,15 @@ describe("sealed chat between two browsers", () => {
             const openers = (scope: Page | Locator) => scope.getByRole("button", { name: openOnce });
             const openedOnSender = () => javier.locator('li[id^="message-"]').filter({ hasText: kind === "dm" ? session.text("viewOnce.opened") : /Opened by 1 person/ });
             // The rows still waiting to be opened, by id: an earlier case can leave one unopened
-            // (test 6 sends one here), and the new one is not always the last in the list.
+            // (test 6 sends one here), and the list only renders what is near the bottom, so that
+            // older row can come into view after the send and look new. The one just sent is the
+            // newest message: the last row of the conversation, and still to be opened.
             const waitingRows = (page: Page) =>
                 page.locator('li[id^="message-"]').filter({ has: openers(page) }).evaluateAll((rows) => rows.map((row) => row.id));
+            const newestWaiting = async (page: Page) => {
+                const last = page.locator('li[id^="message-"]').last();
+                return (await openers(last).count()) > 0 ? ((await last.getAttribute("id")) ?? "") : "";
+            };
             const roundTrip = async (send: () => Promise<void>, expectInside: (viewer: Locator) => Promise<void>) => {
                 const waiting = await openers(demo).count();
                 const before = new Set(await waitingRows(demo));
@@ -523,7 +529,11 @@ describe("sealed chat between two browsers", () => {
                 await send();
                 await expect.poll(() => openers(demo).count(), { timeout: 30_000 }).toBeGreaterThan(waiting);
                 let fresh = "";
-                await expect.poll(async () => (fresh = (await waitingRows(demo)).find((id) => !before.has(id)) ?? ""), { timeout: 30_000 }).not.toBe("");
+                await expect.poll(async () => {
+                    const newest = await newestWaiting(demo);
+                    fresh = newest && !before.has(newest) ? newest : "";
+                    return fresh;
+                }, { timeout: 30_000 }).not.toBe("");
                 expect(await javier.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on the sender`).toBe(0);
                 // The sender cannot open their own.
                 expect(await openers(javier).count(), "the sender is offered to open their own").toBe(0);
