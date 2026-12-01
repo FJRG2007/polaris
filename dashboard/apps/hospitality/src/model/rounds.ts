@@ -21,12 +21,15 @@ interface FiredLine {
     readonly remakeOf?: string | null;
     /** Set on a dish chosen in a set menu. */
     readonly setOf?: string | null;
+    /** What it was rung up at: a product priced at sale goes again at the amount typed then. */
+    readonly unitPrice?: number;
 }
 
 interface Orderable {
     readonly id: string;
     readonly available: boolean;
     readonly modifiers: readonly ModifierChoiceGroup[];
+    readonly openPrice?: boolean;
 }
 
 export interface RepeatedLine<P> {
@@ -36,6 +39,8 @@ export interface RepeatedLine<P> {
     readonly note: string;
     readonly seat: number;
     readonly modifierIds: string[];
+    /** The amount typed last time, for a product priced at sale. */
+    readonly price?: number;
 }
 
 /**
@@ -65,7 +70,15 @@ export function repeatRound<P extends Orderable>(lines: readonly FiredLine[], pr
         }
         const names = new Set(line.modifiers.map((m) => m.name));
         const modifierIds = product.modifiers.flatMap((g) => g.options.filter((o) => names.has(o.name)).map((o) => o.id));
-        out.push({ product, quantity: line.quantity, course: line.course, note: line.note, seat: line.seat ?? 0, modifierIds });
+        out.push({
+            product,
+            quantity: line.quantity,
+            course: line.course,
+            note: line.note,
+            seat: line.seat ?? 0,
+            modifierIds,
+            ...(product.openPrice && line.unitPrice !== undefined ? { price: line.unitPrice } : {})
+        });
     }
     return { lines: out, missing };
 }

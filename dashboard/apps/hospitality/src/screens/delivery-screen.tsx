@@ -28,6 +28,7 @@ import { useDeviceCan } from "./device-grants";
 import { useHospitalityFormat } from "./format";
 import { useHospitalityLive } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { cancelDeliveryAction, printDeliverySlipAction, readDeliveryBoardAction } from "../actions/delivery";
 import type { DeliveryBoard, DeliveryCard } from "../lib/delivery";
 import { BOARD_COLUMNS, canMove, deliveryDone, nextStatus, type DeliveryStatus } from "../model/delivery";
@@ -53,7 +54,7 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     const mayDispatch = useDeviceCan("pickup");
 
     const load = useCallback(() => {
-        unwrap(() => readDeliveryBoardAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readDeliveryBoardAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setVenueId(answer.venueId);
                 setFailed(null);

@@ -18,7 +18,8 @@ import { LoadFailed, NoVenue } from "./states";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
-import { readCache, unwrap, useHospitalityT } from "./i18n";
+import { unwrap, useHospitalityT } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
 import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
 import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceRoleAction } from "../actions/devices";
@@ -69,7 +70,7 @@ export function DevicesScreen() {
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
 
     const load = useCallback(() => {
-        unwrap(() => readMenuAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readMenuAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setVenueId(answer.menu.venueId);
                 setFailed(null);

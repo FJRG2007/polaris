@@ -122,9 +122,29 @@ export const productInput = z.object({
     /** The guest menu's other languages. Left out by an older screen: the product keeps its own. */
     translations: translationsSchema.optional(),
     /** A set menu's courses (model/set-menus); null for an ordinary product. Left out by an older screen: kept as it is. */
-    setMenu: setMenuSchema.nullable().optional()
+    setMenu: setMenuSchema.nullable().optional(),
+    /** "Price set at sale": the till asks the amount each time. Left out by an older screen or the API: kept as it is. */
+    openPrice: z.boolean().optional()
 });
 export type ProductInput = z.infer<typeof productInput>;
+
+/** A product copied as a new one under the name given (the screen's "Name (copy)"). */
+export const duplicateProductInput = z.object({ id, name: name(120) });
+
+/** The categories in the order the menu and the order screen show them: every id once. */
+export const categoryOrderInput = z.object({
+    ids: z.array(id).min(1).max(500).refine((ids) => new Set(ids).size === ids.length)
+});
+
+/**
+ * A category's products in the order given. `handOrdered` keeps that order on
+ * the order screen; false puts the best sellers first there again.
+ */
+export const productOrderInput = z.object({
+    categoryId: id,
+    ids: z.array(id).max(5000).refine((ids) => new Set(ids).size === ids.length),
+    handOrdered: z.boolean()
+});
 
 export const availabilityInput = z.object({ productId: id, venueId: id.nullable(), available: z.boolean() });
 

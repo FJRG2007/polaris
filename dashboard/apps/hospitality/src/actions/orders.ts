@@ -17,7 +17,7 @@ import type { CallingBoard } from "../model/pickup";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, allergiesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, allergiesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, staffEditInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
 import { takeOverInput } from "../model/staff-mode";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
@@ -204,6 +204,13 @@ export async function addServerAction(raw: unknown): Promise<Outcome<{ id: strin
     const input = staffInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ id: await staff.addServer(input.data, user) }));
+}
+
+/** Someone on the staff renamed, given another role, or a new PIN (never one someone else has). */
+export async function editStaffAction(raw: unknown): Promise<Outcome<object>> {
+    const input = staffEditInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await staff.editStaff(input.data, user), {}));
 }
 
 export async function removeServerAction(raw: unknown): Promise<Outcome<object>> {

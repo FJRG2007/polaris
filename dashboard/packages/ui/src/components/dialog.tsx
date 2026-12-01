@@ -23,7 +23,8 @@ import {
     useState,
     type ComponentPropsWithoutRef,
     type ElementRef,
-    type ForwardedRef
+    type ForwardedRef,
+    type ReactNode
 } from "react";
 
 export type { PhoneLayout };
@@ -117,6 +118,61 @@ export const DialogContent = forwardRef<
     );
 });
 DialogContent.displayName = "DialogContent";
+
+/**
+ * A dialog that is a whole screen on a phone - the account screen, the rail's
+ * screen - with its title and close in a bar that stays put while the list
+ * under it scrolls, the way a phone's own settings screens hold their
+ * navigation bar.
+ *
+ * The bar is outside the box that scrolls on purpose, not only for looks. iOS
+ * stops a scroller that is still gliding when it is touched, and WebKit does
+ * not turn that touch into a click on whatever was under the finger (its own
+ * test, `click-events-during-momentum-scroll-in-overflow`); a touch outside the
+ * scroller is a click as usual (`...-after-tap-on-body`). With the close inside
+ * the scroller, scrolling back up to it and pressing it only stopped the glide,
+ * and it took a second press to close. `sticky` would not help: a sticky bar is
+ * still inside the scroller.
+ */
+export const DialogScreen = forwardRef<
+    ElementRef<typeof RadixDialog.Content>,
+    Omit<ComponentPropsWithoutRef<typeof RadixDialog.Content>, "title"> & {
+        title: ReactNode;
+        /** The close button's name; the reader's word for "Close" when left out. */
+        closeLabel?: string;
+        /** Classes for the box that scrolls, which holds the children. */
+        bodyClassName?: string;
+    }
+>(({ title, closeLabel, bodyClassName, className, children, ...props }, ref) => (
+    <DialogContent
+        ref={ref}
+        phone="full"
+        showClose={false}
+        className={cn("flex max-w-md flex-col overflow-hidden bg-background p-0", className)}
+        {...props}
+    >
+        <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 px-5 pb-3 sm:pt-5">
+            <DialogTitle className="min-w-0 truncate text-[1.0625rem] font-semibold">{title}</DialogTitle>
+            <RadixDialog.Close
+                data-swipe-back=""
+                className="-me-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+                <X className="size-5 shrink-0" aria-hidden="true" />
+                <span className="sr-only">{closeLabel ?? <CloseWord />}</span>
+            </RadixDialog.Close>
+        </div>
+        <div
+            data-dialog-scroll=""
+            className={cn(
+                "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 sm:pb-5",
+                bodyClassName
+            )}
+        >
+            {children}
+        </div>
+    </DialogContent>
+));
+DialogScreen.displayName = "DialogScreen";
 
 /**
  * A dialog docked to the right edge: the detail of something on a page that

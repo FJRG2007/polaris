@@ -12,7 +12,8 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { StaffRowEditor } from "./staff-row-editor";
 import type { ServerView } from "../lib/staff";
 import { weakPin } from "../model/order-schemas";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -30,6 +31,8 @@ export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode
     const [pin, setPin] = useState("");
     const [role, setRole] = useState<PinRole>("waiter");
     const [pending, setPending] = useState(false);
+    /** The person whose row is open for changes. */
+    const [editing, setEditing] = useState<string | null>(null);
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readServersAction({ venueId }), t("errors.loadFailed"))
@@ -69,16 +72,33 @@ export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode
             <legend className="mb-1 text-sm font-semibold">{t("staff.title")}</legend>
             {staff === null ? <Skeleton className="h-10" /> : null}
             {staff?.length === 0 ? <p className="text-sm text-muted-foreground">{t("staff.empty")}</p> : null}
-            {staff?.map((s) => (
+            {staff?.map((s) =>
+                editing === s.id ? (
+                    <StaffRowEditor
+                        key={s.id}
+                        venueId={venueId}
+                        person={s}
+                        pinRequired={pinNeeded}
+                        onCancel={() => setEditing(null)}
+                        onDone={() => {
+                            setEditing(null);
+                            load();
+                        }}
+                    />
+                ) : (
                 <div key={s.id} className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
                     <span className="min-w-0 flex-1 truncate text-sm" title={s.name}>{s.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{t(`managers.roles.${s.role as PinRole}`)}</span>
                     {pinNeeded && !s.hasPin ? <span className="shrink-0 text-xs text-amber-700 dark:text-amber-400">{t("staff.needsPinShort")}</span> : null}
+                    <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("staff.edit", { name: s.name })} title={t("staff.edit", { name: s.name })} onClick={() => setEditing(s.id)}>
+                        <Pencil aria-hidden />
+                    </Button>
                     <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("staff.remove", { name: s.name })} onClick={() => remove(s)}>
                         <Trash2 aria-hidden />
                     </Button>
                 </div>
-            ))}
+                )
+            )}
             <div className="flex min-w-0 flex-wrap items-end gap-2">
                 <label className="flex min-w-48 flex-1 basis-48 flex-col gap-1 text-sm">
                     <span>{t("managers.name")} *</span>
