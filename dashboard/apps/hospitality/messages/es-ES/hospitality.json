@@ -1078,7 +1078,9 @@
         "certHint": "Cada equipo debe confiar una vez en el certificado del local: descárgalo en él y ábrelo.",
         "cert": "Certificado local",
         "internet": "Internet",
-        "local": "Red local"
+        "local": "Red local",
+        "qr": "Mostrar QR",
+        "qrHint": "Escanéalo con la cámara del dispositivo que vas a configurar."
     },
     "calling": {
         "preparing": "Preparando",
