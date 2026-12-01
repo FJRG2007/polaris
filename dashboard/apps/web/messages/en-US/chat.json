@@ -684,6 +684,7 @@
         "sealingOff": "Messages in this chat are no longer end-to-end encrypted",
         "sealedWaiting": "Waiting for this message. This may take a while.",
         "sealedUnopened": "This message could not be opened on this device.",
+        "sealedNoKey": "Your chat key is not on this device, so this message cannot open here yet.",
         "thisMessageWasDeleted": "This message was deleted.",
         "seeWhatItSaidBefore": "See what it said before",
         "removeFromSaved": "Remove star",
@@ -3279,7 +3280,9 @@
     "recoveryKitNotice": {
         "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
         "action": "Save it now",
-        "later": "Not now"
+        "later": "Not now",
+        "missingBody": "Your encrypted messages cannot open on this device: your chat key is not on it. Enter your recovery code, or sign in here again by scanning the code with a device where they open.",
+        "missingAction": "Enter recovery code"
     },
     "spaceModeration": {
         "title": "Moderation rules",

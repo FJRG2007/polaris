@@ -663,6 +663,39 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await forgetful.historyKey(CHANNEL, 1n)).toBeNull();
     });
 
+    it("seals a key it held before its account key came to its own account, so the account's next device opens it (BUG-0232)", async () => {
+        const unlocked = async (userId: string): Promise<Account> => {
+            const ak = accountKeys.generateAccountKey();
+            const { signPublicKey, hpkePublicKey } = await accountKeys.accountPublicKeys(ak);
+            (state.tables.chatAccountKey ??= []).push({ userId, akVersion: 1, signPublicKey: Buffer.from(signPublicKey), hpkePublicKey: Buffer.from(hpkePublicKey) });
+            return { hpkePublicKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(ak)).privateKey };
+        };
+        // Alice's device opened, made the group and its first key, all before her account had a key.
+        const alice = await open(ALICE, "alice-laptop");
+        expect(alice.holdsAccountKey).toBe(false);
+        await alice.register();
+        await alice.ensureGroup(CHANNEL);
+        const epoch = BigInt(state.tables.mlsGroup!.find((g) => g.channelId === CHANNEL)!.epoch as bigint);
+        const made = await alice.historyKey(CHANNEL, epoch);
+        expect(made).not.toBeNull();
+        const own = () => (state.tables.chatHistoryKey ?? []).filter((r) => r.recipient === ALICE && r.epoch === epoch);
+        expect(own()).toEqual([]);
+
+        // Her account key reaches the open page: the device takes it and, the next time it reads the key, seals her a copy.
+        const account = await unlocked(ALICE);
+        alice.adoptAccount(account);
+        expect(alice.holdsAccountKey).toBe(true);
+        expect(await alice.historyKey(CHANNEL, epoch)).toEqual(made);
+        await vi.waitFor(() => expect(own()).toHaveLength(1));
+        // Once is enough: reading it again asks nothing more.
+        await alice.historyKey(CHANNEL, epoch);
+        expect(own()).toHaveLength(1);
+
+        // Her new phone, which was never in the group, opens it from that envelope.
+        const phone = await open(ALICE, "alice-phone", new MemoryStore(), new Map(), through(ALICE), account);
+        expect(await phone.historyKey(CHANNEL, epoch)).toEqual(made);
+    });
+
     it("seals a message under the epoch's history key, signed by the device, and only a member opens it", async () => {
         const alice = await open(ALICE, "alice-laptop");
         const bob = await open(BOB, "bob-phone-1");
@@ -1596,6 +1629,15 @@ describe("keys for a member whose account key came late (BUG-0103)", () => {
         // Somebody holding nothing is named nobody; somebody outside the conversation is refused.
         expect((await call({ op: "history-key-gaps", channelId: CHANNEL }, BOB)).body).toEqual({ epochs: [] });
         expect(await call({ op: "history-key-gaps", channelId: CHANNEL }, EVE)).toEqual({ status: 403, body: { error: "refused" } });
+    });
+
+    it("counts an epoch its author sealed messages in as held, envelope or not (BUG-0232)", async () => {
+        // Alice sealed her messages before her own account key existed: no envelope of hers anywhere.
+        state.tables.chatHistoryKey = [];
+        const gaps = await call({ op: "history-key-gaps", channelId: CHANNEL });
+        expect(gaps).toEqual({ status: 200, body: { epochs: [{ epoch: "1", accountKeys: [{ userId: CAROL, hpkePublicKey: hpke(1).toString("base64url") }] }] } });
+        // Somebody who neither holds an envelope nor said anything sealed is still named nobody.
+        expect((await call({ op: "history-key-gaps", channelId: CHANNEL }, BOB)).body).toEqual({ epochs: [] });
     });
 
     it("tells the people holding a key that somebody waits for it, and nothing for one already held", async () => {

@@ -1,0 +1,110 @@
+# BUG-0232: Encrypted messages wait forever on a new device
+
+- Area: Chat (end-to-end encryption)
+- Status: Fixed, not yet run on a phone
+- Reported: 2026-12-01 (owner, Android app, account `demo`)
+
+## Seen
+
+In the Android app, signed in as `demo`, every message of the encrypted direct
+chat with `FJRG2007` read "Waiting for this message. This may take a while."
+The new-device security notice had arrived, and restarting the app changed
+nothing.
+
+## Evidence (live instance, read-only, 2026-12-01 19:40 UTC)
+
+- Conversation `01a0720a-e8fc-7003-8e98-3c02f25a5211` (dm): MLS group at epoch 1,
+  one commit (seq 2, 2026-11-29 15:23:39) and one Welcome, to
+  `demo/3af5aa1e...` (the Windows browser). 5 sealed rows: 2 at epoch 0
+  (2026-11-29 12:42, from `FJRG2007/69711049...`), 3 at epoch 1 (the last one
+  2026-12-01 19:33:01).
+- `ChatHistoryKey` for the conversation: one row, epoch 1, recipient `demo`.
+  None for epoch 0, and none for `FJRG2007` at all.
+- `ChatAccountKey`: `FJRG2007` created 2026-11-29 15:22:07, `demo` 15:23:07 -
+  both after the epoch-0 messages, and `FJRG2007`'s after its device
+  `69711049...` (registered 12:39:52) had opened.
+- `demo`'s Android device `0846c865...` registered 2026-12-01 19:34:03 (the
+  security notice). Its session `90261e49...` dates from 2026-11-20, before the
+  account had a key. `demo` has no `ChatAccountKeyLock` of any kind (no
+  password, passkey or recovery-code lock) and no OPAQUE record.
+
+## Cause
+
+Two faults, one symptom.
+
+1. **A device without the account key shows a wait that can never end.**
+   A sealed row is opened with its epoch's history key, which reaches an
+   account's new device only through an envelope sealed to the account key
+   (`findHistoryKey`, `mls-client.ts`). The Android browser never got `demo`'s
+   account key: it was signed in before the key existed, and the key lives only
+   on the Windows browser that made it, with no lock a new device could open.
+   With no key, `findHistoryKey` answers null, the row is marked `waiting`, and
+   the screen promises it "may take a while"; asking the other members for keys
+   (`askForEpochKeys`) only ever seals to the account key this device lacks.
+   Separately, `device()` in `sealed-chat.ts` read the account key once per page,
+   so a key that reached an open page later was never used.
+2. **A key held only on a device was never passed on.** `FJRG2007`'s device
+   opened before its account had a key, so neither the epoch-0 key nor the
+   epoch-1 key was sealed to its own account (`sealHistoryKey` skips the own
+   envelope without `account`), and nothing sealed them later. The server names
+   a key's holders by their envelopes only (`epochKeyGaps`, `mls-delivery.ts`),
+   so when `demo` asked for epoch 0 it found no holder, and `FJRG2007`'s other
+   two devices could open none of the five messages either.
+
+## Changed
+
+- `mls-delivery.ts` `epochKeyGaps`: an epoch the asker sealed messages in counts
+  as held, beside the epochs sealed to them. A device that does not hold such a
+  key seals nothing, as before.
+- `mls-client.ts`: a key the device holds (made, read in the group or kept from
+  an earlier run) is sealed to its own account once the account key is there,
+  once per key and run, in the background, when the account has no envelope of
+  it yet (`sealOwnCopy`). `adoptAccount` gives an open device an account key that
+  arrived later; `holdsAccountKey` says whether it has one.
+- `sealed-chat.ts`: a device opened without the account key looks for it again
+  at most every 30 seconds and, once found, takes it and reopens every waiting
+  row. `sealedKeyMissingHere` / `onSealedKeyHere` expose the state.
+- `sealed-receipts.ts` / `message-list.tsx`: a waiting row on a device without
+  the key reads "Your chat key is not on this device, so this message cannot
+  open here yet." (`messageList.sealedNoKey`).
+- `recovery-kit-notice.tsx`: on such a device the chat shows what is missing and
+  how to fix it - the recovery code, or signing in again by QR from a device
+  where the chats open - with a button to the recovery-code form.
+
+## Recovering the messages already sent
+
+No data change is needed. After this ships:
+
+1. The next time `FJRG2007` opens the chat on the browser that sent them
+   (device `69711049...`), it seals the epoch-0 and epoch-1 keys to its own
+   account; its other devices then open all five messages. When `demo` asks
+   again (a waiting row asks every few minutes), that browser seals the epoch-0
+   key to `demo`'s account too.
+2. The Android device still needs `demo`'s account key, which exists only on
+   `demo`'s Windows browser. Either sign in on the phone again with the QR code,
+   approved from that browser (the QR hand-over carries the key), or create a
+   recovery kit on that browser (Account > Security) and enter the code on the
+   phone. The phone then opens everything without a reload.
+
+No new APK is needed: the app shows the instance's own page.
+
+## Verified
+
+- `test/chat/e2ee/mls-delivery.test.ts`: "counts an epoch its author sealed
+  messages in as held" failed before the change and passes after. "seals a key it
+  held before its account key came to its own account" runs in CI's MLS job only
+  (it needs the native binding, skipped on this machine).
+- `test/chat/e2ee/sealed-late-device.test.ts`: the "noKey" row state failed
+  before and passes after.
+
+## Not verified
+
+- Not run on an Android phone, nor in a browser.
+- The QR hand-over into an already signed-in phone was not exercised; it needs a
+  sign-out on the phone first.
+
+## If it happens again
+
+Collect, read-only: `MlsDevice` rows of both accounts, `ChatAccountKey` and
+`ChatAccountKeyLock` of the reader, `ChatHistoryKey` rows of the conversation,
+and the `e2eeEpoch` / `e2eeDevice` / `createdAt` of its sealed rows.

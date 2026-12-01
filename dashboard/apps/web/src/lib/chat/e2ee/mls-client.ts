@@ -397,6 +397,8 @@ export class MlsDevice {
     private readonly legacyShared = new Map<string, number>();
     /** When this run next tries to fill its path in each conversation, by channel. */
     private readonly fillDue = new Map<string, number>();
+    /** History keys whose envelope for this account was checked this run, by `${channelId}/${epoch}` (BUG-0232). */
+    private readonly ownChecked = new Set<string>();
 
     private constructor(
         private readonly options: MlsDeviceOptions,
@@ -432,6 +434,23 @@ export class MlsDevice {
             await options.store.sent(entry.id);
         }
         return device;
+    }
+
+    /** Whether this device holds the account key's HPKE pair, and so opens what is sealed to the account. */
+    get holdsAccountKey(): boolean {
+        return this.options.account !== undefined;
+    }
+
+    /**
+     * Take the account key's HPKE pair that reached this browser after the
+     * device opened (BUG-0232): a sign-in, a QR hand-over or a recovery code
+     * on a page that already had sealed chat open. From then on the device
+     * opens the account's envelopes and seals its own. One already held is kept.
+     */
+    adoptAccount(account: NonNullable<MlsDeviceOptions["account"]>): void {
+        if (this.options.account) return;
+        this.options.account = account;
+        this.ownChecked.clear();
     }
 
     /** Register (or refresh) the device and top its one-use key packages up when they run low. */
@@ -1317,7 +1336,10 @@ export class MlsDevice {
      */
     async historyKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
         const held = this.historyKeys.get(`${channelId}/${epoch}`);
-        if (held) return held;
+        if (held) {
+            this.sealOwnCopy(channelId, epoch, held);
+            return held;
+        }
         // A page of rows of one epoch asks for its key once, not once per row (BUG-0104).
         const slot = `${channelId}/${epoch}`;
         const asking = this.askingKeys.get(slot);
@@ -1337,6 +1359,7 @@ export class MlsDevice {
         });
         if (kept) {
             this.historyKeys.set(`${channelId}/${epoch}`, kept);
+            this.sealOwnCopy(channelId, epoch, kept);
             return kept;
         }
         const account = this.options.account;
@@ -1353,8 +1376,34 @@ export class MlsDevice {
             if (key) break;
         }
         if (!key) throw new Error("a history key sealed to this account opened with none of its key generations");
+        // Opened from the account's own envelope: there is nothing to seal back.
+        this.ownChecked.add(`${channelId}/${epoch}`);
         await this.keepHistoryKey(channelId, epoch, key);
         return key;
+    }
+
+    /**
+     * Make sure the account has its own envelope of a key this device holds
+     * (BUG-0232). A device that made or read a key before its account key
+     * reached it sealed it to nobody of its own, so the account's other
+     * devices found nothing, and the server, which names a key's holders by
+     * their envelopes, never asked it to pass the key on. Checked once per key
+     * and run, in the background, once the account key is here; the first
+     * envelope written wins, so a race with another device changes nothing.
+     */
+    private sealOwnCopy(channelId: string, epoch: bigint, key: Uint8Array): void {
+        const slot = `${channelId}/${epoch}`;
+        if (!this.options.account || this.ownChecked.has(slot)) return;
+        this.ownChecked.add(slot);
+        void (async () => {
+            const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
+            const found = (answer.historyKeys as { epoch: string }[]).some((entry) => entry.epoch === epoch.toString());
+            if (!found) await this.sealHistoryKey(channelId, epoch, key, []);
+        })().catch((caught: unknown) => {
+            // Asked again on the next run: nothing is lost but the copy, and only until then.
+            this.ownChecked.delete(slot);
+            console.warn("polaris: a history key could not be sealed to this account:", caught);
+        });
     }
 
     /** Hold a history key for this run and keep it for the next. */
@@ -1401,7 +1450,10 @@ export class MlsDevice {
             sealed.add(recipient);
             envelopes.push({ recipient, envelope: toText(await content.sealHistoryKey(publicKey, key, { recipient, conversationId: channelId, epoch })) });
         };
-        if (this.options.account) await seal(this.options.userId, this.options.account.hpkePublicKey);
+        if (this.options.account) {
+            await seal(this.options.userId, this.options.account.hpkePublicKey);
+            this.ownChecked.add(`${channelId}/${epoch}`);
+        }
         // Never sealed to this account under a key the server handed out: its own is `account`.
         sealed.add(this.options.userId);
         const recipients = others.filter((id) => !sealed.has(id));
