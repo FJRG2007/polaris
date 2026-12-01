@@ -30,6 +30,10 @@ const SURFACES = [
     "apps/web/src/lib/search/parse.ts",
     "apps/web/src/components/command-palette.tsx",
     "packages/core/src/schemas/notifications.ts",
+    "packages/core/src/schemas/notification-holds.ts",
+    "apps/web/src/lib/notifications/group-apps.ts",
+    "apps/web/src/lib/app-mutes.ts",
+    "apps/web/src/app/(app)/account/notifications/event-names.ts",
     "apps/web/src/lib/overview/catalog.ts",
     "apps/web/src/lib/overview/overview-service.ts",
     "apps/web/src/lib/overview/features.ts",
@@ -37,20 +41,18 @@ const SURFACES = [
     "packages/core/src/schemas/overview.ts"
 ];
 
-const NOTIFICATIONS =
-    "Calendar, Places and Hospitality alert kinds and their groups: stored group mutes (`kind: \"group\"`), the group's mark and access gate, and their translations hang on the group id; moving them to the app manifests is its own change (BUG-0229, not done here).";
 const OVERVIEW =
-    "Calendar and game-server Overview cards: saved layouts store these card kinds; moving them to `provides.overviewCards` + `overviewWidgets` needs a layout carry-over (BUG-0229, not done here).";
+    "Calendar and game-server Overview cards: built-in cards are on every Overview by default and drawn in the browser; app cards are added by hand and drawn from server data, so moving them needs default app cards and browser-drawn app cards first, then a layout carry-over (BUG-0229 part 2).";
 
 /** What a surface still names, and why. `file` and `token` exactly as reported. */
 const ALLOWED: readonly { file: string; token: string; reason: string }[] = [
     { file: "apps/web/src/lib/notifications/notice-target.ts", token: "\"home\"", reason: "The Overview's own `/home`, a core screen; not the Places app, whose id happens to be `home`." },
     { file: "apps/web/src/lib/notifications/notice-target.ts", token: "/places", reason: "`/places/ups/<id>`: UPS alerts are core's own (they outlive Places), so their label is core's." },
-    { file: "packages/core/src/schemas/notifications.ts", token: "\"calendar\"", reason: NOTIFICATIONS },
-    { file: "packages/core/src/schemas/notifications.ts", token: "\"hospitality\"", reason: NOTIFICATIONS },
-    { file: "packages/core/src/schemas/notifications.ts", token: "/calendar", reason: NOTIFICATIONS },
-    { file: "packages/core/src/schemas/notifications.ts", token: "/places", reason: NOTIFICATIONS },
-    { file: "packages/core/src/schemas/notifications.ts", token: "/hospitality", reason: NOTIFICATIONS },
+    {
+        file: "packages/core/src/schemas/notifications.ts",
+        token: "/places",
+        reason: "UPS alerts are core's own (they outlive Places) and open core's `/places/ups/<id>`; the Places app's own kinds come from its manifest."
+    },
     {
         file: "packages/core/src/schemas/notifications.ts",
         token: "/apps/servers/security",

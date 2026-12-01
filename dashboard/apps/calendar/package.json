@@ -79,6 +79,162 @@
                         "stopwatch": "/calendar/time?tab=stopwatch"
                     }
                 }
+            ],
+            "notificationGroups": [
+                {
+                    "id": "calendar",
+                    "label": {
+                        "en-US": "Calendar",
+                        "es-ES": "Calendario"
+                    },
+                    "after": "tasks"
+                }
+            ],
+            "notificationKinds": [
+                {
+                    "id": "calendar.reminder",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Event reminder",
+                        "es-ES": "Recordatorio"
+                    },
+                    "description": {
+                        "en-US": "A reminder set on an event or a task in your calendars.",
+                        "es-ES": "Un recordatorio puesto en un evento o una tarea de tus calendarios."
+                    },
+                    "level": "info",
+                    "target": "/calendar/e/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.clock",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Alarm or timer went off",
+                        "es-ES": "Alarma o temporizador"
+                    },
+                    "description": {
+                        "en-US": "An alarm or a timer you set in Calendar's Time area went off.",
+                        "es-ES": "Sonó una alarma o un temporizador del área Hora de Calendario."
+                    },
+                    "level": "warning",
+                    "target": "/calendar/time",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.invitation",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Invitation",
+                        "es-ES": "Invitación"
+                    },
+                    "description": {
+                        "en-US": "Somebody invited you to an event, or changed or canceled one you are in.",
+                        "es-ES": "Alguien te invitó a un evento, o cambió o canceló uno en el que estás."
+                    },
+                    "level": "info",
+                    "target": "/calendar/e/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": true
+                    }
+                },
+                {
+                    "id": "calendar.reply",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Invitation answered",
+                        "es-ES": "Invitación respondida"
+                    },
+                    "description": {
+                        "en-US": "Somebody accepted, declined or answered maybe to an event you organized.",
+                        "es-ES": "Alguien aceptó, rechazó o respondió quizá a un evento que organizaste."
+                    },
+                    "level": "info",
+                    "target": "/calendar/e/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.shared",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Calendar shared with you",
+                        "es-ES": "Calendario compartido"
+                    },
+                    "description": {
+                        "en-US": "Somebody shared one of their calendars with you or with a team you are in.",
+                        "es-ES": "Alguien compartió uno de sus calendarios contigo o con un equipo tuyo."
+                    },
+                    "level": "info",
+                    "target": "/calendar",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.booking",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "New booking",
+                        "es-ES": "Nueva reserva"
+                    },
+                    "description": {
+                        "en-US": "Somebody booked, moved or canceled time on one of your booking pages.",
+                        "es-ES": "Alguien reservó, movió o canceló tiempo en una de tus páginas de reserva."
+                    },
+                    "level": "info",
+                    "target": "/calendar/booking/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": true
+                    }
+                },
+                {
+                    "id": "calendar.proposal",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Proposal answered",
+                        "es-ES": "Propuesta votada"
+                    },
+                    "description": {
+                        "en-US": "Somebody voted on the times of a meeting you proposed.",
+                        "es-ES": "Alguien votó las horas de una reunión que propusiste."
+                    },
+                    "level": "info",
+                    "target": "/calendar/proposals/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.syncFailed",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "A linked calendar stopped syncing",
+                        "es-ES": "Un calendario dejó de sincronizar"
+                    },
+                    "description": {
+                        "en-US": "A calendar you linked from Google, Microsoft or a CalDAV server refused Polaris or could not be reached.",
+                        "es-ES": "Un calendario enlazado de Google, Microsoft o un servidor CalDAV rechazó a Polaris o no respondió."
+                    },
+                    "level": "warning",
+                    "target": "/calendar/settings/accounts",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                }
             ]
         }
     },
