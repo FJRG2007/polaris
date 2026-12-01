@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({ useHospitalityT: () => (key: string) => key }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({ queuedCount: async () => 0 }));
 vi.mock("@polaris-app/hospitality/src/screens/service-screen", () => ({ ServiceScreen: () => <p>service-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/kitchen-screen", () => ({ KitchenScreen: () => <p>kitchen-screen</p> }));

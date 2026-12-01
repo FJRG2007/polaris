@@ -37,6 +37,7 @@ vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({
     PhoneHint: () => null
 }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
 const stub = (name: string) => () => <div data-testid="screen">{name}</div>;
 vi.mock("@polaris-app/hospitality/src/screens/menu-screen", () => ({ HospitalityScreen: stub("menu") }));
 vi.mock("@polaris-app/hospitality/src/screens/service-screen", () => ({ ServiceScreen: stub("service") }));

@@ -38,6 +38,7 @@ vi.mock("@polaris-app/hospitality/src/screens/lan-address", () => ({
 }));
 // The work screens of a linked device are not what is tested here.
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/service-screen", () => ({ ServiceScreen: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/kitchen-screen", () => ({ KitchenScreen: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/calling-screen", () => ({ CallingScreen: () => null }));
