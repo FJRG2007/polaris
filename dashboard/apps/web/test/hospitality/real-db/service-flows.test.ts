@@ -615,6 +615,8 @@ describe.skipIf(!RUN)("Hospitality against a real PostgreSQL", () => {
 
         it("closes a check given away whole with nothing paid, and refuses a 0 on a check with something on it", async () => {
             const orderId = await open(venue.tables[2]!);
+            // Nothing on it yet: an empty check is not closed with a ticket number.
+            await expect(cash(orderId, 0)).rejects.toThrow();
             await add(orderId, [line(menu.flan)]);
             await expect(cash(orderId, 0)).rejects.toThrow();
             await L.till.setDiscount(L.tillSchemas.discountInput.parse({ orderId, discount: { kind: "percent", value: 10_000, reason: "Invitation" } }), user, noApproval);

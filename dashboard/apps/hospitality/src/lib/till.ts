@@ -285,7 +285,8 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
         if (paidBefore + paidNow > totals.total) throw new HospitalityRefusal("till.overpaid");
         // A payment of nothing only closes a check with nothing left on it (an invitation,
         // a 100% discount); if the check has something on it, the device was looking at an old one.
-        if (rounded.some((p) => p.amount === 0) && totals.total - paidBefore !== 0) throw new HospitalityRefusal("orders.changed");
+        // An empty check is cancelled, never closed: a ticket number is only spent on something served.
+        if (rounded.some((p) => p.amount === 0) && (totals.total - paidBefore !== 0 || !order.lines.some((l) => l.status !== "void"))) throw new HospitalityRefusal("orders.changed");
         // Nothing changes hands, so nothing is stored for it: the check closes with its total of 0.
         const taken = rounded.filter((p) => p.amount > 0);
         // An item already paid for on another till cannot be paid for again.

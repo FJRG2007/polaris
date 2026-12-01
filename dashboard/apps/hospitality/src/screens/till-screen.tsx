@@ -444,7 +444,7 @@ export function PayDialog(props: {
     const typed = parsePrice(tendered);
     const pay = (method: string, handed: number, accountId: string | null = null) => {
         // Nothing due only goes through to close a check with nothing left on it at all.
-        if (busy.current || (due <= 0 && left > 0)) return;
+        if (busy.current || (due <= 0 && (left > 0 || live.length === 0))) return;
         busy.current = true;
         setPending(true);
         const lineIds = mode === "items" ? [...chosen] : [];
@@ -652,7 +652,7 @@ export function PayDialog(props: {
                             </Button>
                             {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}
                         </>
-                    ) : left === 0 ? (
+                    ) : left === 0 && live.length > 0 ? (
                         // Everything on it was given away (an invitation, a 100% discount): it closes with nothing paid.
                         <Button className={TOUCH} size="lg" data-primary-action disabled={pending} onClick={() => pay("cash", 0)}>
                             {t("pay.closeFree")}
