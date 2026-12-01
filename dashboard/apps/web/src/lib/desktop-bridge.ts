@@ -243,6 +243,9 @@ export interface PolarisDesktop {
         listener: (action: { readonly tag: string; readonly action: string }) => void
     ): () => void;
     closeNotice(tag: string): Promise<void>;
+    /** Keep this window out of screenshots and recordings while `on`, where the
+     *  system allows it. Absent from an app older than the feature. */
+    protectFromCapture?(on: boolean): Promise<void>;
     pickFolder(): Promise<DesktopFolder>;
     pushLocal(input: {
         readonly serviceId: string;

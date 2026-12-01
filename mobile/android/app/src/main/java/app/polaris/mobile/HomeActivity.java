@@ -431,6 +431,13 @@ public final class HomeActivity extends Activity {
         startActivity(ViewOnceActivity.intent(this, origin, attachmentId));
     }
 
+    void openViewOnceSealed(String attachmentId, String key, String sha256, String type) {
+        startActivity(ViewOnceActivity.intent(this, origin, attachmentId)
+                .putExtra(ViewOnceActivity.EXTRA_KEY, key)
+                .putExtra(ViewOnceActivity.EXTRA_DIGEST, sha256)
+                .putExtra(ViewOnceActivity.EXTRA_TYPE, type));
+    }
+
     /** FLAG_SECURE on the page's own window, for as long as the page asks. */
     void protectScreen(boolean on) {
         if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);

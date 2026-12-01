@@ -53,6 +53,14 @@ vi.mock("@/lib/chat/rules", () => ({
     })
 }));
 vi.mock("@/lib/chat/live", () => ({ publishChatChange: () => undefined }));
+
+/** Whether the conversation the original is in has advanced chat privacy on. */
+let shieldedSource = false;
+
+vi.mock("@/lib/chat/advanced-privacy", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/chat/advanced-privacy")>("@/lib/chat/advanced-privacy");
+    return { ...actual, isShielded: async (channelId: string) => shieldedSource && channelId === "channel-1" };
+});
 vi.mock("@/lib/chat/room-mentions", () => ({
     announceRoomMention: async () => undefined,
     refuseRoomMention: async () => undefined
@@ -183,7 +191,7 @@ vi.mock("@polaris/db", () => {
 // in this file paid for compiling it out of its own budget - which is fine on an
 // idle machine and times out on a busy one, and reads as this test being broken
 // rather than as the suite being loaded.
-const { decorateMessages, forward } = await import("@/lib/chat/messages");
+const { decorateMessages, forward, requireSealedForward } = await import("@/lib/chat/messages");
 const { activityMark } = await import("@/lib/chat/activity-card");
 const { forwardBlock, isPrivateInvitation } = await import("@/lib/chat/private-invitation");
 const { gameInviteMark, gameServerMark } = await import("@/lib/chat/game-server-card");
@@ -192,6 +200,7 @@ const ada = { id: "ada" };
 
 beforeEach(() => {
     refusing = [];
+    shieldedSource = false;
     reachable = ["channel-2"];
     created = 0;
     written = undefined;
@@ -387,5 +396,35 @@ describe("the quote on a forward", () => {
             excerpt: "the thing she said",
             deleted: false
         });
+    });
+});
+
+describe("a forward into a sealed conversation", () => {
+    // The page seals the copy itself; the server answers only whether the original may travel.
+    const into = { messageId: "message-1", channelId: "channel-2" };
+
+    it("is allowed for a message its author lets travel, and writes nothing", async () => {
+        await expect(requireSealedForward(ada, into)).resolves.toBeUndefined();
+        expect(created).toBe(0);
+    });
+
+    it("is refused when the author does not allow it", async () => {
+        refusing = ["grace"];
+        await expect(requireSealedForward(ada, into)).rejects.toThrow(/passed on/);
+    });
+
+    it("is refused out of a conversation under advanced chat privacy", async () => {
+        shieldedSource = true;
+        await expect(requireSealedForward(ada, into)).rejects.toThrow();
+    });
+
+    it("is refused for a live location, as a plain forward is", async () => {
+        original.location = { mode: "live" };
+        await expect(requireSealedForward(ada, into)).rejects.toThrow();
+    });
+
+    it("is refused for a message that is gone", async () => {
+        original.deletedAt = SENT;
+        await expect(requireSealedForward(ada, into)).rejects.toThrow();
     });
 });

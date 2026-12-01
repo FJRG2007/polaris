@@ -28,13 +28,38 @@ export function unopened(
     opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined = sealedChat.openedContent
 ): Map<string, sealedChat.SealedRef[]> {
     const out = new Map<string, sealedChat.SealedRef[]>();
+    const add = (channelId: string, ref: sealedChat.SealedRef) => {
+        const refs = out.get(channelId) ?? [];
+        if (!refs.some((one) => (typeof one === "string" ? one : one.id) === (typeof ref === "string" ? ref : ref.id))) refs.push(ref);
+        out.set(channelId, refs);
+    };
+    const listed = new Set(messages.map((message) => message.id));
     for (const message of messages) {
-        if (!message.sealed || opened(message.id, message.sealedEditedAt) !== undefined) continue;
-        const refs = out.get(message.channelId) ?? [];
-        refs.push({ id: message.id, editedAt: message.sealedEditedAt });
-        out.set(message.channelId, refs);
+        if (message.sealed && opened(message.id, message.sealedEditedAt) === undefined) add(message.channelId, { id: message.id, editedAt: message.sealedEditedAt });
+        // A sealed message answered from further back than the page holds: opened for its quote line.
+        const quote = message.quote;
+        if (quote?.sealed && quote.channelId && !listed.has(quote.id) && opened(quote.id) === undefined) add(quote.channelId, quote.id);
     }
     return out;
+}
+
+/**
+ * A reply's quote of a sealed message with its words: the server sends it
+ * empty, since it cannot read them. Taken from the quoted message as this page
+ * opened it - the version in the list when it is there, else the one opened for
+ * the quote alone. Left as it came until that opens.
+ */
+function openedQuote(
+    message: ChatMessageView,
+    byId: ReadonlyMap<string, ChatMessageView>,
+    opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined
+): ChatMessageView {
+    const quote = message.quote;
+    if (!quote?.sealed || quote.excerpt) return message;
+    const listed = byId.get(quote.id);
+    const content = opened(quote.id, listed?.sealedEditedAt);
+    if (!content?.body) return message;
+    return { ...message, quote: { ...quote, excerpt: plainExcerpt(content.body, PREVIEW_CHARS) } };
 }
 
 /** Draw a sealed row with what its version opened to; one that did not open keeps its empty body. */
@@ -45,24 +70,40 @@ export function withOpened(
     stillUrl: (id: string) => string | undefined = sealedStill
 ): readonly ChatMessageView[] {
     let changed = false;
-    const out = messages.map((message) => {
+    const byId = new Map(messages.map((message) => [message.id, message]));
+    const out = messages.map((row) => {
+        const message = openedQuote(row, byId, opened);
+        if (message !== row) changed = true;
         // A row drawn with an edit still waiting here already carries its words.
         if (!message.sealed || message.changeWaiting) return message;
         const content = opened(message.id, message.sealedEditedAt);
+        // Tried and did not open (null; one waiting for its key is undefined here): said so, never an empty bubble.
+        if (content === null) {
+            if (message.sealedUnopened) return message;
+            changed = true;
+            return { ...message, sealedUnopened: true };
+        }
         if (!content) return message;
         changed = true;
         const poll = message.poll && content.poll ? openedPoll(message.poll, content.poll) : message.poll;
         // The card the sender sealed with it: the server attaches none to a sealed row.
         const card = content.link ? { link: content.link.url, preview: openedCard(content.link), previewPending: false } : {};
-        if (!content.files || !message.attachments) return { ...message, body: content.body, poll, ...card };
+        const forwarded = content.forwarded ? { sealedForwarded: true } : {};
+        if (!content.files || !message.attachments) return { ...message, body: content.body, poll, ...card, ...forwarded };
         const refs = new Map(content.files.map((ref) => [ref.id, ref]));
         return {
             ...message,
             body: content.body,
             poll,
             ...card,
+            ...forwarded,
             attachments: message.attachments.map((file) => {
                 const ref = file.sealed ? refs.get(file.id) : undefined;
+                if (ref && file.viewOnce) {
+                    // Kept for the phone app's screen to be handed, never fetched or drawn here.
+                    sealedFiles.noteViewOnceRef(ref);
+                    return openedOnce(file, ref);
+                }
                 return ref ? openedFile(file, ref, fileUrl(ref.id), stillUrl(ref.id)) : file;
             })
         };
@@ -111,7 +152,15 @@ export function openedFile(
     };
 }
 
-/** The sealed files of these opened messages that this page has not opened yet. */
+/**
+ * A sealed view-once file as its closed card draws it: what it is (a photo, a
+ * video, a recording, a text) from its seal, and nothing about how it looks.
+ */
+export function openedOnce(file: ChatAttachmentView, ref: sealedChat.SealedFileRef): ChatAttachmentView {
+    return { ...file, name: ref.name, contentType: ref.type, size: ref.size, width: null, height: null, thumbhash: null, spoiler: false, inline: false, hasPoster: false };
+}
+
+/** The sealed files of these opened messages that this page has not opened yet (never one sent to be seen once). */
 export function unopenedFiles(
     messages: readonly ChatMessageView[],
     opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined = sealedChat.openedContent,
@@ -122,7 +171,7 @@ export function unopenedFiles(
         // Some surfaces (pins, search hits) carry no attachment list at all.
         if (!message.sealed || !message.attachments?.some((file) => file.sealed)) continue;
         const files = opened(message.id, message.sealedEditedAt)?.files ?? [];
-        const stored = new Set(message.attachments.filter((file) => file.sealed).map((file) => file.id));
+        const stored = new Set(message.attachments.filter((file) => file.sealed && !file.viewOnce).map((file) => file.id));
         for (const ref of files) if (stored.has(ref.id) && wanted(ref) && !sealedFiles.openedFileUrl(ref.id)) out.push(ref);
     }
     return out;
@@ -151,6 +200,14 @@ export function useOpenedSealed(
 ): readonly ChatMessageView[] {
     // Bumped when an open lands, so the rows are drawn again from the page's cache.
     const [version, setVersion] = useState(0);
+    // Bumped when keys reach this account in one of these conversations: what waited on them is opened again.
+    const [keyed, setKeyed] = useState(0);
+    useEffect(() => {
+        const here = new Set(messages.map((message) => message.channelId));
+        return sealedChat.onKeysArrived((channelId) => {
+            if (here.has(channelId)) setKeyed((current) => current + 1);
+        });
+    }, [messages]);
     useEffect(() => {
         if (!sealedChat.sealedChatActive()) return;
         const wanted = unopened(messages);
@@ -166,7 +223,7 @@ export function useOpenedSealed(
         return () => {
             live = false;
         };
-    }, [messages]);
+    }, [messages, keyed]);
     // The files of opened messages, fetched and opened once each; a row draws one when it lands.
     useEffect(() => {
         if (!sealedChat.sealedChatActive()) return;

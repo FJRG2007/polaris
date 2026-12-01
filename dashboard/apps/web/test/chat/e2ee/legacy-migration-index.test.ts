@@ -128,7 +128,11 @@ describe("migration indexes its history after the cut", () => {
         // Cut and emptied: the words are only in the rollback copies, and in the segment.
         const run = state.tables.chatMigration!.find((r) => r.channelId === CHANNEL)!;
         expect(run).toMatchObject({ state: "cut", reason: null, sealed: 3 });
-        expect(state.tables.chatMessage!.every((r) => r.body === "" && r.e2eeDevice === migration.MIGRATION_DEVICE)).toBe(true);
+        // The cut posts one plain notice that sealing is on (`sealing-notice.ts`); every message itself is emptied.
+        const [notices, messages] = [state.tables.chatMessage!.filter((r) => r.kind === "system"), state.tables.chatMessage!.filter((r) => r.kind !== "system")];
+        expect(notices).toHaveLength(1);
+        expect(messages).toHaveLength(3);
+        expect(messages.every((r) => r.body === "" && r.e2eeDevice === migration.MIGRATION_DEVICE)).toBe(true);
         const segments = state.tables.chatSearchSegment ?? [];
         expect(segments).toHaveLength(1);
         expect(segments[0]).toMatchObject({ channelId: CHANNEL, epoch: migration.LEGACY_EPOCH, seq: 0, generation: 0, base: true, messages: 3, lastId: msgId(3), builder: "migration" });

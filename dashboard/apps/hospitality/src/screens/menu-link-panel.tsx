@@ -16,7 +16,7 @@ import { Button, Skeleton, Switch, useToast } from "@polaris/ui";
 import type { MenuLinkView } from "../lib/public-menu";
 import { changeMenuLinkAction, readMenuLinkAction, setMenuEnabledAction } from "../actions/public-menu";
 import { unwrap, useHospitalityT } from "./i18n";
-import { HINT, TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_TALL } from "./touch";
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -80,10 +80,10 @@ export function MenuLinkPanel(props: { venueId: string; venueName: string }) {
             {failed ? (
                 <p role="alert" className="text-sm text-danger">{t("menuLink.loadFailed")}</p>
             ) : menu === null ? (
-                <Skeleton className="h-14" />
+                <Skeleton className={`h-8 ${TOUCH_TALL}`} />
             ) : (
                 <>
-                    <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+                    <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
                         <span className="min-w-0">
                             <span className="block font-medium">{t("menuLink.enable")}</span>
                             <span className="block text-muted-foreground">{menu.enabled ? t("menuLink.on") : t("menuLink.off")}</span>

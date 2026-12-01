@@ -3,18 +3,26 @@
 /**
  * A photo, video, recording or text sent to be seen once, as a message draws it.
  *
- * Never the file: a browser is refused the bytes and the still, so this is a
- * closed card. In the phone app the card opens it, once, in the app's own
- * protected screen; anywhere else it says where it can be opened. The sender
- * sees how many have opened it. See `lib/chat/view-once`.
+ * Never the file until it is opened: a closed card. Pressed, it opens once -
+ * in the phone app's own protected screen, or in a browser and the desktop app
+ * in `ViewOnceViewer` - and is then spent for this account on every device.
+ * The sender sees who has opened it. See `lib/chat/view-once`.
+ *
+ * Sealed in an end-to-end encrypted chat, the same card: the key that opens it
+ * came in the message this page opened, and is used here or handed to the
+ * phone app's own screen (`openViewOnceSealed`). An app too old to open a
+ * sealed one says to update rather than offering a button that cannot work.
  */
 
 import { cn } from "@polaris/ui";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { ChatAttachmentView } from "@/lib/chat/messages";
 import { viewOnceText } from "@/lib/chat/view-once-choice";
-import { canViewOnce, openViewOnce } from "@/lib/mobile-bridge";
+import { canViewOnce, canViewOnceSealed, openViewOnce, openViewOnceSealed } from "@/lib/mobile-bridge";
+import { viewOnceRef } from "@/lib/chat/e2ee/sealed-files";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { openOnceHere, type OpenedOnce } from "./view-once-open";
+import { ViewOnceViewer } from "./view-once-viewer";
 
 const never = () => () => {};
 
@@ -52,8 +60,20 @@ export function ViewOnceCard({
 }) {
     const t = useTranslations("chat");
     // Read after hydration: the server has no phone to ask.
-    const phone = useSyncExternalStore(never, canViewOnce, () => false);
-    const { opened, openedCount, gone } = file.viewOnce;
+    const app = useSyncExternalStore(never, canViewOnce, () => false);
+    const sealedReady = useSyncExternalStore(never, canViewOnceSealed, () => false);
+    // A sealed one opens only with its key, known once its message opened on this device.
+    const ref = file.sealed ? viewOnceRef(file.id) : undefined;
+    // In the phone app it opens in the app's own screen; anywhere else, here.
+    const phone = file.sealed ? sealedReady : app;
+    const outdated = Boolean(file.sealed) && app && !sealedReady;
+    // Opened (or refused as spent) on this page, before the list says so.
+    const [spentHere, setSpentHere] = useState(false);
+    const [viewing, setViewing] = useState<OpenedOnce | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [failure, setFailure] = useState("");
+    const opened = file.viewOnce.opened || spentHere;
+    const { openedCount, gone } = file.viewOnce;
     // Only what it is, the way WhatsApp draws it: how it was taken and how long
     // it stays up are for the screen that shows it, not a hint before it opens.
     const what = viewOnceText(file.contentType)
@@ -63,7 +83,7 @@ export function ViewOnceCard({
           : file.contentType.startsWith("audio/")
             ? t("viewOnce.audio")
             : t("viewOnce.photo");
-    const openable = phone && !mine && !opened && !gone;
+    const openable = !mine && !opened && !gone && !outdated && (!file.sealed || ref !== undefined);
     const spent = opened || gone || (mine && openedCount > 0);
 
     // Where it came from, the way Snapchat marks a picture that was not taken there
@@ -75,22 +95,44 @@ export function ViewOnceCard({
               ? t("viewOnce.fromGallery")
               : null;
     const title = !mine && opened ? t("viewOnce.opened") : source ? `${what} - ${source}` : what;
-    // Away from the phone app nothing here opens it, so the card says where.
     const status = mine
         ? openedCount > 0
             ? direct
                 ? t("viewOnce.opened")
                 : t("viewOnce.openedBy", { count: openedCount })
-            : phone
-              ? null
-              : t("viewOnce.opensOnPhone")
+            : null
         : opened
           ? null
           : gone
             ? t("viewOnce.gone")
-            : phone
-              ? null
-              : t("viewOnce.openOnPhone");
+            : outdated
+              ? t("viewOnce.updateApp")
+              : failure
+                ? failure
+                : busy
+                  ? t("viewOnce.opening")
+                  : openable
+                    ? t("viewOnce.open")
+                    : null;
+
+    const openHere = async () => {
+        if (busy) return;
+        setBusy(true);
+        setFailure("");
+        const answer = await openOnceHere(file.id, ref);
+        setBusy(false);
+        if ("error" in answer) {
+            if (answer.spent) setSpentHere(true);
+            else setFailure(answer.error || t("viewOnce.notOpened"));
+            return;
+        }
+        setSpentHere(true);
+        setViewing(answer);
+    };
+    const open = () => {
+        if (phone) return void (ref ? openViewOnceSealed(file.id, ref) : openViewOnce(file.id));
+        void openHere();
+    };
 
     const body = (
         <>
@@ -111,14 +153,21 @@ export function ViewOnceCard({
     const shape =
         "flex w-fit min-w-0 max-w-xs items-center gap-2.5 rounded-md border border-border bg-card px-3 py-2 text-start text-xs";
 
+    const viewer = viewing && <ViewOnceViewer opened={viewing} title={what} onClose={() => setViewing(null)} />;
     if (!openable) {
-        return <div className={cn(shape, (opened || gone) && "opacity-70")}>{body}</div>;
+        return (
+            <>
+                <div className={cn(shape, (opened || gone) && "opacity-70")}>{body}</div>
+                {viewer}
+            </>
+        );
     }
     return (
         <button
             type="button"
             className={cn(shape, "transition-colors hover:bg-card-hover")}
-            onClick={() => openViewOnce(file.id)}
+            aria-busy={busy || undefined}
+            onClick={open}
         >
             {body}
         </button>
