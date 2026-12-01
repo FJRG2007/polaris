@@ -149,7 +149,7 @@ export function GuestRequests(props: { venueId: string; currency: string; onQueu
                             {rejecting === round.id ? (
                                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                                     <Input
-                                        className="min-h-11 min-w-0 flex-1"
+                                        className="min-w-0 flex-1"
                                         autoFocus
                                         aria-label={t("selfOrder.rejectReason")}
                                         placeholder={t("selfOrder.rejectPlaceholder")}

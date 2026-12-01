@@ -14,7 +14,7 @@
  */
 import type { ReactNode } from "react";
 import { PAGE_BLEED } from "@polaris/ui";
-import { TOUCH_PAGE } from "./touch";
+import { TOUCH_PAGE, TOUCH_ROW } from "./touch";
 import { DegradedBanner } from "./connection";
 import { PhoneHint, ViewMenu } from "./view-menu";
 import { VENUE_KEY_ATTRIBUTE } from "./venue-choice";
@@ -64,7 +64,7 @@ export function TabFrame(props: { title: string; tab: string; hint?: string; ven
     return (
         // Where the screens find this account's remembered venue (`venue-choice`); a linked device's page has none.
         <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`} {...(props.venueKey ? { [VENUE_KEY_ATTRIBUTE]: props.venueKey } : {})}>
-            <div data-hospitality-title-row className={`${STRIP_ROW} min-h-11`}>
+            <div data-hospitality-title-row className={`${STRIP_ROW} min-h-10 ${TOUCH_ROW}`}>
                 <h1 className="min-w-0 truncate ps-3 text-sm font-semibold" title={props.title}>
                     {props.title}
                 </h1>

@@ -12,7 +12,7 @@
  * enigma:allow-identity-password - a staff PIN has no email or username.
  */
 
-import { HINT, TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { Plus, Trash2 } from "lucide-react";
 import type { ManagerView } from "../lib/staff";
 import { weakPin } from "../model/order-schemas";
@@ -61,7 +61,7 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
             {managers === null ? <Skeleton className="h-10" /> : null}
             {managers?.length === 0 ? <p className="text-sm text-muted-foreground">{t("managers.empty")}</p> : null}
             {managers?.map((m) => (
-                <div key={m.id} className="flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5">
+                <div key={m.id} className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
                     <span className="min-w-0 flex-1 truncate text-sm" title={m.name}>{m.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{t(`managers.roles.${m.role}`)}</span>
                     <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("managers.remove", { name: m.name })} onClick={() => remove(m)}>

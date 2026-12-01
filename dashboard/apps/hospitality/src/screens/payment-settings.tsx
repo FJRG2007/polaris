@@ -7,7 +7,7 @@
  * before saving simply goes. Also how the shift's tips are shared at close.
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_TALL } from "./touch";
 import { useState } from "react";
 import { Field } from "./menu-screen";
 import { useHospitalityT } from "./i18n";
@@ -137,7 +137,7 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
 
 function RuleSwitch(props: { tender: Tender; rule: Rule; label: string; hint: string; onChange: (id: string, patch: Partial<Tender>) => void }) {
     return (
-        <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+        <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
             <span className="min-w-0">
                 <span className="block font-medium">{props.label}</span>
                 <span className="block text-muted-foreground">{props.hint}</span>
@@ -152,7 +152,7 @@ export function TipsEditor(props: { enabled: boolean; percents: string; valid: b
     return (
         <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="text-sm font-medium">{t("tips.title")}</legend>
-            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+            <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
                 <span className="min-w-0">
                     <span className="block font-medium">{t("tips.enabled")}</span>
                     <span className="block text-muted-foreground">{props.enabled ? t("tips.on") : t("tips.off")}</span>

@@ -13,6 +13,7 @@
  * broken square.
  */
 
+import { TOUCH } from "./touch";
 import { z } from "zod";
 import { useHospitalityT } from "./i18n";
 import { useEffect, useMemo, useState } from "react";
@@ -157,7 +158,7 @@ export function ImageLibraryDialog(props: {
                             enterKeyHint="search"
                             aria-label={t("picture.search")}
                             placeholder={t("picture.search")}
-                            className="h-11 ps-9"
+                            className="ps-9"
                             onChange={(event) => setTyped(event.target.value)}
                             onKeyDown={(event) => {
                                 if (event.key === "Enter") {
@@ -167,7 +168,7 @@ export function ImageLibraryDialog(props: {
                             }}
                         />
                     </div>
-                    <Button type="button" variant="outline" className="h-11 shrink-0" onClick={props.onDevice}>
+                    <Button type="button" variant="outline" className="shrink-0" onClick={props.onDevice}>
                         <Camera aria-hidden className="shrink-0" /> {t("picture.device")}
                     </Button>
                 </div>
@@ -227,7 +228,7 @@ export function ImageLibraryDialog(props: {
                         {web.state === "failed" ? (
                             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                                 <span className="min-w-0">{t("picture.webFailed")}</span>
-                                <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={() => setAttempt((n) => n + 1)}>
+                                <Button type="button" size="sm" variant="ghost" className={TOUCH} onClick={() => setAttempt((n) => n + 1)}>
                                     {t("picture.retry")}
                                 </Button>
                             </div>

@@ -82,7 +82,7 @@ export function ApprovalDialog(props: {
                             <span id="approval-pin-hint" className="text-xs text-muted-foreground">{t("approval.pinHint")}</span>
                         </label>
                     ) : null}
-                    <Button type="submit" className={TOUCH} size="lg" disabled={!ready} aria-disabled={!ready}>
+                    <Button type="submit" className={TOUCH} disabled={!ready} aria-disabled={!ready}>
                         <ShieldCheck aria-hidden /> {props.confirmLabel}
                     </Button>
                 </form>

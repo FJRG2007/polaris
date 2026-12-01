@@ -15,7 +15,7 @@ import { receiptLinkAction } from "../actions/till";
 import { CopyValue } from "./copy-value";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton } from "@polaris/ui";
 
-export function ReceiptQrButton(props: { orderId: string; ticketNo: string | null; disabled?: boolean; size?: "icon" | "lg" }) {
+export function ReceiptQrButton(props: { orderId: string; ticketNo: string | null; disabled?: boolean; size?: "icon" | "md" }) {
     const t = useHospitalityT();
     const [open, setOpen] = useState(false);
     const label = t("receipt.qr");
@@ -26,11 +26,11 @@ export function ReceiptQrButton(props: { orderId: string; ticketNo: string | nul
                 variant="outline"
                 size={props.size ?? "icon"}
                 disabled={props.disabled}
-                aria-label={props.size === "lg" ? undefined : label}
+                aria-label={props.size === "md" ? undefined : label}
                 title={label}
                 onClick={() => setOpen(true)}
             >
-                <QrCode aria-hidden /> {props.size === "lg" ? label : null}
+                <QrCode aria-hidden /> {props.size === "md" ? label : null}
             </Button>
             {open ? <ReceiptQrDialog orderId={props.orderId} ticketNo={props.ticketNo} onClose={() => setOpen(false)} /> : null}
         </>

@@ -8,7 +8,7 @@
  * shows at once and is put back if the server refuses it.
  */
 
-import { HINT, TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { LoadFailed } from "./states";
 import * as rules from "../model/reservations";
 import { useHospitalityFormat } from "./format";
@@ -143,7 +143,7 @@ export function ReservationsScreen() {
                         ) : null}
                         {table ? <span className="truncate" title={table}>{table}</span> : null}
                         {r.phone ? (
-                            <a data-hosp-tap className="flex min-h-11 items-center gap-1 underline-offset-2 hover:underline" href={`tel:${r.phone}`}>
+                            <a data-hosp-tap className={`flex min-h-8 items-center gap-1 underline-offset-2 hover:underline ${TOUCH_ROW}`} href={`tel:${r.phone}`}>
                                 <Phone className="size-3.5" aria-hidden />
                                 {r.phone}
                             </a>
@@ -390,7 +390,7 @@ function SeatDialog(props: { party: View; data: ReservationsAnswer; now: number;
                 {tables.length === 0 ? <p className="text-sm text-muted-foreground">{t("reservations.noTables")}</p> : null}
                 <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                     {tables.map((x) => (
-                        <Button key={x.id} className={`${TOUCH} justify-between`} variant={x.id === props.party.tableId ? "secondary" : "outline"} size="lg" onClick={() => props.onSeat(x.id)}>
+                        <Button key={x.id} className={`${TOUCH} justify-between`} variant={x.id === props.party.tableId ? "secondary" : "outline"} onClick={() => props.onSeat(x.id)}>
                             <span className="min-w-0 truncate" title={`${x.name} - ${x.room}`}>{`${t("floor.table")} ${x.name}`}</span>
                             <span className={cn("shrink-0 tabular-nums", x.seats < props.party.partySize ? "text-red-700 dark:text-red-400" : "text-muted-foreground")}>
                                 {x.seats < props.party.partySize ? t("reservations.small", { count: x.seats }) : t("floor.seats", { count: x.seats })}
