@@ -492,16 +492,16 @@ const SIZES: Record<string, readonly [number, number]> = { square: [2, 2], round
  * by the same factor, keeping the arrangement). Dragging the empty floor
  * scrolls it, with a finger as well as a mouse.
  */
-export function FloorEditor(props: { room: RoomView; onSave: (name: string, tables: FloorDraft[]) => void; }) {
+export function FloorEditor(props: { room: RoomView; onSave: (name: string, tables: FloorDraft[]) => void }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
     const [name, setName] = useState(props.room.name);
     const [tables, setTables] = useState<Draft[]>(() => props.room.tables.map((x) => ({ ...x, key: x.id })));
     const [picked, setPicked] = useState<string | null>(null);
     const [zoom, setZoom] = useState(1);
-    const drag = useRef<{ key: string; dx: number; dy: number; } | null>(null);
+    const drag = useRef<{ key: string; dx: number; dy: number } | null>(null);
     const [dragging, setDragging] = useState(false);
-    const pan = useRef<{ x: number; y: number; left: number; top: number; } | null>(null);
+    const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
     const svg = useRef<SVGSVGElement>(null);
     const frame = useRef<HTMLDivElement>(null);
     // The floor drawn: fixed while a table is dragged, so the drawing never

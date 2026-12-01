@@ -288,7 +288,7 @@ export function overlaps(tables: readonly TableBox[]): Array<[number, number]> {
  * else the closest clear spot on the half-unit grid, searched ring by ring
  * outwards.
  */
-export function freeSpot(table: TableBox, others: readonly TableBox[], step = 0.5, rings = 120): { x: number; y: number; } {
+export function freeSpot(table: TableBox, others: readonly TableBox[], step = 0.5, rings = 120): { x: number; y: number } {
     const tops = others.map(tableTop);
     const free = (x: number, y: number) => {
         const top = tableTop({ ...table, x, y });
@@ -296,7 +296,7 @@ export function freeSpot(table: TableBox, others: readonly TableBox[], step = 0.
     };
     if (free(table.x, table.y)) return { x: table.x, y: table.y };
     for (let ring = 1; ring <= rings; ring++) {
-        let best: { x: number; y: number; d: number; } | null = null;
+        let best: { x: number; y: number; d: number } | null = null;
         for (let i = -ring; i <= ring; i++) {
             for (const [dx, dy] of [[i, -ring], [i, ring], [-ring, i], [ring, i]] as const) {
                 const x = snap(table.x + dx * step, step);
@@ -320,7 +320,7 @@ const EDITOR_ROOM = 4;
  * drag past the furthest one, never under EDITOR_MIN. It only grows from
  * `previous`, so moving a table never rescales the drawing under the finger.
  */
-export function editorBox(tables: readonly TableBox[], previous?: { readonly width: number; readonly height: number; }): { width: number; height: number; } {
+export function editorBox(tables: readonly TableBox[], previous?: { readonly width: number; readonly height: number }): { width: number; height: number } {
     let width = Math.max(EDITOR_MIN.width, previous?.width ?? 0);
     let height = Math.max(EDITOR_MIN.height, previous?.height ?? 0);
     for (const t of tables) {
@@ -335,17 +335,17 @@ export function editorBox(tables: readonly TableBox[], previous?: { readonly wid
  * out from its top-left corner at one scale (`xMinYMin meet`).
  */
 export function pointerUnits(
-    client: { readonly x: number; readonly y: number; },
-    rect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number; },
-    box: { readonly width: number; readonly height: number; }
-): { x: number; y: number; } | null {
+    client: { readonly x: number; readonly y: number },
+    rect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
+    box: { readonly width: number; readonly height: number }
+): { x: number; y: number } | null {
     const scale = Math.min(rect.width / box.width, rect.height / box.height);
     if (!(scale > 0)) return null;
     return { x: (client.x - rect.left) / scale, y: (client.y - rect.top) / scale };
 }
 
 /** Where a dragged table goes: snapped to the grid and kept on the editor's floor. */
-export function dragTo(table: TableBox, at: { readonly x: number; readonly y: number; }, box: { readonly width: number; readonly height: number; }): { x: number; y: number; } {
+export function dragTo(table: TableBox, at: { readonly x: number; readonly y: number }, box: { readonly width: number; readonly height: number }): { x: number; y: number } {
     return {
         x: Math.min(snap(at.x), Math.max(0, box.width - table.width)),
         y: Math.min(snap(at.y), Math.max(0, box.height - table.height))
