@@ -22,10 +22,26 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 
 const { STRINGS } = session;
 
-/** How much slower a sealed message may reach the other side than a plain one. */
-const SEALED_BUDGET_MS = Number(process.env.E2E_SEALED_BUDGET_MS ?? 300);
-/** Sends per chat for the timing; the median is compared. */
-const SAMPLES = 5;
+/**
+ * How much slower a sealed message may reach the other side than a plain one:
+ * this many milliseconds, or `SEALED_RELATIVE` of the plain time, whichever is
+ * more (BUG-0224).
+ *
+ * Not finer than half a second, because the delivery path itself is not: on
+ * the CI runner a plain message reaches the other side in about 1.0 s or about
+ * 1.5 s and rarely anything between, so the median of a handful of sends moves
+ * by a whole step when one more of them lands on the slow one. A 300 ms budget
+ * sat under that step, and whether the run went red came down to which step a
+ * median landed on ("sealed 1467 ms against plain 1153 ms"). Relative as well,
+ * because a slower runner stretches both sides. The exact cost of a sealed send
+ * - how many round trips in a row it waits on - is held to in
+ * `test/chat/e2ee/mls-delivery.test.ts`; this is the guard on what a person
+ * feels, against a send that waits on seconds of extra work again.
+ */
+const SEALED_BUDGET_MS = Number(process.env.E2E_SEALED_BUDGET_MS ?? 500);
+const SEALED_RELATIVE = 0.5;
+/** Sends per chat for the timing, taken in turns between the two; the medians are compared. */
+const SAMPLES = 9;
 /** How long a late device has to make every waiting message readable. */
 const LATE_BUDGET_MS = 30_000;
 /** How long a reloaded conversation has to show every message again. */
@@ -88,33 +104,43 @@ describe("sealed chat between two browsers", () => {
         const javier = await as("javier");
         const demo = await as("demo");
         const timings: Record<"sealed" | "plain", number[]> = { sealed: [], plain: [] };
+        // The newest message in each conversation, which tells that it is the one on screen.
+        const last = { plain: session.tag("warm-plain"), sealed: session.tag("warm-sealed") };
 
         for (const chat of ["plain", "sealed"] as const) {
             await session.openChat(javier, seed.channels[chat]);
             await session.openChat(demo, seed.channels[chat]);
             // The first message sets the conversation up (keys, group); it is
             // not what a person waits for on every message after it.
-            const warm = session.tag(`warm-${chat}`);
-            await session.send(javier, warm);
-            await session.seen(demo, warm, 60_000);
-            for (let sample = 0; sample < SAMPLES; sample++) {
+            await session.send(javier, last[chat]);
+            await session.seen(demo, last[chat], 60_000);
+        }
+        // In turns, with which goes first alternating: a stretch where the
+        // runner is slower falls on both sides, instead of on whichever was
+        // being measured at the time, as it did when every plain send came first.
+        for (let sample = 0; sample < SAMPLES; sample++) {
+            const order = sample % 2 ? (["sealed", "plain"] as const) : (["plain", "sealed"] as const);
+            for (const chat of order) {
+                for (const page of [javier, demo]) await session.switchChat(page, seed.channels[chat], last[chat]);
                 const body = session.tag(`t1-${chat}-${sample}`);
                 await session.watchFor(demo, body);
                 const pressed = await session.send(javier, body);
                 const visible = await session.watched(demo, body, 30_000);
                 timings[chat].push(visible - pressed);
+                last[chat] = body;
             }
         }
 
         const sealed = session.median(timings.sealed);
         const plain = session.median(timings.plain);
-        writeFileSync(join(ARTIFACTS, "timings.json"), `${JSON.stringify({ ...timings, sealed_median: sealed, plain_median: plain, budget: SEALED_BUDGET_MS }, null, 4)}\n`);
-        report(`### Send to visible (median of ${SAMPLES})`);
+        const budget = Math.round(Math.max(SEALED_BUDGET_MS, SEALED_RELATIVE * plain));
+        writeFileSync(join(ARTIFACTS, "timings.json"), `${JSON.stringify({ ...timings, sealed_median: sealed, plain_median: plain, budget }, null, 4)}\n`);
+        report(`### Send to visible (median of ${SAMPLES}, taken in turns)`);
         report(`| chat | median ms | samples ms |\n| --- | --- | --- |`);
         report(`| plain | ${plain} | ${timings.plain.join(", ")} |`);
         report(`| sealed | ${sealed} | ${timings.sealed.join(", ")} |`);
-        report(`Sealed over plain: ${sealed - plain} ms (budget ${SEALED_BUDGET_MS} ms)`);
-        expect(sealed - plain, `sealed ${sealed} ms against plain ${plain} ms`).toBeLessThanOrEqual(SEALED_BUDGET_MS);
+        report(`Sealed over plain: ${sealed - plain} ms (budget ${budget} ms: ${SEALED_BUDGET_MS} ms or ${SEALED_RELATIVE * 100}% of plain, whichever is more)`);
+        expect(sealed - plain, `sealed ${sealed} ms against plain ${plain} ms`).toBeLessThanOrEqual(budget);
     }, 300_000);
 
     it("2. [needs fix-e2ee-auto-keys] a late device never shows an empty bubble and reads all three", async () => {

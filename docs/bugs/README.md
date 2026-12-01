@@ -205,3 +205,4 @@ Security findings are not kept here; they live in
 | BUG-0216 | The Android app felt unusable, with a long delay on everything | Android app | Partly fixed, watching | mobile/android/app/src/main/java/app/polaris/mobile/HomeActivity.java, dashboard/apps/web/src/lib/mobile-bridge.ts | 2026-12-01 |
 | BUG-0221 | A new handheld had to have the venue's address typed into it | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/lan-address.tsx | 2026-12-01 |
 | BUG-0223 | Typing right after choosing Edit on a message lost all but the first letters | Chat | Fixed, watching | dashboard/packages/ui/src/lib/menu-focus.ts, dashboard/packages/ui/src/components/dropdown-menu.tsx, dashboard/packages/ui/src/components/context-menu.tsx | 2026-12-01 |
+| BUG-0224 | The two-browser E2EE check failed on the sealed-against-plain timing at random | Chat | Fixed, watching | dashboard/apps/web/test/e2e/chat-e2ee/sealed-chat.e2e.ts | 2026-12-01 |
