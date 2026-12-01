@@ -12,7 +12,7 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
-import { TOUCH, WIDE } from "./touch";
+import { HINT, TOUCH, WIDE } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { GuestRequests, waitingTables } from "./guest-requests";
@@ -886,7 +886,7 @@ function OrderPanel(props: {
                         {/* A product with a photo shows it: a new waiter finds it by sight before by name. */}
                         {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="aspect-[16/9] w-full shrink-0 object-cover" onError={(e) => { e.currentTarget.hidden = true; }} /> : null}
                         <span className={cn("flex w-full min-w-0 flex-1 flex-col justify-between gap-2 p-3", p.imageUrl ? null : props.basic ? "min-h-24" : "min-h-20")}>
-                            <span className="line-clamp-2 w-full break-words font-medium leading-snug" title={p.name}>
+                            <span className="line-clamp-2 w-full whitespace-normal break-words font-medium leading-snug" title={p.name}>
                                 <Highlight text={p.name} query={query} />
                             </span>
                             <span className={cn("tabular-nums", selling ? "font-semibold text-foreground" : "text-muted-foreground")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : money(area?.prices[p.id] ?? p.price)}</span>
@@ -898,7 +898,7 @@ function OrderPanel(props: {
             </div>
             {/* A fixed share of the height: a line added never shrinks the menu under the waiter's finger. */}
             <div className={cn("min-h-16 overflow-y-auto border-t px-3 py-2 sm:h-[30%] lg:h-auto lg:border-s lg:border-t-0 lg:[grid-area:lines]", viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden")} aria-label={t("order.lines")} role="list">
-                {shown.length === 0 && drafts.length === 0 ? <p className={cn(settingType.hint, "py-3 text-center")}>{t("order.noLines")}</p> : null}
+                {shown.length === 0 && drafts.length === 0 ? <p className={cn(HINT, "py-3 text-center")}>{t("order.noLines")}</p> : null}
                 {shown.map((l) => (
                     <div key={l.id} role="listitem" className="flex min-w-0 flex-col border-b border-border/60 last:border-b-0">
                     <div className="flex min-h-11 min-w-0 items-center gap-2 py-1 text-sm">
@@ -990,13 +990,13 @@ function OrderPanel(props: {
                     <TotalRow show={preview.service > 0} label={t("order.service")} value={money(preview.service)} />
                     {preview.taxes.length > 0 ? (
                         <div className="flex min-w-0 items-baseline justify-between gap-3 max-sm:hidden">
-                            <dt className={settingType.hint}>{t("order.taxes")}</dt>
-                            <dd className={cn(settingType.hint, "tabular-nums")}>{money(preview.taxes.reduce((sum, x) => sum + x.amount, 0))}</dd>
+                            <dt className={HINT}>{t("order.taxes")}</dt>
+                            <dd className={cn(HINT, "tabular-nums")}>{money(preview.taxes.reduce((sum, x) => sum + x.amount, 0))}</dd>
                         </div>
                     ) : null}
                     {minimumSpend > 0 ? (
                         <div className="flex min-w-0 items-baseline justify-between gap-3" data-testid="minimum-spend">
-                            <dt className={cn(settingType.hint, "min-w-0 truncate")}>{t("order.minimumSpend", { amount: money(minimumSpend) })}</dt>
+                            <dt className={cn(HINT, "min-w-0 truncate")}>{t("order.minimumSpend", { amount: money(minimumSpend) })}</dt>
                             <dd className={cn(settingType.small, "shrink-0 tabular-nums", toMinimum > 0 ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
                                 {toMinimum > 0 ? t("order.minimumLeft", { amount: money(toMinimum) }) : null}
                             </dd>
@@ -1004,7 +1004,7 @@ function OrderPanel(props: {
                     ) : null}
                     {preview.orderDiscount > 0 ? (
                         <div className="flex min-w-0 items-baseline justify-between gap-3">
-                            <dt className={settingType.hint}>{t("order.discounts")}</dt>
+                            <dt className={HINT}>{t("order.discounts")}</dt>
                             <dd className={cn(settingType.body, "tabular-nums text-emerald-700 dark:text-emerald-400")}>-{money(preview.orderDiscount)}</dd>
                         </div>
                     ) : null}
@@ -1347,7 +1347,7 @@ function TotalRow(props: { show: boolean; label: string; value: string; saving?:
     if (!props.show) return null;
     return (
         <div className="flex min-w-0 items-baseline justify-between gap-3">
-            <dt className={cn(settingType.hint, "min-w-0 truncate")}>{props.label}</dt>
+            <dt className={cn(HINT, "min-w-0 truncate")}>{props.label}</dt>
             <dd className={cn(settingType.body, "shrink-0 tabular-nums", props.saving && "text-emerald-700 dark:text-emerald-400")}>{props.value}</dd>
         </div>
     );
@@ -1357,7 +1357,7 @@ function LineName({ name, extras, clash = [] }: { name: string; extras: string[]
     const detail = extras.filter(Boolean).join(" · ");
     return (
         <span className="flex min-w-0 flex-1 flex-col">
-            <span className="line-clamp-2 break-words" title={name}>{name}</span>
+            <span className="line-clamp-2 whitespace-normal break-words" title={name}>{name}</span>
             {detail ? <span className="truncate text-xs text-muted-foreground" title={detail}>{detail}</span> : null}
             <ClashMark clash={clash} />
         </span>

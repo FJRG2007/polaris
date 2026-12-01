@@ -7,7 +7,7 @@
  * export of those who said yes to marketing, and the loyalty program.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { useMoney } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
 import { hostUi } from "@polaris/app-host/client";
@@ -21,7 +21,7 @@ import type { CustomerHistory, CustomerRow } from "../lib/customers";
 import type { LoyaltySettings } from "../lib/loyalty";
 import { DEFAULT_PROGRAM, LOYALTY_KINDS, type LoyaltyKind, type LoyaltyProgram, type LoyaltyUnit } from "../model/loyalty";
 import { customerHistoryAction, eraseCustomerAction, exportCustomersAction, readCustomersAction, readLoyaltyAction, saveProgramAction, setLoyaltyGroupAction } from "../actions/customers";
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
 
 const PAGE = 50;
 
@@ -221,7 +221,7 @@ function CustomerDialog(props: { venueId: string; customerId: string; money: (c:
                         {[h.phone, h.email].some(Boolean) ? <p className="truncate text-sm text-muted-foreground">{[h.phone, h.email].filter(Boolean).join(" - ")}</p> : null}
                         {h.allergies ? <p className="rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-sm">{t("customers.allergiesSay", { text: h.allergies })}</p> : null}
                         {h.note ? <p className="text-sm text-muted-foreground">{h.note}</p> : null}
-                        <p className={settingType.hint}>
+                        <p className={HINT}>
                             {h.marketingConsent && h.consentAt ? t("customers.consentOn", { date: format.date(h.consentAt) }) : t("customers.consentOff")}
                         </p>
                         {h.favorites.length > 0 ? (
@@ -359,7 +359,7 @@ export function LoyaltyDialog(props: { venueId: string; money: (c: number) => st
                     <Skeleton className="h-48" />
                 ) : (
                     <form className="flex min-w-0 flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-                        <p className={settingType.hint}>{t("loyalty.hint")}</p>
+                        <p className={HINT}>{t("loyalty.hint")}</p>
                         <label className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("loyalty.kind")}</span>
                             <Select aria-label={t("loyalty.kind")} value={kind} onValueChange={(v) => setKind(v as LoyaltyKind)} options={LOYALTY_KINDS.map((k) => ({ value: k, label: kindLabel[k] }))} />
@@ -376,7 +376,7 @@ export function LoyaltyDialog(props: { venueId: string; money: (c: number) => st
                                 <NumberField label={t("loyalty.stampsFor")} value={target} onChange={setTarget} ok={values.stampsForReward !== null} hint={values.stampsForReward !== null ? t("loyalty.stampsHint", { count: values.stampsForReward, next: values.stampsForReward + 1 }) : undefined} />
                                 <div className="flex min-w-0 flex-col gap-1 text-sm">
                                     <span className="font-medium">{t("loyalty.categories")}</span>
-                                    <span className={settingType.hint}>{categories.length === 0 ? t("loyalty.allCategories") : t("loyalty.someCategories")}</span>
+                                    <span className={HINT}>{categories.length === 0 ? t("loyalty.allCategories") : t("loyalty.someCategories")}</span>
                                     {categories.map((id) => (
                                         <div key={id} className="flex min-w-0 items-center gap-2">
                                             <span className="min-w-0 flex-1 truncate">{categoryName.get(id) ?? id}</span>
@@ -400,7 +400,7 @@ export function LoyaltyDialog(props: { venueId: string; money: (c: number) => st
                                 onValueChange={setGroup}
                                 options={[{ value: "", label: t("loyalty.groupOwn") }, ...settings.venues.map((v) => ({ value: v.id, label: t("loyalty.groupWith", { name: v.name }) }))]}
                             />
-                            <span className={settingType.hint}>{settings.members > 0 ? t("loyalty.groupShared", { count: settings.members }) : t("loyalty.groupHint")}</span>
+                            <span className={HINT}>{settings.members > 0 ? t("loyalty.groupShared", { count: settings.members }) : t("loyalty.groupHint")}</span>
                         </label>
                         <DialogFooter>
                             <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.cancel")}</Button>
@@ -419,7 +419,7 @@ function NumberField(props: { label: string; value: string; onChange: (v: string
         <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">{props.label}</span>
             <Input inputMode="numeric" value={props.value} onChange={(e) => props.onChange(e.target.value)} aria-invalid={!props.ok} />
-            {!props.ok ? <span className="text-xs text-destructive">{t("errors.checkInput")}</span> : props.hint ? <span className={settingType.hint}>{props.hint}</span> : null}
+            {!props.ok ? <span className="text-xs text-destructive">{t("errors.checkInput")}</span> : props.hint ? <span className={HINT}>{props.hint}</span> : null}
         </label>
     );
 }

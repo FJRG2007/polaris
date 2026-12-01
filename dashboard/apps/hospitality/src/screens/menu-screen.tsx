@@ -308,19 +308,20 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                 key={p.id}
                                                 className={cn(
                                                     "flex min-w-0 flex-col overflow-hidden rounded-lg border",
-                                                    TILE_TINT[categoryColor(categories, p.categoryId)],
-                                                    !p.available && "opacity-60 saturate-0"
+                                                    // Sold out: the tile goes gray and its words go muted, but
+                                                    // the button that brings it back keeps full contrast.
+                                                    p.available ? TILE_TINT[categoryColor(categories, p.categoryId)] : "border-dashed bg-muted/40"
                                                 )}
                                             >
                                                 {p.imageUrl ? (
                                                     // eslint-disable-next-line @next/next/no-img-element
-                                                    <img src={p.imageUrl} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
+                                                    <img src={p.imageUrl} alt="" loading="lazy" className={cn("aspect-[16/9] w-full object-cover", !p.available && "opacity-60 saturate-0")} onError={(e) => { e.currentTarget.hidden = true; }} />
                                                 ) : null}
                                                 <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
-                                                    <span className={cn("line-clamp-2 break-words font-medium leading-snug", basic && "text-lg")} title={p.name}>
+                                                    <span className={cn("line-clamp-2 whitespace-normal break-words font-medium leading-snug", basic && "text-lg", !p.available && "text-muted-foreground")} title={p.name}>
                                                         <Highlight text={p.name} query={query} />
                                                     </span>
-                                                    <span className={cn("flex min-w-0 items-center gap-1.5 font-semibold tabular-nums", basic && "text-lg")}>
+                                                    <span className={cn("flex min-w-0 items-center gap-1.5 font-semibold tabular-nums", basic && "text-lg", !p.available && "text-muted-foreground")}>
                                                         {money(p.price)}
                                                         {p.setMenu ? <span className="truncate rounded bg-muted px-1.5 text-xs font-medium text-muted-foreground">{t("setMenu.badge")}</span> : null}
                                                     </span>

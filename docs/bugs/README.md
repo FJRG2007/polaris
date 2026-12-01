@@ -157,3 +157,6 @@ Security findings are not kept here; they live in
 | BUG-0158 | GTA V Enhanced from the Rockstar Games Launcher was shown as "GTAV Enhanced" with no art | Desktop / presence | Fixed, watching | clients/desktop/src/main/launcher-stores.ts, dashboard/apps/web/src/lib/presence-activity/game-art-sources.ts | 2026-11-30 |
 | BUG-0159 | Polaris Desktop opened one link in two browser tabs | Desktop | Fixed, watching | clients/desktop/src/main/open-external.ts, clients/desktop/src/main/deep-links.ts | 2026-11-30 |
 | BUG-0167 | Enter on a game in the launcher did nothing | Desktop / launcher | Fixed, watching | clients/desktop/src/main/launcher-apps.ts, clients/desktop/src/main/launcher.ts, clients/desktop/src/main/default-browser.ts | 2026-11-30 |
+| BUG-0175 | A set menu's dish names were cut off mid-word on a phone | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/set-menu-picker.tsx | 2026-12-01 |
+| BUG-0176 | Hospitality called a seat "Puesto" (a kitchen station) and handing over tables "Pasar" (moving a check) | Hospitality | Fixed | dashboard/apps/hospitality/messages/es-ES/hospitality.json | 2026-12-01 |
+| BUG-0177 | Hospitality hints and sold-out tiles were below readable contrast | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/touch.ts, dashboard/apps/hospitality/src/screens/menu-screen.tsx | 2026-12-01 |

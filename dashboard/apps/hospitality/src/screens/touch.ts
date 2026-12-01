@@ -68,3 +68,12 @@ export const TOUCH_PAGE = [
     "[&_*]:overscroll-contain",
     "[body:has(&)_[role=dialog]_*]:overscroll-contain"
 ].join(" ");
+
+/**
+ * The line under a field or a title that says what it is for. Polaris's own
+ * hint (`settingType.hint`) is 11 px in the subtle gray, which reads below 4.5:1
+ * on the dark themes; at a bar these lines carry instructions ("open the till
+ * here and keep charging") read at arm's length, so they use the muted gray at
+ * 12 px instead.
+ */
+export const HINT = "text-xs leading-snug text-muted-foreground";

@@ -12,8 +12,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Bike } from "lucide-react";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, settingType } from "@polaris/ui";
-import { TOUCH } from "./touch";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select } from "@polaris/ui";
+import { HINT, TOUCH } from "./touch";
 import { Field } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -124,9 +124,9 @@ export function DeliveryDialog(props: {
                         <Input type="tel" inputMode="tel" maxLength={30} autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus={!start} />
                     </Field>
                     {start || !searchablePhone(phone) ? null : looking && known === null ? (
-                        <p className={settingType.hint}>{t("delivery.form.searching")}</p>
+                        <p className={HINT}>{t("delivery.form.searching")}</p>
                     ) : known && known.length === 0 ? (
-                        <p className={settingType.hint}>{t("delivery.form.noneKnown")}</p>
+                        <p className={HINT}>{t("delivery.form.noneKnown")}</p>
                     ) : known ? (
                         <Field label={t("delivery.form.known")}>
                             <Select
@@ -203,7 +203,7 @@ export function DeliveryDialog(props: {
                     {payment === "cash" ? (
                         <Field label={t("delivery.form.changeFor")}>
                             <Input className="w-32" value={changeFor} inputMode="decimal" maxLength={10} placeholder="0" aria-invalid={change === null} onChange={(e) => setChangeFor(e.target.value)} />
-                            <span className={settingType.hint}>{t("delivery.form.changeHint")}</span>
+                            <span className={HINT}>{t("delivery.form.changeHint")}</span>
                         </Field>
                     ) : null}
                     {problem && (name || street) ? <p className="text-sm text-danger" role="status">{problem}</p> : null}

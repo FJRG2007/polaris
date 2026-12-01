@@ -9,7 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
 import { useHospitalityLive } from "./live-client";
@@ -766,7 +766,7 @@ function ClosedTill(props: { venueId: string; manager: boolean; onOpened: () => 
     return (
         <div className="flex min-w-0 flex-col gap-3" role="status">
             <p className="font-medium">{t("pay.tillClosed")}</p>
-            <p className={settingType.hint}>{props.manager ? t("pay.tillClosedManager") : t("pay.tillClosedAsk")}</p>
+            <p className={HINT}>{props.manager ? t("pay.tillClosedManager") : t("pay.tillClosedAsk")}</p>
             {props.manager ? (
                 <>
                     <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
