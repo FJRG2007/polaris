@@ -403,7 +403,7 @@ function CategoryChip(props: {
                 aria-pressed={props.active}
                 className={cn(
                     "flex max-w-56 min-w-0 items-center gap-2 rounded-full border px-3",
-                    props.basic ? "h-12 text-base" : "h-11 text-sm",
+                    props.basic ? "h-12 text-base" : cn("h-8 text-sm", TOUCH),
                     props.active ? "border-primary bg-primary/10" : "bg-background"
                 )}
             >

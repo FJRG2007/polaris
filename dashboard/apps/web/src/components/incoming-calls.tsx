@@ -67,7 +67,8 @@ import { declineCall } from "@/app/(app)/chat/call-requests";
 import { publishCardRings, shownStages, stageShown, subscribeStages } from "@/lib/chat/call-stage";
 import { BellOff, Phone, PhoneMissed, PhoneOff, X } from "lucide-react";
 import { openPeerChannel, type PeerChannel } from "@/lib/shared-stream";
-import { RING_FOR_MS, playCallSound, startRinging, willBeHeard } from "@/lib/call-sounds";
+import { RING_FOR_MS, willBeHeard } from "@/lib/call-sounds";
+import { playCue, startCueRing } from "@/lib/call-cues";
 import { CALLS_CHANNEL, callTabMessageSchema, type CallTabMessage } from "@/lib/chat/call-tabs";
 
 /** How often a ringing telephone checks whether it was answered somewhere else.
@@ -506,7 +507,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
         let stop: (() => void) | null = null;
         let dropped = false;
         void alertClaim(sounding).then((ours) => {
-            if (ours && !dropped) stop = startRinging("ring");
+            if (ours && !dropped) stop = startCueRing("ring");
         });
         return () => {
             dropped = true;
@@ -796,7 +797,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                                 // missed call and a refused one look the same
                                 // from the other end and Polaris has no business
                                 // saying which it was.
-                                playCallSound("hangUp");
+                                playCue("hangUp");
                                 settle(entry.meetingId);
                                 void declineCall(entry.meetingId).catch(() => undefined);
                             }}

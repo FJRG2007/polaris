@@ -1,18 +1,24 @@
 /**
- * Hands that are wet, gloved or in a hurry. Hospitality screens run on touch
- * POS terminals whose mouse is rarely used, so every button of the service,
- * the till and their dialogs is at least 44 px each way with any pointer, and
- * 56 px in touch mode. One class, so no screen can forget it.
+ * Hands that are wet, gloved or in a hurry, and the rest of Polaris.
  *
- * Touch mode is this device's setting (`view-prefs`: automatic, on or off),
- * put on `<html>` as `data-hosp-touch`, so a touch PC whose browser reports a
- * mouse can still be switched on, and a coarse-pointer tablet switched off.
- * Before that attribute lands (first paint), a coarse pointer already counts.
+ * The standard view is drawn at Polaris's own density, the same as every other
+ * app: a desk with a mouse gets the design system's sizes untouched. The floors
+ * come from the two settings of this device (`view-prefs`), put on `<html>`:
+ *
+ * - touch mode (`data-hosp-touch=on`: automatic on a touch screen, or switched
+ *   on): every button at least 44 px each way, the size a finger hits;
+ * - the basic view (`data-hosp-view=basic`): big targets, at least 56 px, with
+ *   or without touch.
+ *
+ * Before the attribute lands (first paint), a coarse pointer already counts as
+ * touch. One class, so no screen can forget it. The basic floor carries `body`
+ * in its selector so it outranks the touch floor whatever order the two rules
+ * are emitted in.
  */
 export const TOUCH = [
-    "min-h-11 min-w-11",
-    "[html[data-hosp-touch=on]_&]:min-h-14 [html[data-hosp-touch=on]_&]:min-w-14",
-    "[@media(any-pointer:coarse)]:[html:not([data-hosp-touch])_&]:min-h-14 [@media(any-pointer:coarse)]:[html:not([data-hosp-touch])_&]:min-w-14"
+    "[html[data-hosp-touch=on]_&]:min-h-11 [html[data-hosp-touch=on]_&]:min-w-11",
+    "[@media(any-pointer:coarse)]:[html:not([data-hosp-touch])_&]:min-h-11 [@media(any-pointer:coarse)]:[html:not([data-hosp-touch])_&]:min-w-11",
+    "[html[data-hosp-view=basic]_body_&]:min-h-14 [html[data-hosp-view=basic]_body_&]:min-w-14"
 ].join(" ");
 
 /**
@@ -26,25 +32,33 @@ export const WIDE = "2xl:h-12 2xl:px-4 2xl:text-base 2xl:[&_svg]:size-5";
 export const WIDE_ICON = "2xl:size-12 2xl:[&_svg]:size-5";
 
 /**
- * The same floor for what TOUCH cannot reach: the design system's fields
- * (32 px) and the corner X of every dialog (28 px), including the ones drawn
- * in a portal outside the screen. Put once on the root of a hospitality page;
- * while it is on the page, every field and dialog close is 44 px tall.
+ * The same floors for what TOUCH cannot reach: the design system's fields
+ * (32 px) and the corner X of every dialog (28 px), including the ones drawn in
+ * a portal outside the screen. Put once on the root of a hospitality page; in
+ * touch mode every field and dialog close is 44 px, in the basic view 56 px,
+ * and in the standard view on a desk they keep Polaris's own size.
  * Written out in full so Tailwind finds every class.
  */
 export const TOUCH_PAGE = [
-    "[body:has(&)_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-11",
-    "[body:has(&)_[role=dialog]>button.absolute]:grid",
-    "[body:has(&)_[role=dialog]>button.absolute]:size-11",
-    "[body:has(&)_[role=dialog]>button.absolute]:place-items-center",
-    "[body:has(&)_[role=dialog]>button.absolute]:end-1.5",
-    "[body:has(&)_[role=dialog]>button.absolute]:top-1.5",
+    "[html[data-hosp-touch=on]:has(&)_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-11",
+    "[html[data-hosp-touch=on]:has(&)_[role=dialog]>button.absolute]:grid",
+    "[html[data-hosp-touch=on]:has(&)_[role=dialog]>button.absolute]:size-11",
+    "[html[data-hosp-touch=on]:has(&)_[role=dialog]>button.absolute]:place-items-center",
+    "[html[data-hosp-touch=on]:has(&)_[role=dialog]>button.absolute]:end-1.5",
+    "[html[data-hosp-touch=on]:has(&)_[role=dialog]>button.absolute]:top-1.5",
     // A long dialog title truncates before the 44 px close button, never under it.
-    "[body:has(&)_[role=dialog]_h2]:pe-9",
-    // Touch mode: fields a finger can hit (48 px), and more room between the
-    // tiles and rows a waiter taps fastest.
-    "[html[data-hosp-touch=on]:has(&)_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-12",
+    "[html[data-hosp-touch=on]:has(&)_[role=dialog]_h2]:pe-9",
+    // The basic view: fields and the dialog close as big as its buttons.
+    "[html[data-hosp-view=basic]:has(&)_body_:is(input.h-8,textarea,button[role=combobox],button.h-8,button[aria-haspopup])]:min-h-14",
+    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:grid",
+    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:size-12",
+    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:place-items-center",
+    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:end-1.5",
+    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]>button.absolute]:top-1.5",
+    "[html[data-hosp-view=basic]:has(&)_body_[role=dialog]_h2]:pe-10",
+    // More room between the tiles and rows a waiter taps fastest.
     "[html[data-hosp-touch=on]_&_[data-touch-grid]]:gap-3",
+    "[html[data-hosp-view=basic]_&_[data-touch-grid]]:gap-3",
     // A swipe that reaches the end of a list stops there: it never drags the
     // window, bounces it, or pulls the browser's reload on a handheld.
     // Every list inside does the same, dialogs included, so one that scrolls

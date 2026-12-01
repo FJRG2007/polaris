@@ -776,7 +776,6 @@ function OrderPanel(props: {
                 <div className="flex w-full min-w-0 gap-2 lg:w-auto">
                     <div className="min-w-0 flex-1 lg:w-48 lg:flex-none">
                         <Select
-                            className="h-11"
                             aria-label={t("order.course")}
                             value={String(course)}
                             onValueChange={(c) => setCourse(Number(c))}
@@ -786,7 +785,6 @@ function OrderPanel(props: {
                     {covers > 1 ? (
                         <div className="min-w-0 flex-1 lg:w-48 lg:flex-none">
                             <Select
-                                className="h-11"
                                 aria-label={t("seats.label")}
                                 value={String(Math.min(seat, covers))}
                                 onValueChange={(s) => setSeat(Number(s))}
@@ -908,7 +906,7 @@ function OrderPanel(props: {
                         <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...(l.status === SET_STATUS ? [] : l.modifiers.map((m) => m.name)), l.note]} clash={clashOfLine(l)} />
                         {covers > 1 ? (
                             <Select
-                                className="hidden h-11 w-24 shrink-0 sm:flex lg:hidden"
+                                className="hidden w-24 shrink-0 sm:flex lg:hidden"
                                 aria-label={t("seats.move", { name: l.name })}
                                 value={String(seatOf(l))}
                                 onValueChange={(v) => moveSeat(l, Number(v))}
