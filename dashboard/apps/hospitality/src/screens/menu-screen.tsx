@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
+import { BadgePercent, Ban, Check, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -67,6 +67,7 @@ import { PricingDialog, ScheduleField } from "./pricing-panel";
 import { setScheduleAction } from "../actions/pricing";
 import type { Schedule } from "../model/availability";
 import { TOUCH } from "./touch";
+import { ExportSubmenu, type ExportFormat } from "./export-menu";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { ModifierEditor } from "./modifier-editor";
 import { RecipeField } from "./stock-recipes";
@@ -196,7 +197,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             });
     };
 
-    const exportCatalog = (format: "csv" | "xlsx") =>
+    const exportCatalog = (format: ExportFormat) =>
         unwrap(() => exportCatalogAction(), t("errors.loadFailed"))
             .then(async (answer) =>
                 format === "csv"
@@ -262,12 +263,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                         <DropdownMenuItem onSelect={() => setImporting(true)}>
                                             <Upload aria-hidden /> {t("menu.import")}
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => exportCatalog("xlsx")}>
-                                            <Download aria-hidden /> {t("menu.exportExcel")}
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => exportCatalog("csv")}>
-                                            <Download aria-hidden /> {t("menu.exportCsv")}
-                                        </DropdownMenuItem>
+                                        <ExportSubmenu onExport={exportCatalog} />
                                     </>
                                 ) : null}
                             </DropdownMenuContent>

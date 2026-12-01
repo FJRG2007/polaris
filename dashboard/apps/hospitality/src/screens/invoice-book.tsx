@@ -7,8 +7,7 @@
  * order they were issued. Read when the period changes and when the till moves.
  */
 
-import { TOUCH } from "./touch";
-import { Download } from "lucide-react";
+import { ExportMenu, type ExportFormat } from "./export-menu";
 import { useHospitalityFormat } from "./format";
 import { useHospitalityLive } from "./live-client";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -72,7 +71,7 @@ export function InvoiceBookPanel(props: { venueId: string; preset: ReportPreset;
     }, [load]);
     useHospitalityLive(props.venueId, load, ["cash"]);
 
-    const exportAs = async (kind: "csv" | "xlsx") => {
+    const exportAs = async (kind: ExportFormat) => {
         if (!book) return;
         try {
             const sheet = invoiceBook(book.invoices, bookWords(t), book.venue.zone);
@@ -94,12 +93,7 @@ export function InvoiceBookPanel(props: { venueId: string; preset: ReportPreset;
                     <h3 id="invoice-book-title" className="truncate text-base font-semibold">{t("invoice.book.title")}</h3>
                     {book ? <p className={cn(settingType.small, "truncate text-muted-foreground")}>{t("invoice.book.count", { count: book.invoices.length })}</p> : null}
                 </div>
-                <Button className={TOUCH} variant="outline" disabled={!book || book.invoices.length === 0} onClick={() => void exportAs("xlsx")} aria-label={t("reports.exportAs", { format: t("reports.excel") })}>
-                    <Download aria-hidden /> {t("reports.excel")}
-                </Button>
-                <Button className={TOUCH} variant="outline" disabled={!book || book.invoices.length === 0} onClick={() => void exportAs("csv")} aria-label={t("reports.exportAs", { format: t("reports.csv") })}>
-                    <Download aria-hidden /> {t("reports.csv")}
-                </Button>
+                <ExportMenu disabled={!book || book.invoices.length === 0} onExport={(format) => void exportAs(format)} />
             </div>
             {failed && book === undefined ? (
                 <p role="alert" className="text-sm text-destructive">{failed}</p>

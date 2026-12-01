@@ -25,7 +25,8 @@ import { InvoiceBookPanel } from "./invoice-book";
 import { useHospitalityFormat } from "./format";
 import { methodKey } from "../model/till-schemas";
 import { useHospitalityLive } from "./live-client";
-import { Download, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { ExportMenu, type ExportFormat } from "./export-menu";
 import { readReportAction } from "../actions/reports";
 import { changeBp, type SalesReport } from "../model/report-shape";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
@@ -162,7 +163,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
         if (validDay(next.from) && validDay(next.to) && next.from <= next.to) setQuery({ preset: "custom", from: next.from, to: next.to });
     };
 
-    const exportAs = async (kind: "csv" | "xlsx") => {
+    const exportAs = async (kind: ExportFormat) => {
         if (!report) return;
         try {
             const sheets = all ? allVenuesSheets(all, t) : reportSheets(report, t);
@@ -203,12 +204,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                     <RefreshCw aria-hidden className={cn(busy && "animate-spin")} />
                     <span className="hidden sm:inline">{t("reports.refresh")}</span>
                 </Button>
-                <Button className={TOUCH} data-primary-action disabled={!report} onClick={() => void exportAs("xlsx")} aria-label={t("reports.exportAs", { format: t("reports.excel") })}>
-                    <Download aria-hidden /> {t("reports.excel")}
-                </Button>
-                <Button className={TOUCH} variant="outline" disabled={!report} onClick={() => void exportAs("csv")} aria-label={t("reports.exportAs", { format: t("reports.csv") })}>
-                    <Download aria-hidden /> {t("reports.csv")}
-                </Button>
+                <ExportMenu variant="primary" data-primary-action disabled={!report} onExport={(format) => void exportAs(format)} />
             </header>
 
             <div className="flex min-w-0 max-w-full gap-1 self-start overflow-x-auto overscroll-x-contain rounded-lg bg-muted/60 p-1" role="group" aria-label={t("reports.period")}>
