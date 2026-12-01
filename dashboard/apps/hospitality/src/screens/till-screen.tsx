@@ -654,7 +654,7 @@ export function PayDialog(props: {
                         </>
                     ) : left === 0 && live.length > 0 ? (
                         // Everything on it was given away (an invitation, a 100% discount): it closes with nothing paid.
-                        <Button className={TOUCH} size="lg" data-primary-action disabled={pending} onClick={() => pay("cash", 0)}>
+                        <Button className={TOUCH} data-primary-action disabled={pending} onClick={() => pay("cash", 0)}>
                             {t("pay.closeFree")}
                         </Button>
                     ) : (
