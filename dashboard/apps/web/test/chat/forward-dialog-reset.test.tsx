@@ -22,7 +22,8 @@ import { ForwardDialog } from "@/app/(app)/chat/forward-dialog";
 import { cleanup, render, screen } from "@testing-library/react";
 
 vi.mock("@/app/(app)/chat/actions", () => ({
-    forwardAction: async () => ({ id: "sent" })
+    forwardAction: async () => ({ id: "sent" }),
+    sealedTargetsAction: async () => ({ sealed: [] })
 }));
 
 vi.mock("@/app/(app)/chat/chat-context", () => ({

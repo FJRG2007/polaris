@@ -625,7 +625,7 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         const gaps = await call({ op: "history-key-gaps", channelId: CHANNEL });
         expect(gaps).toEqual({ status: 200, body: { epochs: [{ epoch: "1", accountKeys: [{ userId: CAROL, hpkePublicKey: Buffer.from(carolKey.hpkePublicKey).toString("base64url") }] }] } });
         expect((await call({ op: "history-key-gaps", channelId: CHANNEL }, CAROL)).body).toEqual({ epochs: [] });
-        expect((await call({ op: "history-key-gaps", channelId: CHANNEL }, EVE)).body).toEqual({ epochs: [] });
+        expect((await call({ op: "history-key-gaps", channelId: CHANNEL }, EVE)).status).toBe(403);
 
         // Carol's device asks: the people holding it are told live. An outsider asking tells nobody.
         expect((await call({ op: "request-history-keys", channelId: CHANNEL, epochs: ["1"] }, CAROL)).body).toEqual({ ok: true });
@@ -1315,7 +1315,8 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await send({})).toMatchObject({ status: 409, body: { error: "badSignature" } });
         expect(await send({ epoch: "9" })).toMatchObject({ status: 409, body: { error: "futureEpoch" } });
         expect(await send({}, BOB)).toMatchObject({ status: 409, body: { error: "unknownDevice" } });
-        expect(state.tables.chatMessage ?? []).toEqual([]);
+        // Only the line saying the chat is now encrypted, which creating the group posts: no sealed message.
+        expect((state.tables.chatMessage ?? []).filter((row) => row.kind !== "system")).toEqual([]);
     });
 
     it("seals each epoch's history key to dormant members too, and to nobody outside the conversation", async () => {
@@ -1476,9 +1477,10 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         // The first send of a run also passes the migrated history on, beside the message, never ahead of it.
         measured.reset();
         const first = await alice.sendSealed(CHANNEL, new TextEncoder().encode("first"));
-        const firstOps = measured.seen.filter((entry) => entry.op !== "legacy-key-gaps");
+        const beside = ["legacy-key-gaps", "history-key-gaps"];
+        const firstOps = measured.seen.filter((entry) => !beside.includes(entry.op));
         expect(firstOps.map((entry) => `${entry.round}:${entry.op}`).sort()).toEqual(["1:events", "1:roster", "2:send-sealed"]);
-        expect(measured.seen.find((entry) => entry.op === "legacy-key-gaps")?.round).toBe(2);
+        for (const op of beside) expect(measured.seen.find((entry) => entry.op === op)?.round).toBe(2);
 
         // Every later one: the same two round trips, and nothing else.
         measured.reset();
