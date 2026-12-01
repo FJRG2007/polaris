@@ -453,7 +453,14 @@ describe("sealed chat between two browsers", () => {
                 // A person reads the box before correcting it: the message's own words are in it first.
                 const editor = session.composer(javier);
                 await expect.poll(() => editor.innerText(), { timeout: 10_000 }).toContain(before);
-                await expect.poll(() => editor.evaluate((node) => node.contains(document.activeElement)), { timeout: 10_000 }).toBe(true);
+                // Where the focus went instead, when it is not in the box: that is the bug to chase.
+                const focusedOn = () =>
+                    editor.evaluate((node) => {
+                        const on = document.activeElement;
+                        if (on && node.contains(on)) return "the composer";
+                        return on ? on.outerHTML.slice(0, 200) : "nothing";
+                    });
+                await expect.poll(focusedOn, { timeout: 10_000 }).toBe("the composer");
                 await javier.keyboard.press("ControlOrMeta+A");
                 await javier.keyboard.type(after);
                 await expect.poll(() => editor.innerText(), { timeout: 10_000 }).toContain(after);
