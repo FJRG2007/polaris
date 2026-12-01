@@ -17,7 +17,7 @@
     },
     "venue": {
         "pick": "Venue",
-        "settings": "Taxes and currency",
+        "settings": "Venue settings",
         "country": "Country",
         "currency": "Currency",
         "otherCountry": "Other country",
@@ -66,7 +66,15 @@
         },
         "freeAfterPaying": "Free table when paid",
         "freeOn": "A paid table is ready for guests at once.",
-        "freeOff": "A paid table waits until someone marks it clean."
+        "freeOff": "A paid table waits until someone marks it clean.",
+        "ticket": "Name and ticket",
+        "name": "Venue name",
+        "nameHint": "Printed at the top of every ticket.",
+        "footer": "Ticket footer",
+        "footerHint": "Printed at the bottom of every ticket, up to {lines} lines.",
+        "footerTooLong": "Too long: up to {lines} lines and {max} characters.",
+        "footerPlaceholder": "Thank you for your visit!",
+        "saved": "Settings saved"
     },
     "menu": {
         "title": "Menu",
@@ -92,7 +100,8 @@
         "exportExcel": "Export to Excel (.xlsx)",
         "noCategories": "Start with a category",
         "noCategoriesHint": "A category groups products, like Drinks or Tapas. Then you add its products.",
-        "markSoldOut": "Mark sold out"
+        "markSoldOut": "Mark sold out",
+        "inSetMenu": "The set menu {name} still offers it. Take it out there first."
     },
     "setup": {
         "title": "Set up your venue",
@@ -115,7 +124,11 @@
         "sku": "Code",
         "image": "Image",
         "allergens": "Allergens",
-        "fixedRate": "Fixed {rate}"
+        "fixedRate": "Fixed {rate}",
+        "delete": "Delete product",
+        "deleteTitle": "Delete {name}?",
+        "deleteHint": "It leaves the menu on every device. Open checks keep it at their price.",
+        "deleteFailed": "Could not delete"
     },
     "category": {
         "new": "New category",
@@ -123,7 +136,12 @@
         "name": "Name",
         "station": "Made at",
         "color": "Color",
-        "image": "Picture"
+        "image": "Picture",
+        "delete": "Delete category",
+        "deleteTitle": "Delete {name}?",
+        "deleteEmpty": "It has no products. It leaves the menu on every device.",
+        "deleteWith": "{count, plural, one {Its # product goes with it.} other {Its # products go with it.}} Open checks keep what they have.",
+        "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}"
     },
     "stations": {
         "kitchen": "Kitchen",
@@ -293,7 +311,8 @@
         "delivery": "Delivery",
         "stock": "Stock",
         "customers": "Customers",
-        "kiosk": "Kiosk"
+        "kiosk": "Kiosk",
+        "settings": "Settings"
     },
     "service": {
         "noFloor": "No dining room yet",
@@ -1781,7 +1800,8 @@
         "delivery": "Send out deliveries and see where each one is",
         "stock": "Items, recipes, counts and orders",
         "customers": "Find regulars and set up loyalty",
-        "kiosk": "Guests order here and pay at the till"
+        "kiosk": "Guests order here and pay at the till",
+        "settings": "Name, taxes, tickets and payments"
     },
     "tipPool": {
         "title": "How tips are shared",

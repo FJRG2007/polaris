@@ -217,6 +217,18 @@ export function dishesOffered(menu: SetMenu, products: ReadonlyArray<{ readonly 
     );
 }
 
+/**
+ * The set menus that offer any of `gone` as a dish, by name: deleting one of
+ * those would leave a course offering a dish that is no longer on the menu.
+ * Set menus among `gone` themselves are left out (they go too).
+ */
+export function setMenusOffering(gone: ReadonlySet<string>, products: ReadonlyArray<{ readonly id: string; readonly name: string; readonly setMenu?: unknown }>): string[] {
+    return products
+        .filter((p) => !gone.has(p.id))
+        .filter((p) => readSetMenu(p.setMenu ?? null)?.courses.some((c) => c.options.some((o) => gone.has(o.productId))) ?? false)
+        .map((p) => p.name);
+}
+
 /* The editor: courses as the manager types them. */
 
 export interface SetOptionDraft {

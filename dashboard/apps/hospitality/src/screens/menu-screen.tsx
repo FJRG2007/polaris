@@ -11,10 +11,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
+import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
+    ConfirmDeleteDialog,
     Dialog,
     DialogContent,
     DialogFooter,
@@ -34,6 +35,8 @@ import {
     useToast
 } from "@polaris/ui";
 import {
+    deleteCategoryAction,
+    deleteProductAction,
     exportCatalogAction,
     readMenuAction,
     saveCategoryAction,
@@ -67,7 +70,7 @@ import { ModifierEditor } from "./modifier-editor";
 import { RecipeField } from "./stock-recipes";
 import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
 import { SetMenuEditor } from "./set-menu-editor";
-import { checkSetDrafts, toSetDrafts, toSetMenu, type SetCourseDraft } from "../model/set-menus";
+import { checkSetDrafts, setMenusOffering, toSetDrafts, toSetMenu, type SetCourseDraft } from "../model/set-menus";
 
 const TAX_RATES = [0, 400, 1000, 2100];
 
@@ -75,6 +78,22 @@ const TAX_RATES = [0, 400, 1000, 2100];
 export function useMoney(currency: string) {
     const format = useHospitalityFormat();
     return useMemo(() => (cents: number) => format.money(cents, currency), [format, currency]);
+}
+
+/** What an optimistic delete took out of a list, with where each one was, to put back if the server refuses. */
+type Removed<T> = ReadonlyArray<{ readonly item: T; readonly index: number }>;
+
+function removedFrom<T>(list: readonly T[], gone: (item: T) => boolean): Removed<T> {
+    return list.flatMap((item, index) => (gone(item) ? [{ item, index }] : []));
+}
+
+/** The list with `removed` back where it was; one that came back meanwhile (a reload) is not added twice. */
+function putBack<T extends { readonly id: string }>(list: readonly T[], removed: Removed<T>): T[] {
+    const next = [...list];
+    for (const { item, index } of removed) {
+        if (!next.some((x) => x.id === item.id)) next.splice(Math.min(index, next.length), 0, item);
+    }
+    return next;
 }
 
 function download(name: string, content: string | Uint8Array) {
@@ -97,6 +116,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const [category, setCategory] = useState<string | null>(null);
     const [editing, setEditing] = useState<ProductView | "new" | "newSet" | null>(null);
     const [editingCategory, setEditingCategory] = useState<CategoryView | "new" | null>(null);
+    /** The delete asked from an editor, waiting on its confirmation (the editor is closed: one dialog at a time). */
+    const [deleting, setDeleting] = useState<{ product: ProductView } | { category: CategoryView } | null>(null);
     const [pricing, setPricing] = useState(false);
     /** Areas, offers and charges: a manager's, and out of the way until opened. */
     const [offers, setOffers] = useState(false);
@@ -145,6 +166,31 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             .catch((caught: Error) => {
                 flip(!next);
                 toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            });
+    };
+
+    /**
+     * Optimistic: the product (or the category with its products) leaves the
+     * screen now and comes back where it was if the server refuses, with the
+     * reason it gave.
+     */
+    const remove = (what: { product: ProductView } | { category: CategoryView }) => {
+        setDeleting(null);
+        const productId = "product" in what ? what.product.id : null;
+        const categoryId = "category" in what ? what.category.id : null;
+        const gone = (p: ProductView) => (productId ? p.id === productId : p.categoryId === categoryId);
+        const lostProducts = removedFrom(menu?.products ?? [], gone);
+        const lostCategories = removedFrom(menu?.categories ?? [], (c) => c.id === categoryId);
+        setMenu((m) => m && { ...m, products: m.products.filter((p) => !gone(p)), categories: m.categories.filter((c) => c.id !== categoryId) });
+        if (categoryId && category === categoryId) setCategory(null);
+        const call = productId
+            ? () => deleteProductAction({ id: productId })
+            : () => deleteCategoryAction({ id: categoryId, withProducts: lostProducts.length > 0 });
+        unwrap(call, t("product.deleteFailed"))
+            .then(load)
+            .catch((caught: Error) => {
+                setMenu((m) => m && { ...m, products: putBack(m.products, lostProducts), categories: putBack(m.categories, lostCategories) });
+                toast.show({ title: t("product.deleteFailed"), body: caught.message });
             });
     };
 
@@ -370,11 +416,24 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                     rates={venue?.taxRates ?? null}
                     onClose={() => setEditing(null)}
                     onSaved={load}
+                    onDelete={(product) => {
+                        setEditing(null);
+                        setDeleting({ product });
+                    }}
                 />
             ) : null}
             {editingCategory ? (
-                <CategoryDialog category={editingCategory === "new" ? null : editingCategory} onClose={() => setEditingCategory(null)} onSaved={load} />
+                <CategoryDialog
+                    category={editingCategory === "new" ? null : editingCategory}
+                    onClose={() => setEditingCategory(null)}
+                    onSaved={load}
+                    onDelete={(c) => {
+                        setEditingCategory(null);
+                        setDeleting({ category: c });
+                    }}
+                />
             ) : null}
+            {deleting && menu ? <DeleteConfirm what={deleting} products={menu.products} onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} /> : null}
             {offers && menu && venue ? (
                 <PricingDialog venueId={venue.id} currency={venue.currency} products={menu.products} categories={menu.categories} onClose={() => setOffers(false)} onSaved={load} />
             ) : null}
@@ -435,6 +494,8 @@ export function FormDialog(props: {
     onClose: () => void;
     children: ReactNode;
     submitLabel?: string;
+    /** A control on the footer's other end, away from Save (an editor's Delete). */
+    aside?: ReactNode;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -461,6 +522,7 @@ export function FormDialog(props: {
                 >
                     <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">{props.children}</div>
                     <DialogFooter className="mt-4 shrink-0">
+                        {props.aside ? <div className="me-auto flex min-w-0">{props.aside}</div> : null}
                         <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.cancel")}</Button>
                         <Button type="submit" data-primary-action aria-disabled={!props.ready || pending} className={props.ready ? undefined : "opacity-60"}>
                             {props.submitLabel ?? t("actions.save")}
@@ -496,6 +558,8 @@ function ProductDialog(props: {
     rates: TaxRates | null;
     onClose: () => void;
     onSaved: () => void;
+    /** Asks to delete the product being edited; the screen confirms it. */
+    onDelete: (product: ProductView) => void;
 }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
@@ -554,6 +618,7 @@ function ProductDialog(props: {
             title={asSet ? (p ? t("setMenu.edit") : t("setMenu.new")) : p ? t("product.edit") : t("product.new")}
             ready={ready}
             onClose={props.onClose}
+            aside={p ? <DeleteButton label={t("product.delete")} onClick={() => props.onDelete(p)} /> : undefined}
             submit={() =>
                 unwrap(
                     () =>
@@ -670,7 +735,7 @@ function ProductDialog(props: {
     );
 }
 
-function CategoryDialog(props: { category: CategoryView | null; onClose: () => void; onSaved: () => void }) {
+function CategoryDialog(props: { category: CategoryView | null; onClose: () => void; onSaved: () => void; onDelete: (category: CategoryView) => void }) {
     const t = useHospitalityT();
     const c = props.category;
     const [name, setName] = useState(c?.name ?? "");
@@ -688,6 +753,7 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
             title={c ? t("category.edit") : t("category.new")}
             ready={name.trim() !== ""}
             onClose={props.onClose}
+            aside={c ? <DeleteButton label={t("category.delete")} onClick={() => props.onDelete(c)} /> : undefined}
             submit={() =>
                 unwrap(() => saveCategoryAction({ id: c?.id ?? null, name, color, station, ...extras }), t("errors.saveFailed")).then(props.onSaved)
             }
@@ -724,5 +790,51 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
             </div>
             <TranslationsField value={translations} onChange={setTranslations} />
         </FormDialog>
+    );
+}
+
+function DeleteButton(props: { label: string; onClick: () => void }) {
+    return (
+        <Button type="button" variant="ghost" className={cn("min-w-0 text-danger", TOUCH)} onClick={props.onClick}>
+            <Trash2 aria-hidden /> <span className="truncate">{props.label}</span>
+        </Button>
+    );
+}
+
+/**
+ * The confirmation of a delete from the menu. A product asks plainly; a
+ * category with products in it says how many go with it and asks for its name
+ * typed, as anything holding other work does. A dish a set menu still offers
+ * cannot be deleted, and says which set menu to change first.
+ */
+function DeleteConfirm(props: {
+    what: { product: ProductView } | { category: CategoryView };
+    products: readonly ProductView[];
+    onCancel: () => void;
+    onConfirm: () => void;
+}) {
+    const t = useHospitalityT();
+    const what = props.what;
+    const product = "product" in what ? what.product : null;
+    const category = "category" in what ? what.category : null;
+    const name = product?.name ?? category?.name ?? "";
+    const gone = new Set(product ? [product.id] : props.products.filter((p) => p.categoryId === category?.id).map((p) => p.id));
+    const held = product ? 0 : gone.size;
+    const offering = setMenusOffering(gone, props.products);
+    const text = product ? t("product.deleteHint") : held > 0 ? t("category.deleteWith", { count: held }) : t("category.deleteEmpty");
+    return (
+        <ConfirmDeleteDialog
+            open
+            onOpenChange={(open) => !open && props.onCancel()}
+            name={name}
+            kind={product ? t("product.delete") : t("category.delete")}
+            title={product ? t("product.deleteTitle", { name }) : t("category.deleteTitle", { name })}
+            requireTyping={held > 0}
+            description={held > 0 ? text : undefined}
+            question={text}
+            blockedReason={offering.length > 0 ? t("menu.inSetMenu", { name: offering[0] }) : null}
+            confirmLabel={product ? t("product.delete") : held > 0 ? t("category.deleteConfirmWith", { count: held }) : t("category.delete")}
+            onConfirm={props.onConfirm}
+        />
     );
 }
