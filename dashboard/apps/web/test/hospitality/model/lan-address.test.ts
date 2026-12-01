@@ -39,9 +39,9 @@ describe("hospitality LAN address", () => {
  */
 describe("what the Devices tab says about each address", () => {
     const DOMAIN = "https://polaris.example.com";
-    const IP = "https://192.168.1.142";
+    const IP = "https://192.168.1.5";
     const MDNS = "https://polaris.local";
-    const LAN = "https://lan-192-168-1-142.example.com";
+    const LAN = "https://lan-192-168-1-5.example.com";
     const all = [DOMAIN, IP, MDNS, LAN];
     const silent = { kind: "unreachable", certificate: false } as const;
 

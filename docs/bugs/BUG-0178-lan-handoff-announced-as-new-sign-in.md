@@ -2,14 +2,14 @@
 
 - Area: Account security (sign-in notices), address hand-off
 - Status: Fixed (not yet observed on a real move after the fix)
-- Reported: 2026-12-01 (owner: "new sign-in - Brave on Windows - 192.168.1.131,
+- Reported: 2026-12-01 (owner: "new sign-in - Brave on Windows - 192.168.1.20,
   received 12/01/2026 02:23", with no sign-in made anywhere)
 
 ## Seen
 
 A "new sign-in" notification for the owner's own PC and browser. The Traefik
 access log shows the dashboard restarting for an update at 01:23:12 UTC and, at
-01:23:45, that same PC (192.168.1.131, Brave) calling `/api/auth/get-session` on
+01:23:45, that same PC (192.168.1.20, Brave) calling `/api/auth/get-session` on
 the instance's LAN name (`lan-<ip>.<domain>`) instead of the public domain. The
 same person on the same browser had been handed over to another origin of the
 same Polaris, which has its own cookie, and the session made there was announced.

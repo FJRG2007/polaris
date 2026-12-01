@@ -9,9 +9,9 @@
 The Addresses list on the Devices tab showed:
 
 - `https://<domain>/hospitality-link` - no label
-- `https://192.168.1.142/hospitality-link` - "Not reached here"
+- `https://192.168.1.5/hospitality-link` - "Not reached here"
 - `https://polaris.local/hospitality-link` - "Not reached here"
-- `https://lan-192-168-1-142.<domain>/hospitality-link` - "Works here"
+- `https://lan-192-168-1-5.<domain>/hospitality-link` - "Works here"
 
 The owner could open the bare IP address.
 

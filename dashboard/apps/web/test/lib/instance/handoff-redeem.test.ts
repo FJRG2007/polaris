@@ -28,7 +28,7 @@ import { POST } from "@/app/api/instance/handoff/redeem/route";
 import { handoffKey, mintTicket } from "@/lib/instance-handoff";
 
 const DOMAIN = "https://polaris.example.com";
-const LAN = "https://lan-192-168-1-142.example.com";
+const LAN = "https://lan-192-168-1-5.example.com";
 const BRAVE =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
 const BRANDS = '"Chromium";v="142", "Brave";v="142", "Not_A Brand";v="99"';

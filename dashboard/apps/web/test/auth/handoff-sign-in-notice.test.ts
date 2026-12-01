@@ -1,7 +1,7 @@
 /**
  * BUG-0178: a tab the page itself carried to the instance's own LAN address
  * (`/api/instance/handoff/redeem`) was announced as a new sign-in - "Brave on
- * Windows - 192.168.1.131" for a person who never signed in anywhere. A
+ * Windows - 192.168.1.20" for a person who never signed in anywhere. A
  * continuation of a session is recorded as one and not announced; anything that
  * is not provably one still is.
  */
@@ -33,7 +33,7 @@ vi.mock("@/lib/session-client-version", () => ({ followClientVersion: vi.fn() })
 vi.mock("@/lib/account-lifecycle", () => ({ restoreAccount: vi.fn() }));
 vi.mock("@/lib/notifications/session-breach", () => ({ notifySessionCompromised: vi.fn() }));
 vi.mock("@/lib/notifications/dispatch", () => dispatch);
-vi.mock("@/lib/session-directory", () => ({ describeOrigin: vi.fn(() => "Brave on Windows - 192.168.1.131") }));
+vi.mock("@/lib/session-directory", () => ({ describeOrigin: vi.fn(() => "Brave on Windows - 192.168.1.20") }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: vi.fn(async () => (key: string) => key) }));
 vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
@@ -48,8 +48,8 @@ vi.mock("@/lib/notifications/session-events", () => notices);
 vi.mock("@/lib/two-factor-policy-service", () => ({ ...policy, STEP_UP_PATH: "/oauth/step-up" }));
 vi.mock("@polaris/auth", () => authPackage);
 vi.mock("@/lib/request-context", () => ({
-    clientHost: vi.fn(async () => "lan-192-168-1-142.example.com"),
-    clientIp: vi.fn(async () => "192.168.1.131"),
+    clientHost: vi.fn(async () => "lan-192-168-1-5.example.com"),
+    clientIp: vi.fn(async () => "192.168.1.20"),
     clientUserAgent: vi.fn(async () => "Mozilla/5.0"),
     clientUserAgentBrands: vi.fn(async () => null),
     clientUserAgentPlatform: vi.fn(async () => null)
@@ -137,7 +137,7 @@ describe("a session that is not provably a continuation", () => {
         await guardSession(input);
         expect(notices.notifySessionOpened).toHaveBeenCalledWith({
             userId: "user-1",
-            origin: "Brave on Windows - 192.168.1.131"
+            origin: "Brave on Windows - 192.168.1.20"
         });
         expect(db.rateLimitCounter.deleteMany).not.toHaveBeenCalled();
     });
