@@ -18,7 +18,99 @@
             "recordWords": [
                 "crm"
             ]
-        }
+        },
+        "shareSubjects": [
+            {
+                "subject": "crm.record",
+                "capabilities": [
+                    "view"
+                ],
+                "table": null,
+                "label": {
+                    "en-US": "a record in the CRM",
+                    "es-ES": "un registro del CRM"
+                }
+            },
+            {
+                "subject": "crm.dashboard",
+                "capabilities": [
+                    "view"
+                ],
+                "table": "CrmDashboard",
+                "label": {
+                    "en-US": "a CRM dashboard",
+                    "es-ES": "un panel del CRM"
+                }
+            }
+        ],
+        "orgPermissionDefs": [
+            {
+                "key": "crm.companies.edit",
+                "label": {
+                    "en-US": "Add and change companies",
+                    "es-ES": "Añadir y cambiar empresas"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.companies.delete",
+                "label": {
+                    "en-US": "Delete companies",
+                    "es-ES": "Borrar empresas"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.people.edit",
+                "label": {
+                    "en-US": "Add and change people",
+                    "es-ES": "Añadir y cambiar personas"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.people.delete",
+                "label": {
+                    "en-US": "Delete people",
+                    "es-ES": "Borrar personas"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.opportunities.edit",
+                "label": {
+                    "en-US": "Add and change opportunities",
+                    "es-ES": "Añadir y cambiar oportunidades"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.opportunities.delete",
+                "label": {
+                    "en-US": "Delete opportunities",
+                    "es-ES": "Borrar oportunidades"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            }
+        ]
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

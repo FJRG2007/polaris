@@ -14,6 +14,29 @@
                     "kind": null
                 }
             ]
+        },
+        "shareSubjects": [
+            {
+                "subject": "status.page",
+                "capabilities": [
+                    "edit"
+                ],
+                "table": "StatusPage",
+                "label": {
+                    "en-US": "a public status page",
+                    "es-ES": "una página de estado"
+                }
+            }
+        ],
+        "linkPreview": {
+            "label": {
+                "en-US": "Status page",
+                "es-ES": "Estado en vivo"
+            },
+            "description": {
+                "en-US": "Current service status.",
+                "es-ES": "Estado actual del servicio."
+            }
         }
     },
     "dependencies": {
