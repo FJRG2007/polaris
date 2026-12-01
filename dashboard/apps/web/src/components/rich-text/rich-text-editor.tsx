@@ -25,7 +25,7 @@ import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SelectionToolbar } from "./toolbar";
 import type { JSONContent } from "@tiptap/core";
-import { EditorState, Selection } from "@tiptap/pm/state";
+import { Selection } from "@tiptap/pm/state";
 import { afterComposition } from "./composed-shortcuts";
 import { findFillIn } from "./fill-in";
 import { sendAction } from "@/lib/poll-fetch";
@@ -539,17 +539,20 @@ export function RichTextEditor({
         editor?.setEditable(!disabled);
     }, [editor, disabled]);
 
-    // Starting over from the value - see `resetAt`. A fresh state on the same
-    // view keeps the focus and drops the history; the caret goes to the end,
-    // where somebody correcting a message carries on writing.
+    // Starting over from the value - see `resetAt`. One ordinary transaction on
+    // the same view: it keeps the focus, stays out of the undo history, and puts
+    // the caret at the end, where somebody correcting a message carries on
+    // writing. Never a fresh `EditorState` swapped under the view: in a real
+    // browser the keys typed after that never reached the document.
     const resetTo = useRef(resetAt);
     useEffect(() => {
         if (!editor || editor.isDestroyed || resetTo.current === resetAt) return;
         resetTo.current = resetAt;
         const doc = editor.schema.nodeFromJSON(opened(md.markdownToDoc(value, origin())));
-        editor.view.updateState(
-            EditorState.create({ doc, plugins: editor.state.plugins, selection: Selection.atEnd(doc) })
-        );
+        const { tr } = editor.state;
+        tr.replaceWith(0, tr.doc.content.size, doc.content);
+        tr.setSelection(Selection.atEnd(tr.doc)).setMeta("addToHistory", false).setMeta("preventUpdate", true);
+        editor.view.dispatch(tr);
     }, [editor, resetAt, value, opened]);
 
     // A field to fill was picked from outside: select it and show it.
