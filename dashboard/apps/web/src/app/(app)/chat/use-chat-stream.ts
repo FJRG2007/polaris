@@ -59,6 +59,9 @@ const frameSchema = z.discriminatedUnion("kind", [
     // A device of somebody here now holds what arrived: the ticks under this
     // reader's own messages go from one to two. Unknown to a server before it.
     z.object({ kind: z.literal("delivered"), channelId: z.string(), userId: z.string() }),
+    // Sealed chat: somebody here is waiting for the keys of earlier messages (`wanted`), or this
+    // reader was just given some. Unknown to a server before it.
+    z.object({ kind: z.literal("keys"), channelId: z.string(), wanted: z.literal(true).optional() }),
     // Polar's answer to a mention as far as it has written it: the whole text
     // so far, never a piece. Empty takes it back; `messageId` is the answer
     // posted, which the draft stands in for until it is on screen.

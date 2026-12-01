@@ -93,6 +93,28 @@ function moduleId(src, file) {
     return posix(relative(src, file)).replace(/\.tsx?$/, "");
 }
 
+/**
+ * Every chunk a browser entry imports before it can run, directly or through
+ * another chunk, as esbuild's metafile names them. The browser finds these one
+ * level at a time - fetch a file, parse it, find its imports, fetch those - so a
+ * screen ten chunks deep is ten round trips after the page is already up. The
+ * dashboard names them all to the browser with the page instead (BUG-0203), so
+ * they are fetched at once. A dynamic `import()` is left out: it is fetched when
+ * it is asked for, which is the point of writing one.
+ */
+function staticImports(outputs, output) {
+    const found = new Set();
+    const pending = [output];
+    while (pending.length > 0) {
+        for (const ref of outputs[pending.pop()]?.imports ?? []) {
+            if (ref.external || ref.kind !== "import-statement" || found.has(ref.path)) continue;
+            found.add(ref.path);
+            pending.push(ref.path);
+        }
+    }
+    return [...found].sort();
+}
+
 /** What an app says about itself, in its package.json under `polaris`. */
 function readApp(dir) {
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -110,6 +132,7 @@ function readApp(dir) {
         extensionFile: resolve(dir, extensionFile),
         extensionExport,
         slot: app.slot ? app.slot.split("#") : null,
+        prefetch: Array.isArray(app.prefetch) ? app.prefetch.map((file) => resolve(dir, file)) : [],
         prepare: app.prepare ? resolve(dir, app.prepare) : null,
         assets: app.assets ?? {},
         hostApi: hostApiOf(pkg.name, app.hostApi),
@@ -318,7 +341,10 @@ export async function buildAppBundle(dir, out, build = "") {
         clients.set(file, {
             id: moduleId(src, file),
             file: posix(relative(target, resolve(dir, output))),
-            exports: meta.exports
+            exports: meta.exports,
+            imports: staticImports(client.metafile.outputs, output).map((chunk) =>
+                posix(relative(target, resolve(dir, chunk)))
+            )
         });
     }
 
@@ -406,10 +432,21 @@ export async function buildAppBundle(dir, out, build = "") {
         client: Object.fromEntries(
             [...clients.values()].map((entry) => [
                 entry.id,
-                { file: entry.file, exports: entry.exports }
+                { file: entry.file, exports: entry.exports, imports: entry.imports }
             ])
         ),
         shared: { server: [...serverShared].sort(), client: [...clientShared].sort() },
+        // The screens someone on one of the app's pages is likely to open next:
+        // the dashboard has the browser fetch them while it is idle.
+        ...(app.prefetch.length > 0
+            ? {
+                  prefetch: app.prefetch.map((file) => {
+                      if (!clients.has(file))
+                          throw new Error(`${app.name}: prefetch names ${file}, which is no "use client" module`);
+                      return moduleId(src, file);
+                  })
+              }
+            : {}),
         ...(app.slot
             ? { slot: { module: moduleId(src, resolve(dir, app.slot[0])), name: app.slot[1] } }
             : {})

@@ -102,6 +102,7 @@ const bridge: PolarisDesktop = {
     noticeFeatures: process.platform === "darwin" ? ["subtitle", "icon"] : ["icon"],
     notify: (input) => ipcRenderer.invoke(CHANNELS.notify, input),
     closeNotice: (tag) => ipcRenderer.invoke(CHANNELS.closeNotice, tag),
+    protectFromCapture: (on) => ipcRenderer.invoke(CHANNELS.protectFromCapture, on),
     onNoticeReply: (listener) => {
         const heard = (_event: unknown, reply: NoticeReply) => listener(reply);
         ipcRenderer.on(CHANNELS.noticeReply, heard);

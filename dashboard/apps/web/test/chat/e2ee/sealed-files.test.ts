@@ -98,6 +98,12 @@ describe("files inside the seal", () => {
         expect(sealedChat.decodeSealedContent(bad({ ...ref(), key: "short" }))).toBeNull();
         expect(sealedChat.decodeSealedContent(bad({ ...ref(), url: "https://elsewhere" }))).toBeNull();
         expect(sealedChat.decodeSealedContent(bad({ ...ref(), id: "not-a-uuid" }))).toBeNull();
+        // A voice note or a picture with no caption has no words, only its file (BUG-0142): it opens.
+        const wordless: sealedChat.SealedContent = { body: "", files: [{ ...ref(), type: "audio/webm;codecs=opus", durationMs: 2100, waveform: "0123456789" }] };
+        expect(sealedChat.decodeSealedContent(sealedChat.encodeSealedContent(wordless))).toEqual(wordless);
+        // Nothing at all, or only spaces, is still no message.
+        expect(sealedChat.decodeSealedContent(new TextEncoder().encode(JSON.stringify({ v: 1, body: "" })))).toBeNull();
+        expect(sealedChat.decodeSealedContent(new TextEncoder().encode(JSON.stringify({ v: 1, body: "   " })))).toBeNull();
         // An empty list is not written at all.
         expect(new TextDecoder().decode(sealedChat.encodeSealedContent({ body: "x", files: [] }))).not.toContain("files");
     });

@@ -19,6 +19,10 @@ interface PolarisMobileBridge {
     mediaCall?(id: string, op: string, args: string): void;
     canViewOnce?(): boolean;
     openViewOnce?(attachmentId: string): void;
+    /** Whether the app opens a view-once file sealed in an end-to-end encrypted chat. Absent from an older app. */
+    canViewOnceSealed?(): boolean;
+    /** Open one: the key, the digest of the clear bytes (base64url) and the type, all from the opened seal. */
+    openViewOnceSealed?(attachmentId: string, key: string, sha256: string, type: string): void;
     /** Keep the screen out of screenshots and recordings while on: Android's
      *  secure window; iOS blanks the page while the screen is being recorded or
      *  mirrored. Absent from an app older than the feature. */
@@ -125,6 +129,30 @@ export function openViewOnce(attachmentId: string): boolean {
     const found = bridge();
     if (!found?.openViewOnce || !canViewOnce()) return false;
     found.openViewOnce(attachmentId);
+    return true;
+}
+
+/** Whether this app can open a view-once file sealed in an end-to-end encrypted chat. */
+export function canViewOnceSealed(): boolean {
+    try {
+        return canViewOnce() && bridge()?.canViewOnceSealed?.() === true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Open a sealed view-once file in the app's own protected screen. The key goes
+ * from this page to the app on the same phone and nowhere else: the app fetches
+ * the blob with its signed opening and opens it there.
+ */
+export function openViewOnceSealed(
+    attachmentId: string,
+    ref: { readonly key: string; readonly sha256: string; readonly type: string }
+): boolean {
+    const found = bridge();
+    if (!found?.openViewOnceSealed || !canViewOnceSealed()) return false;
+    found.openViewOnceSealed(attachmentId, ref.key, ref.sha256, ref.type);
     return true;
 }
 
