@@ -52,6 +52,23 @@ export const SHARED = /^(react|react-dom|next|zod|@polaris\/[a-z0-9-]+)(\/.*)?$/
  *  does not know how to load. */
 export const BUNDLE_FORMAT = 1;
 
+/**
+ * The browsers an app's browser half is compiled for: the ones the dashboard
+ * itself is compiled for, which is Next's default browserslist
+ * (`next/dist/shared/lib/modern-browserslist-target`: Chrome 64, Edge 79,
+ * Firefox 67, Opera 51, Safari 12), so a phone that opens the dashboard can
+ * run the apps on it too. Safari is the one exception: esbuild cannot lower
+ * destructuring below Safari 14.1 (iOS 14.5), so that is the floor.
+ *
+ * It used to be `es2022`, which leaves in what Safari before 16.4 cannot even
+ * parse - a regular expression with lookbehind (Hospitality), a class static
+ * block (the PDF reader in Translate) - and a module that does not parse is a
+ * part that never loads on that iPhone, however often it is retried (BUG-0206).
+ * Lowered, a lookbehind becomes `new RegExp(...)`, which only the code that
+ * uses it can fail on. A test holds this to Next's list.
+ */
+export const BROWSER_TARGET = ["chrome64", "edge79", "firefox67", "opera51", "safari14.1", "ios14.5"];
+
 /** A zip's entries carry a date; a fixed one keeps two builds byte-identical. */
 const ZIP_DATE = new Date("2000-01-01T00:00:00Z");
 
@@ -282,7 +299,7 @@ export async function buildAppBundle(dir, out, build = "") {
         splitting: true,
         format: "esm",
         platform: "browser",
-        target: "es2022",
+        target: BROWSER_TARGET,
         jsx: "automatic",
         minify: true,
         outdir: join(target, "client"),

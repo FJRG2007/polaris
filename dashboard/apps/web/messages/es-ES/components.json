@@ -43,7 +43,8 @@
         "details": "Detalles"
     },
     "appBundles": {
-        "partFailed": "Una parte de esta página no se ha cargado. Recarga la página para volver a intentarlo.",
+        "partFailed": "Una parte de esta página no se ha cargado.",
+        "partRetry": "Reintentar",
         "unavailable": "{name} no está disponible ahora mismo",
         "thisApp": "Esta app",
         "stillDownloading": "Polaris aún la está descargando. Inténtalo en un momento.",
