@@ -627,6 +627,10 @@
         "micSwitchedToDefault": "Tu micrófono se desconectó. Se usa el micrófono del sistema.",
         "micLost": "Tu micrófono se desconectó y no se pudo abrir otro. Pulsa activar para reintentar.",
         "micFilterDropped": "La supresión de ruido se detenía, así que tu micrófono se envía sin ella.",
+        "shareSoundHasCall": {
+            "system": "El audio de tu emisión incluye la llamada y otros se oirán. Windows 11 la deja fuera; mientras, desactiva Compartir audio.",
+            "app": "El audio de tu emisión incluye la llamada y otros se oirán. Actualiza el navegador o Polaris Desktop, o desactiva Compartir audio."
+        },
         "mutedBy": {
             "you": "Silenciado por sí mismo a las {time}",
             "deafen": "Silenciado al ensordecerse a las {time}",
