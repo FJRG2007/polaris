@@ -2895,5 +2895,16 @@
         "empty": "No products in this category yet.",
         "up": "Move {name} up",
         "down": "Move {name} down"
+    },
+    "settingsPages": {
+        "venue": "Venue and ticket",
+        "device": "This device",
+        "taxes": "Taxes and rounding",
+        "service": "Service",
+        "payments": "Payments and tips",
+        "invoicing": "Invoices",
+        "staff": "Staff",
+        "printers": "Printers",
+        "guests": "Guest menu and ordering"
     }
 }

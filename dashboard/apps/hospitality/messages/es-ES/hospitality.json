@@ -2895,5 +2895,16 @@
         "empty": "Esta categoría aún no tiene productos.",
         "up": "Subir {name}",
         "down": "Bajar {name}"
+    },
+    "settingsPages": {
+        "venue": "Local y ticket",
+        "device": "Este dispositivo",
+        "taxes": "Impuestos y redondeo",
+        "service": "Servicio",
+        "payments": "Cobros y propinas",
+        "invoicing": "Facturas",
+        "staff": "Personal",
+        "printers": "Impresoras",
+        "guests": "Carta y pedidos de clientes"
     }
 }

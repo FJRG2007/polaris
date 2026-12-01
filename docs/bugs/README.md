@@ -225,3 +225,4 @@ Security findings are not kept here; they live in
 | BUG-0232 | The room a venue starts with could not be renamed | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/floor-plan.tsx, dashboard/apps/hospitality/src/model/floor-layout.ts | 2026-12-01 |
 | BUG-0233 | Tables in the floor editor would not stay where they were dragged | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/floor-plan.tsx, dashboard/apps/hospitality/src/model/floor-layout.ts | 2026-12-01 |
 | BUG-0234 | The hospitality app was never type-checked, and shipped eight type errors | Hospitality | Fixed | dashboard/apps/web/tsconfig.typecheck.json, dashboard/apps/hospitality/src/screens/printers-panel.tsx | 2026-12-01 |
+| BUG-0235 | Hospitality's settings were all on one long page | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/venue-settings.tsx, dashboard/apps/hospitality/src/screens/settings-nav.tsx | 2026-12-01 |
