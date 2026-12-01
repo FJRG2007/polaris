@@ -20,7 +20,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NotificationView } from "@/lib/notification-service";
 import type { NoticeDetailKey } from "@/lib/notifications/notice-details";
-import { noticeTargetKind, safeNoticeHref } from "@/lib/notifications/notice-target";
+import { noticeOpenLabel, safeNoticeHref } from "@/lib/notifications/notice-target";
 
 /** Where the notice's "Open ..." goes, and what it is called; null with no usable link. */
 export function useNoticeTarget(row: Pick<NotificationView, "href">): {
@@ -31,7 +31,7 @@ export function useNoticeTarget(row: Pick<NotificationView, "href">): {
     const t = useTranslations("components");
     const safe = safeNoticeHref(row.href);
     if (!safe) return null;
-    return { ...safe, label: t(`notice.open.${noticeTargetKind(safe.href)}` as const) };
+    return { ...safe, label: noticeOpenLabel(safe.href, (key) => t(key)) };
 }
 
 /** The text a "Copy" puts on the clipboard: title, message and details. */

@@ -7,7 +7,18 @@
     "polaris": {
         "id": "crm",
         "extension": "src/lib/crm-extension.ts#crmExtension",
-        "slot": "src/screens/extension-slot.tsx#CrmSlot"
+        "slot": "src/screens/extension-slot.tsx#CrmSlot",
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/crm/[[...path]]",
+                    "kind": null
+                }
+            ],
+            "recordWords": [
+                "crm"
+            ]
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

@@ -22,6 +22,7 @@
 import * as core from "@polaris/core";
 import { Compass, CornerDownRight, Loader2, Search, X } from "lucide-react";
 import { launcherCommandEntries } from "@/lib/search/launcher-commands";
+import { launcherParsersOf } from "@/lib/apps/app-integrations";
 import { useTourEntries } from "@/components/tours/guided-tours";
 import * as recentStore from "@/lib/search/recent";
 import { dropSnapshots } from "@/lib/snapshot-cache";
@@ -790,12 +791,16 @@ export function CommandPalette({
         [scope, query, appIds]
     );
 
-    // "timer 10m", "alarm 7:30", "stopwatch": Calendar's Time area, for whoever
-    // has Calendar. Read here to offer the row; the route reads it again.
+    // "timer 10m", "alarm 7:30", "stopwatch": answered by the installed app that
+    // declares the clock parser (`polaris.integrations.launcherParsers`), for
+    // whoever can open it. Read here to offer the row; its route reads it again.
+    const clockParser = useMemo(
+        () => launcherParsersOf("clock").find((parser) => fromKey(appKey).includes(parser.app)) ?? null,
+        [appKey]
+    );
     const clockCommand = useMemo(
-        () =>
-            scope || !fromKey(appKey).includes("calendar") ? null : core.parseClockCommand(query),
-        [scope, query, appKey]
+        () => (scope || !clockParser ? null : core.parseClockCommand(query)),
+        [scope, query, clockParser]
     );
 
     // "2 * (3 + 4)", "539€ + 21%", "5 km in mi", "time in tokyo": answered as it
@@ -1039,6 +1044,7 @@ export function CommandPalette({
 
     /** Start what a typed clock command says, and say so - or why it could not. */
     function runClock(command: core.ClockCommand): void {
+        if (!clockParser) return;
         openedRef.current = true;
         setOpen(false);
         // The zone this person reads times in: their choice, else this device's.
@@ -1047,7 +1053,7 @@ export function CommandPalette({
             chosen && chosen !== core.AUTOMATIC_TIME_ZONE
                 ? chosen
                 : Intl.DateTimeFormat().resolvedOptions().timeZone;
-        void fetch("/api/calendar/time/quick", {
+        void fetch(clockParser.post, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ command: trimmed, zone })
@@ -1063,7 +1069,7 @@ export function CommandPalette({
                     channel.postMessage("changed");
                     channel.close();
                 }
-                const href = `/calendar/time?tab=${command.kind === "alarm" ? "alarms" : command.kind === "timer" ? "timers" : "stopwatch"}`;
+                const href = clockParser.opens[command.kind];
                 toast.show({
                     key: "search-clock",
                     title: t("search.clock.done"),

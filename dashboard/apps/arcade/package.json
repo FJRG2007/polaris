@@ -11,6 +11,14 @@
         "prepare": "scripts/build-games.mjs",
         "assets": {
             "new-york": ".assets/new-york"
+        },
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/games/[[...path]]",
+                    "kind": null
+                }
+            ]
         }
     },
     "dependencies": {

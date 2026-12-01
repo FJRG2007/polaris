@@ -6,7 +6,15 @@
     "description": "Security scans: malware, file changes, host hardening and image vulnerabilities on the servers Polaris runs. A section of Servers on every Polaris.",
     "polaris": {
         "id": "security-scans",
-        "extension": "src/lib/security-extension.ts#securityExtension"
+        "extension": "src/lib/security-extension.ts#securityExtension",
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/apps/servers/security/[[...path]]",
+                    "kind": null
+                }
+            ]
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

@@ -6,7 +6,15 @@
     "description": "Translate: text between languages, in the browser, on Polar's model or with DeepL and Google Cloud keys. An installable Polaris app.",
     "polaris": {
         "id": "translate",
-        "extension": "src/lib/translate-extension.ts#translateExtension"
+        "extension": "src/lib/translate-extension.ts#translateExtension",
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/translate/[[...path]]",
+                    "kind": null
+                }
+            ]
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

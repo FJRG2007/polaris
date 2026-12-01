@@ -681,6 +681,30 @@
                     "permission": "hospitality.use"
                 }
             ]
+        },
+        "integrations": {
+            "opens": [
+                {
+                    "route": "/hospitality",
+                    "label": {
+                        "en-US": "Open register",
+                        "es-ES": "Ver caja"
+                    }
+                },
+                {
+                    "route": "/x/hospitality",
+                    "label": {
+                        "en-US": "Open register",
+                        "es-ES": "Ver caja"
+                    }
+                }
+            ],
+            "screenKinds": [
+                {
+                    "route": "/hospitality/[[...path]]",
+                    "kind": null
+                }
+            ]
         }
     },
     "dependencies": {

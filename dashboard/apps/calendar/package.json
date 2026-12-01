@@ -8,7 +8,79 @@
         "id": "calendar",
         "hostApi": "1.2",
         "extension": "src/lib/calendar-extension.ts#calendarExtension",
-        "slot": "src/screens/extension-slot.tsx#CalendarSlot"
+        "slot": "src/screens/extension-slot.tsx#CalendarSlot",
+        "integrations": {
+            "opens": [
+                {
+                    "route": "/calendar/e/[id]",
+                    "label": {
+                        "en-US": "Open event",
+                        "es-ES": "Ver evento"
+                    }
+                },
+                {
+                    "route": "/calendar/booking/[id]",
+                    "label": {
+                        "en-US": "Open event",
+                        "es-ES": "Ver evento"
+                    }
+                },
+                {
+                    "route": "/calendar/proposals/[id]",
+                    "label": {
+                        "en-US": "Open event",
+                        "es-ES": "Ver evento"
+                    }
+                },
+                {
+                    "route": "/cal/vote/[token]",
+                    "label": {
+                        "en-US": "Open event",
+                        "es-ES": "Ver evento"
+                    }
+                },
+                {
+                    "route": "/calendar",
+                    "label": {
+                        "en-US": "Open calendar",
+                        "es-ES": "Ver calendario"
+                    }
+                }
+            ],
+            "screenKinds": [
+                {
+                    "route": "/calendar/booking/[id]",
+                    "kind": "booking page",
+                    "id": "id"
+                },
+                {
+                    "route": "/calendar/proposals/[id]",
+                    "kind": "meeting poll",
+                    "id": "id"
+                },
+                {
+                    "route": "/calendar/[[...path]]",
+                    "kind": null
+                }
+            ],
+            "references": [
+                {
+                    "kind": "event",
+                    "route": "/calendar/e/[id]"
+                }
+            ],
+            "launcherParsers": [
+                {
+                    "parser": "clock",
+                    "post": "/api/calendar/time/quick",
+                    "opens": {
+                        "alarm": "/calendar/time?tab=alarms",
+                        "timer": "/calendar/time?tab=timers",
+                        "stopwatch": "/calendar/time?tab=stopwatch"
+                    }
+                }
+            ]
+        }
     },
     "dependencies": {
         "@fullcalendar/core": "6.1.22",
