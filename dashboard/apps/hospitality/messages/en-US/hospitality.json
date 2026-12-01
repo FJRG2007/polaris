@@ -1083,7 +1083,7 @@
             "osPrinter": "Printer on this computer",
             "osNone": "This computer has no printers installed.",
             "insecure": "Open Polaris on its secure address (https) to use this.",
-            "browser": "This browser cannot reach this printer. Use Chrome or Edge, or the Polaris desktop app.",
+            "browser": "{surface, select, app {This app cannot reach this printer. Pick it from the computer's printers instead.} other {This browser cannot reach this printer. Use Chrome or Edge, or the Polaris desktop app.}}",
             "apple": "iPhone and iPad browsers cannot reach USB or Bluetooth printers. Use the print dialog or a network printer.",
             "desktopOnly": "Available in the Polaris desktop app."
         },
@@ -1105,11 +1105,11 @@
             "retry": "Try again",
             "reasons": {
                 "not-found": "it is not plugged in or switched off.",
-                "denied": "this browser was refused access to it.",
+                "denied": "{surface, select, app {this app was refused access to it.} other {this browser was refused access to it.}}",
                 "busy": "another program holds it. On Windows use the desktop app and its installed printer.",
                 "disconnected": "it was unplugged during the ticket.",
                 "timeout": "it stopped answering.",
-                "unsupported": "this browser cannot reach it.",
+                "unsupported": "{surface, select, app {this app cannot reach it.} other {this browser cannot reach it.}}",
                 "needs-tap": "tap Reconnect to reach it again.",
                 "no-endpoint": "it does not take tickets this way.",
                 "not-paired": "this device no longer knows it. Choose it again in the venue settings."

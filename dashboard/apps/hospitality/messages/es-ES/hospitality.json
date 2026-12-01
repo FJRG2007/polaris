@@ -1083,7 +1083,7 @@
             "osPrinter": "Impresora del ordenador",
             "osNone": "Este ordenador no tiene impresoras instaladas.",
             "insecure": "Abre Polaris en su dirección segura (https) para usar esto.",
-            "browser": "Este navegador no llega a esta impresora. Usa Chrome o Edge, o la app de escritorio.",
+            "browser": "{surface, select, app {Esta app no llega a esta impresora. Elígela entre las impresoras del ordenador.} other {Este navegador no llega a esta impresora. Usa Chrome o Edge, o la app de escritorio.}}",
             "apple": "En iPhone y iPad el navegador no llega a USB ni Bluetooth. Usa el diálogo o una impresora en red.",
             "desktopOnly": "Disponible en la app de escritorio de Polaris."
         },
@@ -1105,11 +1105,11 @@
             "retry": "Reintentar",
             "reasons": {
                 "not-found": "no está conectada o está apagada.",
-                "denied": "el navegador no tiene acceso a ella.",
+                "denied": "{surface, select, app {la app no tiene acceso a ella.} other {el navegador no tiene acceso a ella.}}",
                 "busy": "otro programa la ocupa. En Windows usa la app de escritorio y su impresora instalada.",
                 "disconnected": "se desconectó durante el ticket.",
                 "timeout": "dejó de responder.",
-                "unsupported": "este navegador no llega a ella.",
+                "unsupported": "{surface, select, app {esta app no llega a ella.} other {este navegador no llega a ella.}}",
                 "needs-tap": "toca Reconectar para volver a usarla.",
                 "no-endpoint": "no acepta tickets por esta vía.",
                 "not-paired": "este equipo ya no la conoce. Elígela de nuevo en los ajustes del local."
