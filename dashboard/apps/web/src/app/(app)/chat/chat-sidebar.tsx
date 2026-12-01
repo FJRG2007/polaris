@@ -1995,8 +1995,9 @@ function RowMenu({
             lockActions.setChannelHiddenAction({ channelId: channel.id, on: hidden })
         );
     }
-    const [removeFriend, removeFriendDialog] = useRemoveFriend((message) =>
-        toast.show({ title: message })
+    const [removeFriend, removeFriendDialog] = useRemoveFriend(
+        (message) => toast.show({ title: message }),
+        refresh
     );
     const [naming, setNaming] = useState(false);
     const [renamingGroup, setRenamingGroup] = useState(false);

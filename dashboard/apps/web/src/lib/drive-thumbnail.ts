@@ -215,12 +215,12 @@ function asText(bytes: Buffer): string {
  * is the difference between a portrait photograph and a portrait photograph
  * lying on its side in the grid.
  */
-async function drawImage(bytes: Buffer): Promise<Buffer> {
+async function drawImage(bytes: Buffer, edge: number): Promise<Buffer> {
     if (isHostileMarkup(bytes)) throw new Error("This drawing declares more than it draws");
     const { default: sharp } = await import("sharp");
     return await sharp(bytes, { animated: false })
         .rotate()
-        .resize(THUMBNAIL_EDGE, THUMBNAIL_EDGE, { fit: "inside", withoutEnlargement: true })
+        .resize(edge, edge, { fit: "inside", withoutEnlargement: true })
         .webp({ quality: 72 })
         .toBuffer();
 }
@@ -365,7 +365,9 @@ const NOTHING = Buffer.alloc(0);
 export async function thumbnailFor(
     kind: ThumbnailKind,
     key: string,
-    read: () => Promise<Buffer>
+    read: () => Promise<Buffer>,
+    /** The longest side of an image's picture. A document's is always the grid's. */
+    edge: number = THUMBNAIL_EDGE
 ): Promise<Buffer | null> {
     return inFlight.run(key, async () => {
         const cached = await fromCache(key);
@@ -376,7 +378,7 @@ export async function thumbnailFor(
         const drawn = await whileDrawing(async () => {
             const original = await read();
             try {
-                return kind === "pdf" ? await drawDocument(original) : await drawImage(original);
+                return kind === "pdf" ? await drawDocument(original) : await drawImage(original, edge);
             } catch (error) {
                 // A file that cannot be drawn keeps its icon, and says so by
                 // being absent rather than by failing: an encrypted document, an

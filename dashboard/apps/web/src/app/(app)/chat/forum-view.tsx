@@ -13,6 +13,7 @@
  * picture or a video, and its first one is the tile.
  */
 
+import { previewUrl, wantsPreview } from "@/lib/chat/picture-preview";
 import * as core from "@polaris/core";
 import { ImagePlus, Loader2, MessageSquare, Pencil, Play, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -694,7 +695,11 @@ function MediaTile({ post, onOpen }: { post: ChatForumPostView; onOpen: () => vo
     const still = file?.sealed
         ? ((video ? file.openedPosterUrl : file.openedUrl) ?? null)
         : file && (!video || file.hasPoster)
-          ? `/api/chat/attachments/${file.id}${video ? "?poster=1" : ""}`
+          ? video
+              ? `/api/chat/attachments/${file.id}?poster=1`
+              : wantsPreview(file)
+                ? previewUrl(file.id)
+                : `/api/chat/attachments/${file.id}`
           : null;
     return (
         <button
