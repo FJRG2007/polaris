@@ -9,6 +9,7 @@
  * once and go back if the server refuses them.
  */
 
+import "../lib/share-subjects";
 import { useCrmT } from "./i18n";
 import { unwrap, messageOf } from "./call";
 import { customDef } from "../model/fields";

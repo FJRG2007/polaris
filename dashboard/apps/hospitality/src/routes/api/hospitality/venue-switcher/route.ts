@@ -11,6 +11,7 @@
 
 import { host } from "@polaris/app-host";
 import { actorFor } from "../../../../lib/outcome";
+import { own } from "../../../../lib/own-permission";
 import type { Actor } from "../../../../lib/audit";
 import { listVenues } from "../../../../lib/catalog";
 import { NEW_VENUE_PARAM, NEW_VENUE_VALUE, venueMemoryKey } from "../../../../model/venue-choice";
@@ -25,8 +26,8 @@ export async function GET(): Promise<Response> {
         return Response.json({ error: "forbidden" }, { status: 403, headers: NO_STORE });
     }
     if (actor.device) return Response.json({ locked: true, items: [], remember: null, create: null }, { headers: NO_STORE });
-    const user = await host.session.requirePermission("hospitality.use");
-    const [venues, manager] = await Promise.all([listVenues(), host.session.sessionCan(user, "hospitality.manage")]);
+    const user = await host.session.requirePermission(own("hospitality.use"));
+    const [venues, manager] = await Promise.all([listVenues(), host.session.sessionCan(user, own("hospitality.manage"))]);
     return Response.json(
         {
             locked: false,
