@@ -79,7 +79,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }), (op, answer) => {
         // A cash move opens the drawer on the till printer; a venue without one has no drawer to mention.
         if (op.kind !== "cash" || !("drawer" in answer) || answer.drawer === null || answer.drawer === "noPrinter") return;
-        if (drawerWords(answer.drawer as PrintOutcome) === "drawer.failed") toast.show({ title: t("drawer.failed") });
+        const words = drawerWords(answer.drawer as PrintOutcome);
+        if (words === "drawer.failed" || words === "drawer.noDrawer") toast.show({ title: t(words) });
     });
     useHospitalityLive(venue?.id ?? null, load);
 

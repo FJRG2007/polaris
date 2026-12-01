@@ -1,22 +1,25 @@
 "use client";
 
 /**
- * The ticket printers and which one is the till's: add one by the address it
- * prints on its self-test page, remove one, pick the till's. The choice saves
- * at once (optimistic, back with the reason if the server refuses), so it
- * needs no Save of the venue dialog around it.
+ * The ticket printers and which one is the till's: add one (on the network,
+ * plugged into this device, or through its print dialog), change or remove
+ * one, print a test page, pick the till's. The choices save at once
+ * (optimistic, back with the reason if the server refuses), so they need no
+ * Save of the venue dialog around them.
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
-import { Plus, Printer, Trash2 } from "lucide-react";
+import { Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
-import type { VenuePrinting } from "../lib/printing";
+import type { PrinterView, VenuePrinting } from "../lib/printing";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
-import { addressProblem, normalizeAddress } from "../model/print-schemas";
-import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinterAction, setBackupPrinterAction, setStationPrinterAction, setTillPrinterAction } from "../actions/till";
+import { Button, Select, Skeleton, useToast } from "@polaris/ui";
+import { draftOf, emptyDraft, PrinterForm, type PrinterSave } from "./printer-form";
+import { browserEnvironment, type Environment } from "../device-print/send";
+import { forgetPairing, holderId, savePairing } from "../device-print/pairings";
+import { PRINT_NOW_EVENT } from "./print-agent";
+import { addPrinterAction, printTestPageAction, readPrintingAction, removePrinterAction, setBackupPrinterAction, setStationPrinterAction, setTillPrinterAction, updatePrinterAction } from "../actions/till";
 
-const PAPERS = ["80", "58", "76"] as const;
 const NONE = "none";
 const PROBLEMS = ["paper-out", "cover-open", "error", "offline", "unreachable", "not-a-printer"] as const;
 
@@ -24,10 +27,16 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [state, setState] = useState<VenuePrinting | null>(null);
-    const [name, setName] = useState("");
-    const [address, setAddress] = useState("");
-    const [paper, setPaper] = useState<(typeof PAPERS)[number]>("80");
+    /** The form open: "new", a printer's id, or none. */
+    const [editing, setEditing] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
+    // Read after mount: what the browser offers, and this device's id, exist only in the browser.
+    const [env, setEnv] = useState<Environment>({ secure: false, appleMobile: false });
+    const [holder, setHolder] = useState<string | null>(null);
+    useEffect(() => {
+        setEnv(browserEnvironment());
+        setHolder(holderId());
+    }, []);
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readPrintingAction({ venueId }), t("errors.loadFailed"))
@@ -38,18 +47,34 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
             });
     }, [venueId, t, toast]);
     useEffect(load, [load]);
-    const problem = addressProblem(address);
-    const ready = name.trim() !== "" && problem === null && !pending;
-    const add = () => {
-        if (!ready) return;
-        setPending(true);
-        unwrap(() => addPrinterAction({ venueId, name: name.trim(), address: normalizeAddress(address), paper }), t("errors.saveFailed"))
+    const [testing, setTesting] = useState<string | null>(null);
+    const test = (id: string) => {
+        setTesting(id);
+        unwrap(() => printTestPageAction({ venueId, printerId: id }), t("print.slip.failed"))
             .then((answer) => {
-                setName("");
-                setAddress("");
+                // A printer plugged into this device prints from here: ask for it now rather than at the next round.
+                window.dispatchEvent(new Event(PRINT_NOW_EVENT));
+                const printed = answer.printed;
+                toast.show({ title: printed === "printed" || printed === "backup" ? t("print.test.sent") : printed === "noDrawer" ? t("print.slip.failed") : t(`print.slip.${printed}`) });
+            })
+            .catch((caught: Error) => toast.show({ title: t("print.slip.failed"), body: caught.message }))
+            .finally(() => setTesting(null));
+    };
+    const save = ({ draft, pairing }: PrinterSave) => {
+        const id = editing && editing !== "new" ? editing : null;
+        setPending(true);
+        const fields = { venueId, ...draft };
+        unwrap(() => (id ? updatePrinterAction({ ...fields, printerId: id }) : addPrinterAction(fields)), t("errors.saveFailed"))
+            .then((answer) => {
+                const saved = answer.printer;
+                // The device it was picked on keeps how to find it again; one that now belongs to another device is forgotten here.
+                if (pairing && saved.holder && saved.holder === holder) savePairing(saved.id, pairing);
+                else if (saved.holder !== holder) forgetPairing(saved.id);
+                setEditing(null);
                 // The first printer added becomes the till's: a bar with one printer needs no second step.
-                if (state && state.printers.length === 0 && !state.till) choose(answer.printer.id);
+                if (!id && state && state.printers.length === 0 && !state.till) choose(saved.id);
                 load();
+                toast.show({ title: t("print.printers.savedTest"), actions: [{ label: t("print.test.short"), icon: <Printer aria-hidden />, run: () => test(saved.id) }] });
             })
             .catch(fail)
             .finally(() => setPending(false));
@@ -66,6 +91,8 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                   }
                 : s
         );
+        forgetPairing(id);
+        if (editing === id) setEditing(null);
         unwrap(() => removePrinterAction({ venueId, printerId: id }), t("errors.saveFailed")).catch((caught: Error) => { load(); fail(caught); });
     };
     const choose = (id: string | null) => {
@@ -111,45 +138,61 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
             fail(caught);
         });
     };
-    const [testing, setTesting] = useState<string | null>(null);
-    const test = (id: string) => {
-        setTesting(id);
-        unwrap(() => printTestPageAction({ venueId, printerId: id }), t("print.slip.failed"))
-            .then((answer) => toast.show({ title: answer.printed === "printed" || answer.printed === "backup" ? t("print.test.sent") : t(`print.slip.${answer.printed}`) }))
-            .catch((caught: Error) => toast.show({ title: t("print.slip.failed"), body: caught.message }))
-            .finally(() => setTesting(null));
-    };
     const problemText = (code: string) => (PROBLEMS.includes(code as never) ? t(`print.problems.${code as (typeof PROBLEMS)[number]}`) : code);
+    const where = (p: PrinterView) => {
+        const transport = p.transport ?? "lan";
+        if (transport === "lan") return p.address;
+        const on = p.holder && p.holder === holder ? t("print.printers.thisDevice") : t("print.printers.otherDevice");
+        return [t(`print.transports.${transport}`), p.deviceLabel, on].filter(Boolean).join(" - ");
+    };
+    const form = (initial: ReturnType<typeof emptyDraft>, isEdit: boolean, key: string) => (
+        <PrinterForm key={key} venueId={venueId} initial={initial} editing={isEdit} holder={holder} env={env} pending={pending} onSave={save} onCancel={() => setEditing(null)} />
+    );
     return (
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("print.printers.title")}</legend>
             <p className={HINT}>{t("print.printers.hint")}</p>
             {state === null ? <Skeleton className="h-10" /> : null}
-            {state?.printers.length === 0 ? <p className="text-sm text-muted-foreground">{t("print.printers.empty")}</p> : null}
+            {state?.printers.length === 0 && editing !== "new" ? <p className="text-sm text-muted-foreground">{t("print.printers.empty")}</p> : null}
             {state?.printers.map((p) => (
-                <div key={p.id} className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-sm" title={p.name}>{p.name}</span>
-                        <span className="truncate text-xs text-muted-foreground" title={p.address}>
-                            {p.address} - {t("print.printers.paperMm", { mm: p.paper })}
-                            {p.problem ? ` - ${t("print.printers.problem", { problem: problemText(p.problem) })}` : ""}
+                <div key={p.id} className="flex min-w-0 flex-col gap-2">
+                    <div className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate text-sm" title={p.name}>{p.name}</span>
+                            <span className="truncate text-xs text-muted-foreground" title={where(p)}>
+                                {where(p)} - {t("print.printers.paperMm", { mm: p.paper })}
+                                {p.problem ? ` - ${t("print.printers.problem", { problem: problemText(p.problem) })}` : ""}
+                            </span>
                         </span>
-                    </span>
-                    <Button
-                        type="button"
-                        className={TOUCH}
-                        variant="outline"
-                        disabled={testing === p.id}
-                        aria-disabled={testing === p.id}
-                        aria-label={t("print.test.button", { name: p.name })}
-                        title={t("print.test.button", { name: p.name })}
-                        onClick={() => test(p.id)}
-                    >
-                        <Printer aria-hidden /> {t("print.test.short")}
-                    </Button>
-                    <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("print.printers.remove", { name: p.name })} onClick={() => remove(p.id)}>
-                        <Trash2 aria-hidden />
-                    </Button>
+                        <Button
+                            type="button"
+                            className={TOUCH}
+                            variant="outline"
+                            disabled={testing === p.id}
+                            aria-disabled={testing === p.id}
+                            aria-label={t("print.test.button", { name: p.name })}
+                            title={t("print.test.button", { name: p.name })}
+                            onClick={() => test(p.id)}
+                        >
+                            <Printer aria-hidden /> {t("print.test.short")}
+                        </Button>
+                        <Button
+                            type="button"
+                            className={TOUCH}
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t("print.printers.edit", { name: p.name })}
+                            title={t("print.printers.edit", { name: p.name })}
+                            aria-expanded={editing === p.id}
+                            onClick={() => setEditing(editing === p.id ? null : p.id)}
+                        >
+                            <Pencil aria-hidden />
+                        </Button>
+                        <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("print.printers.remove", { name: p.name })} onClick={() => remove(p.id)}>
+                            <Trash2 aria-hidden />
+                        </Button>
+                    </div>
+                    {editing === p.id ? form(draftOf(p), true, p.id) : null}
                 </div>
             ))}
             {state && state.printers.length > 0 ? (
@@ -190,33 +233,15 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                     ))}
                 </div>
             ) : null}
-            <div className="flex min-w-0 flex-wrap items-end gap-2">
-                <label className="flex min-w-48 flex-1 basis-48 flex-col gap-1 text-sm">
-                    <span>{t("print.printers.name")} *</span>
-                    <Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-required />
-                </label>
-                <label className="flex w-40 flex-col gap-1 text-sm">
-                    <span>{t("print.printers.address")} *</span>
-                    <Input
-                        value={address}
-                        inputMode="decimal"
-                        placeholder="192.168.1.50"
-                        maxLength={15}
-                        onChange={(e) => setAddress(e.target.value)}
-                        aria-required
-                        aria-invalid={problem === "invalid"}
-                        aria-describedby={problem === "invalid" ? "printer-address-hint" : undefined}
-                    />
-                </label>
-                <label className="flex w-28 flex-col gap-1 text-sm">
-                    <span>{t("print.printers.paper")}</span>
-                    <Select value={paper} onValueChange={(value) => setPaper(value as (typeof PAPERS)[number])} options={PAPERS.map((mm) => ({ value: mm, label: t("print.printers.paperMm", { mm }) }))} />
-                </label>
-                <Button type="button" className={TOUCH} variant="outline" disabled={!ready} aria-disabled={!ready} onClick={add}>
-                    <Plus aria-hidden /> {t("print.printers.add")}
-                </Button>
-            </div>
-            {problem === "invalid" ? <span id="printer-address-hint" className="text-xs text-danger">{t("print.printers.addressInvalid")}</span> : null}
+            {editing === "new" ? (
+                form(emptyDraft(), false, "new")
+            ) : state ? (
+                <div className="flex min-w-0">
+                    <Button type="button" className={TOUCH} variant="outline" onClick={() => setEditing("new")}>
+                        <Plus aria-hidden /> {t("print.printers.add")}
+                    </Button>
+                </div>
+            ) : null}
         </fieldset>
     );
 }

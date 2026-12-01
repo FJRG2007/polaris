@@ -42,6 +42,7 @@ vi.mock("@polaris/app-host", () => ({
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => `t:${key}` }));
 vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({ ViewMenu: () => null, PhoneHint: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
 // A screen whose browser module has not arrived yet draws nothing, as `AppBundleMount` does.
 const pending = () => null;
 vi.mock("@polaris-app/hospitality/src/screens/menu-screen", () => ({ HospitalityScreen: pending }));

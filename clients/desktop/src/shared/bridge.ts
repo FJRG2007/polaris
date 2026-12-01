@@ -375,6 +375,14 @@ export interface PolarisDesktop {
      *  lock: one base64url envelope in, one sealed value out, bound to this
      *  server; null for anything it cannot do. Absent from older apps, whose
      *  page then keeps the lock in IndexedDB as a browser does. */
+    /** Printers installed on this computer, for Polaris Hospitality's tickets:
+     *  raw command bytes (base64) to the print queue, or a page for the
+     *  printer's driver, with no dialog. Absent from older apps. */
+    readonly receiptPrinters?: {
+        list(): Promise<{ name: string; isDefault: boolean }[]>;
+        raw(printer: string, base64: string): Promise<{ ok: boolean; error?: string }>;
+        page(printer: string, html: string): Promise<{ ok: boolean; error?: string }>;
+    };
     readonly keyWrap?: {
         seal(data: string): Promise<string | null>;
         open(sealed: string): Promise<string | null>;
@@ -841,6 +849,9 @@ export const CHANNELS = {
     computerEvent: "desktop:computer-event",
     defaultBrowser: "desktop:default-browser",
     systemIdle: "desktop:system-idle",
+    receiptPrintersList: "desktop:receipt-printers-list",
+    receiptPrintersRaw: "desktop:receipt-printers-raw",
+    receiptPrintersPage: "desktop:receipt-printers-page",
     keyWrapSeal: "desktop:key-wrap-seal",
     keyWrapOpen: "desktop:key-wrap-open",
     integrityCheck: "desktop:integrity-check",

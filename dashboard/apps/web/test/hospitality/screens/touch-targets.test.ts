@@ -64,7 +64,7 @@ describe("hospitality touch targets", () => {
     it("BUG-0117: never squeezes a name field or the cash button to a sliver on a phone", () => {
         // Rendered at 360 px: the name beside fixed-width fields shrank to 32 px and
         // "Efectivo" to "Efe..." beside the handed field. They wrap or keep their width.
-        for (const file of ["src/screens/managers-panel.tsx", "src/screens/printers-panel.tsx"])
+        for (const file of ["src/screens/managers-panel.tsx", "src/screens/printer-form.tsx"])
             expect(fs.readFileSync(path.join(app, file), "utf8")).toContain('className="flex min-w-48 flex-1 basis-48 flex-col gap-1 text-sm"');
         expect(fs.readFileSync(path.join(app, "src/screens/till-screen.tsx"), "utf8")).toContain('className={cn(TOUCH, "shrink-0")} disabled={pending || typed === null || typed < cashTotal}');
     });

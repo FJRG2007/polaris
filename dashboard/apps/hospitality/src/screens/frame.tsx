@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { PAGE_BLEED } from "@polaris/ui";
 import { TOUCH_PAGE, TOUCH_ROW } from "./touch";
 import { DegradedBanner } from "./connection";
+import { PrintAgent } from "./print-agent";
 import { PhoneHint, ViewMenu } from "./view-menu";
 import { VENUE_KEY_ATTRIBUTE } from "./venue-choice";
 
@@ -72,6 +73,7 @@ export function TabFrame(props: { title: string; tab: string; hint?: string; ven
             </div>
             <PhoneHint hint={props.hint} />
             <DegradedBanner />
+            <PrintAgent />
             <WorkArea tab={props.tab}>{props.children}</WorkArea>
         </div>
     );

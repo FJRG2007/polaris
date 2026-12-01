@@ -113,6 +113,8 @@ const load = {
     accessGrants: once(() => import("@/lib/access/grants")),
     accessHolders: once(() => import("@/lib/access/holders")),
     receiptPrinters: once(() => import("@/lib/receipt-print/printers")),
+    receiptDeviceJobs: once(() => import("@/lib/receipt-print/device-jobs")),
+    receiptDiscover: once(() => import("@/lib/receipt-print/discover")),
     accessForget: once(() => import("@/lib/access/forget")),
     activityLive: once(() => import("@/lib/presence-activity/live")),
     apiKeyAuth: once(() => import("@/lib/api-key-auth")),
@@ -207,7 +209,10 @@ export const serverHost = {
         savePrinter: later(load.receiptPrinters, "savePrinter"),
         removePrinter: later(load.receiptPrinters, "removePrinter"),
         printTicket: later(load.receiptPrinters, "printTicket"),
-        openDrawer: later(load.receiptPrinters, "openDrawer")
+        openDrawer: later(load.receiptPrinters, "openDrawer"),
+        claimDeviceJobs: later(load.receiptDeviceJobs, "claimDeviceJobs"),
+        settleDeviceJob: later(load.receiptDeviceJobs, "settleDeviceJob"),
+        discoverPrinters: later(load.receiptDiscover, "discoverPrinters")
     },
     accessGrants: {
         dropGrantsFor: later(load.accessGrants, "dropGrantsFor"),

@@ -24,7 +24,7 @@ const LF = 0x0a;
 const ALIGN = { left: 0, center: 1, right: 2 } as const;
 const SIZE = { normal: 0x00, tall: 0x01, wide: 0x10, large: 0x11 } as const;
 
-type Style = {
+export type Style = {
     bold?: boolean;
     underline?: boolean;
     invert?: boolean;
@@ -75,7 +75,7 @@ function qr(data: string, size: number): number[] {
     ];
 }
 
-function decodeBits(bits: string): Uint8Array {
+export function decodeBits(bits: string): Uint8Array {
     const binary = atob(bits);
     const out = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index++) out[index] = binary.charCodeAt(index);
@@ -96,14 +96,14 @@ function image(block: Extract<doc.PrintBlock, { type: "image" }>, maxDots: numbe
     ];
 }
 
-type TextBlock = Extract<doc.PrintBlock, { type: "text" | "row" | "rule" }>;
+export type TextBlock = Extract<doc.PrintBlock, { type: "text" | "row" | "rule" }>;
 
-function styleOf(block: TextBlock): Style {
+export function styleOf(block: TextBlock): Style {
     return block.type === "rule" ? {} : block;
 }
 
 /** The printed lines of a text block, measured as the printer will print them. */
-function blockLines(block: TextBlock, columns: number, page: codepage.Codepage): string[] {
+export function blockLines(block: TextBlock, columns: number, page: codepage.Codepage): string[] {
     if (block.type === "rule") return [(block.char ?? "-").repeat(columns)];
     const width = widthAt(columns, block.size);
     if (block.type === "row") return layout.row(codepage.printable(block.left, page), codepage.printable(block.right, page), width);

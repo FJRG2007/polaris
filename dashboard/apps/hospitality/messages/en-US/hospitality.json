@@ -978,7 +978,7 @@
         "printerGone": "That printer was removed. Pick another one.",
         "printers": {
             "title": "Ticket printers",
-            "hint": "Type the address the printer shows on its self-test page (hold the feed button while turning it on).",
+            "hint": "Network, USB, serial, Bluetooth, or any printer this device can print to. Print a test page after adding one.",
             "empty": "No printer added yet.",
             "name": "Name",
             "address": "Address",
@@ -995,7 +995,21 @@
             "backupTitle": "If a printer stops",
             "backupHint": "Its tickets print on the one chosen here until it answers again.",
             "backup": "When {name} cannot print, use",
-            "backupNone": "No backup"
+            "backupNone": "No backup",
+            "edit": "Edit {name}",
+            "addTitle": "Add a printer",
+            "editTitle": "Edit this printer",
+            "save": "Save printer",
+            "cancel": "Cancel",
+            "connection": "Connection",
+            "language": "Language",
+            "codepage": "Characters",
+            "cutter": "Cuts the paper",
+            "cutterHint": "Turn off for a printer with a tear bar.",
+            "otherDevice": "Plugged into another device",
+            "thisDevice": "Plugged into this device",
+            "savedTest": "Printer saved. Print a test page to check it.",
+            "addressOptional": "Address on this network"
         },
         "slip": {
             "printed": "Refund ticket printed",
@@ -1052,7 +1066,68 @@
             "again": "Print again",
             "backup": "Order for {stations} printed on the backup printer"
         },
-        "backupSelf": "A printer cannot be its own backup."
+        "backupSelf": "A printer cannot be its own backup.",
+        "transports": {
+            "lan": "Network (WiFi or cable)",
+            "usb": "USB",
+            "serial": "Serial or paired Bluetooth",
+            "bluetooth": "Bluetooth",
+            "system": "Print dialog (any printer)",
+            "desktop": "Installed on this computer"
+        },
+        "connect": {
+            "lanHint": "The address is on the printer's self-test page: hold the feed button while switching it on.",
+            "search": "Search the network",
+            "searching": "Searching the network",
+            "found": "{model} at {address}",
+            "foundAddress": "Printer at {address}",
+            "noneFound": "No printer answered. Check it is on and on this network, or type its address.",
+            "searchFailed": "The search did not finish. Type the printer's address instead.",
+            "choose": "Choose the printer",
+            "chooseAgain": "Choose another",
+            "chosen": "Chosen: {label}",
+            "pickFailed": "The browser did not open the printer: {reason}",
+            "usbHint": "Plug the printer in and switch it on, then choose it from the list the browser shows.",
+            "serialHint": "For a USB-serial printer, or a Bluetooth one paired in the system settings first.",
+            "bluetoothHint": "Switch the printer on near this device, then choose it from the list the browser shows.",
+            "systemHint": "Prints on any printer this device has installed, AirPrint included. Each ticket asks for a tap on Print.",
+            "desktopHint": "Prints on a printer installed on this computer, with no dialog.",
+            "baud": "Speed (baud)",
+            "osPrinter": "Printer on this computer",
+            "osNone": "This computer has no printers installed.",
+            "insecure": "Open Polaris on its secure address (https) to use this.",
+            "browser": "{surface, select, app {This app cannot reach this printer. Pick it from the computer's printers instead.} other {This browser cannot reach this printer. Use Chrome or Edge, or the Polaris desktop app.}}",
+            "apple": "iPhone and iPad browsers cannot reach USB or Bluetooth printers. Use the print dialog or a network printer.",
+            "desktopOnly": "Available in the Polaris desktop app."
+        },
+        "languages": {
+            "escpos": "ESC/POS (Epson and most brands)",
+            "star": "Star (Star mode)",
+            "page": "Page, through the driver"
+        },
+        "codepages": {
+            "cp858": "PC858 (Spanish and euro)",
+            "cp1252": "WPC1252 (Spanish and euro)",
+            "cp850": "PC850 (no euro sign)",
+            "cp437": "PC437 (no euro sign)"
+        },
+        "agent": {
+            "failed": "{name} did not print: {reason}",
+            "uncertain": "A ticket on {name} stopped halfway. Check the paper and print it again if it is cut short.",
+            "reconnect": "Reconnect {name}",
+            "retry": "Try again",
+            "reasons": {
+                "not-found": "it is not plugged in or switched off.",
+                "denied": "{surface, select, app {this app was refused access to it.} other {this browser was refused access to it.}}",
+                "busy": "another program holds it. On Windows use the desktop app and its installed printer.",
+                "disconnected": "it was unplugged during the ticket.",
+                "timeout": "it stopped answering.",
+                "unsupported": "{surface, select, app {this app cannot reach it.} other {this browser cannot reach it.}}",
+                "needs-tap": "tap Reconnect to reach it again.",
+                "no-endpoint": "it does not take tickets this way.",
+                "not-paired": "this device no longer knows it. Choose it again in the venue settings."
+            }
+        }
     },
     "seats": {
         "label": "Seat",
@@ -2050,7 +2125,8 @@
         "confirm": "Open drawer",
         "opened": "Drawer opened. Kept in the log.",
         "noPrinter": "Kept in the log. No till printer opens the drawer: choose one in the venue settings or open it with its key.",
-        "failed": "The drawer did not open: the till printer is not answering. Try again in a moment."
+        "failed": "The drawer did not open: the till printer is not answering. Try again in a moment.",
+        "noDrawer": "Kept in the log. This till printer prints through its driver and cannot open a drawer: open it with its key."
     },
     "delivery": {
         "new": "Delivery",

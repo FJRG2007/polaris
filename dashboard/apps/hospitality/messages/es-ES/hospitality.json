@@ -978,7 +978,7 @@
         "printerGone": "Esa impresora se quitó. Elige otra.",
         "printers": {
             "title": "Impresoras",
-            "hint": "Escribe la dirección que la impresora muestra en su página de prueba (mantén el botón de avance al encenderla).",
+            "hint": "En red, USB, serie, Bluetooth o cualquier impresora de este equipo. Imprime una prueba al añadirla.",
             "empty": "Aún no hay impresoras.",
             "name": "Nombre",
             "address": "Dirección",
@@ -995,7 +995,21 @@
             "backupTitle": "Si una impresora falla",
             "backupHint": "Sus tickets salen por la elegida aquí hasta que vuelva a responder.",
             "backup": "Si {name} no imprime, usar",
-            "backupNone": "Sin reserva"
+            "backupNone": "Sin reserva",
+            "edit": "Editar {name}",
+            "addTitle": "Nueva impresora",
+            "editTitle": "Editar impresora",
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "connection": "Conexión",
+            "language": "Lenguaje",
+            "codepage": "Caracteres",
+            "cutter": "Corta el papel",
+            "cutterHint": "Desactívalo si tiene barra de corte manual.",
+            "otherDevice": "Conectada a otro equipo",
+            "thisDevice": "Conectada a este equipo",
+            "savedTest": "Impresora guardada. Imprime una prueba para comprobarla.",
+            "addressOptional": "Dirección en esta red"
         },
         "slip": {
             "printed": "Devolución impresa",
@@ -1052,7 +1066,68 @@
             "again": "Reimprimir",
             "backup": "Comanda de {stations} impresa en la de reserva"
         },
-        "backupSelf": "Una impresora no puede ser su propia reserva."
+        "backupSelf": "Una impresora no puede ser su propia reserva.",
+        "transports": {
+            "lan": "Red (WiFi o cable)",
+            "usb": "USB",
+            "serial": "Serie o Bluetooth vinculado",
+            "bluetooth": "Bluetooth",
+            "system": "Diálogo de impresión",
+            "desktop": "Instalada en este equipo"
+        },
+        "connect": {
+            "lanHint": "La dirección sale en su página de prueba: mantén el botón de avance al encenderla.",
+            "search": "Buscar en la red",
+            "searching": "Buscando en la red",
+            "found": "{model} en {address}",
+            "foundAddress": "Impresora en {address}",
+            "noneFound": "Ninguna impresora respondió. Comprueba que está encendida y en esta red, o escribe su dirección.",
+            "searchFailed": "La búsqueda no terminó. Escribe la dirección de la impresora.",
+            "choose": "Elegir la impresora",
+            "chooseAgain": "Elegir otra",
+            "chosen": "Elegida: {label}",
+            "pickFailed": "El navegador no abrió la impresora: {reason}",
+            "usbHint": "Conecta y enciende la impresora, y elígela en la lista que muestra el navegador.",
+            "serialHint": "Para una impresora USB-serie, o una Bluetooth vinculada antes en el sistema.",
+            "bluetoothHint": "Enciende la impresora cerca de este equipo y elígela en la lista del navegador.",
+            "systemHint": "Imprime en cualquier impresora de este equipo, AirPrint incluido. Cada ticket pide tocar Imprimir.",
+            "desktopHint": "Imprime en una impresora instalada en este ordenador, sin diálogo.",
+            "baud": "Baudios",
+            "osPrinter": "Impresora del ordenador",
+            "osNone": "Este ordenador no tiene impresoras instaladas.",
+            "insecure": "Abre Polaris en su dirección segura (https) para usar esto.",
+            "browser": "{surface, select, app {Esta app no llega a esta impresora. Elígela entre las impresoras del ordenador.} other {Este navegador no llega a esta impresora. Usa Chrome o Edge, o la app de escritorio.}}",
+            "apple": "En iPhone y iPad el navegador no llega a USB ni Bluetooth. Usa el diálogo o una impresora en red.",
+            "desktopOnly": "Disponible en la app de escritorio de Polaris."
+        },
+        "languages": {
+            "escpos": "ESC/POS (Epson y casi todas)",
+            "star": "Star (modo Star)",
+            "page": "Página, con el driver"
+        },
+        "codepages": {
+            "cp858": "PC858 (español y euro)",
+            "cp1252": "WPC1252 (español y euro)",
+            "cp850": "PC850 (sin el euro)",
+            "cp437": "PC437 (sin el euro)"
+        },
+        "agent": {
+            "failed": "{name} no imprimió: {reason}",
+            "uncertain": "Un ticket en {name} se cortó a medias. Revisa el papel y vuelve a imprimirlo si salió incompleto.",
+            "reconnect": "Reconectar {name}",
+            "retry": "Reintentar",
+            "reasons": {
+                "not-found": "no está conectada o está apagada.",
+                "denied": "{surface, select, app {la app no tiene acceso a ella.} other {el navegador no tiene acceso a ella.}}",
+                "busy": "otro programa la ocupa. En Windows usa la app de escritorio y su impresora instalada.",
+                "disconnected": "se desconectó durante el ticket.",
+                "timeout": "dejó de responder.",
+                "unsupported": "{surface, select, app {esta app no llega a ella.} other {este navegador no llega a ella.}}",
+                "needs-tap": "toca Reconectar para volver a usarla.",
+                "no-endpoint": "no acepta tickets por esta vía.",
+                "not-paired": "este equipo ya no la conoce. Elígela de nuevo en los ajustes del local."
+            }
+        }
     },
     "seats": {
         "label": "Asiento",
@@ -2050,7 +2125,8 @@
         "confirm": "Abrir cajón",
         "opened": "Cajón abierto. Queda en el registro.",
         "noPrinter": "Queda en el registro. No hay impresora de caja que abra el cajón: elige una en los ajustes del local o ábrelo con su llave.",
-        "failed": "El cajón no se abrió: la impresora de caja no responde. Vuelve a intentarlo en un momento."
+        "failed": "El cajón no se abrió: la impresora de caja no responde. Vuelve a intentarlo en un momento.",
+        "noDrawer": "Queda en el registro. Esta impresora imprime con su driver y no abre el cajón: ábrelo con su llave."
     },
     "delivery": {
         "new": "Reparto",
