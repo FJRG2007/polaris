@@ -600,7 +600,8 @@
         "waiting": "Sin conexión: {count} pendientes",
         "waitingHint": "Guardado en este dispositivo; se envía en cuanto vuelva la red",
         "pendingConfirmation": "Sin red: hecho aquí, falta que lo confirme un encargado",
-        "pendingBadge": "Por confirmar"
+        "pendingBadge": "Por confirmar",
+        "lineWaiting": "Sin enviar"
     },
     "move": {
         "title": "Pasar a otra mesa",

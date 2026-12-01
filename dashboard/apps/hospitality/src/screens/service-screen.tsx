@@ -57,6 +57,7 @@ import { CheckCustomerDialog } from "./check-customer";
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
+import { queuedForCheck } from "../model/offline-queue";
 import { LoadFailed, NoVenue } from "./states";
 import { DeliveryDialog } from "./delivery-dialog";
 import { DeliveryStrip, detailsOf } from "./delivery-parts";
@@ -508,9 +509,32 @@ function OrderPanel(props: {
                 props.onChanged();
             })
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+    const kitchenNotice = useKitchenPrintNotice();
+    // A send's answer carries what the station printers did, also when it went out later from the queue.
+    const queue = useOfflineQueue(
+        props.onChanged,
+        (error) => toast.show({ title: t("errors.saveFailed"), body: error }),
+        (op, answer) => {
+            if (op.kind !== "send" || !Array.isArray(answer.fired)) return;
+            const orderId = (op.payload as { orderId?: unknown }).orderId;
+            if (typeof orderId === "string") kitchenNotice(orderId, answer.fired as string[], (answer.printed ?? null) as KitchenPrint | null);
+        }
+    );
+    /**
+     * What this device sent with no network and still holds. A table opened
+     * offline keeps that order's id, so the next round joins it instead of
+     * opening a second check, and the rounds stay on the check, marked as not
+     * sent yet, so nobody takes them again thinking they were lost.
+     */
+    const offline = queuedForCheck(queue.ops ?? [], props.order || props.takeaway ? null : props.table.id, props.order?.id ?? props.takeaway ?? null);
+    // A product taken off the menu since: the server refuses that round, and says so then.
+    const queuedDrafts = offline.lines.flatMap((l): Draft[] => {
+        const product = props.menu.products.find((p) => p.id === l.productId);
+        return product ? [{ id: l.id, product, quantity: l.quantity, course: l.course, seat: l.seat, modifierIds: l.modifierIds, note: l.note, set: l.set }] : [];
+    });
     const preview = orderTotals([
         ...sent,
-        ...drafts.map((d) => ({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))
+        ...[...queuedDrafts, ...drafts].map((d) => ({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))
     ], props.order?.discount, props.order?.totals.taxIncluded ?? venue?.pricesIncludeTax ?? true, props.order?.serviceBp ?? 0);
     /** A delivery's terms (its own once taken, else the venue's), and what the dishes come to without its fee line. */
     const deliveryTerms = props.order?.delivery?.terms ?? props.deliveryTerms ?? NO_TERMS;
@@ -552,17 +576,6 @@ function OrderPanel(props: {
     };
     useBarcodeScanner(scanned);
 
-    const kitchenNotice = useKitchenPrintNotice();
-    // A send's answer carries what the station printers did, also when it went out later from the queue.
-    const queue = useOfflineQueue(
-        props.onChanged,
-        (error) => toast.show({ title: t("errors.saveFailed"), body: error }),
-        (op, answer) => {
-            if (op.kind !== "send" || !Array.isArray(answer.fired)) return;
-            const orderId = (op.payload as { orderId?: unknown }).orderId;
-            if (typeof orderId === "string") kitchenNotice(orderId, answer.fired as string[], (answer.printed ?? null) as KitchenPrint | null);
-        }
-    );
 
     /**
      * Opens the order if the table had none, adds the drafts and fires them, as
@@ -579,9 +592,9 @@ function OrderPanel(props: {
         if (goneDish) return toast.show({ title: t("orders.soldOutNamed", { name: props.menu.products.find((p) => p.id === goneDish.productId)?.name ?? "" }) });
         setSending(true);
         try {
-            const orderId = props.order?.id ?? props.takeaway ?? crypto.randomUUID();
+            const orderId = props.order?.id ?? props.takeaway ?? offline.orderId ?? crypto.randomUUID();
             const ops = [
-                ...(props.order
+                ...(props.order || offline.orderId
                     ? []
                     : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery, ...(props.delivery ? { delivery: props.delivery } : {}) } }]),
                 ...(drafts.length
@@ -898,7 +911,7 @@ function OrderPanel(props: {
             </div>
             {/* A fixed share of the height: a line added never shrinks the menu under the waiter's finger. */}
             <div className={cn("min-h-16 overflow-y-auto border-t px-3 py-2 sm:h-[30%] lg:h-auto lg:border-s lg:border-t-0 lg:[grid-area:lines]", viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden")} aria-label={t("order.lines")} role="list">
-                {shown.length === 0 && drafts.length === 0 ? <p className={cn(HINT, "py-3 text-center")}>{t("order.noLines")}</p> : null}
+                {shown.length === 0 && drafts.length === 0 && queuedDrafts.length === 0 ? <p className={cn(HINT, "py-3 text-center")}>{t("order.noLines")}</p> : null}
                 {shown.map((l) => (
                     <div key={l.id} role="listitem" className="flex min-w-0 flex-col border-b border-border/60 last:border-b-0">
                     <div className="flex min-h-11 min-w-0 items-center gap-2 py-1 text-sm">
@@ -982,6 +995,16 @@ function OrderPanel(props: {
                         <span className="w-20 shrink-0 text-end tabular-nums">{money(lineTotal({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))}</span>
                     </div>
                 ))}
+                {queuedDrafts.map((d) => (
+                    <div key={d.id} role="listitem" data-queued-line className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm last:border-b-0">
+                        <span className="w-6 shrink-0 text-end tabular-nums">{d.quantity}</span>
+                        <div className="flex min-w-0 flex-1">
+                            <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => m.name), d.note]} />
+                        </div>
+                        <span className="shrink-0 rounded bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">{t("offline.lineWaiting")}</span>
+                        <span className="w-20 shrink-0 text-end tabular-nums">{money(lineTotal({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))}</span>
+                    </div>
+                ))}
             </div>
             <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]">
                 <dl className="flex min-w-0 flex-col gap-1">
@@ -1013,7 +1036,7 @@ function OrderPanel(props: {
                             <span className="truncate max-sm:hidden">{t("order.total")}</span>
                             <Button className={cn("sm:hidden", TOUCH)} variant="outline" aria-pressed={viewLines} onClick={() => setViewLines(!viewLines)}>
                                 {viewLines ? <LayoutGrid aria-hidden /> : <ListOrdered aria-hidden />}
-                                {viewLines ? t("order.showMenu") : t("order.showLines", { count: shown.length + drafts.length })}
+                                {viewLines ? t("order.showMenu") : t("order.showLines", { count: shown.length + drafts.length + queuedDrafts.length })}
                             </Button>
                             {queue.waiting > 0 ? (
                                 <Badge className="shrink-0" title={t("offline.waitingHint")}>
