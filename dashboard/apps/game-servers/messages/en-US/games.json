@@ -1173,7 +1173,13 @@
         "archiveJavaOnly": "Server packs and uploaded worlds are for Java servers.",
         "packNeedsPlainBlueprint": "{name} installs a game of its own. Choose Survival to use a server pack.",
         "packNeedsLoader": "Choose the loader this server pack runs on.",
-        "packNoCrossplay": "Bedrock crossplay is a plugin, and a server pack runs mods. Turn crossplay off to use one."
+        "packNoCrossplay": "Bedrock crossplay is a plugin, and a server pack runs mods. Turn crossplay off to use one.",
+        "worldBackup": {
+            "label": "Game world",
+            "summary": "A Minecraft world, archived with saving paused so it is not caught mid-write.",
+            "inSentence": "game world",
+            "restoreNote": "It lands as a new level beside the one being played, so nothing is lost until you switch to it."
+        }
     },
     "notify": {
         "playerAddedTitle": "{actor} added you to {server}",

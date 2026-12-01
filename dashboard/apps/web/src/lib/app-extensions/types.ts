@@ -539,6 +539,25 @@ export interface AppExtension {
      * They are the servers' decisions, not Polaris's, and are drawn apart.
      */
     readonly gameSanctions?: (userId: string) => Promise<readonly GameSanction[]>;
+
+    /* ---------------------------------------------------------------------- */
+    /* Update timing (refactor/apps-automations-hooks)                        */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * Whether people are in the middle of work in it right now that an
+     * update's restart would cut - a venue taking orders. A scheduled install
+     * steps back while any installed app says so (`lib/update-busy.ts`). One or
+     * two indexed reads: asked every time an install comes due.
+     */
+    readonly busyNow?: (now: Date) => Promise<boolean>;
+
+    /**
+     * Moments people worked in it since `since`, at most `limit` per kind of
+     * record, for working out the hour an update waits for
+     * (`quietHour` in `lib/update-changelog.ts`). Bounded reads of one column.
+     */
+    readonly activitySamples?: (since: Date, limit: number) => Promise<readonly Date[]>;
 }
 
 /**

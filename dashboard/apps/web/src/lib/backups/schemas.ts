@@ -8,7 +8,7 @@
  */
 
 import { z } from "zod";
-import { RESOURCE_KINDS, type ResourceKind } from "./kinds";
+import { APP_RESOURCE_KIND, isCoreResourceKind, RESOURCE_KINDS, type ResourceKind } from "./kinds";
 import { BACKUP_INTERVALS, MAX_BACKUP_BYTES, MAX_KEEP_DAYS, MAX_KEEP_LAST } from "./policy";
 
 /** Trim, and reject what is only whitespace. Names arrive from a form. */
@@ -52,11 +52,20 @@ export function buildSelector(kind: ResourceKind, parts: readonly string[] = [])
     return [kind, ...parts.filter((part) => part.length > 0)].join(":");
 }
 
-/** The kind a selector names, for reading one back. */
+/** The kind a selector names, for reading one back: one of Polaris's own, or
+ *  one shaped like an app's (whether an app provides it is the registry's to say). */
 export function selectorKind(selector: string): ResourceKind | undefined {
-    const head = selector.split(":", 1)[0];
-    return (RESOURCE_KINDS as readonly string[]).includes(head ?? "") ? (head as ResourceKind) : undefined;
+    const head = selector.split(":", 1)[0] ?? "";
+    return isCoreResourceKind(head) || APP_RESOURCE_KIND.test(head) ? head : undefined;
 }
+
+/** A kind an app brings: shaped like one, and not one of Polaris's own. Whether
+ *  an installed app provides it is checked where it is used. */
+const appKindSchema = z
+    .string()
+    .max(64)
+    .regex(APP_RESOURCE_KIND)
+    .refine((kind) => !isCoreResourceKind(kind));
 
 /**
  * What identifies each kind of thing, discriminated so a payload can only carry
@@ -65,10 +74,9 @@ export function selectorKind(selector: string): ResourceKind | undefined {
  * The Polaris database has nothing to identify - there is one - which is why it
  * is the only member with no reference at all.
  */
-export const protectTargetSchema = z.discriminatedUnion("kind", [
+const coreTargetSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("polaris-database") }),
     z.object({ kind: z.literal("managed-database"), databaseId: z.string().uuid() }),
-    z.object({ kind: z.literal("minecraft-world"), installedAppId: z.string().uuid() }),
     z.object({ kind: z.literal("deploy-volume"), volumeId: z.string().uuid() }),
     z.object({ kind: z.literal("mail-server"), serverId: z.string().uuid() }),
     z.object({
@@ -78,17 +86,22 @@ export const protectTargetSchema = z.discriminatedUnion("kind", [
     }),
 ]);
 
+/** Something an installed app keeps for one of its installs - a game world -
+ *  identified by the install. */
+const appTargetSchema = z.object({ kind: appKindSchema, installedAppId: z.string().uuid() });
+
+export const protectTargetSchema = z.union([coreTargetSchema, appTargetSchema]);
+
 export type ProtectTarget = z.infer<typeof protectTargetSchema>;
 
 /** The selector for a target, built from the one place that knows its shape. */
 export function targetSelector(target: ProtectTarget): string {
+    if ("installedAppId" in target) return buildSelector(target.kind, [target.installedAppId]);
     switch (target.kind) {
         case "polaris-database":
             return buildSelector("polaris-database");
         case "managed-database":
             return buildSelector("managed-database", [target.databaseId]);
-        case "minecraft-world":
-            return buildSelector("minecraft-world", [target.installedAppId]);
         case "deploy-volume":
             return buildSelector("deploy-volume", [target.volumeId]);
         case "mail-server":
@@ -152,7 +165,7 @@ export type DestinationInput = z.infer<typeof destinationSchema>;
 /** What the console asks for when it lists protected things. */
 export const listResourcesSchema = z.object({
     query: z.string().trim().max(200).optional(),
-    kind: z.enum(RESOURCE_KINDS).optional(),
+    kind: z.union([z.enum(RESOURCE_KINDS), appKindSchema]).optional(),
     planId: z.string().uuid().optional(),
     status: z.enum(["active", "paused", "missing"]).optional(),
     /** Cursor is the id of the last row of the previous page. */
