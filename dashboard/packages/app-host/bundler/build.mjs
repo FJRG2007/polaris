@@ -35,6 +35,7 @@ import { builtinModules } from "node:module";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { catalogEntry } from "../../../scripts/app-catalog.mjs";
 import {
     existsSync,
     mkdirSync,
@@ -561,6 +562,10 @@ export function ociManifest(id, digest, size, about = {}) {
     return { bytes, digest: `sha256:${createHash("sha256").update(bytes).digest("hex")}` };
 }
 
+/** What an image's own catalog entries say they were published at: a fixed
+ *  date, so an index built twice from the same sources reads the same. */
+const IMAGE_PUBLISHED = "1970-01-01T00:00:00.000Z";
+
 async function main() {
     const args = process.argv.slice(2);
     const out = args.shift();
@@ -584,12 +589,16 @@ async function main() {
             permissions: permissions.length > 0 ? permissions.join(",") : undefined
         });
         writeFileSync(join(resolve(out), `${manifest.id}.oci.json`), oci.bytes);
-        index.apps[manifest.id] = {
-            file: `${manifest.id}.zip`,
-            digest,
-            size,
-            manifest: oci.digest
-        };
+        const ref = { file: `${manifest.id}.zip`, digest, size };
+        // The app's catalog entry rides in the index, so the image registers the
+        // apps it carries from their own manifests without the published catalog.
+        const catalog = catalogEntry(
+            JSON.parse(readFileSync(join(dir, "package.json"), "utf8")),
+            ref,
+            manifest.hostApi,
+            IMAGE_PUBLISHED
+        );
+        index.apps[manifest.id] = { ...ref, manifest: oci.digest, ...(catalog ? { catalog } : {}) };
         process.stdout.write(
             `[app-bundles] ${manifest.id}: ${(size / 1024).toFixed(0)} KiB ${digest}\n`
         );

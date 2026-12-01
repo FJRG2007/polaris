@@ -17,6 +17,7 @@ import { hospitalityTFor } from "./i18n";
 import { formatMoney } from "../model/money-format";
 import type { HospitalityKey } from "../../messages";
 import type { StockUnit } from "../model/stock-units";
+import { own } from "./own-permission";
 
 export const OFFLINE_STEP_EVENT = "hospitality.offlineStep";
 
@@ -38,7 +39,7 @@ export interface OfflineStepAlert {
 export async function tellManagers(alert: OfflineStepAlert): Promise<void> {
     try {
         const [managers, venue, order] = await Promise.all([
-            host.accessHolders.usersWithPermission("hospitality.manage"),
+            host.accessHolders.usersWithPermission(own("hospitality.manage")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true } }),
             prisma.hospitalityOrder.findUnique({ where: { id: alert.orderId }, select: { ticketNo: true } })
         ]);
@@ -94,7 +95,7 @@ export interface ZClosedAlert {
 export async function tellZClosed(alert: ZClosedAlert): Promise<void> {
     try {
         const [managers, venue] = await Promise.all([
-            host.accessHolders.usersWithPermission("hospitality.manage"),
+            host.accessHolders.usersWithPermission(own("hospitality.manage")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true } })
         ]);
         if (!venue) return;
@@ -148,7 +149,7 @@ export interface StockLowAlert {
 export async function tellStockLow(alert: StockLowAlert): Promise<void> {
     try {
         const [managers, venue] = await Promise.all([
-            host.accessHolders.usersWithPermission("hospitality.manage"),
+            host.accessHolders.usersWithPermission(own("hospitality.manage")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true } })
         ]);
         if (!venue) return;

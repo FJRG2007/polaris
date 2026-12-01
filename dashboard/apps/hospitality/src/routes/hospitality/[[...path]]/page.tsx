@@ -17,6 +17,7 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { host } from "@polaris/app-host";
 import { hospitalityT } from "../../../lib/i18n";
+import { own } from "../../../lib/own-permission";
 import { HospitalityScreen } from "../../../screens/menu-screen";
 import { ServiceScreen } from "../../../screens/service-screen";
 import { KitchenScreen } from "../../../screens/kitchen-screen";
@@ -50,8 +51,8 @@ export default async function HospitalityPage({ params, searchParams }: { params
     // longer waits for the first to answer (BUG-0203); the `use` one still
     // decides, as it sends away anybody who fails it before anything is drawn.
     const [user, manager, raw, t, query] = await Promise.all([
-        host.session.requirePermission("hospitality.use"),
-        host.session.requireUser().then((user) => host.session.sessionCan(user, "hospitality.manage")),
+        host.session.requirePermission(own("hospitality.use")),
+        host.session.requireUser().then((user) => host.session.sessionCan(user, own("hospitality.manage"))),
         params.then((all) => all.path),
         hospitalityT(),
         searchParams ?? Promise.resolve<Query>({})
