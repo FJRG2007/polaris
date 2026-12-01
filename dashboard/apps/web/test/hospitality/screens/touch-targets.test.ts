@@ -26,8 +26,8 @@ describe("hospitality touch targets", () => {
                 "[html[data-hosp-view=basic]_body_&]:min-w-14"
             ])
         );
-        // The tab strip is drawn at the design system's 32 px, like every other app's.
-        expect(fs.readFileSync(path.join(app, "src/screens/frame.tsx"), "utf8")).toContain("flex h-8 shrink-0 items-center rounded-md");
+        // The dashboard page's screens are Polaris' rail entries (BUG-0190): its frame draws no strip of its own.
+        expect(fs.readFileSync(path.join(app, "src/screens/frame.tsx"), "utf8")).not.toContain("<nav");
     });
 
     it("lifts fields and the dialog close on every hospitality page in touch mode and the basic view", () => {

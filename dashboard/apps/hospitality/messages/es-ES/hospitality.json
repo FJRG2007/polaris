@@ -1034,8 +1034,6 @@
     "lan": {
         "title": "Direcciones",
         "hint": "Abre esta dirección en el dispositivo. En la red del local pasa sola a la local, y el servicio sigue sin internet.",
-        "copy": "Copiar",
-        "copied": "Copiada",
         "reach": {
             "checking": "Comprobando",
             "ok": "Funciona",
@@ -1144,8 +1142,6 @@
         "qrTitle": "Ticket en el móvil",
         "qrTitleNo": "Ticket {ticket} en el móvil",
         "qrHint": "El cliente lo escanea para guardar el ticket.",
-        "copy": "Copiar",
-        "copied": "Enlace copiado",
         "linkFailed": "No se pudo crear el enlace del ticket.",
         "scanPickup": "Escanea para saber cuándo está listo",
         "scanInvoice": "Escanea para el ticket o la factura"
@@ -2155,8 +2151,6 @@
         "enable": "Carta por QR",
         "on": "Cualquiera con el enlace o el QR ve la carta y sus precios.",
         "off": "Apagada: el enlace dice que aquí no hay carta.",
-        "copy": "Copiar",
-        "copied": "Enlace copiado",
         "open": "Abrir",
         "print": "Imprimir QR",
         "change": "Cambiar enlace",
@@ -2432,8 +2426,6 @@
             "cancelOrder": "Anular pedido",
             "print": "Imprimir",
             "download": "Descargar",
-            "copy": "Copiar",
-            "copied": "Pedido copiado",
             "email": "Correo",
             "fileName": "pedido-{number}",
             "docTitle": "Pedido {number} - {venue}",

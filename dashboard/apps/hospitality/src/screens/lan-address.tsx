@@ -15,9 +15,10 @@ import { queuedCount } from "./offline";
 import { useHospitalityT } from "./i18n";
 import { useEffect, useState } from "react";
 import { carryHref } from "../model/device-carry";
-import { Button, cn, useToast } from "@polaris/ui";
+import { CopyValue } from "./copy-value";
+import { Button, cn } from "@polaris/ui";
 import { readInstance, verifyAlternate } from "@polaris/core/instance-fallback";
-import { Check, Copy, Download, Globe, TriangleAlert, Wifi } from "lucide-react";
+import { Check, Download, Globe, TriangleAlert, Wifi } from "lucide-react";
 import { internetOrigin, isLanOrigin, lanOrigins, linkAddress } from "../model/lan-address";
 
 type Reach = "checking" | "ok" | "failed";
@@ -101,12 +102,6 @@ export function useMoveToLan(addresses: Addresses, linked: boolean): void {
 
 function AddressRow(props: { icon: "internet" | "lan"; label: string; address: string; reach?: Reach }) {
     const t = useHospitalityT();
-    const toast = useToast();
-    const copy = () =>
-        navigator.clipboard.writeText(props.address).then(
-            () => toast.show({ title: t("lan.copied") }),
-            () => toast.show({ title: t("errors.saveFailed") })
-        );
     const Icon = props.icon === "internet" ? Globe : Wifi;
     return (
         <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
@@ -121,9 +116,7 @@ function AddressRow(props: { icon: "internet" | "lan"; label: string; address: s
                     {t(`lan.reach.${props.reach}`)}
                 </span>
             ) : null}
-            <Button className={TOUCH} size="sm" variant="outline" onClick={copy}>
-                <Copy aria-hidden /> {t("lan.copy")}
-            </Button>
+            <CopyValue value={props.address} label={props.label} />
         </li>
     );
 }
