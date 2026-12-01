@@ -31,6 +31,7 @@ function samePrefs(left: LauncherPrefs, right: LauncherPrefs): boolean {
     return (
         sameOrder(left.favorites, right.favorites) &&
         sameOrder(left.order, right.order) &&
+        sameOrder(left.phoneTabs ?? NO_ORDER, right.phoneTabs ?? NO_ORDER) &&
         left.home === right.home
     );
 }
@@ -39,6 +40,7 @@ export function FavoriteAppsProvider({
     initial,
     initialOrder = NO_ORDER,
     initialHome = null,
+    initialPhoneTabs = NO_ORDER,
     children
 }: {
     /** The stored favorites, in order. */
@@ -47,11 +49,18 @@ export function FavoriteAppsProvider({
     initialOrder?: readonly string[];
     /** The stored app to open on entering Polaris, if there is one. */
     initialHome?: string | null;
+    /** The stored apps pinned to the phone's tab bar; empty when none are. */
+    initialPhoneTabs?: readonly string[];
     children: ReactNode;
 }) {
     const toast = useToast();
     const t = useTranslations("nav");
-    const seed: LauncherPrefs = { favorites: initial, order: initialOrder, home: initialHome };
+    const seed: LauncherPrefs = {
+        favorites: initial,
+        order: initialOrder,
+        home: initialHome,
+        phoneTabs: initialPhoneTabs
+    };
     const [prefs, setPrefs] = useState<LauncherPrefs>(seed);
     const [launcherOpen, setLauncherOpen] = useState(false);
     // The lists as of the latest change, read synchronously by the next one: two
@@ -63,14 +72,15 @@ export function FavoriteAppsProvider({
 
     // A server render that brings different lists (another device saved them)
     // replaces these.
-    const initialKey = JSON.stringify([initial, initialOrder, initialHome]);
+    const initialKey = JSON.stringify([initial, initialOrder, initialHome, initialPhoneTabs]);
     useEffect(() => {
-        const [favorites, order, home] = JSON.parse(initialKey) as [
+        const [favorites, order, home, phoneTabs] = JSON.parse(initialKey) as [
             string[],
             string[],
-            string | null
+            string | null,
+            string[]
         ];
-        const next: LauncherPrefs = { favorites, order, home };
+        const next: LauncherPrefs = { favorites, order, home, phoneTabs };
         latest.current = next;
         confirmed.current = next;
         setPrefs(next);
@@ -92,7 +102,8 @@ export function FavoriteAppsProvider({
             void saveFavoriteAppsAction({
                 favorites: [...next.favorites],
                 order: [...next.order],
-                home: next.home
+                home: next.home,
+                phoneTabs: [...(next.phoneTabs ?? NO_ORDER)]
             })
                 .then((answer) => {
                     if (answer.error) rollback(answer.error);
@@ -108,6 +119,8 @@ export function FavoriteAppsProvider({
             favorites: prefs.favorites,
             order: prefs.order,
             home: prefs.home,
+            phoneTabs: prefs.phoneTabs ?? NO_ORDER,
+            setPhoneTabs: (ids) => save({ ...latest.current, phoneTabs: [...ids] }),
             toggleFavorite: (id) => {
                 const { favorites } = latest.current;
                 save({

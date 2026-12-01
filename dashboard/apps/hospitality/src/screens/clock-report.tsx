@@ -18,7 +18,8 @@ import { StaffPanel } from "./staff-panel";
 import { useHospitalityLive } from "./live-client";
 import { FormDialog, Field } from "./menu-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, FileSignature, Nfc, Plus, Printer, Trash2 } from "lucide-react";
+import { FileSignature, Nfc, Plus, Printer, Trash2 } from "lucide-react";
+import { ExportMenu, type ExportFormat } from "./export-menu";
 import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, useToast } from "@polaris/ui";
 import { unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
@@ -75,7 +76,7 @@ export function ClockReportPanel() {
     useEffect(load, [load]);
     useHospitalityLive(report?.venue.id ?? null, load, ["clock"]);
 
-    const exportAs = async (kind: "xlsx" | "csv") => {
+    const exportAs = async (kind: ExportFormat) => {
         if (!report) return;
         const sheets = clockSheets(report, t);
         const name = t("clock.report.exportFile", { month: report.month });
@@ -98,12 +99,7 @@ export function ClockReportPanel() {
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{t("clock.report.title")}</h2>
                 <MonthNav month={month} onMonth={setMonth} />
-                <Button type="button" variant="outline" className={TOUCH} disabled={workers.length === 0} onClick={() => void exportAs("xlsx")}>
-                    <Download aria-hidden /> {t("reports.excel")}
-                </Button>
-                <Button type="button" variant="outline" className={TOUCH} disabled={workers.length === 0} onClick={() => void exportAs("csv")}>
-                    <Download aria-hidden /> {t("reports.csv")}
-                </Button>
+                <ExportMenu disabled={workers.length === 0} onExport={(format) => void exportAs(format)} />
             </div>
             <p className={HINT}>{t("clock.report.zone", { zone: report.venue.zone })}</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

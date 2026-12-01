@@ -1238,7 +1238,13 @@ export function ChannelView({
     const answering = params.get("answer");
     const answered = useRef<string | null>(null);
     useEffect(() => {
-        if (!answering || answered.current === answering) return;
+        // Cleared once the address is: the next call answered on this same
+        // screen (the phone app opens it in place now) is acted on too.
+        if (!answering) {
+            answered.current = null;
+            return;
+        }
+        if (answered.current === answering) return;
         answered.current = answering;
         router.replace(`/chat/c/${channelId}`, { scroll: false });
         void runAction(() => callRequests.startCall(channelId), setError).then((result) => {

@@ -14,7 +14,10 @@
  * check.
  */
 
+import { prisma } from "@polaris/db";
 import { messageToasts } from "@/lib/chat/toasts";
+import { callElsewhere } from "@/lib/chat/meetings";
+import { declinedCalls } from "@/lib/chat/declined-calls";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { subscribeChatChanges, type ChatSubscription } from "@/lib/chat/live";
 import { holdStreamScope } from "@/lib/chat/stream-scope";
@@ -51,7 +54,9 @@ export interface MobileNotice {
      *  Absent on a request made before number matching. */
     readonly choices?: number[];
     /** A ringing call: the call to decline from the phone, and who is calling,
-     *  which the phone's incoming-call screen names on its own. */
+     *  which the phone's incoming-call screen names on its own. On `call-ended`,
+     *  the call that stopped ringing, so a phone stops it even when it rang under
+     *  a tag this connection never saw (it reconnected in between). */
     readonly meetingId?: string;
     readonly caller?: string;
 }
@@ -176,6 +181,24 @@ export async function GET(request: Request): Promise<Response> {
                 });
             }
 
+            /** A call that stopped ringing for this person, under the tag the
+             *  phone rang it with. The conversation is read from the call when
+             *  this connection did not ring it itself - it was opened after the
+             *  ring, the phone having reconnected in between. */
+            async function settle(meetingId: string, known?: string): Promise<void> {
+                rang.delete(meetingId);
+                const channelId =
+                    known ??
+                    (await prisma.meeting
+                        .findUnique({ where: { id: meetingId }, select: { channelId: true } })
+                        .then((meeting) => meeting?.channelId ?? undefined)
+                        .catch(() => undefined));
+                // Only a conversation this person is in: a declined id is whatever
+                // the browser sent, and must not name somebody else's room.
+                if (closed || !channelId || !scope.reachable().has(channelId)) return;
+                send({ kind: "call-ended", channelId, tag: `call:${channelId}`, title: "", body: "", path: `/chat/c/${channelId}`, meetingId });
+            }
+
             if (chatAllowed) await scope.refresh();
             if (closed) return;
             if (chatAllowed) {
@@ -193,10 +216,23 @@ export async function GET(request: Request): Promise<Response> {
                 // Declined on another of this person's devices: their own act, so
                 // it is read before the rule that skips one's own changes.
                 if (change.kind === "call-settled") {
-                    const channelId = change.meetingId ? rang.get(change.meetingId) : undefined;
-                    if (!channelId || !change.audience?.includes(actor.id)) return;
-                    rang.delete(change.meetingId!);
-                    send({ kind: "call-ended", channelId, tag: `call:${channelId}`, title: "", body: "", path: `/chat/c/${channelId}` });
+                    if (!change.meetingId || !change.audience?.includes(actor.id)) return;
+                    void settle(change.meetingId, rang.get(change.meetingId));
+                    return;
+                }
+                // Answered, or left, on one of this person's own devices - this
+                // phone included, from the page rather than the notification.
+                // Their own act, so it is read before the rule that skips one's
+                // own changes: without it a phone rang on for the whole ring after
+                // the call was picked up somewhere else (BUG-0215).
+                if (
+                    change.kind === "call" &&
+                    change.actorId === actor.id &&
+                    change.channelId &&
+                    change.call &&
+                    change.call.state !== "ringing"
+                ) {
+                    void settle(change.call.meetingId, change.channelId);
                     return;
                 }
                 if (!change.channelId || change.actorId === actor.id) return;
@@ -228,7 +264,8 @@ export async function GET(request: Request): Promise<Response> {
                                 : "",
                             body: "",
                             path: `/chat/c/${channelId}`,
-                            ...(ringing ? { meetingId, caller: change.actorName ?? chat("callStage.incomingCall") } : {})
+                            meetingId,
+                            ...(ringing ? { caller: change.actorName ?? chat("callStage.incomingCall") } : {})
                         });
                     }
                 };
@@ -241,6 +278,15 @@ export async function GET(request: Request): Promise<Response> {
                 else send({ kind: "sign-in-ended", channelId: "", tag: `sign-in:${change.id}`, title: "", body: "", path: "/" });
             });
             for (const approval of await pendingApprovals(actor.id).catch(() => [])) ask(approval);
+            // A ring that ended while this phone was reconnecting - declined on
+            // another device, or already answered on one - is ended now: a frame
+            // is gone the instant it is sent, and the phone would ring on.
+            if (chatAllowed) {
+                const settled = new Set(declinedCalls(actor.id));
+                const inCall = await callElsewhere(actor.id).catch(() => null);
+                if (inCall) settled.add(inCall.meetingId);
+                for (const meetingId of settled) await settle(meetingId, inCall?.meetingId === meetingId ? inCall.channelId : undefined);
+            }
 
             heartbeat = setInterval(() => write(": ping\n\n"), HEARTBEAT_MS);
             write(": connected\n\n");

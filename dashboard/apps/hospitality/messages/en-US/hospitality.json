@@ -96,11 +96,9 @@
         "exportFile": "menu.csv",
         "categoryNotEmpty": "Move or delete its products first.",
         "exportXlsx": "menu.xlsx",
-        "exportCsv": "Export to CSV (.csv)",
         "moreActions": "More menu actions",
         "categories": "Categories",
         "duplicate": "A product like this is already on the menu. Open it, or confirm you want both.",
-        "exportExcel": "Export to Excel (.xlsx)",
         "noCategories": "Start with a category",
         "noCategoriesHint": "A category groups products, like Drinks or Tapas. Then you add its products.",
         "markSoldOut": "Mark sold out",
@@ -1081,7 +1079,9 @@
         "certHint": "Each device has to trust the venue certificate once: download it on the device and open it.",
         "cert": "Venue certificate",
         "internet": "Internet",
-        "local": "Local network"
+        "local": "Local network",
+        "qr": "Show QR",
+        "qrHint": "Scan it with the camera of the device you are setting up."
     },
     "calling": {
         "preparing": "Preparing",
@@ -1689,9 +1689,6 @@
         "empty": "Nothing in this period",
         "emptyHint": "Checks show up here once they are paid.",
         "badRange": "The end date is before the start date.",
-        "exportAs": "Export as {format}",
-        "excel": "Excel",
-        "csv": "CSV",
         "allVenues": "All your venues",
         "allVenuesNote": "{count, plural, one {# venue} other {# venues}}, each on its own business day",
         "mixedCurrencies": "These venues sell in {count} currencies, so nothing is added up across them. Pick which to total.",
@@ -2785,5 +2782,10 @@
         "rateLimited": "Too many calls with this key. Try again in {seconds} s.",
         "idTaken": "That id is already used for something else.",
         "failed": "Something went wrong on the server. Try again."
+    },
+    "exportMenu": {
+        "export": "Export",
+        "xlsx": "Excel (.xlsx)",
+        "csv": "CSV (.csv)"
     }
 }

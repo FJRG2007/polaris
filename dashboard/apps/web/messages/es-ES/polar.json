@@ -3335,7 +3335,6 @@
         "open": "Añadir archivos, comandos y más",
         "files": "Añadir archivos o fotos",
         "filesKey": "Ctrl+U",
-        "folder": "Subir carpeta",
         "slash": "Comandos con /",
         "slashBusy": "Cuadro con texto",
         "plugins": "Plugins",

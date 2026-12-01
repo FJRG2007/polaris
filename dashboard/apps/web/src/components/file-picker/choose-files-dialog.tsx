@@ -26,7 +26,8 @@ export function ChooseFilesDialog({
     accept,
     multiple = false,
     title,
-    local = false
+    local = false,
+    folders = false
 }: {
     onFiles: (files: File[]) => void;
     onClose: () => void;
@@ -39,6 +40,8 @@ export function ChooseFilesDialog({
     title?: string;
     /** What is chosen is read here and kept on this computer, never uploaded. */
     local?: boolean;
+    /** The Upload tab also takes a whole folder off this computer. */
+    folders?: boolean;
 }) {
     const t = useTranslations("components");
     const [fetching, setFetching] = useState(false);
@@ -101,6 +104,7 @@ export function ChooseFilesDialog({
             multiple={multiple}
             title={title}
             local={local}
+            folders={folders}
             onClose={() => {
                 if (!busy.current) onClose();
             }}

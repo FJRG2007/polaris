@@ -110,6 +110,28 @@ function bridge(): PolarisMobileBridge | null {
     return found ?? null;
 }
 
+/**
+ * Let the phone app open a page of this Polaris through the page's own router:
+ * a tapped notification, an answered call, a link. The app calls
+ * `window.__polarisMobileNavigate(path)` and loads the address over the page
+ * only when the hook is absent - a client navigation keeps the page and a call
+ * on it, where a load starts the whole site again. Returns the release. Does
+ * nothing in a browser.
+ */
+export function onPhoneNavigate(open: (path: string) => void): () => void {
+    if (!inPhoneApp()) return () => undefined;
+    const holder = window as unknown as { __polarisMobileNavigate?: (path: string) => void };
+    // Only a path on this Polaris: the app sends nothing else, and a "//host"
+    // address is another site.
+    const handler = (path: unknown) => {
+        if (typeof path === "string" && path.startsWith("/") && !path.startsWith("//")) open(path);
+    };
+    holder.__polarisMobileNavigate = handler;
+    return () => {
+        if (holder.__polarisMobileNavigate === handler) delete holder.__polarisMobileNavigate;
+    };
+}
+
 /** Whether this page runs inside the phone app. */
 export function inPhoneApp(): boolean {
     return bridge() !== null;

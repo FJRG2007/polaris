@@ -534,6 +534,17 @@
         "label": "Main sections",
         "home": "Home",
         "notifications": "Alerts",
-        "you": "You"
+        "you": "You",
+        "edit": {
+            "open": "Tab bar",
+            "title": "Tab bar",
+            "automatic": "Picked for you: the apps you open most here, else Chat and Mail.",
+            "pinned": "Your picks, in the order they sit in the bar.",
+            "full": "Both tabs are taken. Unpin one first.",
+            "inBar": "In the bar",
+            "moveLeft": "Move {name} left",
+            "reset": "Choose for me",
+            "done": "Done"
+        }
     }
 }

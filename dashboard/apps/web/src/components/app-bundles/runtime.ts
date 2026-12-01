@@ -31,6 +31,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import * as nextNavigation from "next/navigation";
 import * as hostClient from "@polaris/app-host/client";
 import { fromWire, toWire } from "@/lib/app-bundles/wire";
+import { probe, retryAddress, withRetry, reportPartFailure } from "@/components/app-bundles/part-retry";
 import * as receiptPrint from "@polaris/core/receipt-print";
 import * as catalogSearch from "@polaris/core/catalog-search";
 import * as instanceFallback from "@polaris/core/instance-fallback";
@@ -186,14 +187,45 @@ function install(): void {
 
 const modules = new Map<string, Promise<Record<string, unknown>>>();
 
-/** An app's browser module, imported once per page. */
+/** The addresses this page already asked the server to draw again, so a part
+ *  whose build is gone asks once rather than in a loop. */
+const refreshed = new Set<string>();
+
+/** Import `src` itself, then a fresh address for it after each failure the
+ *  network caused (`part-retry`). */
+function importApp(src: string): Promise<Record<string, unknown>> {
+    return withRetry(
+        (attempt) =>
+            import(/* webpackIgnore: true */ attempt === 0 ? src : retryAddress(src)) as Promise<
+                Record<string, unknown>
+            >
+    );
+}
+
+/**
+ * An app's browser module, imported once per page.
+ *
+ * A failed import is retried by itself (`withRetry`), and a failure that
+ * outlasts the retries is reported with what the server answers for the
+ * address. When that answer is 404 the page is older than the app - it names a
+ * build two updates back - and the server is asked to draw it again, which
+ * hands the part the address of the build installed now.
+ */
 export function loadAppModule(src: string, current: Router): Promise<Record<string, unknown>> {
     router = current;
     install();
     let module = modules.get(src);
     if (!module) {
-        module = import(/* webpackIgnore: true */ src) as Promise<Record<string, unknown>>;
-        module.catch(() => modules.delete(src));
+        module = importApp(src).catch(async (error: unknown) => {
+            modules.delete(src);
+            const answer = await probe(src);
+            reportPartFailure(src, error, answer);
+            if (answer.startsWith("404 ") && !refreshed.has(src)) {
+                refreshed.add(src);
+                router?.refresh();
+            }
+            throw error;
+        });
         modules.set(src, module);
     }
     return module;
