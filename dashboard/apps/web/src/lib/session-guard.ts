@@ -42,10 +42,12 @@ import { approvalDemanded } from "@/lib/login-approval";
 import { getInstanceSecurity, owesPhishingResistantSignIn, owesPhone } from "@/lib/instance-security";
 import { beginSignInStepUp, STEP_UP_PATH } from "@/lib/two-factor-policy-service";
 import { notifySessionOpened, notifySessionsClosed } from "@/lib/notifications/session-events";
+import { takeContinuation } from "@/lib/handoff-continuation";
 import {
     consumeSessionRotation,
     rememberAccountDevice,
-    takeSignInRecord
+    takeSignInRecord,
+    type CollectedSignIn
 } from "@polaris/auth";
 import {
     clientHost,
@@ -673,6 +675,35 @@ async function adoptRacedState(sessionId: string): Promise<{ approval: string; s
 }
 
 /**
+ * Whether a brand-new session continues one this account already holds, carried
+ * to another address of this Polaris by `/api/instance/handoff/redeem`.
+ *
+ * Three things have to agree, so a real sign-in is never mistaken for one: the
+ * sign-in note says it was a move, the redeem marked this very session (the note
+ * alone is per account, and another browser's sign-in at the same moment could
+ * collect it), and the session it came from is still this account's, live,
+ * approved and owing nothing. The redeem already refused a ticket presented by
+ * another browser than the one that asked for it.
+ */
+async function continuesSession(userId: string, sessionId: string, signIn: CollectedSignIn): Promise<boolean> {
+    if (signIn.method !== "address-handoff" || !signIn.authorizedBy) return false;
+    if (!(await takeContinuation(sessionId))) return false;
+    const from = await prisma.sessionState
+        .findFirst({
+            where: {
+                sessionId: signIn.authorizedBy.sessionId,
+                userId,
+                approval: "approved",
+                stepUp: null,
+                session: { expiresAt: { gt: new Date() } }
+            },
+            select: { sessionId: true }
+        })
+        .catch(() => null);
+    return from !== null;
+}
+
+/**
  * Record a newly seen session. It starts pending only when the user asked for
  * approvals AND there is another live, approved session that could grant one -
  * otherwise the requirement would strand them with no way in.
@@ -759,26 +790,35 @@ async function createSessionState(input: {
     }
 
     const signIn = await takeSignInRecord(input.userId);
+    // A tab carried here from another address of this Polaris is the session it
+    // came from, on the same browser: it is not held for approval, owes no
+    // factor that session already answered, and is not announced as a sign-in.
+    const continued = await continuesSession(input.userId, input.sessionId, signIn);
+    if (continued && approval === "pending") approval = "approved";
     // What the sign-in still owes under the account's second-factor policy, and
     // the country it came from when the policy had to look it up.
-    const policy = await beginSignInStepUp({
-        userId: input.userId,
-        sessionId: input.sessionId,
-        ip: input.ip,
-        country: input.country,
-        // No note at all for an account with a second factor - it ran out
-        // because the first page came late, or another sign-in took it - says
-        // nothing about which factor answered. It counts as one factor that is
-        // none of the methods, so the policy still asks for what it asks of
-        // every other sign-in; reading it as "no challenge" would let a sign-in
-        // skip the extra step just by waiting before its first page.
-        factor: signIn.secondFactor ?? (signIn.method === null && input.twoFactorEnabled ? "code" : null),
-        method: signIn.method,
-        userAgent: userAgent ?? null
-    });
+    let policy: { stepUp: string | null; country: string | null } = { stepUp: null, country: input.country };
+    if (!continued) {
+        policy = await beginSignInStepUp({
+            userId: input.userId,
+            sessionId: input.sessionId,
+            ip: input.ip,
+            country: input.country,
+            // No note at all for an account with a second factor - it ran out
+            // because the first page came late, or another sign-in took it - says
+            // nothing about which factor answered. It counts as one factor that is
+            // none of the methods, so the policy still asks for what it asks of
+            // every other sign-in; reading it as "no challenge" would let a sign-in
+            // skip the extra step just by waiting before its first page.
+            factor: signIn.secondFactor ?? (signIn.method === null && input.twoFactorEnabled ? "code" : null),
+            method: signIn.method,
+            userAgent: userAgent ?? null
+        });
+    }
     const decided = await prisma.sessionState.updateMany({
         where: { sessionId: input.sessionId },
         data: {
+            ...(continued ? { approval } : {}),
             country: policy.country,
             stepUp: policy.stepUp,
             signInMethod: signIn.method,
@@ -820,7 +860,10 @@ async function createSessionState(input: {
             // Named in the log as well as on the session: the session ends, this
             // does not, and "which of my devices let that one in" is a question
             // asked long after the answer has been signed out.
-            ...(signIn.authorizedBy ? { authorizedBy: signIn.authorizedBy.device } : {})
+            ...(signIn.authorizedBy ? { authorizedBy: signIn.authorizedBy.device } : {}),
+            // A move to another address of this Polaris rather than a sign-in:
+            // kept in the log as what it was, and not announced.
+            ...(continued ? { continued: true } : {})
         }
     });
 
@@ -845,10 +888,13 @@ async function createSessionState(input: {
             href: "/account/sessions",
             actionRequired: true
         });
-    } else {
+    } else if (!continued) {
         // Only for a session that can actually be used. One still waiting has its
         // own alert above, and announcing it twice would report a sign-in that
-        // has not happened yet as one that has.
+        // has not happened yet as one that has. Nor for a continuation: the same
+        // person on the same browser, moved to another address of this Polaris by
+        // the page itself - an alert for that is one they learn to dismiss, and
+        // the next one may be real.
         await notifySessionOpened({
             userId: input.userId,
             origin: describeOrigin(

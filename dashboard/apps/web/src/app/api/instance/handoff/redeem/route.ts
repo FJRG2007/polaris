@@ -8,16 +8,30 @@
  * of date or already used, or the session that asked for it has ended. A form
  * posted from a page that is not one of this Polaris's own addresses is refused
  * too, so another site cannot sign a visitor into somebody else's account here.
+ * So is a ticket presented by another browser than the one whose session asked
+ * for it: a ticket carries a session across addresses, never across devices.
+ *
+ * The session this creates is the same person on the same browser, so it is
+ * recorded as a move from that session and marked as a continuation
+ * (`lib/handoff-continuation`), which keeps the session guard from announcing it
+ * as a new sign-in.
  */
 
 import { prisma } from "@polaris/db";
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
-import { describeDevice, parseSecondFactor } from "@polaris/core";
+import {
+    describeDevice,
+    originUserAgent,
+    originUserAgentBrands,
+    originUserAgentPlatform,
+    parseSecondFactor
+} from "@polaris/core";
 import { noteMovedSignIn, signInWithConnection } from "@polaris/auth";
 import { requestOrigin } from "@/lib/domain-service";
 import { ensureInstanceIdentity, instanceAddresses } from "@/lib/instance-identity";
-import { handoffKey, landingPath, readTicket, TICKET_MAX } from "@/lib/instance-handoff";
+import { markContinuation } from "@/lib/handoff-continuation";
+import { handoffKey, landingPath, readTicket, sameBrowser, TICKET_MAX } from "@/lib/instance-handoff";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,16 +58,19 @@ async function consume(nonce: string, expiresAt: number): Promise<boolean> {
     }
 }
 
-/**
- * Write down where the new session came from: the session that asked for the
- * ticket, as the device it is, and the second factor it answered. Without this
- * the move reads as "Sign-in not recorded" on Account > Sessions - a session out
- * of nowhere, on the screen people open when they think somebody else is in.
- */
-async function recordMove(userId: string, fromSessionId: string): Promise<void> {
-    const from = await prisma.sessionState
+/** What the session that asked for the ticket is: its browser and how it signed in. */
+interface Asker {
+    readonly secondFactor: string | null;
+    readonly userAgent: string | null;
+    readonly userAgentBrands: string | null;
+    readonly userAgentPlatform: string | null;
+    readonly deviceName: string | null;
+}
+
+async function readAsker(sessionId: string): Promise<Asker | null> {
+    return prisma.sessionState
         .findUnique({
-            where: { sessionId: fromSessionId },
+            where: { sessionId },
             select: {
                 secondFactor: true,
                 userAgent: true,
@@ -63,6 +80,15 @@ async function recordMove(userId: string, fromSessionId: string): Promise<void> 
             }
         })
         .catch(() => null);
+}
+
+/**
+ * Write down where the new session came from: the session that asked for the
+ * ticket, as the device it is, and the second factor it answered. Without this
+ * the move reads as "Sign-in not recorded" on Account > Sessions - a session out
+ * of nowhere, on the screen people open when they think somebody else is in.
+ */
+async function recordMove(userId: string, fromSessionId: string, from: Asker | null): Promise<void> {
     const kind = describeDevice(from?.userAgent, from?.userAgentBrands, from?.userAgentPlatform);
     await noteMovedSignIn(userId, {
         from: { sessionId: fromSessionId, device: from?.deviceName ? `${kind} - ${from.deviceName}` : kind },
@@ -103,6 +129,15 @@ export async function POST(request: Request): Promise<Response> {
         return landOn(here, "/oauth/login");
     }
     if (!(await consume(grant.nonce, grant.expiresAt))) return landOn(here, "/oauth/login");
+    // Spent before the browser is compared, so a ticket tried from the wrong
+    // device is dead for every device after it.
+    const askerState = await readAsker(grant.sessionId);
+    const presented = {
+        userAgent: originUserAgent(request.headers) ?? null,
+        userAgentBrands: originUserAgentBrands(request.headers) ?? null,
+        userAgentPlatform: originUserAgentPlatform(request.headers) ?? null
+    };
+    if (!sameBrowser(askerState, presented)) return landOn(here, "/oauth/login");
 
     try {
         // No second-factor challenge: the session that asked already passed it.
@@ -112,9 +147,10 @@ export async function POST(request: Request): Promise<Response> {
             request.headers
         );
         // A record that could not be written costs a label; it never costs the move.
-        await recordMove(grant.userId, grant.sessionId).catch((error: unknown) =>
+        await recordMove(grant.userId, grant.sessionId, askerState).catch((error: unknown) =>
             console.error("[instance-handoff] move not recorded", error)
         );
+        if (issued.sessionId) await markContinuation(issued.sessionId);
         const response = landOn(here, target);
         for (const cookie of issued.cookies) response.cookies.set(cookie.name, cookie.value, cookie.options);
         return response;
