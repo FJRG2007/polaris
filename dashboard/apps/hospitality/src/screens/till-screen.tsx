@@ -444,6 +444,22 @@ export function PayDialog(props: {
     const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
     const cashTotal = settle.amount + tip;
     const typed = parsePrice(tendered);
+    // An empty check is voided, not paid: nothing fired, so no reason or approval is asked.
+    const closeEmpty = () => {
+        if (busy.current) return;
+        busy.current = true;
+        setPending(true);
+        unwrap(() => voidOrderAction({ orderId: props.order.id, version: props.order.version }), t("errors.saveFailed"))
+            .then(() => {
+                toast.show({ title: t("void.closed") });
+                props.onClose();
+            })
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+            .finally(() => {
+                busy.current = false;
+                setPending(false);
+            });
+    };
     const pay = (method: string, handed: number, accountId: string | null = null) => {
         // Nothing due only goes through to close a check with nothing left on it at all.
         if (busy.current || (due <= 0 && (left > 0 || live.length === 0))) return;
@@ -658,6 +674,12 @@ export function PayDialog(props: {
                         // Everything on it was given away (an invitation, a 100% discount): it closes with nothing paid.
                         <Button className={TOUCH} data-primary-action disabled={pending} onClick={() => pay("cash", 0)}>
                             {t("pay.closeFree")}
+                        </Button>
+                    ) : live.length === 0 ? (
+                        // Nothing was ever rung up (or all of it was removed): there is nothing to pay,
+                        // so the check is closed as empty instead of waiting for a payment (BUG-0226).
+                        <Button className={TOUCH} data-primary-action disabled={pending} onClick={closeEmpty}>
+                            {t("pay.closeEmpty")}
                         </Button>
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("pay.pickItems")}</p>
