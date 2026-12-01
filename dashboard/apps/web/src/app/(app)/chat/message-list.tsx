@@ -19,6 +19,8 @@
  */
 
 import { useOpenedSealed } from "./opened-sealed";
+import { openedContent, sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
+import { sealedRowShell } from "./sealed-receipts";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
 import { fittedSize, placeholderUrl } from "@/lib/chat/media-shape";
@@ -250,7 +252,7 @@ import {
     Trash2,
     Volume2
 } from "lucide-react";
-import { Clock as WaitingClock } from "lucide-react";
+import { Clock as WaitingClock, Forward as ForwardedMark, LockKeyhole } from "lucide-react";
 import * as polls from "./chat-reads";
 import { unlockProofFor } from "./lock-session";
 
@@ -1133,8 +1135,23 @@ const Message = memo(function Message({
             <WaitingClock className="size-3" />
         </span>
     );
-    const bodyText = (
+    // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
+    // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
+    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive());
+    const bodyText = sealedShell ? (
+        <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
+            {sealedShell === "waiting" ? <WaitingClock className="size-3.5 shrink-0" aria-hidden /> : <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}
+            <span className="min-w-0">{t(sealedShell === "waiting" ? "messageList.sealedWaiting" : "messageList.sealedUnopened")}</span>
+        </p>
+    ) : (
         <div className={cn("text-sm", captionBelow && "mt-1")}>
+            {/* A sealed forward is a copy and names nobody, as Signal's and WhatsApp's: the mark is all it carries. */}
+            {message.sealedForwarded && (
+                <p className="flex min-w-0 items-center gap-1 text-xs italic text-muted-foreground">
+                    <ForwardedMark className="size-3 shrink-0" aria-hidden />
+                    <span className="min-w-0 truncate">{t("messageList.forwarded")}</span>
+                </p>
+            )}
             <TranslatableText id={message.id} body={message.body} live={live} sealed={message.sealed === true}>
                 <RichText
                     value={message.body}
@@ -1413,11 +1430,14 @@ const Message = memo(function Message({
                         )}
 
                         {message.quote && (
-                            <QuoteLine
-                                quote={message.quote}
-                                here={message.channelId}
-                                onJumpTo={onJumpTo}
-                            />
+                            // Marked, with no box of its own, so what the quote says is told apart from what the message says.
+                            <div className="contents" data-message-quote="">
+                                <QuoteLine
+                                    quote={message.quote}
+                                    here={message.channelId}
+                                    onJumpTo={onJumpTo}
+                                />
+                            </div>
                         )}
 
                         {message.deleted ? (

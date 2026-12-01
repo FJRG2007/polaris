@@ -27,6 +27,7 @@ vi.mock("@polaris/app-host", () => ({
     host: {
         session: {
             requirePermission: async () => ({ id: "user-1" }),
+            requireUser: async () => ({ id: "user-1" }),
             sessionCan: async (_user: unknown, permission: string) => permission === "hospitality.manage" && session.manager
         }
     }

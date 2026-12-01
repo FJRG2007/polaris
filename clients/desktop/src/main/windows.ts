@@ -274,6 +274,18 @@ function windowsBuild(): number {
 }
 
 /**
+ * Keep a window out of screenshots and recordings, or let it back in. Before
+ * Windows 10 2004 a protected window is captured black rather than left out,
+ * so there it is left alone. Asked by the dashboard while a view-once file is
+ * on screen.
+ */
+export function protectFromCapture(window: BrowserWindow, on: boolean): void {
+    if (window.isDestroyed()) return;
+    if (process.platform === "win32" && windowsBuild() < 19041) return;
+    window.setContentProtection(on);
+}
+
+/**
  * The see-through window strokes are drawn in, over a whole display or over
  * one shared window (`annotate-overlay` moves it with that window).
  *

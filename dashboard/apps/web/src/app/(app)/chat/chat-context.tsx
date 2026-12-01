@@ -18,7 +18,7 @@
 import type { ChatLists } from "@/lib/chat/chat-lists";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { chatStore } from "@/lib/chat/offline/chat-cache";
-import { configureSealedChat } from "@/lib/chat/e2ee/sealed-chat";
+import { configureSealedChat, prepareSealedDevice } from "@/lib/chat/e2ee/sealed-chat";
 import { useOutboxFlusher } from "./outbox";
 import * as core from "@polaris/core";
 import { listChannelsAction } from "./actions";
@@ -274,6 +274,8 @@ export function ChatProvider({
     // Before the outbox flusher's effect, which may send at once.
     useEffect(() => {
         configureSealedChat(sealed ? viewerId : null, { held: sealedHeld });
+        // Keys are made the first time chat opens on this device, with nothing to press (BUG-0102).
+        if (sealed) prepareSealedDevice();
         return () => configureSealedChat(null);
     }, [sealed, sealedHeld, viewerId]);
     useOutboxFlusher(viewerId);
