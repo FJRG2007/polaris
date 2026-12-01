@@ -7,10 +7,11 @@
  * against the theoretical stock, for a period, to Excel or CSV.
  */
 
-import { Download, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, EmptyState, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
+import { ExportMenu, type ExportFormat } from "./export-menu";
 import { LoadFailed } from "./states";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
@@ -137,7 +138,7 @@ export function StockReportSection({ venueId }: { venueId: string | null }) {
         setDraft(next);
         if (validDay(next.from) && validDay(next.to) && next.from <= next.to) setQuery({ preset: "custom", from: next.from, to: next.to });
     };
-    const exportAs = async (kind: "csv" | "xlsx") => {
+    const exportAs = async (kind: ExportFormat) => {
         if (!report) return;
         try {
             const sheets = stockSheets(report, t);
@@ -155,8 +156,7 @@ export function StockReportSection({ venueId }: { venueId: string | null }) {
                     <h2 className="truncate text-lg font-semibold">{t("stock.report.title")}</h2>
                     <p className={cn(settingType.small, "truncate text-muted-foreground")}>{report ? report.venue.name : " "}</p>
                 </div>
-                <Button className={TOUCH} data-primary-action disabled={!report} onClick={() => void exportAs("xlsx")}><Download aria-hidden /> {t("reports.excel")}</Button>
-                <Button className={TOUCH} variant="outline" disabled={!report} onClick={() => void exportAs("csv")}><Download aria-hidden /> {t("reports.csv")}</Button>
+                <ExportMenu variant="primary" data-primary-action disabled={!report} onExport={(format) => void exportAs(format)} />
             </header>
             <div className="flex min-w-0 max-w-full gap-1 self-start overflow-x-auto overscroll-x-contain rounded-lg bg-muted/60 p-1" role="group" aria-label={t("reports.period")}>
                 {REPORT_PRESETS.map((preset) => (

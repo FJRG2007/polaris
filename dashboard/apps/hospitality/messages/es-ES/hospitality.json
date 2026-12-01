@@ -93,11 +93,9 @@
         "exportFile": "carta.csv",
         "categoryNotEmpty": "Mueve o borra antes sus productos.",
         "exportXlsx": "carta.xlsx",
-        "exportCsv": "Exportar a CSV (.csv)",
         "moreActions": "Más acciones de carta",
         "categories": "Familias",
         "duplicate": "Ya hay un producto así en la carta. Ábrelo o confirma que quieres los dos.",
-        "exportExcel": "Exportar a Excel (.xlsx)",
         "noCategories": "Empieza por una familia",
         "noCategoriesHint": "Una familia agrupa productos, como Bebidas o Tapas. Después añades sus productos.",
         "markSoldOut": "Marcar agotado",
@@ -1686,9 +1684,6 @@
         "empty": "Nada en este periodo",
         "emptyHint": "Los tickets aparecen aquí cuando se cobran.",
         "badRange": "La fecha final es anterior a la inicial.",
-        "exportAs": "Exportar a {format}",
-        "excel": "Excel",
-        "csv": "CSV",
         "allVenues": "Todos los locales",
         "allVenuesNote": "{count, plural, one {# local} other {# locales}}, cada uno con su jornada",
         "mixedCurrencies": "Estos locales venden en {count} monedas, así que no se suman entre sí. Elige cuál totalizar.",
@@ -2782,5 +2777,10 @@
         "rateLimited": "Demasiadas llamadas con esta clave. Vuelve a intentarlo en {seconds} s.",
         "idTaken": "Ese id ya se usa para otra cosa.",
         "failed": "Algo ha fallado en el servidor. Vuelve a intentarlo."
+    },
+    "exportMenu": {
+        "export": "Exportar",
+        "xlsx": "Excel (.xlsx)",
+        "csv": "CSV (.csv)"
     }
 }
