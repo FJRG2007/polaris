@@ -15,6 +15,7 @@ import { ReceiptQrButton } from "./receipt-qr";
 import { HINT, TOUCH, WIDE } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
+import { NoRooms, RoomTools } from "./room-tools";
 import { GuestRequests, waitingTables } from "./guest-requests";
 import type { GuestQueue } from "../lib/self-order";
 import { useMoney } from "./menu-screen";
@@ -54,7 +55,7 @@ import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-vi
 import { venueZone } from "../model/availability";
 import { OffersDialog, type ManualOffer } from "./offers-dialog";
 import { CheckCustomerDialog } from "./check-customer";
-import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
 import { queuedForCheck } from "../model/offline-queue";
@@ -127,7 +128,18 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const paidPickup = paidPickups.find((p) => p.id === paidId) ?? null;
 
     // `?table=4`, as the launcher's "table 4" opens it: that table picked once the floor is read.
-    const askedTable = useSearchParams()?.get("table")?.trim().slice(0, 60) ?? "";
+    const params = useSearchParams();
+    const askedTable = params?.get("table")?.trim().slice(0, 60) ?? "";
+    // `?floor=edit`, as the price areas link here when there are no rooms yet: a manager lands in Edit floor.
+    const askedEdit = manager && params?.get("floor") === "edit";
+    useEffect(() => {
+        if (askedEdit) setEditing(true);
+    }, [askedEdit]);
+    /** Rooms shown at once while a change to them is saved; null reads the server's back. */
+    const showRooms = useCallback((rooms: RoomView[] | null) => {
+        if (rooms === null) load();
+        else setService((was) => was && { ...was, rooms });
+    }, [load]);
     const pickedAsked = useRef("");
     useEffect(() => {
         if (!service || !askedTable || pickedAsked.current === askedTable) return;
@@ -181,7 +193,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
             </div>
         );
     }
-    if (!venueId || !room) return <NoVenue manager={manager} />;
+    if (!venueId) return <NoVenue manager={manager} />;
+    if (!room) return <NoRooms venueId={venueId} manager={manager} onAdded={(id) => { setRoomId(id); setEditing(true); load(); }} />;
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
@@ -194,6 +207,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             </Button>
                         ))}
                     </div>
+                    {editing && manager ? <RoomTools venueId={venueId} rooms={service.rooms} room={room} byTable={byTable} onRooms={showRooms} onPick={setRoomId} /> : null}
                     {editing ? null : (
                         <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
                             <ShoppingBag aria-hidden /> {t("takeaway.new")}
@@ -274,6 +288,12 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                                 .then(() => { setEditing(false); load(); })
                                 .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
                         }
+                    />
+                ) : room.tables.length === 0 ? (
+                    <EmptyState
+                        title={t("floor.emptyRoom")}
+                        description={manager ? t("floor.emptyRoomHint") : undefined}
+                        action={manager ? <Button className={TOUCH} onClick={() => setEditing(true)}><Move aria-hidden /> {t("floor.edit")}</Button> : undefined}
                     />
                 ) : (
                     <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => pick({ table: id })} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} guest={guestTables} />
