@@ -1076,7 +1076,9 @@
         "certHint": "Each device has to trust the venue certificate once: download it on the device and open it.",
         "cert": "Venue certificate",
         "internet": "Internet",
-        "local": "Local network"
+        "local": "Local network",
+        "qr": "Show QR",
+        "qrHint": "Scan it with the camera of the device you are setting up."
     },
     "calling": {
         "preparing": "Preparing",
