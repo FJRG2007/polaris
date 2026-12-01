@@ -76,6 +76,9 @@ export interface BundleManifest {
     readonly actions: Readonly<Record<string, readonly string[]>>;
     readonly client: Readonly<Record<string, BundleClientEntry>>;
     readonly shared: { readonly server: readonly string[]; readonly client: readonly string[] };
+    /** The browser modules (ids in `client`) worth fetching while the browser is idle on
+     *  one of the app's pages: the screens likely opened next. */
+    readonly prefetch?: readonly string[];
     /** The client component that draws the app's slots in core screens. */
     readonly slot?: { readonly module: string; readonly name: string };
 }

@@ -115,6 +115,7 @@ function readApp(dir) {
         extensionFile: resolve(dir, extensionFile),
         extensionExport,
         slot: app.slot ? app.slot.split("#") : null,
+        prefetch: Array.isArray(app.prefetch) ? app.prefetch.map((file) => resolve(dir, file)) : [],
         prepare: app.prepare ? resolve(dir, app.prepare) : null,
         assets: app.assets ?? {},
         hostApi: hostApiOf(pkg.name, app.hostApi),
@@ -418,6 +419,17 @@ export async function buildAppBundle(dir, out, build = "") {
             ])
         ),
         shared: { server: [...serverShared].sort(), client: [...clientShared].sort() },
+        // The screens someone on one of the app's pages is likely to open next:
+        // the dashboard has the browser fetch them while it is idle.
+        ...(app.prefetch.length > 0
+            ? {
+                  prefetch: app.prefetch.map((file) => {
+                      if (!clients.has(file))
+                          throw new Error(`${app.name}: prefetch names ${file}, which is no "use client" module`);
+                      return moduleId(src, file);
+                  })
+              }
+            : {}),
         ...(app.slot
             ? { slot: { module: moduleId(src, resolve(dir, app.slot[0])), name: app.slot[1] } }
             : {})

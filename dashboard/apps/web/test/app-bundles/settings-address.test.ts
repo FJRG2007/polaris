@@ -26,7 +26,8 @@ vi.mock("@/lib/app-bundles/code", () => ({
         drawn.push(url);
         return { params: {}, load: async () => ({ default: () => null }) };
     },
-    knownApps: () => ["calendar", "translate"]
+    knownApps: () => ["calendar", "translate"],
+    prefetchUrls: () => []
 }));
 vi.mock("@/lib/app-bundles/loader", () => ({ loadedBundle: () => undefined }));
 vi.mock("@/lib/app-bundles/shared-server", () => ({ provideShared: () => {} }));

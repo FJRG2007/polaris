@@ -28,7 +28,7 @@ const DASHBOARD = resolve(__dirname, "../../../../..");
 const BUNDLER = pathToFileURL(join(DASHBOARD, "packages/app-host/bundler/build.mjs")).href;
 
 type Entry = { file: string; exports: string[]; imports?: string[] };
-type Manifest = { client: Record<string, Entry> };
+type Manifest = { client: Record<string, Entry>; prefetch?: string[] };
 
 let root = "";
 let manifest: Manifest = { client: {} };
@@ -64,6 +64,32 @@ describe("Hospitality's bundle names what each screen needs (BUG-0203)", () => {
         }
         // The screen a waiter opens first is the deepest one.
         expect(manifest.client["screens/service-screen"]?.imports?.length).toBeGreaterThan(20);
+    });
+});
+
+describe("the screens fetched while the browser is idle (BUG-0203)", () => {
+    it("are every screen the page serves, and nothing else", async () => {
+        const page = readFileSync(join(DASHBOARD, "apps/hospitality/src/routes/hospitality/[[...path]]/page.tsx"), "utf8");
+        const drawn = [...page.matchAll(/from "\.\.\/\.\.\/\.\.\/(screens\/[a-z-]+)"/g)]
+            .map((match) => match[1] ?? "")
+            .filter((id) => id in manifest.client && id !== "screens/view-menu" && id !== "screens/connection");
+        expect(drawn.length).toBeGreaterThanOrEqual(15);
+        expect([...(manifest.prefetch ?? [])].sort()).toEqual(drawn.sort());
+    });
+
+    it("are named to the browser file by file, chunks included, once each", async () => {
+        const { swapBundle } = await import("@/lib/app-bundles/loader");
+        const { prefetchUrls } = await import("@/lib/app-bundles/code");
+        swapBundle({ id: "hospitality", dir: root, version: "v2", manifest, server: { extension: {}, routes: {}, actions: {} } } as never);
+        const urls = prefetchUrls("hospitality");
+        const expected = new Set<string>();
+        for (const id of manifest.prefetch ?? []) {
+            const entry = manifest.client[id] as Entry;
+            for (const file of [entry.file, ...(entry.imports ?? [])]) expected.add(`/api/app-bundles/hospitality/v2/${file}`);
+        }
+        expect(urls.length).toBe(expected.size);
+        expect(new Set(urls)).toEqual(expected);
+        expect(prefetchUrls("not-loaded")).toEqual([]);
     });
 });
 

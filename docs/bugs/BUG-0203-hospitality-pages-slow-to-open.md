@@ -61,6 +61,14 @@ page slow is how a screen's code reaches the browser, ranked by impact:
   is the rendering layer's own (`serve-page.tsx` provides it next to the mount).
   This applies to every installed app's pages, Hospitality's linked devices
   included.
+- Idle prefetch of the other screens: an app names the screens likely opened
+  next (`polaris.prefetch` in its package.json, carried into the manifest), and
+  every page of the app hoists a `<link rel="prefetch">` for each of their files
+  (`IdlePrefetch` in `serve-page.tsx`, `prefetchUrls` in `code.ts`). The
+  browser fetches them after the page's own requests, into the HTTP cache, so
+  the next screen opened from the sidebar starts from cached code. Hospitality
+  names its fifteen screens: 124 files, 870 KiB minified / 287 KiB gzip once per
+  update, of which the service screen alone is 652 / 215.
 - `apps/hospitality/src/screens/screen-skeleton.tsx` + the page: the server
   draws a sketch shaped like each screen's own loading state after the screen in
   the work area. It is shown only while it is the area's only child
@@ -73,6 +81,38 @@ page slow is how a screen's code reaches the browser, ranked by impact:
   decides first: a reader without it is sent away and nothing is drawn; a waiter
   still gets a 404 on a manager's screen.
 
+## Measured
+
+From a build of the bundle (`node packages/app-host/bundler/build.mjs`), sizes
+minified / gzip:
+
+| Screen | Files | Size | Import depth | Discovery round trips after hydration, before -> after |
+| --- | --- | --- | --- | --- |
+| Service | 91 | 652 / 215 KiB | 10 | 10 -> 0 (all in the head) |
+| Register | 74 | 518 KiB | 9 | 9 -> 0 |
+| Menu | 56 | 440 / 145 KiB | 8 | 8 -> 0 |
+| Kitchen | 31 | 257 / 88 KiB | - | - -> 0 |
+
+Code is already split per screen: the bundler makes one browser entry per
+`"use client"` module (87 entries, 201 files), so a screen never loads the
+others' code; what it lacked was being named up front. Server awaits on the
+page: two in sequence (both permission checks) -> one `Promise.all`; no screen
+data is awaited on the server, before or after.
+
+## Approach and sources
+
+- Streaming the shell first with a route `loading.js` (an instant loading state
+  shaped like the content): https://nextjs.org/docs/app/api-reference/file-conventions/loading
+- Naming a module graph to the browser up front instead of letting it discover
+  imports level by level: https://web.dev/articles/modulepreload and React's
+  https://react.dev/reference/react-dom/preloadModule
+- Fetching likely next routes at idle priority, as `next/link` prefetches
+  routes in the viewport: https://nextjs.org/docs/app/api-reference/components/link#prefetch
+  and https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/rel/prefetch
+- Data: the screens already render their last copy at once and refetch
+  (stale-while-revalidate), and money reads (the till) are not cached; that is
+  unchanged.
+
 ## Verified
 
 - `test/hospitality/screens/instant-shell.test.tsx`: every one of the fifteen
@@ -84,7 +124,9 @@ page slow is how a screen's code reaches the browser, ranked by impact:
 - `test/hospitality/lib/bundle-preload.test.ts`: builds the real Hospitality
   bundle and checks every module's `imports` against the chunks its built file
   actually imports, followed to any depth; the server reference hints the module
-  and all its chunks, and a bundle without `imports` hints the module alone.
+  and all its chunks, and a bundle without `imports` hints the module alone;
+  the bundle's `prefetch` is exactly the screens the page draws, and
+  `prefetchUrls` names each of their files once.
 - `test/hospitality/screens/sidebar-sections.test.tsx` and
   `touch-targets.test.ts` still pass.
 
@@ -92,8 +134,9 @@ page slow is how a screen's code reaches the browser, ranked by impact:
 
 - A browser loading a page from a running dashboard: Docker is not available on
   the development machine and no production build was run here, so the
-  `modulepreload` links in the delivered HTML, and the timing gained, are not
-  observed - only that the server asks React for them.
+  `modulepreload` and `prefetch` links in the delivered HTML, and the timing
+  gained, are not observed - only that the server asks React for them. The
+  round-trip counts above are derived from the import graph, not timed.
 - Still in every screen's graph: both language catalogs (about 160 KiB minified
   of the shared chunk), since `useHospitalityT` builds its translator
   synchronously from both. They download once per update and are then cached

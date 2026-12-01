@@ -10,6 +10,23 @@
         "assets": {
             "library": "assets/library"
         },
+        "prefetch": [
+            "src/screens/calling-screen.tsx",
+            "src/screens/clock-screen.tsx",
+            "src/screens/customer-display.tsx",
+            "src/screens/customers-screen.tsx",
+            "src/screens/delivery-screen.tsx",
+            "src/screens/devices-screen.tsx",
+            "src/screens/expo-screen.tsx",
+            "src/screens/kitchen-screen.tsx",
+            "src/screens/menu-screen.tsx",
+            "src/screens/reports-screen.tsx",
+            "src/screens/reservations-screen.tsx",
+            "src/screens/service-screen.tsx",
+            "src/screens/settings-screen.tsx",
+            "src/screens/stock-screen.tsx",
+            "src/screens/till-screen.tsx"
+        ],
         "catalog": {
             "minPolaris": "0.4.5",
             "name": {
