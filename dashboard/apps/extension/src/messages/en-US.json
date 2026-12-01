@@ -15,6 +15,7 @@
         "sessionEnded": "That session has ended. Sign in again.",
         "notSaved": "That could not be saved.",
         "typePassword": "Type the new password first.",
+        "typeUsername": "Type the username or email first.",
         "itemMissing": "That item is not here. Sync and try again.",
         "noItemKey": "This vault does not hold the key for that item.",
         "changedElsewhere": "Somebody changed this item elsewhere. It has been refreshed; try again.",
@@ -334,7 +335,11 @@
         "update": "Update",
         "notNow": "Not now",
         "copiedClears": "Copied. The clipboard is cleared in {seconds} seconds.",
-        "neverHere": "Never here"
+        "neverHere": "Never here",
+        "usernameLabel": "Username or email",
+        "passwordLabel": "Password",
+        "passwordKept": "{count, plural, one {Captured: # character} other {Captured: # characters}}",
+        "passwordReplace": "Type to replace it"
     },
     "servers": {
         "listLabel": "Your hosts",

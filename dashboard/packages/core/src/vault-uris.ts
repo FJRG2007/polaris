@@ -19,6 +19,7 @@
  * whose whole point is that other clients can read it.
  */
 
+import { getDomain } from "tldts";
 import {
     URI_MATCH_DOMAIN,
     URI_MATCH_EXACT,
@@ -90,37 +91,31 @@ export function hostOf(value: string): string | null {
 }
 
 /**
- * The base domain: the registrable name plus its suffix.
+ * The base domain: the registrable name plus its public suffix.
  *
- * A deliberate approximation, and the comment matters more than the code. Doing
- * this exactly needs the public suffix list - three thousand rules, updated
- * monthly - to know that `co.uk` is a suffix and `com.br` is too while
- * `github.io` is as well. Shipping and refreshing that list is a real cost for a
- * gain that only shows on the last label: without it, `a.example.co.uk` and
- * `b.example.co.uk` are still recognized as the same site, and the case that
- * suffers is two unrelated sites sharing a two-label suffix.
+ * Read from the public suffix list (`tldts`, the same library Bitwarden's
+ * clients use for this), so `www.brand.example`, `brand.example` and
+ * `account.brand.example` are one site, `login.example.co.uk` is
+ * `example.co.uk`, and two people's pages on a
+ * shared host such as `github.io` stay two sites. The private section of the
+ * list is honored on purpose: over-matching there would offer one person's
+ * credential on another person's page, while under-matching only means autofill
+ * is not offered.
  *
- * So: the last two labels, or three when the second-to-last is one of the
- * handful of second-level suffixes people here actually use. Under-matching
- * means autofill is not offered; over-matching would mean offering a credential
- * on somebody else's site, so the list stays short and the failure stays on the
- * safe side.
+ * A name the list cannot place - `localhost`, a machine called `nas` - is its
+ * own site, whole.
  */
-const SECOND_LEVEL = new Set(["co", "com", "net", "org", "gov", "edu", "ac", "mil"]);
 
 /** A dotted IPv4 address, which `URL` has already normalized to four decimals. */
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
 export function baseDomain(host: string): string {
+    const name = host.toLowerCase().replace(/\.+$/, "");
     // An address is not a name: its labels are octets, and the "last two" of
     // `10.0.1.1` are `1.1`, which every host ending in `.1.1` would match. The
     // whole address is the only site it can mean, as Bitwarden reads it too.
-    if (IPV4.test(host) || host.includes(":")) return host.toLowerCase();
-    const labels = host.toLowerCase().split(".").filter(Boolean);
-    if (labels.length <= 2) return labels.join(".");
-    const [secondLast] = labels.slice(-2, -1);
-    const take = secondLast && SECOND_LEVEL.has(secondLast) ? 3 : 2;
-    return labels.slice(-take).join(".");
+    if (IPV4.test(name) || name.includes(":")) return name;
+    return getDomain(name, { allowPrivateDomains: true }) ?? name;
 }
 
 /**

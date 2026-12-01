@@ -35,7 +35,10 @@ export type SyncedItem = Record<string, unknown>;
 export function withNewPassword(
     item: SyncedItem,
     encryptedPassword: string,
-    now: string
+    now: string,
+    /** The username, already encrypted, for an item saved without one. Left out,
+     *  the username the item has stays exactly as it was. */
+    encryptedUsername?: string
 ): SyncedItem {
     const login = (item["login"] ?? {}) as Record<string, unknown>;
     const replaced = typeof login["password"] === "string" ? login["password"] : null;
@@ -48,7 +51,12 @@ export function withNewPassword(
         // will not accept back, its own schema drops - which is why the id, the
         // attachments and the revision are not picked out and removed here.
         ...item,
-        login: { ...login, password: encryptedPassword, passwordRevisionDate: now },
+        login: {
+            ...login,
+            ...(encryptedUsername === undefined ? {} : { username: encryptedUsername }),
+            password: encryptedPassword,
+            passwordRevisionDate: now
+        },
         passwordHistory:
             replaced === null ? history : [{ password: replaced, lastUsedDate: now }, ...history],
         lastKnownRevisionDate:

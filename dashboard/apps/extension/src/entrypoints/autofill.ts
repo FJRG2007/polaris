@@ -89,6 +89,7 @@ import { enterSendsLogin } from "@/lib/enter-submit";
 import {
     changeNeeds,
     describeInput,
+    identifierIn,
     describeSelect,
     frameOffset,
     isInput,
@@ -100,8 +101,10 @@ import {
 import { CLIPBOARD_CLEAR_MS } from "@/lib/generator";
 import {
     GENERATED_HOOK,
+    finalPassword,
     generatedPasswords,
     onOrigin,
+    pressAfterTyping,
     requestSendsForm,
     stillHolds
 } from "@/lib/submit-signals";
@@ -920,10 +923,13 @@ async function start(): Promise<void> {
     /** The last pair handed over, so a form reported by its button, its submit
      *  and its disappearance is offered once rather than three times. */
     let sent = "";
+    /** The password in that pair, to tell a later, longer one typed after it. */
+    let sentPassword = "";
     const send = (username: string, password: string, newAccount: boolean): void => {
         const key = `${username}\u0000${password}`;
         if (key === sent) return;
         sent = key;
+        sentPassword = password;
         void askBackground({ kind: "captured", username, password, newAccount }).then((reply) => {
             // Drawn here as well as on the next load, because a sign-in that
             // never navigates - which is most of them now - has no next load.
@@ -934,18 +940,29 @@ async function start(): Promise<void> {
     /** Whether the form in front of somebody is making an account. */
     const makingAccount = (): boolean => seen.fields.purpose === "signup";
 
+    /**
+     * The name this login is for: the username box where the page has one, and
+     * otherwise the name the page still carries - the second page of a sign-in
+     * that took the email on the first keeps it in a read-only or hidden box.
+     */
+    const nameNow = (): string =>
+        (at(seen.fields.username)?.value ?? "").trim() || identifierIn(seen.inputs);
+
     const submitted = (): void => {
+        // Looked at again first: the box read must be the one in the page now. A
+        // "show password" eye or a re-render swaps it, and the one remembered from
+        // the last look holds what was typed before the swap - a password cut short.
+        look();
         const { fields } = seen;
         const password = at(fields.newPassword) ?? at(fields.password);
-        const username = at(fields.username)?.value ?? "";
-        if (!password) {
-            // The first page of a sign-in that asks for the name alone: the
-            // worker keeps it for the page that asks for the password.
-            if (username.trim() !== "")
-                void askBackground({ kind: "captured", username, password: "" });
+        const username = nameNow();
+        if (!password || password.value === "") {
+            // The first page of a sign-in that asks for the name alone - with the
+            // password box already in the page, hidden, as often as without it:
+            // the worker keeps the name for the page that asks for the password.
+            if (username !== "") void askBackground({ kind: "captured", username, password: "" });
             return;
         }
-        if (password.value === "") return;
         typed = null;
         send(username, password.value, makingAccount());
     };
@@ -960,7 +977,7 @@ async function start(): Promise<void> {
      * that username.
      */
     const keep = (value: string): void => {
-        send(at(seen.fields.username)?.value ?? "", value, seen.fields.purpose !== "change");
+        send(nameNow(), value, seen.fields.purpose !== "change");
     };
 
     /**
@@ -1003,7 +1020,7 @@ async function start(): Promise<void> {
         if (sent === "") return;
         const password = at(seen.fields.newPassword) ?? at(seen.fields.password);
         if (!password || password.value === "" || !password.isConnected) return;
-        const username = at(seen.fields.username)?.value ?? "";
+        const username = nameNow();
         const key = `${username}\u0000${password.value}`;
         if (key === sent) return;
         sent = key;
@@ -1021,6 +1038,8 @@ async function start(): Promise<void> {
      * what came back, or moves the address on, fires no submit at all.
      */
     let typed: { username: string; password: string; newAccount: boolean } | null = null;
+    /** When the login's boxes were last typed into. */
+    let typedAt = 0;
     let pressedAt = 0;
     /** The last press that belongs with the login's boxes, which is all a
      *  request the page sends after it can be taken as the form going. */
@@ -1028,16 +1047,32 @@ async function start(): Promise<void> {
     const remember = (event: Event): void => {
         const box = origin(event);
         const { fields } = seen;
-        const password = at(fields.newPassword) ?? at(fields.password);
         const user = at(fields.username);
+        // The box being typed into, when it is a password the last look has not
+        // caught up with yet: one swapped in by a "show password" eye or a
+        // re-render, between two looks.
+        const swapped =
+            isInput(box) && box !== user && describeInput(box).type === "password" ? box : null;
+        const password = swapped ?? at(fields.newPassword) ?? at(fields.password);
         if (!password || (box !== password && box !== user)) return;
+        typedAt = Date.now();
         if (password.value === "") return;
         typed = {
-            username: user?.value ?? typed?.username ?? "",
+            username:
+                (user?.value ?? "").trim() || identifierIn(seen.inputs) || typed?.username || "",
             password: password.value,
             newAccount: makingAccount()
         };
     };
+
+    /** What was typed, with the password as the box holds it now. */
+    const heldNow = (held: NonNullable<typeof typed>): NonNullable<typeof typed> => ({
+        ...held,
+        password: finalPassword(
+            held.password,
+            at(seen.fields.newPassword) ?? at(seen.fields.password)
+        )
+    });
 
     /** The boxes gone, or the address moved on, right after a press: the login
      *  was sent. Called on every look. */
@@ -1054,13 +1089,21 @@ async function start(): Promise<void> {
     };
 
     // The page going away right after a press - `location.assign` once a script
-    // has posted the login - is the last moment to hand it over.
+    // has posted the login - is the last moment to hand it over. So is the page
+    // going away after the start of this password was handed over and the rest
+    // typed since: what the worker holds is then the cut one, and the whole one
+    // is what the site received.
     const sendTyped = (): void => {
-        if (typed && Date.now() - pressedAt <= GONE_AFTER_PRESS_MS) {
-            const held = typed;
-            typed = null;
-            send(held.username, held.password, held.newAccount);
-        }
+        if (!typed) return;
+        const held = heldNow(typed);
+        const pressed = Date.now() - pressedAt <= GONE_AFTER_PRESS_MS;
+        const finishes =
+            sentPassword !== "" &&
+            held.password.length > sentPassword.length &&
+            held.password.startsWith(sentPassword);
+        if (!pressed && !finishes) return;
+        typed = null;
+        send(held.username, held.password, held.newAccount);
     };
     window.addEventListener("pagehide", sendTyped);
 
@@ -1070,7 +1113,9 @@ async function start(): Promise<void> {
     // request's kind, address, start and status are read - never what it carried.
     try {
         new PerformanceObserver((list) => {
-            if (!typed) return;
+            // Only a press that came after the last keystroke: a request sent
+            // while somebody is still typing the password is not the form going.
+            if (!typed || !pressAfterTyping(formPressedAt, typedAt)) return;
             for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
                 const request = {
                     initiatorType: entry.initiatorType,
@@ -1448,6 +1493,36 @@ function floating(field: HTMLInputElement): {
 }
 
 /** A button in one of our panels, drawn the same way everywhere. */
+/** A labelled box on the bar, with a line under it for a hint. */
+function field(
+    label: string,
+    type: "text" | "password",
+    value: string
+): { wrap: HTMLLabelElement; input: HTMLInputElement; hint: HTMLSpanElement } {
+    const wrap = document.createElement("label");
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:2px;margin:0 0 6px;min-width:0;";
+    const caption = document.createElement("span");
+    caption.style.cssText = "font-size:12px;color:hsl(222 10% 66%);";
+    caption.textContent = label;
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.spellcheck = false;
+    input.style.cssText = `
+        min-width: 0;
+        border: 1px solid hsl(225 10% 20%);
+        border-radius: 6px;
+        padding: 5px 8px;
+        font: inherit;
+        color: hsl(220 14% 96%);
+        background: hsl(225 11% 7%);
+    `;
+    const hint = document.createElement("span");
+    hint.style.cssText = "font-size:11px;color:hsl(222 10% 60%);";
+    wrap.append(caption, input, hint);
+    return { wrap, input, hint };
+}
+
 function action(label: string, onPress: () => void, primary = false): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
@@ -1464,6 +1539,10 @@ function action(label: string, onPress: () => void, primary = false): HTMLButton
     button.addEventListener("mousedown", (event) => {
         event.preventDefault();
         onPress();
+    });
+    // Enter or Space on a focused button: a click with no pointer behind it.
+    button.addEventListener("click", (event) => {
+        if (event.detail === 0) onPress();
     });
     return button;
 }
@@ -1942,38 +2021,69 @@ function bar(offer: OfferedCapture, before?: () => Promise<void>): void {
             : t("inline.saveThis");
 
     const who = document.createElement("p");
-    who.style.cssText = "margin:0 0 10px;color:hsl(222 10% 66%);word-break:break-all;";
-    who.textContent = [offer.username, offer.kind === "save" ? offer.name : null]
-        .filter(Boolean)
-        .join(" - ");
+    who.style.cssText = "margin:0 0 8px;color:hsl(222 10% 66%);word-break:break-all;";
+    who.textContent = offer.kind === "save" ? (offer.name ?? "") : "";
+
+    // Both values can be corrected before anything is saved: a capture can miss
+    // the name on a sign-in split over two pages, and the count beside the
+    // password shows one that was cut short. A new login is never saved without
+    // a name - Save waits for one.
+    const username = field(t("inline.usernameLabel"), "text", offer.username ?? "");
+    username.input.autocomplete = "off";
+    const password = field(t("inline.passwordLabel"), "password", "");
+    password.input.autocomplete = "new-password";
+    password.input.placeholder = t("inline.passwordReplace");
+    if (offer.passwordLength !== undefined) {
+        password.hint.textContent = t("inline.passwordKept", { count: offer.passwordLength });
+    }
+    const needsName = (): boolean => offer.kind === "save" && username.input.value.trim() === "";
 
     const row = document.createElement("div");
-    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;";
+    const saveButton = action(
+        offer.kind === "update" ? t("inline.update") : t("popup.save"),
+        () => {
+            if (needsName()) {
+                username.input.focus();
+                return;
+            }
+            const typedName = username.input.value.trim();
+            const edits = {
+                ...(typedName !== (offer.username ?? "") ? { username: typedName } : {}),
+                ...(password.input.value !== "" ? { password: password.input.value } : {})
+            };
+            // What the form says now goes in, not what it said when the bar
+            // appeared: a username typed after a password was generated. What
+            // was typed on the bar goes over both.
+            void (before?.() ?? Promise.resolve())
+                .catch(() => undefined)
+                .then(() => askBackground({ kind: "saveCaptured", ...edits }))
+                .then((reply) => {
+                    if (reply.ok) {
+                        close();
+                        return;
+                    }
+                    // The one place a refusal is worth showing: somebody pressed a
+                    // button and nothing happened otherwise. It keeps a way out -
+                    // a bar that says why it failed and cannot be closed is worse
+                    // than the failure.
+                    title.textContent = "error" in reply ? reply.error : t("errors.notSaved");
+                    who.remove();
+                    username.wrap.remove();
+                    password.wrap.remove();
+                    row.replaceChildren(action(t("generator.close"), close));
+                });
+        },
+        true
+    );
+    const syncSave = (): void => {
+        saveButton.setAttribute("aria-disabled", String(needsName()));
+        saveButton.style.opacity = needsName() ? "0.5" : "1";
+    };
+    username.input.addEventListener("input", syncSave);
+    syncSave();
     row.append(
-        action(
-            offer.kind === "update" ? t("inline.update") : t("popup.save"),
-            () => {
-                // What the form says now goes in, not what it said when the bar
-                // appeared: a username typed after a password was generated.
-                void (before?.() ?? Promise.resolve())
-                    .catch(() => undefined)
-                    .then(() => askBackground({ kind: "saveCaptured" }))
-                    .then((reply) => {
-                        if (reply.ok) {
-                            close();
-                            return;
-                        }
-                        // The one place a refusal is worth showing: somebody pressed a
-                        // button and nothing happened otherwise. It keeps a way out -
-                        // a bar that says why it failed and cannot be closed is worse
-                        // than the failure.
-                        title.textContent = "error" in reply ? reply.error : t("errors.notSaved");
-                        who.remove();
-                        row.replaceChildren(action(t("generator.close"), close));
-                    });
-            },
-            true
-        ),
+        saveButton,
         action(t("inline.notNow"), () => {
             void askBackground({ kind: "dismissCapture", never: false });
             close();
@@ -1984,7 +2094,7 @@ function bar(offer: OfferedCapture, before?: () => Promise<void>): void {
         })
     );
 
-    panel.append(title, who, row);
+    panel.append(title, who, username.wrap, password.wrap, row);
     shadow.append(panel);
     document.body.append(host);
 }

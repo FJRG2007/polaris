@@ -17,7 +17,7 @@
  * can run real markup through it - the same code the page runs, not a copy.
  */
 
-import type { FieldFacts } from "@/lib/fields";
+import { isUsername, type FieldFacts } from "@/lib/fields";
 
 /** The closed shadow roots a browser will hand an extension: Chrome's
  *  `dom.openOrClosedShadowRoot`, where it exists. */
@@ -248,10 +248,46 @@ function usable(field: HTMLInputElement | HTMLSelectElement): boolean {
     );
 }
 
+/**
+ * The password boxes met so far, and what they were called.
+ *
+ * A "show password" eye turns the box into `type=text` - or swaps it for a text
+ * box under the same name - and from then on nothing about it says password. Read
+ * as it stands, the box being typed into stops being the password: what was
+ * captured is whatever it held before the eye was pressed, which is a password
+ * cut short. So a box that was a password is still one while it is showing its
+ * value, the way 1Password and Bitwarden keep tracking a revealed field.
+ */
+const wasPassword = new WeakSet<HTMLInputElement>();
+const passwordNames = new WeakMap<Document, Set<string>>();
+
+/** The names a box answers to, as a password box was remembered by. */
+function namesOf(field: HTMLInputElement): string[] {
+    return [field.id && `id:${field.id}`, field.name && `name:${field.name}`].filter(
+        (name): name is string => Boolean(name)
+    );
+}
+
+/** The type a box is read as: a password even while it is showing its value. */
+function typeOf(field: HTMLInputElement): string {
+    const type = (field.type || "text").toLowerCase();
+    const names = passwordNames.get(field.ownerDocument) ?? new Set<string>();
+    if (type === "password") {
+        wasPassword.add(field);
+        for (const name of namesOf(field)) names.add(name);
+        passwordNames.set(field.ownerDocument, names);
+        return type;
+    }
+    if (type !== "text") return type;
+    return wasPassword.has(field) || namesOf(field).some((name) => names.has(name))
+        ? "password"
+        : type;
+}
+
 /** One input, as the rules read it. Everything the DOM knows, flattened. */
 export function describeInput(field: HTMLInputElement): FieldFacts {
     return {
-        type: (field.type || "text").toLowerCase(),
+        type: typeOf(field),
         autocomplete: (field.getAttribute("autocomplete") ?? "").toLowerCase(),
         words: [
             field.name,
@@ -311,4 +347,47 @@ export function describeSelect(field: HTMLSelectElement): FieldFacts {
             view.getComputedStyle(field).visibility !== "hidden",
         form: field.form ?? null
     };
+}
+
+/** An email address as far as telling it from a token goes: something, an at,
+ *  and a dotted name, with no space anywhere. */
+const EMAIL_SHAPED = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** The longest name this takes from a page: anything longer is not one. */
+const NAME_MOST = 256;
+
+/**
+ * The name this sign-in is for, when the page has no username box beside the
+ * password - the second page of an identifier-first sign-in.
+ *
+ * Those pages still carry the name, because the site needs it for the password
+ * check: shown in a read-only box, or kept in a hidden one (Google keeps its
+ * `identifier`, and Chrome's own password manager reads it from there). So:
+ *
+ * - a box that says it is the username or the email and holds a value, shown or
+ *   read-only - the page's own words about it;
+ * - failing that, a hidden box with an identifier's name whose value is shaped
+ *   like an email address. Only that shape: a hidden box called `login_token`
+ *   holds a token, and a token saved as somebody's username is worse than none.
+ */
+export function identifierIn(inputs: readonly HTMLInputElement[]): string {
+    const named = (field: HTMLInputElement): boolean => {
+        const facts = describeInput(field);
+        return isUsername({ ...facts, type: facts.type === "hidden" ? "text" : facts.type });
+    };
+    const valueOf = (field: HTMLInputElement): string => {
+        const value = field.value.trim();
+        return value.length > 0 && value.length <= NAME_MOST && !/\s/.test(value) ? value : "";
+    };
+    for (const field of inputs) {
+        if (field.type === "hidden" || field.type === "password") continue;
+        const value = valueOf(field);
+        if (value !== "" && named(field)) return value;
+    }
+    for (const field of inputs) {
+        if (field.type !== "hidden") continue;
+        const value = valueOf(field);
+        if (EMAIL_SHAPED.test(value) && named(field)) return value;
+    }
+    return "";
 }

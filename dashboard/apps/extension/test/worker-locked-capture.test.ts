@@ -142,7 +142,12 @@ describe("a login submitted with the vault locked", () => {
         await ask(SUBMITTED);
         await unlock();
         const offer = offerOf(await ask({ kind: "pendingCapture" }));
-        expect(offer).toEqual({ kind: "update", name: "Shop", username: "ada" });
+        expect(offer).toEqual({
+            kind: "update",
+            name: "Shop",
+            username: "ada",
+            passwordLength: 14
+        });
     });
 
     it("is offered as a save once the vault opens, when nothing is saved for the site", async () => {
