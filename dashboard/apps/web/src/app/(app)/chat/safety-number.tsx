@@ -15,7 +15,7 @@
  */
 
 import { QRCodeSVG } from "qrcode.react";
-import { BadgeCheck, Copy, KeyRound, RotateCw, ScanLine } from "lucide-react";
+import { BadgeCheck, Copy, RotateCw, ScanLine } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import * as peerKeys from "@/lib/chat/e2ee/peer-keys";
 import { QrScanPanel, type QrScanCopy } from "@/components/qr-scan-dialog";
@@ -56,7 +56,6 @@ export function SafetyNumberView({ channelId, peerId, peerName }: { channelId: s
     const [safety, setSafety] = useState<PairSafety | null>(() => known.get(key) ?? null);
     const [scanning, setScanning] = useState(false);
     const [scanError, setScanError] = useState("");
-    const [settingUp, setSettingUp] = useState(false);
     const [setUpFailed, setSetUpFailed] = useState(false);
     const ready = safety?.kind === "ready" ? safety : null;
     const verified = usePeerVerified(ready?.ownId ?? "", peerId, ready?.digits ?? null);
@@ -78,6 +77,26 @@ export function SafetyNumberView({ channelId, peerId, peerName }: { channelId: s
 
     useEffect(() => load(), [load]);
 
+    // No key of this account's own: set one up silently, as opening the chat does, then work the number out.
+    const ownMissing = safety?.kind === "own-no-key";
+    useEffect(() => {
+        if (!ownMissing) return;
+        let live = true;
+        let stop: (() => void) | undefined;
+        void import("@/lib/chat/e2ee/account-key-client")
+            .then((client) => client.setUpAccountKey())
+            .catch(() => false)
+            .then((done) => {
+                if (!live) return;
+                if (!done) return setSetUpFailed(true);
+                stop = load();
+            });
+        return () => {
+            live = false;
+            stop?.();
+        };
+    }, [ownMissing, load]);
+
     if (safety?.kind === "no-key")
         return <p className="px-3 py-3 text-sm text-muted-foreground">{t("info.safetyNoKey", { name: peerName })}</p>;
 
@@ -88,38 +107,12 @@ export function SafetyNumberView({ channelId, peerId, peerName }: { channelId: s
             </p>
         );
 
-    // This account never got a key (no sign-in since sealed chat came): it is made here, as a sign-in would.
+    // This account has no key yet: it is made here without asking (`setUpAccountKey`), and the number follows.
     if (safety?.kind === "own-no-key")
         return (
-            <div className="flex flex-col items-start gap-2 px-3 py-3">
-                <p className="text-sm text-muted-foreground">{t("info.safetyOwnNoKey")}</p>
-                {setUpFailed ? (
-                    <p role="alert" className="text-sm text-danger">
-                        {t("info.safetySetUpFailed")}
-                    </p>
-                ) : null}
-                <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={settingUp}
-                    onClick={() => {
-                        setSettingUp(true);
-                        setSetUpFailed(false);
-                        void import("@/lib/chat/e2ee/account-key-client")
-                            .then((client) => client.setUpAccountKey())
-                            .catch(() => false)
-                            .then((done) => {
-                                setSettingUp(false);
-                                if (!done) return setSetUpFailed(true);
-                                setSafety(null);
-                                load();
-                            });
-                    }}
-                >
-                    <KeyRound className="size-3.5 shrink-0" />
-                    {t("info.safetySetUp")}
-                </Button>
-            </div>
+            <p className="px-3 py-3 text-sm text-muted-foreground" role={setUpFailed ? "status" : undefined}>
+                {t(setUpFailed ? "info.safetySetUpFailed" : "info.safetyOwnNoKey")}
+            </p>
         );
 
     if (safety?.kind === "unavailable")

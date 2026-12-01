@@ -153,6 +153,23 @@ final class PageBridge {
         activity.runOnUiThread(() -> activity.openViewOnce(attachmentId));
     }
 
+    /** Whether this app can open a view-once file sealed in an end-to-end encrypted chat. */
+    @JavascriptInterface
+    public boolean canViewOnceSealed() {
+        return true;
+    }
+
+    /**
+     * A sealed view-once file: the page opened its message and hands over the file's key, the digest of its clear bytes
+     * and its type. They stay on this phone - the screen fetches the blob with its signed opening and opens it itself.
+     */
+    @JavascriptInterface
+    public void openViewOnceSealed(String attachmentId, String key, String sha256, String type) {
+        if (attachmentId == null || !attachmentId.matches("[0-9a-f-]{36}")) return;
+        if (!SealedFile.wellFormed(key, sha256, type)) return;
+        activity.runOnUiThread(() -> activity.openViewOnceSealed(attachmentId, key, sha256, type));
+    }
+
     /** Keep the window out of screenshots, recordings and the recent apps list while the page shows something private
      *  (a profile photo full size), the way the view-once screen always is. */
     @JavascriptInterface
