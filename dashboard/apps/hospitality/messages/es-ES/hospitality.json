@@ -563,6 +563,7 @@
         "parts": "{count} personas, {amount} cada una",
         "short": "Faltan {amount} para el total",
         "pickItems": "Toca lo que paga esta persona.",
+        "closeFree": "Cerrar cuenta, nada que pagar",
         "subtotal": "Subtotal",
         "taxIn": "Impuesto {rate} de {base}",
         "taxOn": "Impuesto {rate} s/ {base}",

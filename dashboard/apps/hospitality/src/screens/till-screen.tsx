@@ -443,13 +443,14 @@ export function PayDialog(props: {
     const cashTotal = settle.amount + tip;
     const typed = parsePrice(tendered);
     const pay = (method: string, handed: number, accountId: string | null = null) => {
-        if (busy.current || due <= 0) return;
+        // Nothing due only goes through to close a check with nothing left on it at all.
+        if (busy.current || (due <= 0 && left > 0)) return;
         busy.current = true;
         setPending(true);
         const lineIds = mode === "items" ? [...chosen] : [];
         const amount = method === "cash" ? settle.amount : due;
         // A tab carries no tip: it is added when the account is paid off, if at all.
-        const tipped = method === "account" ? 0 : tip;
+        const tipped = method === "account" || due === 0 ? 0 : tip;
         const id = paymentId(`${method}:${amount}:${tipped}:${lineIds.join(",")}:${accountId ?? ""}`);
         const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip: tipped, tendered: handed, lineIds, accountId }] };
         const paidWith = method === "cash" ? cashTotal : total;
@@ -580,7 +581,7 @@ export function PayDialog(props: {
                             </Button>
                         </div>
                     ) : null}
-                    {tipsOn ? (
+                    {tipsOn && left > 0 ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span className="me-1 text-sm text-muted-foreground">{t("pay.tip")}</span>
                         <Button className={TOUCH} size="sm" variant={tipPercent === null && !tipTyped ? "primary" : "outline"} onClick={() => { setTipPercent(null); setTipTyped(""); }}>
@@ -651,6 +652,11 @@ export function PayDialog(props: {
                             </Button>
                             {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}
                         </>
+                    ) : left === 0 ? (
+                        // Everything on it was given away (an invitation, a 100% discount): it closes with nothing paid.
+                        <Button className={TOUCH} size="lg" data-primary-action disabled={pending} onClick={() => pay("cash", 0)}>
+                            {t("pay.closeFree")}
+                        </Button>
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("pay.pickItems")}</p>
                     )}
