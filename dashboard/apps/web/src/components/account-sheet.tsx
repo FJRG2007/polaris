@@ -21,11 +21,12 @@ import type { PresenceChoice } from "@polaris/core";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PRESENCE_CHOICE_DOTS } from "@/components/presence-dots";
-import { cn, Dialog, DialogContent, DialogTitle } from "@polaris/ui";
+import { cn, Dialog, DialogScreen } from "@polaris/ui";
 import { AccountSwitcherDialog } from "@/components/device-accounts";
 import { SHEET_ROW as ROW, SheetGroup as Group, SheetRowLabel as RowLabel } from "@/components/sheet-rows";
 import { setAccountSheetOpen, useAccountSheetOpen } from "@/components/account-sheet-state";
-import { AppWindow, ArrowLeftRight, Check, ChevronRight, Compass, LogOut, MessageSquareText, X } from "lucide-react";
+import { setPhoneTabsEditorOpen } from "@/components/phone-tabs";
+import { AppWindow, ArrowLeftRight, Check, ChevronRight, Compass, LogOut, MessageSquareText, PanelBottom } from "lucide-react";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
 
 const NO_GATE: nav.SectionGate = { isAdmin: false, held: [], installed: [] };
@@ -89,21 +90,7 @@ export function AccountSheet({
     return (
         <>
             <Dialog open={open} onOpenChange={setAccountSheetOpen}>
-                <DialogContent phone="full" showClose={false} className="flex max-w-md flex-col gap-5 bg-background">
-                    <div className="flex min-w-0 items-center justify-between gap-2">
-                        <DialogTitle className="min-w-0 truncate text-[1.0625rem] font-semibold">
-                            {t("phoneTabs.you")}
-                        </DialogTitle>
-                        <button
-                            type="button"
-                            onClick={close}
-                            aria-label={t("account.sheet.close")}
-                            className="-me-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                            <X className="size-5 shrink-0" />
-                        </button>
-                    </div>
-
+                <DialogScreen title={t("phoneTabs.you")} closeLabel={t("account.sheet.close")}>
                     <Link href="/account" onClick={close} className="flex min-w-0 items-center gap-3 rounded-xl bg-surface p-3">
                         <Avatar person={person} size={56} className="shrink-0" />
                         <span className="flex min-w-0 flex-1 flex-col">
@@ -165,6 +152,10 @@ export function AccountSheet({
                     ))}
 
                     <Group>
+                        <button type="button" className={ROW} onClick={then(() => setPhoneTabsEditorOpen(true))}>
+                            <PanelBottom className="size-5 shrink-0 text-muted-foreground" />
+                            <RowLabel>{t("phoneTabs.edit.open")}</RowLabel>
+                        </button>
                         <button type="button" className={ROW} onClick={then(onTours)}>
                             <Compass className="size-5 shrink-0 text-muted-foreground" />
                             <RowLabel>{tTours("menu")}</RowLabel>
@@ -193,7 +184,7 @@ export function AccountSheet({
                             <RowLabel>{t("account.signOut")}</RowLabel>
                         </button>
                     </Group>
-                </DialogContent>
+                </DialogScreen>
             </Dialog>
             <AccountSwitcherDialog open={switching} onOpenChange={setSwitching} />
         </>
