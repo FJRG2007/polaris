@@ -182,3 +182,4 @@ Security findings are not kept here; they live in
 | BUG-0200 | The venue's name could not be changed, and "Mi local" printed on every ticket | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/venue-settings.tsx | 2026-12-01 |
 | BUG-0201 | The ticket footer was printed but could not be written | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/venue-settings.tsx, dashboard/apps/hospitality/src/model/schemas.ts | 2026-12-01 |
 | BUG-0202 | Hospitality's settings were hidden under the menu's "..." | Hospitality | Fixed | dashboard/apps/web/src/lib/apps.ts, dashboard/apps/hospitality/src/screens/sections.ts, dashboard/apps/hospitality/src/screens/settings-screen.tsx | 2026-12-01 |
+| BUG-0213 | Polar's "Add folder" was a separate entry beside "Add files or photos" | Polar | Fixed | dashboard/apps/web/src/components/polar/composer-plus-menu.tsx, dashboard/apps/web/src/components/file-picker/file-picker-dialog.tsx | 2026-12-01 |
