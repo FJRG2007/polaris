@@ -91,7 +91,7 @@ export function ViewOnceViewer({ opened, title, onClose }: { opened: OpenedOnce;
                 <div className="relative flex min-h-40 min-w-0 select-none items-center justify-center overflow-hidden rounded-md bg-background" {...guard}>
                     <div className={cn("flex w-full min-w-0 items-center justify-center", away && "invisible")}>
                         {opened.text !== null ? (
-                            <p className="max-h-[60vh] w-full overflow-y-auto whitespace-pre-wrap break-words p-4 text-sm">{opened.text}</p>
+                            <p className="max-h-[60vh] w-full overflow-y-auto overscroll-contain whitespace-pre-wrap break-words p-4 text-sm">{opened.text}</p>
                         ) : kind === "image" ? (
                             <img src={opened.url ?? undefined} alt={title} draggable={false} className="max-h-[70vh] max-w-full object-contain" />
                         ) : kind === "video" ? (
