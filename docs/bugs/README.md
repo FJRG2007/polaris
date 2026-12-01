@@ -157,3 +157,4 @@ Security findings are not kept here; they live in
 | BUG-0158 | GTA V Enhanced from the Rockstar Games Launcher was shown as "GTAV Enhanced" with no art | Desktop / presence | Fixed, watching | clients/desktop/src/main/launcher-stores.ts, dashboard/apps/web/src/lib/presence-activity/game-art-sources.ts | 2026-11-30 |
 | BUG-0159 | Polaris Desktop opened one link in two browser tabs | Desktop | Fixed, watching | clients/desktop/src/main/open-external.ts, clients/desktop/src/main/deep-links.ts | 2026-11-30 |
 | BUG-0167 | Enter on a game in the launcher did nothing | Desktop / launcher | Fixed, watching | clients/desktop/src/main/launcher-apps.ts, clients/desktop/src/main/launcher.ts, clients/desktop/src/main/default-browser.ts | 2026-11-30 |
+| BUG-0174 | Viewers heard themselves inside a screen shared with audio | Calls | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/share-audio.ts, dashboard/apps/web/src/app/(app)/chat/call-media.ts | 2026-12-01 |
