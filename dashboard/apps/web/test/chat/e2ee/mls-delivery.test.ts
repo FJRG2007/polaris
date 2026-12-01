@@ -495,6 +495,14 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await alice.ensureGroup(CHANNEL);
         await alice.addAccounts(CHANNEL, [BOB]);
         await phone.sync(CHANNEL);
+        // An account not in the group yet waits to be added by the next sender instead
+        // of racing the creator's add: nothing is sent, and the epoch stays.
+        const carol = await open(CAROL, "carol-desk-1");
+        await carol.register();
+        const untouched = await epochNow();
+        expect(await carol.joinOnOpen(CHANNEL)).toBe(false);
+        expect(carol.groupOf(CHANNEL)).toBeNull();
+        expect(await epochNow()).toBe(untouched);
 
         // Bob signs in on a second device, which nobody adds: his account is in the group already.
         const store = new MemoryStore();

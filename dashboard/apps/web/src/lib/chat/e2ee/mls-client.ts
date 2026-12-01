@@ -535,6 +535,14 @@ export class MlsDevice {
      * nothing until it sent there itself. From the join on it receives what
      * is sent; what came before still opens only with the account key.
      *
+     * Only for an account already in the group: one that is not is added by
+     * the member who sends next (`reconcileLeaves`), and joining on its own
+     * then would race the device creating the group and adding it - the
+     * creator's add loses the epoch and its first message waits on the
+     * joiner's history key (seen in the two-browser test). So the join is
+     * built locally and sent only when the tree it joins holds another leaf
+     * of this account.
+     *
      * Once: a device already in the group, or a conversation with no group
      * (nothing sealed yet - opening never creates one), makes no commit. Tabs
      * of one browser take turns on the device and the next one reopens the
@@ -548,8 +556,9 @@ export class MlsDevice {
         if (!(answer.group as { groupInfo?: string | null } | null)?.groupInfo) return false;
         await this.pull(channelId);
         if (this.groupOf(channelId)) return false;
-        await this.rejoin(channelId);
-        return true;
+        const own = `${this.options.userId}/`;
+        const accountIn = (groupId: Uint8Array) => this.member.members(groupId).filter((m) => decoder.decode(m.identity).startsWith(own)).length > 1;
+        return (await this.externalJoin(channelId, accountIn)) !== null;
     }
 
     /**
@@ -1255,6 +1264,15 @@ export class MlsDevice {
 
     /** Leave the device's group state for this conversation behind and join it again from the latest GroupInfo. */
     async rejoin(channelId: string): Promise<Uint8Array> {
+        return (await this.externalJoin(channelId)) as Uint8Array;
+    }
+
+    /**
+     * `rejoin`'s external commit. With `wanted`, the join is checked against
+     * the tree it would join before it is sent, and dropped (null) when the
+     * check says no - nothing reaches the server then.
+     */
+    private async externalJoin(channelId: string, wanted?: (groupId: Uint8Array) => boolean): Promise<Uint8Array | null> {
         for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
             const answer = await this.send({ op: "group", channelId });
             const group = answer.group as { groupId: string; epoch: string; groupInfo: string | null; treeParts?: number | null } | null;
@@ -1267,6 +1285,10 @@ export class MlsDevice {
             // behind, or the previous attempt's refused join) would refuse the join.
             this.forget(fromText(group.groupId));
             const joined = this.member.joinByExternalCommit(fromText(group.groupInfo), tree);
+            if (wanted && !wanted(joined.groupId)) {
+                this.forget(joined.groupId);
+                return null;
+            }
             const parts = this.member.groupInfoParts(joined.groupId);
             const body: CommitBody = {
                 op: "commit",

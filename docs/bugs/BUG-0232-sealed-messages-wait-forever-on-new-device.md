@@ -130,6 +130,14 @@ unless it had the account key.
   tab finds the group. Two devices opening at once race on the epoch; the
   server takes one commit per epoch and `rejoin` retries the loser from the
   newer GroupInfo.
+- Only a device whose account already has a leaf in the group joins this
+  way. An account not in the group yet is added by the next member who sends
+  (`reconcileLeaves`); joining on its own raced the device creating the group:
+  in the two-browser test (run 46743488102) Demo's browser joined by external
+  commit right after Javier's created the group, Javier's add lost the epoch
+  and his first message stayed unsent for about a minute waiting on Demo's
+  history key, failing scenarios 1 and 5. The join is now built locally and
+  dropped, unsent, when the tree holds no other leaf of the account.
 - `joinSealedOnOpen` (`sealed-chat.ts`), called by the channel view once it
   knows the conversation is sealed: once per conversation and page, tried
   again at the next open after a failure, never shown as an error. When it
