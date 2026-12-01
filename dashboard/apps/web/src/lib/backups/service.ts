@@ -19,12 +19,12 @@ import { Readable } from "node:stream";
 import type { Prisma } from "@polaris/db";
 import { createReadStream } from "node:fs";
 import { sealArtifact } from "./sealed-copies";
-import { sourceFor, allSources } from "./sources/registry";
+import { allSources, sourceFor } from "./sources/registry";
 import { createNotification } from "@/lib/notification-service";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { SourceUnavailableError, type SourceResource, type StagedArtifact } from "./sources/types";
 import { DestinationUnavailableError, isSourceLocal, openDestination, type DestinationRow } from "./destination";
-import { DEFAULT_LOCAL_DESTINATION, DEFAULT_SOURCE_LOCAL_DESTINATION, isResourceKind, type ResourceKind } from "./kinds";
+import { APP_RESOURCE_KIND, DEFAULT_LOCAL_DESTINATION, DEFAULT_SOURCE_LOCAL_DESTINATION, type ResourceKind } from "./kinds";
 import {
     backupDue,
     copiesToPrune,
@@ -77,7 +77,9 @@ function toSourceResource(row: {
     name: string;
     config: string;
 }): SourceResource {
-    if (!isResourceKind(row.kind)) {
+    // An app's kind whose app is not here still reads: its source says the app
+    // is not installed, which is the reason worth recording.
+    if (!APP_RESOURCE_KIND.test(row.kind)) {
         throw new SourceUnavailableError(`Polaris no longer knows how to back up a ${row.kind}`);
     }
     return {

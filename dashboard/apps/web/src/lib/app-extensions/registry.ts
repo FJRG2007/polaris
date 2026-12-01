@@ -935,3 +935,42 @@ export async function gameSanctionsFor(
         );
     return { sanctions, incomplete };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Update timing and badges (refactor/apps-automations-hooks)                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The installed apps offering a hook, where a failed lookup of what is
+ * installed counts the app in: these answers hold an update back from cutting
+ * somebody's work, and a lookup that failed is no reason to stop asking.
+ */
+async function offeringWhileInstalled(hook: keyof AppExtension): Promise<AppExtension[]> {
+    const offering = extensions().filter((extension) => extension[hook]);
+    const installed = await Promise.all(
+        offering.map((extension) => isAppInstalled(extension.id).catch(() => true))
+    );
+    return offering.filter((_, index) => installed[index]);
+}
+
+/**
+ * Whether any installed app has people working in it right now (`busyNow`).
+ * A failed read rejects, as the reads it replaces did: the caller decides what
+ * a failure means.
+ */
+export async function appsBusyNow(now: Date): Promise<boolean> {
+    const answers = await Promise.all(
+        (await offeringWhileInstalled("busyNow")).map((extension) => extension.busyNow!(now))
+    );
+    return answers.some(Boolean);
+}
+
+/** The moments people worked in the installed apps since `since` (`activitySamples`). */
+export async function appActivitySamples(since: Date, limit: number): Promise<Date[]> {
+    const lists = await Promise.all(
+        (await offeringWhileInstalled("activitySamples")).map((extension) =>
+            extension.activitySamples!(since, limit)
+        )
+    );
+    return lists.flat();
+}

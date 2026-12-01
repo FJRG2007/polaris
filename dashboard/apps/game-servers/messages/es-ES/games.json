@@ -1173,7 +1173,13 @@
         "archiveJavaOnly": "Los server packs y mundos subidos son para servidores Java.",
         "packNeedsPlainBlueprint": "{name} instala un juego propio. Elige Survival para usar un server pack.",
         "packNeedsLoader": "Elige el loader de este server pack.",
-        "packNoCrossplay": "El crossplay con Bedrock es un plugin y un server pack usa mods. Desactívalo para usar uno."
+        "packNoCrossplay": "El crossplay con Bedrock es un plugin y un server pack usa mods. Desactívalo para usar uno.",
+        "worldBackup": {
+            "label": "Mundo",
+            "summary": "Un mundo de Minecraft, archivado con el guardado en pausa para no pillarlo a medio escribir.",
+            "inSentence": "un mundo de juego",
+            "restoreNote": "Llega como un nivel nuevo junto al que se está jugando, así que no se pierde nada hasta que cambies a él."
+        }
     },
     "notify": {
         "playerAddedTitle": "{actor} te añadió a {server}",
