@@ -1493,7 +1493,7 @@ export async function readPlayerLog(ownerId: string, installedAppId: string): Pr
 /** Where each server's log was last read to, and what it held (see `player-log`). */
 const playerLogs = new Map<string, PlayerLogState>();
 /** One read of a server's log at a time, so two readers never start from the same cursor. */
-const inPlayerLogTurn = keyedTurns();
+const inPlayerLogTurn = keyedTurns(2 * 60_000);
 
 /** Every join and leave the server's log still holds, oldest first. */
 export async function getPlayerSessions(

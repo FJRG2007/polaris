@@ -47,6 +47,35 @@ const PROMPT = "> ";
 const ANSWER_END = `\n${PROMPT}`;
 /** How long the tool gets to connect and authenticate before it is given up on. */
 const READY_MS = 10_000;
+/**
+ * The channel, or a failure once `ms` have passed without one. A channel that
+ * arrives after that is closed rather than leaked. Unbounded, a container that
+ * never attached left the session opening forever, and the opening is shared:
+ * every command to that server waited on it, inside the server's console turn.
+ */
+async function openWithin(open: () => Promise<RconChannel>, ms: number): Promise<RconChannel> {
+    let late = false;
+    const opening = open();
+    return new Promise<RconChannel>((resolve, reject) => {
+        const timer = setTimeout(() => {
+            late = true;
+            reject(new Error("the console tool did not connect in time"));
+        }, ms);
+        timer.unref?.();
+        opening.then(
+            (channel) => {
+                clearTimeout(timer);
+                if (late) void channel.close().catch(() => undefined);
+                else resolve(channel);
+            },
+            (error: unknown) => {
+                clearTimeout(timer);
+                reject(error);
+            }
+        );
+    });
+}
+
 /** Why a request was given up on when the game took too long to answer it. */
 export const RCON_NO_ANSWER = "no answer in time";
 /** Requests waiting behind the one in flight before more are refused. */
@@ -126,7 +155,7 @@ export interface RconSession {
  * server is not up, or not past its startup) or takes longer than `READY_MS`.
  */
 export async function openRconSession(open: () => Promise<RconChannel>): Promise<RconSession> {
-    const channel = await open();
+    const channel = await openWithin(open, READY_MS);
     const { stream } = channel;
     const decoder = new StringDecoder("utf8");
     const demux = demuxer();
