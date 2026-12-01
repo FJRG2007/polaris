@@ -627,6 +627,10 @@
         "micSwitchedToDefault": "Your microphone disconnected. Switched to the system microphone.",
         "micLost": "Your microphone disconnected and no other one could be opened. Press unmute to try again.",
         "micFilterDropped": "Noise suppression kept stopping, so your microphone is sent without it.",
+        "shareSoundHasCall": {
+            "system": "Your stream's audio includes this call, so others may hear themselves. Windows 11 leaves the call out; until then, turn off Share stream audio.",
+            "app": "Your stream's audio includes this call, so others may hear themselves. Update your browser or Polaris Desktop to leave it out, or turn off Share stream audio."
+        },
         "mutedBy": {
             "you": "Muted by themselves at {time}",
             "deafen": "Muted by deafening at {time}",

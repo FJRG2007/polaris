@@ -128,6 +128,7 @@ import {
     settle
 } from "./call-media";
 import { mirrorChoice, mirrorsPicture, setMirrorChoice, type MirrorChoice } from "./call-mirror";
+import { ownAudioCanBeLeftOut, ownAudioOfTracks } from "./share-audio";
 import { extraPublications, oneVoice, serialized, type PublishedTrack } from "./call-tracks";
 import { retuneScreenEncoding, swapScreen, type EncodedTrack } from "./call-share-menu";
 import { CALL_ROOM_OPTIONS } from "./call-room-options";
@@ -3181,6 +3182,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setShareAudioState({ has: track !== null, on });
     }, []);
 
+    /**
+     * Tell the person sharing when the stream's sound carries the call, so
+     * everybody watching would hear themselves - see `share-audio`. Said once
+     * per pick, from what was actually opened.
+     */
+    const warnShareSound = useCallback((audio: MediaStreamTrack | null, video: MediaStreamTrack | null) => {
+        if (ownAudioOfTracks(audio, video) !== "included") return;
+        void ownAudioCanBeLeftOut().then((can) =>
+            toastRef.current.show({
+                key: "call-share-sound",
+                title: words.current(`callRoom.shareSoundHasCall.${can ? "app" : "system"}`)
+            })
+        );
+    }, []);
+
     const setShareAudio = useCallback(
         (on: boolean) => {
             shareAudioOn.current = on;
@@ -3229,10 +3245,11 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 screenAudio.current = result.tracks.audio;
                 watchScreen(result.tracks.video, level);
                 applyShareAudio(shareAudioOn.current);
+                warnShareSound(result.tracks.audio, result.tracks.video);
                 publishLocalPreview();
             })
             .finally(() => setChangingShare(false));
-    }, [applyShareAudio, levelNow, publish, publishLocalPreview, watchScreen]);
+    }, [applyShareAudio, levelNow, publish, publishLocalPreview, warnShareSound, watchScreen]);
 
     const toggleShare = useCallback(() => {
         if (screen.current) {
@@ -3262,6 +3279,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (!(await publish(SCREEN, track))) healShareRef.current();
                 if (audio) await publish(SCREEN_AUDIO, audio);
                 applyShareAudio(shareAudioOn.current);
+                warnShareSound(audio, track);
                 publishLocalPreview();
                 setSharing(true);
                 sharingRef.current = true;
@@ -3277,7 +3295,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // failure nobody can act on.
                 setError(refused(caught, "screen"));
             });
-    }, [applyShareAudio, levelNow, publish, publishLocalPreview, sound, stopSharing, watchScreen]);
+    }, [applyShareAudio, levelNow, publish, publishLocalPreview, sound, stopSharing, warnShareSound, watchScreen]);
 
     /**
      * Silence everybody, and yourself with them.
