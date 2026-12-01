@@ -24,7 +24,6 @@
     "places/places:viewer.leaveFullscreen (es-ES)",
     "places/places:viewer.mute (es-ES)",
     "places/places:viewer.play (es-ES)",
-    "web/account:apiKeys.scopes.groups.storage (es-ES)",
     "web/account:apiKeys.scopes.groups.tools (es-ES)",
     "web/account:appearance.decorations.cat (es-ES)",
     "web/account:details.name.last (es-ES)",
