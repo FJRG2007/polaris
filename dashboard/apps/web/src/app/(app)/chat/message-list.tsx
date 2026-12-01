@@ -28,6 +28,7 @@ import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as actions from "./actions";
 import { fetchVoicePresence } from "./chat-polls";
+import { useDepartures, withoutDeparted } from "./call-departures";
 import { VoiceNote } from "./voice-note";
 import { useChat } from "./chat-context";
 import { useHeldCall } from "./call-hold";
@@ -567,8 +568,19 @@ export function MessageList({
         [messages]
     );
     const asked = voiceIds.join(",");
-    const [inVoice, setInVoice] = useState<ReadonlyMap<string, readonly VoicePresence[]>>(
+    const [heldVoice, setInVoice] = useState<ReadonlyMap<string, readonly VoicePresence[]>>(
         new Map()
+    );
+    // Without whoever just hung up from here - see `call-departures`.
+    const gone = useDepartures();
+    const inVoice = useMemo<ReadonlyMap<string, readonly VoicePresence[]>>(
+        () =>
+            gone.length === 0
+                ? heldVoice
+                : new Map(
+                      [...heldVoice].map(([id, people]) => [id, withoutDeparted(id, people, gone)])
+                  ),
+        [heldVoice, gone]
     );
 
     useEffect(() => {
