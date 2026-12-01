@@ -9,7 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
 import { useHospitalityLive } from "./live-client";
@@ -120,7 +120,11 @@ export function TillScreen({ manager }: { manager: boolean }) {
         return (
             <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.openTitle")}</h2>
-                <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" aria-label={t("till.float")} />
+                <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                    {t("till.float")}
+                    <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" />
+                    <span className={cn(HINT, "font-normal")}>{t("till.floatHint")}</span>
+                </label>
                 <Button className={TOUCH} size="lg" data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
                     {t("till.open")}
                 </Button>
@@ -553,6 +557,7 @@ export function PayDialog(props: {
                                         type="button"
                                         aria-pressed={chosen.has(l.id)}
                                         onClick={() => toggle(l.id)}
+                                        data-hosp-tap
                                         className={cn("flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-start text-sm", chosen.has(l.id) && "border-primary bg-primary/10")}
                                     >
                                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
@@ -766,7 +771,7 @@ function ClosedTill(props: { venueId: string; manager: boolean; onOpened: () => 
     return (
         <div className="flex min-w-0 flex-col gap-3" role="status">
             <p className="font-medium">{t("pay.tillClosed")}</p>
-            <p className={settingType.hint}>{props.manager ? t("pay.tillClosedManager") : t("pay.tillClosedAsk")}</p>
+            <p className={HINT}>{props.manager ? t("pay.tillClosedManager") : t("pay.tillClosedAsk")}</p>
             {props.manager ? (
                 <>
                     <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">

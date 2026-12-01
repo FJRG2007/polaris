@@ -176,6 +176,11 @@ export function refusedAny(submitted: Pick<Submitted, "refusedIds">, ids: Readon
 export interface OfflineQueue {
     /** Operations waiting for the network on this device. */
     readonly waiting: number;
+    /**
+     * The operations themselves, so a screen can show what it sent with no
+     * network as still on its way. Absent on a stand-in queue that holds none.
+     */
+    readonly ops?: readonly QueuedOp[];
     /** Queues the operations and sends what it can now. */
     /** `refusedIds`: the ids of the operations the server refused, so a screen knows which of its own came back. */
     submit(ops: ReadonlyArray<Omit<QueuedOp, "queuedAt">>): Promise<Submitted>;
@@ -183,6 +188,7 @@ export interface OfflineQueue {
 
 export function useOfflineQueue(onDelivered: () => void, onRefused: (error: string) => void, onAnswered?: Answered): OfflineQueue {
     const [waiting, setWaiting] = useState(0);
+    const [ops, setOps] = useState<readonly QueuedOp[]>([]);
     const callbacks = useRef({ onDelivered, onRefused, onAnswered });
     callbacks.current = { onDelivered, onRefused, onAnswered };
     const busy = useRef<Promise<Submitted> | null>(null);
@@ -193,6 +199,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
         busy.current = (async () => {
             const result = await flush(store(), (op) => deliver(op, (...args) => callbacks.current.onAnswered?.(...args)));
             setWaiting(result.left);
+            setOps(result.left > 0 ? await store().all().catch(() => []) : []);
             reportWaiting(result.left);
             if (result.sent) callbacks.current.onDelivered();
             for (const r of result.refused) callbacks.current.onRefused(r.error);
@@ -216,6 +223,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
 
     return {
         waiting,
+        ops,
         submit: async (ops) => {
             let at = Date.now();
             for (const op of ops) await enqueue(store(), { ...op, queuedAt: at++ });

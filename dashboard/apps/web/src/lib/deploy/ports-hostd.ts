@@ -11,6 +11,7 @@ import { getCapabilities } from "@polaris/config";
 import { reclaimHostSpace } from "@/lib/deploy/host-space";
 import { CONTAINER_ID, forCompose, forDaemon, isReleaseImage, releaseContainersIn } from "@polaris/deploy";
 import { ImageStoreBusy, LOCAL_MACHINE, withImageUse } from "@/lib/deploy/image-store-lock";
+import { passSignal } from "@/lib/cron/job-context";
 import type {
     BuildRequest,
     ComposeSpec,
@@ -329,12 +330,19 @@ export class HostdPorts implements RuntimePorts {
     public readonly execPipes = true;
 
     public async exec(spec: ExecSpec): Promise<ExecStream> {
-        const execId = await this.client.execCreate({
-            container: spec.container,
-            cmd: [...(spec.cmd ?? ["/bin/sh"])],
-            tty: spec.tty ?? true
-        });
-        const socket = await this.client.execStart(execId);
+        // A scheduled pass's abort reaches the attach, not the stream it returns:
+        // an exec opened inside a pass can outlive it on purpose - a game
+        // server's kept console connection is shared by every caller after.
+        const signal = passSignal();
+        const execId = await this.client.execCreate(
+            {
+                container: spec.container,
+                cmd: [...(spec.cmd ?? ["/bin/sh"])],
+                tty: spec.tty ?? true
+            },
+            { signal }
+        );
+        const socket = await this.client.execStart(execId, { signal });
         return {
             stream: socket,
             resize: async (cols, rows) => this.client.execResize(execId, cols, rows),
@@ -344,8 +352,10 @@ export class HostdPorts implements RuntimePorts {
         };
     }
 
+    /** Ended with the scheduled pass it runs inside, when it runs inside one:
+     *  closing the connection is what ends the command on the daemon's side. */
     public async runIn(container: string, argv: readonly string[]): Promise<ExecResult> {
-        return this.client.execRun(container, [...argv]);
+        return this.client.execRun(container, [...argv], { signal: passSignal() });
     }
 
     public async readFile(container: string, path: string): Promise<ReadableStream<Uint8Array>> {

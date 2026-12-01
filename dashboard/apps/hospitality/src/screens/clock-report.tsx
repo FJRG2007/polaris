@@ -12,14 +12,14 @@
  * (`lib/clock` amend), as the labor inspection asks.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { StaffPanel } from "./staff-panel";
 import { useHospitalityLive } from "./live-client";
 import { FormDialog, Field } from "./menu-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileSignature, Nfc, Plus, Printer, Trash2 } from "lucide-react";
-import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, useToast } from "@polaris/ui";
 import { readCache, unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
 import { Figure, MonthNav, WorkerDays, currentMonth } from "./clock-parts";
 import { amendClockAction, readClockReportAction, removeClockTagAction, setClockHoursAction } from "../actions/clock";
@@ -104,7 +104,7 @@ export function ClockReportPanel() {
                     <Download aria-hidden /> {t("reports.csv")}
                 </Button>
             </div>
-            <p className={settingType.hint}>{t("clock.report.zone", { zone: report.venue.zone })}</p>
+            <p className={HINT}>{t("clock.report.zone", { zone: report.venue.zone })}</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Figure label={t("clock.totals.people")} value={String(workers.length)} />
                 <Figure label={t("clock.totals.worked")} value={durationText(total("workedMs"))} />
@@ -283,7 +283,7 @@ function AmendDialog(props: { report: ClockReport; correcting: Correcting; onClo
             <Field label={t("clock.amend.reason")}>
                 <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} aria-required aria-describedby="clock-amend-hint" />
             </Field>
-            <p id="clock-amend-hint" className={settingType.hint}>{t("clock.amend.reasonHint")}</p>
+            <p id="clock-amend-hint" className={HINT}>{t("clock.amend.reasonHint")}</p>
         </FormDialog>
     );
 }
@@ -326,7 +326,7 @@ function HoursSettings(props: { report: ClockReport; onSaved: () => void }) {
                     {t("actions.save")}
                 </Button>
             </div>
-            <p id="clock-hours-hint" className={settingType.hint}>{t("clock.report.venueHoursHint")}</p>
+            <p id="clock-hours-hint" className={HINT}>{t("clock.report.venueHoursHint")}</p>
             <ul className="flex min-w-0 flex-col gap-2">
                 {props.report.staff.map((s) => {
                     const text = own[s.id] ?? (s.weeklyMinutes === null ? "" : String(s.weeklyMinutes / 60).replace(".", ","));

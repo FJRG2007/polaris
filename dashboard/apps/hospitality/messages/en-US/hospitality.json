@@ -460,6 +460,7 @@
     "till": {
         "openTitle": "Open the register",
         "float": "Float",
+        "floatHint": "Cash left in the drawer to give change. Leave it empty if there is none.",
         "open": "Open register",
         "openSince": "Register opened by {name}",
         "moveTitle": "Cash in or out",
@@ -599,7 +600,8 @@
         "waiting": "Offline: {count} waiting",
         "waitingHint": "Saved on this device; sent as soon as the network is back",
         "pendingConfirmation": "No network: done here, pending manager confirmation",
-        "pendingBadge": "Pending confirmation"
+        "pendingBadge": "Pending confirmation",
+        "lineWaiting": "Not sent yet"
     },
     "move": {
         "title": "Move to another table",

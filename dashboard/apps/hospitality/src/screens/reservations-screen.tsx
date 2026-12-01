@@ -8,7 +8,7 @@
  * shows at once and is put back if the server refuses it.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import * as rules from "../model/reservations";
 import { useHospitalityFormat } from "./format";
@@ -142,7 +142,7 @@ export function ReservationsScreen() {
                         ) : null}
                         {table ? <span className="truncate" title={table}>{table}</span> : null}
                         {r.phone ? (
-                            <a className="flex min-h-11 items-center gap-1 underline-offset-2 hover:underline" href={`tel:${r.phone}`}>
+                            <a data-hosp-tap className="flex min-h-11 items-center gap-1 underline-offset-2 hover:underline" href={`tel:${r.phone}`}>
                                 <Phone className="size-3.5" aria-hidden />
                                 {r.phone}
                             </a>
@@ -171,7 +171,7 @@ export function ReservationsScreen() {
         <section className="flex min-w-0 flex-col gap-3" aria-labelledby={id}>
             <div className="flex min-w-0 items-baseline justify-between gap-3">
                 <h2 id={id} className="min-w-0 truncate text-base font-semibold">{title}</h2>
-                {data ? <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>{list.length}</span> : null}
+                {data ? <span className={cn(HINT, "shrink-0 tabular-nums")}>{list.length}</span> : null}
             </div>
             {data === null ? (
                 <Skeleton className="h-20" />

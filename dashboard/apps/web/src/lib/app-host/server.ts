@@ -146,6 +146,7 @@ const load = {
     chatMeetings: once(() => import("@/lib/chat/meetings")),
     containerFilesService: once(() => import("@/lib/container-files-service")),
     cronOwners: once(() => import("@/lib/cron/owners")),
+    cronPass: once(() => import("@/lib/cron/job-context")),
     deckLive: once(() => import("@/lib/deck/live")),
     deployDial: once(() => import("@/lib/deploy/dial")),
     deployReleases: once(() => import("@/lib/deploy/releases")),
@@ -436,6 +437,9 @@ export const serverHost = {
     },
     cronOwners: {
         ownersWithApps: later(load.cronOwners, "ownersWithApps")
+    },
+    cronPass: {
+        passContext: later(load.cronPass, "passContext")
     },
     deployDial: {
         localDialHost: later(load.deployDial, "localDialHost")

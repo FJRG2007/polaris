@@ -2023,7 +2023,17 @@
         "retry": "Reintentar",
         "useLocal": "Abrir en tu red",
         "useOther": "Abrir otra dirección",
-        "savingWhenBack": "Tus cambios se guardan en cuanto vuelva."
+        "savingWhenBack": "Tus cambios se guardan en cuanto vuelva.",
+        "switching": "No se puede contactar con {host}. Cambiando a tu red local...",
+        "switchingHeld": "No se puede contactar con {host}. Cambiando a tu red local cuando guardes tus cambios.",
+        "switchNow": "Cambiar ahora",
+        "allowSwitch": "Cambiar automáticamente",
+        "localBlocked": "Tu navegador impide a este sitio acceder a tu red local. Permite el acceso a la red local en su configuración del sitio para cambiar solo.",
+        "onLocal": "Conectado por tu red local mientras {host} no responde.",
+        "returningHeld": "{host} ha vuelto. Volviendo cuando guardes tus cambios.",
+        "returnNow": "Volver ahora",
+        "stayHere": "Seguir aquí",
+        "returned": "De vuelta en {host}"
     },
     "customEmoji": {
         "from": "De {space}"

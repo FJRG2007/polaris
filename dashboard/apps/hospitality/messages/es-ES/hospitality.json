@@ -96,8 +96,8 @@
     },
     "setup": {
         "title": "Prepara tu local",
-        "description": "Con el ejemplo tienes una carta y un salón de ocho mesas listos para cobrar. Luego lo cambias todo.",
-        "askManager": "Un encargado debe preparar antes el local.",
+        "description": "Con el ejemplo tienes una carta y un salón de ocho mesas listos para cobrar. Luego puedes cambiarlo todo.",
+        "askManager": "Primero un encargado tiene que preparar el local.",
         "start": "Usar el ejemplo",
         "sampleVenue": "Mi local",
         "sampleRoom": "Salón",
@@ -333,13 +333,13 @@
         "zoomIn": "Acercar",
         "zoomOut": "Alejar",
         "fit": "Ajustar",
-        "legend": "Estado mesas",
+        "legend": "Estado de mesas",
         "width": "Ancho",
         "depth": "Fondo",
         "chairs": "Sillas",
         "editHint": "Toca una mesa para cambiarla, arrástrala para moverla.",
         "dirtyFor": "Por limpiar, {count} min",
-        "markClean": "Ya limpia",
+        "markClean": "Marcar limpia",
         "quick": "Acciones rápidas",
         "moreQuick": "Ver más",
         "cleanTable": "Limpiar {name}",
@@ -390,8 +390,8 @@
         "more": "Uno más",
         "change": "Cambiar {name}",
         "move": "Mover",
-        "fewerGuests": "Menos personas",
-        "moreGuests": "Más personas",
+        "fewerGuests": "Menos comensales",
+        "moreGuests": "Más comensales",
         "lines": "Platos de la cuenta",
         "noLines": "Toca un producto para añadirlo.",
         "lineActions": "Acciones de {name}",
@@ -459,7 +459,8 @@
     },
     "till": {
         "openTitle": "Abrir la caja",
-        "float": "Cambio",
+        "float": "Fondo de caja",
+        "floatHint": "El dinero que dejas en el cajón para dar cambio. Si no hay, déjalo vacío.",
         "open": "Abrir caja",
         "openSince": "Caja abierta por {name}",
         "moveTitle": "Entrada o salida",
@@ -520,7 +521,7 @@
         "tipSplit": "Propinas a repartir ({count})",
         "tipSplitEqual": "A partes iguales",
         "tipSplitHours": "Por horas trabajadas",
-        "covers": "Personas",
+        "covers": "Comensales",
         "averageCheck": "Ticket medio",
         "averageCover": "Media por comensal",
         "tipsCash": "Propinas en efectivo",
@@ -553,10 +554,10 @@
         "modes": {
             "whole": "Todo",
             "items": "Por plato",
-            "even": "A partes"
+            "even": "Por igual"
         },
-        "tip": "Bote",
-        "noTip": "Nada",
+        "tip": "Propina",
+        "noTip": "Sin propina",
         "fewer": "Menos gente",
         "more": "Más gente",
         "parts": "{count} personas, {amount} cada una",
@@ -597,9 +598,10 @@
         "queued": "Sin red: guardado aquí, se enviará",
         "paymentQueued": "Sin red: el cobro queda guardado en este dispositivo y se enviará",
         "waiting": "Sin conexión: {count} pendientes",
-        "waitingHint": "Guardado en este aparato; sale en cuanto vuelva la red",
-        "pendingConfirmation": "Sin red: hecho aquí, pendiente de encargado",
-        "pendingBadge": "Por confirmar"
+        "waitingHint": "Guardado en este dispositivo; se envía en cuanto vuelva la red",
+        "pendingConfirmation": "Sin red: hecho aquí, falta que lo confirme un encargado",
+        "pendingBadge": "Por confirmar",
+        "lineWaiting": "Sin enviar"
     },
     "move": {
         "title": "Pasar a otra mesa",
@@ -607,7 +609,7 @@
         "some": "Algunos",
         "joins": "{table} está abierta: se suman a su cuenta.",
         "confirm": "Mover",
-        "done": "Pasado a {table}",
+        "done": "Cuenta pasada a {table}",
         "repriceTitle": "En esta mesa cambian los precios",
         "repriceBody": "Lo no enviado toma los precios de esta mesa. Lo ya enviado mantiene el suyo.",
         "sentKeep": "{count, plural, one {# enviado mantiene su precio} other {# enviados mantienen su precio}}",
@@ -785,7 +787,7 @@
         "search": "Buscar",
         "notFound": "No hay ninguna cuenta con ese número.",
         "refunded": "Devuelto {amount}",
-        "left": "Se pueden devolver {amount}",
+        "left": "Quedan {amount} por devolver",
         "nothingLeft": "Ya se devolvió todo.",
         "reopenedBadge": "Reabierta",
         "lastPaid": "Cobrada antes: {ticket}, {amount}",
@@ -876,8 +878,8 @@
         }
     },
     "handover": {
-        "title": "Pasar mesas",
-        "short": "Pasar",
+        "title": "Ceder mesas",
+        "short": "Ceder",
         "me": "Yo",
         "whose": "¿De quién son las mesas?",
         "none": "No hay mesas abiertas.",
@@ -905,7 +907,7 @@
             "tip": "Propina",
             "change": "Cambio",
             "voided": "ANULADO",
-            "taxBase": "{rate} base {base}"
+            "taxBase": "{rate}, base {base}"
         },
         "notFound": "Esa devolución no es de este local.",
         "printerGone": "Esa impresora se quitó. Elige otra.",
@@ -951,7 +953,7 @@
             "billTitle": "CUENTA",
             "ticket": "Ticket",
             "table": "Mesa",
-            "covers": "Personas",
+            "covers": "Comensales",
             "waiter": "Atendido por",
             "note": "Nota",
             "paidSoFar": "Ya pagado",
@@ -988,12 +990,12 @@
         "backupSelf": "Una impresora no puede ser su propia reserva."
     },
     "seats": {
-        "label": "Puesto",
+        "label": "Asiento",
         "shared": "Común",
-        "seat": "Puesto {seat}",
-        "short": "P{seat}",
-        "split": "Pagar por puesto",
-        "move": "Puesto de {name}",
+        "seat": "Asiento {seat}",
+        "short": "A{seat}",
+        "split": "Por asiento",
+        "move": "Asiento de {name}",
         "moveTo": "Pasar a {seat}"
     },
     "courses": {
@@ -1564,7 +1566,7 @@
             "covers": "Cubiertos",
             "averageCheck": "Ticket medio",
             "perCover": "Por cubierto",
-            "tips": "Bote"
+            "tips": "Propinas"
         },
         "totals": {
             "gross": "Ventas brutas",

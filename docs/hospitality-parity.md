@@ -13,6 +13,48 @@ Restaurant, **Rv** Revo XEF, **Ag** Agora, **La** Last.app, **Lo** Loyverse,
 Status: **done** (in the app), **partial**, **planned (Mn)**, **no** (out of
 scope, reason given). Brought up to date with the code on 2026-11-30.
 
+## A service day, end to end (checked 2026-11-30)
+
+The loop a bar or restaurant runs every day, in order, against Revo XEF, Last.app,
+Agora, Square for Restaurants and Toast. **Tested** names the tests in
+`apps/web/test/hospitality` that cover it (screens render the real component; lib
+tests run the service code against a mocked database; `real-db/service-flows`
+needs PostgreSQL); **built** means it is in the app without a test of the step
+itself. Nothing here has been run on a real printer, card terminal or handheld.
+
+| Step | What staff do | Polaris |
+| --- | --- | --- |
+| Open | Staff sign in on a shared device (PIN optional), open the till with a float | tested (`staff-gate`, `cash`, `handover-and-limits`) |
+| Floor | Rooms and tables with live state, open check per table, covers | tested (`floor-plan`, `open-table-race`, `covers`) |
+| Order | Products by category color, search and barcode, sizes and extras, notes, course per line, seat per line, set menu | tested (`menu-search`, `modifiers`, `set-menu-picker`, `seats`, `order-layout`) |
+| Send | Fire to kitchen and bar by station; KDS with timers, bump and recall; ESC/POS ticket per station | tested (`kitchen-screen`, `expo-screen`, `order-printing`, `printing`); **not run on a real printer** |
+| Course | Hold and "marchar" the next course | tested (`courses`, `rounds`) |
+| Sold out | 86 a product from any device, live everywhere | tested (`sold-out-round`) |
+| Change | Void a sent line with a reason, comp ("invitación") with a reason, discounts within the role's cap or a senior PIN | tested (`void-order`, `comps-and-open-checks`, `handover-and-limits`) |
+| Move | Move a check, join tables, move some items to another table | tested (`move-reprice`, `merge-paid-order`) |
+| Bill | Pro-forma bill printed at the table, split by items or equal parts, tips | tested (`check-view`, `pricing-invariants`, `tip-pool`); pro-forma print not run on a real printer |
+| Pay | Cash with change, card recorded as card, Bizum, mixed and partial payments, drawer kick | tested (`tender-payments`, `tenders`, `bizum`, `drawer-button`, `no-sale-drawer`); **card terminal not integrated**: the card amount is entered by hand and the terminal is used separately |
+| Receipt | Simplified invoice with NIF, address, numbered series per venue and year, VAT per rate; QR to ask for a full invoice | tested (`receipt-page`, `invoice-screens`, `invoices`, `tax-payment`) |
+| Refund | Return lines or money after payment, with a reason, rectifying invoice when a full invoice exists | tested (`refunds`, `refund-ticket`) |
+| Close | Blind count, X live, numbered Z with totals by method and VAT breakdown, tips per person | tested (`cash`, `close-with-open-checks`, `z-closed-alert`, `shift-ticket`) |
+| Offline | Server restart, internet down, LAN drop: orders and payments queue on the device and replay once | tested (`offline-queue`, `offline-replay`, `degraded-modes`, `device-offline`); **not run on real devices** |
+
+Found and fixed on 2026-11-30: on the dark theme every `dark:` class of the
+dashboard was dead (the dark theme puts no class on `<html>`), so the menu's
+product tiles, the kitchen's message bar and the waiter's guest-request list
+were white with white text. The standard view now draws at Polaris's own
+density; touch mode floors targets at 44 px and the basic view at 56 px.
+
+Gaps that stay open, by what they cost a venue:
+
+1. **Verifactu** (required in Spain from 2027): no signed, chained records yet.
+   Owner decision pending; not needed for a service day in 2026.
+2. **Integrated card terminal** (Redsys, Dojo, SumUp, Stripe Terminal): the card
+   amount is typed on the till and the terminal is run separately, as most
+   Spanish bars do today. Needs a provider and a terminal to test against.
+3. **Cash machines** (CashGuard, Cashlogy): protocols not researched.
+4. **Public booking page**: reservations are taken by staff only.
+
 ## Catalog
 
 | Feature | Products | Polaris |

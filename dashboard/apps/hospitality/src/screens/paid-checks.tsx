@@ -260,6 +260,7 @@ function RefundDialog(props: {
                                     <button
                                         type="button"
                                         aria-pressed={chosen.has(l.id)}
+                                        data-hosp-tap
                                         onClick={() => setChosen((all) => { const next = new Set(all); if (next.has(l.id)) next.delete(l.id); else next.add(l.id); return next; })}
                                         className={cn("flex min-h-12 w-full min-w-0 items-center gap-2 rounded-md border px-3 text-start", chosen.has(l.id) && "border-primary bg-primary/10")}
                                     >

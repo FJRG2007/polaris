@@ -78,14 +78,15 @@ export function ProductSearch(props: {
                 autoCapitalize="none"
                 autoCorrect="off"
                 maxLength={80}
-                className={cn("h-11 pe-11 text-base", props.large && "h-12")}
+                data-hosp-tap
+                className={cn("pe-9", props.large && "h-12 pe-12 text-base")}
             />
             {props.value ? (
                 <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="absolute end-0.5 top-1/2 size-10 -translate-y-1/2"
+                    className={cn("absolute end-0.5 top-1/2 -translate-y-1/2", props.large ? "size-11" : "size-7")}
                     aria-label={t("search.clear")}
                     title={t("search.clear")}
                     onClick={() => {
@@ -185,7 +186,7 @@ export function CameraScanButton(props: { onCode: (code: string) => void; large?
                 type="button"
                 variant="outline"
                 size="icon"
-                className={cn("shrink-0", props.large ? "size-12" : "size-11")}
+                className={cn("shrink-0", TOUCH, props.large && "size-12")}
                 aria-label={t("search.scan")}
                 title={t("search.scan")}
                 onClick={() => setOpen(true)}

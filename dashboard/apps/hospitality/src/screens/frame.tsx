@@ -15,7 +15,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PAGE_BLEED } from "@polaris/ui";
-import { TOUCH_PAGE } from "./touch";
+import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
 import { PhoneHint, ViewMenu } from "./view-menu";
 
@@ -72,8 +72,8 @@ export function TabFrame(props: { label: string; tab: string; tabs: readonly Fra
                         aria-current={x.current ? "page" : undefined}
                         className={
                             x.current
-                                ? "flex min-h-11 shrink-0 items-center rounded-md bg-muted px-3 text-sm font-medium"
-                                : "flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm text-muted-foreground hover:bg-muted"
+                                ? `flex h-8 shrink-0 items-center rounded-md bg-muted px-3 text-sm font-medium ${TOUCH}`
+                                : `flex h-8 shrink-0 items-center rounded-md px-3 text-sm text-muted-foreground hover:bg-muted ${TOUCH}`
                         }
                     >
                         {x.label}

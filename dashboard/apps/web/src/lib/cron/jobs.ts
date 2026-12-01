@@ -187,7 +187,16 @@ export interface ScheduledJob {
     /** How long a lease is held if the process running this one dies partway
      *  through. Null for the jobs where two runners are harmless. */
     readonly leaseMs: number | null;
+    /** The pass. Called with no arguments - several are services that take an
+     *  optional one of their own - and run inside its `JobContext`, which the
+     *  code that wants the signal or a step reads with `currentPass()`. */
     readonly run: () => Promise<unknown>;
+    /** How long one pass may run before it is aborted. Defaults to the lease, or
+     *  ten minutes for an unleased job, and is never more than thirty. */
+    readonly timeoutMs?: number;
+    /** Reaches into containers or other machines: runs under the shared ceiling
+     *  on such passes, so a slow fleet cannot have all of them going at once. */
+    readonly heavy?: boolean;
 }
 
 /**
@@ -403,6 +412,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "app-storage",
+        // Measures every app's data inside its container.
+        heavy: true,
         // Takes each stopped service with a storage mode to where that mode keeps
         // it: a parked one to the NAS once it has been stopped for a while, and
         // every game server to the instance's choice when owners may not choose.
@@ -431,6 +442,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "backups",
+        // Archives inside containers.
+        heavy: true,
         everyMs: Number(process.env.POLARIS_BACKUP_SWEEP_MS) || 5 * MINUTE,
         // Long, because the work is: this is the one that archives worlds and
         // dumps databases. A pass bounds itself, so twice that bound leaves room
