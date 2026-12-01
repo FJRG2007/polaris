@@ -273,7 +273,7 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
         const store = game ? gameStore(app) : null;
         add(
             { kind: "app", title: app.label, subtitle: appSubtitle(app), ...(game ? { game: true } : {}), ...(store ? { store } : {}), actions: [kindAction(game)] },
-            () => void openListedApp(app.path),
+            () => void openListedApp(app.path, (reason) => sayNotStarted(app.label, reason)),
             appKey(app)
         );
         paths.set(String(rows.length - 1), app);
@@ -442,6 +442,11 @@ async function upgradeOwnPanel(kept: BrowserWindow): Promise<void> {
     if (window !== kept || kept.isDestroyed() || kept.isVisible() || remote) return;
     kept.destroy();
     make();
+}
+
+/** A program the launcher could not start: said by the system, since the launcher is already put away. */
+function sayNotStarted(label: string, reason: string): void {
+    showNotice({ title: `${label} didn't open`, body: reason, tag: "launcher-start" });
 }
 
 /** What a store's row says under its name, from the `store:id` it is listed by. */

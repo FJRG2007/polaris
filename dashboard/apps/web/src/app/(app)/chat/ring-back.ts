@@ -19,7 +19,8 @@
 import { useEffect, useRef } from "react";
 import type { CallSession } from "./call-hold";
 import type { MeetingParticipantView } from "@/lib/chat/meetings";
-import { RING_FOR_MS, startRinging, willBeHeard } from "@/lib/call-sounds";
+import { RING_FOR_MS, willBeHeard } from "@/lib/call-sounds";
+import { startCueRing } from "@/lib/call-cues";
 
 /** What placing the call said, as the session field it becomes. */
 export function placed(result: { rang?: boolean }): { placedAt?: number } {
@@ -110,7 +111,7 @@ export function useRingBack(
         void willBeHeard().then((heard) => {
             const left = placedAt + RING_FOR_MS - Date.now();
             if (gone || !heard || left <= 0) return;
-            stop = startRinging("ringBack", left);
+            stop = startCueRing("ringBack", left);
         });
         return () => {
             gone = true;
