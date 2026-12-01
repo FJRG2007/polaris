@@ -11,7 +11,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Printer, RefreshCw } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
-import { Button, CopyIcon, Skeleton, Switch, useCopied, useToast } from "@polaris/ui";
+import { CopyValue } from "./copy-value";
+import { Button, Skeleton, Switch, useToast } from "@polaris/ui";
 import type { MenuLinkView } from "../lib/public-menu";
 import { changeMenuLinkAction, readMenuLinkAction, setMenuEnabledAction } from "../actions/public-menu";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -38,7 +39,6 @@ export function MenuLinkPanel(props: { venueId: string; venueName: string }) {
     const t = useHospitalityT();
     const toast = useToast();
     const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
-    const { copied, copy } = useCopied();
     const qr = useRef<HTMLDivElement>(null);
     const [menu, setMenu] = useState<MenuLinkView | null>(null);
     const [failed, setFailed] = useState(false);
@@ -96,11 +96,11 @@ export function MenuLinkPanel(props: { venueId: string; venueName: string }) {
                                 {QRCodeSVG ? <QRCodeSVG value={menu.link} size={144} /> : <Skeleton className="size-36" />}
                             </div>
                             <div className="flex min-w-0 flex-1 flex-col gap-2 self-stretch">
-                                <p className="truncate font-mono text-xs text-muted-foreground" title={menu.link}>{menu.link}</p>
+                                <div className="flex min-w-0 items-center gap-1">
+                                    <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={menu.link}>{menu.link}</p>
+                                    <CopyValue value={menu.link} label={menu.link} />
+                                </div>
                                 <div className="flex min-w-0 flex-wrap gap-2">
-                                    <Button type="button" variant="outline" className={TOUCH} onClick={() => void copy(menu.link)}>
-                                        <CopyIcon copied={copied} /> {copied ? t("menuLink.copied") : t("menuLink.copy")}
-                                    </Button>
                                     <Button type="button" variant="outline" className={TOUCH} asChild>
                                         <a href={menu.link} target="_blank" rel="noopener noreferrer">
                                             <ExternalLink aria-hidden /> {t("menuLink.open")}
