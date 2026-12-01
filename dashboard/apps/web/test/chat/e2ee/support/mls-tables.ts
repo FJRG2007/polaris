@@ -94,6 +94,8 @@ export function memoryPrisma(state: MemoryTablesState) {
                 return row;
             },
             createMany: async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates?: boolean }) => {
+                // Prisma answers how many rows went in: a duplicate skipped is not counted.
+                let count = 0;
                 for (const d of data) {
                     try {
                         unique(d);
@@ -102,7 +104,9 @@ export function memoryPrisma(state: MemoryTablesState) {
                         throw error;
                     }
                     rows().push(fill(d));
+                    count += 1;
                 }
+                return { count };
             },
             upsert: async ({ where, create, update }: { where: Row; create: Row; update: Row }) => {
                 const row = rows().find((r) => matches(r, where));

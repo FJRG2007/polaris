@@ -523,9 +523,12 @@ export function RichTextEditor({
     // A value that changed elsewhere - another tab, a reload after a save, the
     // panel being pointed at a different task - has to reach the surface. While
     // somebody is typing it must not: replacing the document under the caret
-    // loses the position and the undo history.
+    // loses the position and the undo history. The view's own focus as well as
+    // the editor's flag: the flag only follows focus and blur events, and a box
+    // focused again without one (a menu handing the caret back) read as not
+    // typed in, so each keystroke was overwritten by the value one behind it.
     useEffect(() => {
-        if (!editor || editor.isFocused) return;
+        if (!editor || editor.isFocused || (!editor.isDestroyed && editor.view.hasFocus())) return;
         // The document, not the source: the line this may have opened with is
         // not in the Markdown and never will be, so comparing the two strings is
         // what keeps it from being put back on every render.
