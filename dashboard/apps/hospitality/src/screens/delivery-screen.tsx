@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Ban, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, Printer, TriangleAlert } from "lucide-react";
 import { Badge, Button, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { useOfflineQueue } from "./offline";
 import { useMoney } from "./menu-screen";
@@ -141,7 +141,7 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
                                     <span className="truncate">{t(`delivery.statuses.${status}`)}</span>
                                     <Badge className="ms-auto shrink-0 tabular-nums">{column.length}</Badge>
                                 </h2>
-                                {column.length === 0 ? <p className={cn(settingType.hint, "px-1 py-2")}>{t("delivery.board.column")}</p> : null}
+                                {column.length === 0 ? <p className={cn(HINT, "px-1 py-2")}>{t("delivery.board.column")}</p> : null}
                                 {column.map((card) => (
                                     <Card
                                         key={card.orderId}
@@ -173,7 +173,7 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
             {canceling ? (
                 <ApprovalDialog
                     title={t("delivery.cancel.title")}
-                    body={<p className={settingType.hint}>{t("delivery.cancel.body")}</p>}
+                    body={<p className={HINT}>{t("delivery.cancel.body")}</p>}
                     confirmLabel={t("delivery.cancel.confirm")}
                     manager={manager}
                     needsApproval={canceling.status !== "received"}
@@ -231,7 +231,7 @@ function Card(props: {
                     <span className="min-w-0 break-words">{card.address}</span>
                 </p>
             ) : null}
-            {card.notes ? <p className={cn(settingType.hint, "break-words")}>{card.notes}</p> : null}
+            {card.notes ? <p className={cn(HINT, "break-words")}>{card.notes}</p> : null}
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <span className="text-muted-foreground">{t("delivery.board.items", { count: card.items })}</span>
                 <span className="font-semibold tabular-nums">{money(card.total)}</span>

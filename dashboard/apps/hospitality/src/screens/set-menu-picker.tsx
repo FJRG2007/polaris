@@ -114,11 +114,11 @@ export function SetMenuDialog(props: {
                                         className={cn("h-auto min-h-16 min-w-0 flex-col items-start gap-0.5 py-2", TOUCH, !dish.available && "opacity-60")}
                                         onClick={() => tap(dish.id)}
                                     >
-                                        <span className="line-clamp-2 w-full break-words text-start" title={dish.name}>{dish.name}</span>
+                                        <span className="line-clamp-2 w-full whitespace-normal break-words text-start" title={dish.name}>{dish.name}</span>
                                         {!dish.available ? (
                                             <span className="text-xs font-semibold">{t("menu.soldOut")}</span>
                                         ) : supplement > 0 ? (
-                                            <span className="text-xs tabular-nums opacity-80">+{props.money(supplement)}</span>
+                                            <span className="text-xs tabular-nums">+{props.money(supplement)}</span>
                                         ) : null}
                                         <ClashMark clash={allergenClash(dish.allergens, props.allergies)} />
                                     </Button>

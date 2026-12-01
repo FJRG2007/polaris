@@ -7,7 +7,7 @@
  * on or off. Both are this device's, remembered, and change the screen at once.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { useHospitalityT } from "./i18n";
 import { MonitorSmartphone } from "lucide-react";
 import { Button, Popover, PopoverContent, PopoverTrigger, SegmentedControl, cn, settingType } from "@polaris/ui";
@@ -34,7 +34,7 @@ export function ViewPrefsFields(props: { className?: string }) {
                         { value: "basic", label: t("view.basic") }
                     ]}
                 />
-                <p className={settingType.hint}>{mode === "basic" ? t("view.basicHint") : t("view.standardHint")}</p>
+                <p className={HINT}>{mode === "basic" ? t("view.basicHint") : t("view.standardHint")}</p>
             </div>
             <div className="flex min-w-0 flex-col gap-1.5">
                 <span className={cn(settingType.title, "font-medium")}>{t("view.touch")}</span>
@@ -50,10 +50,10 @@ export function ViewPrefsFields(props: { className?: string }) {
                         { value: "off", label: t("view.touchOff") }
                     ]}
                 />
-                <p className={settingType.hint}>{t("view.touchHint")}</p>
-                <p className={cn(settingType.hint, "text-foreground")} aria-live="polite">{active ? t("view.touchActive") : t("view.touchInactive")}</p>
+                <p className={HINT}>{t("view.touchHint")}</p>
+                <p className={cn(HINT, "text-foreground")} aria-live="polite">{active ? t("view.touchActive") : t("view.touchInactive")}</p>
             </div>
-            <p className={settingType.hint}>{t("view.saved")}</p>
+            <p className={HINT}>{t("view.saved")}</p>
         </div>
     );
 }

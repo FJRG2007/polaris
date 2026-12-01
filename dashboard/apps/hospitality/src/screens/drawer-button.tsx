@@ -10,12 +10,12 @@
 
 import { useRef, useState } from "react";
 import { Vault } from "lucide-react";
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import { unwrap, useHospitalityT } from "./i18n";
 import { ReasonPicker, useReasons } from "./reason-picker";
 import { openDrawerAction } from "../actions/till";
 import type { PrintOutcome } from "../lib/printing";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, settingType, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, useToast } from "@polaris/ui";
 
 /** What the screen says after the drawer was asked to open. */
 export function drawerWords(outcome: PrintOutcome | null): "drawer.opened" | "drawer.noPrinter" | "drawer.failed" {
@@ -65,7 +65,7 @@ function NoSaleDialog(props: { venueId: string; onClose: () => void }) {
                     <DialogTitle>{t("drawer.title")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex min-w-0 flex-col gap-4">
-                    <p className={settingType.hint}>{t("drawer.hint")}</p>
+                    <p className={HINT}>{t("drawer.hint")}</p>
                     <ReasonPicker reasons={reasons} value={reason} onChange={setReason} label={t("drawer.reason")} />
                     <div className="flex flex-wrap justify-end gap-2">
                         <Button className={TOUCH} variant="outline" onClick={props.onClose}>{t("till.goBack")}</Button>
