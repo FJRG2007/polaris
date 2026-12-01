@@ -628,6 +628,7 @@
         "short": "Faltan {amount} para el total",
         "pickItems": "Toca lo que paga esta persona.",
         "closeFree": "Cerrar cuenta, nada que pagar",
+        "closeEmpty": "Cerrar cuenta vacía",
         "subtotal": "Subtotal",
         "taxIn": "Impuesto {rate} de {base}",
         "taxOn": "Impuesto {rate} s/ {base}",

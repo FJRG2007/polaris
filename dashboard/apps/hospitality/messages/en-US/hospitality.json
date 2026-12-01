@@ -628,6 +628,7 @@
         "short": "{amount} short of the total",
         "pickItems": "Tap what this person is paying for.",
         "closeFree": "Close check, nothing to pay",
+        "closeEmpty": "Close empty check",
         "subtotal": "Subtotal",
         "taxIn": "Tax {rate} on {base}",
         "taxOn": "Tax {rate} on {base}",
