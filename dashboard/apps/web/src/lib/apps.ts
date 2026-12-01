@@ -140,6 +140,14 @@ import {
     Award,
     Laptop,
     UtensilsCrossed,
+    ConciergeBell,
+    ChefHat,
+    HandPlatter,
+    Bike,
+    Monitor,
+    CreditCard,
+    Boxes,
+    TabletSmartphone,
     type LucideIcon
 } from "lucide-react";
 import { GAME_SERVERS_APP_ID } from "@/lib/apps/games-catalog";
@@ -2291,6 +2299,30 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["create", "add", "deal"],
             hidden: true
         }
+    ],
+    /**
+     * Hospitality's screens, one route each under `/hospitality`. The register,
+     * the reports, the stock, the customers and the devices are a manager's
+     * (`hospitality.manage`): a waiter is not offered them, and the page answers
+     * them with a 404 for the same reason. The routes the page serves are
+     * `HOSPITALITY_SCREENS` in the app's `screens/sections.ts`, and a test holds
+     * the two lists together.
+     */
+    hospitality: [
+        { label: "Service", href: "/hospitality", icon: ConciergeBell, keywords: ["tables", "orders", "floor", "waiter"] }, // i18n-ignore
+        { label: "Kitchen", href: "/hospitality/kitchen", icon: ChefHat, keywords: ["tickets", "kds", "kitchen display"] }, // i18n-ignore
+        { label: "Pass", href: "/hospitality/pass", icon: HandPlatter, keywords: ["expo", "ready dishes"] }, // i18n-ignore
+        { label: "Pickup", href: "/hospitality/calling", icon: Megaphone, keywords: ["takeaway", "calling", "order numbers"] }, // i18n-ignore
+        { label: "Delivery", href: "/hospitality/delivery", icon: Bike, keywords: ["riders", "dispatch"] }, // i18n-ignore
+        { label: "Bookings", href: "/hospitality/reservations", icon: CalendarClock, keywords: ["reservations", "waitlist", "host stand"] }, // i18n-ignore
+        { label: "Customer screen", href: "/hospitality/display", icon: Monitor, keywords: ["customer display", "bill"] }, // i18n-ignore
+        { label: "Register", href: "/hospitality/till", icon: CreditCard, keywords: ["till", "payments", "z report", "close the day"], needs: "hospitality.manage" }, // i18n-ignore
+        { label: "Reports", href: "/hospitality/reports", icon: ChartColumn, keywords: ["sales", "revenue"], needs: "hospitality.manage" }, // i18n-ignore
+        { label: "Clock", href: "/hospitality/clock", icon: Clock, keywords: ["time clock", "clock in", "shifts", "breaks"] }, // i18n-ignore
+        { label: "Stock", href: "/hospitality/stock", icon: Boxes, keywords: ["inventory", "recipes", "counts", "purchasing"], needs: "hospitality.manage" }, // i18n-ignore
+        { label: "Customers", href: "/hospitality/customers", icon: Users, keywords: ["regulars", "loyalty", "points"], needs: "hospitality.manage" }, // i18n-ignore
+        { label: "Menu", href: "/hospitality/menu", icon: BookOpen, keywords: ["products", "prices", "allergens", "rooms"] }, // i18n-ignore
+        { label: "Devices", href: "/hospitality/devices", icon: TabletSmartphone, keywords: ["link a device", "tablets", "screens"], needs: "hospitality.manage" } // i18n-ignore
     ],
     automations: [
         {
