@@ -503,13 +503,16 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         const choice = chooseModifiers(groupsOf(p.modifiers), line.modifierIds);
         if (!choice.ok) throw new HospitalityRefusal("orders.modifiers");
         const modifiers = choice.modifiers;
+        // A product priced at sale takes the amount typed at the till; every other price is the menu's, never the device's.
+        if (p.openPrice && line.price === undefined) throw new HospitalityRefusal("orders.openPriceNeeded", { name: p.name });
+        const unitPrice = p.openPrice ? line.price! : item.price;
         return [{
             id: line.id,
             orderId: order.id,
             productId: p.id,
             name: p.name,
-            unitPrice: item.price,
-            surcharge: surchargeOf(unitWithModifiers({ unitPrice: item.price, modifiers }), line.quantity, area),
+            unitPrice,
+            surcharge: surchargeOf(unitWithModifiers({ unitPrice, modifiers }), line.quantity, area),
             // The venue's rate for the product's class, copied: a later rate change never changes this line.
             taxRateBp: effectiveRate(p, rates),
             quantity: line.quantity,

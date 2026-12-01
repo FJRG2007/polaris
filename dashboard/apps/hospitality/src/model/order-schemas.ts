@@ -54,7 +54,9 @@ export const addLinesInput = z.object({
                 course: z.number().int().min(0).max(9).default(0),
                 seat: z.number().int().min(0).max(99).default(0),
                 // The dishes chosen when the product is a set menu (model/set-menus); a line queued before set menus has none.
-                set: z.array(setPickSchema).max(30).default([])
+                set: z.array(setPickSchema).max(30).default([]),
+                // The amount typed at the till, in cents, for a product priced at sale; ignored for any other.
+                price: z.number().int().min(0).max(10_000_000).optional()
             })
         )
         .min(1)
@@ -186,5 +188,22 @@ export const staffInput = z.object({
     pin: managerPin.refine((p) => weakPin(p) === false).optional()
 });
 export type StaffInput = z.infer<typeof staffInput>;
+
+/**
+ * A change to someone already on the staff: their name and role, and a new
+ * PIN when one is typed (left out keeps theirs). `clearPin` takes it away, for
+ * a venue that stopped asking for one; never with a new PIN at the same time.
+ */
+export const staffEditInput = z
+    .object({
+        venueId: id,
+        id,
+        name: z.string().trim().min(1).max(60),
+        role: z.enum(PIN_ROLES),
+        pin: managerPin.refine((p) => weakPin(p) === false).optional(),
+        clearPin: z.boolean().default(false)
+    })
+    .refine((v) => !(v.clearPin && v.pin !== undefined), { path: ["pin"] });
+export type StaffEditInput = z.infer<typeof staffEditInput>;
 
 export const managerOnly = z.object({ venueId: id, id });

@@ -17,11 +17,14 @@ import {
     bulkPriceInput,
     categoryDeleteInput,
     categoryInput,
+    categoryOrderInput,
+    duplicateProductInput,
     idInput,
     COUNTRY,
     importApplyInput,
     importInput,
     mappingQuery,
+    productOrderInput,
     productSaveInput,
     undoChangeInput,
     venueInput
@@ -77,6 +80,27 @@ export async function saveProductAction(raw: unknown): Promise<Outcome<{ id: str
     const input = productSaveInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ id: await catalog.saveProduct(input.data, user.id) }));
+}
+
+/** A product copied as a new one, next to it, to change what differs. */
+export async function duplicateProductAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = duplicateProductInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ id: await catalog.duplicateProduct(input.data.id, input.data.name, user.id) }));
+}
+
+/** The categories in a new order: the menu, the order screen and the guest menu show them so. */
+export async function orderCategoriesAction(raw: unknown): Promise<Outcome<object>> {
+    const input = categoryOrderInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await catalog.orderCategories(input.data.ids, user.id), {}));
+}
+
+/** A category's products in a new order, and whether the order screen keeps it or puts best sellers first. */
+export async function orderProductsAction(raw: unknown): Promise<Outcome<object>> {
+    const input = productOrderInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await catalog.orderProducts(input.data.categoryId, input.data.ids, input.data.handOrdered, user.id), {}));
 }
 
 export async function deleteProductAction(raw: unknown): Promise<Outcome<object>> {

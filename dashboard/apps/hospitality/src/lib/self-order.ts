@@ -182,7 +182,8 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
         }),
         prisma.hospitalityProduct.findMany({
             // The shared menu, and the table's own area's dishes.
-            where: { OR: [{ areaId: null }, ...(place.area ? [{ areaId: place.area.id }] : [])] },
+            // A product priced at sale ("Varios") is typed at the till, never ordered by a guest.
+            where: { openPrice: false, OR: [{ areaId: null }, ...(place.area ? [{ areaId: place.area.id }] : [])] },
             select: { id: true, categoryId: true, areaId: true, name: true, description: true, price: true, imageUrl: true, allergens: true, available: true, schedule: true, translations: true, modifiers: true, setMenu: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 5000
@@ -245,7 +246,7 @@ const groupsSchema = z.array(modifierGroupSchema).catch([]);
 async function catalogFor(place: Place, productIds: readonly string[], now: number): Promise<Map<string, CatalogItem>> {
     const products = await prisma.hospitalityProduct.findMany({
         where: { id: { in: [...new Set(productIds)] } },
-        select: { id: true, name: true, price: true, available: true, areaId: true, schedule: true, modifiers: true, setMenu: true }
+        select: { id: true, name: true, price: true, available: true, areaId: true, schedule: true, modifiers: true, setMenu: true, openPrice: true }
     });
     const items = await itemsInArea(prisma, place.venue.id, place.area, products);
     const clock = clockAt(now, venueZone(place.venue));
