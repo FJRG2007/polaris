@@ -37,6 +37,7 @@
 import type { CallState } from "./use-call";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { StreamPausedCover } from "./stream-paused-cover";
 import * as actions from "./meeting-actions";
 import { useHeldCall } from "./call-session";
 import { Avatar } from "@/components/avatar";
@@ -55,7 +56,7 @@ import { CameraLookMenu } from "./camera-look-menu";
 import type { CameraLook } from "./camera-look";
 import { cameraProblemText, type CameraProblem } from "./camera-problem";
 import { CallNoticeStrip, useCallNotices } from "./call-notice-strip";
-import { playCallSound } from "@/lib/call-sounds";
+import { playCue } from "@/lib/call-cues";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FACE_MAX, fillsTile, useFaceSize, useTileFit } from "./call-grid";
 import type { FilteredMic, MicFilter } from "./mic-filter";
@@ -113,6 +114,7 @@ import {
     stillShared,
     watched
 } from "./call-media";
+import { useScreenPreview } from "./screen-preview";
 import {
     CAMERA_LADDER,
     LEVELS,
@@ -414,8 +416,11 @@ export function CallRoom({
     /** The sharer's own preview is held still while Polaris is not in front,
      *  when they asked for that. */
     const ownPaused = streamPrefs.pauseUnfocused && !attending;
+    /** Your own screen as its tile draws it: held to a few frames a second,
+     *  while what goes out keeps them all - see `screen-preview`. */
+    const ownPreview = useScreenPreview(call.localScreen);
     const shared = stagesOf({
-        localScreen: call.localScreen,
+        localScreen: ownPreview,
         ownHidden: !streamPrefs.showOwn,
         participantId: call.participantId,
         screens: call.screens,
@@ -686,7 +691,7 @@ export function CallRoom({
     // `call-session`), whichever control hung up; the guest page has no
     // provider, so it is sounded here.
     const hangUp = () => {
-        if (!held) playCallSound("hangUp");
+        if (!held) playCue("hangUp");
         onLeave();
     };
     /** Whether this screen may start a recording at all: the host - or, in a
@@ -702,7 +707,7 @@ export function CallRoom({
     const callItems = (canRecord && !call.recording) || mayAdd || Boolean(moreItems);
     const wasEnded = useRef(false);
     useEffect(() => {
-        if (!held && call.ended && !wasEnded.current) playCallSound("hangUp");
+        if (!held && call.ended && !wasEnded.current) playCue("hangUp");
         wasEnded.current = call.ended;
     }, [call.ended, held]);
 
@@ -1112,6 +1117,15 @@ export function CallRoom({
                                         : undefined
                                 }
                                 personId={null}
+                                paused={
+                                    stage.key === LOCAL_SCREEN_KEY
+                                        ? call.shareStill
+                                            ? "own"
+                                            : undefined
+                                        : call.states.get(stage.key.slice("screen:".length))?.sharePaused
+                                          ? "theirs"
+                                          : undefined
+                                }
                                 focused={letGo || live === stage.key}
                                 onFocus={() => focus(stage.key)}
                                 backLabel={letGo ? t("callRoom.backToThePeople") : undefined}
@@ -2620,7 +2634,8 @@ function Tile({
     moderation,
     hosting,
     volumeKey,
-    annotate
+    annotate,
+    paused
 }: {
     stream: MediaStream | null;
     name: string;
@@ -2709,6 +2724,10 @@ function Tile({
     /** On a shared screen: whose it is, so strokes can be drawn on it - see
      *  `call-annotate`. */
     annotate?: string;
+    /** On a shared screen whose window is minimized or hidden: whose it is, so
+     *  the tile says "Stream paused" over the last frame instead of freezing on
+     *  it or staying empty - see `call-share-pause`. */
+    paused?: "own" | "theirs";
 }) {
     const t = useTranslations("chat");
     const video = useRef<HTMLVideoElement>(null);
@@ -3004,7 +3023,8 @@ function Tile({
                     zoomRef={zoomable ? targetRef : undefined}
                 />
             )}
-            {blank && (
+            {paused && <StreamPausedCover whose={paused} name={name} />}
+            {blank && !paused && (
                 // A face rather than a name in the middle of an empty rectangle.
                 // Most of a call is spent with the cameras off, so this is what
                 // a call actually looks like - and a picture is read across a

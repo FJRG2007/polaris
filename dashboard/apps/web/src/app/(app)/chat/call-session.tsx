@@ -29,7 +29,7 @@ import { useDesktopVoiceWidget } from "./desktop-voice-widget";
 import { useCallRecorder } from "./call-recorder";
 import { useCallRemote } from "./call-remote-hook";
 import { useChatStream } from "./use-chat-stream";
-import { playCallSound } from "@/lib/call-sounds";
+import { playCue } from "@/lib/call-cues";
 import { RecordingPanel } from "./recording-panel";
 import { usePresenceRefresh } from "@/components/presence-store";
 import { holdCallForRestart, rememberCall, takeCallNote, takeRelaunchedCall } from "./call-resume";
@@ -101,7 +101,7 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
     useCallLinkGuard(session !== null);
     const leave = useCallback(() => {
         if (recorder.current.running) recorder.current.stop();
-        if (inSession.current) playCallSound("hangUp");
+        if (inSession.current) playCue("hangUp");
         inSession.current = false;
         setSession(null);
     }, []);
@@ -230,7 +230,7 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      */
     useEffect(() => {
         if (!session || !call.ended) return;
-        playCallSound("hangUp");
+        playCue("hangUp");
         setSession(null);
     }, [call.ended, session]);
 

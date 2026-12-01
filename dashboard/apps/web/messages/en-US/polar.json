@@ -3821,7 +3821,7 @@
             "mcp": "Allow your MCP servers",
             "mcpHint": "The hosts of the MCP servers you added under Connectors.",
             "variables": "Environment variables",
-            "variablesHint": "One NAME=value per line, as in a .env file. Quote a value that has spaces, a # or several lines. Anyone who uses this environment can read them, so keep keys in secrets.",
+            "variablesHint": "Add them one at a time, or paste a whole .env in the raw editor. Anyone who uses this environment can read them, so keep keys in secrets.",
             "secrets": "Secret variables",
             "secretsHint": "Handed to the session as environment variables and never shown again here. The agent can read them: for an API key, a network secret keeps it out of its reach.",
             "secretName": "Name of the secret",

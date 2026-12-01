@@ -93,11 +93,11 @@ describe("draftErrors", () => {
                 { tempId: "e", key: "NEW", value: "", isSecret: true }
             ]
         });
-        expect(errors.a).toBe("Give it a name");
-        expect(errors.b).toContain("Letters, digits and underscores");
-        expect(errors.c).toContain("already set");
+        expect(errors.a).toBe("noName");
+        expect(errors.b).toBe("keyShape");
+        expect(errors.c).toBe("alreadySet");
         expect(errors.d).toBeUndefined();
-        expect(errors.e).toContain("listed twice");
+        expect(errors.e).toBe("listedTwice");
     });
 
     it("lets a name be reused once the row that had it is being removed", () => {
