@@ -341,7 +341,7 @@ export function slipWords(t: HospitalityTranslator, tenders: readonly Tender[] =
     };
 }
 
-function ticketLabels(t: HospitalityTranslator) {
+export function ticketLabels(t: HospitalityTranslator) {
     return {
         subtotal: t("print.labels.subtotal"),
         total: t("print.order.total"),

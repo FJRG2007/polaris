@@ -390,8 +390,8 @@
         "more": "Uno más",
         "change": "Cambiar {name}",
         "move": "Mover",
-        "fewerGuests": "Menos personas",
-        "moreGuests": "Más personas",
+        "fewerGuests": "Menos comensales",
+        "moreGuests": "Más comensales",
         "lines": "Platos de la cuenta",
         "noLines": "Toca un producto para añadirlo.",
         "lineActions": "Acciones de {name}",
@@ -459,7 +459,8 @@
     },
     "till": {
         "openTitle": "Abrir la caja",
-        "float": "Cambio",
+        "float": "Fondo de caja",
+        "floatHint": "El dinero que dejas en el cajón para dar cambio. Si no hay, déjalo vacío.",
         "open": "Abrir caja",
         "openSince": "Caja abierta por {name}",
         "moveTitle": "Entrada o salida",
@@ -520,7 +521,7 @@
         "tipSplit": "Propinas a repartir ({count})",
         "tipSplitEqual": "A partes iguales",
         "tipSplitHours": "Por horas trabajadas",
-        "covers": "Personas",
+        "covers": "Comensales",
         "averageCheck": "Ticket medio",
         "averageCover": "Media por comensal",
         "tipsCash": "Propinas en efectivo",
@@ -553,10 +554,10 @@
         "modes": {
             "whole": "Todo",
             "items": "Por plato",
-            "even": "A partes"
+            "even": "Por igual"
         },
-        "tip": "Bote",
-        "noTip": "Nada",
+        "tip": "Propina",
+        "noTip": "Sin propina",
         "fewer": "Menos gente",
         "more": "Más gente",
         "parts": "{count} personas, {amount} cada una",
@@ -905,7 +906,7 @@
             "tip": "Propina",
             "change": "Cambio",
             "voided": "ANULADO",
-            "taxBase": "{rate} base {base}"
+            "taxBase": "{rate}, base {base}"
         },
         "notFound": "Esa devolución no es de este local.",
         "printerGone": "Esa impresora se quitó. Elige otra.",
@@ -951,7 +952,7 @@
             "billTitle": "CUENTA",
             "ticket": "Ticket",
             "table": "Mesa",
-            "covers": "Personas",
+            "covers": "Comensales",
             "waiter": "Atendido por",
             "note": "Nota",
             "paidSoFar": "Ya pagado",
@@ -1564,7 +1565,7 @@
             "covers": "Cubiertos",
             "averageCheck": "Ticket medio",
             "perCover": "Por cubierto",
-            "tips": "Bote"
+            "tips": "Propinas"
         },
         "totals": {
             "gross": "Ventas brutas",
