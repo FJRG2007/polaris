@@ -48,6 +48,71 @@ export function internetOrigin(addresses: readonly unknown[], here: string): str
     return origins(addresses).find(isPublic) ?? (isLanOrigin(here) ? null : here);
 }
 
+/**
+ * Whether only the venue's own certificate vouches for an origin: its private IP
+ * or `.local` name. The LAN name under the domain is on a public certificate.
+ */
+export function onVenueCertificate(origin: string): boolean {
+    return isLanOrigin(origin) && !LAN_NAME.test(new URL(origin).hostname);
+}
+
+/**
+ * What the Devices tab can truthfully say about an address, from this browser.
+ *
+ * - `ok`: it answered as this same Polaris, or this page is open on it.
+ * - `other`: something answered, but not this Polaris.
+ * - `unreachable`: nothing answered, and a certificate cannot be why - the
+ *   address is on a public certificate, or another venue-certificate address
+ *   already proved this browser trusts that certificate.
+ * - `certificate`: nothing answered, on the venue certificate, and nothing says
+ *   this browser trusts it. A browser reports an untrusted certificate exactly
+ *   like an address that is not there, so this is "not confirmed", never "not
+ *   reached": the address may work perfectly on a device that trusts it.
+ */
+export type AddressReach = "checking" | "ok" | "other" | "unreachable" | "certificate";
+
+/** What the instance's challenge (`verifyAlternate`) said about one address. */
+export type ProbeVerdict =
+    | { readonly kind: "same" }
+    | { readonly kind: "different" }
+    | { readonly kind: "unreachable"; readonly certificate: boolean };
+
+/**
+ * Classify every address from the verdicts so far. `here` is the page's own
+ * origin, which needs no probe. Pure, so every case is tested without a page.
+ */
+export function classifyReach(
+    origins: readonly string[],
+    verdicts: Readonly<Record<string, ProbeVerdict | undefined>>,
+    here: string
+): Record<string, AddressReach> {
+    const trustsVenue =
+        (onVenueCertificate(here) && origins.includes(here)) ||
+        origins.some((origin) => onVenueCertificate(origin) && verdicts[origin]?.kind === "same");
+    const reach: Record<string, AddressReach> = {};
+    for (const origin of origins) {
+        const verdict = verdicts[origin];
+        if (origin === here) reach[origin] = "ok";
+        else if (!verdict) reach[origin] = "checking";
+        else if (verdict.kind === "same") reach[origin] = "ok";
+        else if (verdict.kind === "different") reach[origin] = "other";
+        else if (verdict.certificate) reach[origin] = "certificate";
+        else reach[origin] = onVenueCertificate(origin) && !trustsVenue ? "certificate" : "unreachable";
+    }
+    return reach;
+}
+
+/**
+ * The LAN address a device moves to on its own: one that proved itself, the one
+ * on a public certificate first - the browser trusts it with no setup, so the
+ * page it lands on is never marked "Not secure" - then the venue-certificate ones
+ * in the order given (IPs first, no lookup needed).
+ */
+export function moveTarget(lan: readonly string[], reach: Readonly<Record<string, AddressReach>>): string | null {
+    const proven = lan.filter((origin) => reach[origin] === "ok");
+    return proven.find((origin) => !onVenueCertificate(origin)) ?? proven[0] ?? null;
+}
+
 /** The address a device is left open on, at one origin. */
 export function linkAddress(origin: string): string {
     return `${origin}/hospitality-link`;
