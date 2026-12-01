@@ -53,7 +53,7 @@ desk, which also ends the first-paint coarse-pointer fallback.
   the button by hand, and the `h-11` on fields and selects removed so the page
   floor (`TOUCH_PAGE`, which matches the design system's `h-8`) applies.
   `clock-screen.tsx` keeps 64 px punch buttons by hand through `PUNCH`.
-- `receipt-qr.tsx`: the labelled QR button is `size="md"` instead of `lg`.
+- `receipt-qr.tsx`: the labeled QR button is `size="md"` instead of `lg`.
 
 Kept on purpose, as content rather than controls: the kitchen and pass ticket
 lines (read from a wall screen), the product and set-menu dish tiles, the image
