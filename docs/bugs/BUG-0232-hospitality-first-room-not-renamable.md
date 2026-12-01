@@ -7,7 +7,7 @@
 ## Seen
 
 "It won't let me edit the name of the default initial room." In Edit floor the
-room name field took the new name, but Save stayed greyed out, so the name was
+room name field took the new name, but Save stayed grayed out, so the name was
 never stored.
 
 ## Cause
