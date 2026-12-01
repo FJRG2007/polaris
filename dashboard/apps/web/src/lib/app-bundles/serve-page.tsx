@@ -15,6 +15,7 @@ import { findApp } from "@/lib/apps/catalog";
 import { notFound } from "next/navigation";
 import { loadedBundle } from "./loader";
 import { provideShared } from "./shared-server";
+import { preloadModule } from "react-dom";
 import { findAppRoute, knownApps } from "./code";
 import { appFailure } from "./lifecycle";
 import { appUpdating } from "./releases";
@@ -26,7 +27,9 @@ import { AppUnavailable } from "@/components/app-bundles/unavailable";
 import { getTranslations } from "@/lib/i18n/request";
 import type { ComponentType } from "react";
 
-provideShared({ "polaris:mount": mount });
+// This layer's `preloadModule` is the one whose hints reach the page being drawn
+// (see `preloadClient` in the loader).
+provideShared({ "polaris:mount": mount, "polaris:preload": { preloadModule } });
 
 export interface AppPageProps {
     readonly params: Promise<{ path?: string[] }>;

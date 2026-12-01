@@ -53,6 +53,15 @@ export interface BundleIndex {
     readonly apps: Readonly<Record<string, BundleRef>>;
 }
 
+/** One browser module of a bundle: its file, what it exports and the chunks it cannot run without. */
+export interface BundleClientEntry {
+    readonly file: string;
+    readonly exports: readonly string[];
+    /** Every chunk the file imports statically, at any depth (`client/chunk-*.js`);
+     *  absent on a bundle built before bundles listed them. */
+    readonly imports?: readonly string[];
+}
+
 export interface BundleManifest {
     readonly format: number;
     readonly id: string;
@@ -65,9 +74,7 @@ export interface BundleManifest {
     readonly server: string;
     readonly routes: readonly string[];
     readonly actions: Readonly<Record<string, readonly string[]>>;
-    readonly client: Readonly<
-        Record<string, { readonly file: string; readonly exports: readonly string[] }>
-    >;
+    readonly client: Readonly<Record<string, BundleClientEntry>>;
     readonly shared: { readonly server: readonly string[]; readonly client: readonly string[] };
     /** The client component that draws the app's slots in core screens. */
     readonly slot?: { readonly module: string; readonly name: string };
