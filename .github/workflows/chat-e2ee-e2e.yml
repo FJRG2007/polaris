@@ -16,7 +16,10 @@ on:
       - "dashboard/packages/chat-crypto/**"
       - "dashboard/apps/web/test/e2e/chat-e2ee/**"
       - ".github/workflows/chat-e2ee-e2e.yml"
+  # main only: a branch is checked by its pull request, and its push ran the
+  # same scenarios a second time on the same commit (as rust-core.yml, BUG-0153).
   push:
+    branches: [main]
     paths:
       - "dashboard/apps/web/src/lib/chat/**"
       - "dashboard/apps/web/src/app/(app)/chat/**"

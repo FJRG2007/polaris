@@ -349,6 +349,11 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             }
             return json({ ok: true });
         }
+        case "report-stuck": {
+            // Only the caller's own device is reported; the conversation was checked above.
+            delivery.noteStuckDevice(userId, body.device, body.channelId, body.rows, body.holdsAccountKey);
+            return json({ ok: true });
+        }
         case "history-keys": {
             const keys = await delivery.historyKeys(body.channelId, userId, BigInt(body.from));
             return json({ historyKeys: keys.map((k) => ({ epoch: k.epoch.toString(), envelope: text(k.envelope) })) });

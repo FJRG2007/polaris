@@ -41,7 +41,7 @@
  * 404 and no screen constructs a device.
  */
 
-import { MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
+import { MAX_STUCK_ROWS, MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
 import * as content from "@polaris/chat-crypto/message-content";
@@ -1602,6 +1602,25 @@ export class MlsDevice {
         if (!distinct.length) return;
         await this.send({ op: "request-history-keys", channelId, epochs: distinct }).catch((caught: unknown) => {
             console.warn("polaris: the keys of waiting messages could not be asked for:", caught);
+        });
+    }
+
+    /**
+     * Tell the server that `rows` sealed messages of this conversation have
+     * waited on this device past the bound (`STUCK_AFTER_MS`, BUG-0232), and
+     * whether it holds the account key, so a device that never opens what it
+     * is sent shows in the server's log. Nothing a message says, and no key.
+     * Best effort.
+     */
+    async reportStuck(channelId: string, rows: number): Promise<void> {
+        await this.send({
+            op: "report-stuck",
+            channelId,
+            device: this.options.device,
+            rows: Math.min(Math.max(1, Math.floor(rows)), MAX_STUCK_ROWS),
+            holdsAccountKey: this.holdsAccountKey
+        }).catch((caught: unknown) => {
+            console.warn("polaris: messages stuck on this device could not be reported:", caught);
         });
     }
 

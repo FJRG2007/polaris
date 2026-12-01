@@ -142,6 +142,42 @@ Tests: `sealed-join-on-open.test.ts` (page side, failing before);
 opens the conversation" and "two new devices opening at once" (CI MLS job
 only: they need the native binding).
 
+## A wait that cannot end is no longer silent
+
+Nothing told anybody the phone was stuck: the row promised a wait, and the
+server never heard of it. Now a sealed row that has waited on a device for
+`STUCK_AFTER_MS` (one minute, `sealed-chat.ts`) reads "This message has not
+opened here: nobody who can read it has passed its key to this device yet. It
+opens when the sender or another member opens this chat." (`messageList.sealedStuck`;
+a device without the chat key keeps the missing-key line, which names its own
+fix). The device asks the holders again and reports once per conversation and
+page (`report-stuck`): how many rows, and whether it holds the account key.
+The server logs one line per account and conversation at most hourly
+(`noteStuckDevice`, `mls-delivery.ts`), with a count of reports since the
+process started:
+
+    polaris: sealed messages stuck on a device: account=<user> conversation=<channel> device=<device> rows=<n> holdsAccountKey=<bool> reports=<n>
+
+No message content and no key is in it. Tests: `sealed-stuck.test.ts`,
+`mls-delivery.test.ts` "a device with sealed messages stuck on it".
+
+## Browser scenarios
+
+`dashboard/apps/web/test/e2e/chat-e2ee/late-device.e2e.ts` drives the order of
+events behind this bug in real browsers (CI workflow `chat-e2ee-e2e.yml`), the
+late device a phone-sized Android browser:
+
+- a. the sender seals before its account has a chat key; the reader's rows turn
+  stuck and the server logs it; the sender comes back and its key reaches the
+  reader; both accounts' phones, signed in before either key existed, join on
+  opening, say the key is missing for the history, open what follows, and open
+  the history once the recovery code brings the key.
+- b. a phone whose session predates its account key (no lock of any kind)
+  joins on opening, opens what follows, keeps the missing-key line for the
+  history, and is logged as stuck.
+- c. two devices of one account open the chat at once: both join, one commit
+  each, and opening again makes none.
+
 ## Verified
 
 - `test/chat/e2ee/mls-delivery.test.ts`: "counts an epoch its author sealed
@@ -162,3 +198,7 @@ only: they need the native binding).
 Collect, read-only: `MlsDevice` rows of both accounts, `ChatAccountKey` and
 `ChatAccountKeyLock` of the reader, `ChatHistoryKey` rows of the conversation,
 and the `e2eeEpoch` / `e2eeDevice` / `createdAt` of its sealed rows.
+
+The dashboard's log names stuck devices too: search it for `sealed messages
+stuck on a device`, which gives the account, conversation and device, and
+whether the device holds the chat key.

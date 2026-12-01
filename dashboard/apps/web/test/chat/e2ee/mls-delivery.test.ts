@@ -1730,3 +1730,33 @@ describe("the new-device alert", () => {
         expect(state.keylessNotices).toEqual([ALICE]);
     });
 });
+
+describe("a device with sealed messages stuck on it (BUG-0232)", () => {
+    const report = (body: Record<string, unknown>, as: string | null = ALICE) =>
+        call({ op: "report-stuck", channelId: CHANNEL, device: "alice-phone-9", rows: 3, holdsAccountKey: false, ...body }, as);
+
+    it("logs the account, conversation and device once an hour per pair, with no content and no key", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const lines = () => warn.mock.calls.map((args) => String(args[0])).filter((line) => line.includes("stuck on a device"));
+        expect(await report({})).toEqual({ status: 200, body: { ok: true } });
+        expect(lines()).toEqual([`polaris: sealed messages stuck on a device: account=${ALICE} conversation=${CHANNEL} device=alice-phone-9 rows=3 holdsAccountKey=false reports=1`]);
+        // Counted again, not logged again, within the hour.
+        expect((await report({ rows: 4 })).status).toBe(200);
+        expect(lines()).toHaveLength(1);
+        const delivery = await import("@/lib/chat/e2ee/mls-delivery");
+        expect(delivery.noteStuckDevice(ALICE, "alice-phone-9", CHANNEL, 5, true, Date.now() + delivery.STUCK_LOG_EVERY_MS)).toBe(3);
+        expect(lines()[1]).toContain("rows=5 holdsAccountKey=true reports=3");
+        warn.mockRestore();
+    });
+
+    it("refuses an outsider and a malformed report, and logs neither", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        expect((await report({}, EVE)).status).toBe(403);
+        expect((await report({ rows: 0 })).status).toBe(400);
+        expect((await report({ device: "../etc" })).status).toBe(400);
+        expect((await report({ holdsAccountKey: "no" })).status).toBe(400);
+        expect((await report({}, null)).status).toBe(401);
+        expect(warn.mock.calls.filter((args) => String(args[0]).includes("stuck on a device"))).toEqual([]);
+        warn.mockRestore();
+    });
+});

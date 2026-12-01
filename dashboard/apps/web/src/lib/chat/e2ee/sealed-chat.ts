@@ -204,6 +204,7 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     joinedOnOpen.clear();
     waitingRows.clear();
     askedAt.clear();
+    forgetStuck();
 }
 
 export function sealedChatActive(): boolean {
@@ -522,6 +523,22 @@ const ASK_AGAIN_MS = 20_000;
 const keyListeners = new Set<(channelId: string) => void>();
 
 /**
+ * How long a sealed row may wait on this device before it stops saying it is
+ * on its way (BUG-0232): past this it reads as stuck, with why and what opens
+ * it, and the server is told once per conversation and page, so a device that
+ * never opens what it is sent is seen instead of waiting in silence.
+ */
+export const STUCK_AFTER_MS = 60_000;
+/** When this page first found each waiting row waiting, by version key. */
+const waitingSince = new Map<string, number>();
+/** Waiting rows that passed `STUCK_AFTER_MS`, by version key. */
+const stuckRows = new Set<string>();
+/** Conversations whose stuck rows this page already reported. */
+const reportedStuck = new Set<string>();
+const stuckListeners = new Set<() => void>();
+let stuckTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
  * Whether this version of a sealed row has not been read on this device: it is
  * waiting for its key, has not been opened yet, or did not open. Only a row that
  * opened to its content was shown, so only that one may be read-marked (BUG-0127).
@@ -529,6 +546,86 @@ const keyListeners = new Set<(channelId: string) => void>();
 export function sealedUnreadHere(id: string, editedAt?: string): boolean {
     const key = versionKey(id, editedAt);
     return waitingRows.has(key) || !opened.get(key);
+}
+
+/** Whether this version of a sealed row has waited past `STUCK_AFTER_MS` on this device and still has not opened. */
+export function sealedStuckHere(id: string, editedAt?: string): boolean {
+    return stuckRows.has(versionKey(id, editedAt));
+}
+
+/** Told whenever a row starts or stops being stuck; answers the unsubscribe. */
+export function onSealedStuck(listener: () => void): () => void {
+    stuckListeners.add(listener);
+    return () => void stuckListeners.delete(listener);
+}
+
+function noteWaiting(key: string, channelId: string, epoch: bigint, now = Date.now()): void {
+    waitingRows.set(key, { channelId, epoch });
+    if (waitingSince.has(key)) return;
+    waitingSince.set(key, now);
+    stuckTimer ??= setTimeout(checkStuck, STUCK_AFTER_MS);
+}
+
+function noteNotWaiting(key: string): void {
+    waitingRows.delete(key);
+    waitingSince.delete(key);
+    if (stuckRows.delete(key)) for (const listener of stuckListeners) listener();
+}
+
+function forgetStuck(): void {
+    if (stuckTimer) clearTimeout(stuckTimer);
+    stuckTimer = null;
+    waitingSince.clear();
+    reportedStuck.clear();
+    if (stuckRows.size) {
+        stuckRows.clear();
+        for (const listener of stuckListeners) listener();
+    }
+}
+
+/**
+ * Mark the rows that waited past `STUCK_AFTER_MS`, tell the server about each
+ * conversation once, and look again when the next one is due. What is reported
+ * is how many rows and whether this device holds the account key - never what
+ * a row says, or any key.
+ */
+function checkStuck(now = Date.now()): void {
+    stuckTimer = null;
+    let next = Infinity;
+    let changed = false;
+    const counts = new Map<string, number>();
+    for (const [key, since] of waitingSince) {
+        const row = waitingRows.get(key);
+        if (!row) {
+            waitingSince.delete(key);
+            continue;
+        }
+        const due = since + STUCK_AFTER_MS;
+        if (due > now) {
+            next = Math.min(next, due);
+            continue;
+        }
+        if (!stuckRows.has(key)) {
+            stuckRows.add(key);
+            changed = true;
+        }
+        counts.set(row.channelId, (counts.get(row.channelId) ?? 0) + 1);
+    }
+    if (changed) for (const listener of stuckListeners) listener();
+    if (next !== Infinity) stuckTimer = setTimeout(checkStuck, Math.max(next - now, 1_000));
+    const fresh = [...counts].filter(([channelId]) => !reportedStuck.has(channelId));
+    if (!fresh.length || viewer === null) return;
+    for (const [channelId] of fresh) reportedStuck.add(channelId);
+    void device()
+        .then(async (mls) => {
+            for (const [channelId, rows] of fresh) {
+                // Asked again as well: a holder who came online since the last ask passes the key over.
+                askedAt.delete(channelId);
+                askForWaiting(mls, channelId);
+                await mls.reportStuck(channelId, rows);
+            }
+        })
+        .catch(() => undefined);
 }
 
 /** Told when keys may have reached this account in a conversation; answers the unsubscribe. */
@@ -779,11 +876,11 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
             const editedAt = row ? row.editedAt : typeof ref === "string" ? undefined : ref.editedAt;
             // Waiting for its key: not kept as did-not-open, so it is opened again once the key arrives.
             if (row?.waiting && !content) {
-                waitingRows.set(versionKey(id, editedAt), { channelId, epoch: row.epoch });
+                noteWaiting(versionKey(id, editedAt), channelId, row.epoch);
                 out.set(id, { content: null, ...(editedAt ? { editedAt } : {}) });
                 continue;
             }
-            waitingRows.delete(versionKey(id, editedAt));
+            noteNotWaiting(versionKey(id, editedAt));
             keep(row ? versionKey(id, editedAt) : refKey(ref), content);
             index(channelId, id, editedAt, content);
             out.set(id, { content, ...(editedAt ? { editedAt } : {}) });
