@@ -42,7 +42,7 @@ ring channel), so they lasted exactly as long as the notification did.
   now carries `meetingId` (additive; older apps read the tag).
 - Android `IncomingCall`: the ring notification carries its `meetingId`;
   `stopCall` ends the ring for a call by its id whatever tag it rang under.
-  `NoticeService` ends by tag and by id. Cancelling the notification stops the
+  `NoticeService` ends by tag and by id. Canceling the notification stops the
   ringtone, the vibration and the answer screen together; nothing else holds
   the speaker or audio focus.
 - Decline, answer, the caller hanging up and the 60 s timeout already ended
