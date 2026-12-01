@@ -14,7 +14,8 @@
 
 import { fetchVoicePresence } from "./chat-polls";
 import { useChatStream } from "./use-chat-stream";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { roomsWithoutDeparted, useDepartures } from "./call-departures";
 import { pollWhileVisible } from "@polaris/ui";
 import type { VoicePresence } from "@/lib/chat/meetings";
 import type { ChatChannelView } from "@/lib/chat/chat-service";
@@ -63,7 +64,12 @@ export function useVoiceRooms(
         return pollWhileVisible(read, pollMs);
     }, [read, asked, pollMs]);
 
-    return { inRoom, read };
+    // Whoever just hung up here is gone from these rooms at once, not when the
+    // server's answer comes back round - see `call-departures`.
+    const gone = useDepartures();
+    const shown = useMemo(() => roomsWithoutDeparted(inRoom, gone), [inRoom, gone]);
+
+    return { inRoom: shown, read };
 }
 
 /** The voice room somebody is in, as the members column names it. */
