@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { sniffImage } from "../../../../model/image";
 import { PICTURE_LOCAL_FOLDER, PICTURE_ROOT, picturePath, readPicture } from "../../../../lib/pictures";
+import { own } from "../../../../lib/own-permission";
 
 const { placeFile, resolveTargetChoice } = host.storageTarget;
 
@@ -22,7 +23,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 export async function POST(request: Request): Promise<Response> {
     try {
-        await host.session.requirePermission("hospitality.manage");
+        await host.session.requirePermission(own("hospitality.manage"));
     } catch {
         return Response.json({ error: "forbidden" }, { status: 403 });
     }
@@ -52,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
 
 export async function GET(request: Request): Promise<Response> {
     try {
-        await host.session.requirePermission("hospitality.use");
+        await host.session.requirePermission(own("hospitality.use"));
     } catch {
         return new Response(null, { status: 401 });
     }

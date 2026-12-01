@@ -419,9 +419,7 @@
             "noMatch": "No permission matches that.",
             "clear": "Clear",
             "groups": {
-                "storage": "Storage",
-                "sharing": "Sharing",
-                "snippets": "Snippets",
+                "drive": "Drive",
                 "vault": "Vault",
                 "notes": "Notes",
                 "office": "Office",

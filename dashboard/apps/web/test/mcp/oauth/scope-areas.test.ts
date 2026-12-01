@@ -15,6 +15,8 @@ const { mcpScopeAreas } = await import("@/lib/mcp/scope-areas");
 const { MCP_SEARCH_PROVIDERS, MCP_TOOLS } = await import("@/lib/mcp/tools");
 const { scopesOf } = await import("@/lib/mcp/catalog");
 const { toolScopes } = await import("@/lib/mcp/protocol");
+const { SCOPE_GROUPS } = await import("@/lib/api-key-scopes");
+const { PERMISSIONS, PERMISSION_META } = await import("@polaris/core");
 
 describe("the areas of a connection's permissions", () => {
     it("files every scope there is under a named area, none under Other", () => {
@@ -56,7 +58,22 @@ describe("the areas of a connection's permissions", () => {
             for (const scope of toolScopes(provider)) expect(offered).toContain(scope);
         // The areas core's tools reach, by name, so one dropped from the page fails here.
         const titles = new Set(mcpScopeAreas([...offered], "Other").map((area) => area.title));
-        for (const title of ["Tasks", "Notes", "Automations", "Storage", "Sharing", "Chat", "Mail", "Deployments", "Databases", "Agents"])
+        for (const title of ["Tasks", "Notes", "Automations", "Drive", "Chat", "Mail", "Deployments", "Databases", "Agents"])
             expect(titles).toContain(title);
+    });
+
+    it("files every built-in permission in exactly one area, so none is left out of a picker", () => {
+        const filed = SCOPE_GROUPS.flatMap((group) => group.scopes);
+        expect(new Set(filed).size).toBe(filed.length);
+        expect([...filed].sort()).toEqual([...PERMISSIONS].sort());
+    });
+
+    it("keeps all of Drive in one area: files, storage, sharing, drop points and snippets", () => {
+        const drive = PERMISSIONS.filter((permission) => PERMISSION_META[permission].area === "Drive");
+        const areas = mcpScopeAreas(MCP_SCOPES, "Other");
+        expect(areas.find((area) => area.title === "Drive")?.scopes).toEqual(drive);
+        expect(SCOPE_GROUPS.find((group) => group.title === "Drive")?.scopes).toEqual(drive);
+        for (const gone of ["Storage", "Sharing", "Snippets", "Files"])
+            expect(areas.map((area) => area.title)).not.toContain(gone);
     });
 });

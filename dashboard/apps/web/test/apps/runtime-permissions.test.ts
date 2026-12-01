@@ -29,6 +29,7 @@ import {
     policyTemplateOf,
     policyTemplateStatements,
     registerAppPermissions,
+    PERMISSIONS,
     roleGrantsSchema,
     type Permission
 } from "@polaris/core";
@@ -106,8 +107,8 @@ describe("an app's own permissions, from its manifest", () => {
     it("never lets an app take over a built-in permission", () => {
         deliver([bakery]);
         expect(permissionMeta("deploy.manage")).not.toMatchObject({ app: "bakery" });
-        registerAppPermissions("bakery", "Bakery", [{ key: "hospitality.use", label: "Stolen" }]);
-        expect(permissionMeta("hospitality.use").label).not.toBe("Stolen");
+        registerAppPermissions("bakery", "Bakery", [{ key: "deploy.read", label: "Stolen" }]);
+        expect(permissionMeta("deploy.read").label).not.toBe("Stolen");
     });
 
     it("keeps a dropped app's grant stored and inert: saving neither strips nor refuses it", () => {
@@ -155,9 +156,25 @@ describe("an app's own permissions, from its manifest", () => {
     });
 
     it("leaves every built-in permission, and roles naming them, exactly as they were", () => {
-        expect(knownPermissions()).toEqual(expect.arrayContaining(["hospitality.use", "hospitality.manage", "deploy.read"]));
-        expect(roleGrantsSchema.safeParse({ permissions: ["hospitality.use"] }).success).toBe(true);
-        expect(hasPermission(["hospitality.use"], "hospitality.use")).toBe(true);
+        expect(knownPermissions()).toEqual(expect.arrayContaining(["deploy.read", "drive.read"]));
+        expect(roleGrantsSchema.safeParse({ permissions: ["deploy.read"] }).success).toBe(true);
+        expect(hasPermission(["deploy.read"], "deploy.read")).toBe(true);
+    });
+
+    it("keeps a grant of an app core no longer lists, and honors it again once the app registers it", () => {
+        // Hospitality's permissions were built in before its manifest brought them:
+        // a role or key stored then still reads, and works while the app is here.
+        const stored = "hospitality.manage" as Permission;
+        expect((PERMISSIONS as readonly string[]).includes(stored)).toBe(false);
+        expect(roleGrantsSchema.safeParse({ permissions: [stored] }).success).toBe(true);
+        expect(hasPermission([stored], stored)).toBe(false);
+        registerAppPermissions("hospitality", "Hospitality", [
+            { key: "hospitality.use", label: "Take orders" },
+            { key: "hospitality.manage", label: "Run the menu", implies: ["hospitality.use"], writes: true }
+        ]);
+        expect(hasPermission([stored], stored)).toBe(true);
+        expect(expandPermissions([stored])).toEqual(["hospitality.use", "hospitality.manage"]);
+        expect(permissionMeta(stored)).toMatchObject({ area: "Hospitality", app: "hospitality" });
     });
 });
 

@@ -43,6 +43,10 @@ export interface BundleRef {
     readonly file: string;
     readonly digest: string;
     readonly size: number;
+    /** The app's catalog entry, as the published catalog would list it: how a
+     *  server registers the apps it carries without that catalog (offline, or
+     *  before it arrives). Absent on an index built before images carried it. */
+    readonly catalog?: unknown;
 }
 
 export interface BundleIndex {

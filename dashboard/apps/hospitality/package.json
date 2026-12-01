@@ -55,13 +55,23 @@
                 {
                     "key": "hospitality.use",
                     "label": {
-                        "en-US": "Take orders and use the till"
+                        "en-US": "Take orders and use the till",
+                        "es-ES": "Tomar comandas y usar la caja"
+                    },
+                    "hint": {
+                        "en-US": "Read the menu, take orders and payments, and use the till.",
+                        "es-ES": "Ver la carta, tomar comandas y cobros, y usar la caja."
                     }
                 },
                 {
                     "key": "hospitality.manage",
                     "label": {
-                        "en-US": "Run the menu, the floor and the reports"
+                        "en-US": "Run the menu, the floor and the reports",
+                        "es-ES": "Llevar la carta, la sala y los informes"
+                    },
+                    "hint": {
+                        "en-US": "Change the menu, prices, venues and floor plans, and read the reports.",
+                        "es-ES": "Cambiar la carta, los precios, los locales y los planos de sala, y ver los informes."
                     },
                     "implies": [
                         "hospitality.use"

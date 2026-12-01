@@ -103,6 +103,8 @@ export const runtimeAppEntrySchema = z.object({
             z.object({
                 key: z.string().regex(PERMISSION),
                 label: localized(80),
+                /** What it lets the holder do, in a sentence, under its box in the permission pickers. */
+                hint: localized(200).optional(),
                 implies: z.array(z.string().regex(PERMISSION)).max(8).default([]),
                 /** It changes something: the read-only policy template denies it. */
                 writes: z.boolean().default(false),
@@ -359,16 +361,21 @@ export type RuntimeAppFit =
     /** Written for a host API this dashboard has moved past: not offered at all. */
     | { readonly ok: false; readonly needs: "app" };
 
-/** Whether this dashboard can run an entry: its host API, the permissions it uses, and where its tables live. */
+/**
+ * Whether this dashboard can run an entry: its host API, the permissions it uses, and where its tables live.
+ * `carried` names the apps this image was built with: their core tables' migrations ship in it, so an entry
+ * with core tables runs here when its app is one of them, and needs a newer Polaris otherwise.
+ */
 export function appEntryFit(
     entry: RuntimeAppEntry,
     known: ReadonlySet<string>,
-    hostApi: string = HOST_API
+    hostApi: string = HOST_API,
+    carried: ReadonlySet<string> = new Set()
 ): RuntimeAppFit {
     const verdict = hostApiVerdict(entry.hostApi, hostApi);
     if (!verdict.ok && verdict.update === "app") return { ok: false, needs: "app" };
     const newer = { ok: false, needs: "polaris", version: entry.minPolaris ?? NEWER_POLARIS } as const;
-    if (!verdict.ok || entry.coreTables) return newer;
+    if (!verdict.ok || (entry.coreTables && !carried.has(entry.id))) return newer;
     const uses = entry.nav ? [...entry.permissions, entry.nav.permission] : entry.permissions;
     // Its own permissions it brings with it; any other must be one this dashboard has.
     const own = new Set(
@@ -417,6 +424,7 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly permissionDefs?: readonly {
         key: string;
         label: string;
+        hint?: string;
         implies: readonly string[];
         writes: boolean;
         /** What a minor may hold of it (BUG-0230); see `registerAppPermissionMinors`. */
@@ -475,10 +483,15 @@ function fieldsIn(fields: z.infer<typeof declaredFields>, locale: string): AppSt
 }
 
 /** The entries a dashboard lists, with the ones written for a host API it has moved past left out. */
-export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlySet<string>, locale: string): RuntimeAppView[] {
+export function runtimeViews(
+    catalog: RuntimeAppCatalog | null,
+    known: ReadonlySet<string>,
+    locale: string,
+    carried: ReadonlySet<string> = new Set()
+): RuntimeAppView[] {
     const views: RuntimeAppView[] = [];
     for (const entry of catalog?.apps ?? []) {
-        const fit = appEntryFit(entry, known);
+        const fit = appEntryFit(entry, known, HOST_API, carried);
         if (!fit.ok && fit.needs === "app") continue;
         const { icon: _icon, ...view } = runtimeManifest(entry, fit, locale);
         if (!fit.ok) {
@@ -488,6 +501,7 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
         const permissionDefs = entry.permissionDefs.map((definition) => ({
             key: definition.key,
             label: entryText(definition.label, locale),
+            ...(definition.hint ? { hint: entryText(definition.hint, locale) } : {}),
             implies: definition.implies,
             writes: definition.writes,
             ...(definition.minor ? { minor: definition.minor } : {})

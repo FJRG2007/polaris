@@ -239,6 +239,13 @@ export interface AppEntry {
 export const OVERVIEW_APP_ID = "overview";
 
 // i18n-ignore (marked per line below): labels, descriptions and keywords are data read by search and the rail; screens translate them where drawn (nav.labels, nav.apps).
+/**
+ * A permission an app brings in its own manifest rather than core's list
+ * (`registerAppPermissions`): known once the app is registered, so it is typed
+ * here as a plain key and checked at runtime like every other.
+ */
+const appPermission = (key: string): Permission => key as Permission;
+
 export const POLARIS_APPS: AppEntry[] = [
     {
         id: OVERVIEW_APP_ID,
@@ -525,7 +532,7 @@ export const POLARIS_APPS: AppEntry[] = [
         description: "Menu, orders and register for a bar or restaurant", // i18n-ignore
         icon: UtensilsCrossed,
         href: "/hospitality",
-        permission: "hospitality.use",
+        permission: appPermission("hospitality.use"),
         requiresApp: "hospitality"
     },
     {
@@ -2342,14 +2349,14 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         { label: "Customer screen", href: "/hospitality/display", icon: Monitor, keywords: ["customer display", "bill"], group: "Floor" }, // i18n-ignore
         { label: "Kitchen", href: "/hospitality/kitchen", icon: ChefHat, keywords: ["tickets", "kds", "kitchen display"], group: "Kitchen" }, // i18n-ignore
         { label: "Pass", href: "/hospitality/pass", icon: HandPlatter, keywords: ["expo", "ready dishes"], group: "Kitchen" }, // i18n-ignore
-        { label: "Register", href: "/hospitality/till", icon: CreditCard, keywords: ["till", "payments", "z report", "close the day"], needs: "hospitality.manage", group: "Sales" }, // i18n-ignore
-        { label: "Reports", href: "/hospitality/reports", icon: ChartColumn, keywords: ["sales", "revenue"], needs: "hospitality.manage", group: "Sales" }, // i18n-ignore
-        { label: "Customers", href: "/hospitality/customers", icon: Users, keywords: ["regulars", "loyalty", "points"], needs: "hospitality.manage", group: "Sales" }, // i18n-ignore
+        { label: "Register", href: "/hospitality/till", icon: CreditCard, keywords: ["till", "payments", "z report", "close the day"], needs: appPermission("hospitality.manage"), group: "Sales" }, // i18n-ignore
+        { label: "Reports", href: "/hospitality/reports", icon: ChartColumn, keywords: ["sales", "revenue"], needs: appPermission("hospitality.manage"), group: "Sales" }, // i18n-ignore
+        { label: "Customers", href: "/hospitality/customers", icon: Users, keywords: ["regulars", "loyalty", "points"], needs: appPermission("hospitality.manage"), group: "Sales" }, // i18n-ignore
         { label: "Menu", href: "/hospitality/menu", icon: BookOpen, keywords: ["products", "prices", "allergens", "rooms"], group: "Management" }, // i18n-ignore
-        { label: "Stock", href: "/hospitality/stock", icon: Boxes, keywords: ["inventory", "recipes", "counts", "purchasing"], needs: "hospitality.manage", group: "Management" }, // i18n-ignore
+        { label: "Stock", href: "/hospitality/stock", icon: Boxes, keywords: ["inventory", "recipes", "counts", "purchasing"], needs: appPermission("hospitality.manage"), group: "Management" }, // i18n-ignore
         { label: "Clock", href: "/hospitality/clock", icon: Clock, keywords: ["time clock", "clock in", "shifts", "breaks"], group: "Management" }, // i18n-ignore
-        { label: "Devices", href: "/hospitality/devices", icon: TabletSmartphone, keywords: ["link a device", "tablets", "screens"], needs: "hospitality.manage", group: "Administration" }, // i18n-ignore
-        { label: "Settings", href: "/hospitality/settings", icon: SlidersHorizontal, keywords: ["venue", "name", "taxes", "ticket", "footer", "payments"], needs: "hospitality.manage", group: "Administration" } // i18n-ignore
+        { label: "Devices", href: "/hospitality/devices", icon: TabletSmartphone, keywords: ["link a device", "tablets", "screens"], needs: appPermission("hospitality.manage"), group: "Administration" }, // i18n-ignore
+        { label: "Settings", href: "/hospitality/settings", icon: SlidersHorizontal, keywords: ["venue", "name", "taxes", "ticket", "footer", "payments"], needs: appPermission("hospitality.manage"), group: "Administration" } // i18n-ignore
     ],
     automations: [
         {
