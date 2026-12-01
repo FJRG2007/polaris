@@ -9,6 +9,7 @@
  * password; the server throttles wrong guesses (lib/staff.ts).
  */
 
+import { TOUCH_TALL } from "./touch";
 import type { ReactNode } from "react";
 import { Delete } from "lucide-react";
 import { Button, Input } from "@polaris/ui";
@@ -50,7 +51,7 @@ export function PinPad(props: {
                 aria-label={t("staff.pin")}
                 aria-invalid={props.error !== null || undefined}
                 aria-describedby={props.error ? props.errorId : undefined}
-                className="h-14 text-center text-2xl tracking-[0.5em]"
+                className={`h-9 text-center text-2xl tracking-[0.5em] ${TOUCH_TALL}`}
                 onChange={(e) => props.onPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
             />
             {props.error ? (
@@ -58,14 +59,14 @@ export function PinPad(props: {
             ) : null}
             <div className="grid grid-cols-3 gap-2">
                 {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-                    <Button key={d} type="button" variant="outline" className="h-14 text-xl" onClick={() => press(d)}>
+                    <Button key={d} type="button" variant="outline" size="lg" className={`text-xl ${TOUCH_TALL}`} onClick={() => press(d)}>
                         {d}
                     </Button>
                 ))}
-                <Button type="button" variant="ghost" className="h-14" aria-label={t("staff.erase")} onClick={() => props.onPin(props.pin.slice(0, -1))}>
+                <Button type="button" variant="ghost" size="lg" className={TOUCH_TALL} aria-label={t("staff.erase")} onClick={() => props.onPin(props.pin.slice(0, -1))}>
                     <Delete aria-hidden />
                 </Button>
-                <Button type="button" variant="outline" className="h-14 text-xl" onClick={() => press("0")}>
+                <Button type="button" variant="outline" size="lg" className={`text-xl ${TOUCH_TALL}`} onClick={() => press("0")}>
                     0
                 </Button>
                 {props.submit ?? <span aria-hidden />}

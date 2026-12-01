@@ -165,16 +165,16 @@ export function SetMenuDialog(props: {
                     {last ? <Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder={t("order.note")} aria-label={t("order.note")} /> : null}
                 </div>
                 <div className="mt-4 grid shrink-0 grid-cols-2 gap-2">
-                    <Button type="button" className={TOUCH} size="lg" variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>
+                    <Button type="button" className={TOUCH} variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>
                         <ChevronLeft aria-hidden /> {t("setMenu.previous")}
                     </Button>
                     {last || choice.ok ? (
-                        <Button type="button" className={TOUCH} size="lg" data-primary-action disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(picks, note.trim())}>
+                        <Button type="button" className={TOUCH} data-primary-action disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(picks, note.trim())}>
                             <Check aria-hidden /> <span className="truncate">{t("order.add")}</span>
                             <span className="tabular-nums">{props.money(total)}</span>
                         </Button>
                     ) : (
-                        <Button type="button" className={TOUCH} size="lg" data-primary-action onClick={() => setStep(step + 1)}>
+                        <Button type="button" className={TOUCH} data-primary-action onClick={() => setStep(step + 1)}>
                             {t("setMenu.next")} <ChevronRight aria-hidden />
                         </Button>
                     )}

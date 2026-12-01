@@ -8,6 +8,7 @@
  */
 
 import { ExportMenu, type ExportFormat } from "./export-menu";
+import { TOUCH_ROW } from "./touch";
 import { useHospitalityFormat } from "./format";
 import { useHospitalityLive } from "./live-client";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -106,7 +107,7 @@ export function InvoiceBookPanel(props: { venueId: string; preset: ReportPreset;
                     <ul className="flex min-w-0 flex-col divide-y divide-border/60">
                         {latest.map((i) => (
                             <li key={i.id} className="flex min-w-0 items-center gap-3 py-2">
-                                <a className="min-h-11 shrink-0 content-center font-medium tabular-nums underline-offset-4 hover:underline" href={`/hospitality-link/f/${i.token}`} target="_blank" rel="noreferrer">
+                                <a className={`shrink-0 content-center font-medium tabular-nums underline-offset-4 hover:underline ${TOUCH_ROW}`} href={`/hospitality-link/f/${i.token}`} target="_blank" rel="noreferrer">
                                     {i.number}
                                 </a>
                                 <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={i.customerName}>{i.customerName}</span>

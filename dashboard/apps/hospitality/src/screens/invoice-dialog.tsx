@@ -8,7 +8,7 @@
  * issues it, printing it on the till.
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_ROW } from "./touch";
 import { useHospitalityFormat } from "./format";
 import { useEffect, useState } from "react";
 import { ExternalLink, FileText, Printer } from "lucide-react";
@@ -110,7 +110,7 @@ export function InvoiceDialog(props: { orderId: string; ticketNo: string | null;
                                             <Button variant="ghost" size="icon" className={TOUCH} aria-label={t("invoice.printAgain", { number: c.number })} title={t("invoice.printAgain", { number: c.number })} onClick={() => void again(c)}>
                                                 <Printer aria-hidden />
                                             </Button>
-                                            <a className="inline-flex min-h-11 items-center px-2 text-sm underline" href={`/hospitality-link/f/${c.token}`} target="_blank" rel="noreferrer">
+                                            <a className={`inline-flex min-h-8 items-center px-2 text-sm underline ${TOUCH_ROW}`} href={`/hospitality-link/f/${c.token}`} target="_blank" rel="noreferrer">
                                                 {t("invoice.page")}
                                             </a>
                                         </li>
