@@ -93,6 +93,7 @@ import {
     describeSelect,
     frameOffset,
     isInput,
+    readsAsPassword,
     scanInputs,
     upFrom,
     type Change,
@@ -1051,15 +1052,13 @@ async function start(): Promise<void> {
         // The box being typed into, when it is a password the last look has not
         // caught up with yet: one swapped in by a "show password" eye or a
         // re-render, between two looks.
-        const swapped =
-            isInput(box) && box !== user && describeInput(box).type === "password" ? box : null;
+        const swapped = isInput(box) && box !== user && readsAsPassword(box) ? box : null;
         const password = swapped ?? at(fields.newPassword) ?? at(fields.password);
         if (!password || (box !== password && box !== user)) return;
         typedAt = Date.now();
         if (password.value === "") return;
         typed = {
-            username:
-                (user?.value ?? "").trim() || identifierIn(seen.inputs) || typed?.username || "",
+            username: (user?.value ?? "").trim() || typed?.username || identifierIn(seen.inputs),
             password: password.value,
             newAccount: makingAccount()
         };

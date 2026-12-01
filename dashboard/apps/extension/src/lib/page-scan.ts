@@ -284,6 +284,12 @@ function typeOf(field: HTMLInputElement): string {
         : type;
 }
 
+/** Whether a box is read as a password, without reading anything else about it:
+ *  cheap enough to ask on every keystroke. */
+export function readsAsPassword(field: HTMLInputElement): boolean {
+    return typeOf(field) === "password";
+}
+
 /** One input, as the rules read it. Everything the DOM knows, flattened. */
 export function describeInput(field: HTMLInputElement): FieldFacts {
     return {
