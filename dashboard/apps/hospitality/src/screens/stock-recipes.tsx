@@ -16,7 +16,8 @@ import { TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { Field } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
-import { readCache, unwrap, useHospitalityT } from "./i18n";
+import { unwrap, useHospitalityT } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { ItemPicker, QuantityField, typedBase, useQuantity } from "./stock-shared";
 import { readRecipeAction, readRecipeCostsAction, saveRecipeAction } from "../actions/stock";
 import { marginBp, recipeCost } from "../model/stock";
@@ -241,7 +242,7 @@ export function RecipeField(props: { productId: string | null; price: number | n
     const format = useHospitalityFormat();
     const [recipe, setRecipe] = useState<RecipeView | null>(null);
     const [open, setOpen] = useState(false);
-    const venueId = readCache<string>("venue");
+    const venueId = chosenVenue();
     const load = useCallback(() => {
         if (!props.productId) return;
         unwrap(() => readRecipeAction({ productId: props.productId, venueId }), t("errors.loadFailed"))

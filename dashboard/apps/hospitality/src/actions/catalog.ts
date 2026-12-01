@@ -45,6 +45,21 @@ export async function saveVenueAction(raw: unknown): Promise<Outcome<{ id: strin
     return outcome("hospitality.manage", async (user) => ({ id: await catalog.saveVenue(input.data, user) }));
 }
 
+/** Another venue: a manager names it and picks its country; the rest is that country's preset. */
+const newVenueInput = z.object({
+    name: z.string().trim().min(1).max(80),
+    country: z.string().trim().toUpperCase().regex(COUNTRY).default("")
+});
+
+export async function createVenueAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = newVenueInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => {
+        const t = await hospitalityT();
+        return { id: await catalog.createVenue({ ...input.data, room: t("setup.sampleRoom") }, user) };
+    });
+}
+
 export async function saveCategoryAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = categoryInput.safeParse(raw);
     if (!input.success) return invalid();

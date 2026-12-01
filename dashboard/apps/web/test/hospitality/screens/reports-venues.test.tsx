@@ -39,8 +39,11 @@ const VENUES = [
 
 const state = vi.hoisted(() => ({
     venues: [] as object[],
-    read: vi.fn()
+    read: vi.fn(),
+    push: vi.fn()
 }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: state.push }), usePathname: () => "/hospitality/reports" }));
 
 vi.mock("@polaris/app-host/client", () => ({ hostUi: { displayFormat: { useDisplayFormat: () => createDisplayFormat(DISPLAY_DEFAULTS) } } }));
 // One translator for every render, as the app's own is.
@@ -106,6 +109,8 @@ describe("the reports venue picker", () => {
         // Back to one venue: asked for that venue alone.
         fireEvent.change(screen.getByRole("combobox", { name: "venue.pick" }), { target: { value: "venue-crown" } });
         await waitFor(() => expect(state.read).toHaveBeenLastCalledWith(expect.objectContaining({ all: false, venueId: "venue-crown" })));
+        // One venue picked here is the venue every screen works on (BUG-0194): the address carries it.
+        expect(state.push).toHaveBeenLastCalledWith("/hospitality/reports?venue=venue-crown");
     });
 
     it("has nothing to pick with one venue", async () => {

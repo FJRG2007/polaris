@@ -1447,6 +1447,32 @@ function areaEntry(area: AppSubapp): AppSection {
     };
 }
 
+/**
+ * A switch drawn at the top of an app's rail, for an app whose every screen
+ * works on one of several things at a time - Hospitality's venues. The app
+ * answers `source` with what to list (`RailSwitcherAnswer` in
+ * `components/rail-switcher`); the choice travels in the address as `param`,
+ * so links, reload and back keep it, and the rail's own links carry it on.
+ * The labels are the catalog's, translated where they are drawn.
+ */
+export interface AppRailSwitcher {
+    readonly source: string;
+    readonly param: string;
+    readonly label: string;
+    readonly createLabel: string;
+    readonly searchLabel: string;
+}
+
+export const APP_RAIL_SWITCHERS: Readonly<Record<string, AppRailSwitcher>> = {
+    hospitality: {
+        source: "/api/hospitality/venue-switcher",
+        param: "venue",
+        label: "Venue", // i18n-ignore
+        createLabel: "New venue", // i18n-ignore
+        searchLabel: "Search venues" // i18n-ignore
+    }
+};
+
 export const APP_SECTIONS: Record<string, AppSection[]> = {
     drive: [
         { label: "Files", href: "/drive", icon: FolderOpen, keywords: ["browse", "folders"] }, // i18n-ignore

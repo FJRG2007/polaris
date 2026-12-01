@@ -44,6 +44,7 @@ import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { MessageButton, MessageStrip, useFloorMessages } from "./station-messages";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -100,7 +101,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
 
     // One request for everything this screen draws; the cached copy shows meanwhile.
     const load = useCallback(() => {
-        unwrap(() => readServiceScreenAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readServiceScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setMenu(answer.menu);
                 setFailed(null);

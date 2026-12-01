@@ -16,6 +16,7 @@ import { useHospitalityLive } from "./live-client";
 import { readDisplayAction } from "../actions/display";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { DISPLAY_SCREENS, readScreen, type DisplayView } from "../model/display";
 
 const NUMBER_KEY = "hospitality:display-number";
@@ -45,7 +46,7 @@ export function CustomerDisplay() {
 
     const load = useCallback(() => {
         const ask = ++asked.current;
-        unwrap(() => readDisplayAction({ venueId: readCache<string>("venue"), screen }), t("errors.loadFailed"))
+        unwrap(() => readDisplayAction({ venueId: chosenVenue(), screen }), t("errors.loadFailed"))
             .then((answer) => {
                 if (ask !== asked.current) return;
                 setVenueId(answer.venueId);

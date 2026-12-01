@@ -30,6 +30,7 @@ import { ClockReportPanel } from "./clock-report";
 import { sendOrQueue, useOfflineQueue } from "./offline";
 import { MonthNav, MonthTotals, WorkerDays, currentMonth } from "./clock-parts";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Clock3, Coffee, LogIn, LogOut, Nfc, Search, UserRound } from "lucide-react";
 import { Button, EmptyState, Input, Skeleton, cn, useToast } from "@polaris/ui";
@@ -82,7 +83,7 @@ export function ClockTerminal() {
     shown.current = board;
 
     const load = useCallback(() => {
-        unwrap(() => readClockBoardAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readClockBoardAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setFailed(null);
                 setBoard(answer.board);

@@ -12,6 +12,7 @@
  * any request has left.
  */
 
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { host } from "@polaris/app-host";
 import { hospitalityT } from "../../../lib/i18n";
@@ -31,14 +32,21 @@ import { StockScreen } from "../../../screens/stock-screen";
 import { CustomersScreen } from "../../../screens/customers-screen";
 import { TabFrame } from "../../../screens/frame";
 import { hospitalityScreen } from "../../../screens/sections";
+import { NewVenueDialog } from "../../../screens/new-venue";
+import { NEW_VENUE_PARAM, NEW_VENUE_VALUE, VENUE_PARAM, venueIdOrNull, venueMemoryKey } from "../../../model/venue-choice";
+
+type Query = Record<string, string | string[] | undefined>;
+
+const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null;
 
 export const dynamic = "force-dynamic";
 
-export default async function HospitalityPage({ params }: { params: Promise<Record<string, string | string[]>> }) {
-    const [user, raw, t] = await Promise.all([
+export default async function HospitalityPage({ params, searchParams }: { params: Promise<Record<string, string | string[]>>; searchParams?: Promise<Query> }) {
+    const [user, raw, t, query] = await Promise.all([
         host.session.requirePermission("hospitality.use"),
         params.then((all) => all.path),
-        hospitalityT()
+        hospitalityT(),
+        searchParams ?? Promise.resolve<Query>({})
     ]);
     const screen = hospitalityScreen(Array.isArray(raw) ? raw : raw ? [raw] : []);
     if (!screen) notFound();
@@ -46,8 +54,14 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
     // The register is a manager's: a waiter is not offered it in the rail, and the address answers 404.
     if (screen.manager && !manager) notFound();
     const tab = screen.path;
+    // The venue picked in the rail (BUG-0194): only which screen state to start
+    // afresh - every action still resolves the venue on the server.
+    const venue = venueIdOrNull(one(query[VENUE_PARAM])) ?? "";
+    const creating = manager && one(query[NEW_VENUE_PARAM]) === NEW_VENUE_VALUE;
     return (
-        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)}>
+        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)} venueKey={venueMemoryKey(user.id)}>
+            {creating ? <NewVenueDialog /> : null}
+            <Fragment key={venue}>
             {tab === "menu" ? (
                 <HospitalityScreen manager={manager} />
             ) : tab === "kitchen" ? (
@@ -77,6 +91,7 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
             ) : (
                 <ServiceScreen manager={manager} />
             )}
+            </Fragment>
         </TabFrame>
     );
 }
