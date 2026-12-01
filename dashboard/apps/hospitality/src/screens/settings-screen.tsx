@@ -7,7 +7,7 @@
  * answers a waiter with a 404, as saving them does (`hospitality.manage`).
  */
 
-import { Select, Skeleton } from "@polaris/ui";
+import { Skeleton } from "@polaris/ui";
 import type { MenuView } from "../lib/catalog";
 import { LoadFailed, SetupStart } from "./states";
 import { useHospitalityLive } from "./live-client";
@@ -15,10 +15,12 @@ import { readMenuAction } from "../actions/catalog";
 import { VenueSettingsPage } from "./venue-settings";
 import { useCallback, useEffect, useState } from "react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 
 export function SettingsScreen() {
     const t = useHospitalityT();
-    const [venueId, setVenueId] = useState<string | null>(() => readCache<string>("venue"));
+    // The venue is picked in Polaris' rail (BUG-0194); a new pick draws this screen afresh.
+    const [venueId] = useState<string | null>(() => chosenVenue());
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
     const [failed, setFailed] = useState<string | null>(null);
 
@@ -47,19 +49,6 @@ export function SettingsScreen() {
     if (menu.venues.length === 0 || !venue) return <SetupStart onReady={load} />;
     return (
         <>
-            {menu.venues.length > 1 ? (
-                <div className="mx-auto w-full min-w-0 max-w-2xl px-4 pt-6 sm:px-6">
-                    <Select
-                        aria-label={t("venue.pick")}
-                        value={venue.id}
-                        onValueChange={(id) => {
-                            setVenueId(id);
-                            writeCache("venue", id);
-                        }}
-                        options={menu.venues.map((v) => ({ value: v.id, label: v.name }))}
-                    />
-                </div>
-            ) : null}
             {/* Keyed by venue: another venue starts from its own values, not from what was typed for this one. */}
             <VenueSettingsPage key={venue.id} venue={venue} onSaved={load} />
         </>

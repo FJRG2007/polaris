@@ -30,6 +30,8 @@ import { ExportMenu, type ExportFormat } from "./export-menu";
 import { readReportAction } from "../actions/reports";
 import { changeBp, type SalesReport } from "../model/report-shape";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue, rememberVenue, venueHref } from "./venue-choice";
+import { usePathname, useRouter } from "next/navigation";
 import { allVenuesSheets, reportSheets, sheetsToCsv, sheetsToXlsx } from "../model/report-xlsx";
 import type { AllVenuesReport } from "../model/report-venues";
 import type { VenueChoice } from "../lib/reports";
@@ -85,9 +87,11 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const format = useHospitalityFormat();
+    const router = useRouter();
+    const pathname = usePathname();
     const [query, setQuery] = useState<Query>(() => readCache<Query>("reports:query") ?? { preset: "today" });
     // "all", or the venue the device works on (the one picked on the menu).
-    const [scope, setScope] = useState<string>(() => (readCache<boolean>("reports:all") ? ALL : (readCache<string>("venue") ?? "")));
+    const [scope, setScope] = useState<string>(() => (readCache<boolean>("reports:all") ? ALL : (chosenVenue() ?? "")));
     const [draft, setDraft] = useState({ from: query.from ?? "", to: query.to ?? "" });
     const key = cacheKey(scope, query);
     // undefined: never seen this period; an answer with no report and nothing across venues: no venue yet.
@@ -144,8 +148,11 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     const pickVenue = (value: string) => {
         setScope(value);
         writeCache("reports:all", value === ALL);
-        // A venue picked here is the device's venue, as on the menu.
-        if (value !== ALL) writeCache("venue", value);
+        // A venue picked here is the venue every screen works on, as in the rail's switcher.
+        if (value !== ALL && value !== chosenVenue()) {
+            rememberVenue(value);
+            router.push(venueHref(pathname, window.location.search, value));
+        }
     };
 
     const pick = (preset: ReportPreset) => {

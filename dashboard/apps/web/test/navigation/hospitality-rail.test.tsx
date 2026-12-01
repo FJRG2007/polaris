@@ -8,7 +8,11 @@ import { POLARIS_APPS } from "@/lib/apps";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ prefetch: () => {} }), usePathname: () => "/hospitality/kitchen" }));
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ prefetch: () => {} }),
+    usePathname: () => "/hospitality/kitchen",
+    useSearchParams: () => new URLSearchParams()
+}));
 vi.mock("@/app/(app)/launcher-waiting-actions", () => ({ markLauncherReadAction: async () => ({}) }));
 vi.mock("@/components/notifications/notifications-provider", () => ({
     useHoldConversationNotices: () => () => ({ settle: () => undefined, abandon: () => undefined })

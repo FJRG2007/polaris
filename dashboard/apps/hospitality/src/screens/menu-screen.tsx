@@ -63,6 +63,7 @@ import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { PricingDialog, ScheduleField } from "./pricing-panel";
 import { setScheduleAction } from "../actions/pricing";
 import type { Schedule } from "../model/availability";
@@ -113,7 +114,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [mode, setMode] = useHospitalityMode();
-    const [venueId, setVenueId] = useState<string | null>(() => readCache<string>("venue"));
+    // The venue is picked in Polaris' rail (BUG-0194); a new pick draws this screen afresh.
+    const [venueId] = useState<string | null>(() => chosenVenue());
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
     const [failed, setFailed] = useState<string | null>(null);
     const [category, setCategory] = useState<string | null>(null);
@@ -213,17 +215,6 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 description={venue?.name}
                 actions={
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        {menu && menu.venues.length > 1 ? (
-                            <Select
-                                aria-label={t("venue.pick")}
-                                value={menu.venueId ?? ""}
-                                onValueChange={(id) => {
-                                    setVenueId(id);
-                                    writeCache("venue", id);
-                                }}
-                                options={menu.venues.map((v) => ({ value: v.id, label: v.name }))}
-                            />
-                        ) : null}
                         {manager && menu && menu.venues.length > 0 ? (
                             // With no category yet a product has nowhere to go: the button opens the category first instead of sitting disabled.
                             <Button className={TOUCH} data-primary-action onClick={() => (menu.categories.length ? setEditing("new") : setEditingCategory("new"))}>

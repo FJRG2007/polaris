@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Button, cn } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { readCache, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { ItemsSection } from "./stock-items";
 import { RecipesSection } from "./stock-recipes";
 import { CountsSection } from "./stock-counts";
@@ -30,7 +31,7 @@ export function StockScreen() {
         setSection(next);
         writeCache("stock:section", next);
     };
-    const venueId = readCache<string>("venue");
+    const venueId = chosenVenue();
     return (
         <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 p-4 sm:p-6">
             <div className="flex min-w-0 max-w-full gap-1 self-start overflow-x-auto overscroll-x-contain rounded-lg bg-muted/60 p-1" role="tablist" aria-label={t("stock.sections")}>

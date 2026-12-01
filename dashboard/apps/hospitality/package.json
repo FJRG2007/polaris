@@ -20,6 +20,7 @@
             "src/screens/expo-screen.tsx",
             "src/screens/kitchen-screen.tsx",
             "src/screens/menu-screen.tsx",
+            "src/screens/new-venue.tsx",
             "src/screens/reports-screen.tsx",
             "src/screens/reservations-screen.tsx",
             "src/screens/service-screen.tsx",

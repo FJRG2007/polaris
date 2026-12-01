@@ -25,6 +25,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageButton, MessageStrip } from "./station-messages";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { Button, EmptyState, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { Bell, BellOff, Check, ChefHat, Clock, HandPlatter, Undo2 } from "lucide-react";
 
@@ -54,7 +55,7 @@ export function ExpoScreen() {
     useWakeLock();
 
     const load = useCallback(() => {
-        unwrap(() => readPassScreenAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readPassScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setVenueId(answer.venueId);
                 setFailed(null);

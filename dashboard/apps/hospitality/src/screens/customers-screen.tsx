@@ -13,7 +13,8 @@ import { useHospitalityFormat } from "./format";
 import { hostUi } from "@polaris/app-host/client";
 import { LoadFailed, NoVenue } from "./states";
 import { useHospitalityLive } from "./live-client";
-import { readCache, unwrap, useHospitalityT } from "./i18n";
+import { unwrap, useHospitalityT } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { CustomerForm, useBalanceText } from "./check-customer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, Gift, Pencil, Plus, Search, Trash2, X } from "lucide-react";
@@ -54,7 +55,7 @@ export function CustomersScreen() {
 
     const load = useCallback((after: { name: string; id: string } | null = null) => {
         const n = ++asked.current;
-        unwrap(() => readCustomersAction({ venueId: readCache<string>("venue"), query, take: PAGE, after }), t("errors.loadFailed"))
+        unwrap(() => readCustomersAction({ venueId: chosenVenue(), query, take: PAGE, after }), t("errors.loadFailed"))
             .then((answer) => {
                 if (n !== asked.current) return;
                 setFailed(null);
