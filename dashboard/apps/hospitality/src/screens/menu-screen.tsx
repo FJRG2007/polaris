@@ -10,6 +10,7 @@
  * and the same actions in both.
  */
 
+import { DIRECT_ROUTE, type StationChoice } from "../model/stations";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowUpDown, BadgePercent, Ban, Check, Copy, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
@@ -429,6 +430,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                     money={money}
                     onOpen={setEditing}
                     categories={menu.categories}
+                    stations={menu.stations ?? []}
                     defaultCategory={category ?? menu.categories[0]?.id ?? ""}
                     rates={venue?.taxRates ?? null}
                     onClose={() => setEditing(null)}
@@ -444,6 +446,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             {editingCategory ? (
                 <CategoryDialog
                     category={editingCategory === "new" ? null : editingCategory}
+                    stations={menu?.stations ?? []}
                     onClose={() => setEditingCategory(null)}
                     onSaved={load}
                     onDelete={(c) => {
@@ -572,6 +575,8 @@ function ProductDialog(props: {
     /** Edit the existing product instead of adding this one. */
     onOpen: (product: ProductView) => void;
     categories: CategoryView[];
+    /** The venue's stations, for where this product is made. */
+    stations: StationChoice[];
     defaultCategory: string;
     /** The venue's tax classes; null on a venue made before them. */
     rates: TaxRates | null;
@@ -602,6 +607,9 @@ function ProductDialog(props: {
     ];
     const [description, setDescription] = useState(p?.description ?? "");
     const [sku, setSku] = useState(p?.sku ?? "");
+    // Null follows the category ("Drinks" go to the bar); set, this product goes elsewhere (a tapa already on the counter: served directly).
+    const [route, setRoute] = useState<string | null>(p?.station ?? null);
+    const categoryRoute = props.categories.find((c) => c.id === categoryId)?.station ?? "kitchen";
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
     const [allergens, setAllergens] = useState<Allergen[]>(p?.allergens ?? []);
     const [translations, setTranslations] = useState<MenuTranslations>(p?.translations ?? {});
@@ -676,7 +684,7 @@ function ProductDialog(props: {
                             // A set menu's allergens are its dishes', read from each dish chosen.
                             allergens: asSet ? [] : allergens,
                             sku: sku || null,
-                            station: p?.station ?? null,
+                            station: route,
                             imageUrl: imageUrl || null,
                             modifiers: asSet ? [] : toGroups(groups),
                             setMenu: asSet ? toSetMenu(courses) : null,
@@ -759,6 +767,16 @@ function ProductDialog(props: {
                 <Field label={t("product.sku")}>
                     <Input value={sku} onChange={(e) => setSku(e.target.value)} maxLength={64} />
                 </Field>
+                <Field label={t("product.route")}>
+                    <Select
+                        value={route ?? FOLLOW}
+                        onValueChange={(value) => setRoute(value === FOLLOW ? null : value)}
+                        options={[
+                            { value: FOLLOW, label: t("product.routeCategory", { route: routeOptions(t, props.stations, categoryRoute).find((o) => o.value === categoryRoute)?.label ?? categoryRoute }) },
+                            ...routeOptions(t, props.stations, route)
+                        ]}
+                    />
+                </Field>
             </div>
             <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium">{t("product.image")}</span>
@@ -781,7 +799,27 @@ function ProductDialog(props: {
     );
 }
 
-function CategoryDialog(props: { category: CategoryView | null; onClose: () => void; onSaved: () => void; onDelete: (category: CategoryView) => void }) {
+/** The product picker's "same as its category". */
+const FOLLOW = "follow";
+
+/**
+ * Where a category or product can send its lines: the kitchen and the bar of
+ * the room it is ordered in, served directly by whoever takes the order, or one
+ * of the venue's own stations by name ("Pizza oven"). A route only the menu
+ * uses (typed in an import) stays listed while it is chosen.
+ */
+function routeOptions(t: ReturnType<typeof useHospitalityT>, stations: readonly StationChoice[], current: string | null) {
+    const own = stations.filter((s) => s.kind === "other");
+    const options = [
+        { value: "kitchen", label: t("stations.kitchen") },
+        { value: "bar", label: t("stations.bar") },
+        { value: DIRECT_ROUTE, label: t("stations.direct") },
+        ...own.map((s) => ({ value: s.key, label: s.label }))
+    ];
+    return current && !options.some((o) => o.value === current) ? [...options, { value: current, label: current }] : options;
+}
+
+function CategoryDialog(props: { category: CategoryView | null; stations: StationChoice[]; onClose: () => void; onSaved: () => void; onDelete: (category: CategoryView) => void }) {
     const t = useHospitalityT();
     const c = props.category;
     const [name, setName] = useState(c?.name ?? "");
@@ -811,11 +849,9 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                 <Select
                     value={station}
                     onValueChange={setStation}
-                    options={[
-                        { value: "kitchen", label: t("stations.kitchen") },
-                        { value: "bar", label: t("stations.bar") }
-                    ]}
+                    options={routeOptions(t, props.stations, station)}
                 />
+                <span className="text-xs text-muted-foreground">{t("category.stationHint")}</span>
             </Field>
             <fieldset className="flex flex-wrap gap-2">
                 <legend className="mb-1 text-sm font-medium">{t("category.color")}</legend>

@@ -20944,6 +20944,11 @@ model HospitalityVenue {
     cashRoundingCents Int     @default(0)
     // A paid table is free at once (true, a bar) or left to clean first (false).
     freeAfterPaying   Boolean @default(false)
+    // Service steps (model/stations): orders go to the preparation stations (false: a pub
+    // with no kitchen, every line served by whoever takes it), and what a station
+    // finishes waits at the pass for a runner (false: the station's bump is served).
+    prepStep          Boolean @default(true)
+    passStep          Boolean @default(true)
     // The venue's reasons to void and to comp; empty shows the built-in ones.
     voidReasons       String[] @default([])
     compReasons       String[] @default([])
@@ -21152,18 +21157,27 @@ model HospitalityAreaOverride {
 }
 
 // Where dishes are made: a kitchen, a bar, any station; optionally one area's.
+// A line routed to "kitchen" or "bar" (its product's or category's route) goes to
+// the first station of that kind serving the line's room (model/stations).
 model HospitalityStation {
     id        String   @id @default(uuid(7)) @db.Uuid
     venueId   String   @db.Uuid
     areaId    String?  @db.Uuid
+    // What lines, screens and printers name it by ("kitchen", "bar", "terrace-bar"):
+    // never changes once made, so a rename keeps its tickets and its printer.
+    key       String   @default("")
+    // Empty: the kind's built-in name ("Kitchen", "Cocina"), in the reader's language.
     name      String
     // kitchen, bar, other.
     kind      String   @default("kitchen")
+    // The rooms it serves; empty serves every room.
+    roomIds   String[] @default([]) @db.Uuid
     // The printer layer's id of its ticket printer, if any.
     printerId String?
     position  Float    @default(0)
     createdAt DateTime @default(now())
 
+    @@unique([venueId, key])
     @@index([venueId, position])
 }
 

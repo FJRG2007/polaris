@@ -20,6 +20,7 @@ import { AllergyBanner } from "./allergy-banner";
 import type { PassTicket } from "../lib/kitchen-pass";
 import { chime, useSoundOn, useWakeLock } from "./chime";
 import { readPassScreenAction } from "../actions/kitchen";
+import type { StationChoice } from "../model/stations";
 import type { StationMessage } from "../lib/kitchen-messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageButton, MessageStrip } from "./station-messages";
@@ -42,6 +43,9 @@ export function ExpoScreen() {
     const [venueId, setVenueId] = useState<string | null>(null);
     const [tickets, setTickets] = useState<PassTicket[] | null>(() => readCache<PassTicket[]>("pass"));
     const [messages, setMessages] = useState<StationMessage[]>([]);
+    const [stations, setStations] = useState<StationChoice[]>(() => readCache<StationChoice[]>("stations") ?? []);
+    // Off in the venue's service steps: the stations' bumps are served, nothing waits here.
+    const [passOn, setPassOn] = useState(true);
     const [undo, setUndo] = useState<string[] | null>(null);
     const [now, setNow] = useState(() => Date.now());
     const [failed, setFailed] = useState<string | null>(null);
@@ -65,6 +69,11 @@ export function ExpoScreen() {
                 setTickets(answer.tickets);
                 setMessages(answer.messages);
                 writeCache("pass", answer.tickets);
+                if (answer.stations) {
+                    setStations(answer.stations);
+                    writeCache("stations", answer.stations);
+                }
+                setPassOn(answer.passStep !== false);
             })
             .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : toast.show({ title: t("errors.loadFailed"), body: caught.message })));
     }, [t, toast]);
@@ -126,7 +135,7 @@ export function ExpoScreen() {
                         {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
                     </div>
                 ) : tickets.length === 0 ? (
-                    <EmptyState title={t("pass.empty")} description={t("pass.emptyHint")} />
+                    <EmptyState title={t("pass.empty")} description={passOn ? t("pass.emptyHint") : t("steps.passOffHint")} />
                 ) : (
                     <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                         {tickets.map((ticket, index) => {
@@ -169,7 +178,7 @@ export function ExpoScreen() {
                                                     {line.modifiers.length ? <span className="text-sm 2xl:text-xl">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm font-medium text-amber-700 dark:text-amber-400 2xl:text-xl">{line.note}</span> : null}
                                                 </span>
-                                                <span className="shrink-0 rounded border px-1 text-xs 2xl:text-base">{line.station === "bar" ? t("stations.bar") : line.station === "kitchen" ? t("stations.kitchen") : line.station}</span>
+                                                <span className="shrink-0 rounded border px-1 text-xs 2xl:text-base">{stations.find((s) => s.key === line.station)?.label ?? (line.station === "bar" ? t("stations.bar") : line.station === "kitchen" ? t("stations.kitchen") : line.station)}</span>
                                             </li>
                                         ))}
                                     </ul>

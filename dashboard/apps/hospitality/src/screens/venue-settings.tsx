@@ -24,6 +24,7 @@ import { ViewPrefsFields } from "./view-menu";
 import { StaffPanel } from "./staff-panel";
 import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
+import { ServicePanel } from "./service-settings";
 import { InvoiceSettingsFields, invoiceSettingsReady, typedPrefix, type InvoiceSettings } from "./invoice-settings";
 import { MenuLinkPanel } from "./menu-link-panel";
 import { SelfOrderPanel } from "./self-order-settings";
@@ -70,7 +71,6 @@ function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?:
     const [currency, setCurrency] = useState(v.currency);
     const [included, setIncluded] = useState(v.pricesIncludeTax);
     const [rounding, setRounding] = useState(v.cashRoundingCents);
-    const [freeAfterPaying, setFreeAfterPaying] = useState(v.freeAfterPaying);
     const [voidReasons, setVoidReasons] = useState<string[]>(v.voidReasons);
     const [compReasons, setCompReasons] = useState<string[]>(v.compReasons);
     const [staffMode, setStaffMode] = useState<StaffMode>(v.staffMode);
@@ -136,7 +136,6 @@ function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?:
         country,
         pricesIncludeTax: included,
         cashRoundingCents: rounding,
-        freeAfterPaying,
         voidReasons,
         compReasons,
         staffMode,
@@ -231,13 +230,6 @@ function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?:
                     }))}
                 />
             </Field>
-            <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
-                <span className="min-w-0">
-                    <span className="block font-medium">{t("venue.freeAfterPaying")}</span>
-                    <span className="block text-muted-foreground">{freeAfterPaying ? t("venue.freeOn") : t("venue.freeOff")}</span>
-                </span>
-                <Switch checked={freeAfterPaying} onChange={setFreeAfterPaying} aria-label={t("venue.freeAfterPaying")} />
-            </label>
             <ReasonsEditor label={t("reasons.voidList")} value={voidReasons} onChange={setVoidReasons} />
             <ReasonsEditor label={t("reasons.compList")} value={compReasons} onChange={setCompReasons} />
             <fieldset className="flex flex-col gap-2">
@@ -275,6 +267,8 @@ function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?:
                 <p className="text-xs text-muted-foreground">{t(`staff.modeHints.${staffMode}`)}</p>
                 {staffMode !== "none" ? <StaffPanel venueId={v.id} mode={staffMode} /> : null}
             </fieldset>
+            {/* Steps and stations save on their own; their station editor is a dialog, so only the page shows them. */}
+            {props.onClose ? null : <ServicePanel venueId={v.id} />}
             <ManagersPanel venueId={v.id} />
             <PrintersPanel venueId={v.id} />
             <MenuLinkPanel venueId={v.id} venueName={v.name} />

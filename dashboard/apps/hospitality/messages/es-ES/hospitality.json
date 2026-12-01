@@ -138,7 +138,9 @@
         "duplicated": "Copia de {name} creada",
         "openPrice": "Precio al vender",
         "openPriceHint": "La caja pide el importe cada vez, como en Varios.",
-        "openPriceShort": "Precio libre"
+        "openPriceShort": "Precio libre",
+        "route": "Se hace en",
+        "routeCategory": "Como su familia ({route})"
     },
     "category": {
         "new": "Nueva familia",
@@ -164,11 +166,41 @@
         "deleteTitle": "¿Borrar {name}?",
         "deleteEmpty": "No tiene productos. Sale de la carta en todos los equipos.",
         "deleteWith": "{count, plural, one {Su # producto se borra con ella.} other {Sus # productos se borran con ella.}} Las cuentas abiertas mantienen lo que tienen.",
-        "deleteConfirmWith": "{count, plural, one {Borrar con # producto} other {Borrar con # productos}}"
+        "deleteConfirmWith": "{count, plural, one {Borrar con # producto} other {Borrar con # productos}}",
+        "stationHint": "Se sirve directo: bebidas y tapas que el camarero sirve sin comanda."
     },
     "stations": {
         "kitchen": "Cocina",
-        "bar": "Barra"
+        "bar": "Barra",
+        "direct": "Se sirve directo",
+        "title": "Puestos",
+        "hint": "Dónde se preparan los pedidos. Un plato va a la primera cocina que atiende la sala donde se pidió; una bebida, a la primera barra.",
+        "allRooms": "Todas las salas",
+        "kinds": {
+            "kitchen": "Cocina",
+            "bar": "Barra",
+            "other": "Otro puesto"
+        },
+        "kindHints": {
+            "kitchen": "Recibe lo que la carta manda a cocina, de las salas que atiende.",
+            "bar": "Recibe lo que la carta manda a barra, de las salas que atiende.",
+            "other": "Recibe solo lo que una familia o producto le manda, como un horno de pizza."
+        },
+        "edit": "Editar {name}",
+        "add": "Añadir puesto",
+        "editTitle": "Editar puesto",
+        "newTitle": "Nuevo puesto",
+        "remove": "Quitar",
+        "name": "Nombre",
+        "namePlaceholder": "Horno, parrilla",
+        "kind": "Tipo",
+        "rooms": "Salas que atiende",
+        "roomsHint": "Ninguna marcada: todas. Una sala sin puesto de este tipo manda sus pedidos al primero.",
+        "gone": "Ese puesto ya no está.",
+        "nameNeeded": "Ponle un nombre al puesto.",
+        "tooMany": "Un local puede tener hasta {count} puestos.",
+        "lastOne": "Un local necesita al menos un puesto. Para servirlo todo directo, apaga Preparación en Pasos de servicio.",
+        "busy": "{count, plural, one {Aún se está preparando # cosa} other {Aún se están preparando # cosas}} ahí. Quítalo cuando esté todo listo."
     },
     "prices": {
         "title": "Cambiar precios",
@@ -2893,5 +2925,37 @@
         "empty": "Esta categoría aún no tiene productos.",
         "up": "Subir {name}",
         "down": "Bajar {name}"
+    },
+    "steps": {
+        "title": "Pasos de servicio",
+        "hint": "Apaga lo que este local no hace. Las pantallas se saltan los pasos apagados.",
+        "prep": {
+            "title": "Preparación en puestos",
+            "on": "Los pedidos van a las pantallas e impresoras de cocina y barra.",
+            "off": "Sin cocina ni barra: todo lo sirve quien toma la comanda."
+        },
+        "pass": {
+            "title": "Pase",
+            "on": "Lo que un puesto termina espera en el pase hasta que alguien lo saca.",
+            "off": "Lo que un puesto termina cuenta como servido."
+        },
+        "cleaning": {
+            "title": "Limpiar mesa",
+            "on": "Una mesa pagada espera a que alguien la marque limpia.",
+            "off": "Una mesa pagada queda libre al momento."
+        },
+        "prepOffHint": "La preparación está apagada en Ajustes: los pedidos se sirven directo y aquí no llega nada.",
+        "passOffHint": "El pase está apagado en Ajustes: lo que terminan los puestos se sirve al momento."
+    },
+    "barTabs": {
+        "new": "Cuenta de barra",
+        "title": "Barra: {name}",
+        "noName": "Sin nombre",
+        "newTitle": "Nueva cuenta de barra",
+        "open": "Abrir cuenta",
+        "name": "Nombre o sitio",
+        "namePlaceholder": "Paco, el de azul",
+        "spotsHint": "O toca un sitio libre de la barra.",
+        "spot": "Barra {n}"
     }
 }
